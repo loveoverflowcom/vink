@@ -1,11 +1,8 @@
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 
 use axum::{
-    Json, Router,
-    extract::{
-        ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, RawQuery, State,
-        rejection::JsonRejection,
-    },
+    Router,
+    extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, RawQuery, State},
     http::{HeaderMap, HeaderValue, Request, StatusCode, header, request::Parts},
     routing::{get, post},
 };
@@ -13,8 +10,10 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use super::auth::staff::StaffAdmin;
-use super::proto::ReadingContextAnswer;
-use super::wire::{WireBody, WireBodyRejection, Wired};
+use super::proto::{ReadingContextAnswer, vink::staff::moderation::v1 as staff_pb};
+use super::wire::{
+    FromProto, ToProto, WireBody, WireBodyRejection, Wired, required, required_uuid,
+};
 use super::{
     Actor, ApiError, AppState, PrivateSession, contract::collections as wire, drafts::decode,
 };
@@ -249,12 +248,6 @@ fn work_id(raw: &str) -> Result<WorkId, ApiError> {
     WorkId::parse(raw).ok_or(ApiError::NotFound)
 }
 
-fn json<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
-    payload
-        .map(|Json(value)| value)
-        .map_err(|_| invalid("body"))
-}
-
 /// A negotiated command body: malformed JSON keeps its historical `body` refusal; a Protobuf
 /// refusal names the missing field.
 fn wire_body<T>(payload: Result<WireBody<T>, WireBodyRejection>) -> Result<T, ApiError> {
@@ -428,9 +421,9 @@ async fn pending(
         principal: actor, ..
     }: StaffAdmin,
     headers: HeaderMap,
-) -> Result<Json<Vec<wire::PendingMetadata>>, ApiError> {
+) -> Result<Wired<Vec<wire::PendingMetadata>>, ApiError> {
     check_read_principal(&headers, actor)?;
-    Ok(Json(
+    Ok(Wired(
         app.vink
             .store()
             .pending_collection_metadata(actor)
@@ -444,9 +437,9 @@ async fn pending(
 async fn decide(
     State(app): State<AppState>,
     session: StaffCollectionSession,
-    payload: Result<Json<wire::MetadataDecision>, JsonRejection>,
+    payload: Result<WireBody<wire::MetadataDecision>, WireBodyRejection>,
 ) -> Result<StatusCode, ApiError> {
-    let decision = json(payload)?;
+    let decision = wire_body(payload)?;
     let verdict = match decision.verdict {
         wire::Verdict::Approve => MetadataVerdict::Approve,
         wire::Verdict::Reject => MetadataVerdict::Reject,
@@ -456,4 +449,54 @@ async fn decide(
         .decide_collection_metadata(&session, decision.binding.binding()?, verdict)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+impl FromProto for wire::MetadataDecision {
+    type Proto = staff_pb::DecideCollectionMetadata;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        let verdict = match staff_pb::MetadataVerdict::try_from(value.verdict) {
+            Ok(staff_pb::MetadataVerdict::Approve) => wire::Verdict::Approve,
+            Ok(staff_pb::MetadataVerdict::Reject) => wire::Verdict::Reject,
+            _ => return Err(invalid("verdict")),
+        };
+        let binding = required(value.binding, "binding")?;
+        Ok(Self {
+            binding: wire::MetadataBinding {
+                collection_id: required_uuid(binding.collection_id, "collection_id")?,
+                metadata_version: required(binding.metadata_version, "metadata_version")?,
+                review_generation: required(binding.review_generation, "review_generation")?,
+                evaluation_id: required_uuid(binding.evaluation_id, "evaluation_id")?,
+                metadata_digest: required(binding.metadata_digest, "metadata_digest")?,
+                policy_version: required(binding.policy_version, "policy_version")?,
+            },
+            verdict,
+        })
+    }
+}
+
+impl ToProto for Vec<wire::PendingMetadata> {
+    type Proto = staff_pb::PendingCollectionMetadata;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::PendingCollectionMetadata {
+            items: self
+                .iter()
+                .map(|item| staff_pb::CollectionMetadataReview {
+                    binding: Some(staff_pb::CollectionMetadataBinding {
+                        collection_id: Some(item.binding.collection_id.to_string()),
+                        metadata_version: Some(item.binding.metadata_version),
+                        review_generation: Some(item.binding.review_generation),
+                        evaluation_id: Some(item.binding.evaluation_id.to_string()),
+                        metadata_digest: Some(item.binding.metadata_digest.clone()),
+                        policy_version: Some(item.binding.policy_version),
+                    }),
+                    metadata: Some(staff_pb::ProposedCollectionMetadata {
+                        name: item.metadata.name.clone(),
+                        description: item.metadata.description.clone(),
+                    }),
+                })
+                .collect(),
+        }
+    }
 }

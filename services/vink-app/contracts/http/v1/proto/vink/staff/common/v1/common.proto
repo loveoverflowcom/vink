@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package vink.staff.common.v1;
+
+// Status-only responses keep their HTTP status and have no body in either codec.
+message Empty {}
+
+message ErrorEnvelope {
+  ErrorBody error = 1;
+}
+
+message ErrorBody {
+  string code = 1;
+  string message = 2;
+  optional int64 current_version = 3;
+  optional string field = 4;
+  optional string current_revision_id = 5;
+}

@@ -644,7 +644,14 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/auth/v1/auth.proto"
+proto_request = "vink.staff.auth.v1.LoginRequest"
+proto_response = "vink.staff.auth.v1.ChallengeSent"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.auth.login.request.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb"]
+max_request_bytes = 32768
 
 [[operation]]
 operation_id = "staff.auth.complete"
@@ -661,7 +668,14 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/auth/v1/auth.proto"
+proto_request = "vink.staff.auth.v1.CompleteSignInRequest"
+proto_response = "vink.staff.auth.v1.SessionResponse"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.auth.complete.request.pb", "staff.auth.session.active.pb", "staff.error.staff_ineligible.pb", "staff.error.code_rejected.pb"]
+max_request_bytes = 32768
 
 [[operation]]
 operation_id = "staff.auth.session"
@@ -678,7 +692,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/auth/v1/auth.proto"
+proto_response = "vink.staff.auth.v1.SessionResponse"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.auth.session.active.pb", "staff.auth.session.anonymous.pb", "staff.auth.session.ineligible.pb", "staff.error.dependency_unavailable.pb"]
 
 [[operation]]
 operation_id = "staff.auth.logout"
@@ -695,7 +714,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/common/v1/common.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.error.dependency_unavailable.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.work_post_review"
@@ -712,7 +736,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.WorkPostReview"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work.post_review.pb", "staff.error.staff_ineligible.pb", "staff.error.moderator_recused.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.unpublish"
@@ -729,7 +758,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.UnpublishedWork"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.unpublish.request.pb", "moderation.unpublish.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb", "staff.error.moderator_recused.pb"]
+proto_request = "vink.product.moderation.v1.UnpublishWorkRequest"
 
 [[operation]]
 operation_id = "staff.moderation.comment_post_review"
@@ -746,7 +781,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CommentPostReview"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.comment.post_review.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.hide"
@@ -763,7 +803,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.ModerationDecision"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.hide.request.pb", "moderation.hide.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb", "staff.error.comment_removed.pb"]
+proto_request = "vink.product.moderation.v1.PostCommentReviewRequest"
 
 [[operation]]
 operation_id = "staff.moderation.restore"
@@ -780,7 +826,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.ModerationDecision"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.restore.request.pb", "moderation.restore.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb"]
+proto_request = "vink.product.moderation.v1.PostCommentReviewRequest"
 
 [[operation]]
 operation_id = "staff.moderation.work_queue"
@@ -797,7 +849,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.WorkModerationQueue"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.works.queue.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.work_page"
@@ -814,7 +871,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.WorkModerationPage"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.works.page.pb", "moderation.works.end.pb", "moderation.queue.empty.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.work_case"
@@ -831,7 +893,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseDetail"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.detail.pb", "staff.error.staff_ineligible.pb", "staff.error.moderator_recused.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.open_case"
@@ -848,7 +915,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseOpened"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.opened.pb", "staff.error.staff_ineligible.pb", "staff.error.moderator_recused.pb"]
+proto_request = "vink.staff.common.v1.Empty"
 
 [[operation]]
 operation_id = "staff.moderation.claim_case"
@@ -865,7 +938,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.expected_version.request.pb", "moderation.work_case.status.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb"]
+proto_request = "vink.product.moderation.v1.CaseExpectedVersionRequest"
 
 [[operation]]
 operation_id = "staff.moderation.release_case"
@@ -882,7 +961,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.expected_version.request.pb", "moderation.work_case.status.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb"]
+proto_request = "vink.product.moderation.v1.CaseExpectedVersionRequest"
 
 [[operation]]
 operation_id = "staff.moderation.takeover_case"
@@ -899,7 +984,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.takeover.request.pb", "moderation.work_case.status.pb", "staff.error.moderator_recused.pb"]
+proto_request = "vink.staff.moderation.v1.TakeoverRequest"
 
 [[operation]]
 operation_id = "staff.moderation.note_case"
@@ -916,7 +1007,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.note.request.pb", "moderation.work_case.status.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb"]
+proto_request = "vink.product.moderation.v1.AddCaseNoteRequest"
 
 [[operation]]
 operation_id = "staff.moderation.escalate_case"
@@ -933,7 +1030,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CaseStatus"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.expected_version.request.pb", "moderation.work_case.status.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb"]
+proto_request = "vink.product.moderation.v1.CaseExpectedVersionRequest"
 
 [[operation]]
 operation_id = "staff.moderation.conclude_case"
@@ -950,7 +1053,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.ConcludeCaseOutcome"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.work_case.conclude.request.pb", "moderation.work_case.conclude.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb", "staff.error.moderator_recused.pb"]
+proto_request = "vink.product.moderation.v1.ConcludeCaseRequest"
 
 [[operation]]
 operation_id = "staff.moderation.comments"
@@ -967,7 +1076,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.CommentModerationQueue"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.queue.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.comment_decision"
@@ -984,7 +1098,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/moderation/v1/moderation.proto"
+proto_response = "vink.product.moderation.v1.ModerationDecision"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.decision.request.pb", "moderation.decision.response.pb", "staff.error.staff_ineligible.pb", "staff.error.moderation_conflict.pb", "staff.error.moderator_recused.pb", "staff.error.comment_removed.pb"]
+proto_request = "vink.product.moderation.v1.ModerationDecisionRequest"
 
 [[operation]]
 operation_id = "staff.moderation.grants"
@@ -1001,7 +1121,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Grants"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.grants.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.create_grant"
@@ -1018,7 +1143,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AppointmentId"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.grants.create.request.pb", "staff.error.reauthentication_required.pb", "staff.error.moderator_appointment_required.pb"]
+proto_request = "vink.staff.moderation.v1.CreateGrantRequest"
 
 [[operation]]
 operation_id = "staff.moderation.revoke_grant"
@@ -1035,7 +1166,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/common/v1/common.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.error.reauthentication_required.pb", "staff.error.not_found.pb"]
+proto_request = "vink.staff.common.v1.Empty"
 
 [[operation]]
 operation_id = "staff.moderation.create_group"
@@ -1052,7 +1189,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.GroupId"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.group.create.request.pb", "staff.moderation.group.created.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.GroupName"
 
 [[operation]]
 operation_id = "staff.moderation.add_member"
@@ -1069,7 +1212,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.group.member.request.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.GroupMember"
 
 [[operation]]
 operation_id = "staff.moderation.remove_member"
@@ -1086,7 +1235,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.error.reauthentication_required.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.automation"
@@ -1103,7 +1257,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AutomationState"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+proto_fixtures = ["staff.automation.response.pb", "staff.error.staff_ineligible.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "staff.moderation.automation_mode"
@@ -1120,7 +1279,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AutomationState"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+proto_fixtures = ["staff.automation.pause.request.pb", "staff.automation.paused.pb", "staff.automation.policy.request.pb", "staff.error.reauthentication_required.pb"]
+cacheable = false
+proto_request = "vink.staff.moderation.v1.AutomationChange"
 
 [[operation]]
 operation_id = "staff.moderation.system_audit"
@@ -1137,7 +1302,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AuditPage"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+proto_fixtures = ["staff.system.audit.pb", "staff.error.staff_ineligible.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "staff.moderation.system_status"
@@ -1154,7 +1324,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.SystemStatus"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+proto_fixtures = ["staff.system.status.pb", "staff.error.staff_ineligible.pb"]
+cacheable = false
 
 [[operation]]
 operation_id = "staff.moderation.appeals"
@@ -1171,7 +1346,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Appeals"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.appeals.queue.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.appeal_page"
@@ -1188,7 +1368,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AppealPage"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.appeals.page.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.appeal"
@@ -1205,7 +1390,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AppealDetail"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.appeal.detail.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.conclude_appeal"
@@ -1222,7 +1412,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Appeal"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.appeal.conclude.request.pb", "moderation.appeal.conclude.response.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.ConcludeAppeal"
 
 [[operation]]
 operation_id = "staff.moderation.work_history"
@@ -1239,7 +1435,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.History"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.history.work.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.comment_history"
@@ -1256,7 +1457,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.History"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.history.comment.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.correct_work"
@@ -1273,7 +1479,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.WorkCorrection"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["moderation.correction.request.pb", "moderation.correction.response.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.CorrectWork"
 
 [[operation]]
 operation_id = "staff.moderation.collection_metadata"
@@ -1290,7 +1502,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.PendingCollectionMetadata"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.collection.metadata.pending.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.collection_decision"
@@ -1307,7 +1524,14 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.collection.metadata.decision.pb", "staff.error.staff_ineligible.pb"]
+proto_request = "vink.staff.moderation.v1.DecideCollectionMetadata"
+max_request_bytes = 106496
 
 [[operation]]
 operation_id = "product.profile.own"
@@ -3851,7 +4075,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.MemberPage"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.members.page.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.groups"
@@ -3868,7 +4097,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Groups"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.groups.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.group"
@@ -3885,7 +4119,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Group"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderation.group.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.appoint"
@@ -3902,7 +4141,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AppointmentId"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderator.term.request.pb", "staff.moderator.appointed.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.AppointmentTerm"
 
 [[operation]]
 operation_id = "staff.moderation.renew"
@@ -3919,7 +4164,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.AppointmentId"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderator.term.request.pb", "staff.moderator.appointed.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.AppointmentTerm"
 
 [[operation]]
 operation_id = "staff.moderation.revoke_appointment"
@@ -3936,7 +4187,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.moderator.revoke.request.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.Reason"
 
 [[operation]]
 operation_id = "staff.moderation.seats"
@@ -3953,7 +4210,12 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.moderation.v1.Seats"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.admin_seats.pb", "staff.error.staff_ineligible.pb"]
 
 [[operation]]
 operation_id = "staff.moderation.seat_add"
@@ -3970,7 +4232,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.seat.add.request.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.SeatAdd"
 
 [[operation]]
 operation_id = "staff.moderation.seat_remove"
@@ -3987,7 +4255,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/moderation/v1/moderation.proto"
+proto_response = "vink.staff.common.v1.Empty"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.seat.remove.request.pb", "staff.error.last_seat_confirmation_required.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.moderation.v1.SeatRemove"
 
 [[operation]]
 operation_id = "staff.moderation.seat_reauth"
@@ -4004,7 +4278,13 @@ mount = "staff_origin"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/auth/v1/auth.proto"
+proto_response = "vink.staff.auth.v1.ChallengeSent"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["staff.auth.login.request.pb", "staff.auth.challenge.pb", "staff.error.invalid_credentials.pb", "staff.error.reauthentication_required.pb"]
+proto_request = "vink.staff.auth.v1.LoginRequest"
 
 [[operation]]
 operation_id = "identity-rpc.identity.staff_member_by_email"
@@ -4132,7 +4412,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/reports/v1/reports.proto"
+proto_response = "vink.staff.reports.v1.ReportQueue"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["reports.staff.feedback.page.pb", "staff.error.unauthenticated.pb"]
 
 [[operation]]
 operation_id = "staff.reports.feedback.detail"
@@ -4149,7 +4434,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/reports/v1/reports.proto"
+proto_response = "vink.staff.reports.v1.ReportDetail"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["reports.staff.feedback.detail.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.reports.feedback.resolve"
@@ -4166,7 +4456,14 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/reports/v1/reports.proto"
+proto_response = "vink.staff.reports.v1.ReportResolution"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_request = "vink.staff.reports.v1.ResolveReportRequest"
+max_request_bytes = 4096
+proto_fixtures = ["reports.staff.feedback.resolve.request.pb", "reports.staff.feedback.resolve.response.pb", "staff.error.report_version_stale.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.reports.queue"
@@ -4183,7 +4480,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/reports/v1/reports.proto"
+proto_response = "vink.staff.reports.v1.ReportQueue"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["reports.staff.escalated.page.pb", "staff.error.unauthenticated.pb"]
 
 [[operation]]
 operation_id = "staff.reports.detail"
@@ -4200,7 +4502,12 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/reports/v1/reports.proto"
+proto_response = "vink.staff.reports.v1.ReportDetail"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_fixtures = ["reports.staff.escalated.detail.pb", "staff.error.not_found.pb"]
 
 [[operation]]
 operation_id = "staff.reports.resolve"
@@ -4217,4 +4524,11 @@ disposition = "NEW"
 provider = "vink-app"
 callers = ["vink-admin"]
 migration_pr = "PR-06"
-wire_status = "pending_migration"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/reports/v1/reports.proto"
+proto_response = "vink.staff.reports.v1.ReportResolution"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+cacheable = false
+proto_request = "vink.staff.reports.v1.ResolveReportRequest"
+max_request_bytes = 4096
+proto_fixtures = ["reports.staff.escalated.resolve.request.pb", "reports.staff.escalated.resolve.response.pb", "staff.error.report_version_stale.pb", "staff.error.not_found.pb", "staff.error.report_decision_mismatch.pb"]

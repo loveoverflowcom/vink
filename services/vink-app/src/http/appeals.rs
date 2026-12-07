@@ -1,8 +1,8 @@
 //! HTTP contract for work appeals. All responses are private/no-store, including refusals.
 use super::contract::AppealDto;
 use axum::{
-    Json, Router,
-    extract::{Path, RawQuery, State, rejection::JsonRejection},
+    Router,
+    extract::{Path, RawQuery, State},
     http::{HeaderValue, header},
     routing::{get, post},
 };
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use super::auth::staff::{SensitiveOperation, StaffAdmin};
-use super::proto::{OwnAppeals, publication_pb};
+use super::proto::{OwnAppeals, publication_pb, rfc3339, vink::staff::moderation::v1 as staff_pb};
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState};
 use crate::domain::document::DocumentData;
@@ -95,8 +95,12 @@ fn invalid_json() -> ApiError {
         message: "invalid JSON request".into(),
     }
 }
-fn body<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
-    body.map(|Json(body)| body).map_err(|_| invalid_json())
+fn body<T>(body: Result<WireBody<T>, WireBodyRejection>) -> Result<T, ApiError> {
+    match body {
+        Ok(WireBody(value)) => Ok(value),
+        Err(WireBodyRejection::Json(_)) => Err(invalid_json()),
+        Err(WireBodyRejection::Api(error)) => Err(error),
+    }
 }
 pub(super) fn product_routes() -> Router<AppState> {
     Router::new()
@@ -171,11 +175,13 @@ async fn queue(
         raw,
     )?;
     let size = q.size();
-    Ok(super::moderation_queue::legacy(
-        load_page(&state, actor, &q).await?,
+    let page = load_page(&state, actor, &q).await?;
+    let headers = super::moderation_queue::legacy_link_headers(
+        page.next_cursor.as_deref(),
         "/api/v1/staff/moderation/appeals",
         size,
-    ))
+    );
+    Ok((headers, Wired(page.items)))
 }
 async fn queue_page(
     State(state): State<AppState>,
@@ -183,13 +189,13 @@ async fn queue_page(
         principal: actor, ..
     }: StaffAdmin,
     raw: RawQuery,
-) -> Result<Json<super::moderation_queue::QueuePage<AppealDto>>, ApiError> {
+) -> Result<Wired<super::moderation_queue::QueuePage<AppealDto>>, ApiError> {
     let q = super::moderation_queue::query(
         actor,
         crate::domain::moderation_queue::QueueKind::Appeals,
         raw,
     )?;
-    Ok(Json(load_page(&state, actor, &q).await?))
+    Ok(Wired(load_page(&state, actor, &q).await?))
 }
 async fn load_page(
     state: &AppState,
@@ -215,14 +221,14 @@ async fn detail(
         principal: actor, ..
     }: StaffAdmin,
     Path(raw): Path<String>,
-) -> Result<Json<DetailDto>, ApiError> {
+) -> Result<Wired<DetailDto>, ApiError> {
     let (appeal, title, document) = appeals::detail(
         state.vink.store().pool(),
         actor,
         AppealId::parse(&raw).ok_or(ApiError::NotFound)?,
     )
     .await?;
-    Ok(Json(DetailDto {
+    Ok(Wired(DetailDto {
         appeal: appeal.into(),
         title,
         document,
@@ -234,8 +240,8 @@ async fn conclude(
         principal: actor, ..
     }: StaffAdmin,
     Path(raw): Path<String>,
-    request: Result<Json<ConcludeRequest>, JsonRejection>,
-) -> Result<Json<AppealDto>, ApiError> {
+    request: Result<WireBody<ConcludeRequest>, WireBodyRejection>,
+) -> Result<Wired<AppealDto>, ApiError> {
     admin.require_recent_authentication(
         SensitiveOperation::AppealConclusion,
         time::OffsetDateTime::now_utc(),
@@ -255,7 +261,7 @@ async fn conclude(
         field: "reason",
         message: e.to_string(),
     })?;
-    Ok(Json(
+    Ok(Wired(
         appeals::conclude(
             state.vink.store().pool(),
             actor,
@@ -267,6 +273,87 @@ async fn conclude(
         .await?
         .into(),
     ))
+}
+
+impl FromProto for ConcludeRequest {
+    type Proto = staff_pb::ConcludeAppeal;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        let verdict = match staff_pb::AppealVerdict::try_from(value.verdict) {
+            Ok(staff_pb::AppealVerdict::Uphold) => "uphold",
+            Ok(staff_pb::AppealVerdict::Reverse) => "reverse",
+            _ => {
+                return Err(ApiError::Validation {
+                    field: "verdict",
+                    message: "expected uphold or reverse".into(),
+                });
+            }
+        };
+        Ok(Self {
+            expected_decision_version: required(
+                value.expected_decision_version,
+                "expected_decision_version",
+            )?,
+            verdict: verdict.into(),
+            reason: required(value.reason, "reason")?,
+        })
+    }
+}
+
+impl ToProto for AppealDto {
+    type Proto = staff_pb::Appeal;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::Appeal {
+            id: self.id.clone(),
+            work_id: self.work_id.clone(),
+            revision_id: self.revision_id.clone(),
+            decision_version: self.decision_version,
+            state: self.state.clone(),
+            notice: self.notice.into(),
+            resolution_reason: self.resolution_reason.clone(),
+            author_reason: self.author_reason.clone(),
+            resulting_decision_version: self.resulting_decision_version,
+            created_at: rfc3339(self.created_at),
+        }
+    }
+}
+
+impl ToProto for Vec<AppealDto> {
+    type Proto = staff_pb::Appeals;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::Appeals {
+            items: self.iter().map(ToProto::to_proto).collect(),
+        }
+    }
+}
+
+impl ToProto for super::moderation_queue::QueuePage<AppealDto> {
+    type Proto = staff_pb::AppealPage;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::AppealPage {
+            authority_key: self.authority_key.clone(),
+            items: self.items.iter().map(ToProto::to_proto).collect(),
+            next_cursor: self.next_cursor.clone(),
+        }
+    }
+}
+
+impl ToProto for DetailDto {
+    type Proto = staff_pb::AppealDetail;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::AppealDetail {
+            appeal: Some(self.appeal.to_proto()),
+            title: self.title.clone(),
+            document: Some(staff_pb::EditorialDocument {
+                format: self.document.format.clone(),
+                source: self.document.source.clone(),
+            }),
+        }
+    }
 }
 
 #[cfg(test)]

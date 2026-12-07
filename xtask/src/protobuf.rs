@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 const CATALOG_FILE: &str = "services/vink-app/contracts/http/v1/catalog.toml";
 const APP_GENERATED_DIR: &str = "services/vink-app/src/http/proto/generated";
+const ADMIN_GENERATED_DIR: &str = "apps/vink-admin/src/api/proto/generated";
 const WEB_GENERATED_DIR: &str = "apps/vink-web/src/contract/proto/generated";
 const IDENTITY_GENERATED_DIR: &str = "services/vink-identity/src/proto/generated";
 const APP_IDENTITY_GENERATED_DIR: &str = "services/vink-app/src/identity/proto/generated";
@@ -226,6 +227,7 @@ pub fn generate(root: &Path) -> Result<(), String> {
     for (dir, files) in [
         (root.join(APP_GENERATED_DIR), &outputs.app),
         (root.join(WEB_GENERATED_DIR), &outputs.web),
+        (root.join(ADMIN_GENERATED_DIR), &outputs.admin),
         (root.join(IDENTITY_GENERATED_DIR), &outputs.identity),
         (root.join(APP_IDENTITY_GENERATED_DIR), &outputs.app_identity),
         (
@@ -255,9 +257,10 @@ pub fn generate(root: &Path) -> Result<(), String> {
         }
     }
     println!(
-        "==> generated bindings: app={}, web={}, identity={}, app-identity={}, notifications={}, app-relay={}, app-inbox={}",
+        "==> generated bindings: app={}, web={}, admin={}, identity={}, app-identity={}, notifications={}, app-relay={}, app-inbox={}",
         outputs.app.len(),
         outputs.web.len(),
+        outputs.admin.len(),
         outputs.identity.len(),
         outputs.app_identity.len(),
         outputs.notifications.len(),
@@ -282,6 +285,7 @@ pub fn check(root: &Path) -> Result<(), String> {
     for (label, dir, expected) in [
         ("vink-app", root.join(APP_GENERATED_DIR), &outputs.app),
         ("vink-web", root.join(WEB_GENERATED_DIR), &outputs.web),
+        ("vink-admin", root.join(ADMIN_GENERATED_DIR), &outputs.admin),
         (
             "vink-identity",
             root.join(IDENTITY_GENERATED_DIR),
@@ -359,6 +363,7 @@ fn verify_generated_dir(
 struct GeneratedOutputs {
     app: BTreeMap<String, String>,
     web: BTreeMap<String, String>,
+    admin: BTreeMap<String, String>,
     identity: BTreeMap<String, String>,
     app_identity: BTreeMap<String, String>,
     notifications: BTreeMap<String, String>,
@@ -462,11 +467,17 @@ fn render_outputs(
         .remove("vink-notifications")
         .unwrap_or_default();
 
+    let app_descriptors = compiled
+        .iter()
+        .find(|(provider, _)| provider.name == "vink-app")
+        .map(|(_, descriptors)| descriptors)
+        .ok_or("missing vink-app descriptors")?;
     render_scoped_outputs(
         &catalog,
         &app_generated,
         &identity_generated,
         &notifications_generated,
+        app_descriptors,
     )
 }
 
@@ -475,6 +486,7 @@ fn render_scoped_outputs(
     app_generated: &BTreeMap<String, String>,
     identity_generated: &BTreeMap<String, String>,
     notifications_generated: &BTreeMap<String, String>,
+    app_descriptors: &FileDescriptorSet,
 ) -> Result<GeneratedOutputs, String> {
     let mut app = BTreeMap::new();
     let mut web = BTreeMap::new();
@@ -530,6 +542,56 @@ fn render_scoped_outputs(
         })
         .collect();
 
+    let admin_ops: Vec<&CatalogOperation> = app_ops
+        .iter()
+        .copied()
+        .filter(|op| {
+            op.surface == "staff" && op.callers.iter().any(|caller| caller == "vink-admin")
+        })
+        .collect();
+    let mut admin_packages: BTreeSet<_> = admin_ops
+        .iter()
+        .flat_map(|op| {
+            [
+                op.proto_request.as_deref(),
+                op.proto_response.as_deref(),
+                op.proto_error.as_deref(),
+            ]
+        })
+        .flatten()
+        .filter_map(|message| message.rsplit_once('.').map(|(package, _)| package))
+        .collect();
+    let packages_by_path: BTreeMap<_, _> = app_descriptors
+        .file
+        .iter()
+        .filter_map(|file| Some((file.name.as_deref()?, file.package.as_deref()?)))
+        .collect();
+    // Identical DTOs on the two moderation entrances share provider messages.
+    // Include only the packages their messages reference, plus their schema imports.
+    loop {
+        let imports: Vec<_> = app_descriptors
+            .file
+            .iter()
+            .filter(|file| {
+                file.package
+                    .as_deref()
+                    .is_some_and(|package| admin_packages.contains(package))
+            })
+            .flat_map(|file| file.dependency.iter())
+            .filter_map(|path| packages_by_path.get(path.as_str()).copied())
+            .collect();
+        let before = admin_packages.len();
+        admin_packages.extend(imports);
+        if admin_packages.len() == before {
+            break;
+        }
+    }
+    let mut admin: BTreeMap<_, _> = app_generated
+        .iter()
+        .filter(|(name, _)| admin_packages.contains(name.trim_end_matches(".rs")))
+        .map(|(name, body)| (name.clone(), body.clone()))
+        .collect();
+    admin.insert("operations.rs".into(), render_operations_rs(&admin_ops));
     app.insert("operations.rs".into(), render_operations_rs(&app_ops));
     web.insert("operations.rs".into(), render_operations_rs(&web_ops));
 
@@ -608,6 +670,7 @@ fn render_scoped_outputs(
     Ok(GeneratedOutputs {
         app,
         web,
+        admin,
         identity,
         app_identity,
         notifications,
@@ -1427,7 +1490,14 @@ message Item { string id = 1; optional int64 count = 2; Kind kind = 3; }
             ),
         ]);
         let catalog = Catalog { operation: vec![] };
-        let outputs = render_scoped_outputs(&catalog, &app_gen, &id_gen, &notif_gen).unwrap();
+        let outputs = render_scoped_outputs(
+            &catalog,
+            &app_gen,
+            &id_gen,
+            &notif_gen,
+            &FileDescriptorSet::default(),
+        )
+        .unwrap();
         assert!(!outputs.web.contains_key("vink.identity.rpc.v1.rs"));
         assert!(!outputs.web.contains_key("vink.notifications.inbox.v1.rs"));
         assert!(!outputs.app.contains_key("vink.identity.rpc.v1.rs"));

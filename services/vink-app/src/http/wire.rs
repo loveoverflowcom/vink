@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::ApiError;
-use super::proto::common_pb;
+use super::proto::{common_pb, vink::staff::common::v1 as staff_pb};
 
 pub const MEDIA_TYPE_JSON: &str = "application/json";
 pub const MEDIA_TYPE_PROTOBUF: &str = "application/protobuf";
@@ -292,6 +292,16 @@ pub fn encode_error(format: WireFormat, error: ApiError, vary_accept: bool) -> R
 
     let body = match actual_format {
         WireFormat::Json => serde_json::to_vec(&envelope).unwrap_or_default(),
+        WireFormat::Protobuf if STAFF_ERRORS.try_with(|_| ()).is_ok() => staff_pb::ErrorEnvelope {
+            error: Some(staff_pb::ErrorBody {
+                code: envelope.error.code.into(),
+                message: envelope.error.message,
+                current_version: envelope.error.current_version,
+                field: envelope.error.field.map(str::to_owned),
+                current_revision_id: envelope.error.current_revision_id,
+            }),
+        }
+        .encode_to_vec(),
         WireFormat::Protobuf => common_pb::ErrorEnvelope::from(&envelope).encode_to_vec(),
     };
     let mut response = (status, Body::from(body)).into_response();
@@ -324,6 +334,7 @@ pub fn encode_error(format: WireFormat, error: ApiError, vary_accept: bool) -> R
 
 tokio::task_local! {
     static NEGOTIATED: WireFormat;
+    static STAFF_ERRORS: ();
 }
 
 /// The response representation negotiated for the current request (`Json` outside [`negotiate`]).
@@ -357,6 +368,14 @@ pub async fn negotiate(request: axum::extract::Request, next: axum::middleware::
         headers.append(header::VARY, HeaderValue::from_static("Accept"));
     }
     response
+}
+
+/// Keeps Staff error bindings and Product error bindings on their own surfaces.
+pub async fn negotiate_staff(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    STAFF_ERRORS.scope((), negotiate(request, next)).await
 }
 
 /// Provider-owned mapping from an HTTP contract value to its Protobuf message.

@@ -9,7 +9,9 @@ use vink_web_auth::{
     AppScope, AuthConfig, ChannelNamespace, Observation, Projection, SessionOwner, Settlement,
 };
 
+use crate::api::proto::{self, auth, operations};
 use crate::api::{self, Failure};
+use prost::Message;
 
 /// Vink Admin's own owner scope and tab channel: never Product's `vink-session`.
 pub const AUTH: AuthConfig = AuthConfig {
@@ -46,6 +48,31 @@ pub enum Answer {
     Anonymous,
     Ineligible,
     Active { staff: Staff, session: SessionTimes },
+}
+
+impl proto::Decode for Answer {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        use auth::session_response::State;
+        match auth::SessionResponse::decode(bytes).ok()?.state? {
+            State::Anonymous(_) => Some(Self::Anonymous),
+            State::Ineligible(_) => Some(Self::Ineligible),
+            State::Active(active) => {
+                let staff = active.staff?;
+                let times = active.session?;
+                Some(Self::Active {
+                    staff: Staff {
+                        principal_id: staff.principal_id,
+                        display_name: staff.display_name,
+                    },
+                    session: SessionTimes {
+                        authenticated_at: times.authenticated_at,
+                        recent_until: times.recent_until,
+                        expires_at: times.expires_at,
+                    },
+                })
+            }
+        }
+    }
 }
 
 /// What the shell may assume now.
@@ -126,7 +153,8 @@ impl AdminSession {
     pub fn refresh(self) {
         let ticket = self.owner.write_value().begin_check();
         leptos::task::spawn_local(async move {
-            let reply = api::request::<(), Answer>("GET", api::SESSION, None).await;
+            let reply =
+                api::request_typed::<(), Answer>(&operations::STAFF_AUTH_SESSION, None).await;
             self.reads.update(|count| *count += 1);
             self.settle(ticket, reply);
         });
@@ -184,7 +212,7 @@ impl AdminSession {
     /// outage so the person can retry; either way the shell reads the session again.
     pub async fn sign_out(self) -> Result<(), Failure> {
         self.owner.write_value().expect_session_change();
-        let result = api::request::<(), ()>("DELETE", api::SESSION, None).await;
+        let result = api::request_typed::<(), ()>(&operations::STAFF_AUTH_LOGOUT, None).await;
         self.announce();
         self.refresh();
         result
@@ -217,6 +245,22 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn staff_session_binary_and_rollback_json_have_the_same_projection() {
+        use crate::api::proto::Decode;
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../services/vink-app/contracts/http/v1/fixtures");
+        for state in ["active", "anonymous", "ineligible"] {
+            let json = std::fs::read(path.join(format!("staff.session.{state}.json"))).unwrap();
+            let binary =
+                std::fs::read(path.join(format!("staff.auth.session.{state}.pb"))).unwrap();
+            let expected: Answer = serde_json::from_slice(&json).unwrap();
+            assert_eq!(Answer::decode(200, &binary), Some(expected));
+        }
+        assert!(Answer::decode(200, &[]).is_none());
+        assert!(Answer::decode(200, &[0x1a, 0]).is_none());
     }
 
     /// The App owns the Staff session examples; this app decodes them, and nothing else.

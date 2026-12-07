@@ -1,15 +1,15 @@
 //! Routes for community review and platform administration. Both call the same writers with
 //! the authority basis that belongs to their entrance.
-use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::Router;
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{FromRequestParts, OriginalUri, Path, Query, RawQuery, State};
 use axum::http::{HeaderValue, StatusCode, header, request::Parts};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use axum::{Json, Router};
 use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-use super::api::{comment_id, json_body, page_query, wire_body, work_id};
+use super::api::{comment_id, page_query, wire_body, work_id};
 use super::auth::staff::{SensitiveOperation, StaffAdmin};
 use super::contract::{
     AddNoteReq, AutomationStateDto, CaseDetailDto, CaseExpectedVersionReq, CaseOpenedDto,
@@ -18,8 +18,8 @@ use super::contract::{
     ModerationDecisionResponse, ModerationQueueResponse, NoteRecordDto, PageQuery,
     SetAutomationModeReq, TakeoverReq,
 };
-use super::proto::WorkModerationQueue;
-use super::wire::{WireBody, WireBodyRejection, Wired};
+use super::proto::{WorkModerationQueue, vink::staff::moderation::v1 as staff_pb};
+use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState};
 use crate::application::discussion::ModerateComment;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
@@ -608,9 +608,9 @@ async fn takeover_work_moderation_case(
     State(state): State<AppState>,
     StaffAdmin { principal, .. }: StaffAdmin,
     Path(raw): Path<String>,
-    body: Result<Json<TakeoverReq>, JsonRejection>,
+    body: Result<WireBody<TakeoverReq>, WireBodyRejection>,
 ) -> Result<Wired<CaseStatusDto>, ApiError> {
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let reason = DecisionReason::parse(&body.reason).map_err(|e| ApiError::Validation {
         field: "reason",
         message: e.to_string(),
@@ -674,9 +674,9 @@ async fn list_grants(
     StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
-) -> Result<Json<Vec<GrantFactsDto>>, ApiError> {
+) -> Result<Wired<Vec<GrantFactsDto>>, ApiError> {
     let grants = moderation_store::list_moderation_grants(state.vink.store().pool(), actor).await?;
-    Ok(Json(
+    Ok(Wired(
         grants
             .into_iter()
             .map(|g| GrantFactsDto {
@@ -719,13 +719,13 @@ async fn create_grant(
     admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
-    body: Result<Json<CreateGrantReq>, JsonRejection>,
-) -> Result<(StatusCode, Json<CreateGrantRes>), ApiError> {
+    body: Result<WireBody<CreateGrantReq>, WireBodyRejection>,
+) -> Result<(StatusCode, Wired<CreateGrantRes>), ApiError> {
     admin.require_recent_authentication(
         SensitiveOperation::GrantChange,
         OffsetDateTime::now_utc(),
     )?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let grantee = match body.grantee_kind.as_str() {
         "principal" => Grantee::Principal(PrincipalId::parse(&body.grantee_id).ok_or(
             ApiError::Validation {
@@ -798,7 +798,7 @@ async fn create_grant(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(CreateGrantRes {
+        Wired(CreateGrantRes {
             grant_id: grant_id.to_string(),
         }),
     ))
@@ -832,13 +832,13 @@ async fn create_group(
     admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
-    body: Result<Json<CreateGroupReq>, JsonRejection>,
-) -> Result<(StatusCode, Json<CreateGroupRes>), ApiError> {
+    body: Result<WireBody<CreateGroupReq>, WireBodyRejection>,
+) -> Result<(StatusCode, Wired<CreateGroupRes>), ApiError> {
     admin.require_recent_authentication(
         SensitiveOperation::GroupChange,
         OffsetDateTime::now_utc(),
     )?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     let group_id = moderation_store::create_moderation_group(
         state.vink.store().pool(),
         actor,
@@ -848,7 +848,7 @@ async fn create_group(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(CreateGroupRes {
+        Wired(CreateGroupRes {
             group_id: group_id.to_string(),
         }),
     ))
@@ -884,13 +884,13 @@ async fn add_group_member(
         principal: actor, ..
     }: StaffAdmin,
     Path(raw): Path<String>,
-    body: Result<Json<GroupMemberReq>, JsonRejection>,
+    body: Result<WireBody<GroupMemberReq>, WireBodyRejection>,
 ) -> Result<StatusCode, ApiError> {
     admin.require_recent_authentication(
         SensitiveOperation::GroupChange,
         OffsetDateTime::now_utc(),
     )?;
-    let body = json_body(body)?;
+    let body = wire_body(body)?;
     set_group_member(&state, actor, &raw, &body.principal_id, true).await
 }
 
@@ -913,10 +913,10 @@ async fn get_automation_state(
     StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
-) -> Result<Json<AutomationStateDto>, ApiError> {
+) -> Result<Wired<AutomationStateDto>, ApiError> {
     let automation =
         moderation_store::read_automation_for_admin(state.vink.store().pool(), actor).await?;
-    Ok(Json(AutomationStateDto::new(
+    Ok(Wired(AutomationStateDto::new(
         automation,
         state.vink.store().evaluator,
     )))
@@ -927,9 +927,9 @@ async fn set_automation_mode(
     admin @ StaffAdmin {
         principal: actor, ..
     }: StaffAdmin,
-    body: Result<Json<SetAutomationModeReq>, JsonRejection>,
-) -> Result<Json<AutomationStateDto>, ApiError> {
-    let body = json_body(body)?;
+    body: Result<WireBody<SetAutomationModeReq>, WireBodyRejection>,
+) -> Result<Wired<AutomationStateDto>, ApiError> {
+    let body = wire_body(body)?;
     let expected_version =
         AutomationVersion::new(body.expected_version).ok_or(ApiError::Validation {
             field: "expected_version",
@@ -980,8 +980,97 @@ async fn set_automation_mode(
         state.vink.store().evaluator,
     )
     .await?;
-    Ok(Json(AutomationStateDto::new(
+    Ok(Wired(AutomationStateDto::new(
         next,
         state.vink.store().evaluator,
     )))
+}
+
+impl FromProto for CreateGroupReq {
+    type Proto = staff_pb::GroupName;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            name: required(value.name, "name")?,
+        })
+    }
+}
+
+impl ToProto for CreateGroupRes {
+    type Proto = staff_pb::GroupId;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::GroupId {
+            group_id: self.group_id.clone(),
+        }
+    }
+}
+
+impl FromProto for GroupMemberReq {
+    type Proto = staff_pb::GroupMember;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            principal_id: required(value.principal_id, "principal_id")?,
+        })
+    }
+}
+
+impl FromProto for TakeoverReq {
+    type Proto = staff_pb::TakeoverRequest;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            expected_version: required(value.expected_version, "expected_version")?,
+            reason: required(value.reason, "reason")?,
+        })
+    }
+}
+
+impl ToProto for Vec<GrantFactsDto> {
+    type Proto = staff_pb::Grants;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::Grants {
+            items: self
+                .iter()
+                .map(|grant| staff_pb::Grant {
+                    id: grant.id.clone(),
+                    grantee_kind: grant.grantee_kind.clone(),
+                    grantee_id: grant.grantee_id.clone(),
+                    capability: grant.capability.clone(),
+                    scope_kind: grant.scope_kind.clone(),
+                    scope_work_id: grant.scope_work_id.clone(),
+                    expires_at: grant.expires_at.clone(),
+                    revoked: grant.revoked,
+                    origin: grant.origin.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl FromProto for CreateGrantReq {
+    type Proto = staff_pb::CreateGrantRequest;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            grantee_kind: required(value.grantee_kind, "grantee_kind")?,
+            grantee_id: required(value.grantee_id, "grantee_id")?,
+            capability: required(value.capability, "capability")?,
+            scope_kind: required(value.scope_kind, "scope_kind")?,
+            scope_work_id: value.scope_work_id,
+            expires_at: value.expires_at,
+        })
+    }
+}
+
+impl ToProto for CreateGrantRes {
+    type Proto = staff_pb::AppointmentId;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::AppointmentId {
+            grant_id: self.grant_id.clone(),
+        }
+    }
 }

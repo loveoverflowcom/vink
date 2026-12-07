@@ -448,6 +448,21 @@ fn surface_page(catalog: &Catalog, surface: &str, label: &str) -> String {
         if !links.is_empty() {
             writeln!(out, "- Fixture: {}", links.join(", ")).unwrap();
         }
+        if surface == "staff"
+            && let (Some(schema), Some(response), Some(error)) =
+                (&op.proto_schema, &op.proto_response, &op.proto_error)
+        {
+            let request = op.proto_request.as_deref().unwrap_or("không có body");
+            writeln!(out,
+                "- [Schema](../../{contract}/proto/{schema}) · Request `{request}` · Success `{response}` · Refusal `{error}`"
+            ).unwrap();
+            let fixtures: Vec<_> = op
+                .proto_fixtures
+                .iter()
+                .map(|name| format!("[{name}](../../{contract}/fixtures/{name})"))
+                .collect();
+            writeln!(out, "- Fixture Protobuf · {}", fixtures.join(", ")).unwrap();
+        }
         writeln!(out).unwrap();
     }
     out.trim_end().to_owned() + "\n"
