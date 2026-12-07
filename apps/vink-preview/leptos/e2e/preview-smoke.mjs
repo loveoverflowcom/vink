@@ -847,15 +847,16 @@ async function components(page) {
       animation.transitionProperty === 'box-shadow' || animation.transitionProperty === 'background-color');
     await Promise.all(transitions.map(animation => animation.finished));
     const s = getComputedStyle(shell), c = getComputedStyle(i), l = getComputedStyle(document.querySelector('label[for=title]'));
+    const error = document.getElementById('title-error');
     return { shell: [s.outlineWidth, s.outlineOffset, s.outlineColor, s.boxShadow],
       input: [c.outlineWidth, c.borderWidth, c.boxShadow], label: l.fontSize,
       labelBottom: document.querySelector('label[for=title]').getBoundingClientRect().bottom,
       inputTop: i.getBoundingClientRect().top, outlineStyle: s.outlineStyle,
-      fill: s.backgroundColor, labelColor: l.color };
+      fill: s.backgroundColor, labelColor: l.color, errorColor: error ? getComputedStyle(error).color : null };
   })()`);
-  const hasBottomIndicator = (paint, width) => paint.outlineStyle === 'none' &&
+  const hasBottomIndicator = (paint, width, color = paint.labelColor) => paint.outlineStyle === 'none' &&
     paint.input[0] === '0px' && paint.input[2] === 'none' &&
-    paint.shell[3] === `${paint.labelColor} 0px -${width}px 0px 0px inset`;
+    paint.shell[3] === `${color} 0px -${width}px 0px 0px inset`;
   await page.eval(`document.activeElement?.blur(); window.fieldIdentity = document.getElementById('title')`);
   const emptyPaint = await fieldPaint();
   check(emptyPaint.outlineStyle === 'none' && emptyPaint.shell[3] === 'none' &&
@@ -896,8 +897,9 @@ async function components(page) {
   const errorPaint = await fieldPaint();
   await page.eval(`document.getElementById('title').focus()`);
   const errorFocusPaint = await fieldPaint();
-  check(hasBottomIndicator(errorPaint, 1) && hasBottomIndicator(errorFocusPaint, 2) &&
-    errorPaint.labelColor === errorFocusPaint.labelColor && errorFocusPaint.labelColor !== focusPaint.labelColor,
+  check(hasBottomIndicator(errorPaint, 1, errorPaint.errorColor) &&
+    hasBottomIndicator(errorFocusPaint, 2, errorFocusPaint.errorColor) &&
+    errorPaint.errorColor === errorFocusPaint.errorColor && errorFocusPaint.errorColor !== focusPaint.labelColor,
     `FloatingTonal: the 1px error indicator becomes 2px when focused and keeps its error color (${JSON.stringify(errorFocusPaint)})`);
   await page.capture('field.text-field--invalid-focus--light--1440');
   await page.emulate('forced-colors', 'active');
