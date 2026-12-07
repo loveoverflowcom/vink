@@ -72,7 +72,7 @@ tham gia build. Feature được kích hoạt và code liên kết khác nhau.
 
 Số byte trong bảng là kích thước từng tệp sau khi nén offline bằng Node 22.15.0. Rust 1.100.1,
 bindgen 0.2.130, profile `wasm-release`, macOS 15.6 trên Apple M4. Baseline lịch sử 1,89 MiB
-ở #490 thuộc hydrate trên SHA khác. Để đo lại, chạy `cargo xtask build spa --release` và
+ở #490 thuộc hydrate trên SHA khác. Để đo lại, chạy `VINK_WASM_SPLIT=0 cargo xtask build spa --release` và
 `cargo xtask build web --release` qua local-budget. Sau **mỗi** build, giữ bản
 `target/wasm32-unknown-unknown/wasm-release/vink_web.wasm` riêng cho chế độ vừa chạy.
 Dùng lại các cờ bindgen của [packager](../../xtask/src/web_assets.rs), bỏ
@@ -159,6 +159,88 @@ bài mẫu mà chỉ tải core. Khi mở trực tiếp URL nháp, Chrome tải 
 yêu cầu đăng nhập. Phần giảm ở lượt đầu là 6.470 byte (0,40%), còn tổng khi vào Bàn viết
 tăng 5.204 byte. Đây là phép thử điều hướng trực tiếp. Tên symbol có thể đổi khi sửa Rust
 hoặc tối ưu liên kết. Phương án này chưa đủ cơ sở để đưa danh sách tên hàm vào build Product.
+
+### Ngân sách WASM cho standalone (#905)
+
+Xtask kiểm trên package staging trước publish, kể cả khi bindgen báo `HIT`. Mỗi closure chỉ
+được có module của chính miền đó và chunk dùng chung có trong manifest. Kiểm digest trước khi
+đo. Node dùng đúng bộ nén Brotli q11 của packager. Kích thước gốc được tính cho asset không
+thu nhỏ khi nén. Không tính CSS, font, API hoặc bản JS CodeMirror tải theo thao tác vào ngân sách khởi động.
+
+| Giới hạn release CSR split | Byte tối đa |
+| --- | ---: |
+| WASM lõi | 1.180.000 |
+| Khởi động gồm WASM lõi, JS entry, loader, toàn bộ snippet của bindgen | 1.240.000 |
+| WASM lõi và mọi module có thể tải theo hành trình | 2.200.000 |
+
+Khám phá, Reader và Thẻ là đường đọc trực tiếp nên đi cùng shell trong lõi. Hồ sơ tác giả,
+danh sách liên quan và bộ sưu tập công khai tải theo route người đọc mở. Bàn viết, Editor,
+quản lý bộ sưu tập, tài khoản, chỉnh hồ sơ/quyền riêng tư và thông báo có các closure riêng.
+Cụm Editor tải renderer cùng lúc với đọc nháp theo quyền. Tìm tác giả dùng resource của Khám
+phá và chỉ tải phần trình bày theo phạm vi tìm. Điều khiển Xếp hạng tải khi chọn chế độ có cờ
+hiệu lực. Chi tiết kiểm duyệt tải khi mở đối tượng. Nút xuất bản đi cùng Editor để giữ thao tác
+gửi duyệt và trạng thái lưu. Nhận xét dùng lại cơ chế CodeMirror theo thao tác. Staff Admin và
+Preview phát hành bằng gói riêng. [Điểm tách](../../apps/vink-web/src/split_routes.rs)
+
+Đối chứng artifact tại `703ac5e5a2783b1b7faa0dcaeb9808c6ff00919f` sau tích hợp #909.
+Cùng macOS Apple M4, Rust 1.100.1 và bindgen 0.2.130, cùng cấu hình release và dữ liệu
+build. Cột all-WASM tính tất cả module một lần. CodeMirror có ngân sách riêng.
+
+| Byte Brotli q11 | Monolith | Split | Chênh lệch |
+| --- | ---: | ---: | ---: |
+| WASM lõi | 1.622.733 | 1.113.007 | −31,41% |
+| JS + WASM khởi động | 1.638.011 | 1.130.265 | −31,00% |
+| Toàn bộ WASM | 1.622.733 | 2.033.630 | +25,32% |
+
+Từ lõi, nhóm Bàn viết thêm 149.341 B, Editor thêm 238.539 B, hồ sơ tác giả thêm 194.841 B,
+Thông báo thêm 43.544 B và bộ sưu tập công khai thêm 18.901 B ở lượt đầu. Các số đã gồm
+chunk dùng chung của từng nhóm. Khi một hành trình đi qua nhiều nhóm, trình duyệt tải mỗi
+chunk dùng chung một lần trong document.
+
+```sh
+cargo xtask build spa --release
+VINK_WASM_SPLIT=0 cargo xtask build spa --release
+VINK_STANDALONE_PERF_PAIR=1 cargo xtask verify web --scenario standalone --release --capture checks
+```
+
+Kịch bản browser dùng hai origin loopback của cùng fixture PostgreSQL và API. Baseline đặt
+monolith ở site scratch riêng. Mỗi cặp đảo thứ tự, chạy ở viewport 390×844, 40 ms latency,
+20 Mbit/s nhận và 4 Mbit/s gửi qua CDP. Mỗi biến thể có 5 mẫu ở CPU 1× và 20 ở 4× cho
+từng trạng thái cold, reload, reopen. Cold dùng context mới, reload và reopen dùng cache của
+context đó. Mốc văn bản là heading Khám phá có nội dung trong DOM. Mốc sẵn sàng là khi có
+liên kết tác phẩm. Đây là mốc DOM và readiness của fixture. Gate so p50 tối đa baseline
+× 1,10 + 100 ms và p95 tối đa baseline × 1,15 + 100 ms. Ghi tổng long task đến readiness,
+byte từ Resource Timing và thời gian từ click đến hồ sơ tác giả ở lượt đầu và lượt lặp.
+Raw ledger ở `target/verify-web/<run-id>/standalone/wasm-split-performance.json`.
+[Đối chứng và gate](../../apps/vink-web/e2e/web-split-performance.mjs)
+
+Lượt Chrome đối chứng `703ac5e5` có 150 quan sát Khám phá và 100 lượt vào hồ sơ tác giả.
+Host Node loopback phục vụ identity encoding. Kích thước Brotli ở bảng trên được đo offline.
+Bảng dưới dùng CPU 4×, n=20 mỗi biến thể và trạng thái, đơn vị ms. Mỗi ô ghi p50 / p95.
+
+| Mốc | Monolith | Split |
+| --- | ---: | ---: |
+| Heading Khám phá, cold | 3.990 / 4.007 | 2.648 / 2.660 |
+| Sẵn sàng Khám phá, cold | 4.081 / 4.103 | 2.738 / 2.754 |
+| Sẵn sàng Khám phá, reload | 3.738 / 3.746 | 204 / 217 |
+| Sẵn sàng Khám phá, reopen | 3.896 / 3.919 | 432 / 442 |
+| Long task đến sẵn sàng, cold | 156 / 171 | 150 / 158 |
+| Bấm từ Reader đến hồ sơ, lần đầu | 128 / 152 | 564 / 584 |
+| Bấm từ Reader đến hồ sơ, lặp lại | 98 / 101 | 97 / 107 |
+
+Trong lab, Chrome truyền lại khoảng 8,78 MB mã monolith qua reload và reopen, trong khi
+các tệp split lấy từ cache. Không ngoại suy chênh lệch warm sang cache CDN hoặc thiết bị
+khác. Lần đầu bấm hồ sơ tốn thêm khoảng 436 ms ở CPU 4× trong cấu hình này, phần đánh đổi
+để giảm chi phí cho mọi khách mở Khám phá và Reader. Lượt lặp dùng lại closure trong
+document. Chọn split mặc định cho build CSR release theo gate của đường đọc, giữ monolith
+làm fallback. Android thật, OS IME và tốc độ production chưa được đo trong lượt này.
+
+Reader giữ cùng nội dung và tương tác. Kiểm legacy bằng Chrome bật và tắt JS ở lát #903
+cho cùng SHA-256 văn bản, cùng title và giữ node đoạn đầu sau hydration. Đối chứng lịch sử
+#274 cung cấp số byte và chi phí CPU giữa vòng lặp hydrate từng đoạn, static subtree và
+containment. CSR tiếp tục dùng shell tĩnh cùng API công khai, còn HTML của legacy mang toàn
+văn cho deep link và no-JS. Trì hoãn Product Islands vì thêm yêu cầu sinh HTML theo route.
+[Đối chứng #274](#reader-nhiều-đoạn-274) · [Ranh giới #504](../architecture/edge-frontend.md)
 
 ## Khởi tạo WASM khi mở lại (#490)
 
