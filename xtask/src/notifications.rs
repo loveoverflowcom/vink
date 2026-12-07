@@ -577,10 +577,6 @@ impl Run<'_> {
         ))
     }
 
-    fn start_worker(&self, uid: u32) -> Result<Guard, String> {
-        self.start_worker_named(uid, "worker", None)
-    }
-
     fn start_worker_named(
         &self,
         uid: u32,
