@@ -253,6 +253,18 @@ fn browser_graph(root: &Path, label: &str, tree: &str) -> Result<(), String> {
         let service = owner.is_some_and(|p| p.starts_with("services"))
             || matches!(package, "axum" | "axum-core" | "sqlx")
             || package.starts_with("sqlx-");
+        let proto_tooling = matches!(
+            package,
+            "prost-build"
+                | "protox"
+                | "protox-parse"
+                | "protoc-bin-vendored"
+                | "tonic"
+                | "tonic-build"
+                | "tonic-prost"
+                | "tonic-reflection"
+                | "prost-reflect"
+        );
         let foreign_app = match label {
             // Admin may use packages, never another app (Product, Preview) or its editor.
             "Admin CSR" => {
@@ -262,7 +274,7 @@ fn browser_graph(root: &Path, label: &str, tree: &str) -> Result<(), String> {
             "Preview CSR" => matches!(package, "vink-web" | "vink-admin"),
             _ => package == "vink-admin" || owner.is_some_and(|p| p.starts_with(ADMIN_APP)),
         };
-        if service || foreign_app {
+        if service || proto_tooling || foreign_app {
             return Err(format!("{label} WASM contains forbidden dependency {line}"));
         }
     }
@@ -461,6 +473,9 @@ mod tests {
                 "unknown v0.1 (/work/services/added)",
                 "axum v0.8",
                 "sqlx-core v0.9",
+                "prost-build v0.14",
+                "protox v0.10",
+                "tonic v0.14",
             ] {
                 assert!(browser_graph(root, label, &format!("{tree}\n{denied}")).is_err());
             }
