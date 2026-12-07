@@ -79,7 +79,7 @@ formatters ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-
 | --- | --- |
 | Defect in a rule, API mapping or durable write | [vink-logic-fix](../vink-logic-fix/SKILL.md) pairs the failing caller with a control at the responsible boundary. For an intermittent or unexplained failure, first isolate it with [vink-debug](../vink-debug/SKILL.md). |
 | Diff planner, claim→check matrix, provenance, statuses | [Verification guide](references/verification.md) |
-| API-first contracts, surface isolation, fixtures & compatibility | [API contracts](references/api-contracts.md) |
+| New Protobuf business APIs, migration of existing HTTP/RPC operations, fixtures and rollback | [API contracts](references/api-contracts.md) |
 | State, permission, lifecycle or retry race impact | [vink-behavior](../vink-behavior/SKILL.md) |
 | Publication gates, revisions, moderation, tombstones | [vink-publication](../vink-publication/SKILL.md) |
 | Module/crate splits, boundary refactors, coupling cost | [Physical design](../vink-architect/references/physical-design.md) |

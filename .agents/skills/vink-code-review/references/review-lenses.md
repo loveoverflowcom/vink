@@ -29,6 +29,9 @@ triggered section. `AGENTS.md` already covers baseline boundaries.
   events, update provider docs, golden fixtures and every decoder together, keep error `code` and
   HTTP status distinct, and bind events to subject IDs/generations. Never edit applied SQL
   migrations; check rolling upgrades, migrator/runtime role fences and fresh/upgrade/restore paths.
+- For new or migrated business APIs, trace the mounted operation to the provider's Protobuf
+  schema, generated consumer binding and success/refusal fixtures. Check drift and supported
+  old/new pairs using the [API contract guide](../../vink-engineering/references/api-contracts.md).
 - Check route promotion, assets and deletions against the
   [Web/Preview boundary](../../../../docs/engineering/web-preview-boundary.md). For
   UI/formatting/policy moves, trace non-UI callers, Cargo/Gradle selectors, fingerprints, negative

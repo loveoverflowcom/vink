@@ -14,6 +14,10 @@ Vink has shared `:ui`/`:patterns` libraries, `:diagnostics` specimens, JVM Deskt
 product app**, account/session, draft persistence or service-backed native editor; `[Mẫu]` recipes
 remain samples. Never scaffold a native app or copy Web/Cantos services.
 
+When a native product caller exists, its network adapter consumes the provider's versioned
+Protobuf schema and binary fixtures. Keep generated messages and HTTP dependencies out of
+`:ui` and `:patterns`. [API contracts](../vink-engineering/references/api-contracts.md)
+
 - `:ui` (`packages/ui-system/cmp/ui`): primitives, tokens, theme, pure state/navigation/toggle rules.
 - `:patterns` (`packages/ui-system/cmp/patterns`): DTO-free compositions (`:patterns → :ui`, never `:preview`).
 - `:diagnostics` (`packages/ui-system/cmp/diagnostics`): deterministic specimens, replay, inspector, recipes.

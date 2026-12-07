@@ -23,6 +23,9 @@ real reader/writer flows; example fixtures live in `apps/vink-preview/leptos`
 | Document & CodeMirror 6 | `src/{document,editor}.rs` (`BodySource::snapshot`), `apps/vink-web/editor/` |
 | Primitives, patterns, tokens, time | `packages/ui-system/shared/tokens.json`, `vink-ui`, `vink-patterns`, `vink-intl` (RFC 3339; viewer zone and reactive clock come from the renderer) ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ)) |
 
+- For new or migrated HTTP operations, generate the Web or Admin binding from the provider's
+  Protobuf schema and map it in the fetch adapter. Verify errors and uncertain writes against
+  the [API contract](../vink-engineering/references/api-contracts.md) before wiring a screen.
 - **CSR (`csr`, `mount()`):** static HTML boots the router and calls same-origin `/api/v1`. Build
   with `cargo xtask build spa`; verify with `--scenario standalone` (omitted from default `verify web`).
   [Edge rollout](../../../docs/engineering/edge-frontend-implementation.md)
