@@ -839,6 +839,66 @@ pub struct ProvisionedPrincipal {
     pub created: bool,
 }
 
+#[derive(Serialize)]
+#[cfg(any(test, feature = "browser"))]
+pub(crate) struct RecoveryStart {
+    pub email: String,
+    pub previous_request_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct RecoveryProof {
+    pub request_id: String,
+    pub operation_id: String,
+    pub code: String,
+    pub password: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DeletionProof {
+    pub operation_id: String,
+    #[serde(flatten)]
+    pub method: DeletionMethod,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "method", rename_all = "snake_case")]
+pub(crate) enum DeletionMethod {
+    Password { username: String, password: String },
+    EmailCode { challenge_id: String, code: String },
+}
+
+#[cfg(any(test, feature = "browser"))]
+#[derive(Serialize)]
+pub(crate) struct DeletionStatus {
+    pub operation_id: String,
+}
+
+#[cfg(any(test, feature = "browser"))]
+#[derive(Deserialize)]
+pub(crate) struct RecoveryChallenge {
+    pub request_id: String,
+    pub expires_at: String,
+}
+
+#[cfg(any(test, feature = "browser"))]
+#[derive(Deserialize)]
+pub(crate) struct RecoveryReceipt {
+    pub completed: bool,
+}
+
+#[cfg(any(test, feature = "browser"))]
+#[derive(Deserialize)]
+pub(crate) struct DeletionChallenge {
+    pub challenge_id: String,
+}
+
+#[cfg(any(test, feature = "browser"))]
+#[derive(Deserialize)]
+pub(crate) struct DeletionReceipt {
+    pub state: crate::account::DeletionStage,
+}
+
 /// A success body. `204 No Content` (and any empty body) decodes as JSON `null`, so `()` is a
 /// lawful answer and a type that needs fields is still refused.
 pub fn decode_success<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::contract::{DeletionMethod, DeletionProof};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -136,16 +137,17 @@ fn DeletionForm(
             focus("account-deletion-title");
         }
     });
-    let confirm = move |proof: serde_json::Value| {
+    let confirm = move |method: DeletionMethod| {
         let Some(id) = operation_id() else {
             error.set(Some(AuthError::Network));
             return;
         };
-        let mut proof = proof;
-        proof["operation_id"] = serde_json::Value::String(id.clone());
         session.dispatch(
             epoch,
-            Command::ConfirmDeletion(proof),
+            Command::ConfirmDeletion(DeletionProof {
+                operation_id: id.clone(),
+                method,
+            }),
             move |result| match result {
                 Ok(Reply::Deletion(next)) => {
                     let _ = stage.try_set(Some(next));
@@ -201,7 +203,7 @@ fn DeletionForm(
                         event.prevent_default();
                         if let (Some(username), Some(value)) = (username.read(), password.read()) {
                             password.clear();
-                            confirm(serde_json::json!({ "method": "password", "username": username, "password": value }));
+                            confirm(DeletionMethod::Password { username, password: value });
                         }
                     }>
                         <PasswordFields purpose=PasswordUse::Deletion username password error />
@@ -215,7 +217,7 @@ fn DeletionForm(
                     <form class="vk-account-form" method="post" on:submit=move |event| {
                         event.prevent_default();
                         if let Some(value) = code_value(code, error) {
-                            confirm(serde_json::json!({ "method": "email_code", "challenge_id": challenge_id, "code": value }));
+                            confirm(DeletionMethod::EmailCode { challenge_id: challenge_id.clone(), code: value });
                         }
                     }>
                         <p role="status">"Nếu email đã được xác minh trên tài khoản, Vink sẽ gửi mã đến địa chỉ đó."</p>

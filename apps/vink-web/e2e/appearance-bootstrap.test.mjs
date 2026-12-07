@@ -64,6 +64,10 @@ function createBootstrapSandbox(extra = {}) {
     window: win,
     document: {
       documentElement: root,
+      querySelector(selector) {
+        assert.equal(selector, "meta[name='vink-api-codec']");
+        return extra.authCodec ? {getAttribute: () => extra.authCodec} : null;
+      },
       getElementById(id) {
         return {
           getAttribute() { return links.get(id); },
@@ -104,7 +108,7 @@ test('appearance bootstrap starts a single-use no-store session preflight withou
   assert.equal(calls[0].url, '/api/v1/auth/session');
   assert.equal(calls[0].init.credentials, 'same-origin');
   assert.equal(calls[0].init.cache, 'no-store');
-  assert.equal(calls[0].init.headers.accept, 'application/json');
+  assert.equal(calls[0].init.headers.accept, 'application/protobuf, application/json;q=0.5');
   assert.deepEqual(root.dataset, {});
   assert.equal(typeof win.__vinkSessionPreflight, 'function');
 
@@ -155,4 +159,15 @@ test('discarding an unconsumed preflight aborts the request and clears the slot'
   assert.equal(aborted, true);
   assert.equal(closed, true);
   assert.equal(win.__vinkSessionPreflight, undefined);
+});
+
+test('session preflight uses the same explicit JSON rollback as Product Web', async () => {
+  const calls = [];
+  const {sandbox, win} = createBootstrapSandbox({
+    authCodec: ' JSON ',
+    fetch(url, init) { calls.push(init.headers.accept); return Promise.resolve({status: 200}); },
+  });
+  runInNewContext(bootstrap, sandbox);
+  assert.deepEqual(calls, ['application/json']);
+  await win.__vinkSessionPreflight(true);
 });

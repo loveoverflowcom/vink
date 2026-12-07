@@ -9,20 +9,15 @@
 
 use std::cell::RefCell;
 
-use gloo_net::http::Request;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use gloo_net::http::{Request, Response};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
 use crate::{
-    AuthError, ChannelNamespace, Observation, PasswordCredentials, Projection, SessionAnswer,
-    SessionRead, refusal_needs_session_check,
+    AuthError, ChannelNamespace, Observation, Projection, SessionAnswer, SessionRead,
+    refusal_needs_session_check,
 };
 
 const AUTH_PREFIX: &str = "/api/v1/auth/";
-const SESSION: &str = "/api/v1/auth/session";
-/// Fallback when an active answer carries no projection; accepted only for the same principal.
-const SESSION_PROJECTION: &str = "/api/v1/auth/session/account";
 const DEADLINE_MS: i32 = 30_000;
 
 /// One timer per physical HTTP attempt. Dropping it clears the timer and aborts the fetch; an
@@ -65,22 +60,14 @@ impl Drop for Deadline {
     }
 }
 
-/// An empty success body (`204`) decodes as JSON `null`, so `()` is a lawful answer.
-fn decode_success<T: DeserializeOwned>(text: &str) -> Option<T> {
-    if text.trim().is_empty() {
-        serde_json::from_value(serde_json::Value::Null).ok()
-    } else {
-        serde_json::from_str(text).ok()
-    }
-}
-
-/// One `/auth` request. Errors keep their kind and the server's `Retry-After`.
-pub async fn request<B: Serialize, T: DeserializeOwned>(
+/// One same-origin, no-store auth request. The consumer selects and decodes the wire format.
+pub async fn request<T>(
     method: &str,
     path: &str,
-    expected: &[u16],
-    body: Option<&B>,
+    accept: &str,
+    body: Option<(&str, Vec<u8>)>,
     headers: &[(&str, &str)],
+    read: impl AsyncFnOnce(Response) -> Result<T, AuthError>,
 ) -> Result<T, AuthError> {
     let unexpected = AuthError::Unexpected { status: 0 };
     if !path.starts_with(AUTH_PREFIX) {
@@ -97,33 +84,19 @@ pub async fn request<B: Serialize, T: DeserializeOwned>(
     .abort_signal(Some(&signal))
     .credentials(web_sys::RequestCredentials::SameOrigin)
     .cache(web_sys::RequestCache::NoStore)
-    .header("accept", "application/json");
+    .header("accept", accept);
     let builder = headers.iter().fold(builder, |builder, (name, value)| {
         builder.header(name, value)
     });
     let request = match body {
-        Some(body) => builder.json(body),
+        Some((content_type, bytes)) => builder
+            .header("content-type", content_type)
+            .body(js_sys::Uint8Array::from(bytes.as_slice())),
         None => builder.build(),
     }
     .map_err(|_| unexpected)?;
     let response = request.send().await.map_err(|_| AuthError::Network)?;
-    let status = response.status();
-    if (200..300).contains(&status) {
-        if !expected.contains(&status) {
-            return Err(AuthError::Unexpected { status });
-        }
-        let text = response.text().await.map_err(|_| AuthError::Network)?;
-        return decode_success(&text).ok_or(AuthError::Unexpected { status });
-    }
-    let retry_after = response.headers().get("retry-after");
-    let envelope = response.json::<serde_json::Value>().await.ok();
-    let error = envelope.as_ref().map(|value| &value["error"]);
-    Err(AuthError::from_response(
-        status,
-        error.and_then(|e| e["code"].as_str()),
-        error.and_then(|e| e["field"].as_str()),
-        retry_after.as_deref(),
-    ))
+    read(response).await
 }
 
 /// Takes or discards the single-use `GET /api/v1/auth/session` preflight started in `<head>`
@@ -148,45 +121,32 @@ pub fn discard_preflight() {
     let _ = call_preflight(false);
 }
 
-async fn consume_preflight<P: DeserializeOwned>() -> Option<Result<SessionAnswer<P>, AuthError>> {
+/// Consumes the preflight response once. The consumer decodes the actual Content-Type.
+pub async fn take_preflight() -> Option<Response> {
     let promise = call_preflight(true)?;
     let value = wasm_bindgen_futures::JsFuture::from(promise).await.ok()?;
-    let response = value.dyn_into::<web_sys::Response>().ok()?;
-    let status = response.status();
-    if status == 200 {
-        let text_promise = response.text().ok()?;
-        let text = wasm_bindgen_futures::JsFuture::from(text_promise)
-            .await
-            .ok()?
-            .as_string()?;
-        return Some(decode_success(&text).ok_or(AuthError::Unexpected { status }));
-    }
-    Some(Err(AuthError::from_response(status, None, None, None)))
+    value
+        .dyn_into::<web_sys::Response>()
+        .ok()
+        .map(Response::from)
 }
 
-/// Reads the presented session. One `GET /auth/session` normally settles it, because the
-/// answer carries the consumer's projection (#492). Without it, the projection is a second
-/// read and the cookie can change in between: a projection of another principal is never
-/// combined with the first answer, and the read is retried at most once.
-pub async fn observe<P: Projection + DeserializeOwned>() -> Observation<P> {
+/// The session answer normally carries the consumer's projection (#492). Without it, the
+/// projection is a second read and the cookie can change in between. Never combine a projection
+/// of another principal with the first answer, and retry the read at most once.
+pub async fn observe<P: Projection>(
+    mut read_session: impl AsyncFnMut(bool) -> Result<SessionAnswer<P>, AuthError>,
+    mut read_projection: impl AsyncFnMut() -> Result<P, AuthError>,
+) -> Observation<P> {
     for attempt in 0..2 {
-        let answer = if attempt == 0 {
-            if let Some(preflight) = consume_preflight::<P>().await {
-                preflight
-            } else {
-                request::<(), SessionAnswer<P>>("GET", SESSION, &[200], None, &[]).await
-            }
-        } else {
-            request::<(), SessionAnswer<P>>("GET", SESSION, &[200], None, &[]).await
-        };
-        let Ok(answer) = answer else {
+        let Ok(answer) = read_session(attempt == 0).await else {
             return Observation::Unavailable;
         };
         let id = match SessionRead::from_answer(answer) {
             SessionRead::Settled(observation) => return observation,
             SessionRead::ReadProjection(id) => id,
         };
-        match request::<(), P>("GET", SESSION_PROJECTION, &[200], None, &[]).await {
+        match read_projection().await {
             Ok(projection) if projection.principal_id() == id => {
                 return Observation::Active(projection);
             }
@@ -195,19 +155,6 @@ pub async fn observe<P: Projection + DeserializeOwned>() -> Observation<P> {
         }
     }
     Observation::Unavailable
-}
-
-/// `POST /auth/login`. The answer is the new session decision, never a credential.
-pub async fn login_password<P: DeserializeOwned>(
-    credentials: &PasswordCredentials,
-) -> Result<SessionAnswer<P>, AuthError> {
-    request("POST", "/api/v1/auth/login", &[200], Some(credentials), &[]).await
-}
-
-/// `DELETE /auth/session` answers `204` only when the session is revoked (or there was none).
-/// Anything else, including no answer, is not a confirmed sign-out.
-pub async fn sign_out() -> Result<(), AuthError> {
-    request::<(), ()>("DELETE", SESSION, &[204], None, &[]).await
 }
 
 /// The tab signal of one surface. Any message only means "re-read the session".

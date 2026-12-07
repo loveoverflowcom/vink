@@ -26,7 +26,7 @@ tính, năng lực và quyền; gói này không lưu credential trong trình du
 | `AuthLane`, `LaneTicket`, `LaneFinish`, `Millis` | `account/flow.rs` | Lane ghi giữ request tới khi hoàn tất dù form đã unmount; `Retry-After` theo thao tác của consumer |
 | `AuthError`, `session_may_have_changed`, `refusal_needs_session_check`, `retry_after_seconds` | `flow.rs`, `forms`, `api.rs` | Phân biệt 401/403/409/429/503/mạng; kết quả ghi bất định phải đối soát, không replay |
 | `PasswordCredentials` | `forms.rs`, `contract.rs` | Input login thuộc client auth; không `Debug`/`Clone` |
-| `browser::{request, observe, login_password, sign_out}` | `account/browser.rs`, `api.rs` | Same-origin, `no-store`, deadline 30 s, chỉ `/api/v1/auth/`; một GET bình thường, fallback tối đa hai vòng |
+| `browser::{request, observe, take_preflight}` | `account/browser.rs`, `api.rs` | Same-origin, `no-store`, deadline 30 s, chỉ `/api/v1/auth/`; một GET bình thường, fallback tối đa hai vòng. Product Web sở hữu binding và codec |
 | `browser::{TabChannel, on_session_refusal, report_refusal, Deadline}` | `account/browser.rs`, `api.rs` | Tài nguyên có owner/teardown khi drop; tin nhắn tab chỉ báo "đọc lại phiên" |
 
 Bridge Leptos (CHOICE-02 B) nằm ở `apps/vink-web/src/account.rs`: state machine thuần của gói,

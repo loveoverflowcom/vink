@@ -4,8 +4,8 @@ use leptos::{prelude::*, task::spawn_local};
 use vink_web_auth::browser::{self as auth, TabChannel};
 
 use super::{Command, Reply, Session, flow::Operation};
-use crate::api;
-use crate::contract::{CurrentAccount, SessionStateKind as Kind};
+use crate::api::auth as api;
+use crate::contract::SessionStateKind as Kind;
 use crate::session::{AUTH, AuthError, Millis, Observation, SessionOwner, Standing};
 
 thread_local! {
@@ -67,8 +67,8 @@ pub(super) fn refresh(session: Session) {
     };
     session.checking.set(true);
     spawn_local(async move {
-        // One GET normally settles facts and account together; see `auth::observe`.
-        let observation: Observation = auth::observe::<CurrentAccount>().await;
+        // One GET normally settles facts and account together; see `api::observe`.
+        let observation: Observation = api::observe().await;
         let confirmed = observation != Observation::Unavailable;
         let changed = session
             .owner
@@ -110,7 +110,7 @@ fn accepted_session(state: crate::contract::SessionState) -> Result<Reply, AuthE
 
 async fn send(command: Command) -> Result<Reply, AuthError> {
     match command {
-        Command::Login(input) => accepted_session(auth::login_password(&input).await?),
+        Command::Login(input) => accepted_session(api::login(&input).await?),
         Command::Register(input) => accepted_session(api::register_password(input).await?),
         Command::RequestEmailCode(email) => {
             challenge_expiry(api::request_sign_in_code(email).await?)
@@ -121,44 +121,31 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
         }
         Command::PenName(name) => api::provision_principal(name).await.map(|_| Reply::Done),
         Command::RequestRecovery(email, previous) => {
-            let sent: api::RecoveryChallenge = api::recovery_post(
-                "challenges",
-                serde_json::json!({"email":email,"previous_request_id":previous}),
-                202,
-            )
-            .await?;
+            let sent = api::start_recovery(email, previous).await?;
             let expires = vink_intl::timestamp_millis(&sent.expires_at)
                 .ok_or(AuthError::Unexpected { status: 202 })?;
             Ok(Reply::RecoveryChallenge(sent.request_id, expires))
         }
         Command::CompleteRecovery(proof) => {
-            api::recovery_post::<()>("complete", proof, 204).await?;
+            api::complete_recovery(proof).await?;
             Ok(Reply::Done)
         }
         Command::RecoveryStatus(request, operation) => api::recovery_status(&request, &operation)
             .await
             .map(|receipt| Reply::RecoveryReceipt(receipt.completed)),
         Command::StartDeletion(email) => {
-            let sent: api::DeletionChallenge =
-                api::account_deletion("challenges", serde_json::json!({ "email": email }), &[202])
-                    .await?;
+            let sent = api::start_deletion(email).await?;
             Ok(Reply::DeletionChallenge(sent.challenge_id))
         }
         Command::ConfirmDeletion(proof) => {
-            let result: api::DeletionReceipt =
-                api::account_deletion("confirm", proof, &[200, 202]).await?;
+            let result = api::confirm_deletion(proof).await?;
             Ok(Reply::Deletion(result.state))
         }
         Command::DeletionStatus(id) => {
-            let result: api::DeletionReceipt = api::account_deletion(
-                "status",
-                serde_json::json!({ "operation_id": id }),
-                &[200, 202],
-            )
-            .await?;
+            let result = api::deletion_status(id).await?;
             Ok(Reply::Deletion(result.state))
         }
-        Command::SignOut => auth::sign_out().await.map(|()| Reply::Done),
+        Command::SignOut => api::sign_out().await.map(|()| Reply::Done),
     }
 }
 
