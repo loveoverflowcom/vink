@@ -5,7 +5,9 @@ use super::reputation_load::{client, cpu_sample, traffic_request};
 use super::*;
 use sqlx::ConnectOptions;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use vink_app::persistence::{reputation, reputation_projection, reputation_statistics::refresh};
 
 #[derive(Clone, Copy)]
@@ -68,38 +70,115 @@ fn process_worker() -> bool {
 }
 
 /// The launched worker is terminated even when an assertion fails.
-struct WorkerProcess(std::process::Child);
+struct WorkerProcess {
+    child: Child,
+    applied: Arc<AtomicUsize>,
+    clock_ticks: Option<f64>,
+    logs: Option<std::thread::JoinHandle<()>>,
+}
 
 impl WorkerProcess {
     fn spawn(database_url: &str) -> Self {
-        let child = std::process::Command::new(env!("CARGO_BIN_EXE_vink-worker"))
+        let clock_ticks = cfg!(target_os = "linux").then(|| {
+            let output = Command::new("getconf").arg("CLK_TCK").output().unwrap();
+            assert!(output.status.success(), "getconf CLK_TCK failed");
+            std::str::from_utf8(&output.stdout)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap()
+        });
+        let mut child = Command::new(env!("CARGO_BIN_EXE_vink-worker"))
             .env_clear()
             .env("DATABASE_URL", database_url)
             .env("VINK_PROFILE", "local")
             .env("VINK_PUBLIC_ORIGIN", "https://vink.example")
-            .env("RUST_LOG", "info")
+            .env("RUST_LOG", "warn,vink_app::reputation_worker=info")
             .env("VINK_LOG_FORMAT", "json")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        Self(child)
+        let stderr = child.stderr.take().unwrap();
+        let applied = Arc::new(AtomicUsize::new(0));
+        let counter = applied.clone();
+        let logs = std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines() {
+                let line = line.expect("read worker log");
+                let fields = serde_json::from_str::<Value>(&line).ok();
+                if let Some(record) = fields.as_ref()
+                    && record["fields"]["message"] == "reputation batch applied"
+                {
+                    let events = record["fields"]["events"]
+                        .as_u64()
+                        .expect("worker event count");
+                    counter.fetch_add(usize::try_from(events).unwrap(), Ordering::Release);
+                } else {
+                    eprintln!("WORKER {line}");
+                }
+            }
+        });
+        Self {
+            child,
+            applied,
+            clock_ticks,
+            logs: Some(logs),
+        }
     }
 
-    /// User + system CPU seconds from `/proc`; `None` where procfs is absent (macOS).
-    fn cpu_s(&self) -> Option<f64> {
-        let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.0.id())).ok()?;
-        let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
-        let ticks: f64 =
-            fields.get(11)?.parse::<f64>().ok()? + fields.get(12)?.parse::<f64>().ok()?;
-        Some(ticks / 100.0)
+    async fn wait_for_events(&mut self, expected: usize) -> usize {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let status = self.child.try_wait().unwrap();
+            assert!(status.is_none(), "worker exited: {status:?}");
+            let applied = self.applied.load(Ordering::Acquire);
+            if applied >= expected {
+                return applied;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "worker timed out after applying {applied}/{expected} events"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// User + system CPU seconds for this worker, at the host clock's sampling resolution.
+    fn cpu_s(&self) -> f64 {
+        let pid = self.child.id();
+        if let Some(clock_ticks) = self.clock_ticks {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+            let fields: Vec<_> = stat
+                .rsplit_once(')')
+                .unwrap()
+                .1
+                .split_whitespace()
+                .collect();
+            let user: f64 = fields[11].parse().unwrap();
+            let system: f64 = fields[12].parse().unwrap();
+            return (user + system) / clock_ticks;
+        }
+        let output = Command::new("ps")
+            .args(["-o", "time=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "cannot sample worker process CPU");
+        let time = std::str::from_utf8(&output.stdout).unwrap().trim();
+        let (days, rest) = time.split_once('-').unwrap_or(("0", time));
+        days.parse::<f64>().unwrap() * 86_400.0
+            + rest.split(':').fold(0.0, |seconds, part| {
+                seconds * 60.0 + part.parse::<f64>().unwrap()
+            })
     }
 }
 
 impl Drop for WorkerProcess {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(logs) = self.logs.take() {
+            let _ = logs.join();
+        }
     }
 }
 
@@ -163,9 +242,10 @@ async fn streams(
     results
 }
 
-async fn sample(pool: PgPool, stop: Arc<AtomicBool>) -> (i64, BTreeMap<String, i64>, usize) {
+async fn sample(pool: PgPool, stop: Arc<AtomicBool>) -> (i64, i64, BTreeMap<String, i64>, usize) {
     let mut waits = BTreeMap::new();
     let mut max_age = 0;
+    let mut peak_backlog = 0;
     let mut n = 0;
     while !stop.load(Ordering::Acquire) {
         let rows:Vec<(String,i64)>=sqlx::query_as(
@@ -176,12 +256,19 @@ async fn sample(pool: PgPool, stop: Arc<AtomicBool>) -> (i64, BTreeMap<String, i
         for (key, count) in rows {
             *waits.entry(key).or_default() += count;
         }
-        let age:i64=sqlx::query_scalar("SELECT coalesce(extract(epoch FROM clock_timestamp()-min(accepted_at))*1000,0)::bigint FROM reputation_events").fetch_one(&pool).await.unwrap();
+        let (left, age): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), coalesce(extract(epoch FROM clock_timestamp()-min(accepted_at))*1000,0)::bigint
+             FROM reputation_events",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         max_age = max_age.max(age);
+        peak_backlog = peak_backlog.max(left);
         n += 1;
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    (max_age, waits, n)
+    (max_age, peak_backlog, waits, n)
 }
 
 async fn db_stats(pool: &PgPool) -> Value {
@@ -259,41 +346,24 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         None => router,
     };
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    // Each arm begins after identical warm source commands and with zero outstanding debt.
-    // Leave the OFF producer in its original, never-activated epoch.
+    // Each arm starts after identical warm source commands with zero outstanding debt.
+    // Process mode warms the same binary that will drain measured events.
+    let mut launched = (arm.worker && process_worker()).then(|| WorkerProcess::spawn(url.as_str()));
     streams(addr, arm, 1, 20, &[]).await;
-    assert_eq!(
+    let warm = if arm.producer { 40 } else { 0 };
+    let warmed = if let Some(worker) = launched.as_mut() {
+        worker.wait_for_events(warm).await
+    } else {
         reputation_projection::consume_batch(&worker_db, 64)
             .await
             .unwrap()
-            .events,
-        if arm.producer { 40 } else { 0 }
-    );
+            .events
+    };
+    assert_eq!(warmed, warm);
     refresh(&pool, true).await.unwrap();
     sqlx::query("SELECT pg_stat_statements_reset(0,(SELECT oid FROM pg_database WHERE datname=current_database()),0)")
         .execute(&pool).await.unwrap();
-    // A separate worker starts after the warm drain, like a deployed consumer that is already
-    // idle in its backoff when traffic arrives. Its pool names itself `vink-app`.
-    let launched = (arm.worker && process_worker()).then(|| WorkerProcess::spawn(url.as_str()));
-    if launched.is_some() {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            let up: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database() AND application_name='vink-app')",
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-            if up {
-                break;
-            }
-            assert!(Instant::now() < deadline, "worker did not connect");
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        // Let the startup statistics refresh and first empty pass finish.
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-    }
-    let worker_cpu = launched.as_ref().and_then(WorkerProcess::cpu_s);
+    let worker_cpu = launched.as_ref().map(WorkerProcess::cpu_s);
     let n = requests();
     let produced = if arm.producer { 2 * n as i64 } else { 0 };
     let schedule: Vec<Vec<u64>> = std::env::var("VINK_BENCH_ARRIVALS")
@@ -308,30 +378,10 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     let done = Arc::new(AtomicBool::new(false));
     let finished = done.clone();
     let consumer = worker_db.clone();
-    let observer = pool.clone();
     let separate = launched.is_some();
     let background = tokio::spawn(async move {
         let mut applied = 0;
-        if separate {
-            // The launched worker owns consumption; observe the outbox until it is empty.
-            let mut deadline = None;
-            loop {
-                let left: i64 = sqlx::query_scalar("SELECT count(*) FROM reputation_events")
-                    .fetch_one(&observer)
-                    .await
-                    .unwrap();
-                if finished.load(Ordering::Acquire) {
-                    if left == 0 {
-                        applied = produced as usize;
-                        break;
-                    }
-                    let until =
-                        *deadline.get_or_insert_with(|| Instant::now() + Duration::from_secs(120));
-                    assert!(Instant::now() < until, "worker did not drain within 120 s");
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        } else if arm.worker {
+        if arm.worker && !separate {
             loop {
                 let n = reputation_projection::consume_batch(&consumer, 64)
                     .await
@@ -350,12 +400,17 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     let requests = streams(addr, arm, 21, n, &schedule).await;
     let foreground = start.elapsed();
     done.store(true, Ordering::Release);
-    let applied = background.await.unwrap();
+    let applied = if let Some(worker) = launched.as_mut() {
+        worker.wait_for_events(warm + produced as usize).await - warm
+    } else {
+        background.await.unwrap()
+    };
     let drain = start.elapsed() - foreground;
     stop.store(true, Ordering::Release);
-    let (age, waits, samples) = monitor.await.unwrap();
+    let (age, peak_backlog, waits, samples) = monitor.await.unwrap();
     let after = db_stats(&pool).await;
     let cpu = cpu_sample(&pool).await - cpu;
+    assert_eq!(after["deadlocks"], before["deadlocks"], "scratch deadlock");
     let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM reputation_events")
         .fetch_one(&pool)
         .await
@@ -376,8 +431,9 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         json!({"foreground_us":foreground.as_micros() as u64,"drain_us":drain.as_micros() as u64,
         "wal_bytes":wal,"before":before,"after":after,"cpu_s":cpu,"max_sampled_age_ms":age,
         "sampled_states":waits,"samples":samples,"applied":applied,"remaining":remaining,
+        "peak_sampled_backlog":peak_backlog,
         "worker":if separate {"process"} else if arm.worker {"inline"} else {"none"},
-        "worker_cpu_s":launched.as_ref().and_then(WorkerProcess::cpu_s).zip(worker_cpu).map(|(a,b)|a-b),
+        "worker_cpu_s":launched.as_ref().map(WorkerProcess::cpu_s).zip(worker_cpu).map(|(a,b)|a-b),
         "streams":requests})
     );
     if let Some(probe) = probe {

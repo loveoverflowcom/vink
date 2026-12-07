@@ -61,9 +61,10 @@ def replay_writers(result, arrivals):
             starts.append(sent)
             lag.append(sent - goal)
             completion.append(sent + service - goal)
-    issued = 1_000_000 * (len(starts) - 1) / (max(starts) - min(starts))
+    span = max(starts) - min(starts)
+    issued = round(1_000_000 * (len(starts) - 1) / span, 1) if span else None
     return {
-        "issued_per_s": round(issued, 1),
+        "issued_per_s": issued,
         "dispatch_lag_p50_p95_us": [quantile(lag, .5), quantile(lag, .95)],
         "scheduled_completion_p50_p95_us": [quantile(completion, .5), quantile(completion, .95)],
     }
@@ -104,6 +105,7 @@ def main():
         parser.error("--output must be outside the checkout")
     args.output.mkdir(mode=0o700)
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT))
     trace = None
     if args.schedule == "fixed":
         trace = [[args.interval_us * j + args.interval_us * phase // 10 for j in range(args.requests)]
@@ -115,14 +117,20 @@ def main():
         else:
             reference = window(args, url, "off", "reference", None)
             trace = [stream["start_us"] for stream in reference["streams"]]
-        if len(trace) != 5 or any(len(stream) != args.requests for stream in trace):
-            parser.error(f"expected five streams of {args.requests} dispatch offsets in microseconds")
+        if not isinstance(trace, list) or len(trace) != 5 or any(
+            not isinstance(stream, list) or len(stream) != args.requests
+            or any(type(offset) is not int or offset < 0 for offset in stream)
+            or stream != sorted(stream)
+            for stream in trace
+        ):
+            parser.error(f"expected five streams of {args.requests} nonnegative, sorted microsecond offsets")
         (args.output / "arrivals.json").write_text(json.dumps(trace))
     samples = {arm: [] for arm in arms}
     with (args.output / "summary.log").open("x", buffering=1) as summary:
-        print("head", head, "authors", args.authors, "runtime", args.runtime,
+        print("head", head, "dirty", dirty, "authors", args.authors, "runtime", args.runtime,
               "schedule", args.schedule, "rounds", args.rounds, "requests", args.requests,
-              "worker", args.worker, "arms", ",".join(arms), file=summary)
+              "worker", args.worker, "arms", ",".join(arms), "launcher", args.launcher,
+              "interval_us", args.interval_us if args.schedule == "fixed" else None, file=summary)
         for block in range(args.rounds):
             # Rotate each arm through every position; alternate cycles run in reverse.
             order = [0, 1, 4, 2, 3] if len(arms) == 5 else list(range(len(arms)))
@@ -136,7 +144,15 @@ def main():
                 print(block, arm, "write_p95_us", quantile(latency, .95),
                       "wal_bytes", result["wal_bytes"], "applied", result["applied"],
                       "drain_us", result["drain_us"], "max_age_ms", result["max_sampled_age_ms"],
-                      "cpu_s", result["cpu_s"], "worker_cpu_s", result.get("worker_cpu_s"), file=summary)
+                      "peak_sampled_backlog", result["peak_sampled_backlog"],
+                      "remaining", result["remaining"], "foreground_us", result["foreground_us"],
+                      "app_pg_cpu_s", result["cpu_s"], "worker_cpu_s", result["worker_cpu_s"], file=summary)
+                reads = {}
+                for stream in result["streams"][2:]:
+                    reads.setdefault(stream["route"], []).extend(stream["service_us"])
+                for route, timings in reads.items():
+                    print(block, arm, route, "read_p50/p95/p99_us",
+                          *(quantile(timings, f) for f in (.5, .95, .99)), file=summary)
                 if trace is not None:
                     print(block, arm, "replay_writers", json.dumps(replay_writers(result, trace)), file=summary)
         for arm in arms:
