@@ -73,7 +73,7 @@ Bỏ `--low-memory` để trở về cấu hình hiệu lực thông thường. 
   thời gian, truy vấn `pg_stat_activity` với `backend_type = 'client backend'` và
   `pid <> pg_backend_pid()` trên cluster đó để đếm connection thực. Các phép cộng RSS
   có thể đếm lặp trang shared. Ghi chu kỳ lấy mẫu, các mẫu thiếu, pressure và swap.
-- Cargo build job điều khiển biên dịch. Kani 0.67.0 mặc định kiểm từng harness khi bỏ
+- Cargo build job điều khiển biên dịch. [Kani](README.md#kani) mặc định kiểm từng harness khi bỏ
   `--jobs`. Full `verify kani` chạy cả hai manifest với các kiểm unwinding và reachability
   hiện hành. Trong slot local, xtask đặt build-dir của Cargo con ở `target/kani`
   cùng nơi verifier tra metadata của crate. Bootstrap xtask vẫn dùng `target`.

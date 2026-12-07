@@ -840,21 +840,40 @@ async function components(page) {
       document.getElementById('contact-error').textContent.includes('Cần kiểm tra địa chỉ email');
   })()`), 'AuthTonal: invalid email exposes its linked error description');
   await page.open('field.text-field');
-  const fieldPaint = () => page.eval(`(() => {
+  const fieldPaint = () => page.eval(`(async () => {
     const i = document.getElementById('title'), shell = i.parentElement;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const transitions = shell.getAnimations().filter(animation =>
+      animation.transitionProperty === 'box-shadow' || animation.transitionProperty === 'background-color');
+    await Promise.all(transitions.map(animation => animation.finished));
     const s = getComputedStyle(shell), c = getComputedStyle(i), l = getComputedStyle(document.querySelector('label[for=title]'));
     return { shell: [s.outlineWidth, s.outlineOffset, s.outlineColor, s.boxShadow],
       input: [c.outlineWidth, c.borderWidth, c.boxShadow], label: l.fontSize,
       labelBottom: document.querySelector('label[for=title]').getBoundingClientRect().bottom,
-      inputTop: i.getBoundingClientRect().top, outlineStyle: s.outlineStyle };
+      inputTop: i.getBoundingClientRect().top, outlineStyle: s.outlineStyle,
+      fill: s.backgroundColor, labelColor: l.color };
   })()`);
+  const hasBottomIndicator = (paint, width) => paint.outlineStyle === 'none' &&
+    paint.input[0] === '0px' && paint.input[2] === 'none' &&
+    paint.shell[3] === `${paint.labelColor} 0px -${width}px 0px 0px inset`;
   await page.eval(`document.activeElement?.blur(); window.fieldIdentity = document.getElementById('title')`);
   const emptyPaint = await fieldPaint();
-  check(emptyPaint.outlineStyle === 'none' && emptyPaint.input.every(v => v === '0px' || v === 'none'), `FloatingTonal: empty idle is borderless, no shadow (${JSON.stringify(emptyPaint)})`);
+  check(emptyPaint.outlineStyle === 'none' && emptyPaint.shell[3] === 'none' &&
+    emptyPaint.input.every(v => v === '0px' || v === 'none'),
+    `FloatingTonal: empty idle is borderless, no shadow (${JSON.stringify(emptyPaint)})`);
   await page.click('label[for=title]');
   check(await page.eval(`document.activeElement.id === 'title'`), 'FloatingTonal: clicking the real label focuses the native input');
   const focusPaint = await fieldPaint();
-  check(focusPaint.shell[0] === '2px' && focusPaint.shell[1] === '-2px' && focusPaint.input[0] === '0px' && focusPaint.shell[3] === 'none', 'FloatingTonal: one inset 2px perimeter beats app focus fallback');
+  check(hasBottomIndicator(focusPaint, 2) && focusPaint.fill !== emptyPaint.fill,
+    `FloatingTonal: focus raises the fill and draws one 2px bottom indicator (${JSON.stringify(focusPaint)})`);
+  // Suppress the indicator on this specimen to check that the oracle detects its absence.
+  await page.eval(`document.getElementById('title').parentElement.style.boxShadow = 'none'`);
+  try {
+    check(!hasBottomIndicator(await fieldPaint(), 2), 'FloatingTonal: removing the bottom indicator trips the focus oracle');
+  } finally {
+    await page.eval(`document.getElementById('title').parentElement.style.removeProperty('box-shadow')`);
+  }
+  check(hasBottomIndicator(await fieldPaint(), 2), 'FloatingTonal: the original focus indicator returns');
   check(parseFloat(focusPaint.label) < parseFloat(emptyPaint.label) && focusPaint.labelBottom <= focusPaint.inputTop + 1, 'FloatingTonal: focused label floats above the native text row');
   await page.eval(`document.getElementById('title').blur()`);
   await page.send('DOM.enable');
@@ -877,11 +896,14 @@ async function components(page) {
   const errorPaint = await fieldPaint();
   await page.eval(`document.getElementById('title').focus()`);
   const errorFocusPaint = await fieldPaint();
-  check(errorPaint.shell[0] === '1px' && errorFocusPaint.shell[0] === '2px' && errorPaint.shell[2] === errorFocusPaint.shell[2] && errorFocusPaint.input[0] === '0px', 'FloatingTonal: error 1px and error+focus 2px share one error perimeter');
+  check(hasBottomIndicator(errorPaint, 1) && hasBottomIndicator(errorFocusPaint, 2) &&
+    errorPaint.labelColor === errorFocusPaint.labelColor && errorFocusPaint.labelColor !== focusPaint.labelColor,
+    `FloatingTonal: the 1px error indicator becomes 2px when focused and keeps its error color (${JSON.stringify(errorFocusPaint)})`);
   await page.capture('field.text-field--invalid-focus--light--1440');
   await page.emulate('forced-colors', 'active');
   const forcedPaint = await fieldPaint();
-  check(forcedPaint.shell[0] === '2px' && forcedPaint.input[0] === '0px' && forcedPaint.input[1] === '0px', 'FloatingTonal: forced-colors preserves one focus perimeter');
+  check(forcedPaint.outlineStyle === 'solid' && forcedPaint.shell[0] === '2px' && forcedPaint.shell[1] === '-2px' &&
+    forcedPaint.input[0] === '0px' && forcedPaint.input[1] === '0px', 'FloatingTonal: forced-colors preserves one inset focus perimeter');
   await page.emulate('forced-colors', 'none');
   await page.open('field.text-field', 'external-label');
   await page.eval(`document.getElementById('title').focus()`);
