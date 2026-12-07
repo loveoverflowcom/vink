@@ -1,0 +1,3 @@
+
+B
+last_seat_confirmation_requiredlast_seat_confirmation_required

@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package vink.staff.auth.v1;
+
+// Credentials travel in the request only; the host-only cookie carries the challenge.
+message LoginRequest {
+  optional string username = 1;
+  optional string password = 2;
+}
+
+// RFC 3339 UTC. The challenge is never part of the response body.
+message ChallengeSent {
+  string expires_at = 1;
+}
+
+message CompleteSignInRequest {
+  optional string code = 1;
+}
+
+message StaffAccount {
+  string principal_id = 1;
+  string display_name = 2;
+}
+
+// RFC 3339 UTC; these timestamps describe the session for display.
+message SessionTimes {
+  string authenticated_at = 1;
+  string recent_until = 2;
+  string expires_at = 3;
+}
+
+message ActiveSession {
+  StaffAccount staff = 1;
+  SessionTimes session = 2;
+}
+
+message AnonymousSession {}
+message IneligibleSession {}
+
+message SessionResponse {
+  oneof state {
+    AnonymousSession anonymous = 1;
+    IneligibleSession ineligible = 2;
+    ActiveSession active = 3;
+  }
+}

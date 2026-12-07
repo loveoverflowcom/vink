@@ -1,7 +1,7 @@
 //! Staff-only operational reads. No records carry free-form text from audit sources.
 
 use axum::extract::{Query, State, rejection::QueryRejection};
-use axum::{Json, Router, routing::get};
+use axum::{Router, routing::get};
 use serde::Deserialize;
 
 use super::auth::staff::REAUTHENTICATION_WINDOW;
@@ -9,6 +9,7 @@ use super::contract::{
     AutomationStateDto, StaffAuditEventDto, StaffAuditPageDto, StaffConfigPostureDto,
     StaffSystemStatusDto,
 };
+use super::wire::Wired;
 use super::{ApiError, AppState, StaffAdmin};
 use crate::domain::moderation::system_audit::{AuditFilters, AuditQuery};
 use crate::persistence::moderation::system;
@@ -35,7 +36,7 @@ async fn audit(
     State(state): State<AppState>,
     admin: StaffAdmin,
     params: Result<Query<AuditParams>, QueryRejection>,
-) -> Result<Json<StaffAuditPageDto>, ApiError> {
+) -> Result<Wired<StaffAuditPageDto>, ApiError> {
     let Query(params) = params.map_err(|_| ApiError::Validation {
         field: "query",
         message: "invalid audit query".into(),
@@ -63,7 +64,7 @@ async fn audit(
         .last()
         .filter(|_| has_next)
         .map(|row| page.cursor_after(row.position()));
-    Ok(Json(StaffAuditPageDto {
+    Ok(Wired(StaffAuditPageDto {
         items: rows
             .into_iter()
             .map(|row| StaffAuditEventDto {
@@ -83,10 +84,10 @@ async fn audit(
 async fn status(
     State(state): State<AppState>,
     admin: StaffAdmin,
-) -> Result<Json<StaffSystemStatusDto>, ApiError> {
+) -> Result<Wired<StaffSystemStatusDto>, ApiError> {
     let store = state.vink.store();
     let (automation, outbox_dead_count) = system::status(store.pool(), admin.principal).await?;
-    Ok(Json(StaffSystemStatusDto {
+    Ok(Wired(StaffSystemStatusDto {
         automation: AutomationStateDto::new(automation, store.evaluator),
         outbox_dead_count,
         staff: StaffConfigPostureDto {

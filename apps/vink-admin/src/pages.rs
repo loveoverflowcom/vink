@@ -144,6 +144,25 @@ struct ModeChange<'a> {
     reason: &'a str,
 }
 
+impl api::proto::Encode for ModeChange<'_> {
+    fn encode(&self) -> Vec<u8> {
+        use api::proto::moderation::{AutomationChange, AutomationMode, automation_change::Change};
+        use prost::Message;
+
+        let mode = match self.mode {
+            "enabled" => AutomationMode::Enabled,
+            "paused" => AutomationMode::Paused,
+            _ => AutomationMode::Unspecified,
+        };
+        AutomationChange {
+            expected_version: Some(self.expected_version),
+            change: Some(Change::Mode(mode as i32)),
+            reason: Some(self.reason.into()),
+        }
+        .encode_to_vec()
+    }
+}
+
 /// MOD-14: automated moderation of Works. Pausing is the emergency stop and never waits for a
 /// sign-in; resuming is a sensitive operation (#747 Q14) that may ask for re-authentication.
 #[component]
@@ -160,7 +179,12 @@ fn AutomationPanel() -> impl IntoView {
 
     let load = move || {
         leptos::task::spawn_local(async move {
-            match api::request::<(), api::Automation>("GET", api::AUTOMATION, None).await {
+            match api::request_typed::<(), api::Automation>(
+                &api::proto::operations::STAFF_MODERATION_AUTOMATION,
+                None,
+            )
+            .await
+            {
                 Ok(automation) => {
                     load_error.set(None);
                     state.set(Some(automation));
@@ -197,8 +221,11 @@ fn AutomationPanel() -> impl IntoView {
                 expected_version: current.version,
                 reason: &note,
             };
-            let reply =
-                api::request::<_, api::Automation>("POST", api::AUTOMATION_MODE, Some(&body)).await;
+            let reply = api::request_typed::<_, api::Automation>(
+                &api::proto::operations::STAFF_MODERATION_AUTOMATION_MODE,
+                Some(&body),
+            )
+            .await;
             pending.set(false);
             match reply {
                 Ok(next) => {
@@ -217,6 +244,12 @@ fn AutomationPanel() -> impl IntoView {
                 Err(Failure::Reauthenticate) => {
                     let retry = send.get_value();
                     reauth.request(retry);
+                }
+                Err(failure @ (Failure::Network | Failure::Unexpected { status: 200..=299 })) => {
+                    confirm.set(None);
+                    state.set(None);
+                    notice.set(Some((Tone::Warning, failure.message())));
+                    load();
                 }
                 Err(failure @ Failure::Conflict) => {
                     confirm.set(None);

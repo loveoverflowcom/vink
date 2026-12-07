@@ -28,6 +28,15 @@ Không có gì trình duyệt gửi (host, đường dẫn, scope, vai trò) c�
 Route: `/`, `/thanh-vien`, `/kiem-duyet`, `/phan-hoi`, `/he-thong`, `/he-thong/nhat-ky`; đường dẫn
 khác hiện trang không tìm thấy. Đăng nhập hiện tại chỗ nên deep link được giữ.
 
+Các call đăng nhập, phiên và điều khiển tự động duyệt ưu tiên Protobuf. Cửa Staff nhận JSON
+trong cửa sổ tương thích. Đặt `<meta name="vink-api-codec" content="json">` trong tài liệu
+Admin trước khi tải ứng dụng để dùng JSON với App phiên bản cũ. Mất phản hồi của lệnh đổi
+chế độ sẽ đọc lại trạng thái trước khi người dùng có thể gửi lệnh mới.
+
+[Ma trận endpoint, kiểu, fixture và selector Staff](../../docs/api/staff.md).
+Các action Thành viên, Phản hồi, Nhật ký, và kiểm duyệt ngoài điều khiển tự động duyệt dùng
+harness hợp đồng trong lát Protobuf. Gắn các action vào màn Draft thuộc #877.
+
 Phụ thuộc thường: `vink-ui`, `vink-patterns`, `vink-web-auth` (browser), Leptos, router, gloo-net.
 Không phụ thuộc `apps/vink-web`, `apps/vink-preview`, editor hay crate dịch vụ; guard
 `cargo xtask verify static repo` kiểm đồ thị đã resolve. Không dùng browser storage.

@@ -1583,3 +1583,787 @@ pub const PRODUCT_WORK_VIEWS_RECORD_WORK_VIEW: OperationMeta = OperationMeta {
     max_request_bytes: Some(1024),
     cacheable: false,
 };
+
+pub const STAFF_AUTH_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "staff.auth.complete",
+    domain: "auth",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/auth/sign-in/complete",
+    proto_schema: "vink/staff/auth/v1/auth.proto",
+    proto_request: Some("vink.staff.auth.v1.CompleteSignInRequest"),
+    proto_response: "vink.staff.auth.v1.SessionResponse",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const STAFF_AUTH_LOGIN: OperationMeta = OperationMeta {
+    operation_id: "staff.auth.login",
+    domain: "auth",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/auth/login",
+    proto_schema: "vink/staff/auth/v1/auth.proto",
+    proto_request: Some("vink.staff.auth.v1.LoginRequest"),
+    proto_response: "vink.staff.auth.v1.ChallengeSent",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const STAFF_AUTH_LOGOUT: OperationMeta = OperationMeta {
+    operation_id: "staff.auth.logout",
+    domain: "auth",
+    surface: "staff",
+    method: "DELETE",
+    path_template: "/api/v1/staff/auth/session",
+    proto_schema: "vink/staff/common/v1/common.proto",
+    proto_request: None,
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_AUTH_SESSION: OperationMeta = OperationMeta {
+    operation_id: "staff.auth.session",
+    domain: "auth",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/auth/session",
+    proto_schema: "vink/staff/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.staff.auth.v1.SessionResponse",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_ADD_MEMBER: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.add_member",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/groups/{group_id}/members",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.GroupMember"),
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_APPEAL: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.appeal",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/appeals/{id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.AppealDetail",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_APPEAL_PAGE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.appeal_page",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/appeals/page",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.AppealPage",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_APPEALS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.appeals",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/appeals",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.Appeals",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_APPOINT: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.appoint",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/members/{principal_id}/moderator",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.AppointmentTerm"),
+    proto_response: "vink.staff.moderation.v1.AppointmentId",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_AUTOMATION: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.automation",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/automation",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.AutomationState",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_AUTOMATION_MODE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.automation_mode",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/automation/mode",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.AutomationChange"),
+    proto_response: "vink.staff.moderation.v1.AutomationState",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CLAIM_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.claim_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/claim",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.CaseExpectedVersionRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_COLLECTION_DECISION: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.collection_decision",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/collection-metadata/decisions",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.DecideCollectionMetadata"),
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(106496),
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_COLLECTION_METADATA: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.collection_metadata",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/collection-metadata",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.PendingCollectionMetadata",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_COMMENT_DECISION: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.comment_decision",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/comments/{comment_id}/decisions",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.ModerationDecisionRequest"),
+    proto_response: "vink.product.moderation.v1.ModerationDecision",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_COMMENT_HISTORY: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.comment_history",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/history/comments/{comment_id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.History",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_COMMENT_POST_REVIEW: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.comment_post_review",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/comments/{comment_id}/post-review",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.CommentPostReview",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_COMMENTS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.comments",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/comments",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.CommentModerationQueue",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CONCLUDE_APPEAL: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.conclude_appeal",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/appeals/{id}/conclude",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.ConcludeAppeal"),
+    proto_response: "vink.staff.moderation.v1.Appeal",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CONCLUDE_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.conclude_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/conclude",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.ConcludeCaseRequest"),
+    proto_response: "vink.product.moderation.v1.ConcludeCaseOutcome",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CORRECT_WORK: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.correct_work",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/corrections",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.CorrectWork"),
+    proto_response: "vink.staff.moderation.v1.WorkCorrection",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CREATE_GRANT: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.create_grant",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/grants",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.CreateGrantRequest"),
+    proto_response: "vink.staff.moderation.v1.AppointmentId",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_CREATE_GROUP: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.create_group",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/groups",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.GroupName"),
+    proto_response: "vink.staff.moderation.v1.GroupId",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_ESCALATE_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.escalate_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/escalate",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.CaseExpectedVersionRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_GRANTS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.grants",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/grants",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.Grants",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_GROUP: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.group",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/groups/{group_id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.Group",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_GROUPS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.groups",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/groups",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.Groups",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_HIDE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.hide",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/comments/{comment_id}/hide",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.PostCommentReviewRequest"),
+    proto_response: "vink.product.moderation.v1.ModerationDecision",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_MEMBERS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.members",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/members",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.MemberPage",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_NOTE_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.note_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/note",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.AddCaseNoteRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_OPEN_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.open_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/{work_id}/revisions/{revision_id}/cases",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.common.v1.Empty"),
+    proto_response: "vink.product.moderation.v1.CaseOpened",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_RELEASE_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.release_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/release",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.CaseExpectedVersionRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_REMOVE_MEMBER: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.remove_member",
+    domain: "moderation",
+    surface: "staff",
+    method: "DELETE",
+    path_template: "/api/v1/staff/moderation/groups/{group_id}/members/{principal_id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_RENEW: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.renew",
+    domain: "moderation",
+    surface: "staff",
+    method: "PATCH",
+    path_template: "/api/v1/staff/members/{principal_id}/moderator",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.AppointmentTerm"),
+    proto_response: "vink.staff.moderation.v1.AppointmentId",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_RESTORE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.restore",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/comments/{comment_id}/restore",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.PostCommentReviewRequest"),
+    proto_response: "vink.product.moderation.v1.ModerationDecision",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_REVOKE_APPOINTMENT: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.revoke_appointment",
+    domain: "moderation",
+    surface: "staff",
+    method: "DELETE",
+    path_template: "/api/v1/staff/members/{principal_id}/moderator",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.Reason"),
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_REVOKE_GRANT: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.revoke_grant",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/grants/{grant_id}/revoke",
+    proto_schema: "vink/staff/common/v1/common.proto",
+    proto_request: Some("vink.staff.common.v1.Empty"),
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_SEAT_ADD: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.seat_add",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/admin-seats",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.SeatAdd"),
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_SEAT_REAUTH: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.seat_reauth",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/admin-seats/{principal_id}/reauth",
+    proto_schema: "vink/staff/auth/v1/auth.proto",
+    proto_request: Some("vink.staff.auth.v1.LoginRequest"),
+    proto_response: "vink.staff.auth.v1.ChallengeSent",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_SEAT_REMOVE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.seat_remove",
+    domain: "moderation",
+    surface: "staff",
+    method: "DELETE",
+    path_template: "/api/v1/staff/admin-seats/{principal_id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.SeatRemove"),
+    proto_response: "vink.staff.common.v1.Empty",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_SEATS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.seats",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/admin-seats",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.Seats",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_SYSTEM_AUDIT: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.system_audit",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/system/audit",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.AuditPage",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_SYSTEM_STATUS: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.system_status",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/system/status",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.SystemStatus",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_TAKEOVER_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.takeover_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}/takeover",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: Some("vink.staff.moderation.v1.TakeoverRequest"),
+    proto_response: "vink.product.moderation.v1.CaseStatus",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_UNPUBLISH: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.unpublish",
+    domain: "moderation",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/works/{work_id}/unpublish",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: Some("vink.product.moderation.v1.UnpublishWorkRequest"),
+    proto_response: "vink.product.moderation.v1.UnpublishedWork",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_WORK_CASE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.work_case",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/works/cases/{case_id}",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.CaseDetail",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_WORK_HISTORY: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.work_history",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/history/works/{work_id}",
+    proto_schema: "vink/staff/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.staff.moderation.v1.History",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_WORK_PAGE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.work_page",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/works/queue/page",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.WorkModerationPage",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_WORK_POST_REVIEW: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.work_post_review",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/works/{work_id}/post-review",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.WorkPostReview",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_MODERATION_WORK_QUEUE: OperationMeta = OperationMeta {
+    operation_id: "staff.moderation.work_queue",
+    domain: "moderation",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/works/queue",
+    proto_schema: "vink/product/moderation/v1/moderation.proto",
+    proto_request: None,
+    proto_response: "vink.product.moderation.v1.WorkModerationQueue",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_REPORTS_DETAIL: OperationMeta = OperationMeta {
+    operation_id: "staff.reports.detail",
+    domain: "reports",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/reports/{report_id}",
+    proto_schema: "vink/staff/reports/v1/reports.proto",
+    proto_request: None,
+    proto_response: "vink.staff.reports.v1.ReportDetail",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_REPORTS_FEEDBACK_DETAIL: OperationMeta = OperationMeta {
+    operation_id: "staff.reports.feedback.detail",
+    domain: "reports",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/feedback/{report_id}",
+    proto_schema: "vink/staff/reports/v1/reports.proto",
+    proto_request: None,
+    proto_response: "vink.staff.reports.v1.ReportDetail",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_REPORTS_FEEDBACK_QUEUE: OperationMeta = OperationMeta {
+    operation_id: "staff.reports.feedback.queue",
+    domain: "reports",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/feedback",
+    proto_schema: "vink/staff/reports/v1/reports.proto",
+    proto_request: None,
+    proto_response: "vink.staff.reports.v1.ReportQueue",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_REPORTS_FEEDBACK_RESOLVE: OperationMeta = OperationMeta {
+    operation_id: "staff.reports.feedback.resolve",
+    domain: "reports",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/feedback/{report_id}/resolve",
+    proto_schema: "vink/staff/reports/v1/reports.proto",
+    proto_request: Some("vink.staff.reports.v1.ResolveReportRequest"),
+    proto_response: "vink.staff.reports.v1.ReportResolution",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const STAFF_REPORTS_QUEUE: OperationMeta = OperationMeta {
+    operation_id: "staff.reports.queue",
+    domain: "reports",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/moderation/reports",
+    proto_schema: "vink/staff/reports/v1/reports.proto",
+    proto_request: None,
+    proto_response: "vink.staff.reports.v1.ReportQueue",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const STAFF_REPORTS_RESOLVE: OperationMeta = OperationMeta {
+    operation_id: "staff.reports.resolve",
+    domain: "reports",
+    surface: "staff",
+    method: "POST",
+    path_template: "/api/v1/staff/moderation/reports/{report_id}/resolve",
+    proto_schema: "vink/staff/reports/v1/reports.proto",
+    proto_request: Some("vink.staff.reports.v1.ResolveReportRequest"),
+    proto_response: "vink.staff.reports.v1.ReportResolution",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};

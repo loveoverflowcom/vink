@@ -5,7 +5,10 @@
 //! deadline and limited to `/api/v1/staff/`. Secrets live only in the request body that consumes
 //! them. The App decides every refusal; this module only names it for the person.
 
+use prost::Message;
 use serde::Serialize;
+
+pub(crate) mod proto;
 use serde::de::DeserializeOwned;
 
 /// Every path this app may call starts here (the App mounts Staff only on this host).
@@ -308,11 +311,59 @@ fn error_code(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// One Staff request. `body` is JSON when present.
+impl proto::Decode for Automation {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::AutomationState::decode(bytes).ok()?;
+        Some(Self {
+            mode: value.mode,
+            version: value.version,
+            work_review_policy: Some(match value.work_review_policy.as_str() {
+                "ai" => WorkReviewPolicy::Ai,
+                "human" => WorkReviewPolicy::Human,
+                "hybrid" => WorkReviewPolicy::Hybrid,
+                _ => return None,
+            }),
+            evaluator_readiness: Some(match value.evaluator_readiness.as_str() {
+                "not_configured" => EvaluatorReadiness::NotConfigured,
+                "mock_#536" => EvaluatorReadiness::Mock536,
+                "qualified_#182" => EvaluatorReadiness::Qualified182,
+                _ => return None,
+            }),
+            work_routing: Some(value.work_routing),
+        })
+    }
+}
+
+/// One Staff request using the existing JSON contract.
 pub async fn request<B: Serialize, T: DeserializeOwned>(
     method: &str,
     path: &str,
     body: Option<&B>,
+) -> Result<T, Failure> {
+    send(method, path, body, None, |_, _| None).await
+}
+
+/// A migrated operation uses its generated metadata and selects the codec before transmission.
+pub(crate) async fn request_typed<B: proto::Encode, T: proto::Decode>(
+    operation: &proto::operations::OperationMeta,
+    body: Option<&B>,
+) -> Result<T, Failure> {
+    send(
+        operation.method,
+        operation.path_template,
+        body,
+        proto::use_protobuf().then_some(B::encode),
+        T::decode,
+    )
+    .await
+}
+
+async fn send<B: Serialize, T: DeserializeOwned>(
+    method: &str,
+    path: &str,
+    body: Option<&B>,
+    encode_protobuf: Option<fn(&B) -> Vec<u8>>,
+    decode_protobuf: impl FnOnce(u16, &[u8]) -> Option<T>,
 ) -> Result<T, Failure> {
     use gloo_net::http::Request;
     use web_sys::{RequestCache, RequestCredentials, RequestMode};
@@ -334,23 +385,54 @@ pub async fn request<B: Serialize, T: DeserializeOwned>(
     .mode(RequestMode::SameOrigin)
     .credentials(RequestCredentials::SameOrigin)
     .cache(RequestCache::NoStore)
-    .header("accept", "application/json");
-    let request = match body {
-        Some(body) => builder.json(body),
-        None => builder.build(),
+    .header(
+        "accept",
+        if encode_protobuf.is_some() {
+            "application/protobuf, application/json;q=0.5"
+        } else {
+            "application/json"
+        },
+    );
+    let request = match (body, encode_protobuf) {
+        (Some(body), Some(encode)) => builder
+            .header("content-type", "application/protobuf")
+            .body(js_sys::Uint8Array::from(encode(body).as_slice())),
+        (Some(body), None) => builder.json(body),
+        (None, _) => builder.build(),
     }
     .map_err(|_| unexpected)?;
     let response = request.send().await.map_err(|_| Failure::Network)?;
     let status = response.status();
     let retry_after = response.headers().get("retry-after");
-    let text = response.text().await.map_err(|_| Failure::Network)?;
+    let protobuf = response
+        .headers()
+        .get("content-type")
+        .is_some_and(|header| {
+            header
+                .split(';')
+                .next()
+                .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/protobuf"))
+        });
+    let bytes = response.binary().await.map_err(|_| Failure::Network)?;
     drop(deadline);
     if (200..300).contains(&status) {
-        return decode_success(&text).ok_or(Failure::Unexpected { status });
+        let value = if protobuf {
+            decode_protobuf(status, &bytes)
+        } else {
+            std::str::from_utf8(&bytes).ok().and_then(decode_success)
+        };
+        return value.ok_or(Failure::Unexpected { status });
     }
+    let code = if protobuf {
+        proto::common::ErrorEnvelope::decode(bytes.as_slice())
+            .ok()
+            .and_then(|envelope| envelope.error.map(|error| error.code))
+    } else {
+        std::str::from_utf8(&bytes).ok().and_then(error_code)
+    };
     Err(Failure::from_response(
         status,
-        error_code(&text).as_deref(),
+        code.as_deref(),
         retry_after.as_deref(),
     ))
 }

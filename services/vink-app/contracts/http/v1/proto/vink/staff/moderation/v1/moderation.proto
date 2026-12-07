@@ -1,0 +1,301 @@
+syntax = "proto3";
+
+package vink.staff.moderation.v1;
+
+enum AutomationMode {
+  AUTOMATION_MODE_UNSPECIFIED = 0;
+  AUTOMATION_MODE_ENABLED = 1;
+  AUTOMATION_MODE_PAUSED = 2;
+}
+
+enum WorkReviewPolicy {
+  WORK_REVIEW_POLICY_UNSPECIFIED = 0;
+  WORK_REVIEW_POLICY_AI = 1;
+  WORK_REVIEW_POLICY_HUMAN = 2;
+  WORK_REVIEW_POLICY_HYBRID = 3;
+}
+
+message AutomationChange {
+  optional int64 expected_version = 1;
+  oneof change {
+    AutomationMode mode = 2;
+    WorkReviewPolicy work_review_policy = 3;
+  }
+  optional string reason = 4;
+}
+
+message AutomationState {
+  string mode = 1;
+  int64 version = 2;
+  string work_review_policy = 3;
+  string evaluator_readiness = 4;
+  string work_routing = 5;
+}
+
+message AuditEvent {
+  // RFC 3339 UTC.
+  string occurred_at = 1;
+  optional string actor_id = 2;
+  string action_kind = 3;
+  string target_type = 4;
+  optional string target_id = 5;
+  optional string related_id = 6;
+  optional string result = 7;
+}
+
+message AuditPage {
+  repeated AuditEvent items = 1;
+  optional string next_cursor = 2;
+}
+
+message StaffPosture {
+  bool sign_in_enabled = 1;
+  int64 reauthentication_window_seconds = 2;
+}
+
+message SystemStatus {
+  AutomationState automation = 1;
+  int64 outbox_dead_count = 2;
+  StaffPosture staff = 3;
+}
+
+message Member {
+  string principal_id = 1;
+  string display_name = 2;
+  optional string handle = 3;
+  string standing = 4;
+  bool admin_seat = 5;
+  bool is_moderator = 6;
+  optional string appointment_id = 7;
+  // RFC 3339 UTC.
+  optional string appointment_expires_at = 8;
+  repeated string grant_ids = 9;
+  repeated string group_ids = 10;
+}
+
+message MemberPage {
+  repeated Member items = 1;
+  optional string next_cursor = 2;
+}
+
+message Group {
+  string group_id = 1;
+  string name = 2;
+  repeated string members = 3;
+}
+
+message Groups {
+  repeated Group items = 1;
+}
+
+message GroupName {
+  optional string name = 1;
+}
+
+message GroupId {
+  string group_id = 1;
+}
+
+message GroupMember {
+  optional string principal_id = 1;
+}
+
+message AppointmentTerm {
+  optional string reason = 1;
+  // RFC 3339 UTC. Omit for an appointment without an expiry.
+  optional string expires_at = 2;
+}
+
+message Reason {
+  optional string reason = 1;
+}
+
+message AppointmentId {
+  string grant_id = 1;
+}
+
+message Seat {
+  string principal_id = 1;
+  string display_name = 2;
+  // RFC 3339 UTC.
+  string created_at = 3;
+}
+
+message Seats {
+  repeated Seat items = 1;
+}
+
+message SeatAdd {
+  optional string principal_id = 1;
+  optional string reason = 2;
+}
+
+message SeatRemove {
+  optional string reason = 1;
+  bool confirm_last_seat_revocation = 2;
+  optional string code = 3;
+}
+
+message TakeoverRequest {
+  optional int64 expected_version = 1;
+  optional string reason = 2;
+}
+
+message Grant {
+  string id = 1;
+  string grantee_kind = 2;
+  string grantee_id = 3;
+  string capability = 4;
+  string scope_kind = 5;
+  optional string scope_work_id = 6;
+  // RFC 3339 UTC.
+  optional string expires_at = 7;
+  bool revoked = 8;
+  string origin = 9;
+}
+
+message Grants {
+  repeated Grant items = 1;
+}
+
+// Historical grant endpoint. The application refuses the legacy capabilities;
+// clients issue or renew a Moderator appointment via the member resource.
+message CreateGrantRequest {
+  optional string grantee_kind = 1;
+  optional string grantee_id = 2;
+  optional string capability = 3;
+  optional string scope_kind = 4;
+  optional string scope_work_id = 5;
+  optional string expires_at = 6;
+}
+
+message EditorialDocument {
+  string format = 1;
+  string source = 2;
+}
+
+message Appeal {
+  string id = 1;
+  string work_id = 2;
+  string revision_id = 3;
+  int64 decision_version = 4;
+  string state = 5;
+  string notice = 6;
+  optional string resolution_reason = 7;
+  optional string author_reason = 8;
+  optional int64 resulting_decision_version = 9;
+  // RFC 3339 UTC.
+  string created_at = 10;
+}
+
+message Appeals {
+  repeated Appeal items = 1;
+}
+
+message AppealPage {
+  string authority_key = 1;
+  repeated Appeal items = 2;
+  optional string next_cursor = 3;
+}
+
+message AppealDetail {
+  Appeal appeal = 1;
+  string title = 2;
+  EditorialDocument document = 3;
+}
+
+enum AppealVerdict {
+  APPEAL_VERDICT_UNSPECIFIED = 0;
+  APPEAL_VERDICT_UPHOLD = 1;
+  APPEAL_VERDICT_REVERSE = 2;
+}
+
+message ConcludeAppeal {
+  optional int64 expected_decision_version = 1;
+  AppealVerdict verdict = 2;
+  optional string reason = 3;
+}
+
+message HistoryEvent {
+  optional string revision_id = 1;
+  optional int64 decision_version = 2;
+  optional string case_id = 3;
+  optional int64 case_version = 4;
+  optional int64 moderation_version = 5;
+  string action = 6;
+  string outcome = 7;
+  optional string source_kind = 8;
+  optional string provenance_kind = 9;
+  optional string actor_id = 10;
+  optional string grant_id = 11;
+  optional string policy = 12;
+  optional string evaluation_id = 13;
+  optional string evaluator_model = 14;
+  optional string appeal_id = 15;
+  optional string reason_code = 16;
+  optional string reason = 17;
+  optional string author_message = 18;
+  bool publicly_withdrawn = 19;
+  bool missing_legacy_evidence = 20;
+  // RFC 3339 UTC.
+  string occurred_at = 21;
+}
+
+message History {
+  string work_id = 1;
+  optional string comment_id = 2;
+  repeated HistoryEvent events = 3;
+}
+
+enum CorrectionVerdict {
+  CORRECTION_VERDICT_UNSPECIFIED = 0;
+  CORRECTION_VERDICT_APPROVED = 1;
+  CORRECTION_VERDICT_REJECTED = 2;
+}
+
+message CorrectWork {
+  optional int64 expected_decision_version = 1;
+  CorrectionVerdict verdict = 2;
+  optional string reason = 3;
+}
+
+message WorkCorrection {
+  string work_id = 1;
+  string revision_id = 2;
+  int64 decision_version = 3;
+  string outcome = 4;
+}
+
+message CollectionMetadataBinding {
+  optional string collection_id = 1;
+  optional int64 metadata_version = 2;
+  optional int64 review_generation = 3;
+  optional string evaluation_id = 4;
+  optional string metadata_digest = 5;
+  optional int64 policy_version = 6;
+}
+
+message ProposedCollectionMetadata {
+  string name = 1;
+  optional string description = 2;
+}
+
+message CollectionMetadataReview {
+  CollectionMetadataBinding binding = 1;
+  ProposedCollectionMetadata metadata = 2;
+}
+
+message PendingCollectionMetadata {
+  repeated CollectionMetadataReview items = 1;
+}
+
+enum MetadataVerdict {
+  METADATA_VERDICT_UNSPECIFIED = 0;
+  METADATA_VERDICT_APPROVE = 1;
+  METADATA_VERDICT_REJECT = 2;
+}
+
+message DecideCollectionMetadata {
+  CollectionMetadataBinding binding = 1;
+  MetadataVerdict verdict = 2;
+}

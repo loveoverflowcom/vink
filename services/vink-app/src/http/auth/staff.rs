@@ -30,6 +30,8 @@ use axum::middleware::{self, Next};
 
 use super::*;
 use crate::domain::moderation::authority::AdminSeat;
+use crate::http::proto::{rfc3339, vink::staff::auth::v1 as pb};
+use crate::http::wire::{FromProto, ToProto, Wired, negotiate_staff, required};
 use crate::identity::client::StaffFirstFactor;
 use crate::identity::{
     STAFF_SESSION_COOKIE, SessionPurpose, StaffCredential, StaffPresented, StaffSessionFacts,
@@ -148,6 +150,7 @@ pub(in super::super) fn with_staff_policy(
             state.clone(),
             require_staff_origin,
         ))
+        .route_layer(middleware::from_fn(negotiate_staff))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -343,6 +346,73 @@ pub struct StaffAccount {
     pub display_name: String,
 }
 
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct StaffLogin(LoginRequest);
+
+impl FromProto for StaffLogin {
+    type Proto = pb::LoginRequest;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self(LoginRequest {
+            username: required(value.username, "username")?,
+            password: required(value.password, "password")?,
+        }))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct StaffComplete(CompleteSignInRequest);
+
+impl FromProto for StaffComplete {
+    type Proto = pb::CompleteSignInRequest;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self(CompleteSignInRequest {
+            code: required(value.code, "code")?,
+        }))
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+pub(in crate::http) struct StaffChallenge(ChallengeSent);
+
+impl ToProto for StaffChallenge {
+    type Proto = pb::ChallengeSent;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::ChallengeSent {
+            expires_at: rfc3339(self.0.expires_at),
+        }
+    }
+}
+
+impl ToProto for StaffSession {
+    type Proto = pb::SessionResponse;
+
+    fn to_proto(&self) -> Self::Proto {
+        use pb::session_response::State;
+        let state = match self.state {
+            StaffSessionKind::Anonymous => State::Anonymous(pb::AnonymousSession {}),
+            StaffSessionKind::Ineligible => State::Ineligible(pb::IneligibleSession {}),
+            StaffSessionKind::Active => State::Active(pb::ActiveSession {
+                staff: self.staff.as_ref().map(|staff| pb::StaffAccount {
+                    principal_id: staff.principal_id.clone(),
+                    display_name: staff.display_name.clone(),
+                }),
+                session: self.session.as_ref().map(|session| pb::SessionTimes {
+                    authenticated_at: rfc3339(session.authenticated_at),
+                    recent_until: rfc3339(session.recent_until),
+                    expires_at: rfc3339(session.expires_at),
+                }),
+            }),
+        };
+        pb::SessionResponse { state: Some(state) }
+    }
+}
+
 async fn projection(state: &AppState, admin: StaffAdmin) -> Result<StaffSession, ApiError> {
     let display_name = state
         .vink
@@ -366,9 +436,9 @@ async fn projection(state: &AppState, admin: StaffAdmin) -> Result<StaffSession,
 async fn session(
     State(state): State<AppState>,
     request: axum::extract::Request,
-) -> Result<Json<StaffSession>, ApiError> {
+) -> Result<Wired<StaffSession>, ApiError> {
     let (parts, _) = request.into_parts();
-    Ok(Json(match admission(&state, &parts).await? {
+    Ok(Wired(match admission(&state, &parts).await? {
         Admission::Admin(admin) => projection(&state, admin).await?,
         Admission::Anonymous => StaffSession {
             state: StaffSessionKind::Anonymous,
@@ -422,7 +492,7 @@ async fn login(
     let (parts, body) = request.into_parts();
     previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
-    let request: LoginRequest = json(parts, body).await?;
+    let StaffLogin(request) = wire_json(parts, body).await?;
     let challenge = start_second_factor(client, request).await?;
     let set = cookie(
         STAFF_CHALLENGE_COOKIE,
@@ -434,9 +504,9 @@ async fn login(
     Ok((
         StatusCode::ACCEPTED,
         [(header::SET_COOKIE, set)],
-        Json(ChallengeSent {
+        Wired(StaffChallenge(ChallengeSent {
             expires_at: challenge.expires_at,
-        }),
+        })),
     )
         .into_response())
 }
@@ -467,7 +537,7 @@ pub(in crate::http) async fn start_last_seat(
     admin: StaffAdmin,
     axum::extract::Path(raw): axum::extract::Path<String>,
     request: Request,
-) -> Result<(StatusCode, Json<ChallengeSent>), ApiError> {
+) -> Result<(StatusCode, Wired<StaffChallenge>), ApiError> {
     let target = PrincipalId::parse(&raw).ok_or(ApiError::NotFound)?;
     if target != admin.principal {
         return Err(ApiError::CaseConflict("not_last_seat"));
@@ -479,7 +549,7 @@ pub(in crate::http) async fn start_last_seat(
     let (parts, body) = request.into_parts();
     let session = staff_digest(&parts)?;
     admit(&state, &parts, &STAFF_LOGIN).await?;
-    let request = json(parts, body).await?;
+    let StaffLogin(request) = wire_json(parts, body).await?;
     if !moderation_store::staff::is_only_seat(state.vink.store().pool(), admin.principal).await? {
         return Err(ApiError::CaseConflict("not_last_seat"));
     }
@@ -496,7 +566,10 @@ pub(in crate::http) async fn start_last_seat(
         expires_at,
     )
     .await?;
-    Ok((StatusCode::ACCEPTED, Json(ChallengeSent { expires_at })))
+    Ok((
+        StatusCode::ACCEPTED,
+        Wired(StaffChallenge(ChallengeSent { expires_at })),
+    ))
 }
 
 pub(in crate::http) fn staff_digest(parts: &Parts) -> Result<[u8; 32], ApiError> {
@@ -563,7 +636,7 @@ async fn complete_sign_in(
     let previous = previous_credential(&parts)?;
     admit(&state, &parts, &STAFF_COMPLETE).await?;
     let handle = single_cookie(&parts.headers, STAFF_CHALLENGE_COOKIE).map(str::to_string);
-    let request: CompleteSignInRequest = json(parts, body).await?;
+    let StaffComplete(request) = wire_json(parts, body).await?;
     let code: String = request
         .code
         .chars()
@@ -658,7 +731,7 @@ async fn establish(
         return Err(ApiError::DependencyUnavailable);
     };
     tracing::info!(principal = %admin.principal, "staff session issued");
-    let mut response = Json(projection).into_response();
+    let mut response = Wired(projection).into_response();
     let headers = response.headers_mut();
     headers.append(header::SET_COOKIE, set);
     headers.append(header::SET_COOKIE, clear_staff(STAFF_CHALLENGE_COOKIE));
@@ -789,6 +862,46 @@ mod tests {
         let mut raw = fixture("auth.login.request.json");
         raw["purpose"] = "staff".into();
         assert!(serde_json::from_value::<LoginRequest>(raw).is_err());
+    }
+
+    #[test]
+    fn staff_auth_protobuf_matches_the_provider_contract() {
+        use prost::Message;
+
+        let bytes = |name: &str| {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("contracts/http/v1/fixtures")
+                .join(name);
+            std::fs::read(path).unwrap()
+        };
+        for state in ["active", "anonymous", "ineligible"] {
+            let json = fixture(&format!("staff.session.{state}.json"));
+            let session: StaffSession = serde_json::from_value(json).unwrap();
+            assert_eq!(
+                session.to_proto().encode_to_vec(),
+                bytes(&format!("staff.auth.session.{state}.pb"))
+            );
+        }
+        let login: StaffLogin =
+            crate::http::wire::decode_proto(&bytes("staff.auth.login.request.pb")).unwrap();
+        let expected: LoginRequest =
+            serde_json::from_value(fixture("auth.login.request.json")).unwrap();
+        assert_eq!(login.0.username, expected.username);
+        assert!(login.0.password == expected.password);
+        let complete: StaffComplete =
+            crate::http::wire::decode_proto(&bytes("staff.auth.complete.request.pb")).unwrap();
+        let expected: CompleteSignInRequest =
+            serde_json::from_value(fixture("auth.complete.request.json")).unwrap();
+        assert_eq!(complete.0.code, expected.code);
+
+        let challenge: ChallengeSent =
+            serde_json::from_value(fixture("staff.login.second_factor.json")).unwrap();
+        assert_eq!(
+            StaffChallenge(challenge).to_proto().encode_to_vec(),
+            bytes("staff.auth.challenge.pb")
+        );
+        assert!(crate::http::wire::decode_proto::<StaffLogin>(&[]).is_err());
+        assert!(crate::http::wire::decode_proto::<StaffComplete>(&[0x0a]).is_err());
     }
 
     /// #747 Q14: five minutes after the two-factor sign-in, sensitive operations need a new

@@ -85,6 +85,7 @@ class Wire {
   constructor(page) {
     this.page = page;
     this.requests = [];
+    this.responses = [];
     this.drop = null; // { method, suffix }: fail the next matching response after the server answered
     this.hold = null; // { method, suffix }: hold the next matching request before it reaches the server
     this.holdResponse = null; // { method, suffix }: hold the next matching response after the server answered
@@ -100,6 +101,14 @@ class Wire {
         if (path.startsWith('/api/v1/')) {
           const contentType = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
           this.requests.push({ method: request.method, path, contentType });
+        }
+      }
+      if (message.method === 'Network.responseReceived') {
+        const { response } = message.params;
+        const path = new URL(response.url).pathname;
+        if (path.startsWith('/api/v1/staff/')) {
+          const header = (key) => Object.entries(response.headers).find(([name]) => name.toLowerCase() === key)?.[1];
+          this.responses.push({ path, status: response.status, contentType: header('content-type'), cache: header('cache-control') });
         }
       }
       if (message.method === 'Fetch.requestPaused') this.paused(message.params).catch(() => {});
@@ -389,6 +398,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   const session = '/api/v1/staff/auth/session';
   const first = await openTab();
   const second = await openTab();
+  const staffWire = new Wire(first);
   // A deep link while signed out: the app asks for the sign-in in place and keeps the URL.
   await first.goto(origin + '/thanh-vien');
   await adminState(first, 'anonymous');
@@ -410,6 +420,19 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await fill(first, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
   await first.click('#staff-sign-in-code-submit');
   await adminState(first, 'active');
+  const protobuf = 'application/protobuf';
+  const passwordPath = '/api/v1/staff/auth/login';
+  const completePath = '/api/v1/staff/auth/sign-in/complete';
+  const automationPath = '/api/v1/staff/moderation/automation';
+  const modePath = automationPath + '/mode';
+  const binaryRequest = (wire, path) => wire.requests.some((entry) => entry.path === path && entry.contentType === protobuf);
+  const binaryResponse = (wire, path, status) => wire.responses.some((entry) =>
+    entry.path === path && entry.status === status && entry.contentType === protobuf && entry.cache === 'no-store');
+  check(binaryRequest(staffWire, passwordPath) && binaryRequest(staffWire, completePath),
+    'Admin WASM sends both login factors using the Staff Protobuf binding');
+  check(binaryResponse(staffWire, passwordPath, 202) && binaryResponse(staffWire, completePath, 200) &&
+    binaryResponse(staffWire, session, 200), 'Staff login and session negotiate Protobuf and keep no-store');
+  await staffWire.close();
   check(await first.eval("location.pathname") === '/thanh-vien', 'the deep link survives the two-factor sign-in');
   const projection = (await call(first, session)).body;
   check(projection.staff.principal_id === principal, 'Staff projection belongs to the same principal as Product');
@@ -458,11 +481,24 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     await adminSignIn(first, 'reauth', account, ctx);
     await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'enabled'",
       'the confirmed resume is sent once after the new sign-in');
-    check(wire.count('POST', '/api/v1/staff/moderation/automation/mode') === 2,
+    check(wire.count('POST', modePath) === 2,
       'one refused and one admitted resume, no duplicate');
+    check(binaryRequest(wire, modePath) && binaryResponse(wire, modePath, 403) &&
+      binaryResponse(wire, modePath, 200), 'the browser reads both the typed step-up refusal and binary success');
   } finally { await wire.close(); }
-  await confirmMode('#automation-pause', 'paused', 'pause again');
-  await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused for the scenario');
+  const version = (await call(first, automationPath)).body.version;
+  const lostAck = new Wire(first);
+  try {
+    lostAck.drop = { method: 'POST', suffix: modePath };
+    await lostAck.enable(['*' + modePath]);
+    await confirmMode('#automation-pause', 'paused', 'pause after lost acknowledgement');
+    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'a fresh read reconciles the committed pause');
+    check(lostAck.dropped === 1 && lostAck.count('POST', modePath) === 1 && lostAck.count('GET', automationPath) === 1,
+      'the lost ACK triggers a read and never a second write');
+  } finally { await lostAck.close(); }
+  const stale = await post(first, modePath, { expected_version: version, mode: 'paused', reason: 'verify staff stale version' });
+  check(stale.status === 409 && (await call(first, automationPath)).body.version === version + 1,
+    'the JSON compatibility caller sees the stale version and the database retained a single transition');
 
   // This process owns the local scratch socket. Identity stays alive so restoration is exact.
   const socket = process.env.VINK_IDENTITY_SOCKET;

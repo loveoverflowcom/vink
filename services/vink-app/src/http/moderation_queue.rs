@@ -5,7 +5,6 @@ use crate::domain::{
     moderation_queue::{QueueKind, QueueQuery},
 };
 use axum::{
-    Json,
     extract::RawQuery,
     http::{HeaderMap, HeaderValue, header},
 };
@@ -51,10 +50,6 @@ pub fn query(
             message: "invalid queue position or limit; restart from first page".into(),
         }
     })
-}
-pub fn legacy<T>(page: QueuePage<T>, endpoint: &str, size: usize) -> (HeaderMap, Json<Vec<T>>) {
-    let headers = legacy_link_headers(page.next_cursor.as_deref(), endpoint, size);
-    (headers, Json(page.items))
 }
 
 pub fn legacy_link_headers(next_cursor: Option<&str>, endpoint: &str, size: usize) -> HeaderMap {
@@ -120,7 +115,12 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(serde_json::to_value(&page).unwrap(), golden);
-        let (headers, Json(array)) = legacy(page, "/api/v1/moderation/works/queue", 50);
+        let headers = legacy_link_headers(
+            page.next_cursor.as_deref(),
+            "/api/v1/moderation/works/queue",
+            50,
+        );
+        let array = page.items;
         assert_eq!(array.len(), 1);
         assert_eq!(
             headers[header::LINK],

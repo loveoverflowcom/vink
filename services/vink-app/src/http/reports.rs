@@ -14,7 +14,8 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
-use super::wire::{WireBody, WireBodyRejection, Wired};
+use super::proto::{rfc3339, vink::staff::reports::v1 as staff_pb};
+use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
     moderation::ModerationActionError,
@@ -49,14 +50,20 @@ pub(super) fn product_routes() -> Router<AppState> {
 
 pub(super) fn staff_routes() -> Router<AppState> {
     Router::new()
-        .route("/feedback", get(queue::<FEEDBACK>))
-        .route("/feedback/{report_id}", get(detail::<FEEDBACK>))
-        .route("/feedback/{report_id}/resolve", post(resolve::<FEEDBACK>))
-        .route("/moderation/reports", get(queue::<ESCALATED>))
-        .route("/moderation/reports/{report_id}", get(detail::<ESCALATED>))
+        .route("/feedback", get(staff_queue::<FEEDBACK>))
+        .route("/feedback/{report_id}", get(staff_detail::<FEEDBACK>))
+        .route(
+            "/feedback/{report_id}/resolve",
+            post(staff_resolve::<FEEDBACK>),
+        )
+        .route("/moderation/reports", get(staff_queue::<ESCALATED>))
+        .route(
+            "/moderation/reports/{report_id}",
+            get(staff_detail::<ESCALATED>),
+        )
         .route(
             "/moderation/reports/{report_id}/resolve",
-            post(resolve::<ESCALATED>),
+            post(staff_resolve::<ESCALATED>),
         )
         .layer(DefaultBodyLimit::max(4096))
 }
@@ -202,6 +209,14 @@ async fn queue<const LANE: u8>(
     Reviewer(reviewer): Reviewer<LANE>,
     params: Result<Query<QueueParams>, QueryRejection>,
 ) -> Result<Wired<QueueDto>, ApiError> {
+    read_queue(&state, reviewer, params).await.map(Wired)
+}
+
+async fn read_queue(
+    state: &AppState,
+    reviewer: ReportReviewer,
+    params: Result<Query<QueueParams>, QueryRejection>,
+) -> Result<QueueDto, ApiError> {
     let Query(params) = params.map_err(|_| invalid("query"))?;
     let limit = params.limit.unwrap_or(20);
     if !(1..=50).contains(&limit) {
@@ -214,10 +229,10 @@ async fn queue<const LANE: u8>(
     let has_next = rows.len() > limit as usize;
     rows.truncate(limit as usize);
     let next_cursor = rows.last().filter(|_| has_next).map(|entry| entry.id);
-    Ok(Wired(QueueDto {
+    Ok(QueueDto {
         items: rows.into_iter().map(SummaryDto::from).collect(),
         next_cursor,
-    }))
+    })
 }
 
 #[derive(Serialize)]
@@ -283,8 +298,16 @@ async fn detail<const LANE: u8>(
     Reviewer(reviewer): Reviewer<LANE>,
     Path(raw): Path<String>,
 ) -> Result<Wired<DetailDto>, ApiError> {
-    let row = state.vink.report_detail(reviewer, report_id(&raw)?).await?;
-    Ok(Wired(row.into()))
+    read_detail(&state, reviewer, &raw).await.map(Wired)
+}
+
+async fn read_detail(
+    state: &AppState,
+    reviewer: ReportReviewer,
+    raw: &str,
+) -> Result<DetailDto, ApiError> {
+    let row = state.vink.report_detail(reviewer, report_id(raw)?).await?;
+    Ok(row.into())
 }
 
 #[derive(Deserialize)]
@@ -334,17 +357,154 @@ async fn resolve<const LANE: u8>(
     body: Result<WireBody<ResolveRequest>, WireBodyRejection>,
 ) -> Result<Wired<ResolutionDto>, ApiError> {
     let report_id = report_id(&raw)?;
-    let resolution = wire_body(body)?.resolution()?;
+    resolve_report(&state, reviewer, report_id, wire_body(body)?)
+        .await
+        .map(Wired)
+}
+
+async fn resolve_report(
+    state: &AppState,
+    reviewer: ReportReviewer,
+    report_id: Uuid,
+    request: ResolveRequest,
+) -> Result<ResolutionDto, ApiError> {
+    let resolution = request.resolution()?;
     let status = resolution.disposition.status();
     let version = state
         .vink
         .resolve_report(reviewer, report_id, resolution)
         .await?;
-    Ok(Wired(ResolutionDto {
+    Ok(ResolutionDto {
         report_id,
         status,
         version,
-    }))
+    })
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+struct StaffWire<T>(T);
+
+impl FromProto for StaffWire<ResolveRequest> {
+    type Proto = staff_pb::ResolveReportRequest;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        let disposition = match staff_pb::ReportDisposition::try_from(value.disposition) {
+            Ok(staff_pb::ReportDisposition::Dismissed) => Outcome::Dismissed,
+            Ok(staff_pb::ReportDisposition::Actioned) => Outcome::Actioned,
+            _ => return Err(invalid("disposition")),
+        };
+        Ok(Self(ResolveRequest {
+            expected_version: required(value.expected_version, "expected_version")?,
+            disposition,
+            reason: required(value.reason, "reason")?,
+            related_decision_version: value.related_decision_version,
+        }))
+    }
+}
+
+impl From<&SummaryDto> for staff_pb::ReportSummary {
+    fn from(item: &SummaryDto) -> Self {
+        Self {
+            report_id: item.report_id.to_string(),
+            kind: item.kind.clone(),
+            work_id: item.work_id.map(|id| id.to_string()),
+            revision_id: item.revision_id.map(|id| id.to_string()),
+            comment_id: item.comment_id.map(|id| id.to_string()),
+            observed_version: item.observed_version,
+            reason: item.reason.clone(),
+            status: item.status.clone(),
+            version: item.version,
+            created_at: rfc3339(item.created_at),
+        }
+    }
+}
+
+impl ToProto for StaffWire<QueueDto> {
+    type Proto = staff_pb::ReportQueue;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::ReportQueue {
+            items: self.0.items.iter().map(Into::into).collect(),
+            next_cursor: self.0.next_cursor.map(|id| id.to_string()),
+        }
+    }
+}
+
+impl ToProto for StaffWire<DetailDto> {
+    type Proto = staff_pb::ReportDetail;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::ReportDetail {
+            report: Some((&self.0.report).into()),
+            staff: self
+                .0
+                .staff
+                .as_ref()
+                .map(|staff| staff_pb::StaffReportData {
+                    reporter_id: staff.reporter_id.to_string(),
+                    details: staff.details.clone(),
+                    history: staff
+                        .history
+                        .iter()
+                        .map(|event| staff_pb::ReportEvent {
+                            version: event.version,
+                            disposition: event.disposition.clone(),
+                            actor_id: event.actor_id.to_string(),
+                            moderator_grant_id: event.moderator_grant_id.map(|id| id.to_string()),
+                            reason: event.reason.clone(),
+                            related_decision_version: event.related_decision_version,
+                            created_at: rfc3339(event.created_at),
+                        })
+                        .collect(),
+                }),
+        }
+    }
+}
+
+impl ToProto for StaffWire<ResolutionDto> {
+    type Proto = staff_pb::ReportResolution;
+
+    fn to_proto(&self) -> Self::Proto {
+        staff_pb::ReportResolution {
+            report_id: self.0.report_id.to_string(),
+            status: self.0.status.into(),
+            version: self.0.version,
+        }
+    }
+}
+
+async fn staff_queue<const LANE: u8>(
+    State(state): State<AppState>,
+    Reviewer(reviewer): Reviewer<LANE>,
+    params: Result<Query<QueueParams>, QueryRejection>,
+) -> Result<Wired<StaffWire<QueueDto>>, ApiError> {
+    read_queue(&state, reviewer, params)
+        .await
+        .map(|queue| Wired(StaffWire(queue)))
+}
+
+async fn staff_detail<const LANE: u8>(
+    State(state): State<AppState>,
+    Reviewer(reviewer): Reviewer<LANE>,
+    Path(raw): Path<String>,
+) -> Result<Wired<StaffWire<DetailDto>>, ApiError> {
+    read_detail(&state, reviewer, &raw)
+        .await
+        .map(|detail| Wired(StaffWire(detail)))
+}
+
+async fn staff_resolve<const LANE: u8>(
+    State(state): State<AppState>,
+    Reviewer(reviewer): Reviewer<LANE>,
+    Path(raw): Path<String>,
+    body: Result<WireBody<StaffWire<ResolveRequest>>, WireBodyRejection>,
+) -> Result<Wired<StaffWire<ResolutionDto>>, ApiError> {
+    let report_id = report_id(&raw)?;
+    let StaffWire(body) = wire_body(body)?;
+    resolve_report(&state, reviewer, report_id, body)
+        .await
+        .map(|resolved| Wired(StaffWire(resolved)))
 }
 
 #[cfg(test)]
@@ -365,6 +525,15 @@ mod tests {
             .join("contracts/http/v1/fixtures")
             .join(name);
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+
+    fn binary_fixture(name: &str) -> Vec<u8> {
+        std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("contracts/http/v1/fixtures")
+                .join(name),
+        )
+        .unwrap()
     }
 
     fn work() -> SummaryDto {
@@ -461,12 +630,23 @@ mod tests {
                 json!(&detail),
                 fixture(&format!("reports.staff.{lane}.detail.json"))
             );
+            use prost::Message;
+            let detail = StaffWire(detail);
             assert_eq!(
-                json!(QueueDto {
-                    items: vec![detail.report],
-                    next_cursor: None
-                }),
+                detail.to_proto().encode_to_vec(),
+                binary_fixture(&format!("reports.staff.{lane}.detail.pb"))
+            );
+            let queue = StaffWire(QueueDto {
+                items: vec![detail.0.report],
+                next_cursor: None,
+            });
+            assert_eq!(
+                json!(&queue),
                 fixture(&format!("reports.staff.{lane}.page.json"))
+            );
+            assert_eq!(
+                queue.to_proto().encode_to_vec(),
+                binary_fixture(&format!("reports.staff.{lane}.page.pb"))
             );
         }
     }

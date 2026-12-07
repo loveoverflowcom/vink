@@ -21,6 +21,8 @@ csr = ["leptos/csr"]
 [dependencies]
 leptos.workspace = true
 leptos_router.workspace = true
+prost.workspace = true
+js-sys = "0.3.107"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 wasm-bindgen.workspace = true

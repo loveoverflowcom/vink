@@ -1,12 +1,17 @@
 //! Staff member directory and the two distinct authority lifecycles.
+use super::api::wire_body;
 use super::auth::staff::{self, SensitiveOperation, StaffAdmin};
+use super::proto::{rfc3339, vink::staff::moderation::v1 as pb};
+use super::wire::{
+    FromProto, ToProto, WireBody, WireBodyRejection, Wired, required, required_uuid,
+};
 use super::{ApiError, AppState};
 use crate::domain::discussion::moderation::GrantNote;
 use crate::domain::ids::PrincipalId;
 use crate::identity::{StaffPresented, presented_staff_credential};
 use crate::persistence::moderation::staff as store;
 use axum::{
-    Json, Router,
+    Router,
     extract::{Path, Query, Request, State},
     http::StatusCode,
     routing::{delete, get, post},
@@ -64,7 +69,7 @@ async fn members(
     admin: StaffAdmin,
     query: Result<Query<Search>, axum::extract::rejection::QueryRejection>,
     request: Request,
-) -> Result<Json<Page>, ApiError> {
+) -> Result<Wired<Page>, ApiError> {
     let Query(search) = query.map_err(|_| invalid("query"))?;
     let q = search.q.trim();
     let limit = search.limit.unwrap_or(30);
@@ -136,14 +141,14 @@ async fn members(
         .last()
         .filter(|_| more)
         .map(|item| format!("{prefix}{}", item.principal_id.simple()));
-    Ok(Json(Page { items, next_cursor }))
+    Ok(Wired(Page { items, next_cursor }))
 }
 
 pub(super) async fn list_groups(
     State(state): State<AppState>,
     admin: StaffAdmin,
-) -> Result<Json<Vec<store::Group>>, ApiError> {
-    Ok(Json(
+) -> Result<Wired<Vec<store::Group>>, ApiError> {
+    Ok(Wired(
         store::groups(state.vink.store().pool(), admin.principal, None).await?,
     ))
 }
@@ -151,12 +156,12 @@ async fn group(
     State(state): State<AppState>,
     admin: StaffAdmin,
     Path(raw): Path<String>,
-) -> Result<Json<store::Group>, ApiError> {
+) -> Result<Wired<store::Group>, ApiError> {
     let id = Uuid::parse_str(&raw).map_err(|_| ApiError::NotFound)?;
     store::groups(state.vink.store().pool(), admin.principal, Some(id))
         .await?
         .pop()
-        .map(Json)
+        .map(Wired)
         .ok_or(ApiError::NotFound)
 }
 
@@ -203,12 +208,12 @@ async fn appoint(
     State(state): State<AppState>,
     admin: StaffAdmin,
     Path(raw): Path<String>,
-    body: Result<Json<Term>, axum::extract::rejection::JsonRejection>,
-) -> Result<(StatusCode, Json<AppointmentId>), ApiError> {
-    let b = super::api::json_body(body)?;
+    body: Result<WireBody<Term>, WireBodyRejection>,
+) -> Result<(StatusCode, Wired<AppointmentId>), ApiError> {
+    let b = wire_body(body)?;
     Ok((
         StatusCode::CREATED,
-        Json(
+        Wired(
             change(
                 state,
                 admin,
@@ -224,9 +229,9 @@ async fn renew(
     State(state): State<AppState>,
     admin: StaffAdmin,
     Path(raw): Path<String>,
-    body: Result<Json<Term>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<AppointmentId>, ApiError> {
-    let b = super::api::json_body(body)?;
+    body: Result<WireBody<Term>, WireBodyRejection>,
+) -> Result<Wired<AppointmentId>, ApiError> {
+    let b = wire_body(body)?;
     change(
         state,
         admin,
@@ -235,15 +240,15 @@ async fn renew(
         store::Appointment::Renew(b.expires_at),
     )
     .await
-    .map(Json)
+    .map(Wired)
 }
 async fn revoke(
     State(state): State<AppState>,
     admin: StaffAdmin,
     Path(raw): Path<String>,
-    body: Result<Json<Reason>, axum::extract::rejection::JsonRejection>,
+    body: Result<WireBody<Reason>, WireBodyRejection>,
 ) -> Result<StatusCode, ApiError> {
-    let b = super::api::json_body(body)?;
+    let b = wire_body(body)?;
     change(state, admin, raw, b.reason, store::Appointment::Revoke).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -258,8 +263,8 @@ struct Seat {
 async fn seats(
     State(state): State<AppState>,
     admin: StaffAdmin,
-) -> Result<Json<Vec<Seat>>, ApiError> {
-    Ok(Json(
+) -> Result<Wired<Vec<Seat>>, ApiError> {
+    Ok(Wired(
         store::seats(state.vink.store().pool(), admin.principal)
             .await?
             .into_iter()
@@ -280,13 +285,13 @@ struct Add {
 async fn add_seat(
     State(state): State<AppState>,
     admin: StaffAdmin,
-    body: Result<Json<Add>, axum::extract::rejection::JsonRejection>,
+    body: Result<WireBody<Add>, WireBodyRejection>,
 ) -> Result<StatusCode, ApiError> {
     admin.require_recent_authentication(
         SensitiveOperation::AdminSeatChange,
         OffsetDateTime::now_utc(),
     )?;
-    let b = super::api::json_body(body)?;
+    let b = wire_body(body)?;
     store::change_seat(
         state.vink.store().pool(),
         admin.principal,
@@ -319,7 +324,7 @@ async fn remove_seat(
     let target = principal(&raw)?;
     let (parts, body) = request.into_parts();
     let session = staff::staff_digest(&parts)?;
-    let b: Remove = super::auth::json(parts.clone(), body).await?;
+    let b: Remove = super::auth::wire_json(parts.clone(), body).await?;
     let reason = reason(&b.reason)?;
     let proof = if let Some(code) = b.code {
         if !b.confirm_last_seat_revocation {
@@ -346,6 +351,133 @@ async fn remove_seat(
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+impl ToProto for Page {
+    type Proto = pb::MemberPage;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::MemberPage {
+            items: self
+                .items
+                .iter()
+                .map(|member| pb::Member {
+                    principal_id: member.principal_id.to_string(),
+                    display_name: member.display_name.clone(),
+                    handle: member.handle.clone(),
+                    standing: member.standing.clone(),
+                    admin_seat: member.admin_seat,
+                    is_moderator: member.is_moderator,
+                    appointment_id: member.appointment_id.map(|id| id.to_string()),
+                    appointment_expires_at: member.appointment_expires_at.map(rfc3339),
+                    grant_ids: member.grant_ids.iter().map(ToString::to_string).collect(),
+                    group_ids: member.group_ids.iter().map(ToString::to_string).collect(),
+                })
+                .collect(),
+            next_cursor: self.next_cursor.clone(),
+        }
+    }
+}
+
+impl ToProto for store::Group {
+    type Proto = pb::Group;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::Group {
+            group_id: self.group_id.to_string(),
+            name: self.name.clone(),
+            members: self.members.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+impl ToProto for Vec<store::Group> {
+    type Proto = pb::Groups;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::Groups {
+            items: self.iter().map(ToProto::to_proto).collect(),
+        }
+    }
+}
+
+impl FromProto for Term {
+    type Proto = pb::AppointmentTerm;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        let expires_at = value
+            .expires_at
+            .as_deref()
+            .map(|value| {
+                OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
+            })
+            .transpose()
+            .map_err(|_| invalid("expires_at"))?;
+        Ok(Self {
+            reason: required(value.reason, "reason")?,
+            expires_at,
+        })
+    }
+}
+
+impl FromProto for Reason {
+    type Proto = pb::Reason;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            reason: required(value.reason, "reason")?,
+        })
+    }
+}
+
+impl ToProto for AppointmentId {
+    type Proto = pb::AppointmentId;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::AppointmentId {
+            grant_id: self.grant_id.to_string(),
+        }
+    }
+}
+
+impl ToProto for Vec<Seat> {
+    type Proto = pb::Seats;
+
+    fn to_proto(&self) -> Self::Proto {
+        pb::Seats {
+            items: self
+                .iter()
+                .map(|seat| pb::Seat {
+                    principal_id: seat.principal_id.to_string(),
+                    display_name: seat.display_name.clone(),
+                    created_at: rfc3339(seat.created_at),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl FromProto for Add {
+    type Proto = pb::SeatAdd;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            principal_id: required_uuid(value.principal_id, "principal_id")?,
+            reason: required(value.reason, "reason")?,
+        })
+    }
+}
+
+impl FromProto for Remove {
+    type Proto = pb::SeatRemove;
+
+    fn from_proto(value: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            reason: required(value.reason, "reason")?,
+            confirm_last_seat_revocation: value.confirm_last_seat_revocation,
+            code: value.code,
+        })
+    }
 }
 
 #[cfg(test)]

@@ -23,8 +23,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
-| Trạng thái `pending_migration` | 56 |
-| Trạng thái `protobuf_dual` | 138 |
+| Trạng thái `protobuf_dual` | 194 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -187,59 +186,59 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.taxonomy_playground.run` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.snapshot` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.work_views.record_work_view` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discovery/v1/discovery.proto |
-| `staff.auth.complete` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.auth.login` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.auth.logout` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.auth.session` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.add_member` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.appeal` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.appeal_page` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.appeals` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.appoint` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.automation` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.automation_mode` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.claim_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.collection_decision` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.collection_metadata` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.comment_decision` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.comment_history` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.comment_post_review` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.comments` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.conclude_appeal` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.conclude_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.correct_work` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.create_grant` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.create_group` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.escalate_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.grants` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.group` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.groups` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.hide` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.members` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.note_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.open_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.release_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.remove_member` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.renew` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.restore` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.revoke_appointment` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.revoke_grant` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.seat_add` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.seat_reauth` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.seat_remove` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.seats` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.system_audit` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.system_status` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.takeover_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.unpublish` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.work_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.work_history` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.work_page` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.work_post_review` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.moderation.work_queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.reports.detail` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.reports.feedback.detail` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.reports.feedback.queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.reports.feedback.resolve` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.reports.queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
-| `staff.reports.resolve` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `pending_migration` | Chờ chuyển theo PR |
+| `staff.auth.complete` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
+| `staff.auth.login` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
+| `staff.auth.logout` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/common/v1/common.proto |
+| `staff.auth.session` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
+| `staff.moderation.add_member` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.appeal` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.appeal_page` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.appeals` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.appoint` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.automation` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.automation_mode` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.claim_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.collection_decision` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.collection_metadata` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.comment_decision` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.comment_history` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.comment_post_review` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.comments` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.conclude_appeal` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.conclude_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.correct_work` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.create_grant` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.create_group` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.escalate_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.grants` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.group` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.groups` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.hide` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.members` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.note_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.open_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.release_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.remove_member` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.renew` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.restore` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.revoke_appointment` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.revoke_grant` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/common/v1/common.proto |
+| `staff.moderation.seat_add` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.seat_reauth` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
+| `staff.moderation.seat_remove` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.seats` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.system_audit` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.system_status` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.takeover_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.unpublish` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.work_case` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.work_history` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/moderation/v1/moderation.proto |
+| `staff.moderation.work_page` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.work_post_review` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.moderation.work_queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/product/moderation/v1/moderation.proto |
+| `staff.reports.detail` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/reports/v1/reports.proto |
+| `staff.reports.feedback.detail` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/reports/v1/reports.proto |
+| `staff.reports.feedback.queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/reports/v1/reports.proto |
+| `staff.reports.feedback.resolve` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/reports/v1/reports.proto |
+| `staff.reports.queue` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/reports/v1/reports.proto |
+| `staff.reports.resolve` | `staff` | `vink-app` | `vink-admin` | `PR-06` | `protobuf_dual` | vink/staff/reports/v1/reports.proto |

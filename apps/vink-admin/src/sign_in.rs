@@ -10,8 +10,10 @@ use vink_ui::{
     Text, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
 };
 
+use crate::api::proto::{self, auth, operations};
 use crate::api::{self, Failure};
 use crate::session::{AdminSession, Answer};
+use prost::Message;
 
 #[derive(Serialize)]
 struct Password<'a> {
@@ -28,6 +30,32 @@ struct SecondFactor<'a> {
 #[derive(Deserialize)]
 struct CodeSent {
     expires_at: String,
+}
+
+impl proto::Encode for Password<'_> {
+    fn encode(&self) -> Vec<u8> {
+        auth::LoginRequest {
+            username: Some(self.username.into()),
+            password: Some(self.password.into()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for SecondFactor<'_> {
+    fn encode(&self) -> Vec<u8> {
+        auth::CompleteSignInRequest {
+            code: Some(self.code.into()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Decode for CodeSent {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let auth::ChallengeSent { expires_at } = auth::ChallengeSent::decode(bytes).ok()?;
+        (!expires_at.is_empty()).then_some(Self { expires_at })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,9 +102,8 @@ pub fn TwoStepSignIn(
         pending.set(true);
         error.set(None);
         leptos::task::spawn_local(async move {
-            let reply = api::request::<_, CodeSent>(
-                "POST",
-                api::LOGIN,
+            let reply = api::request_typed::<_, CodeSent>(
+                &operations::STAFF_AUTH_LOGIN,
                 Some(&Password {
                     username: &name,
                     password: &secret,
@@ -107,9 +134,8 @@ pub fn TwoStepSignIn(
         pending.set(true);
         error.set(None);
         leptos::task::spawn_local(async move {
-            let reply = api::request::<_, Answer>(
-                "POST",
-                api::SECOND_FACTOR,
+            let reply = api::request_typed::<_, Answer>(
+                &operations::STAFF_AUTH_COMPLETE,
                 Some(&SecondFactor { code: &digits }),
             )
             .await;

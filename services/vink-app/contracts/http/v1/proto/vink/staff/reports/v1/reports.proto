@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package vink.staff.reports.v1;
+
+message ReportSummary {
+  string report_id = 1;
+  string kind = 2;
+  optional string work_id = 3;
+  optional string revision_id = 4;
+  optional string comment_id = 5;
+  optional int64 observed_version = 6;
+  string reason = 7;
+  string status = 8;
+  int64 version = 9;
+  // RFC 3339 UTC.
+  string created_at = 10;
+}
+
+message ReportQueue {
+  repeated ReportSummary items = 1;
+  optional string next_cursor = 2;
+}
+
+message ReportEvent {
+  int64 version = 1;
+  string disposition = 2;
+  string actor_id = 3;
+  optional string moderator_grant_id = 4;
+  string reason = 5;
+  optional int64 related_decision_version = 6;
+  // RFC 3339 UTC.
+  string created_at = 7;
+}
+
+message StaffReportData {
+  string reporter_id = 1;
+  optional string details = 2;
+  repeated ReportEvent history = 3;
+}
+
+message ReportDetail {
+  ReportSummary report = 1;
+  StaffReportData staff = 2;
+}
+
+enum ReportDisposition {
+  REPORT_DISPOSITION_UNSPECIFIED = 0;
+  REPORT_DISPOSITION_DISMISSED = 1;
+  REPORT_DISPOSITION_ACTIONED = 2;
+}
+
+message ResolveReportRequest {
+  optional int64 expected_version = 1;
+  ReportDisposition disposition = 2;
+  optional string reason = 3;
+  optional int64 related_decision_version = 4;
+}
+
+message ReportResolution {
+  string report_id = 1;
+  string status = 2;
+  int64 version = 3;
+}

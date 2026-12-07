@@ -178,6 +178,66 @@ async fn catalog_matches_api_router() {
 }
 
 #[tokio::test]
+async fn every_mounted_staff_operation_negotiates_origin_refusals_with_no_store() {
+    use prost::Message;
+    let catalog: Catalog =
+        toml::from_str(include_str!("../../contracts/http/v1/catalog.toml")).unwrap();
+    let router = router_for(true, false, false);
+    for operation in catalog.operation.iter().filter(|op| op.surface == "staff") {
+        let url = operation
+            .path
+            .split('/')
+            .map(|part| {
+                if part.starts_with('{') {
+                    "example"
+                } else {
+                    part
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("/");
+        for mime in ["application/json", "application/protobuf"] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(operation.method.as_str())
+                        .uri(&url)
+                        .header(header::ORIGIN, "https://product.example")
+                        .header(header::ACCEPT, mime)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::FORBIDDEN,
+                "{} {}",
+                operation.method,
+                url
+            );
+            assert_eq!(response.headers()[header::CONTENT_TYPE], mime);
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            assert_eq!(response.headers()[header::VARY], "Accept");
+            let bytes = axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .unwrap();
+            if mime == "application/protobuf" {
+                let error = proto::vink::staff::common::v1::ErrorEnvelope::decode(bytes)
+                    .unwrap()
+                    .error
+                    .unwrap();
+                assert_eq!(error.code, "forbidden");
+            } else {
+                let envelope: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(envelope["error"]["code"], "forbidden");
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn catalog_probe_distinguishes_methods_and_missing_paths() {
     let paths = ["/api/v1/auth/session", "/api/v1/auth/nonexistent"].map(String::from);
     let actual = mounted(&router_for(true, false, false), paths.clone().into()).await;
