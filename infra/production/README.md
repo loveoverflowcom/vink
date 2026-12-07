@@ -108,6 +108,14 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
   validate, hoàn nguyên đúng hai record theo fresh UI, rồi dừng riêng các container ứng dụng nếu cần. Giữ PostgreSQL chạy và `vink-prod.service` active vì backup service khai báo `Requisite=vink-prod.service`. Giữ timer hằng ngày.
   Giữ volume, backup và bằng chứng. Nếu đã thêm bridge/UFW production, chỉ gỡ chính rule/attachment
   production khi đã xác nhận phạm vi. Không xóa bản ghi hoặc hạ tầng của Cantos/Vink test.
+- Khi phát hành App hoặc Worker từ [#896](https://github.com/loveoverflowcom/vink/pull/896) trở đi,
+  ghim revision và codec của từng caller/provider. Đưa Identity và Notifications có dual-codec lên
+  trước các caller dùng Protobuf. Trong pha dùng provider JSON-only, đặt `VINK_IDENTITY_RPC_CODEC=json`
+  ở App và `VINK_NOTIFICATIONS_RPC_CODEC=json` ở App lẫn Worker cho RPC tương ứng. Khi rollback provider
+  về JSON-only, chuyển và kiểm các caller ở JSON trước, kể cả relay đang xử lý outbox. Đối chiếu
+  [hợp đồng và công tắc codec](../../docs/engineering/protobuf-guide.md#4-ma-trận-tương-thích--công-tắc-rollback-trước-khi-gửi).
+- Giữ `POST /api/v1/auth/password/login` cho Web cũ theo [ma trận hai URL và điều kiện gỡ alias](cloudflare-edge.md#tương-thích-đăng-nhập-khi-phát-hành-và-rollback-824).
+  Xác minh trên cặp artifact sẽ phát hành hoặc rollback và ghi receipt của lượt đó.
 - Không rollback schema theo image. Chỉ quay về image trước khi readiness của từng owner đã được
   chứng minh trên bản sao của schema hiện tại. Recovery có khả năng mất writes phải restore vào
   kho riêng, đối soát ba database rồi xin xác nhận thời điểm và dữ liệu trước khi chuyển hướng.

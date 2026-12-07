@@ -1,8 +1,8 @@
 # Kani compatibility surface
 
-Pinned verifier: `cargo-kani 0.67.0`, bundled compiler `nightly-2025-11-21`.
-The manifest compiles `../src/lib.rs`, exactly the production crate, without the workspace's
-Rust 1.99 minimum or dev-only serde fixture dependency. No implementation is copied.
+Use the `cargo-kani` version pinned in the [development guide](../../../docs/engineering/README.md#kani).
+The manifest compiles the production source at `../src/lib.rs` with its own minimum Rust version
+and proof dependencies.
 
 Commands, bounds and results vocabulary: [development guide](../../../docs/engineering/README.md#kani).
 Do not upgrade the verifier silently; source/compiler compatibility needs a real rerun.

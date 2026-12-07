@@ -1,7 +1,7 @@
 # Kani compatibility surface
 
-Pinned verifier: `cargo-kani 0.67.0`, bundled compiler `nightly-2025-11-21`, the same pin as
-[`packages/expressions/kani`](../../../packages/expressions/kani/README.md).
+The [development guide](../../../docs/engineering/README.md#kani) pins `cargo-kani` for
+both this manifest and [`packages/expressions/kani`](../../../packages/expressions/kani/README.md).
 `lib.rs` mounts exactly `../src/domain` from production; the App's HTTP, SQL and Leptos
 dependencies are not compiled and no rule is copied. Harnesses live in
 [`src/domain/discussion/proofs.rs`](../src/domain/discussion/proofs.rs),

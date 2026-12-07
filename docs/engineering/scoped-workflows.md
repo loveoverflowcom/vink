@@ -136,6 +136,9 @@ Registry kết hợp các dữ kiện đọc từ checkout ([graph.rs](../../xta
 - `@import`/`@source` của hai entry Tailwind, module Kani và replay filter của `verify discussion`.
 - Import ES giữa các fixture browser. Module được dispatcher gọi map tới scenario trong
   `BROWSER_MODULES`; helper đi theo importer. Phase chỉ chạy tay được ghi là nghĩa vụ thủ công.
+- Target `proto_baseline` của App được compile cùng các target liên quan. Hai ca đo chạy opt-in
+  bằng lệnh release trong [ADR Protobuf](../architecture/protobuf-api-contracts.md), hiển thị ở phần
+  kiểm thủ công của plan.
 
 Docs chọn `verify static docs`. Lane này đọc metadata skill, đối chiếu symlink Claude với thư mục canonical, kiểm đích link Markdown và anchor của heading hoặc thẻ neo trong tài liệu. Registry kiểm revision, hash, tham chiếu và drift của bản đọc. CSS chọn token/repo guard, toàn bộ Web và standalone. Editor
 chọn các scenario có editor. Domain App chọn unit, `discussion` hoặc Kani nếu bị replay hay compile.

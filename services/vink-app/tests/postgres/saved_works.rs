@@ -635,11 +635,13 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
         .await
         .unwrap();
     legacy_publication_fixture(&pool).await;
-    // The current Reader expects revision overrides and an avatar column. Give the
-    // historical schema empty projections for these facts during the baseline read.
+    // The historical fixture has no revision overrides, avatars or global moderator
+    // appointments. Supply those neutral facts only while the current Reader reads it.
     sqlx::raw_sql(
         "CREATE VIEW revision_tag_overrides AS
          SELECT NULL::uuid AS revision_id, NULL::uuid AS tag_id, NULL::text AS action WHERE false;
+         CREATE FUNCTION public_moderator_badge(uuid) RETURNS boolean
+         LANGUAGE sql IMMUTABLE AS 'SELECT false';
          ALTER VIEW public_author_attribution RENAME TO legacy_public_author_attribution;
          CREATE VIEW public_author_attribution AS
          SELECT a.*, NULL::text AS avatar_id FROM legacy_public_author_attribution a",
@@ -652,7 +654,8 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
     let before = get_with_headers(&app, &path, None, &[]).await;
     assert_eq!(before.0, StatusCode::OK);
     sqlx::raw_sql(
-        "DROP VIEW readable_work_publications, revision_tag_overrides, public_author_attribution;
+        "DROP FUNCTION public_moderator_badge(uuid);
+         DROP VIEW readable_work_publications, revision_tag_overrides, public_author_attribution;
          ALTER VIEW legacy_public_author_attribution RENAME TO public_author_attribution",
     )
     .execute(&pool)
