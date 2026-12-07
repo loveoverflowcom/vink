@@ -180,6 +180,7 @@ pub(crate) const RUST_WASM_SPEC: WebArtifactSpec = WebArtifactSpec {
     ],
     relevant_env: &[
         "VINK_ASSET_PREFIX",
+        "VINK_WASM_SPLIT",
         "RUSTFLAGS",
         "CARGO_ENCODED_RUSTFLAGS",
         "CARGO_PROFILE_*",
@@ -197,7 +198,11 @@ pub(crate) const RUST_WASM_SPEC: WebArtifactSpec = WebArtifactSpec {
 const WASM_BINDGEN_SPEC: WebArtifactSpec = WebArtifactSpec {
     id: WebArtifactId::WasmBindgen,
     depends_on: &[WebArtifactId::RustWasm],
-    input_files: &["Cargo.lock"],
+    input_files: &[
+        "Cargo.lock",
+        "xtask/src/web_split.rs",
+        "xtask/src/web_assets.rs",
+    ],
     input_dirs: &[],
     relevant_env: &[
         "VINK_ASSET_PREFIX",
@@ -209,7 +214,15 @@ const WASM_BINDGEN_SPEC: WebArtifactSpec = WebArtifactSpec {
     profile_sensitive: true,
     feature_sensitive: true,
     prefix_sensitive: true,
-    outputs: &["vink.js", "vink_bg.wasm", "snippets/**"],
+    outputs: &[
+        "vink.js",
+        "vink_bg.wasm",
+        "snippets/**",
+        "split_*.wasm (split)",
+        "chunk_*.wasm (shared)",
+        "__wasm_split.js (split)",
+        "vink-split.json (split)",
+    ],
     reuse_strategy: "per-artifact-receipt",
 };
 

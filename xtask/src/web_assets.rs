@@ -325,9 +325,16 @@ impl Package {
         let manifest = &self.next_manifest;
         let tool = reusable_bindgen(&manifest.wasm_bindgen_version);
         // Repeated Chrome journeys need executable code, not hundreds of MB of symbol names.
+        let split = manifest.feature == "csr,wasm-split";
         let args: Vec<_> = BINDGEN_FLAGS
             .iter()
             .copied()
+            .chain(
+                split
+                    .then_some(["--keep-lld-exports", "--no-demangle"])
+                    .into_iter()
+                    .flatten(),
+            )
             .chain(strip_names.then_some("--remove-name-section"))
             .collect();
         let meta = serde_json::to_vec(&(
@@ -336,6 +343,15 @@ impl Package {
             &manifest.asset_prefix,
             &manifest.wasm_bindgen_version,
             &args,
+            split.then(|| {
+                crate::checks::sha256_hex(
+                    concat!(
+                        include_str!("web_split.rs"),
+                        include_str!("../../Cargo.lock")
+                    )
+                    .as_bytes(),
+                )
+            }),
         ))
         .map_err(|e| e.to_string())?;
         let (initial_wasm_digest, initial_no_manifest) = raw;
@@ -360,8 +376,12 @@ impl Package {
         let parts_map = initial.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
         self.bindgen_step(key_ref, parts_map, |stage| {
             let mut cmd = Command::new(tool.as_deref().unwrap_or(Path::new("wasm-bindgen")));
-            cmd.args(&args).arg("--out-dir").arg(stage).arg(wasm);
-            process::run(&mut cmd, "wasm-bindgen public package")?;
+            cmd.args(&args).arg("--out-dir").arg(stage);
+            if split {
+                crate::web_split::generate(wasm, stage, cmd)?;
+            } else {
+                process::run(cmd.arg(wasm), "wasm-bindgen public package")?;
+            }
             if let Some((expected_key, _)) = &initial {
                 let (after_wasm, _) = digest_and_check_bindgen_manifest(wasm)?;
                 let after = compute_input(after_wasm)?;

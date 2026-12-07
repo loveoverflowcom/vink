@@ -457,7 +457,7 @@ fn read_retry_state(ready: bool) -> vink_ui::ActionState {
 
 /// The recovery control can unmount as its state resolves. Focus an enduring field/heading
 /// after that render; never scroll a different route in response to a stale frame.
-fn focus_recovery(id: impl Into<String>) {
+pub(super) fn focus_recovery(id: impl Into<String>) {
     let id = id.into();
     #[cfg(feature = "browser")]
     {

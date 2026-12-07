@@ -69,7 +69,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
                 "-p",
                 "vink-web",
                 "-F",
-                "csr",
+                "csr,wasm-split",
                 "--target",
                 "wasm32-unknown-unknown",
             ],
@@ -142,6 +142,23 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
             "Web hydrate" | "Web CSR" | "Admin CSR" | "Preview CSR"
         ) {
             browser_graph(root, label, &tree)?;
+        }
+        if label == "Web CSR" {
+            for pin in [
+                "leptos v0.8.23",
+                "wasm_split_macros v0.2.2",
+                "wasm_split_helpers v0.2.3",
+            ] {
+                if !tree.lines().any(|line| {
+                    line.split_whitespace()
+                        .take(2)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        == pin
+                }) {
+                    return Err(format!("review generated split FFI before changing {pin}"));
+                }
+            }
         }
         if label == "Preview CSR" {
             continue;

@@ -199,6 +199,14 @@ fn bundle_at(
     let effective_prefix = prefix
         .map(str::to_owned)
         .or_else(|| std::env::var("VINK_ASSET_PREFIX").ok());
+    let split = release
+        && feature == "csr"
+        && match std::env::var("VINK_WASM_SPLIT").as_deref() {
+            Ok("1") => true,
+            Ok("0") | Err(std::env::VarError::NotPresent) => false,
+            _ => return Err("VINK_WASM_SPLIT must be 0 or 1".into()),
+        };
+    let feature = if split { "csr,wasm-split" } else { feature };
     let mut package = Package::new(
         &root,
         pkg,
@@ -235,7 +243,7 @@ fn bundle_at(
         None => wasm.env_remove(STATIC_DIGESTS_ENV),
     };
     wasm.args([
-        "build",
+        if split { "rustc" } else { "build" },
         "--locked",
         "-p",
         "vink-web",
@@ -248,6 +256,9 @@ fn bundle_at(
         profile,
         "--message-format=json-render-diagnostics",
     ]);
+    if split {
+        wasm.args(["--", "-C", "link-arg=--emit-relocs"]);
+    }
     let label = format!("build browser bundle (vink-web, {feature}, {profile})");
     let mut compile = || process::run_cargo_json(&mut wasm, &label);
     let freshness = compile()?;

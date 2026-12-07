@@ -57,8 +57,11 @@ Leptos sở hữu state và lifecycle. [History/focus](../../apps/vink-web/src/p
 | --- | --- |
 | CodeMirror/Lezer, editor bridge | Document và Comment dùng buffer, IME, undo và incremental decoration của editor. Rust sở hữu Markdown/title. Comment tải runtime khi bấm Aa hoặc chọn chữ; textarea đã chỉnh giữ node và áp dụng lệnh Markdown chung qua `document.execCommand('insertText')` để tham gia lịch sử native. Lệnh bị chặn trong composition và không thực hiện mạng hay submit. Khi toolbar mở, adapter đọc trạng thái Đậm/Nghiêng theo selection từ cùng grammar CommonMark; không thay buffer hay history. |
 | Appearance, CSR entry và rail parser-time | Đồng bộ favicon/manifest theo OS, khởi phát preflight dùng một lần `no-store` cho `GET /api/v1/auth/session` (hủy ngay khi có tín hiệu `BroadcastChannel("vink-session")`, không đụng `localStorage` hay `data-theme`), khởi động standalone, hoặc chiếu ARIA trước WASM. Rust cung cấp breakpoint và expanded từ WindowClass/NavLayout. |
+| Splitter CSR release (#903) | `VINK_WASM_SPLIT=1 cargo xtask build spa --release` sinh `__wasm_split.js` cùng core. Loader tải closure theo cùng revision, kiểm SHA-256 bằng SRI trước instantiate, bỏ credentials, timeout 15 giây và chỉ memoize lần thành công. Rust sở hữu UI retry và lifecycle của route. |
 | Timestamp inline | Adapter trong [timestamp.rs](../../packages/ui-system/patterns/leptos/src/timestamp.rs) gọi Intl/Date để lấy timezone và format theo môi trường của người đọc. |
 | IndexedDB | JS giữ transaction và báo complete/abort. [Rust](../../apps/vink-web/src/public_persistence/state.rs) kiểm dữ liệu, phiên bản ghi và ngân sách ngay trong callback đồng bộ. |
+
+Ngoại lệ FFI do owner cho phép tại #903 chỉ áp dụng cho điểm tách khai báo trong [split_routes.rs](../../apps/vink-web/src/split_routes.rs). Với Leptos 0.8.23, `wasm_split_macros` 0.2.2 sinh import/export C, callback qua function table và khởi tạo `LazySplitLoader` của `wasm_split_helpers` 0.2.3. Core, loader và closure phải cùng build. Mỗi lần đổi pin hoặc ABI phải review expansion và chạy lại kiểm 404, sai digest, retry và tab qua rollback. Các crate tiếp tục kế thừa `unsafe_code = "forbid"`. Bản CSR monolith dùng `VINK_WASM_SPLIT=0`, legacy SSR/hydrate dùng pipeline cũ.
 
 ## App Preview vật lý (#552)
 

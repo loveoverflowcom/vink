@@ -432,6 +432,7 @@ pub const XTASK_MODULES: &[(&str, &[Role])] = {
         ("web_assets", &[R::Web]),
         ("web_boundary", &[R::Web]),
         ("web_dag", &[R::Web]),
+        ("web_split", &[R::Web, R::Infra]),
         ("workflow", &[R::Shared]),
     ]
 };
