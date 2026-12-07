@@ -3860,10 +3860,67 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-family: var(--vk-type-display-font);
   font-size: var(--vk-type-title-size);
 }
-.vk-profile-avatar-current, .vk-profile-avatar-disclosure {
+.vk-profile-avatar-current {
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-body-size);
   margin: 0;
+}
+
+/* Chỉnh hồ sơ R5 (#478): borderless grouped settings. Required state and the scope/commit hints
+ * live in native semantics and aria-describedby; errors and save status stay visible. */
+.vk-profile-form .vk-ui-field__required { display: none; }
+.vk-profile-settings-list { display: grid; gap: 2px; min-inline-size: 0; }
+.vk-profile-setting-row {
+  container: vk-profile-setting / inline-size;
+  display: grid;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  min-block-size: 56px;
+  padding: var(--vk-space-2) var(--vk-space-3) var(--vk-space-2) var(--vk-space-4);
+  border-radius: var(--vk-radius-sm);
+  background: var(--vk-surface-container-low);
+  align-content: center;
+}
+.vk-profile-setting-row:first-child { border-start-start-radius: var(--vk-radius-lg); border-start-end-radius: var(--vk-radius-lg); }
+.vk-profile-setting-row:last-child { border-end-start-radius: var(--vk-radius-lg); border-end-end-radius: var(--vk-radius-lg); }
+.vk-profile-setting-row--static {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-1) var(--vk-space-3);
+}
+.vk-profile-setting-row__value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-1);
+  min-inline-size: 0;
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
+}
+.vk-profile-setting-row__value > .vk-ui-icon { flex: none; }
+/* The row names the choice; its description is read with the radios instead of shown. */
+.vk-profile-setting-row .vk-ui-group--segmented > .vk-ui-field__help {
+  position: absolute; inline-size: 1px; block-size: 1px; margin: -1px;
+  padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.vk-profile-setting-row .vk-ui-group--segmented > legend { color: var(--vk-on-surface); }
+.vk-profile-setting-row .vk-ui-segmented__target:not(:has(:checked)) { background: var(--vk-surface-container-high); }
+.vk-profile-setting-row .vk-ui-segmented__target:hover:not(:has(:checked, :disabled)) { background: var(--vk-surface-container-highest); }
+/* Wide rows: the name on the left, the tiles at their own width on the right, on one line. */
+@container vk-profile-setting (min-width: 28rem) {
+  .vk-profile-setting-row .vk-ui-group--segmented { grid-template-columns: minmax(0, 1fr) max-content; }
+  .vk-profile-setting-row .vk-ui-group--segmented > legend { grid-row: 1; }
+  .vk-profile-setting-row .vk-ui-group--segmented > .vk-ui-segmented { grid-column: 2; grid-row: 1 / span 3; justify-self: end; }
+  .vk-profile-setting-row .vk-ui-segmented__target { flex: none; white-space: nowrap; }
+}
+@container vk-profile-setting (max-width: 27.99rem) {
+  .vk-profile-setting-row .vk-ui-group--segmented { grid-template-columns: minmax(0, 1fr); }
+  .vk-profile-setting-row .vk-ui-group--segmented > * { grid-column: 1; }
+  .vk-profile-setting-row .vk-ui-group--segmented > .vk-ui-segmented { grid-row: auto; }
+}
+@media (forced-colors: active) {
+  .vk-profile-setting-row { outline: 1px solid CanvasText; outline-offset: -1px; }
 }
 #avatar-saved { color: var(--vk-on-surface-variant); }
 #avatar-picker {

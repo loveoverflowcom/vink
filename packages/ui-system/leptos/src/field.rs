@@ -135,7 +135,10 @@ fn messages(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TextControl {
-    Field(TextKind),
+    Field {
+        kind: TextKind,
+        native_required: bool,
+    },
     Area {
         rows: u16,
         grow: bool,
@@ -174,7 +177,13 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
         });
     };
     // Even if a host sets a value, do not render it as a password attribute in HTML.
-    let is_password = control == TextControl::Field(TextKind::Password);
+    let is_password = matches!(
+        control,
+        TextControl::Field {
+            kind: TextKind::Password,
+            ..
+        }
+    );
     let initial = (!is_password).then(|| p.value.get_untracked());
     let value = p.value;
     let revealed = p.revealed;
@@ -192,6 +201,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                 node_ref=area_ref
                 id=p.id
                 class="vk-ui-input vk-ui-input--area"
+                class=("vk-ui-input--grow", grow)
                 class=("[field-sizing:content]", grow)
                 class=("min-h-[3lh]", grow && rows > 1)
                 class=("min-h-[1lh]", grow && rows == 1)
@@ -223,10 +233,13 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
             </textarea>
         }
         .into_any(),
-        TextControl::Field(_) | TextControl::Search => {
-            let kind = match control {
-                TextControl::Field(kind) => kind.value(),
-                _ => "search",
+        TextControl::Field { .. } | TextControl::Search => {
+            let (kind, native_required) = match control {
+                TextControl::Field {
+                    kind,
+                    native_required,
+                } => (kind.value(), p.required && native_required),
+                _ => ("search", false),
             };
             view! {
                 <input
@@ -243,6 +256,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                     prop:value=move || value.get()
                     readonly=readonly
                     disabled=disabled
+                    required=native_required
                     aria-invalid=invalid
                     aria-required=required
                     aria-describedby=move || described.get()
@@ -315,7 +329,14 @@ fn text_field(
     };
     let floating = variant != FieldVariant::ExternalLabel;
     let node = input_ref.unwrap_or_default();
-    let password_toggle = reveal_password && control == TextControl::Field(TextKind::Password);
+    let password_toggle = reveal_password
+        && matches!(
+            control,
+            TextControl::Field {
+                kind: TextKind::Password,
+                ..
+            }
+        );
     let reveal = move || password_toggle && mode.get() != FieldMode::Disabled;
     let revealed = RwSignal::new(false);
     if password_toggle {
@@ -440,6 +461,10 @@ pub fn TextField(
     #[prop(optional, into)] help: Option<String>,
     #[prop(optional, into)] error: Signal<Option<String>>,
     #[prop(optional)] required: bool,
+    /// Also set the input's HTML required attribute. Hosts with an inline commit can opt in
+    /// without letting browser validation intercept a host form's submit.
+    #[prop(optional)]
+    native_required: bool,
     #[prop(optional, into)] mode: Signal<FieldMode>,
     #[prop(optional)] kind: TextKind,
     #[prop(optional)] variant: FieldVariant,
@@ -455,9 +480,15 @@ pub fn TextField(
     /// Decorative icon inside the control. The native label still names the field.
     #[prop(optional)]
     leading: Option<IconName>,
+    /// An existing context element, read before inline help and errors.
+    #[prop(optional_no_strip)]
+    described_by: Option<String>,
 ) -> impl IntoView {
     text_field(
-        TextControl::Field(kind),
+        TextControl::Field {
+            kind,
+            native_required,
+        },
         id,
         label,
         value,
@@ -476,7 +507,7 @@ pub fn TextField(
         variant,
         reveal_password,
         leading,
-        None,
+        described_by,
         None,
     )
 }
@@ -1506,6 +1537,25 @@ mod tests {
             "{disabled}"
         );
         assert!(disabled.contains("Tính năng chưa khả dụng."), "{disabled}");
+    }
+
+    #[test]
+    fn text_field_reads_host_context_before_its_own_messages() {
+        let html = render(|| {
+            view! {
+                <TextField id="pen" label="Bút danh" variant=FieldVariant::FloatingTonal
+                    described_by=Some("pen-note".to_owned()) value=Signal::stored(String::new())
+                    required=true native_required=true on_input=|_| {}
+                    error=Signal::stored(Some("Lỗi nhập".to_string())) />
+            }
+            .into_any()
+        });
+        assert!(
+            html.contains("aria-describedby=\"pen-note pen-error\""),
+            "{html}"
+        );
+        assert!(html.contains(" required"), "{html}");
+        assert!(!html.contains("vk-ui-field__help"), "{html}");
     }
 
     #[test]

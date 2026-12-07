@@ -33,7 +33,8 @@ fn visibility_choice(visibility: Visibility, following: bool) -> ChoiceOption {
 }
 
 /// A two-value segmented choice. The host supplies the draft value and whether the stored
-/// policy is locked; a locked row stays visible, disabled and explained at the row.
+/// policy is locked; a locked row stays visible, disabled and explained at the row. `help`
+/// describes the row for assistive technology; the profile list does not show it.
 #[component]
 pub(crate) fn PrivacySelect(
     id: &'static str,
@@ -75,7 +76,7 @@ pub(crate) fn PrivacySelect(
                 <Show when=move || locked.get()>
                     <span id=lock_id.clone() class="flex min-w-0 items-start gap-vk-1 text-vk-caption text-vk-on-surface-variant wrap-anywhere">
                         <Icon name=IconName::Lock size=IconSize::Small />
-                        <span>"Đã đặt Chỉ mình tôi · chưa thể công khai lại."</span>
+                        <span>"Chưa thể công khai lại."</span>
                     </span>
                 </Show>
             </RadioGroup>

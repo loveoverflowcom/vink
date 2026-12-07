@@ -528,6 +528,7 @@
 .vk-feedback-composer--tonal .vk-ui-field--floating[data-mode="read-only"] .vk-ui-field__control { background: var(--vk-surface-container); }
 .vk-feedback-composer--tonal .vk-ui-field--floating .vk-ui-field__control:has(> .vk-ui-input:focus) {
   background: var(--vk-surface);
+  box-shadow: none;
   outline: 2px solid var(--vk-primary);
   outline-offset: -2px;
 }
