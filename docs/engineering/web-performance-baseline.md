@@ -182,15 +182,15 @@ hiệu lực. Chi tiết kiểm duyệt tải khi mở đối tượng. Nút xu�
 gửi duyệt và trạng thái lưu. Nhận xét dùng lại cơ chế CodeMirror theo thao tác. Staff Admin và
 Preview phát hành bằng gói riêng. [Điểm tách](../../apps/vink-web/src/split_routes.rs)
 
-Đối chứng artifact tại `703ac5e5a2783b1b7faa0dcaeb9808c6ff00919f` sau tích hợp #909.
+Đối chứng artifact tại `7a7b67dba97ee041c85f2b5075b00e7633b05b1a` sau tích hợp #909.
 Cùng macOS Apple M4, Rust 1.100.1 và bindgen 0.2.130, cùng cấu hình release và dữ liệu
 build. Cột all-WASM tính tất cả module một lần. CodeMirror có ngân sách riêng.
 
 | Byte Brotli q11 | Monolith | Split | Chênh lệch |
 | --- | ---: | ---: | ---: |
-| WASM lõi | 1.622.733 | 1.113.007 | −31,41% |
-| JS + WASM khởi động | 1.638.011 | 1.130.265 | −31,00% |
-| Toàn bộ WASM | 1.622.733 | 2.033.630 | +25,32% |
+| WASM lõi | 1.624.174 | 1.110.930 | −31,60% |
+| JS + WASM khởi động | 1.639.452 | 1.128.188 | −31,19% |
+| Toàn bộ WASM | 1.624.174 | 2.031.553 | +25,08% |
 
 Từ lõi, nhóm Bàn viết thêm 149.341 B, Editor thêm 238.539 B, hồ sơ tác giả thêm 194.841 B,
 Thông báo thêm 43.544 B và bộ sưu tập công khai thêm 18.901 B ở lượt đầu. Các số đã gồm
@@ -214,23 +214,23 @@ byte từ Resource Timing và thời gian từ click đến hồ sơ tác giả 
 Raw ledger ở `target/verify-web/<run-id>/standalone/wasm-split-performance.json`.
 [Đối chứng và gate](../../apps/vink-web/e2e/web-split-performance.mjs)
 
-Lượt Chrome đối chứng `703ac5e5` có 150 quan sát Khám phá và 100 lượt vào hồ sơ tác giả.
+Lượt Chrome đối chứng `7a7b67db` có 150 quan sát Khám phá và 100 lượt vào hồ sơ tác giả.
 Host Node loopback phục vụ identity encoding. Kích thước Brotli ở bảng trên được đo offline.
 Bảng dưới dùng CPU 4×, n=20 mỗi biến thể và trạng thái, đơn vị ms. Mỗi ô ghi p50 / p95.
 
 | Mốc | Monolith | Split |
 | --- | ---: | ---: |
-| Heading Khám phá, cold | 3.990 / 4.007 | 2.648 / 2.660 |
-| Sẵn sàng Khám phá, cold | 4.081 / 4.103 | 2.738 / 2.754 |
-| Sẵn sàng Khám phá, reload | 3.738 / 3.746 | 204 / 217 |
-| Sẵn sàng Khám phá, reopen | 3.896 / 3.919 | 432 / 442 |
-| Long task đến sẵn sàng, cold | 156 / 171 | 150 / 158 |
-| Bấm từ Reader đến hồ sơ, lần đầu | 128 / 152 | 564 / 584 |
-| Bấm từ Reader đến hồ sơ, lặp lại | 98 / 101 | 97 / 107 |
+| Heading Khám phá, cold | 3.947 / 3.955 | 2.618 / 2.623 |
+| Sẵn sàng Khám phá, cold | 4.044 / 4.052 | 2.715 / 2.721 |
+| Sẵn sàng Khám phá, reload | 3.718 / 3.721 | 190 / 196 |
+| Sẵn sàng Khám phá, reopen | 3.852 / 3.859 | 378 / 389 |
+| Long task đến sẵn sàng, cold | 139 / 141 | 137 / 139 |
+| Bấm từ Reader đến hồ sơ, lần đầu | 156 / 163 | 565 / 574 |
+| Bấm từ Reader đến hồ sơ, lặp lại | 134 / 146 | 136 / 146 |
 
 Trong lab, Chrome truyền lại khoảng 8,78 MB mã monolith qua reload và reopen, trong khi
 các tệp split lấy từ cache. Không ngoại suy chênh lệch warm sang cache CDN hoặc thiết bị
-khác. Lần đầu bấm hồ sơ tốn thêm khoảng 436 ms ở CPU 4× trong cấu hình này, phần đánh đổi
+khác. Lần đầu bấm hồ sơ tốn thêm khoảng 409 ms ở CPU 4× trong cấu hình này, phần đánh đổi
 để giảm chi phí cho mọi khách mở Khám phá và Reader. Lượt lặp dùng lại closure trong
 document. Chọn split mặc định cho build CSR release theo gate của đường đọc, giữ monolith
 làm fallback. Android thật, OS IME và tốc độ production chưa được đo trong lượt này.
