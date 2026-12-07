@@ -21,6 +21,7 @@ mod moderation_history;
 mod moderation_queue;
 pub mod notifications;
 mod profile;
+pub mod proto;
 mod reports;
 mod reputation;
 mod saved_works;
@@ -29,6 +30,7 @@ mod ssr;
 mod staff_members;
 mod staff_system;
 mod taxonomy_playground;
+pub mod wire;
 mod work_views;
 
 use std::net::SocketAddr;

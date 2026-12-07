@@ -2,7 +2,8 @@
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path, RawQuery, State, rejection::JsonRejection},
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, RawQuery, State, rejection::BytesRejection},
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -11,6 +12,11 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
 use super::conditional::{self, PUBLIC_ERROR_CACHE_CONTROL};
+use super::proto::{
+    self, follow_pb,
+    operations::{PRODUCT_FOLLOW_PUBLIC_FOLLOWERS, PRODUCT_FOLLOW_SET_FOLLOW},
+};
+use super::wire::{self, WireFormat};
 use super::{Actor, ApiError, AppState, PrivateSession};
 use crate::application::follow::{FollowError, PublicRelationshipList, SetFollowInput};
 use crate::domain::follow::{FollowDirection, MAX_MEMBERSHIP_BATCH};
@@ -120,8 +126,43 @@ async fn public_followers(
     Path(name): Path<String>,
     headers: HeaderMap,
     raw: RawQuery,
-) -> Result<Response, ApiError> {
-    public_list(state, name, FollowDirection::Followers, headers, raw).await
+) -> Response {
+    let _op = &PRODUCT_FOLLOW_PUBLIC_FOLLOWERS;
+    let format = match wire::negotiate_accept(&headers, WireFormat::Json) {
+        Ok(format) => format,
+        Err(err) => return wire::encode_error(WireFormat::Json, err, true),
+    };
+    let cursor = parse_cursor_query(raw).map_err(|_| FollowError::Invalid("query"));
+    let list = match state
+        .vink
+        .store()
+        .public_relationships(&name, FollowDirection::Followers, cursor)
+        .await
+    {
+        Ok(list) => list,
+        Err(err) => return wire::encode_error(format, err.into(), true),
+    };
+    match list {
+        PublicRelationshipList::Page { .. } => {
+            let bytes = match wire::encode_payload(format, &list, |v| {
+                follow_pb::PublicRelationshipListResponse::from(v)
+            }) {
+                Ok(bytes) => bytes,
+                Err(err) => return wire::encode_error(format, err, true),
+            };
+            conditional::respond_negotiated(&headers, format, bytes)
+                .unwrap_or_else(|err| wire::encode_error(format, err, true))
+        }
+        PublicRelationshipList::Alias { .. } | PublicRelationshipList::Restart { .. } => {
+            wire::encode_success(
+                format,
+                &list,
+                |v| follow_pb::PublicRelationshipListResponse::from(v),
+                true,
+            )
+            .unwrap_or_else(|err| wire::encode_error(format, err, true))
+        }
+    }
 }
 
 async fn public_following(
@@ -169,14 +210,40 @@ async fn set_follow(
     State(state): State<AppState>,
     Actor(actor): Actor,
     Path(name): Path<String>,
-    body: Result<Json<SetFollowInput>, JsonRejection>,
-) -> Result<Json<crate::application::follow::SetFollowResponse>, ApiError> {
-    // Session precedes body validation so anonymous callers learn nothing about payload rules.
-    let actor = actor.ok_or(ApiError::Unauthenticated)?;
-    let input = super::api::json_body(body)?;
-    Ok(Json(
-        state.vink.store().set_follow(actor, &name, input).await?,
-    ))
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
+    // Session precedes body/media-type validation so anonymous callers learn nothing about payload rules.
+    let Some(actor) = actor else {
+        let format = wire::negotiate_accept(&headers, WireFormat::Json).unwrap_or(WireFormat::Json);
+        return wire::encode_error(format, ApiError::Unauthenticated, true);
+    };
+    let format = match wire::negotiate_accept(&headers, WireFormat::Json) {
+        Ok(format) => format,
+        Err(err) => return wire::encode_error(WireFormat::Json, err, true),
+    };
+    let max_bytes = PRODUCT_FOLLOW_SET_FOLLOW
+        .max_request_bytes
+        .unwrap_or(FOLLOW_BODY_LIMIT);
+    let input = match wire::decode_request_body::<SetFollowInput, follow_pb::SetFollowRequest, _>(
+        &headers,
+        body,
+        max_bytes,
+        proto::set_follow_input_from_proto,
+    ) {
+        Ok(input) => input,
+        Err(err) => return wire::encode_error(format, err, true),
+    };
+    match state.vink.store().set_follow(actor, &name, input).await {
+        Ok(response) => wire::encode_success(
+            format,
+            &response,
+            |v| follow_pb::SetFollowResponse::from(v),
+            true,
+        )
+        .unwrap_or_else(|err| wire::encode_error(format, err, true)),
+        Err(err) => wire::encode_error(format, err.into(), true),
+    }
 }
 
 async fn receipt(

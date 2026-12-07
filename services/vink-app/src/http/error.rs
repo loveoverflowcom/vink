@@ -147,6 +147,9 @@ pub enum ApiError {
         observed: crate::application::follow::FollowObserved,
     },
     FollowKeyReused,
+    NotAcceptable,
+    UnsupportedMediaType,
+    PayloadTooLarge,
 }
 
 impl From<crate::application::follow::FollowError> for ApiError {
@@ -234,6 +237,9 @@ impl ApiError {
             | Self::TooManyThemes
             | Self::FollowKeyReused => StatusCode::UNPROCESSABLE_ENTITY,
             Self::DependencyUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NotAcceptable => StatusCode::NOT_ACCEPTABLE,
+            Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -561,6 +567,24 @@ impl ApiError {
                 "command_id already committed for a different target or intent".to_string(),
                 None,
                 Some("command_id"),
+            ),
+            Self::NotAcceptable => (
+                "not_acceptable",
+                "requested representation is not supported".to_string(),
+                None,
+                None,
+            ),
+            Self::UnsupportedMediaType => (
+                "unsupported_media_type",
+                "content-type must be application/protobuf or application/json".to_string(),
+                None,
+                None,
+            ),
+            Self::PayloadTooLarge => (
+                "payload_too_large",
+                "request body exceeds maximum allowed size".to_string(),
+                None,
+                Some("body"),
             ),
             Self::Internal => ("internal", "internal error".to_string(), None, None),
         };
