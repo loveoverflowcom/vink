@@ -273,14 +273,19 @@ async function filledFieldFocus(page, check, theme) {
       .map(v => v / 255)
       .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const settle = async control => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await Promise.all(control.getAnimations().map(animation => animation.finished));
+    };
     const facts = [];
     for (const selector of ${JSON.stringify([NAME, BIO])}) {
       const input = document.querySelector(selector);
       const control = input.closest('.vk-ui-field__control');
+      input.blur();
+      await settle(control);
       const idleFill = getComputedStyle(control).backgroundColor;
       input.focus();
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      await Promise.all(control.getAnimations().map(animation => animation.finished));
+      await settle(control);
       const style = getComputedStyle(control);
       const stroke = style.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0];
       const fill = style.backgroundColor;
