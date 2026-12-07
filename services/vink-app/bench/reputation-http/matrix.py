@@ -81,7 +81,7 @@ def main():
                         help="fixed schedule period per stream (2000 = 1000 writes/s over two writers)")
     parser.add_argument("--requests", type=int, default=200, help="measured requests per stream")
     parser.add_argument("--worker", choices=("inline", "process"), default="inline",
-                        help="process launches the real vink-worker binary with default settings")
+                        help="process runs vink-worker for every arm, enabling only its Reputation job in worker/all")
     parser.add_argument("--arms", default=",".join(ARMS),
                         help="comma-separated subset of " + ",".join(ARMS) + " (must include off)")
     parser.add_argument("--launcher", choices=("local-budget", "direct"), default="local-budget",

@@ -60,7 +60,7 @@ fn requests() -> usize {
 }
 
 /// `process` runs the real `vink-worker` binary in its own OS process with its default
-/// settings; `inline` (default) keeps the historical in-test 64-event / 20 ms consumer.
+/// settings for the jobs each arm enables. Inline mode keeps the historical 64-event / 20 ms consumer.
 fn process_worker() -> bool {
     match std::env::var("VINK_BENCH_WORKER").as_deref() {
         Err(_) | Ok("inline") => false,
@@ -72,13 +72,14 @@ fn process_worker() -> bool {
 /// The launched worker is terminated even when an assertion fails.
 struct WorkerProcess {
     child: Child,
+    ready: Arc<AtomicBool>,
     applied: Arc<AtomicUsize>,
     clock_ticks: Option<f64>,
     logs: Option<std::thread::JoinHandle<()>>,
 }
 
 impl WorkerProcess {
-    fn spawn(database_url: &str) -> Self {
+    fn spawn(database_url: &str, reputation_enabled: bool) -> Self {
         let clock_ticks = cfg!(target_os = "linux").then(|| {
             let output = Command::new("getconf").arg("CLK_TCK").output().unwrap();
             assert!(output.status.success(), "getconf CLK_TCK failed");
@@ -93,7 +94,18 @@ impl WorkerProcess {
             .env("DATABASE_URL", database_url)
             .env("VINK_PROFILE", "local")
             .env("VINK_PUBLIC_ORIGIN", "https://vink.example")
-            .env("RUST_LOG", "warn,vink_app::reputation_worker=info")
+            .env(
+                "VINK_WORKER_REPUTATION",
+                if reputation_enabled {
+                    "enabled"
+                } else {
+                    "disabled"
+                },
+            )
+            .env(
+                "RUST_LOG",
+                "warn,vink_worker=info,vink_app::reputation_worker=info",
+            )
             .env("VINK_LOG_FORMAT", "json")
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -102,24 +114,38 @@ impl WorkerProcess {
         let stderr = child.stderr.take().unwrap();
         let applied = Arc::new(AtomicUsize::new(0));
         let counter = applied.clone();
+        let ready = Arc::new(AtomicBool::new(false));
+        let started = ready.clone();
         let logs = std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines() {
                 let line = line.expect("read worker log");
-                let fields = serde_json::from_str::<Value>(&line).ok();
-                if let Some(record) = fields.as_ref()
-                    && record["fields"]["message"] == "reputation batch applied"
-                {
-                    let events = record["fields"]["events"]
-                        .as_u64()
-                        .expect("worker event count");
-                    counter.fetch_add(usize::try_from(events).unwrap(), Ordering::Release);
-                } else {
-                    eprintln!("WORKER {line}");
+                let record = serde_json::from_str::<Value>(&line).unwrap_or(Value::Null);
+                let fields = &record["fields"];
+                match fields["message"].as_str() {
+                    Some("reputation batch applied") => {
+                        let events = fields["events"].as_u64().expect("worker event count");
+                        counter.fetch_add(usize::try_from(events).unwrap(), Ordering::Release);
+                    }
+                    Some("vink-worker started") => {
+                        eprintln!("WORKER {line}");
+                        let expected = if reputation_enabled {
+                            "enabled"
+                        } else {
+                            "disabled"
+                        };
+                        let admitted = fields["database"] == "current"
+                            && fields["outbox"] == "ready"
+                            && fields["recovery_open"] == true
+                            && fields["reputation"] == expected;
+                        started.store(admitted, Ordering::Release);
+                    }
+                    _ => eprintln!("WORKER {line}"),
                 }
             }
         });
         Self {
             child,
+            ready,
             applied,
             clock_ticks,
             logs: Some(logs),
@@ -132,12 +158,13 @@ impl WorkerProcess {
             let status = self.child.try_wait().unwrap();
             assert!(status.is_none(), "worker exited: {status:?}");
             let applied = self.applied.load(Ordering::Acquire);
-            if applied >= expected {
+            let ready = self.ready.load(Ordering::Acquire);
+            if ready && applied >= expected {
                 return applied;
             }
             assert!(
                 Instant::now() < deadline,
-                "worker timed out after applying {applied}/{expected} events"
+                "worker timed out: ready={ready}, applied {applied}/{expected} events"
             );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -347,11 +374,15 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     };
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     // Each arm starts after identical warm source commands with zero outstanding debt.
-    // Process mode warms the same binary that will drain measured events.
-    let mut launched = (arm.worker && process_worker()).then(|| WorkerProcess::spawn(url.as_str()));
+    // Keep the other worker jobs and process overhead in every process-mode arm.
+    let mut launched = process_worker().then(|| WorkerProcess::spawn(url.as_str(), arm.worker));
+    if let Some(worker) = launched.as_mut() {
+        assert_eq!(worker.wait_for_events(0).await, 0);
+    }
     streams(addr, arm, 1, 20, &[]).await;
     let warm = if arm.producer { 40 } else { 0 };
-    let warmed = if let Some(worker) = launched.as_mut() {
+    let reputation_process = launched.is_some() && arm.worker;
+    let warmed = if let Some(worker) = launched.as_mut().filter(|_| reputation_process) {
         worker.wait_for_events(warm).await
     } else {
         reputation_projection::consume_batch(&worker_db, 64)
@@ -378,10 +409,9 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     let done = Arc::new(AtomicBool::new(false));
     let finished = done.clone();
     let consumer = worker_db.clone();
-    let separate = launched.is_some();
     let background = tokio::spawn(async move {
         let mut applied = 0;
-        if arm.worker && !separate {
+        if arm.worker && !reputation_process {
             loop {
                 let n = reputation_projection::consume_batch(&consumer, 64)
                     .await
@@ -400,7 +430,7 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
     let requests = streams(addr, arm, 21, n, &schedule).await;
     let foreground = start.elapsed();
     done.store(true, Ordering::Release);
-    let applied = if let Some(worker) = launched.as_mut() {
+    let applied = if let Some(worker) = launched.as_mut().filter(|_| reputation_process) {
         worker.wait_for_events(warm + produced as usize).await - warm
     } else {
         background.await.unwrap()
@@ -432,7 +462,7 @@ async fn window(pool: PgPool, size: i32, arm: Arm) {
         "wal_bytes":wal,"before":before,"after":after,"cpu_s":cpu,"max_sampled_age_ms":age,
         "sampled_states":waits,"samples":samples,"applied":applied,"remaining":remaining,
         "peak_sampled_backlog":peak_backlog,
-        "worker":if separate {"process"} else if arm.worker {"inline"} else {"none"},
+        "worker":if reputation_process {"process"} else if arm.worker {"inline"} else {"none"},
         "worker_cpu_s":launched.as_ref().map(WorkerProcess::cpu_s).zip(worker_cpu).map(|(a,b)|a-b),
         "streams":requests})
     );
