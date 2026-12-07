@@ -25,8 +25,8 @@ license = "UNLICENSED"
 publish = false
 
 # Every member opts in with `[lints] workspace = true`; `cargo xtask verify quick` rejects a
-# manifest that does not. No crate needs `unsafe`, so none may contain it, including code that
-# macros expand into the crate. Owner-local Kani manifests repeat these lints because they
+# manifest that does not. The reviewed generated split FFI is scoped in web-preview-boundary.md
+# (#903). Vink source may not write unsafe. Owner-local Kani manifests repeat these lints because they
 # compile production sources outside this workspace.
 [workspace.lints.rust]
 unsafe_code = "forbid"

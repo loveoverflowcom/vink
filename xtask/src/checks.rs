@@ -1001,8 +1001,8 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// No crate needs `unsafe`, so the workspace forbids it once, including code macros expand into
-/// a crate. Every member must inherit those lints unchanged, and every owner-local Kani manifest,
+/// Every member inherits the workspace forbid. The external split macro FFI is reviewed
+/// separately (web-preview-boundary.md). Every owner-local Kani manifest,
 /// which compiles production sources outside the workspace, repeats the forbid. A `compile_fail`
 /// doctest needs a lawful twin with the same setup: stable rustdoc ignores its error code, so a
 /// broken import or a renamed constructor would also "fail to compile" and pass.

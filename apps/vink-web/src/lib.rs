@@ -48,8 +48,14 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{SsrMode, path};
 
 use pages::me::Me;
-use pages::{DeskIndex, DraftEditor, Home, NotFound, Reader, TagDetail};
+#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+mod split_routes;
+#[cfg(not(all(feature = "wasm-split", feature = "csr", target_family = "wasm")))]
+use pages::DraftEditor;
+use pages::{DeskIndex, Home, NotFound, Reader, TagDetail};
 use shell::AdaptiveShell;
+#[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
+use split_routes::editor as DraftEditor;
 
 // The OCI build pins SSR and hydrated views to the same public asset namespace.
 // Static groups (`/pkg/<group>/…`) use their content-addressed namespace instead (#491).

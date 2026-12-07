@@ -279,6 +279,34 @@ class ContentAddressed(unittest.TestCase):
         source = (out / "_worker.js").read_text()
         return json.loads(source.split("const releases = ", 1)[1].split(";\n", 1)[0])
 
+    def test_split_retention_and_corrupt_or_missing_chunks(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        sites = [self.site(root, rev) for rev in (A, B)]
+        for rev, site in zip((A, B), sites):
+            pkg = site / "_v" / rev / "pkg"
+            (pkg / "vink.js").write_bytes(b'import "./__wasm_split.js"')
+            (pkg / "__wasm_split.js").write_bytes(b"loader")
+            (pkg / "split_editor.wasm").write_bytes(rev.encode() * 128)
+            names = ["vink.js", "vink_bg.wasm", "__wasm_split.js", "split_editor.wasm"]
+            graph = {"schema": 1, "routes": {"editor": ["split_editor"]},
+                     "files": {n: art.sha((pkg / n).read_bytes()) for n in names}}
+            (pkg / "vink-split.json").write_bytes(art.encode(graph))
+        for active, previous in [(0, 1), (1, 0)]:
+            out = root / f"pages-{active}"
+            art.stage_spa(sites[active], [sites[previous]], out)
+            index = self.worker_index(out)
+            for rev in (A, B):
+                chunk = index[f"/_v/{rev}/pkg/split_editor.wasm"]
+                self.assertEqual(chunk["type"], "application/wasm")
+                self.assertIn("br", chunk)
+                self.assertEqual(chunk["sha256"], art.sha(rev.encode() * 128))
+        (pkg / "split_editor.wasm").write_bytes(b"wrong version")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            art.inventory(pkg)
+        (pkg / "split_editor.wasm").unlink()
+        with self.assertRaisesRegex(ValueError, "incomplete split package"):
+            art.inventory(pkg)
+
     def test_group_digest_matches_the_xtask_vector(self):
         # Same vector as xtask web_assets::tests::group_digest_matches_the_packager_vector.
         files = {"be-vietnam-pro-400.woff2": art.sha(b"font"), "OFL-Literata.txt": art.sha(b"license")}

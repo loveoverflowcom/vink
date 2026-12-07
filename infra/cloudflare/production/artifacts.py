@@ -14,9 +14,11 @@ TYPES = {".js": "text/javascript", ".css": "text/css", ".wasm": "application/was
          ".woff2": "font/woff2", ".webp": "image/webp", ".png": "image/png",
          ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json",
          ".json": "application/json", ".txt": "text/plain", ".md": "text/plain"}
+SPLIT_CHUNK = r"(?:split_editor|chunk_[0-9]+)\.wasm"
 AVATAR_FILE = r"avatars/(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\.r[1-9][0-9]*\.(?P<size>128|256)\.webp"
 # Only public build products. The old Handle assets remain allowlisted for retained rollback packages.
 FILES = re.compile(
+    SPLIT_CHUNK + r"|__wasm_split\.js|vink-split\.json|"
     r"vink(?:-editor)?\.js|vink\.css|vink_bg\.wasm|author-landscape\.webp|"
     r"snippets/vink-web-[a-f0-9]+/(?:(?:editor|expressions)/bridge|public-cache/indexeddb|profile/(?:navigation|handle))\.js|"
     r"snippets/vink-patterns-[a-f0-9]+/inline[0-9]+\.js|"
@@ -87,7 +89,33 @@ def inventory(pkg, *, retained=False):
         require(0 < size <= MAX_FILE, f"Pages file limit or empty asset: {name} ({size})")
         entries[name] = {"bytes": size, "sha256": sha(file.read_bytes()), "type": TYPES[file.suffix]}
     require(REQUIRED <= entries.keys(), f"missing assets: {sorted(REQUIRED - entries.keys())}")
+    validate_split(pkg, entries)
     return entries
+
+
+def validate_split(pkg, entries):
+    chunks = {name for name in entries if re.fullmatch(SPLIT_CHUNK, name)}
+    manifest = "vink-split.json"
+    loader = "__wasm_split.js"
+    linked = b'"./__wasm_split.js"' in (pkg / "vink.js").read_bytes()
+    if not (chunks or linked or manifest in entries or loader in entries):
+        return
+    require(linked and chunks and {manifest, loader} <= entries.keys(), "incomplete split package")
+    graph = json.loads((pkg / manifest).read_bytes())
+    require(isinstance(graph, dict) and set(graph) == {"schema", "files", "routes"}
+            and graph["schema"] == 1, "unknown split manifest")
+    routes = graph["routes"]
+    require(isinstance(routes, dict) and set(routes) == {"editor"}, "unexpected split routes")
+    covered = set()
+    for route, deps in routes.items():
+        require(isinstance(deps, list) and all(isinstance(d, str) for d in deps)
+                and len(deps) == len(set(deps)) and f"split_{route}" in deps
+                and all(d == f"split_{route}" or re.fullmatch(r"chunk_[0-9]+", d) for d in deps),
+                f"invalid split closure for {route}")
+        covered.update(f"{dep}.wasm" for dep in deps)
+    require(covered == chunks, "split closure differs from public modules")
+    expected = {name: entries[name]["sha256"] for name in chunks | {"vink.js", "vink_bg.wasm", loader}}
+    require(graph["files"] == expected, "split asset digest mismatch")
 
 
 def record(pkg, spec, *, retained=False):

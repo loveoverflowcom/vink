@@ -11,6 +11,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+wasm_split_cli_support = "=0.2.5"
+wasmparser = "0.261"
+wasm-encoder = "0.261"
+tempfile = "3"
 percent-encoding = "2.3.2"
 quote = "1"
 syn = {version="2", features=["full"]}

@@ -796,6 +796,12 @@ impl Plan {
         };
         for artifact in &self.artifacts {
             let feature = match artifact {
+                Artifact::Spa
+                    if self.request.release
+                        && std::env::var("VINK_WASM_SPLIT").as_deref() == Ok("1") =>
+                {
+                    "csr,wasm-split"
+                }
                 Artifact::Spa => "csr",
                 Artifact::Bundle
                     if self.scenarios.iter().any(|s| {
