@@ -1658,16 +1658,19 @@ mod tests {
 
     #[test]
     fn appeal_field_uses_underline_variant_and_preserves_read_only_mode() {
-        let target: AppealTarget = (REVISION.into(), 2);
-        let actions = AppealActions {
-            composing: RwSignal::new(Some(target.clone())),
-            reasons: RwSignal::new(BTreeMap::from([(target.clone(), "Nội dung".into())])),
-            busy: RwSignal::new(true),
-            ime: RwSignal::new(false),
-            history_open: RwSignal::new(false),
-            submit: Callback::new(|_| {}),
-        };
-        let html = Owner::new().with(|| view! { <AppealField target actions /> }.to_html());
+        let html = Owner::new().with(|| {
+            let target: AppealTarget = (REVISION.into(), 2);
+            let actions = AppealActions {
+                composing: RwSignal::new(Some(target.clone())),
+                reasons: RwSignal::new(BTreeMap::from([(target.clone(), "Nội dung".into())])),
+                busy: RwSignal::new(true),
+                receipts: RwSignal::new(Vec::new()),
+                ime: RwSignal::new(false),
+                history_open: RwSignal::new(false),
+                submit: Callback::new(|_| {}),
+            };
+            view! { <AppealField target actions /> }.to_html()
+        });
         assert!(html.contains("vk-ui-field--underline"), "{html}");
         assert!(
             html.contains(&format!("id=\"appeal-reason-{REVISION}-2\"")),
