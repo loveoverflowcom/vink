@@ -521,8 +521,8 @@ hiện là mẫu riêng của Admin.
   ở [`apps/vink-preview/leptos/src/admin/mod.rs`](../../../apps/vink-preview/leptos/src/admin/mod.rs) — không chạm
   `packages/ui-system/shared/preview-catalog.json` hay CMP/Kotlin vì Vink Admin chỉ có Web.
 - **Vòng đời bản nháp — phần riêng cần gỡ khi UI thật thay từng màn:**
-  - *Dùng chung (giữ đến khi hết PR 1–4 sử dụng):* `admin/host.rs`, `admin/history.rs`, `admin/list.rs`, `admin/groups.rs` (shell, `FixtureControls`, `ReauthDialog`), `admin/mod.rs`, `.vkp-adm*` trong `style/preview.css`, mục `DRAFTS` ở `lib.rs`.
-  - *Thành viên (PR 1):* `admin/{members,profile,last_seat,flow}.rs`, dữ liệu/nhánh thành viên & ghế trong `admin/{fixture,backend}.rs`, các kịch bản Thành viên trong `admin::ENTRY`, `apps/vink-preview/leptos/e2e/admin-draft.mjs` (phần Thành viên).
+  - *Dùng chung (giữ đến khi hết PR 2–4 sử dụng):* `admin/host.rs`, `admin/history.rs`, `admin/groups.rs` (shell, `FixtureControls`, `ReauthDialog`), `admin/mod.rs`, `.vkp-adm*` trong `style/preview.css`, mục `DRAFTS` ở `lib.rs`.
+  - *Thành viên (PR 1 · ĐÃ GỠ SAU #879):* UI thật đã ghép vào [`apps/vink-admin`](../../../apps/vink-admin/src/members/mod.rs); phần nháp Thành viên (`{members,profile,last_seat,flow,list}.rs`, dữ liệu thành viên/ghế ở `fixture.rs`/`backend.rs`, các kịch bản Thành viên và `e2e/admin-draft.mjs`) đã được gỡ khỏi Preview. Route `#admin` nhóm Thành viên hiện chỉ giữ `MembersMovedPage` trỏ sang Vink Admin cho tới khi shell Preview ngừng phục vụ #880–#882.
   - *Kiểm duyệt & AI (PR 2):* `admin/{moderation,mod_queue,mod_work,mod_appeal,mod_comment,mod_fixture,mod_backend}.rs` (hoặc module con riêng của Kiểm duyệt & AI), các kịch bản `moderation*` trong `admin::ENTRY`, và phép kiểm riêng của Kiểm duyệt & AI trong `apps/vink-preview/leptos/e2e/`. Khi UI thật thay màn Kiểm duyệt & AI trong `apps/vink-admin`, PR thay thế phải gỡ đồng thời các file/fixture/test này.
   - *Phản hồi (PR 3):* lối vào là kịch bản `feedback*` trong `admin::ENTRY` và `Route::{Feedback, FeedbackDetail}`. Phần riêng cần gỡ: `admin/{feedback,fb_host,fb_model,fb_backend,fb_fixture}.rs`, nhánh `Op::Fb`/`Reply::Fb` và trường `feedback` trong `admin/backend.rs`, các trường `fb_*` và nhánh `Feedback*` trong `admin/host.rs`, `.vkp-adm-filter-group*` trong `style/preview.css` (nếu không màn nào khác dùng), `apps/vink-preview/leptos/e2e/admin-feedback.mjs` và lời gọi trong `preview-smoke.mjs`. Khi gỡ, `FeedbackGroupPage` trở lại trang mô tả trong `admin/groups.rs` hoặc rời Preview cùng shell.
   - *Hệ thống và Nhật ký (PR 4):* lối vào là `system`, `audit` trong `admin::ENTRY`.
@@ -540,7 +540,7 @@ hiện là mẫu riêng của Admin.
 | --- | --- | --- |
 | A-01 | Mỗi trang 5 người (Thành viên) hoặc 5 mục (Kiểm duyệt & AI) trong fixture; API mặc định 30–50, tối đa 100 (`limit`) | Giả định để thấy phân trang |
 | A-02 | `q` chứa `@` giữa chuỗi tìm theo email qua Identity ở máy chủ; Preview chỉ tìm tên và handle (có hoặc không có `@` đầu) | Không mô phỏng |
-| A-03 | API chưa có chi tiết một thành viên; hồ sơ lấy từ dòng danh sách, “Đọc lại” mô phỏng đọc theo handle | Cần endpoint hoặc xác nhận khi ghép |
+| A-03 | API chưa có chi tiết một thành viên; bản ghép #879 dùng `find_member_by_id` (CHOICE-01: hint query tối đa 10×100 rồi quét theo UUID tối đa 20×100 có cắt sớm) | Đã xử lý phía client (#879); mở nếu danh bạ > 2.000 người |
 | A-04 | Lựa chọn hạn 30 ngày/90 ngày/1 năm là gợi ý UX; API nhận `expires_at` RFC 3339 hoặc `null`. Hạn mặc định và tối đa còn `O-18` OPEN | Chờ chủ sản phẩm |
 | A-05 | Sau `204` của thu hồi ghế, UI đọc lại `GET /admin-seats` để nêu số ghế còn lại | Đề xuất UI |
 | A-06 | Trước bước gửi cuối của ghế cuối, UI đọc lại ghế để phát hiện dữ liệu vừa đổi; API không có phiên bản kỳ vọng | Đề xuất UI, cần rà khi ghép |

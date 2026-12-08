@@ -112,6 +112,8 @@ pub struct AdminSession {
     pub gate: RwSignal<Gate>,
     /// The latest read failed while an earlier confirmed answer is still shown.
     pub degraded: RwSignal<bool>,
+    /// Set only after this tab confirmed a 204 last-seat revocation and `GET /session` returned `ineligible`.
+    pub last_seat_revoked: RwSignal<bool>,
     /// Completed reads (a test and diagnostics hook; never a decision input).
     pub reads: RwSignal<u32>,
     channel: StoredValue<Option<TabChannel>, LocalStorage>,
@@ -123,6 +125,7 @@ impl AdminSession {
             owner: StoredValue::new(SessionOwner::new(AUTH.app_scope)),
             gate: RwSignal::new(Gate::Checking),
             degraded: RwSignal::new(false),
+            last_seat_revoked: RwSignal::new(false),
             reads: RwSignal::new(0),
             channel: StoredValue::new_local(None),
         };
@@ -201,6 +204,7 @@ impl AdminSession {
         match reply {
             Ok(Answer::Active { staff, session }) => {
                 self.degraded.set(false);
+                self.last_seat_revoked.set(false);
                 self.gate.set(Gate::Active {
                     staff,
                     times: session,
@@ -208,6 +212,7 @@ impl AdminSession {
             }
             Ok(Answer::Anonymous) => {
                 self.degraded.set(false);
+                self.last_seat_revoked.set(false);
                 self.gate.set(match self.gate.get_untracked() {
                     Gate::Active { .. } | Gate::Expired => Gate::Expired,
                     _ => Gate::Anonymous,
@@ -233,11 +238,33 @@ impl AdminSession {
     /// The second factor answered with the new session: apply it as the newest answer, tell
     /// the other tabs, and keep no copy of anything secret.
     pub fn signed_in(self, answer: Answer) {
+        self.last_seat_revoked.set(false);
         self.owner.write_value().expect_session_change();
         let ticket = self.owner.write_value().begin_check();
         self.reads.update(|count| *count += 1);
         self.settle(ticket, Ok(answer));
         self.announce();
+    }
+
+    /// Reads `GET /api/v1/staff/auth/session` right after a seat revocation (especially self or
+    /// last-seat) so the shell gate reflects the server's live authority decision.
+    pub async fn confirm_session_after_seat_change(
+        self,
+        last_seat: bool,
+    ) -> Result<Answer, Failure> {
+        self.owner.write_value().expect_session_change();
+        let ticket = self.owner.write_value().begin_check();
+        let reply = api::request_typed::<(), Answer>(&operations::STAFF_AUTH_SESSION, None).await;
+        self.reads.update(|count| *count += 1);
+        if last_seat && matches!(reply, Ok(Answer::Ineligible)) {
+            self.last_seat_revoked.set(true);
+        }
+        let settled_active = matches!(reply, Ok(Answer::Active { .. }));
+        self.settle(ticket, reply.clone());
+        if !settled_active {
+            self.announce();
+        }
+        reply
     }
 
     /// Logs out this Staff session only (Product keeps its own). The cookie stays during an
@@ -246,6 +273,7 @@ impl AdminSession {
         let generation = self.generation();
         let result = api::request_typed::<(), ()>(&operations::STAFF_AUTH_LOGOUT, None).await;
         if result.is_ok() && self.generation() == generation {
+            self.last_seat_revoked.set(false);
             self.owner.write_value().expect_session_change();
             let ticket = self.owner.write_value().begin_check();
             self.gate.set(Gate::Anonymous);

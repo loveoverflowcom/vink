@@ -23,6 +23,7 @@ import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
+import { adminMembers } from './admin-members-smoke.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -666,6 +667,18 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   check((await call(admin, '/api/v1/moderation/automation')).status === 404, 'the old automation route is retired');
   check((await call(admin, '/api/v1/moderation/works/queue')).status === 403, 'the Product session cannot use the admin seat');
   const staff = await qualifyStaffBrowser(admin, () => openPage(contexts[0]), ctx, adminAccount, principalAdmin, check);
+  await adminMembers(staff, {
+    base,
+    openTab: () => openPage(contexts[0]),
+    ctx,
+    account: adminAccount,
+    principalAdmin,
+    principalA,
+    authorPage: author,
+    Wire,
+    call,
+    check,
+  });
   const mode = await call(staff, '/api/v1/staff/moderation/automation');
   check(mode.status === 200, 'the authenticated admin can read automation');
   if (mode.body.mode !== 'paused') {

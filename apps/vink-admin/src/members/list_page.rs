@@ -1,5 +1,4 @@
-//! Members directory (`#members-page`): search by `q`, paginate by `next_cursor`, open a member
-//! profile by `principal_id`. Back restores the query, loaded pages, scroll position and focus.
+//! `/thanh-vien`: server-backed member directory search & cursor pagination.
 
 use leptos::prelude::*;
 use vink_ui::{
@@ -8,34 +7,34 @@ use vink_ui::{
     RecoveryIntent, SearchField, SkeletonShape, Text, TextInput, TextTone, TypeRole,
 };
 
-use super::backend::{Member, Moderation, Standing};
-use super::fixture::VIEWER_ID;
-use super::host::AdminHost;
-use super::list::ListState;
+use super::MembersStore;
+use super::state::{ListState, ModerationStatus, moderation_status};
+use crate::api;
 
-fn role_pills(member: &Member) -> Vec<(&'static str, &'static str)> {
+fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     let mut pills = Vec::new();
-    match member.moderation() {
-        Moderation::Appointed { expires_at: None } => {
+    match moderation_status(member) {
+        ModerationStatus::Appointed { expires_at: None } => {
             pills.push(("mod", "Moderator · vô hạn"));
         }
-        Moderation::Appointed {
+        ModerationStatus::Appointed {
             expires_at: Some(_),
         } => {
             pills.push(("mod", "Moderator · có hạn"));
         }
-        Moderation::ViaGroup => {
+        ModerationStatus::ViaGroup => {
             pills.push(("mod-group", "Moderator (nhóm)"));
         }
-        Moderation::None => {}
+        ModerationStatus::None => {}
     }
     if member.admin_seat {
         pills.push(("seat", "Ghế Admin"));
     }
-    match member.standing {
-        Standing::Active => {}
-        Standing::Suspended => pills.push(("warn", "Đang đình chỉ")),
-        Standing::Deleted => pills.push(("muted", "Đã xóa")),
+    match member.standing.as_str() {
+        "active" => {}
+        "suspended" => pills.push(("warn", "Đang đình chỉ")),
+        "deleted" => pills.push(("muted", "Đã xóa")),
+        _ => {}
     }
     if pills.is_empty() {
         pills.push(("neutral", "Thành viên"));
@@ -45,14 +44,19 @@ fn role_pills(member: &Member) -> Vec<(&'static str, &'static str)> {
 
 #[component]
 pub fn MembersPage() -> impl IntoView {
-    let host = AdminHost::get();
+    let store = MembersStore::get();
 
-    let input_val = Signal::derive(move || host.list.with(|l| l.input.clone()));
-    let region_state = Signal::derive(move || host.list.with(ListState::region));
-    let summary_text = Signal::derive(move || host.list.with(ListState::summary));
+    if !store.list.with_untracked(|l| l.loaded() || l.reading()) {
+        let q = store.list.with_untracked(|l| l.q().to_string());
+        store.search(&q);
+    }
+
+    let input_val = Signal::derive(move || store.list.with(|l| l.input.clone()));
+    let region_state = Signal::derive(move || store.list.with(ListState::region));
+    let summary_text = Signal::derive(move || store.list.with(ListState::summary));
 
     let problem = Signal::derive(move || {
-        host.list.with(|l| {
+        store.list.with(|l| {
             let kind = l.failed()?;
             let mut p = match kind {
                 ProblemKind::Network => Problem::new(
@@ -72,7 +76,7 @@ pub fn MembersPage() -> impl IntoView {
     });
 
     let empty = Signal::derive(move || {
-        let q = host.list.with(|l| l.q().to_string());
+        let q = store.list.with(|l| l.q().to_string());
         if q.is_empty() {
             PanelContent::empty(
                 EmptyKind::FirstUse,
@@ -85,7 +89,9 @@ pub fn MembersPage() -> impl IntoView {
             PanelContent::empty(
                 EmptyKind::NoResults,
                 "Không tìm thấy thành viên khớp",
-                format!("Không có tài khoản nào khớp truy vấn “{q}”. Thử xóa bộ lọc hoặc tìm theo @handle."),
+                format!(
+                    "Không có tài khoản nào khớp truy vấn “{q}”. Thử xóa bộ lọc hoặc tìm theo @handle hay email."
+                ),
                 vec![RecoveryAction {
                     intent: RecoveryIntent::ClearFilter,
                     label: "Xóa tìm kiếm".into(),
@@ -96,27 +102,27 @@ pub fn MembersPage() -> impl IntoView {
     });
 
     let on_recover = Callback::new(move |intent: RecoveryIntent| match intent {
-        RecoveryIntent::Retry => host.retry_list(),
-        RecoveryIntent::ClearFilter => host.search(""),
+        RecoveryIntent::Retry => store.retry_list(),
+        RecoveryIntent::ClearFilter => store.search(""),
         _ => {}
     });
 
     let on_input = Callback::new(move |input: TextInput| {
         let cleared = input.value.is_empty()
             && !input.composing
-            && host.list.with_untracked(|l| !l.q().is_empty());
-        host.list.update(|l| l.input = input.value);
+            && store.list.with_untracked(|l| !l.q().is_empty());
+        store.list.update(|l| l.input = input.value);
         if cleared {
-            host.search("");
+            store.search("");
         }
     });
 
     let on_submit = Callback::new(move |value: String| {
-        host.search(&value);
+        store.search(&value);
     });
 
     let load_more_state = Signal::derive(move || {
-        host.list.with(|l| {
+        store.list.with(|l| {
             if l.reading() {
                 ActionState::pending("Đang tải thêm")
             } else {
@@ -125,43 +131,46 @@ pub fn MembersPage() -> impl IntoView {
         })
     });
 
-    let items = Memo::new(move |_| host.list.with(|l| l.items().to_vec()));
-    let has_more = Signal::derive(move || host.list.with(ListState::has_more));
-    let loaded = Signal::derive(move || host.list.with(ListState::loaded));
+    let items = Memo::new(move |_| store.list.with(|l| l.items().to_vec()));
+    let has_more = Signal::derive(move || store.list.with(ListState::has_more));
+    let loaded = Signal::derive(move || store.list.with(ListState::loaded));
 
     view! {
-        <section id="members-page" class="vkp-adm-page" aria-labelledby="members-heading">
-            <header class="vkp-adm-page__header">
-                <div id="members-heading" class="vkp-adm-focus-anchor" tabindex="-1">
-                    <Heading level=HeadingLevel::H1>"Thành viên"</Heading>
+        <section id="members-page" class="vk-admin-page" aria-labelledby="members-heading">
+            <header class="vk-admin-page__header">
+                <div id="members-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                    <Heading level=HeadingLevel::H1 id="admin-page-title">"Thành viên"</Heading>
                 </div>
                 <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Tìm theo tên hiển thị hoặc @handle; mở hồ sơ để xem và thay đổi quyền Moderator hoặc ghế Admin."
+                    "Tìm theo tên hiển thị, @handle hoặc email; mở hồ sơ để xem và thay đổi quyền Moderator hoặc ghế Admin."
                 </Text>
             </header>
 
             <form
                 id="members-search"
-                class="vkp-adm-search"
+                class="vk-admin-search"
                 role="search"
                 aria-label="Tìm thành viên"
                 on:submit=move |ev| {
                     ev.prevent_default();
-                    let q = host.list.with_untracked(|l| l.input.clone());
-                    host.search(&q);
+                    let q = store.list.with_untracked(|l| l.input.clone());
+                    store.search(&q);
                 }
             >
-                <div class="vkp-adm-search__field">
+                <div class="vk-admin-search__field">
                     <SearchField
                         id="members-q"
                         label="Tìm thành viên"
                         value=input_val
                         on_input=on_input
                         on_submit=on_submit
-                        placeholder="Tên hiển thị hoặc @handle…"
+                        clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
+                        clear_id="members-q-clear"
+                        on_clear=Callback::new(move |_| store.search(""))
+                        placeholder="Tên hiển thị, @handle hoặc email…"
                     />
                 </div>
-                <div class="vkp-adm-search__actions">
+                <div class="vk-admin-search__actions">
                     <Button
                         id="members-search-submit"
                         kind=ButtonKind::Submit
@@ -171,7 +180,7 @@ pub fn MembersPage() -> impl IntoView {
                 </div>
             </form>
 
-            <p id="members-summary" class="vkp-adm-summary" role="status" aria-live="polite">
+            <p id="members-summary" class="vk-admin-summary" role="status" aria-live="polite">
                 {move || summary_text.get()}
             </p>
 
@@ -185,19 +194,19 @@ pub fn MembersPage() -> impl IntoView {
                     heading=HeadingLevel::H2
                     on_recover=on_recover
                 >
-                    <ul id="members-list" class="vkp-adm-list">
+                    <ul id="members-list" class="vk-admin-list">
                         <For
                             each=move || items.get()
                             key=|m| m.principal_id.clone()
                             children=move |initial| {
                                 let pid = initial.principal_id.clone();
                                 let pid_row = pid.clone();
-                                let pid_click = pid.clone();
                                 let link_id = format!("member-link-{pid}");
-                                let href = format!("#admin/member/{pid}");
-                                let is_viewer = pid == VIEWER_ID;
+                                let href = format!("/thanh-vien/{pid}");
+                                let is_viewer = store.session.principal().as_deref() == Some(pid.as_str());
                                 let row = Memo::new(move |_| {
-                                    host.list
+                                    store
+                                        .list
                                         .with(|l| {
                                             l.items()
                                                 .iter()
@@ -207,31 +216,24 @@ pub fn MembersPage() -> impl IntoView {
                                         .unwrap_or_else(|| initial.clone())
                                 });
                                 view! {
-                                    <li class="vkp-adm-list__item" data-member=pid>
+                                    <li class="vk-admin-list__item" data-member=pid>
                                         <a
                                             id=link_id
-                                            class="vkp-adm-row"
+                                            class="vk-admin-row"
                                             href=href
-                                            on:click=move |ev: leptos::ev::MouseEvent| {
-                                                if ev.button() == 0
-                                                    && !ev.meta_key()
-                                                    && !ev.ctrl_key()
-                                                    && !ev.shift_key()
-                                                    && !ev.alt_key()
-                                                {
-                                                    ev.prevent_default();
-                                                    host.open_profile(&pid_click);
-                                                }
+                                            on:click=move |_| {
+                                                let member = row.get_untracked();
+                                                store.record_open_profile(&member);
                                             }
                                         >
-                                            <span class="vkp-adm-row__identity">
-                                                <span class="vkp-adm-row__name">
+                                            <span class="vk-admin-row__identity">
+                                                <span class="vk-admin-row__name">
                                                     {move || row.with(|m| m.display_name.clone())}
                                                     {is_viewer.then(|| view! {
-                                                        <span class="vkp-adm-self">" · Bạn"</span>
+                                                        <span class="vk-admin-self">" · Bạn"</span>
                                                     })}
                                                 </span>
-                                                <span class="vkp-adm-row__handle">
+                                                <span class="vk-admin-row__handle">
                                                     {move || row.with(|m| {
                                                         m.handle
                                                             .as_ref()
@@ -240,11 +242,11 @@ pub fn MembersPage() -> impl IntoView {
                                                     })}
                                                 </span>
                                             </span>
-                                            <span class="vkp-adm-row__badges">
+                                            <span class="vk-admin-row__badges">
                                                 {move || role_pills(&row.get())
                                                     .into_iter()
                                                     .map(|(kind, text)| view! {
-                                                        <span class="vkp-adm-pill" data-kind=kind>{text}</span>
+                                                        <span class="vk-admin-pill" data-kind=kind>{text}</span>
                                                     })
                                                     .collect_view()}
                                             </span>
@@ -255,7 +257,7 @@ pub fn MembersPage() -> impl IntoView {
                         />
                     </ul>
 
-                    <div id="members-more" class="vkp-adm-more">
+                    <div id="members-more" class="vk-admin-more">
                         <Show
                             when=move || has_more.get()
                             fallback=move || {
@@ -270,7 +272,7 @@ pub fn MembersPage() -> impl IntoView {
                                 id="members-load-more"
                                 variant=ButtonVariant::Outlined
                                 state=load_more_state
-                                on_press=move |_| host.load_more()
+                                on_press=move |_| store.load_more()
                             >"Tải thêm"</Button>
                         </Show>
                     </div>

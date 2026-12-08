@@ -107,16 +107,6 @@ pub fn Overview() -> impl IntoView {
 }
 
 #[component]
-pub fn Members() -> impl IntoView {
-    view! {
-        <section class="vk-admin-page" aria-labelledby="admin-page-title">
-            <PageHeader title="Thành viên" summary=GROUPS[0].summary />
-            <NotYet message="Công cụ tìm thành viên và quản lý vai trò chưa có trong giao diện này." />
-        </section>
-    }
-}
-
-#[component]
 pub fn Feedback() -> impl IntoView {
     view! {
         <section class="vk-admin-page" aria-labelledby="admin-page-title">

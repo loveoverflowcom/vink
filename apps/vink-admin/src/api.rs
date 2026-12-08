@@ -154,12 +154,12 @@ pub struct StaffConfigPosture {
     pub reauthentication_window_seconds: i64,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct MemberPage {
     pub items: Vec<Member>,
     pub next_cursor: Option<String>,
 }
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Member {
     pub principal_id: String,
     pub display_name: String,
@@ -172,21 +172,64 @@ pub struct Member {
     pub grant_ids: Vec<String>,
     pub group_ids: Vec<String>,
 }
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationGroup {
     pub group_id: String,
     pub name: String,
     pub members: Vec<String>,
 }
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct AdminSeat {
     pub principal_id: String,
     pub display_name: String,
     pub created_at: String,
 }
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModeratorAppointment {
     pub grant_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ChallengeSent {
+    pub expires_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AppointmentTermRequest {
+    pub reason: String,
+    pub expires_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReasonRequest {
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SeatAddRequest {
+    pub principal_id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SeatRemoveRequest {
+    pub reason: String,
+    pub confirm_last_seat_revocation: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LastSeatReauthRequest<'a> {
+    pub username: &'a str,
+    pub password: &'a str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemberLookup {
+    Found(Member),
+    NotFound,
+    ScanLimitReached,
 }
 
 pub const AUTOMATION_MODE: &str = "/api/v1/staff/moderation/automation/mode";
@@ -206,10 +249,20 @@ pub enum Failure {
     AccountDisabled,
     /// Any other `403`.
     Forbidden,
+    /// `404`: resource not found or already revoked.
+    NotFound,
     /// `409 challenge_closed`: the code expired, was used or ran out of attempts.
     ChallengeClosed,
     /// The last seat requires explicit confirmation and its own second factor.
     LastSeatConfirmationRequired,
+    /// `409 duplicate_grant`: an active Moderator appointment already exists.
+    DuplicateGrant,
+    /// `409 appointment_not_renewable`: no active Moderator appointment to renew.
+    AppointmentNotRenewable,
+    /// `409 already_seated`: principal already holds an Admin seat.
+    AlreadySeated,
+    /// `409 not_last_seat`: the target is not the sole Admin seat holder.
+    NotLastSeat,
     /// `409` on a versioned write: someone changed it first.
     Conflict,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
@@ -242,8 +295,13 @@ impl Failure {
             (403, Some("reauthentication_required")) => Self::Reauthenticate,
             (403, Some("account_disabled")) => Self::AccountDisabled,
             (403, _) => Self::Forbidden,
+            (404, _) => Self::NotFound,
             (409, Some("challenge_closed")) => Self::ChallengeClosed,
             (409, Some("last_seat_confirmation_required")) => Self::LastSeatConfirmationRequired,
+            (409, Some("duplicate_grant")) => Self::DuplicateGrant,
+            (409, Some("appointment_not_renewable")) => Self::AppointmentNotRenewable,
+            (409, Some("already_seated")) => Self::AlreadySeated,
+            (409, Some("not_last_seat")) => Self::NotLastSeat,
             (409, _) => Self::Conflict,
             (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
             (422, _) => Self::Invalid,
@@ -266,6 +324,20 @@ impl Failure {
         matches!(self, Self::Network | Self::Unavailable | Self::Unexpected { status: 200..=299 | 500..=599 })
     }
 
+    /// Whether the failure indicates concurrent state change or missing target.
+    pub fn is_state_conflict(&self) -> bool {
+        matches!(
+            self,
+            Self::NotFound
+                | Self::LastSeatConfirmationRequired
+                | Self::DuplicateGrant
+                | Self::AppointmentNotRenewable
+                | Self::AlreadySeated
+                | Self::NotLastSeat
+                | Self::Conflict
+        )
+    }
+
     /// Vietnamese copy for the person. Recovery stays with the caller.
     pub fn message(&self) -> String {
         match self {
@@ -277,10 +349,20 @@ impl Failure {
             }
             Self::AccountDisabled => "Tài khoản này đã bị vô hiệu hóa.".into(),
             Self::Forbidden => "Bạn không có quyền thực hiện thao tác này.".into(),
+            Self::NotFound => "Không tìm thấy đối tượng hoặc quyền đã được thu hồi trước đó.".into(),
             Self::ChallengeClosed => {
                 "Mã đã hết hạn hoặc đã được dùng. Nhập lại mật khẩu để nhận mã mới.".into()
             }
             Self::LastSeatConfirmationRequired => "Đây là ghế Admin cuối cùng. Thu hồi ghế sẽ đóng cửa quản trị cho đến khi operator khôi phục bằng CLI.".into(),
+            Self::DuplicateGrant => "Thành viên này đã có bổ nhiệm Moderator đang hiệu lực.".into(),
+            Self::AppointmentNotRenewable => {
+                "Thành viên này hiện không có bổ nhiệm Moderator để gia hạn.".into()
+            }
+            Self::AlreadySeated => "Thành viên này đã giữ ghế Admin.".into(),
+            Self::NotLastSeat => {
+                "Danh sách ghế Admin đã thay đổi; đây không còn là ghế Admin cuối cùng của chính bạn."
+                    .into()
+            }
             Self::Conflict => {
                 "Dữ liệu vừa thay đổi. Hãy xem lại trạng thái trước khi xác nhận.".into()
             }
@@ -353,14 +435,353 @@ pub(crate) async fn request_typed<B: proto::Encode, T: proto::Decode>(
     operation: &proto::operations::OperationMeta,
     body: Option<&B>,
 ) -> Result<T, Failure> {
+    request_typed_path(operation, operation.path_template, body).await
+}
+
+/// Like [`request_typed`], with an interpolated path and query string for parameterized routes.
+pub(crate) async fn request_typed_path<B: proto::Encode, T: proto::Decode>(
+    operation: &proto::operations::OperationMeta,
+    path: &str,
+    body: Option<&B>,
+) -> Result<T, Failure> {
     send(
         operation.method,
-        operation.path_template,
+        path,
         body,
         proto::use_protobuf().then_some(B::encode),
         T::decode,
     )
     .await
+}
+
+impl From<proto::moderation::Member> for Member {
+    fn from(value: proto::moderation::Member) -> Self {
+        Self {
+            principal_id: value.principal_id,
+            display_name: value.display_name,
+            handle: value.handle,
+            standing: value.standing,
+            admin_seat: value.admin_seat,
+            is_moderator: value.is_moderator,
+            appointment_id: value.appointment_id,
+            appointment_expires_at: value.appointment_expires_at,
+            grant_ids: value.grant_ids,
+            group_ids: value.group_ids,
+        }
+    }
+}
+
+impl proto::Decode for MemberPage {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::MemberPage::decode(bytes).ok()?;
+        Some(Self {
+            items: value.items.into_iter().map(Member::from).collect(),
+            next_cursor: value.next_cursor,
+        })
+    }
+}
+
+impl proto::Decode for Vec<AdminSeat> {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::Seats::decode(bytes).ok()?;
+        Some(
+            value
+                .items
+                .into_iter()
+                .map(|seat| AdminSeat {
+                    principal_id: seat.principal_id,
+                    display_name: seat.display_name,
+                    created_at: seat.created_at,
+                })
+                .collect(),
+        )
+    }
+}
+
+impl proto::Decode for Vec<ModerationGroup> {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::Groups::decode(bytes).ok()?;
+        Some(
+            value
+                .items
+                .into_iter()
+                .map(|group| ModerationGroup {
+                    group_id: group.group_id,
+                    name: group.name,
+                    members: group.members,
+                })
+                .collect(),
+        )
+    }
+}
+
+impl proto::Decode for ModeratorAppointment {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::AppointmentId::decode(bytes).ok()?;
+        (!value.grant_id.is_empty()).then_some(Self {
+            grant_id: value.grant_id,
+        })
+    }
+}
+
+impl proto::Decode for ChallengeSent {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::auth::ChallengeSent::decode(bytes).ok()?;
+        (!value.expires_at.is_empty()).then_some(Self {
+            expires_at: value.expires_at,
+        })
+    }
+}
+
+impl proto::Encode for AppointmentTermRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::moderation::AppointmentTerm {
+            reason: Some(self.reason.clone()),
+            expires_at: self.expires_at.clone(),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for ReasonRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::moderation::Reason {
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for SeatAddRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::moderation::SeatAdd {
+            principal_id: Some(self.principal_id.clone()),
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for SeatRemoveRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::moderation::SeatRemove {
+            reason: Some(self.reason.clone()),
+            confirm_last_seat_revocation: self.confirm_last_seat_revocation,
+            code: self.code.clone(),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for LastSeatReauthRequest<'_> {
+    fn encode(&self) -> Vec<u8> {
+        proto::auth::LoginRequest {
+            username: Some(self.username.into()),
+            password: Some(self.password.into()),
+        }
+        .encode_to_vec()
+    }
+}
+
+/// Percent-encodes one query component in UTF-8 (RFC 3986 unreserved characters stay bare).
+pub fn encode_query_component(raw: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+    }
+    out
+}
+
+pub fn members_query_path(q: &str, cursor: Option<&str>, limit: Option<u8>) -> String {
+    let mut params = Vec::new();
+    let trimmed = q.trim();
+    if !trimmed.is_empty() {
+        params.push(format!("q={}", encode_query_component(trimmed)));
+    }
+    if let Some(cursor) = cursor {
+        params.push(format!("cursor={}", encode_query_component(cursor)));
+    }
+    if let Some(limit) = limit {
+        params.push(format!("limit={limit}"));
+    }
+    if params.is_empty() {
+        MEMBERS.to_string()
+    } else {
+        format!("{MEMBERS}?{}", params.join("&"))
+    }
+}
+
+pub async fn list_members(
+    q: &str,
+    cursor: Option<&str>,
+    limit: Option<u8>,
+) -> Result<MemberPage, Failure> {
+    let path = members_query_path(q, cursor, limit);
+    request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_MEMBERS, &path, None).await
+}
+
+/// CHOICE-01 (A-03): resolves an exact `principal_id` using `GET /api/v1/staff/members` without a
+/// separate detail endpoint. Uses an optional query hint first (up to 10 pages), then scans the
+/// UUID-ordered directory (up to 20 pages / 2,000 members, stopping early once past `principal_id`).
+pub async fn find_member_by_id(
+    principal_id: &str,
+    hint_q: Option<&str>,
+) -> Result<MemberLookup, Failure> {
+    const MAX_HINT_PAGES: usize = 10;
+    const MAX_SCAN_PAGES: usize = 20;
+
+    if let Some(hint) = hint_q.map(str::trim).filter(|h| !h.is_empty()) {
+        let mut cursor: Option<String> = None;
+        for _ in 0..MAX_HINT_PAGES {
+            let page = list_members(hint, cursor.as_deref(), Some(100)).await?;
+            if let Some(member) = page
+                .items
+                .into_iter()
+                .find(|m| m.principal_id == principal_id)
+            {
+                return Ok(MemberLookup::Found(member));
+            }
+            match page.next_cursor {
+                Some(next) => cursor = Some(next),
+                None => break,
+            }
+        }
+    }
+
+    let mut cursor: Option<String> = None;
+    for _ in 0..MAX_SCAN_PAGES {
+        let page = list_members("", cursor.as_deref(), Some(100)).await?;
+        let past_target = page.items.last().is_some_and(|last| {
+            last.principal_id.len() == principal_id.len()
+                && last.principal_id.as_str() > principal_id
+        });
+        if let Some(member) = page
+            .items
+            .into_iter()
+            .find(|m| m.principal_id == principal_id)
+        {
+            return Ok(MemberLookup::Found(member));
+        }
+        if past_target {
+            return Ok(MemberLookup::NotFound);
+        }
+        match page.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => return Ok(MemberLookup::NotFound),
+        }
+    }
+    Ok(MemberLookup::ScanLimitReached)
+}
+
+pub async fn appoint_moderator(
+    principal_id: &str,
+    reason: String,
+    expires_at: Option<String>,
+) -> Result<ModeratorAppointment, Failure> {
+    let path = format!(
+        "{MEMBERS}/{}/moderator",
+        encode_query_component(principal_id)
+    );
+    let body = AppointmentTermRequest { reason, expires_at };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_APPOINT,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn renew_moderator(
+    principal_id: &str,
+    reason: String,
+    expires_at: Option<String>,
+) -> Result<ModeratorAppointment, Failure> {
+    let path = format!(
+        "{MEMBERS}/{}/moderator",
+        encode_query_component(principal_id)
+    );
+    let body = AppointmentTermRequest { reason, expires_at };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_RENEW,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn revoke_moderator(principal_id: &str, reason: String) -> Result<(), Failure> {
+    let path = format!(
+        "{MEMBERS}/{}/moderator",
+        encode_query_component(principal_id)
+    );
+    let body = ReasonRequest { reason };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_REVOKE_APPOINTMENT,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn list_admin_seats() -> Result<Vec<AdminSeat>, Failure> {
+    request_typed::<(), _>(&proto::operations::STAFF_MODERATION_SEATS, None).await
+}
+
+pub async fn add_admin_seat(principal_id: &str, reason: String) -> Result<(), Failure> {
+    let body = SeatAddRequest {
+        principal_id: principal_id.to_owned(),
+        reason,
+    };
+    request_typed(&proto::operations::STAFF_MODERATION_SEAT_ADD, Some(&body)).await
+}
+
+pub async fn remove_admin_seat(
+    principal_id: &str,
+    reason: String,
+    confirm_last_seat_revocation: bool,
+    code: Option<String>,
+) -> Result<(), Failure> {
+    let path = format!("{ADMIN_SEATS}/{}", encode_query_component(principal_id));
+    let body = SeatRemoveRequest {
+        reason,
+        confirm_last_seat_revocation,
+        code,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_SEAT_REMOVE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn start_last_seat_reauth(
+    principal_id: &str,
+    username: &str,
+    password: &str,
+) -> Result<ChallengeSent, Failure> {
+    let path = format!(
+        "{ADMIN_SEATS}/{}/reauth",
+        encode_query_component(principal_id)
+    );
+    let body = LastSeatReauthRequest { username, password };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_SEAT_REAUTH,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn list_moderation_groups() -> Result<Vec<ModerationGroup>, Failure> {
+    request_typed::<(), _>(&proto::operations::STAFF_MODERATION_GROUPS, None).await
 }
 
 async fn send<B: Serialize, T: DeserializeOwned>(
@@ -787,10 +1208,118 @@ mod tests {
             Failure::from_response(501, Some("authority_not_configured"), None),
             Failure::NotOpen
         );
+        assert_eq!(
+            Failure::from_response(404, Some("not_found"), None),
+            Failure::NotFound
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("duplicate_grant"), None),
+            Failure::DuplicateGrant
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("appointment_not_renewable"), None),
+            Failure::AppointmentNotRenewable
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("already_seated"), None),
+            Failure::AlreadySeated
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("not_last_seat"), None),
+            Failure::NotLastSeat
+        );
+        assert!(Failure::DuplicateGrant.is_state_conflict());
+        assert!(Failure::NotFound.is_state_conflict());
+        assert!(!Failure::Reauthenticate.is_state_conflict());
         assert!(Failure::Unauthenticated.ends_session());
         assert!(Failure::Ineligible.ends_session());
         assert!(!Failure::Reauthenticate.ends_session());
         assert!(!Failure::Unavailable.ends_session());
+    }
+
+    #[test]
+    fn member_directory_and_seat_protobuf_roundtrip_matches_fixtures() {
+        use proto::{Decode, Encode};
+        let pb = |name: &str| std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+
+        let page: MemberPage = decode("staff.members.page.json");
+        assert_eq!(
+            MemberPage::decode(200, &pb("staff.members.page")),
+            Some(page)
+        );
+
+        let seats: Vec<AdminSeat> = decode("staff.admin_seats.json");
+        assert_eq!(
+            Vec::<AdminSeat>::decode(200, &pb("staff.admin_seats")),
+            Some(seats)
+        );
+
+        let groups: Vec<ModerationGroup> = decode("staff.moderation.groups.json");
+        assert_eq!(
+            Vec::<ModerationGroup>::decode(200, &pb("staff.moderation.groups")),
+            Some(groups)
+        );
+
+        let appointment: ModeratorAppointment = decode("staff.moderator.appointed.json");
+        assert_eq!(
+            ModeratorAppointment::decode(201, &pb("staff.moderator.appointed")),
+            Some(appointment)
+        );
+
+        let challenge: ChallengeSent = decode("staff.login.second_factor.json");
+        assert_eq!(
+            ChallengeSent::decode(202, &pb("staff.auth.challenge")),
+            Some(challenge)
+        );
+
+        let term_pb = pb("staff.moderator.term.request");
+        let term = proto::moderation::AppointmentTerm::decode(term_pb.as_slice()).unwrap();
+        let encoded_term = AppointmentTermRequest {
+            reason: term.reason.unwrap(),
+            expires_at: term.expires_at,
+        }
+        .encode();
+        assert_eq!(encoded_term, term_pb);
+
+        let revoke_pb = pb("staff.moderator.revoke.request");
+        let revoke = proto::moderation::Reason::decode(revoke_pb.as_slice()).unwrap();
+        let encoded_revoke = ReasonRequest {
+            reason: revoke.reason.unwrap(),
+        }
+        .encode();
+        assert_eq!(encoded_revoke, revoke_pb);
+
+        let add_pb = pb("staff.seat.add.request");
+        let add = proto::moderation::SeatAdd::decode(add_pb.as_slice()).unwrap();
+        let encoded_add = SeatAddRequest {
+            principal_id: add.principal_id.unwrap(),
+            reason: add.reason.unwrap(),
+        }
+        .encode();
+        assert_eq!(encoded_add, add_pb);
+
+        let remove_pb = pb("staff.seat.remove.request");
+        let remove = proto::moderation::SeatRemove::decode(remove_pb.as_slice()).unwrap();
+        let encoded_remove = SeatRemoveRequest {
+            reason: remove.reason.unwrap(),
+            confirm_last_seat_revocation: remove.confirm_last_seat_revocation,
+            code: remove.code,
+        }
+        .encode();
+        assert_eq!(encoded_remove, remove_pb);
+    }
+
+    #[test]
+    fn members_query_path_encodes_vietnamese_handles_and_cursors() {
+        assert_eq!(members_query_path("", None, None), "/api/v1/staff/members");
+        assert_eq!(
+            members_query_path("  ánh tuyết ", Some("abc.123"), Some(30)),
+            "/api/v1/staff/members?q=%C3%A1nh%20tuy%E1%BA%BFt&cursor=abc.123&limit=30"
+        );
+        assert_eq!(
+            members_query_path("@anh-thu+2", None, Some(100)),
+            "/api/v1/staff/members?q=%40anh-thu%2B2&limit=100"
+        );
     }
 
     #[test]

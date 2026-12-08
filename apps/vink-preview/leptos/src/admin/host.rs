@@ -1,5 +1,5 @@
-//! Host state for the Vink Admin draft: owns the fixture backend, list read model, route history,
-//! in-flight write gate, last-seat flow, re-authentication dialog and held-response queue.
+//! Host state for the Vink Admin draft: owns the fixture backend, route history,
+//! re-authentication dialog and held-response queue for remaining drafts (#834–#836).
 //! Pages read reactive projections and submit intents here; nothing talks to the network.
 
 use std::sync::Arc;
@@ -8,13 +8,11 @@ use leptos::prelude::*;
 use vink_ui::Tone;
 
 use super::audit_host::AuditState;
-use super::backend::{Backend, Failure, Id, Member, Op, Plan, Reply};
+use super::backend::{Backend, Failure, Op, Plan, Reply};
 use super::fb_fixture;
 use super::fb_model::{FbDetailState, FbInFlight, FbQueueState};
-use super::fixture::{RECENT_WINDOW, VIEWER_ID};
-use super::flow::{Action, FlowOwner, InFlight};
+use super::fixture::RECENT_WINDOW;
 use super::history::{Group, History, Route};
-use super::list::{ListState, Outcome, ReadTicket};
 use super::mod_model::{
     AppealDetailView, AutomationState, CommentDetailView, ModInFlight, ModOp, ModQueueFilter,
     ModQueueItem, ModQueueState, ModQueueTarget, ModReadOutcome, ModReadTicket, ModReply,
@@ -58,19 +56,15 @@ pub enum FocusTarget {
 /// Scenario preset opened from `#admin/<scenario>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScenarioInit {
-    pub sole_seat: bool,
     pub recent: bool,
     pub hold: bool,
     pub mod_paused: bool,
     pub initial_plan: Plan,
-    pub initial_query: &'static str,
     pub start: StartView,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartView {
-    Members,
-    ViewerProfile,
     Moderation,
     ModWork(&'static str),
     ModAppeal(&'static str),
@@ -84,166 +78,74 @@ pub enum StartView {
 impl ScenarioInit {
     pub fn for_scenario(scenario: &str) -> Self {
         match scenario {
-            "loading" => Self {
-                sole_seat: false,
-                recent: true,
-                hold: true,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                initial_query: "",
-                start: StartView::Members,
-            },
-            "no-results" => Self {
-                sole_seat: false,
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                initial_query: "không có thành viên nào",
-                start: StartView::Members,
-            },
-            "error" => Self {
-                sole_seat: false,
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Disconnect,
-                initial_query: "",
-                start: StartView::Members,
-            },
-            "reauth" => Self {
-                sole_seat: false,
-                recent: false,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                initial_query: "",
-                start: StartView::Members,
-            },
-            "last-seat" => Self {
-                sole_seat: true,
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                initial_query: "",
-                start: StartView::ViewerProfile,
-            },
-            "session-expired" => Self {
-                sole_seat: false,
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::SessionExpired,
-                initial_query: "",
-                start: StartView::Members,
-            },
-            "permission-lost" => Self {
-                sole_seat: false,
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::PermissionLost,
-                initial_query: "",
-                start: StartView::Members,
-            },
-            "moderation" => Self {
-                sole_seat: false,
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                initial_query: "",
-                start: StartView::Moderation,
-            },
             "moderation-paused" => Self {
-                sole_seat: false,
                 recent: false,
                 hold: false,
                 mod_paused: true,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::Moderation,
             },
             "moderation-work" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::ModWork("0192f400-0000-7000-8000-000000000010"),
             },
             "moderation-appeal" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::ModAppeal("0192f400-0000-7000-8000-000000000099"),
             },
             "moderation-comment" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::ModComment("0192f3a1-0000-7000-8000-000000000011"),
             },
             "feedback" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::Feedback,
             },
             "feedback-detail" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::FeedbackDetail(fb_fixture::ESCALATED_WORK_ID),
             },
             "feedback-empty" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::Feedback,
             },
             "feedback-error" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Disconnect,
-                initial_query: "",
                 start: StartView::Feedback,
             },
             "feedback-session-expired" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::SessionExpired,
-                initial_query: "",
                 start: StartView::Feedback,
             },
             "feedback-permission-lost" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::PermissionLost,
-                initial_query: "",
                 start: StartView::Feedback,
             },
             "audit" => Self {
@@ -251,22 +153,18 @@ impl ScenarioInit {
                 ..Self::for_scenario("system")
             },
             "system" => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
                 start: StartView::System,
             },
             _ => Self {
-                sole_seat: false,
                 recent: true,
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                initial_query: "",
-                start: StartView::Members,
+                start: StartView::Moderation,
             },
         }
     }
@@ -274,8 +172,6 @@ impl ScenarioInit {
 
 fn initial_route_for(init: &ScenarioInit) -> Route {
     match init.start {
-        StartView::Members => Route::Members,
-        StartView::ViewerProfile => Route::Profile(VIEWER_ID.into()),
         StartView::Moderation => Route::Moderation,
         StartView::ModWork(id) => Route::ModerationWork(id.into()),
         StartView::ModAppeal(id) => Route::ModerationAppeal(id.into()),
@@ -289,7 +185,7 @@ fn initial_route_for(init: &ScenarioInit) -> Route {
 
 /// The fixture App for a scenario: `feedback-empty` starts with an empty Feedback inbox.
 fn build_backend(scenario: &str, init: &ScenarioInit) -> Backend {
-    let backend = Backend::new_with_moderation(init.sole_seat, init.recent, init.mod_paused);
+    let backend = Backend::new_with_moderation(init.recent, init.mod_paused);
     if scenario == "feedback-empty" {
         backend.with_empty_feedback()
     } else {
@@ -303,16 +199,6 @@ pub struct AdminHost {
     pub backend: StoredValue<Backend>,
     pub gate: RwSignal<Gate>,
     pub history: RwSignal<History>,
-    pub list: RwSignal<ListState>,
-    pub profile: RwSignal<Option<Member>>,
-    pub profile_loading: RwSignal<bool>,
-    pub profile_error: RwSignal<Option<String>>,
-    pub seat_count: RwSignal<usize>,
-    pub in_flight: RwSignal<InFlight>,
-    pub mod_notice: RwSignal<Option<CardNotice>>,
-    pub seat_notice: RwSignal<Option<CardNotice>>,
-    pub flow: RwSignal<FlowOwner>,
-    pub last_seat_notice: RwSignal<Option<(Tone, String)>>,
     pub automation: RwSignal<Option<AutomationState>>,
     pub automation_loading: RwSignal<bool>,
     pub automation_notice: RwSignal<Option<CardNotice>>,
@@ -346,11 +232,6 @@ impl AdminHost {
     pub fn provide(scenario: &'static str) -> Self {
         let init = ScenarioInit::for_scenario(scenario);
         let backend = build_backend(scenario, &init);
-        let seats = backend.seats().len();
-        let initial_profile = match init.start {
-            StartView::ViewerProfile => backend.member(VIEWER_ID).cloned(),
-            _ => None,
-        };
         let start_route = initial_route_for(&init);
 
         let host = Self {
@@ -358,16 +239,6 @@ impl AdminHost {
             backend: StoredValue::new(backend),
             gate: RwSignal::new(Gate::Active),
             history: RwSignal::new(History::new(start_route)),
-            list: RwSignal::new(ListState::new(init.initial_query)),
-            profile: RwSignal::new(initial_profile),
-            profile_loading: RwSignal::new(false),
-            profile_error: RwSignal::new(None),
-            seat_count: RwSignal::new(seats),
-            in_flight: RwSignal::new(InFlight::default()),
-            mod_notice: RwSignal::new(None),
-            seat_notice: RwSignal::new(None),
-            flow: RwSignal::new(FlowOwner::default()),
-            last_seat_notice: RwSignal::new(None),
             automation: RwSignal::new(None),
             automation_loading: RwSignal::new(false),
             automation_notice: RwSignal::new(None),
@@ -403,7 +274,6 @@ impl AdminHost {
 
     fn kick_off_start_reads(self, init: &ScenarioInit) {
         match init.start {
-            StartView::Members => self.search(init.initial_query),
             StartView::Moderation => self.load_moderation_hub(),
             StartView::ModWork(id) => self.reload_work(id),
             StartView::ModAppeal(id) => self.reload_appeal(id),
@@ -411,7 +281,7 @@ impl AdminHost {
             StartView::Feedback => self.load_feedback(),
             StartView::FeedbackDetail(id) => self.reload_feedback(id),
             StartView::Audit => self.ensure_audit_loaded(),
-            StartView::ViewerProfile | StartView::System => {}
+            StartView::System => {}
         }
     }
 
@@ -421,10 +291,6 @@ impl AdminHost {
 
     pub fn bump(self) {
         self.tick.update(|n| *n += 1);
-    }
-
-    pub fn now(self) -> i64 {
-        self.backend.with_value(Backend::now)
     }
 
     pub fn epoch(self) -> u64 {
@@ -437,10 +303,6 @@ impl AdminHost {
 
     pub fn is_recent(self) -> bool {
         self.backend.with_value(Backend::is_recent)
-    }
-
-    pub fn seat_ids(self) -> Vec<Id> {
-        self.backend.with_value(Backend::seat_ids)
     }
 
     /// Dispatch a fixture request. When `hold` is off, it executes synchronously right now; when
@@ -512,15 +374,10 @@ impl AdminHost {
     }
 
     pub fn sync_facts(self) {
-        let seats = self.backend.with_value(|b| b.seats().len());
-        self.seat_count.set(seats);
         self.bump();
     }
 
     fn clear_sensitive_state(self) {
-        self.list.update(ListState::clear);
-        self.profile.set(None);
-        self.flow.update(FlowOwner::close);
         self.automation.set(None);
         self.automation_loading.set(false);
         self.automation_notice.set(None);
@@ -568,10 +425,6 @@ impl AdminHost {
 
     pub(super) fn record_list_scroll(self) {
         match self.history.with_untracked(|h| h.current().clone()) {
-            Route::Members => {
-                let top = read_scroll_top("adm-main");
-                self.list.update(|l| l.scroll_top = top);
-            }
             Route::Moderation => {
                 let top = read_scroll_top("adm-main");
                 self.mod_queue.update(|q| q.scroll_top = top);
@@ -588,18 +441,6 @@ impl AdminHost {
         }
     }
 
-    pub(super) fn leave_last_seat_if_needed(self, next: &Route) {
-        let leaving = match (self.history.with_untracked(|h| h.current().clone()), next) {
-            (Route::LastSeat(prev), Route::LastSeat(to)) => prev != *to,
-            (Route::LastSeat(_), _) => true,
-            _ => false,
-        };
-        if leaving {
-            self.flow.update(FlowOwner::close);
-            self.last_seat_notice.set(None);
-        }
-    }
-
     pub fn navigate_group(self, group: Group) {
         if self.gate.get_untracked() != Gate::Active {
             // Confirming Staff access after losing permission keeps the gate honest.
@@ -607,25 +448,8 @@ impl AdminHost {
                 return;
             }
         }
-        // If viewer already lost Staff after finishing last-seat, clicking a nav destination
-        // runs a quick check so the lost Staff gate shows honestly.
-        let lost = self.flow.with_untracked(|o| {
-            o.get()
-                .and_then(|f| f.finished)
-                .is_some_and(|fin| fin.viewer_lost)
-        });
-        if lost {
-            self.flow.update(FlowOwner::close);
-            self.send("kiểm tra phiên", Op::Seats, move |res| {
-                if let Err(err) = res {
-                    self.handle_gate_failure(&err);
-                }
-            });
-            return;
-        }
         let target = group.route();
         self.record_list_scroll();
-        self.leave_last_seat_if_needed(&target);
         let mut pushed = None;
         self.history.update(|h| {
             if h.push(target.clone()) {
@@ -635,10 +459,6 @@ impl AdminHost {
         if let Some(idx) = pushed {
             push_browser_history(idx);
             log(format!("admin · nhóm → {}", group.label()));
-        }
-        if target == Route::Members && !self.list.with_untracked(|l| l.loaded() || l.reading()) {
-            let q = self.list.with_untracked(|l| l.q().to_string());
-            self.search(&q);
         }
         if target == Route::Moderation {
             self.mod_error.set(None);
@@ -659,131 +479,13 @@ impl AdminHost {
         }));
     }
 
-    pub fn open_profile(self, principal_id: &str) {
-        self.record_list_scroll();
-        self.list
-            .update(|l| l.focus = Some(principal_id.to_string()));
-        let target = Route::Profile(principal_id.to_string());
-        self.leave_last_seat_if_needed(&target);
-        self.mod_notice.set(None);
-        self.seat_notice.set(None);
-        self.profile_error.set(None);
-
-        // Hydrate profile from loaded list row (assumption A-03) or backend lookup.
-        let known = self.list.with_untracked(|l| {
-            l.items()
-                .iter()
-                .find(|m| m.principal_id == principal_id)
-                .cloned()
-        });
-        if let Some(member) = known {
-            self.profile.set(Some(member));
-        } else {
-            self.reload_profile(principal_id);
-        }
-
-        let mut pushed = None;
-        self.history.update(|h| {
-            if h.push(target) {
-                pushed = Some(h.index());
-            }
-        });
-        if let Some(idx) = pushed {
-            push_browser_history(idx);
-        }
-        log(format!("admin · mở hồ sơ {principal_id}"));
-        scroll_to_top("adm-main");
-        schedule_focus(FocusTarget::Element("profile-heading"));
-    }
-
-    pub fn open_last_seat(self, principal_id: &str) {
-        let epoch = self.epoch();
-        let basis = self.seat_ids();
-        self.flow.update(|owner| {
-            owner.open(principal_id, epoch, basis);
-        });
-        self.last_seat_notice.set(None);
-        let target = Route::LastSeat(principal_id.to_string());
-        let mut pushed = None;
-        self.history.update(|h| {
-            if h.push(target) {
-                pushed = Some(h.index());
-            }
-        });
-        if let Some(idx) = pushed {
-            push_browser_history(idx);
-        }
-        log(format!("admin · mở luồng ghế cuối cho {principal_id}"));
-        scroll_to_top("adm-main");
-        schedule_focus(FocusTarget::Element("last-seat-heading"));
-    }
-
-    /// Back from Profile → Members: prefers real browser Back when the previous history entry is
-    /// Members so browser history stays aligned; otherwise pushes Members.
-    pub fn back_to_members(self) {
-        let prev_is_members = self.history.with_untracked(|h| {
-            h.previous().is_some_and(|idx| {
-                let mut probe = h.clone();
-                matches!(probe.go(idx), Some(Route::Members))
-            })
-        });
-        if prev_is_members && browser_back() {
-            return;
-        }
-        self.leave_last_seat_if_needed(&Route::Members);
-        let mut pushed = None;
-        self.history.update(|h| {
-            if h.push(Route::Members) {
-                pushed = Some(h.index());
-            }
-        });
-        if let Some(idx) = pushed {
-            push_browser_history(idx);
-        }
-        if !self.list.with_untracked(|l| l.loaded() || l.reading()) {
-            let q = self.list.with_untracked(|l| l.q().to_string());
-            self.search(&q);
-        }
-        self.restore_members_context();
-    }
-
-    /// Cancel from LastSeat → Profile, dropping the active flow/challenge immediately.
-    pub fn cancel_last_seat(self, principal_id: &str) {
-        self.flow.update(FlowOwner::close);
-        self.last_seat_notice.set(None);
-        log("admin · hủy thu hồi ghế cuối (hủy challenge)");
-        let prev_is_profile = self.history.with_untracked(|h| {
-            h.previous().is_some_and(|idx| {
-                let mut probe = h.clone();
-                matches!(probe.go(idx), Some(Route::Profile(id)) if id == principal_id)
-            })
-        });
-        if prev_is_profile && browser_back() {
-            return;
-        }
-        let target = Route::Profile(principal_id.to_string());
-        let mut pushed = None;
-        self.history.update(|h| {
-            if h.push(target) {
-                pushed = Some(h.index());
-            }
-        });
-        if let Some(idx) = pushed {
-            push_browser_history(idx);
-        }
-        schedule_focus(FocusTarget::Element("action-last-seat"));
-    }
-
     /// Invoked by the `popstate` listener when the user clicks Back/Forward in the browser.
     #[cfg(feature = "csr")]
     pub fn apply_popstate(self, index: usize) {
         let Some(previous) = self.history.try_with_untracked(|h| h.current().clone()) else {
             return;
         };
-        if matches!(
-            previous,
-            Route::Members | Route::Moderation | Route::Feedback | Route::Audit
-        ) {
+        if matches!(previous, Route::Moderation | Route::Feedback | Route::Audit) {
             self.record_list_scroll();
         }
         let mut landed = None;
@@ -793,10 +495,6 @@ impl AdminHost {
             }
         });
         let Some(route) = landed else { return };
-        if matches!(previous, Route::LastSeat(_)) && !matches!(route, Route::LastSeat(_)) {
-            self.flow.update(FlowOwner::close);
-            self.last_seat_notice.set(None);
-        }
         if matches!(
             route,
             Route::Moderation
@@ -810,35 +508,7 @@ impl AdminHost {
         }
         match route {
             Route::Members => {
-                self.restore_members_context();
-            }
-            Route::Profile(ref id) => {
-                let known = self
-                    .list
-                    .with_untracked(|l| l.items().iter().find(|m| m.principal_id == *id).cloned());
-                if let Some(member) = known {
-                    self.profile.set(Some(member));
-                }
-                if matches!(previous, Route::LastSeat(_)) {
-                    schedule_focus(FocusTarget::Element("action-last-seat"));
-                } else {
-                    schedule_focus(FocusTarget::Element("profile-heading"));
-                }
-            }
-            Route::LastSeat(ref id) => {
-                // Returning forward to LastSeat cannot reuse a previously closed challenge:
-                // open a fresh flow from Step 1.
-                if self
-                    .flow
-                    .with_untracked(|o| o.get().map(|f| f.target.as_str()) != Some(id.as_str()))
-                {
-                    let epoch = self.epoch();
-                    let basis = self.seat_ids();
-                    self.flow.update(|o| {
-                        o.open(id, epoch, basis);
-                    });
-                }
-                schedule_focus(FocusTarget::Element("last-seat-heading"));
+                schedule_focus(FocusTarget::Element("members-heading"));
             }
             Route::Moderation => {
                 self.ensure_moderation_loaded();
@@ -896,18 +566,6 @@ impl AdminHost {
         }
     }
 
-    fn restore_members_context(self) {
-        let (scroll_top, focus_id) = self
-            .list
-            .with_untracked(|l| (l.scroll_top, l.focus.clone()));
-        restore_scroll_and_focus_id(
-            "adm-main",
-            scroll_top,
-            focus_id.map(|pid| format!("member-link-{pid}")),
-            "members-heading",
-        );
-    }
-
     fn restore_moderation_context(self) {
         let (scroll_top, focus_key) = self
             .mod_queue
@@ -917,103 +575,6 @@ impl AdminHost {
             scroll_top,
             focus_key.map(|key| format!("mod-item-{key}")),
             "moderation-heading",
-        );
-    }
-
-    // ---- List reads ----
-
-    pub fn search(self, query: &str) {
-        let mut ticket = None;
-        self.list.update(|l| {
-            l.input = query.to_string();
-            ticket = Some(l.begin_search(query));
-        });
-        let Some(ticket) = ticket else { return };
-        self.dispatch_list_read(ticket);
-    }
-
-    pub fn load_more(self) {
-        let mut ticket = None;
-        self.list.update(|l| {
-            ticket = l.begin_more();
-        });
-        let Some(ticket) = ticket else { return };
-        self.dispatch_list_read(ticket);
-    }
-
-    pub fn retry_list(self) {
-        let mut ticket = None;
-        self.list.update(|l| {
-            ticket = l.retry();
-        });
-        let Some(ticket) = ticket else { return };
-        self.dispatch_list_read(ticket);
-    }
-
-    fn dispatch_list_read(self, ticket: ReadTicket) {
-        let label = match (&ticket.q[..], &ticket.cursor) {
-            ("", None) => "đọc danh sách thành viên (trang đầu)".into(),
-            (q, None) => format!("tìm thành viên q=\"{q}\""),
-            (q, Some(_)) => format!("tải trang tiếp theo q=\"{q}\""),
-        };
-        let req = Op::Search {
-            q: ticket.q.clone(),
-            cursor: ticket.cursor.clone(),
-        };
-        self.send(label, req, move |reply| {
-            if let Err(ref err) = reply
-                && self.handle_gate_failure(err)
-            {
-                return;
-            }
-            let page_result = match reply {
-                Ok(Reply::Page(page)) => Ok(page),
-                Ok(_) => Err(Failure::Network),
-                Err(err) => Err(err),
-            };
-            let mut outcome = Outcome::Stale;
-            self.list.update(|l| {
-                outcome = l.complete(&ticket, page_result);
-            });
-            if outcome == Outcome::Stale {
-                log(format!(
-                    "admin · bỏ qua phản hồi muộn cho q=\"{}\"",
-                    ticket.q
-                ));
-            }
-        });
-    }
-
-    // ---- Profile read & mutations ----
-
-    pub fn reload_profile(self, principal_id: &str) {
-        let id = principal_id.to_string();
-        self.profile_loading.set(true);
-        self.profile_error.set(None);
-        self.send(
-            format!("đọc lại hồ sơ {id}"),
-            Op::Lookup {
-                principal_id: id.clone(),
-            },
-            move |reply| {
-                self.profile_loading.set(false);
-                match reply {
-                    Ok(Reply::Member(member)) => {
-                        self.list.update(|l| l.patch(&member));
-                        // Only update the visible profile if still viewing this person.
-                        let viewing = self.history.with_untracked(|h| {
-                            matches!(h.current(), Route::Profile(cur) | Route::LastSeat(cur) if *cur == id)
-                        });
-                        if viewing {
-                            self.profile.set(Some(member));
-                        }
-                    }
-                    Err(err) if !self.handle_gate_failure(&err) => {
-                        self.profile_error.set(Some(failure_message(&err)));
-                    }
-                    _ => {}
-                }
-            },
         );
     }
 
@@ -1154,7 +715,6 @@ impl AdminHost {
     }
 
     fn push_mod_route(self, route: Route, focus_heading: &'static str, msg: String) {
-        self.leave_last_seat_if_needed(&route);
         self.mod_action_notice.set(None);
         self.mod_error.set(None);
         self.mod_stale.set(false);
@@ -1227,7 +787,6 @@ impl AdminHost {
         if prev_is_mod && browser_back() {
             return;
         }
-        self.leave_last_seat_if_needed(&Route::Moderation);
         self.mod_action_notice.set(None);
         self.mod_error.set(None);
         self.mod_stale.set(false);
@@ -1427,42 +986,13 @@ impl AdminHost {
         log("admin fixture · tua quá 5 phút (hết cửa sổ xác thực gần đây và mã)");
     }
 
-    pub fn add_competing_seat(self) {
-        let added = self
-            .backend
-            .try_update_value(Backend::add_competing_seat)
-            .unwrap_or(false);
-        self.sync_facts();
-        if added {
-            // Patch the newly seated member in the list if loaded.
-            let seats = self.seat_ids();
-            for id in seats {
-                if let Some(m) = self.backend.with_value(|b| b.member(&id).cloned()) {
-                    self.list.update(|l| l.patch(&m));
-                }
-            }
-            log("admin fixture · một Admin khác vừa cấp thêm ghế Admin");
-        }
-    }
-
     pub fn sign_in_again(self) {
         self.backend.update_value(Backend::sign_in);
         self.gate.set(Gate::Active);
         self.sync_facts();
         let current = self.history.with_untracked(|h| h.current().clone());
         match current {
-            Route::Members => {
-                let q = self.list.with_untracked(|l| l.q().to_string());
-                self.search(&q);
-            }
-            Route::Profile(id) => self.reload_profile(&id),
-            Route::LastSeat(id) => {
-                self.flow.update(FlowOwner::close);
-                self.reload_profile(&id);
-                self.history.update(|h| {
-                    h.push(Route::Profile(id));
-                });
-            }
+            Route::Members => {}
             Route::Moderation => self.load_moderation_hub(),
             Route::ModerationWork(id) => self.reload_work(&id),
             Route::ModerationAppeal(id) => self.reload_appeal(&id),
@@ -1479,25 +1009,10 @@ impl AdminHost {
     pub fn reset_fixture(self) {
         let init = ScenarioInit::for_scenario(self.scenario);
         let fresh = build_backend(self.scenario, &init);
-        let seats = fresh.seats().len();
-        let initial_profile = match init.start {
-            StartView::ViewerProfile => fresh.member(VIEWER_ID).cloned(),
-            _ => None,
-        };
         let start_route = initial_route_for(&init);
         self.backend.set_value(fresh);
         self.gate.set(Gate::Active);
         self.history.set(History::new(start_route));
-        self.list.set(ListState::new(init.initial_query));
-        self.profile.set(initial_profile);
-        self.profile_loading.set(false);
-        self.profile_error.set(None);
-        self.seat_count.set(seats);
-        self.in_flight.set(InFlight::default());
-        self.mod_notice.set(None);
-        self.seat_notice.set(None);
-        self.flow.set(FlowOwner::default());
-        self.last_seat_notice.set(None);
         self.automation.set(None);
         self.automation_loading.set(false);
         self.automation_notice.set(None);
@@ -1672,13 +1187,6 @@ pub fn failure_message(failure: &Failure) -> String {
         }
         Failure::InvalidCredentials => "Nhập mật khẩu hợp lệ để tiếp tục.".into(),
     }
-}
-
-pub fn is_moderator_action(action: Action) -> bool {
-    matches!(
-        action,
-        Action::Appoint | Action::Renew | Action::RevokeModerator
-    )
 }
 
 // ---- Browser DOM & History helpers (no-op outside `csr`) ----

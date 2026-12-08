@@ -80,10 +80,9 @@ pub fn FixtureControls() -> impl IntoView {
                         })
                         label=Signal::derive(move || {
                             format!(
-                                "Phiên #{} · {} · {} ghế",
+                                "Phiên #{} · {}",
                                 session_epoch.get(),
                                 if recent_ok.get() { "Còn hạn 5 phút" } else { "Quá 5 phút (cần xác thực lại)" },
-                                host.seat_count.get()
                             )
                         })
                     />
@@ -130,11 +129,6 @@ pub fn FixtureControls() -> impl IntoView {
                             variant=ButtonVariant::Outlined
                             on_press=move |_| host.expire_recent()
                         >"Mô phỏng quá 5 phút"</Button>
-                        <Button
-                            id="adm-add-other-seat"
-                            variant=ButtonVariant::Outlined
-                            on_press=move |_| host.add_competing_seat()
-                        >"Thêm ghế Admin khác"</Button>
                         <Button
                             id="adm-reset"
                             variant=ButtonVariant::Text
@@ -203,8 +197,6 @@ pub fn SystemGroupPage() -> impl IntoView {
                         <dd>{move || view! {
                             <Timestamp instant=rfc3339(recent_until.get()) mode=TimeMode::Absolute />
                         }}</dd>
-                        <dt>"Số ghế Admin hiện hành"</dt>
-                        <dd>{move || host.seat_count.get().to_string()}</dd>
                     </dl>
                     <div class="vkp-adm-actions">
                         <Button
@@ -244,6 +236,26 @@ pub fn SystemGroupPage() -> impl IntoView {
                         }
                     >"Mở Nhật ký"</Button>
                 </Stack>
+            </Surface>
+        </section>
+    }
+}
+
+#[component]
+pub fn MembersMovedPage() -> impl IntoView {
+    view! {
+        <section id="members-page" class="vkp-adm-page" aria-labelledby="members-heading">
+            <header class="vkp-adm-page__header">
+                <div id="members-heading" class="vkp-adm-heading" tabindex="-1">
+                    <Heading level=HeadingLevel::H1>"Thành viên & ghế Admin"</Heading>
+                </div>
+            </header>
+            <Surface tone=SurfaceTone::Low padding=Space::S4 radius=Radius::Lg>
+                <InlineNotice
+                    tone=Tone::Info
+                    title="Đã tích hợp vào Vink Admin"
+                    message="Quản lý thành viên, bổ nhiệm Moderator và ghế Admin đã chuyển từ Preview sang ứng dụng Vink Admin (/thanh-vien, issue #879). Khung Preview giữ lại cho các nhóm Kiểm duyệt, Phản hồi và Hệ thống (#880–#882)."
+                />
             </Surface>
         </section>
     }
