@@ -31,6 +31,7 @@ import { collections } from './collections-smoke.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { adminModerationPhase } from './admin-moderation-smoke.mjs';
 import { adminFeedbackPhase } from './admin-feedback-smoke.mjs';
+import { adminSystemPhase } from './admin-system-smoke.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import { reviewWithdrawnPage } from './review-withdrawn-smoke.mjs';
 import { markdownReader } from './markdown-reader-smoke.mjs';
@@ -7861,6 +7862,7 @@ try {
   else if (args.phase === 'publication-author') await publicationAuthor(page, { args, check, openPage: (isolated) => openPage(cdp, isolated), capture: (target, name, evidence) => target.capture(name, evidence) });
   else if (args.phase === 'admin-moderation') await adminModerationPhase(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'admin-feedback') await adminFeedbackPhase(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
+  else if (args.phase === 'admin-system') await adminSystemPhase(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });
   else if (args.phase === 'author-search') await authorSearch(page, {
     args, check, textContrast, openPage: isolated => openPage(cdp, isolated),
   });

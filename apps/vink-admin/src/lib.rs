@@ -27,6 +27,7 @@ mod pages;
 mod reauth;
 pub mod session;
 mod sign_in;
+mod system;
 
 use pages::GROUPS;
 use reauth::{Reauth, ReauthDialog};
@@ -281,6 +282,7 @@ fn Shell() -> impl IntoView {
     let store = members::MembersStore::provide();
     let mod_store = moderation::ModerationStore::provide();
     let fb_store = feedback::FeedbackStore::provide();
+    system::AuditStore::provide();
     let location = use_location();
     let path = Memo::new(move |_| location.pathname.get());
     Effect::new(move |previous: Option<String>| {
@@ -444,8 +446,8 @@ fn Shell() -> impl IntoView {
                     <Route path=path!("/kiem-duyet/nhan-xet/:comment_id") view=moderation::CommentPage />
                     <Route path=path!("/phan-hoi") view=feedback::FeedbackInboxPage />
                     <Route path=path!("/phan-hoi/:lane/:report_id") view=feedback::ReportDetailPage />
-                    <Route path=path!("/he-thong") view=pages::System />
-                    <Route path=path!("/he-thong/nhat-ky") view=pages::AuditLog />
+                    <Route path=path!("/he-thong") view=system::SystemPage />
+                    <Route path=path!("/he-thong/nhat-ky") view=system::AuditLogPage />
                 </Routes>
             </main>
         </AdaptiveScaffold>
