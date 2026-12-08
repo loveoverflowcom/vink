@@ -78,6 +78,7 @@ pub fn TwoStepSignIn(
     #[prop(into)]
     on_signed_in: Callback<()>,
     #[prop(optional, into)] submit_label: Option<String>,
+    #[prop(optional)] in_flight: Option<RwSignal<bool>>,
 ) -> impl IntoView {
     let session = AdminSession::get();
     let step = RwSignal::new(Step::Password);
@@ -86,8 +87,16 @@ pub fn TwoStepSignIn(
     let code = RwSignal::new(String::new());
     let expires = RwSignal::new(None::<String>);
     let error = RwSignal::new(None::<String>);
-    let pending = RwSignal::new(false);
+    let pending = in_flight.unwrap_or_else(|| RwSignal::new(false));
     let submit_label = submit_label.unwrap_or_else(|| "Tiếp tục".into());
+    Effect::new(move |_| {
+        let field = if step.get() == Step::Code {
+            "code"
+        } else {
+            "username"
+        };
+        crate::focus_target(format!("{id}-{field}"));
+    });
 
     let send_password = move || {
         if pending.get_untracked() {
@@ -110,6 +119,9 @@ pub fn TwoStepSignIn(
                 }),
             )
             .await;
+            if step.is_disposed() {
+                return;
+            }
             pending.set(false);
             match reply {
                 Ok(sent) => {
@@ -133,12 +145,18 @@ pub fn TwoStepSignIn(
         };
         pending.set(true);
         error.set(None);
+        let generation = session.generation();
         leptos::task::spawn_local(async move {
             let reply = api::request_typed::<_, Answer>(
                 &operations::STAFF_AUTH_COMPLETE,
                 Some(&SecondFactor { code: &digits }),
             )
             .await;
+            if step.is_disposed() || session.generation() != generation {
+                // A response can set a cookie even after the originating form has gone away.
+                session.refresh();
+                return;
+            }
             pending.set(false);
             match reply {
                 Ok(answer @ Answer::Active { .. }) => {
@@ -220,6 +238,7 @@ pub fn TwoStepSignIn(
                             <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state
                                 variant=ButtonVariant::Filled>"Xác nhận"</Button>
                             <Button id=format!("{id}-back") variant=ButtonVariant::Text
+                                state=state
                                 on_press=move |_| {
                                     code.set(String::new());
                                     error.set(None);

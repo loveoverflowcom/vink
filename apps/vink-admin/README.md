@@ -18,22 +18,24 @@ Không có gì trình duyệt gửi (host, đường dẫn, scope, vai trò) c�
 
 | Module | Vai trò |
 | --- | --- |
-| `session.rs` | Một `SessionOwner` (#733) cho tài liệu, scope `vink-admin`, kênh tab `vink-admin-session`; trạng thái `checking/anonymous/ineligible/active/unavailable`; phản hồi đến muộn không ghi đè. |
+| `session.rs` | Một `SessionOwner` (#733) cho tài liệu, scope `vink-admin`, kênh tab `vink-admin-session`; trạng thái `checking/anonymous/expired/ineligible/active/unavailable`. Dữ liệu Staff bị gỡ khi hết phiên, mất ghế hoặc khi có tín hiệu đổi phiên và đang chờ xác minh. |
 | `api.rs` | Client cùng origin, `no-store`, giới hạn thời gian, chỉ `/api/v1/staff/`; phân loại lỗi và câu chữ tiếng Việt. |
 | `sign_in.rs` | Đăng nhập hai bước: mật khẩu, rồi mã email; xóa mật khẩu khỏi bộ nhớ form khi sang bước mã. |
-| `reauth.rs` | Hộp xác thực lại khi App trả `403 reauthentication_required`; gửi lại đúng thao tác đã xác nhận một lần. |
+| `reauth.rs` | Hộp xác thực lại sau `403 reauthentication_required`. Hủy hoặc rời trang bỏ ý định. Sau MFA cùng principal, caller kiểm phiên bản hiện hành trước khi gửi lại đúng một lần. |
 | `pages.rs` | Tổng quan và bốn nhóm: Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống (gồm Nhật ký). Điều khiển thật: tự động duyệt (dừng MOD-14 không cần xác thực lại, bật lại cần). |
 | `lib.rs` | `UiRoot`, router, cổng phiên, shell thích ứng (rail trên màn rộng, thanh trên và bốn mục dưới trên màn hẹp). |
 
 Route: `/`, `/thanh-vien`, `/kiem-duyet`, `/phan-hoi`, `/he-thong`, `/he-thong/nhat-ky`; đường dẫn
-khác hiện trang không tìm thấy. Đăng nhập hiện tại chỗ nên deep link được giữ.
+khác hiện trang không tìm thấy. Đăng nhập hiện tại chỗ nên deep link được giữ. Focus vào mã email
+khi đến bước MFA và vào vùng nội dung khi mở nhóm hoặc dùng Back.
 
 Các call đăng nhập, phiên và điều khiển tự động duyệt ưu tiên Protobuf. Cửa Staff nhận JSON
 trong cửa sổ tương thích. Đặt `<meta name="vink-api-codec" content="json">` trong tài liệu
 Admin trước khi tải ứng dụng để dùng JSON với App phiên bản cũ. Mất phản hồi của lệnh đổi
-chế độ sẽ đọc lại trạng thái trước khi người dùng có thể gửi lệnh mới.
+chế độ sẽ khóa hành động cho đến khi đọc lại được trạng thái.
 
-[Ma trận endpoint, kiểu, fixture và selector Staff](../../docs/api/staff.md).
+[Ma trận hành động và đối soát cho bốn nhóm](../../docs/domains/moderation/admin-staff-contract.md) ·
+[Danh mục endpoint, schema, fixture và selector Staff](../../docs/api/staff.md).
 Các action Thành viên, Phản hồi, Nhật ký, và kiểm duyệt ngoài điều khiển tự động duyệt dùng
 harness hợp đồng trong lát Protobuf. Gắn các action vào màn Draft thuộc #877.
 

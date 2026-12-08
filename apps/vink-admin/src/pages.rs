@@ -111,7 +111,7 @@ pub fn Members() -> impl IntoView {
     view! {
         <section class="vk-admin-page" aria-labelledby="admin-page-title">
             <PageHeader title="Thành viên" summary=GROUPS[0].summary />
-            <NotYet message="Cấp hoặc thu hồi ghế Admin hiện do người vận hành thực hiện bằng dòng lệnh (vink-app admin). Quyền Moderator vẫn được cấp qua API Staff đã phân quyền." />
+            <NotYet message="Công cụ tìm thành viên và quản lý vai trò chưa có trong giao diện này." />
         </section>
     }
 }
@@ -121,7 +121,7 @@ pub fn Feedback() -> impl IntoView {
     view! {
         <section class="vk-admin-page" aria-labelledby="admin-page-title">
             <PageHeader title="Phản hồi" summary=GROUPS[2].summary />
-            <NotYet message="Thành viên chưa gửi được báo cáo nội dung. Khi kênh báo cáo mở, hàng chờ phản hồi sẽ hiển thị tại đây." />
+            <NotYet message="Hộp tiếp nhận phản hồi và báo cáo chưa có trong giao diện này." />
         </section>
     }
 }
@@ -136,15 +136,15 @@ pub fn Moderation() -> impl IntoView {
     }
 }
 
-#[derive(Serialize)]
-struct ModeChange<'a> {
-    mode: &'a str,
+#[derive(Clone, Serialize)]
+struct ModeChange {
+    mode: &'static str,
     expected_version: i64,
     /// Required by the App for both directions; it goes into the automation audit.
-    reason: &'a str,
+    reason: String,
 }
 
-impl api::proto::Encode for ModeChange<'_> {
+impl api::proto::Encode for ModeChange {
     fn encode(&self) -> Vec<u8> {
         use api::proto::moderation::{AutomationChange, AutomationMode, automation_change::Change};
         use prost::Message;
@@ -157,10 +157,24 @@ impl api::proto::Encode for ModeChange<'_> {
         AutomationChange {
             expected_version: Some(self.expected_version),
             change: Some(Change::Mode(mode as i32)),
-            reason: Some(self.reason.into()),
+            reason: Some(self.reason.clone()),
         }
         .encode_to_vec()
     }
+}
+
+impl ModeChange {
+    async fn send(&self) -> Result<api::Automation, Failure> {
+        api::request_typed(
+            &api::proto::operations::STAFF_MODERATION_AUTOMATION_MODE,
+            Some(self),
+        )
+        .await
+    }
+}
+
+async fn read_automation() -> Result<api::Automation, Failure> {
+    api::request_typed::<(), _>(&api::proto::operations::STAFF_MODERATION_AUTOMATION, None).await
 }
 
 /// MOD-14: automated moderation of Works. Pausing is the emergency stop and never waits for a
@@ -178,96 +192,125 @@ fn AutomationPanel() -> impl IntoView {
     let pending = RwSignal::new(false);
 
     let load = move || {
+        let Some(scope) = session.scope() else { return };
+        load_error.set(None);
         leptos::task::spawn_local(async move {
-            match api::request_typed::<(), api::Automation>(
-                &api::proto::operations::STAFF_MODERATION_AUTOMATION,
-                None,
-            )
-            .await
-            {
-                Ok(automation) => {
-                    load_error.set(None);
-                    state.set(Some(automation));
-                }
+            let reply = read_automation().await;
+            if state.is_disposed() || session.scope().as_ref() != Some(&scope) {
+                return;
+            }
+            match reply {
+                Ok(automation) => state.set(Some(automation)),
                 Err(failure) => {
-                    session.refused(&failure);
                     load_error.set(Some(failure.message()));
+                    session.refused(&failure);
                 }
             }
         });
     };
     load();
 
-    // One confirmed change. A `reauthentication_required` refusal opens the dialog and sends
-    // the same change once more after the new sign-in; any other refusal is shown.
-    let send = StoredValue::new(None::<Callback<()>>);
+    let finish = move |reply: Result<api::Automation, Failure>| {
+        pending.set(false);
+        match reply {
+            Ok(next) => {
+                confirm.set(None);
+                reason.set(String::new());
+                notice.set(Some((
+                    Tone::Success,
+                    if next.mode == "paused" {
+                        "Đã dừng tự động duyệt. Lượt gửi mới chờ người duyệt.".into()
+                    } else {
+                        "Đã bật lại tự động duyệt cho lượt gửi mới.".into()
+                    },
+                )));
+                state.set(Some(next));
+            }
+            Err(failure) if failure.write_outcome_uncertain() || failure == Failure::Conflict => {
+                confirm.set(None);
+                state.set(None);
+                let message = if failure.write_outcome_uncertain() {
+                    "Chưa rõ thao tác đã được lưu hay chưa. Hệ thống đang đọc lại trạng thái."
+                        .into()
+                } else {
+                    failure.message()
+                };
+                notice.set(Some((Tone::Warning, message)));
+                load();
+            }
+            Err(failure) => {
+                notice.set(Some((Tone::Error, failure.message())));
+                session.refused(&failure);
+            }
+        }
+    };
+
     let change = move |mode: &'static str| {
-        let Some(current) = state.get_untracked() else {
+        if pending.get_untracked() {
+            return;
+        }
+        let (Some(current), Some(scope)) = (state.get_untracked(), session.scope()) else {
             return;
         };
         let note = reason.get_untracked().trim().to_owned();
         if note.is_empty() {
-            reason_error.set(Some(
-                "Nhập lý do; lý do được ghi vào nhật ký quản trị.".into(),
-            ));
+            reason_error.set(Some("Nhập lý do để lưu vào nhật ký quản trị.".into()));
             return;
         }
+        let body = ModeChange {
+            mode,
+            expected_version: current.version,
+            reason: note,
+        };
         reason_error.set(None);
         pending.set(true);
         notice.set(None);
         leptos::task::spawn_local(async move {
-            let body = ModeChange {
-                mode,
-                expected_version: current.version,
-                reason: &note,
-            };
-            let reply = api::request_typed::<_, api::Automation>(
-                &api::proto::operations::STAFF_MODERATION_AUTOMATION_MODE,
-                Some(&body),
-            )
-            .await;
-            pending.set(false);
-            match reply {
-                Ok(next) => {
-                    confirm.set(None);
-                    reason.set(String::new());
-                    notice.set(Some((
-                        Tone::Success,
-                        if next.mode == "paused" {
-                            "Đã dừng tự động duyệt. Lượt gửi mới chờ người duyệt.".into()
-                        } else {
-                            "Đã bật lại tự động duyệt cho lượt gửi mới.".into()
-                        },
-                    )));
-                    state.set(Some(next));
-                }
-                Err(Failure::Reauthenticate) => {
-                    let retry = send.get_value();
-                    reauth.request(retry);
-                }
-                Err(failure @ (Failure::Network | Failure::Unexpected { status: 200..=299 })) => {
-                    confirm.set(None);
-                    state.set(None);
-                    notice.set(Some((Tone::Warning, failure.message())));
-                    load();
-                }
-                Err(failure @ Failure::Conflict) => {
-                    confirm.set(None);
-                    notice.set(Some((Tone::Warning, failure.message())));
-                    load();
-                }
-                Err(failure) => {
-                    session.refused(&failure);
-                    notice.set(Some((Tone::Error, failure.message())));
-                }
+            let reply = body.send().await;
+            if state.is_disposed() || session.scope().as_ref() != Some(&scope) {
+                return;
             }
+            if reply.as_ref().err() != Some(&Failure::Reauthenticate) {
+                finish(reply);
+                return;
+            }
+            pending.set(false);
+            confirm.set(None);
+            reauth.request(Some(Callback::new(move |_| {
+                let Some(scope) = session.scope() else { return };
+                let body = body.clone();
+                pending.set(true);
+                leptos::task::spawn_local(async move {
+                    let latest = read_automation().await;
+                    if state.is_disposed() || session.scope().as_ref() != Some(&scope) {
+                        return;
+                    }
+                    match latest {
+                        Ok(latest)
+                            if latest.version == body.expected_version
+                                && latest.mode != body.mode =>
+                        {
+                            let reply = body.send().await;
+                            if !state.is_disposed() && session.scope().as_ref() == Some(&scope) {
+                                finish(reply);
+                            }
+                        }
+                        Ok(latest) => {
+                            state.set(Some(latest));
+                            pending.set(false);
+                            notice.set(Some((Tone::Warning, Failure::Conflict.message())));
+                        }
+                        Err(failure) => {
+                            state.set(None);
+                            pending.set(false);
+                            load_error.set(Some(failure.message()));
+                            session.refused(&failure);
+                        }
+                    }
+                });
+            })));
         });
     };
-    send.set_value(Some(Callback::new(move |_| {
-        if let Some(mode) = confirm.get_untracked() {
-            change(mode);
-        }
-    })));
 
     let enabled = move || state.with(|s| s.as_ref().is_some_and(|s| s.mode == "enabled"));
     let action_state = Signal::derive(move || {
@@ -296,6 +339,11 @@ fn AutomationPanel() -> impl IntoView {
                 <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Tự động duyệt tác phẩm"</Heading>
                 {move || load_error.get().map(|message| view! {
                     <InlineNotice tone=Tone::Error message />
+                    <Button id="automation-read" variant=ButtonVariant::Outlined leading=IconName::Refresh
+                        on_press=move |_| load()>"Đọc lại trạng thái"</Button>
+                })}
+                {move || (state.with(Option::is_none) && load_error.with(Option::is_none)).then(|| view! {
+                    <p role="status">"Đang đọc trạng thái tự động duyệt…"</p>
                 })}
                 {move || notice.get().map(|(tone, message)| view! {
                     <InlineNotice tone message />
@@ -345,8 +393,10 @@ fn AutomationPanel() -> impl IntoView {
             actions=move || view! {
                 <Button id="automation-cancel" variant=ButtonVariant::Text
                     on_press=move |_| {
-                        reason_error.set(None);
-                        confirm.set(None);
+                        if !pending.get_untracked() {
+                            reason_error.set(None);
+                            confirm.set(None);
+                        }
                     }>"Hủy"</Button>
                 <Button id="automation-confirm-action" state=action_state
                     variant=Signal::derive(move || if confirm.get() == Some("paused") {
@@ -421,6 +471,9 @@ pub fn System() -> impl IntoView {
                                 failure.set(None);
                                 leptos::task::spawn_local(async move {
                                     let result = session.sign_out().await;
+                                    if signing_out.is_disposed() {
+                                        return;
+                                    }
                                     signing_out.set(false);
                                     if let Err(error) = result {
                                         failure.set(Some(error.message()));

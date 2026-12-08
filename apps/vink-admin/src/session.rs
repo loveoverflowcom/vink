@@ -81,6 +81,7 @@ pub enum Gate {
     /// Not answered yet.
     Checking,
     Anonymous,
+    Expired,
     /// A valid Staff session whose account may not administer now.
     Ineligible,
     Active {
@@ -96,6 +97,7 @@ impl Gate {
         match self {
             Self::Checking => "checking",
             Self::Anonymous => "anonymous",
+            Self::Expired => "expired",
             Self::Ineligible => "ineligible",
             Self::Active { .. } => "active",
             Self::Unavailable => "unavailable",
@@ -128,6 +130,7 @@ impl AdminSession {
             .channel
             .set_value(TabChannel::open(AUTH.channel, move || {
                 session.owner.write_value().expect_session_change();
+                session.gate.set(Gate::Checking);
                 session.refresh();
             }));
         provide_context(session);
@@ -146,6 +149,32 @@ impl AdminSession {
         } else {
             self.gate.with(Gate::id)
         }
+    }
+
+    pub(crate) fn generation(self) -> u64 {
+        self.owner.with_value(SessionOwner::generation)
+    }
+
+    pub(crate) fn principal(self) -> Option<String> {
+        match self.gate.get_untracked() {
+            Gate::Active { staff, .. } => Some(staff.principal_id),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn scope(self) -> Option<String> {
+        let Gate::Active { times, .. } = self.gate.get_untracked() else {
+            return None;
+        };
+        self.owner.with_value(|owner| {
+            if owner.private_scope_fenced() {
+                None
+            } else {
+                owner
+                    .scope()
+                    .map(|scope| format!("{scope}/{}", times.authenticated_at))
+            }
+        })
     }
 
     /// Reads the session again. Only the newest read settles; an older answer arriving late
@@ -179,7 +208,10 @@ impl AdminSession {
             }
             Ok(Answer::Anonymous) => {
                 self.degraded.set(false);
-                self.gate.set(Gate::Anonymous);
+                self.gate.set(match self.gate.get_untracked() {
+                    Gate::Active { .. } | Gate::Expired => Gate::Expired,
+                    _ => Gate::Anonymous,
+                });
             }
             Ok(Answer::Ineligible) => {
                 self.degraded.set(false);
@@ -211,19 +243,31 @@ impl AdminSession {
     /// Logs out this Staff session only (Product keeps its own). The cookie stays during an
     /// outage so the person can retry; either way the shell reads the session again.
     pub async fn sign_out(self) -> Result<(), Failure> {
-        self.owner.write_value().expect_session_change();
+        let generation = self.generation();
         let result = api::request_typed::<(), ()>(&operations::STAFF_AUTH_LOGOUT, None).await;
-        self.announce();
-        self.refresh();
+        if result.is_ok() && self.generation() == generation {
+            self.owner.write_value().expect_session_change();
+            let ticket = self.owner.write_value().begin_check();
+            self.gate.set(Gate::Anonymous);
+            self.settle(ticket, Ok(Answer::Anonymous));
+            self.announce();
+        } else {
+            self.refresh();
+        }
         result
     }
 
     /// A Staff request was refused in a way that may mean the session changed.
     pub fn refused(self, failure: &Failure) {
-        if failure.ends_session() {
-            self.owner.write_value().expect_session_change();
-            self.refresh();
-        }
+        let (gate, answer) = match failure {
+            Failure::Unauthenticated => (Gate::Expired, Answer::Anonymous),
+            Failure::Ineligible => (Gate::Ineligible, Answer::Ineligible),
+            _ => return,
+        };
+        self.owner.write_value().expect_session_change();
+        let ticket = self.owner.write_value().begin_check();
+        self.gate.set(gate);
+        self.settle(ticket, Ok(answer));
     }
 
     fn announce(self) {

@@ -72,8 +72,12 @@ fn current(path: &str, href: &str) -> bool {
 #[component]
 pub fn App() -> impl IntoView {
     let session = AdminSession::provide();
-    let gate_kind = Memo::new(move |_| session.gate.with(Gate::id));
-    Reauth::provide();
+    let gate_key = Memo::new(move |_| {
+        session.gate.with(|gate| match gate {
+            Gate::Active { staff, .. } => (gate.id(), Some(staff.principal_id.clone())),
+            _ => (gate.id(), None),
+        })
+    });
     vink_patterns::provide_display_clock(vink_ui::document_visibility());
     // A tab coming back reads the session again: an expired or revoked one shows at once.
     let visible = vink_ui::document_visibility();
@@ -84,6 +88,7 @@ pub fn App() -> impl IntoView {
         }
         now
     });
+    observe_expiry(session);
     view! {
         <UiRoot preferences=Signal::stored(vink_ui::theme::Preferences::default()) label="Vink Admin">
             <div
@@ -93,13 +98,12 @@ pub fn App() -> impl IntoView {
                 data-reads=move || session.reads.get()
             >
                 <Router>
-                    // Only a change of kind swaps the screen: a new Active answer (after a
-                    // re-authentication, say) updates the shell in place, so open dialogs and
-                    // the operation waiting to be sent again survive, and a repeated
-                    // Anonymous answer keeps what the person typed in the sign-in form.
-                    {move || match gate_kind.get() {
+                    // Reauth for the same principal keeps the current page. A change of
+                    // principal replaces the whole private subtree, including its dialogs.
+                    {move || match gate_key.get().0 {
                         "checking" => view! { <Checking /> }.into_any(),
                         "anonymous" => view! { <SignInPage /> }.into_any(),
+                        "expired" => view! { <SignInPage expired=true /> }.into_any(),
                         "ineligible" => view! { <Ineligible /> }.into_any(),
                         "unavailable" => view! { <Unavailable /> }.into_any(),
                         _ => view! { <Shell /> }.into_any(),
@@ -108,6 +112,51 @@ pub fn App() -> impl IntoView {
             </div>
         </UiRoot>
     }
+}
+
+fn observe_expiry(session: AdminSession) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let expiry = Memo::new(move |_| {
+            session.gate.with(|gate| match gate {
+                Gate::Active { times, .. } => Some(times.expires_at.clone()),
+                _ => None,
+            })
+        });
+        Effect::new(move |previous: Option<Option<TimeoutHandle>>| {
+            if let Some(previous) = previous.flatten() {
+                previous.clear();
+            }
+            let deadline = js_sys::Date::parse(&expiry.get()?);
+            if !deadline.is_finite() {
+                return None;
+            }
+            let delay = (deadline - js_sys::Date::now()).clamp(0.0, f64::from(i32::MAX));
+            set_timeout_with_handle(
+                move || session.refresh(),
+                std::time::Duration::from_millis(delay.ceil() as u64),
+            )
+            .ok()
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = session;
+}
+
+fn focus_target(id: impl Into<String>) {
+    let id = id.into();
+    #[cfg(target_arch = "wasm32")]
+    request_animation_frame(move || {
+        use wasm_bindgen::JsCast;
+        if let Some(target) = document()
+            .get_element_by_id(&id)
+            .and_then(|target| target.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            let _ = target.focus();
+        }
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = id;
 }
 
 #[component]
@@ -137,11 +186,15 @@ fn Checking() -> impl IntoView {
 }
 
 #[component]
-fn SignInPage() -> impl IntoView {
+fn SignInPage(#[prop(optional)] expired: bool) -> impl IntoView {
     view! {
         <Centered>
             <Stack gap=vink_ui::Space::S2>
                 <Heading level=HeadingLevel::H1>"Đăng nhập quản trị"</Heading>
+                {expired.then(|| view! {
+                    <vink_ui::InlineNotice tone=vink_ui::Tone::Warning
+                        message="Phiên quản trị đã kết thúc. Hãy đăng nhập lại." />
+                })}
                 <Text role=TypeRole::Body tone=TextTone::Muted>
                     "Dùng tài khoản Vink có ghế Admin. Sau mật khẩu, Vink gửi mã một lần tới email đã xác minh của tài khoản. Phiên quản trị độc lập với phiên trên vink.forum."
                 </Text>
@@ -154,7 +207,7 @@ fn SignInPage() -> impl IntoView {
 #[component]
 fn Ineligible() -> impl IntoView {
     let session = AdminSession::get();
-    let pending = RwSignal::new(false);
+    focus_target("main");
     view! {
         <Centered>
             <Heading level=HeadingLevel::H1>"Tài khoản không có quyền quản trị"</Heading>
@@ -163,10 +216,8 @@ fn Ineligible() -> impl IntoView {
             </Text>
             <Button id="staff-ineligible-logout" variant=ButtonVariant::Outlined leading=IconName::Logout
                 on_press=move |_| {
-                    pending.set(true);
                     leptos::task::spawn_local(async move {
                         let _ = session.sign_out().await;
-                        pending.set(false);
                     });
                 }>"Đăng xuất"</Button>
         </Centered>
@@ -176,6 +227,7 @@ fn Ineligible() -> impl IntoView {
 #[component]
 fn Unavailable() -> impl IntoView {
     let session = AdminSession::get();
+    focus_target("main");
     view! {
         <Centered>
             <Heading level=HeadingLevel::H1>"Chưa thể xác minh phiên"</Heading>
@@ -193,8 +245,17 @@ fn Unavailable() -> impl IntoView {
 #[component]
 fn Shell() -> impl IntoView {
     let session = AdminSession::get();
+    let reauth = Reauth::provide();
     let location = use_location();
     let path = Memo::new(move |_| location.pathname.get());
+    Effect::new(move |previous: Option<String>| {
+        let next = path.get();
+        if previous.as_ref().is_some_and(|old| *old != next) {
+            reauth.close();
+        }
+        focus_target("main");
+        next
+    });
     let expanded = RwSignal::new(rail_starts_expanded());
     let destinations = move || {
         GROUPS

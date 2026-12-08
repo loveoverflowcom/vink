@@ -261,6 +261,11 @@ impl Failure {
         matches!(self, Self::Unauthenticated | Self::Ineligible)
     }
 
+    /// A lost acknowledgement, unreadable success, or upstream failure can follow a commit.
+    pub(crate) fn write_outcome_uncertain(&self) -> bool {
+        matches!(self, Self::Network | Self::Unavailable | Self::Unexpected { status: 200..=299 | 500..=599 })
+    }
+
     /// Vietnamese copy for the person. Recovery stays with the caller.
     pub fn message(&self) -> String {
         match self {
@@ -277,7 +282,7 @@ impl Failure {
             }
             Self::LastSeatConfirmationRequired => "Đây là ghế Admin cuối cùng. Thu hồi ghế sẽ đóng cửa quản trị cho đến khi operator khôi phục bằng CLI.".into(),
             Self::Conflict => {
-                "Dữ liệu vừa được người khác thay đổi. Đã tải lại trạng thái mới.".into()
+                "Dữ liệu vừa thay đổi. Hãy xem lại trạng thái trước khi xác nhận.".into()
             }
             Self::CodeRejected => "Mã không đúng. Kiểm tra email rồi nhập lại.".into(),
             Self::Invalid => "Thông tin chưa hợp lệ. Kiểm tra lại rồi thử tiếp.".into(),
