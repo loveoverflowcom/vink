@@ -10,7 +10,6 @@
 // to open; this script asserts structure and computed values, not visual quality.
 
 import { adminAudit } from './admin-audit.mjs';
-import { adminFeedback } from './admin-feedback.mjs';
 import { adminModeration } from './admin-moderation.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
 import { spawn } from 'node:child_process';
@@ -2373,7 +2372,6 @@ try {
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
   if (adminOnly) {
     await adminModeration(page, { check, capture: true });
-    await adminFeedback(page, { check, capture: true });
     await adminAudit(page, { check, capture: true });
   }
   else if (reputationOnly) await discoveryReputation(page);
@@ -2383,7 +2381,6 @@ try {
   else await overlayCaptures(page, {out:args.out, version, check});
   if (fullSuite) {
     await adminModeration(page, { check, capture: true });
-    await adminFeedback(page, { check, capture: true });
     await adminAudit(page, { check, capture: true });
     await discoveryReputation(page);
     await structure(page);

@@ -393,6 +393,17 @@ body {
   outline-offset: 2px;
 }
 
+.vk-admin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-2);
+}
+
+.vk-admin-event__reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .vk-admin-lookup {
   display: flex;
   flex-wrap: wrap;

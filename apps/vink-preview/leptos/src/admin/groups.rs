@@ -261,6 +261,28 @@ pub fn MembersMovedPage() -> impl IntoView {
     }
 }
 
+/// The Feedback group graduated to Vink Admin (#881); the Preview shell keeps its place in the
+/// navigation without fixture data or simulation controls.
+#[component]
+pub fn FeedbackMovedPage() -> impl IntoView {
+    view! {
+        <section id="feedback-page" class="vkp-adm-page" aria-labelledby="feedback-heading">
+            <header class="vkp-adm-page__header">
+                <div id="feedback-heading" class="vkp-adm-heading" tabindex="-1">
+                    <Heading level=HeadingLevel::H1>"Phản hồi"</Heading>
+                </div>
+            </header>
+            <Surface tone=SurfaceTone::Low padding=Space::S4 radius=Radius::Lg>
+                <InlineNotice
+                    tone=Tone::Info
+                    title="Đã tích hợp vào Vink Admin"
+                    message="Hộp phản hồi tài khoản và báo cáo do Moderator chuyển lên đã chuyển từ Preview sang ứng dụng Vink Admin (/phan-hoi, issue #881), đọc và kết luận trực tiếp qua Staff API."
+                />
+            </Surface>
+        </section>
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReauthStep {
     Password,

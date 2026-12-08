@@ -106,16 +106,6 @@ pub fn Overview() -> impl IntoView {
     }
 }
 
-#[component]
-pub fn Feedback() -> impl IntoView {
-    view! {
-        <section class="vk-admin-page" aria-labelledby="admin-page-title">
-            <PageHeader title="Phản hồi" summary=GROUPS[2].summary />
-            <NotYet message="Hộp tiếp nhận phản hồi và báo cáo chưa có trong giao diện này." />
-        </section>
-    }
-}
-
 #[derive(Clone, Serialize)]
 struct ModeChange {
     mode: &'static str,

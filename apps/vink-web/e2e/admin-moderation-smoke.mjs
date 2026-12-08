@@ -8,7 +8,7 @@ import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions } from './staff-session.mjs';
 import { Wire, call, post, enter, enterAdmin, newDraft, pickFormTag } from './publication-author-smoke.mjs';
 
-async function setInput(page, selector, value) {
+export async function setInput(page, selector, value) {
   await page.eval(`(() => {
     const el = document.querySelector(${JSON.stringify(selector)});
     if (!el) throw new Error('missing input ' + ${JSON.stringify(selector)});
@@ -20,7 +20,7 @@ async function setInput(page, selector, value) {
   })()`);
 }
 
-async function staffSignInFull(page, staffAccount, ctx, label = 'staff') {
+export async function staffSignInFull(page, staffAccount, ctx, label = 'staff') {
   await page.waitFor(q('#staff-sign-in-username'), `${label} sign-in password step`);
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   await fill(page, '#staff-sign-in-username', staffAccount.username);
@@ -74,7 +74,7 @@ async function checkNoOverflow(page, label, check) {
   await page.viewport(1440, 900);
 }
 
-async function submitPublicWork(authorPage, base, title, body) {
+export async function submitPublicWork(authorPage, base, title, body) {
   const work = await newDraft(authorPage, base, title, body);
   await pickFormTag(authorPage);
   await authorPage.eval(`(() => {

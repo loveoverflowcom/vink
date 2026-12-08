@@ -8,11 +8,6 @@ mod audit;
 mod audit_fixture;
 mod audit_host;
 pub mod backend;
-pub mod fb_backend;
-mod fb_fixture;
-mod fb_host;
-pub mod fb_model;
-mod feedback;
 pub mod fixture;
 mod groups;
 pub mod history;
@@ -32,20 +27,19 @@ use vink_ui::{
 };
 
 use audit::{AuditEventPage, AuditPage};
-use feedback::{FeedbackDetailPage, FeedbackGroupPage};
-use groups::{FixtureControls, MembersMovedPage, ReauthDialog, SystemGroupPage};
+use groups::{FeedbackMovedPage, FixtureControls, MembersMovedPage, ReauthDialog, SystemGroupPage};
 use history::{Group, Route};
 use host::{AdminHost, Gate};
 use moderation::ModerationPage;
 
-/// Gallery registration for the remaining Vink Admin UX drafts (#835–#836, PR 05 #882) in Leptos Preview.
-/// Members & Admin seats (#879) and Moderation queues/decisions/appeals/comments/post-review/history (#880)
-/// have graduated to `apps/vink-admin`.
+/// Gallery registration for the remaining Vink Admin UX drafts (#836, PR 05 #882) in Leptos Preview.
+/// Members & Admin seats (#879), Moderation queues/decisions/appeals/comments/post-review/history (#880)
+/// and Feedback (#881) have graduated to `apps/vink-admin`.
 pub const ENTRY: CatalogEntry = CatalogEntry {
     id: "admin",
     family: "screen",
     label: "Vink Admin — Bản nháp",
-    summary: "Bản nháp UX (Cấu hình Works & MOD-14 · Phản hồi · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
+    summary: "Bản nháp UX (Cấu hình Works & MOD-14 · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
     scenarios: &[
         Scenario {
             id: "moderation",
@@ -54,30 +48,6 @@ pub const ENTRY: CatalogEntry = CatalogEntry {
         Scenario {
             id: "moderation-paused",
             label: "Kiểm duyệt & AI · MOD-14 đang dừng & quá 5 phút",
-        },
-        Scenario {
-            id: "feedback",
-            label: "Phản hồi · Hộp tiếp nhận (PR 3)",
-        },
-        Scenario {
-            id: "feedback-detail",
-            label: "Phản hồi · Chi tiết báo cáo chuyển lên Admin",
-        },
-        Scenario {
-            id: "feedback-empty",
-            label: "Phản hồi · Hộp trống",
-        },
-        Scenario {
-            id: "feedback-error",
-            label: "Phản hồi · Lỗi đọc đầu tiên",
-        },
-        Scenario {
-            id: "feedback-session-expired",
-            label: "Phản hồi · Hết phiên Staff (401)",
-        },
-        Scenario {
-            id: "feedback-permission-lost",
-            label: "Phản hồi · Mất quyền Admin (403)",
         },
         Scenario {
             id: "system",
@@ -318,8 +288,7 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                             Gate::Active => match host.history.with(|h| h.current().clone()) {
                                 Route::Members => view! { <MembersMovedPage /> }.into_any(),
                                 Route::Moderation => view! { <ModerationPage /> }.into_any(),
-                                Route::Feedback => view! { <FeedbackGroupPage /> }.into_any(),
-                                Route::FeedbackDetail(id) => view! { <FeedbackDetailPage report_id=id /> }.into_any(),
+                                Route::Feedback => view! { <FeedbackMovedPage /> }.into_any(),
                                 Route::System => view! { <SystemGroupPage /> }.into_any(),
                                 Route::Audit => view! { <AuditPage /> }.into_any(),
                                 Route::AuditEvent(id) => view! { <AuditEventPage id=id /> }.into_any(),
