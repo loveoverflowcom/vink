@@ -2422,7 +2422,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     label="Định dạng"
                                     options=format_options.clone()
                                     value=selected_format
-                                    variant=SelectVariant::Inset16
+                                    variant=SelectVariant::Underline
                                     disabled=format_select_disabled
                                     on_change=on_format_change
                                 />

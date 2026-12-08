@@ -1,3 +1,5 @@
+> **Cập nhật R1-PR2 (#921):** Trong bảng `#work-options`, `#work-tags-form-select` và `#editor-format-select` chuyển sang `SelectVariant::Underline` (bỏ bo pill `.vk-work-options .vk-ui-select`), còn ô tìm trong `#work-tags-picker` dùng `SearchVariant::Underline`. `#draft-title`, `BodyEditor` (CodeMirror 6), nút Công khai và comment composer giữ nguyên theo ngoại lệ bắt buộc. Xem [components.md](../../../packages/ui-system/shared/components.md).
+
 # Editor R4 · delta triển khai Web ngày 24/11/2026
 
 Phạm vi [#475](https://github.com/loveoverflowcom/vink/issues/475), PR 1/2 của

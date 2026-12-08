@@ -1,3 +1,5 @@
+> **Cập nhật R1-PR2 (#921):** Bút danh (`#profile-pen-name`), Giới thiệu (`#profile-bio`) và dialog địa chỉ tác giả (`#author-handle`) chuyển sang `FieldVariant::Underline` (nhãn cố định phía trên, nền trong suốt, vạch đáy 1px idle / 2px focus/lỗi; giữ nguyên inline commit `#609`/`#724`, `grow=true`, IME, `aria-describedby` và recovery). Quyền riêng tư giữ `RadioGroup` (`RadioVariant::Segmented`) hai giá trị có icon. Xem [components.md](../../../packages/ui-system/shared/components.md).
+
 # Tài khoản và Chỉnh hồ sơ R5
 
 Hướng Quiet Lavender và ảnh 26/11 ở [#589](https://github.com/loveoverflowcom/vink/issues/589).

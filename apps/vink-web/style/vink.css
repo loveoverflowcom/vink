@@ -920,7 +920,6 @@ a {
 #desk-review-content :is(p, ol) { margin-block: 0; }
 #desk-review-feedback:empty { margin-block-end: calc(-1 * var(--vk-space-3)); }
 
-.vk-desk-heading { --vk-ui-search-radius: var(--vk-radius-control-56); }
 /* Keep display in legacy so the Desk [hidden] rule below can hide the action row. */
 .vk-desk-heading__actions {
   display: flex;
@@ -1020,14 +1019,28 @@ a {
   margin: 8px 0 0;
   margin-inline-start: auto;
 }
-.vk-draft-search .vk-ui-search__shell { min-block-size: var(--vk-density-control-height); padding-block: 0; }
+.vk-draft-search .vk-ui-search__shell {
+  min-block-size: max(48px, var(--vk-density-control-height));
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border-block-end: 1px solid var(--vk-field-outline);
+  transition: border-color var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-draft-search .vk-ui-search__shell:hover {
+  border-block-end-color: var(--vk-on-surface);
+}
 .vk-draft-search .vk-ui-input { padding-block: 0; }
 /* Mark the editable part while keeping the adjacent submit and clear targets distinct. */
 .vk-draft-search .vk-ui-search__shell:has(.vk-ui-input:focus) { outline: 0; }
 .vk-draft-search .vk-ui-search__query:focus-within {
-  box-shadow: inset 0 -2px var(--vk-focus-ring);
+  box-shadow: inset 0 -2px var(--vk-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vk-draft-search .vk-ui-search__shell { transition: none; }
 }
 @media (forced-colors: active) {
+  .vk-draft-search .vk-ui-search__shell { border: 0; border-block-end: 1px solid ButtonText; }
   .vk-draft-search .vk-ui-search__query:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 #draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
@@ -1518,7 +1531,6 @@ a {
 .vk-work-options[open] .vk-work-options__review { display: none; }
 .vk-work-options__review { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
 .vk-work-options__body { padding: var(--vk-space-1) var(--vk-space-4) var(--vk-space-4); }
-.vk-work-options .vk-ui-select { border-radius: var(--vk-radius-full); }
 /* One principal action spans the panel; the review link stays a quieter link below it. */
 .vk-work-options .vk-publication__actions > .vk-ui-action { flex: 1 1 100%; align-items: stretch; }
 .vk-work-options .vk-publication__actions .vk-ui-button { inline-size: 100%; justify-content: center; }

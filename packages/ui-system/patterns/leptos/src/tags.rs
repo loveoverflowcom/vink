@@ -321,7 +321,7 @@ pub fn TagSelector(
                     .collect::<Vec<_>>();
                 view! {
                     <Select id=format!("{id}-form-select") label="Dạng bài" placeholder="Chưa chọn"
-                        variant=SelectVariant::Inset16
+                        variant=SelectVariant::Underline
                         options
                         value=Signal::derive(move || form.get().map(|tag| tag.id))
                         on_change=on_form />
@@ -673,6 +673,7 @@ pub fn TagSelector(
                             }
                             on:keydown=on_keydown>
                             <SearchField id=query_id label="Tìm chủ đề" placeholder="Tìm…" value=query
+                                variant=SearchVariant::Underline
                                 on_input=on_query on_submit=|_: String| {} input_ref=input />
                             <p class="vk-tag-query__status m-0 wrap-anywhere" id=status_id role="status" aria-atomic="true">
                                 {compact_status}
@@ -701,7 +702,8 @@ pub fn TagSelector(
                 } else {
                     view! {
                         <div class="vk-tag-query gap-vk-2 [min-inline-size:0]" on:keydown=on_keydown>
-                            <SearchField id=query_id label="Tìm chủ đề" value=query on_input=on_query
+                            <SearchField id=query_id label="Tìm chủ đề" value=query
+                                variant=SearchVariant::Underline on_input=on_query
                                 on_submit=submit input_ref=input
                                 help="Gõ tên chủ đề hoặc tên gọi khác, rồi chọn trong gợi ý. Enter chỉ chọn khi gõ đúng tên." />
                             <p class="vk-tag-query__status m-0 wrap-anywhere" id=status_id role="status" aria-live="polite">
@@ -831,6 +833,8 @@ mod tests {
             "1 gợi ý cho “hồi”.",
             "Xem các chủ đề có sẵn (1)",
             "role=\"status\"",
+            "id=\"tags-query\"",
+            "vk-ui-field--underline",
         ] {
             assert!(html.contains(needle), "missing {needle}: {html}");
         }
@@ -872,6 +876,12 @@ mod tests {
             .into_any()
         });
         assert!(html.contains("id=\"work-tags-form-select\""), "{html}");
+        assert!(
+            html.contains("data-select-variant=\"underline\"")
+                && html.contains("vk-ui-select--underline")
+                && html.matches("vk-ui-field--underline").count() == 2,
+            "{html}"
+        );
         assert!(html.contains("id=\"work-tags-query-toggle\""), "{html}");
         assert!(html.contains("aria-expanded=\"false\""), "{html}");
         assert!(html.contains("gap-vk-3"), "{html}");
