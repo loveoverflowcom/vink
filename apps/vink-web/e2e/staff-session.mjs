@@ -66,11 +66,20 @@ export async function openStaffSession(account, { args, seen }) {
 /** Scratch only: moves the sign-in time of every open Staff session `minutes` into the past,
  * so the App's reauthentication window has passed without waiting for it. */
 export function ageStaffSessions(minutes) {
+  assert.ok(Number.isInteger(minutes) && minutes > 0);
+  return updateStaffSessions(`created_at = created_at - interval '${minutes} minutes'`);
+}
+
+export function expireStaffSessions() {
+  return updateStaffSessions(`created_at = now() - interval '8 hours 1 second',
+                             expires_at = now() - interval '1 second'`);
+}
+
+function updateStaffSessions(update) {
   const db = identityScratch && new URL(identityScratch);
   if (!db || db.pathname !== '/vink_verify_web_identity' ||
       !['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname))
     throw new Error('missing the Identity scratch database of verify web');
-  assert.ok(Number.isInteger(minutes) && minutes > 0);
   return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
     env: {
       ...process.env,
@@ -80,7 +89,7 @@ export function ageStaffSessions(minutes) {
       PGUSER: decodeURIComponent(db.username),
       PGPASSWORD: decodeURIComponent(db.password),
     },
-    input: `UPDATE sessions SET created_at = created_at - interval '${minutes} minutes'
+    input: `UPDATE sessions SET ${update}
              WHERE purpose = 'staff' AND revoked_at IS NULL RETURNING 1;`,
     encoding: 'utf8',
   }).trim().split('\n').filter(Boolean).length;

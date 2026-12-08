@@ -19,7 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { rename } from 'node:fs/promises';
 import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
-import { ageStaffSessions } from './staff-session.mjs';
+import { ageStaffSessions, expireStaffSessions } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
@@ -391,6 +391,41 @@ async function reauthenticate(page, account, ctx, check) {
   check(true, 'Hệ thống re-authenticates with both factors');
 }
 
+async function checkAdminNavigation(page, width, check) {
+  await page.viewport(width, 844);
+  const nav = width < 760 ? '#admin-bottom-nav' : '#admin-rail';
+  const focus = "document.activeElement?.id === 'main'";
+  const groups = [
+    ['members', '/thanh-vien'], ['moderation', '/kiem-duyet'],
+    ['feedback', '/phan-hoi'], ['system', '/he-thong'],
+  ];
+  check(await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth &&
+    document.querySelector('${nav} [data-destination=members]').getClientRects().length > 0`),
+    `Admin fits at ${width}px with the expected navigation`);
+  for (const [group, path] of [...groups.slice(1), groups[0]]) {
+    const link = `${nav} [data-destination=${group}]`;
+    // Seed the tab order just before the destinations, then use real keyboard input.
+    await page.eval(`document.querySelector('${nav} [data-destination=members]').focus()`);
+    for (let index = 0; index < groups.findIndex(([key]) => key === group); index++) {
+      await page.key('Tab');
+    }
+    check(await page.eval(`document.activeElement.matches('${link}:focus-visible')`),
+      `keyboard reaches ${group} at ${width}px`);
+    await page.key('Enter');
+    await page.waitFor(`location.pathname === '${path}' && ${focus}`, `route and main focus for ${group} at ${width}px`);
+    check(await page.eval(`document.querySelector('${link}').getAttribute('aria-current') === 'page'`),
+      `current group follows the keyboard at ${width}px`);
+  }
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === '/he-thong' && ${focus}`, `Back restores Hệ thống and focus at ${width}px`);
+}
+
+async function showStaffTab(page, other) {
+  await other.send('Page.bringToFront');
+  await page.waitFor("document.visibilityState === 'hidden'", 'Admin tab is backgrounded');
+  await page.send('Page.bringToFront');
+}
+
 // The two Vink Admin documents share the Product admin's browser context (and cookie jar).
 // Chrome sends each host's HttpOnly cookies itself. Only the real local mail is read here.
 async function qualifyStaffBrowser(product, openTab, ctx, account, principal, check) {
@@ -400,6 +435,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   const second = await openTab();
   const staffWire = new Wire(first);
   // A deep link while signed out: the app asks for the sign-in in place and keeps the URL.
+  await first.viewport(390, 844);
   await first.goto(origin + '/thanh-vien');
   await adminState(first, 'anonymous');
   const headers = await first.eval(`fetch('/kiem-duyet').then(r => ({
@@ -416,6 +452,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await fill(first, '#staff-sign-in-password', account.password);
   await first.click('#staff-sign-in-submit');
   await first.waitFor(q('#staff-sign-in-code'), 'Vink Admin code step');
+  await first.waitFor("document.activeElement?.id === 'staff-sign-in-code'", 'email code receives focus');
   check((await call(first, session)).body.state === 'anonymous', 'a password alone opens no Staff session');
   await fill(first, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
   await first.click('#staff-sign-in-code-submit');
@@ -439,9 +476,8 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   check(Date.parse(projection.session.expires_at) - Date.parse(projection.session.authenticated_at) === 8 * 3600 * 1000 &&
     Date.parse(projection.session.recent_until) - Date.parse(projection.session.authenticated_at) === 5 * 60 * 1000,
     'a Staff session lasts eight hours and admits sensitive operations for five minutes');
-  const labels = await first.eval("[...document.querySelectorAll('#admin-rail [data-destination]')].map(a => a.textContent.trim())");
-  check(JSON.stringify(labels) === JSON.stringify(['Thành viên', 'Kiểm duyệt & AI', 'Phản hồi', 'Hệ thống']),
-    'the rail lists exactly the four groups');
+  await checkAdminNavigation(first, 390, check);
+  await checkAdminNavigation(first, 1440, check);
   await second.goto(origin + '/he-thong/nhat-ky');
   await adminState(second, 'active');
   check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Nhật ký' &&
@@ -461,37 +497,53 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   // (MOD-14 emergency stop), but resuming asks for both factors again and is then applied once.
   check(ageStaffSessions(10) >= 1, 'the scratch Staff session is outside the reauthentication window');
   const mode = () => first.eval("document.querySelector('#automation-mode')?.dataset.mode");
-  const confirmMode = async (button, wanted, what) => {
+  const confirmMode = async (button, what) => {
     await first.click(button);
     await first.waitFor("document.querySelector('#automation-confirm')?.open", 'confirmation for ' + what);
     await fill(first, '#automation-reason', 'verify web #747 ' + what);
     await first.click('#automation-confirm-action');
   };
   if (await mode() === 'enabled') {
-    await confirmMode('#automation-pause', 'paused', 'pause');
+    await confirmMode('#automation-pause', 'pause');
     await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused by a stale session');
     check(true, 'a stale Staff session still pauses automation (MOD-14)');
   }
   const wire = new Wire(first);
   try {
-    await confirmMode('#automation-resume', 'enabled', 'resume');
+    await confirmMode('#automation-resume', 'cancelled resume');
+    await first.waitFor("document.querySelector('#reauth-dialog')?.open", 'step-up before cancellation');
+    await first.key('Escape');
+    await first.waitFor("!document.querySelector('#reauth-dialog')?.open", 'step-up closes on Escape');
+    check(wire.count('POST', modePath) === 1 && await mode() === 'paused',
+      'cancelled step-up leaves the automation unchanged');
+  } finally { await wire.close(); }
+  const resume = new Wire(first);
+  try {
+    const prior = (await call(second, automationPath)).body.version;
+    await confirmMode('#automation-resume', 'resume');
     await first.waitFor("document.querySelector('#reauth-dialog')?.open && " + q('#reauth-username'),
       'the reauthentication dialog after the refusal');
     check(await mode() === 'paused', 'a refused resume changed nothing');
     await adminSignIn(first, 'reauth', account, ctx);
     await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'enabled'",
       'the confirmed resume is sent once after the new sign-in');
-    check(wire.count('POST', modePath) === 2,
-      'one refused and one admitted resume, no duplicate');
-    check(binaryRequest(wire, modePath) && binaryResponse(wire, modePath, 403) &&
-      binaryResponse(wire, modePath, 200), 'the browser reads both the typed step-up refusal and binary success');
-  } finally { await wire.close(); }
+    check(resume.count('POST', modePath) === 2 && resume.count('GET', automationPath) === 1 &&
+      (await call(second, automationPath)).body.version === prior + 1,
+      'one refused and one admitted resume, with one fresh read and one database transition');
+    check(binaryRequest(resume, modePath) && binaryResponse(resume, modePath, 403) &&
+      binaryResponse(resume, modePath, 200), 'the browser reads both the typed step-up refusal and binary success');
+  } finally { await resume.close(); }
   const version = (await call(first, automationPath)).body.version;
   const lostAck = new Wire(first);
   try {
     lostAck.drop = { method: 'POST', suffix: modePath };
-    await lostAck.enable(['*' + modePath]);
-    await confirmMode('#automation-pause', 'paused', 'pause after lost acknowledgement');
+    lostAck.holdResponse = { method: 'GET', suffix: automationPath };
+    await lostAck.enable(['*' + modePath, '*' + automationPath]);
+    await confirmMode('#automation-pause', 'pause after lost acknowledgement');
+    await lostAck.heldAnswer();
+    check(await first.eval("!document.querySelector('#automation-pause, #automation-resume')"),
+      'no write action is offered before the reconciliation read returns');
+    await lostAck.releaseAnswer();
     await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'a fresh read reconciles the committed pause');
     check(lostAck.dropped === 1 && lostAck.count('POST', modePath) === 1 && lostAck.count('GET', automationPath) === 1,
       'the lost ACK triggers a read and never a second write');
@@ -508,8 +560,8 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     check((await call(first, session)).status === 503, 'real Identity outage is a dependency error');
     await signal(second, 'vink-admin-session');
     await adminState(first, 'unavailable');
-    check(await first.eval("Boolean(document.querySelector('#main')) && document.body.innerText.includes('Chưa thể xác minh lại phiên')"),
-      'an outage keeps the shell and says the session could not be verified');
+    check(await first.eval("!document.querySelector('#admin-rail') && document.body.innerText.includes('Chưa thể xác minh phiên')"),
+      'after a reported cookie change an unavailable check withholds the Staff shell');
   } finally { await rename(socket + '.offline', socket); }
   await signal(second, 'vink-admin-session');
   await adminState(first, 'active');
@@ -545,6 +597,39 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     'Product logs out independently');
   check((await call(first, session)).body.staff.principal_id === principal,
     'Product logout preserves the Staff session');
+
+  const oldRead = new Wire(first);
+  const cli = (action) => execFileSync(process.env.VINK_E2E_APP_BIN,
+    ['admin', action, principal, 'Scratch verify web Staff authority refresh'],
+    { env: process.env, stdio: 'pipe' });
+  await first.click('#admin-rail [data-destination=feedback]');
+  await first.waitFor("location.pathname === '/phan-hoi'", 'enter a different Admin group');
+  oldRead.holdResponse = { method: 'GET', suffix: automationPath };
+  await oldRead.enable(['*' + automationPath]);
+  await first.click('#admin-rail [data-destination=moderation]');
+  await oldRead.heldAnswer();
+  cli('remove');
+  try {
+    await showStaffTab(first, second);
+    await adminState(first, 'ineligible');
+    await oldRead.releaseAnswer();
+    await first.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    check(await first.eval("!document.querySelector('#automation-mode, #admin-rail')"),
+      'a late automation read cannot restore Staff data after the seat is lost');
+  } finally {
+    cli('add');
+    await oldRead.close();
+  }
+  await showStaffTab(first, second);
+  await adminState(first, 'active');
+  check(expireStaffSessions() >= 1, 'the scratch Identity session has expired');
+  await showStaffTab(first, second);
+  await adminState(first, 'expired');
+  check(await first.eval("!document.querySelector('#automation-mode, #admin-rail')"),
+    'expired Staff session clears automation and the shell');
+  await adminSignIn(first, 'staff-sign-in', account, ctx);
+  await adminState(first, 'active');
+  check(await first.eval("location.pathname === '/kiem-duyet'"), 'expired session keeps the deep link through MFA');
   return first;
 }
 
