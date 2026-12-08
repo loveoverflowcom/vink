@@ -22,6 +22,14 @@ pub const SYSTEM_STATUS: &str = "/api/v1/staff/system/status";
 pub const MEMBERS: &str = "/api/v1/staff/members";
 pub const GROUPS: &str = "/api/v1/staff/moderation/groups";
 pub const ADMIN_SEATS: &str = "/api/v1/staff/admin-seats";
+pub const MODERATION_WORKS_PAGE: &str = "/api/v1/staff/moderation/works/queue/page";
+pub const MODERATION_WORK_CASES: &str = "/api/v1/staff/moderation/works/cases";
+pub const MODERATION_WORKS: &str = "/api/v1/staff/moderation/works";
+pub const MODERATION_HISTORY_WORKS: &str = "/api/v1/staff/moderation/history/works";
+pub const MODERATION_HISTORY_COMMENTS: &str = "/api/v1/staff/moderation/history/comments";
+pub const MODERATION_APPEALS_PAGE: &str = "/api/v1/staff/moderation/appeals/page";
+pub const MODERATION_APPEALS: &str = "/api/v1/staff/moderation/appeals";
+pub const MODERATION_COMMENTS: &str = "/api/v1/staff/moderation/comments";
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Automation {
@@ -247,6 +255,14 @@ pub enum Failure {
     Reauthenticate,
     /// `403 account_disabled`.
     AccountDisabled,
+    /// `403 moderator_recused` / `recused`: cannot act on own work or own comment (MOD-12).
+    Recused,
+    /// `403 not_claimant`: only the current case claimant may release, escalate, or conclude.
+    NotClaimant,
+    /// `403 escalated_to_admin`: case is escalated; use Admin takeover instead of claim.
+    EscalatedToAdmin,
+    /// `403` / `409 appeal_open`: revision has an open appeal; conclude the appeal instead.
+    AppealOpen,
     /// Any other `403`.
     Forbidden,
     /// `404`: resource not found or already revoked.
@@ -263,6 +279,14 @@ pub enum Failure {
     AlreadySeated,
     /// `409 not_last_seat`: the target is not the sole Admin seat holder.
     NotLastSeat,
+    /// `409 comment_removed`: comment was removed by its author (OP-03 A blocks restore).
+    CommentRemoved,
+    /// `409 case_closed`: the moderation case was already concluded or closed.
+    CaseClosed,
+    /// `409 already_claimed`: another reviewer claimed the case first.
+    AlreadyClaimed,
+    /// `409 appeal_closed`: the appeal was already concluded or auto-closed.
+    AppealClosed,
     /// `409` on a versioned write: someone changed it first.
     Conflict,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
@@ -294,6 +318,10 @@ impl Failure {
             (403, Some("staff_ineligible")) => Self::Ineligible,
             (403, Some("reauthentication_required")) => Self::Reauthenticate,
             (403, Some("account_disabled")) => Self::AccountDisabled,
+            (403, Some("moderator_recused" | "recused")) => Self::Recused,
+            (403, Some("not_claimant")) => Self::NotClaimant,
+            (403, Some("escalated_to_admin")) => Self::EscalatedToAdmin,
+            (403 | 409, Some("appeal_open")) => Self::AppealOpen,
             (403, _) => Self::Forbidden,
             (404, _) => Self::NotFound,
             (409, Some("challenge_closed")) => Self::ChallengeClosed,
@@ -302,6 +330,10 @@ impl Failure {
             (409, Some("appointment_not_renewable")) => Self::AppointmentNotRenewable,
             (409, Some("already_seated")) => Self::AlreadySeated,
             (409, Some("not_last_seat")) => Self::NotLastSeat,
+            (409, Some("comment_removed")) => Self::CommentRemoved,
+            (409, Some("case_closed")) => Self::CaseClosed,
+            (409, Some("already_claimed")) => Self::AlreadyClaimed,
+            (409, Some("appeal_closed")) => Self::AppealClosed,
             (409, _) => Self::Conflict,
             (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
             (422, _) => Self::Invalid,
@@ -334,7 +366,26 @@ impl Failure {
                 | Self::AppointmentNotRenewable
                 | Self::AlreadySeated
                 | Self::NotLastSeat
+                | Self::CommentRemoved
+                | Self::CaseClosed
+                | Self::AlreadyClaimed
+                | Self::AppealClosed
+                | Self::AppealOpen
                 | Self::Conflict
+        )
+    }
+
+    /// Whether a moderation detail view must lock decisions and ask the reviewer to reload first.
+    pub fn is_stale_lock(&self) -> bool {
+        matches!(
+            self,
+            Self::Conflict
+                | Self::CaseClosed
+                | Self::AlreadyClaimed
+                | Self::AppealClosed
+                | Self::AppealOpen
+                | Self::CommentRemoved
+                | Self::NotFound
         )
     }
 
@@ -348,6 +399,22 @@ impl Failure {
                 "Thao tác này cần xác thực lại. Nhập mật khẩu và mã email để tiếp tục.".into()
             }
             Self::AccountDisabled => "Tài khoản này đã bị vô hiệu hóa.".into(),
+            Self::Recused => {
+                "Bạn phải tự né đối tượng này (MOD-12): không thể xem hoặc quyết định trên tác phẩm hay nhận xét của chính mình."
+                    .into()
+            }
+            Self::NotClaimant => {
+                "Chỉ người đang giữ ca mới có thể thực hiện thao tác này. Hãy đọc lại ca hoặc dùng Tiếp quản."
+                    .into()
+            }
+            Self::EscalatedToAdmin => {
+                "Ca này đã được chuyển cấp Admin. Hãy đọc lại và dùng Tiếp quản ca."
+                    .into()
+            }
+            Self::AppealOpen => {
+                "Phiên bản này đang có phản đối mở. Hãy kết luận ở màn Phản đối thay vì sửa sai trực tiếp."
+                    .into()
+            }
             Self::Forbidden => "Bạn không có quyền thực hiện thao tác này.".into(),
             Self::NotFound => "Không tìm thấy đối tượng hoặc quyền đã được thu hồi trước đó.".into(),
             Self::ChallengeClosed => {
@@ -363,8 +430,24 @@ impl Failure {
                 "Danh sách ghế Admin đã thay đổi; đây không còn là ghế Admin cuối cùng của chính bạn."
                     .into()
             }
+            Self::CommentRemoved => {
+                "Nhận xét này đã bị tác giả tự gỡ. Theo OP-03 A, Admin không khôi phục nhận xét do tác giả tự gỡ."
+                    .into()
+            }
+            Self::CaseClosed => {
+                "Ca kiểm duyệt này đã được kết luận hoặc đóng trước đó. Hãy đọc lại dữ liệu mới nhất."
+                    .into()
+            }
+            Self::AlreadyClaimed => {
+                "Người kiểm duyệt khác vừa nhận ca này. Hãy đọc lại để xem trạng thái mới."
+                    .into()
+            }
+            Self::AppealClosed => {
+                "Phản đối này đã được kết luận hoặc tự đóng trước đó. Hãy đọc lại lịch sử tác phẩm."
+                    .into()
+            }
             Self::Conflict => {
-                "Dữ liệu vừa thay đổi. Hãy xem lại trạng thái trước khi xác nhận.".into()
+                "Dữ liệu vừa thay đổi. Hãy đọc lại trạng thái trước khi xác nhận.".into()
             }
             Self::CodeRejected => "Mã không đúng. Kiểm tra email rồi nhập lại.".into(),
             Self::Invalid => "Thông tin chưa hợp lệ. Kiểm tra lại rồi thử tiếp.".into(),
@@ -419,15 +502,6 @@ impl proto::Decode for Automation {
             work_routing: Some(value.work_routing),
         })
     }
-}
-
-/// One Staff request using the existing JSON contract.
-pub async fn request<B: Serialize, T: DeserializeOwned>(
-    method: &str,
-    path: &str,
-    body: Option<&B>,
-) -> Result<T, Failure> {
-    send(method, path, body, None, |_, _| None).await
 }
 
 /// A migrated operation uses its generated metadata and selects the codec before transmission.
@@ -863,7 +937,7 @@ async fn send<B: Serialize, T: DeserializeOwned>(
     ))
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CommentDecision {
     pub comment_id: String,
     pub review: String,
@@ -871,26 +945,26 @@ pub struct CommentDecision {
     pub version: i64,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorkPostReview {
     pub expected_revision_id: String,
     pub expected_decision_version: i64,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CommentPostReview {
     pub expected_version: i64,
 }
 
 /// Result of withdrawing the exact public revision at the observed decision version.
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UnpublishedWork {
     pub work_id: String,
     pub revision_id: String,
     pub decision_version: i64,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Appeal {
     pub id: String,
     pub work_id: String,
@@ -904,48 +978,48 @@ pub struct Appeal {
     pub created_at: String,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct AppealPage {
     pub items: Vec<Appeal>,
     pub next_cursor: Option<String>,
     pub authority_key: String,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct AppealDetail {
     pub appeal: Appeal,
     pub title: String,
     pub document: AppealDocument,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct AppealDocument {
     pub format: String,
     pub source: String,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConcludeAppeal {
     pub expected_decision_version: i64,
     pub verdict: AppealVerdict,
     pub reason: String,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppealVerdict {
     Uphold,
     Reverse,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationHistory {
     pub work_id: String,
     pub comment_id: Option<String>,
     pub events: Vec<ModerationEvent>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationEvent {
     pub revision_id: Option<String>,
     pub decision_version: Option<i64>,
@@ -970,7 +1044,7 @@ pub struct ModerationEvent {
     pub occurred_at: String,
 }
 
-#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModerationSource {
     AiReal,
@@ -979,26 +1053,942 @@ pub enum ModerationSource {
     System,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CorrectWork {
     pub expected_decision_version: i64,
     pub verdict: CorrectionVerdict,
     pub reason: String,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CorrectionVerdict {
     Approved,
     Rejected,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct WorkCorrection {
     pub work_id: String,
     pub revision_id: String,
     pub decision_version: i64,
     pub outcome: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CaseSummary {
+    pub title: Option<String>,
+    pub id: String,
+    pub subject_kind: String,
+    pub work_id: String,
+    pub revision_id: Option<String>,
+    pub decision_version: i64,
+    pub origin: String,
+    pub version: i64,
+    pub state: String,
+    pub claimed_by: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct WorkModerationPage {
+    pub authority_key: String,
+    pub items: Vec<CaseSummary>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct NoteRecord {
+    pub id: String,
+    pub author_id: String,
+    pub note: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CaseDetail {
+    pub viewer_is_admin: bool,
+    pub id: String,
+    pub subject_kind: String,
+    pub work_id: String,
+    pub revision_id: Option<String>,
+    pub content_digest: Option<String>,
+    pub title: Option<String>,
+    pub document: Option<AppealDocument>,
+    pub author_id: String,
+    pub author_name: String,
+    pub decision_version: i64,
+    pub origin: String,
+    pub version: i64,
+    pub state: String,
+    pub claimed_by: Option<String>,
+    pub notes: Vec<NoteRecord>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CaseOpened {
+    pub case_id: String,
+    pub version: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CaseStatus {
+    pub status: String,
+    pub version: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ConcludeCaseOutcome {
+    pub status: String,
+    pub verdict: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CommentQueueEntry {
+    pub comment_id: String,
+    pub work_id: String,
+    pub work_title: Option<String>,
+    pub kind: String,
+    pub author_display_name: String,
+    pub body_format: String,
+    pub body_text: String,
+    pub body: String,
+    pub created_at: String,
+    pub version: i64,
+    pub can_decide: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CommentModerationQueue {
+    pub pending_total: i64,
+    pub items: Vec<CommentQueueEntry>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CaseExpectedVersionRequest {
+    pub expected_version: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AddCaseNoteRequest {
+    pub expected_version: i64,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TakeoverCaseRequest {
+    pub expected_version: i64,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaseVerdict {
+    Approved,
+    Rejected,
+}
+
+impl CaseVerdict {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ConcludeCaseRequest {
+    pub expected_version: i64,
+    pub verdict: CaseVerdict,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnpublishWorkRequest {
+    pub expected_revision_id: String,
+    pub expected_decision_version: i64,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommentDecisionAction {
+    Approve,
+    Reject,
+    Remove,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommentDecisionRequest {
+    pub expected_version: i64,
+    pub action: CommentDecisionAction,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PostCommentReviewRequest {
+    pub expected_version: i64,
+    pub reason: String,
+}
+
+impl From<proto::shared::moderation::v1::CaseSummary> for CaseSummary {
+    fn from(value: proto::shared::moderation::v1::CaseSummary) -> Self {
+        Self {
+            title: value.title,
+            id: value.id,
+            subject_kind: value.subject_kind,
+            work_id: value.work_id,
+            revision_id: value.revision_id,
+            decision_version: value.decision_version,
+            origin: value.origin,
+            version: value.version,
+            state: value.state,
+            claimed_by: value.claimed_by,
+            created_at: value.created_at_rfc3339,
+        }
+    }
+}
+
+impl proto::Decode for WorkModerationPage {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::WorkModerationPage::decode(bytes).ok()?;
+        Some(Self {
+            authority_key: value.authority_key,
+            items: value.items.into_iter().map(CaseSummary::from).collect(),
+            next_cursor: value.next_cursor,
+        })
+    }
+}
+
+impl proto::Decode for CaseDetail {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::CaseDetail::decode(bytes).ok()?;
+        Some(Self {
+            viewer_is_admin: value.viewer_is_admin,
+            id: value.id,
+            subject_kind: value.subject_kind,
+            work_id: value.work_id,
+            revision_id: value.revision_id,
+            content_digest: value.content_digest,
+            title: value.title,
+            document: value.document.map(|doc| AppealDocument {
+                format: doc.format,
+                source: doc.source,
+            }),
+            author_id: value.author_id,
+            author_name: value.author_name,
+            decision_version: value.decision_version,
+            origin: value.origin,
+            version: value.version,
+            state: value.state,
+            claimed_by: value.claimed_by,
+            notes: value
+                .notes
+                .into_iter()
+                .map(|n| NoteRecord {
+                    id: n.id,
+                    author_id: n.author_id,
+                    note: n.note,
+                    created_at: n.created_at_rfc3339,
+                })
+                .collect(),
+            created_at: value.created_at_rfc3339,
+        })
+    }
+}
+
+impl proto::Decode for CaseOpened {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::CaseOpened::decode(bytes).ok()?;
+        Some(Self {
+            case_id: value.case_id,
+            version: value.version,
+        })
+    }
+}
+
+impl proto::Decode for CaseStatus {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::CaseStatus::decode(bytes).ok()?;
+        Some(Self {
+            status: value.status,
+            version: value.version,
+        })
+    }
+}
+
+impl proto::Decode for ConcludeCaseOutcome {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::ConcludeCaseOutcome::decode(bytes).ok()?;
+        Some(Self {
+            status: value.status,
+            verdict: value.verdict,
+        })
+    }
+}
+
+impl proto::Decode for WorkPostReview {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::WorkPostReview::decode(bytes).ok()?;
+        Some(Self {
+            expected_revision_id: value.expected_revision_id,
+            expected_decision_version: value.expected_decision_version,
+        })
+    }
+}
+
+impl proto::Decode for UnpublishedWork {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::UnpublishedWork::decode(bytes).ok()?;
+        Some(Self {
+            work_id: value.work_id,
+            revision_id: value.revision_id,
+            decision_version: value.decision_version,
+        })
+    }
+}
+
+impl proto::Decode for CommentPostReview {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::CommentPostReview::decode(bytes).ok()?;
+        Some(Self {
+            expected_version: value.expected_version,
+        })
+    }
+}
+
+impl proto::Decode for CommentDecision {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::ModerationDecision::decode(bytes).ok()?;
+        Some(Self {
+            comment_id: value.comment_id,
+            review: value.review,
+            removed: value.removed,
+            version: value.version,
+        })
+    }
+}
+
+impl proto::Decode for CommentModerationQueue {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::shared::moderation::v1::CommentModerationQueue::decode(bytes).ok()?;
+        Some(Self {
+            pending_total: value.pending_total,
+            items: value
+                .items
+                .into_iter()
+                .map(|entry| CommentQueueEntry {
+                    comment_id: entry.comment_id,
+                    work_id: entry.work_id,
+                    work_title: entry.work_title,
+                    kind: entry.kind,
+                    author_display_name: entry.author_display_name,
+                    body_format: entry.body_format,
+                    body_text: entry.body_text,
+                    body: entry.body,
+                    created_at: entry.created_at_rfc3339,
+                    version: entry.version,
+                    can_decide: entry.can_decide,
+                })
+                .collect(),
+            next_cursor: value.next_cursor,
+        })
+    }
+}
+
+impl From<proto::moderation::Appeal> for Appeal {
+    fn from(value: proto::moderation::Appeal) -> Self {
+        Self {
+            id: value.id,
+            work_id: value.work_id,
+            revision_id: value.revision_id,
+            decision_version: value.decision_version,
+            state: value.state,
+            notice: value.notice,
+            resolution_reason: value.resolution_reason,
+            author_reason: value.author_reason,
+            resulting_decision_version: value.resulting_decision_version,
+            created_at: value.created_at,
+        }
+    }
+}
+
+impl proto::Decode for Appeal {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        proto::moderation::Appeal::decode(bytes)
+            .ok()
+            .map(Into::into)
+    }
+}
+
+impl proto::Decode for AppealPage {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::AppealPage::decode(bytes).ok()?;
+        Some(Self {
+            authority_key: value.authority_key,
+            items: value.items.into_iter().map(Appeal::from).collect(),
+            next_cursor: value.next_cursor,
+        })
+    }
+}
+
+impl proto::Decode for AppealDetail {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::AppealDetail::decode(bytes).ok()?;
+        let appeal = value.appeal.map(Appeal::from)?;
+        let doc = value.document?;
+        Some(Self {
+            appeal,
+            title: value.title,
+            document: AppealDocument {
+                format: doc.format,
+                source: doc.source,
+            },
+        })
+    }
+}
+
+impl proto::Decode for ModerationHistory {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::History::decode(bytes).ok()?;
+        Some(Self {
+            work_id: value.work_id,
+            comment_id: value.comment_id,
+            events: value
+                .events
+                .into_iter()
+                .map(|event| {
+                    let source_kind = event.source_kind.as_deref().and_then(|raw| match raw {
+                        "ai_real" => Some(ModerationSource::AiReal),
+                        "ai_mock" => Some(ModerationSource::AiMock),
+                        "human" => Some(ModerationSource::Human),
+                        "system" => Some(ModerationSource::System),
+                        _ => None,
+                    });
+                    ModerationEvent {
+                        revision_id: event.revision_id,
+                        decision_version: event.decision_version,
+                        case_id: event.case_id,
+                        case_version: event.case_version,
+                        moderation_version: event.moderation_version,
+                        action: event.action,
+                        outcome: event.outcome,
+                        source_kind,
+                        provenance_kind: event.provenance_kind,
+                        actor_id: event.actor_id,
+                        grant_id: event.grant_id,
+                        policy: event.policy,
+                        evaluation_id: event.evaluation_id,
+                        evaluator_model: event.evaluator_model,
+                        appeal_id: event.appeal_id,
+                        reason_code: event.reason_code,
+                        reason: event.reason,
+                        author_message: event.author_message,
+                        publicly_withdrawn: event.publicly_withdrawn,
+                        missing_legacy_evidence: event.missing_legacy_evidence,
+                        occurred_at: event.occurred_at,
+                    }
+                })
+                .collect(),
+        })
+    }
+}
+
+impl proto::Decode for WorkCorrection {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::WorkCorrection::decode(bytes).ok()?;
+        Some(Self {
+            work_id: value.work_id,
+            revision_id: value.revision_id,
+            decision_version: value.decision_version,
+            outcome: value.outcome,
+        })
+    }
+}
+
+impl proto::Encode for CaseExpectedVersionRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::shared::moderation::v1::CaseExpectedVersionRequest {
+            expected_version: Some(self.expected_version),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for AddCaseNoteRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::shared::moderation::v1::AddCaseNoteRequest {
+            expected_version: Some(self.expected_version),
+            note: Some(self.note.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for TakeoverCaseRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::moderation::TakeoverRequest {
+            expected_version: Some(self.expected_version),
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for ConcludeCaseRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::shared::moderation::v1::ConcludeCaseRequest {
+            expected_version: Some(self.expected_version),
+            verdict: Some(self.verdict.as_str().to_owned()),
+            reason: self.reason.clone(),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for UnpublishWorkRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::shared::moderation::v1::UnpublishWorkRequest {
+            expected_revision_id: Some(self.expected_revision_id.clone()),
+            expected_decision_version: Some(self.expected_decision_version),
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for CorrectWork {
+    fn encode(&self) -> Vec<u8> {
+        let verdict = match self.verdict {
+            CorrectionVerdict::Approved => proto::moderation::CorrectionVerdict::Approved,
+            CorrectionVerdict::Rejected => proto::moderation::CorrectionVerdict::Rejected,
+        };
+        proto::moderation::CorrectWork {
+            expected_decision_version: Some(self.expected_decision_version),
+            verdict: verdict as i32,
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for ConcludeAppeal {
+    fn encode(&self) -> Vec<u8> {
+        let verdict = match self.verdict {
+            AppealVerdict::Uphold => proto::moderation::AppealVerdict::Uphold,
+            AppealVerdict::Reverse => proto::moderation::AppealVerdict::Reverse,
+        };
+        proto::moderation::ConcludeAppeal {
+            expected_decision_version: Some(self.expected_decision_version),
+            verdict: verdict as i32,
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for CommentDecisionRequest {
+    fn encode(&self) -> Vec<u8> {
+        let action = match self.action {
+            CommentDecisionAction::Approve => {
+                proto::shared::moderation::v1::ModerationAction::Approve
+            }
+            CommentDecisionAction::Reject => {
+                proto::shared::moderation::v1::ModerationAction::Reject
+            }
+            CommentDecisionAction::Remove => {
+                proto::shared::moderation::v1::ModerationAction::Remove
+            }
+        };
+        proto::shared::moderation::v1::ModerationDecisionRequest {
+            expected_version: Some(self.expected_version),
+            action: action as i32,
+            reason: self.reason.clone(),
+        }
+        .encode_to_vec()
+    }
+}
+
+impl proto::Encode for PostCommentReviewRequest {
+    fn encode(&self) -> Vec<u8> {
+        proto::shared::moderation::v1::PostCommentReviewRequest {
+            expected_version: Some(self.expected_version),
+            reason: Some(self.reason.clone()),
+        }
+        .encode_to_vec()
+    }
+}
+
+pub fn paged_queue_path(base: &str, cursor: Option<&str>, limit: Option<u8>) -> String {
+    let mut params = Vec::new();
+    if let Some(cursor) = cursor {
+        params.push(format!("cursor={}", encode_query_component(cursor)));
+    }
+    if let Some(limit) = limit {
+        params.push(format!("limit={limit}"));
+    }
+    if params.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{base}?{}", params.join("&"))
+    }
+}
+
+pub async fn list_work_cases_page(
+    cursor: Option<&str>,
+    limit: Option<u8>,
+) -> Result<WorkModerationPage, Failure> {
+    let path = paged_queue_path(MODERATION_WORKS_PAGE, cursor, limit);
+    request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_WORK_PAGE, &path, None).await
+}
+
+pub async fn get_work_case(case_id: &str) -> Result<CaseDetail, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}",
+        encode_query_component(case_id)
+    );
+    request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_WORK_CASE, &path, None).await
+}
+
+pub async fn open_work_case(work_id: &str, revision_id: &str) -> Result<CaseOpened, Failure> {
+    let path = format!(
+        "{MODERATION_WORKS}/{}/revisions/{}/cases",
+        encode_query_component(work_id),
+        encode_query_component(revision_id)
+    );
+    request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_OPEN_CASE, &path, None).await
+}
+
+pub async fn claim_work_case(case_id: &str, expected_version: i64) -> Result<CaseStatus, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}/claim",
+        encode_query_component(case_id)
+    );
+    let body = CaseExpectedVersionRequest { expected_version };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_CLAIM_CASE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn release_work_case(
+    case_id: &str,
+    expected_version: i64,
+) -> Result<CaseStatus, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}/release",
+        encode_query_component(case_id)
+    );
+    let body = CaseExpectedVersionRequest { expected_version };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_RELEASE_CASE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn escalate_work_case(
+    case_id: &str,
+    expected_version: i64,
+) -> Result<CaseStatus, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}/escalate",
+        encode_query_component(case_id)
+    );
+    let body = CaseExpectedVersionRequest { expected_version };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_ESCALATE_CASE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn add_work_case_note(
+    case_id: &str,
+    expected_version: i64,
+    note: String,
+) -> Result<CaseStatus, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}/note",
+        encode_query_component(case_id)
+    );
+    let body = AddCaseNoteRequest {
+        expected_version,
+        note,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_NOTE_CASE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn takeover_work_case(
+    case_id: &str,
+    expected_version: i64,
+    reason: String,
+) -> Result<CaseStatus, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}/takeover",
+        encode_query_component(case_id)
+    );
+    let body = TakeoverCaseRequest {
+        expected_version,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_TAKEOVER_CASE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn conclude_work_case(
+    case_id: &str,
+    expected_version: i64,
+    verdict: CaseVerdict,
+    reason: Option<String>,
+) -> Result<ConcludeCaseOutcome, Failure> {
+    let path = format!(
+        "{MODERATION_WORK_CASES}/{}/conclude",
+        encode_query_component(case_id)
+    );
+    let body = ConcludeCaseRequest {
+        expected_version,
+        verdict,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_CONCLUDE_CASE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn get_work_post_review(work_id: &str) -> Result<WorkPostReview, Failure> {
+    let path = format!(
+        "{MODERATION_WORKS}/{}/post-review",
+        encode_query_component(work_id)
+    );
+    request_typed_path::<(), _>(
+        &proto::operations::STAFF_MODERATION_WORK_POST_REVIEW,
+        &path,
+        None,
+    )
+    .await
+}
+
+pub async fn unpublish_work(
+    work_id: &str,
+    expected_revision_id: String,
+    expected_decision_version: i64,
+    reason: String,
+) -> Result<UnpublishedWork, Failure> {
+    let path = format!(
+        "{MODERATION_WORKS}/{}/unpublish",
+        encode_query_component(work_id)
+    );
+    let body = UnpublishWorkRequest {
+        expected_revision_id,
+        expected_decision_version,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_UNPUBLISH,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn get_work_history(work_id: &str) -> Result<ModerationHistory, Failure> {
+    let path = format!(
+        "{MODERATION_HISTORY_WORKS}/{}",
+        encode_query_component(work_id)
+    );
+    request_typed_path::<(), _>(
+        &proto::operations::STAFF_MODERATION_WORK_HISTORY,
+        &path,
+        None,
+    )
+    .await
+}
+
+pub async fn correct_work(
+    work_id: &str,
+    revision_id: &str,
+    expected_decision_version: i64,
+    verdict: CorrectionVerdict,
+    reason: String,
+) -> Result<WorkCorrection, Failure> {
+    let path = format!(
+        "{MODERATION_WORKS}/{}/revisions/{}/corrections",
+        encode_query_component(work_id),
+        encode_query_component(revision_id)
+    );
+    let body = CorrectWork {
+        expected_decision_version,
+        verdict,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_CORRECT_WORK,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn list_appeals_page(
+    cursor: Option<&str>,
+    limit: Option<u8>,
+) -> Result<AppealPage, Failure> {
+    let path = paged_queue_path(MODERATION_APPEALS_PAGE, cursor, limit);
+    request_typed_path::<(), _>(
+        &proto::operations::STAFF_MODERATION_APPEAL_PAGE,
+        &path,
+        None,
+    )
+    .await
+}
+
+pub async fn get_appeal_detail(appeal_id: &str) -> Result<AppealDetail, Failure> {
+    let path = format!("{MODERATION_APPEALS}/{}", encode_query_component(appeal_id));
+    request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_APPEAL, &path, None).await
+}
+
+pub async fn conclude_appeal(
+    appeal_id: &str,
+    expected_decision_version: i64,
+    verdict: AppealVerdict,
+    reason: String,
+) -> Result<Appeal, Failure> {
+    let path = format!(
+        "{MODERATION_APPEALS}/{}/conclude",
+        encode_query_component(appeal_id)
+    );
+    let body = ConcludeAppeal {
+        expected_decision_version,
+        verdict,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_CONCLUDE_APPEAL,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn list_comment_queue(
+    cursor: Option<&str>,
+    limit: Option<u8>,
+) -> Result<CommentModerationQueue, Failure> {
+    let path = paged_queue_path(MODERATION_COMMENTS, cursor, limit);
+    request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_COMMENTS, &path, None).await
+}
+
+pub async fn get_comment_post_review(comment_id: &str) -> Result<CommentPostReview, Failure> {
+    let path = format!(
+        "{MODERATION_COMMENTS}/{}/post-review",
+        encode_query_component(comment_id)
+    );
+    request_typed_path::<(), _>(
+        &proto::operations::STAFF_MODERATION_COMMENT_POST_REVIEW,
+        &path,
+        None,
+    )
+    .await
+}
+
+pub async fn decide_comment(
+    comment_id: &str,
+    expected_version: i64,
+    action: CommentDecisionAction,
+    reason: Option<String>,
+) -> Result<CommentDecision, Failure> {
+    let path = format!(
+        "{MODERATION_COMMENTS}/{}/decisions",
+        encode_query_component(comment_id)
+    );
+    let body = CommentDecisionRequest {
+        expected_version,
+        action,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_COMMENT_DECISION,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn hide_comment(
+    comment_id: &str,
+    expected_version: i64,
+    reason: String,
+) -> Result<CommentDecision, Failure> {
+    let path = format!(
+        "{MODERATION_COMMENTS}/{}/hide",
+        encode_query_component(comment_id)
+    );
+    let body = PostCommentReviewRequest {
+        expected_version,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_HIDE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn restore_comment(
+    comment_id: &str,
+    expected_version: i64,
+    reason: String,
+) -> Result<CommentDecision, Failure> {
+    let path = format!(
+        "{MODERATION_COMMENTS}/{}/restore",
+        encode_query_component(comment_id)
+    );
+    let body = PostCommentReviewRequest {
+        expected_version,
+        reason,
+    };
+    request_typed_path(
+        &proto::operations::STAFF_MODERATION_RESTORE,
+        &path,
+        Some(&body),
+    )
+    .await
+}
+
+pub async fn get_comment_history(comment_id: &str) -> Result<ModerationHistory, Failure> {
+    let path = format!(
+        "{MODERATION_HISTORY_COMMENTS}/{}",
+        encode_query_component(comment_id)
+    );
+    request_typed_path::<(), _>(
+        &proto::operations::STAFF_MODERATION_COMMENT_HISTORY,
+        &path,
+        None,
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -1319,6 +2309,245 @@ mod tests {
         assert_eq!(
             members_query_path("@anh-thu+2", None, Some(100)),
             "/api/v1/staff/members?q=%40anh-thu%2B2&limit=100"
+        );
+    }
+
+    #[test]
+    fn moderation_protobuf_roundtrips_match_all_provider_fixtures() {
+        use proto::{Decode, Encode};
+        let pb = |name: &str| std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+
+        let works_page: WorkModerationPage = decode("moderation.works.page.json");
+        assert_eq!(
+            WorkModerationPage::decode(200, &pb("moderation.works.page")),
+            Some(works_page)
+        );
+        let works_end: WorkModerationPage = decode("moderation.works.end.json");
+        assert_eq!(
+            WorkModerationPage::decode(200, &pb("moderation.works.end")),
+            Some(works_end)
+        );
+
+        let comment_queue: CommentModerationQueue = decode("moderation.queue.json");
+        assert_eq!(
+            CommentModerationQueue::decode(200, &pb("moderation.queue")),
+            Some(comment_queue)
+        );
+
+        let appeal_page: AppealPage = decode("moderation.appeals.page.json");
+        assert_eq!(
+            AppealPage::decode(200, &pb("moderation.appeals.page")),
+            Some(appeal_page)
+        );
+        let appeal_detail: AppealDetail = decode("moderation.appeal.detail.json");
+        assert_eq!(
+            AppealDetail::decode(200, &pb("moderation.appeal.detail")),
+            Some(appeal_detail)
+        );
+        let appeal_concluded: Appeal = decode("moderation.appeal.conclude.response.json");
+        assert_eq!(
+            Appeal::decode(200, &pb("moderation.appeal.conclude.response")),
+            Some(appeal_concluded)
+        );
+
+        let work_hist: ModerationHistory = decode("moderation.history.work.json");
+        assert_eq!(
+            ModerationHistory::decode(200, &pb("moderation.history.work")),
+            Some(work_hist)
+        );
+        let comment_hist: ModerationHistory = decode("moderation.history.comment.json");
+        assert_eq!(
+            ModerationHistory::decode(200, &pb("moderation.history.comment")),
+            Some(comment_hist)
+        );
+
+        let work_pr: WorkPostReview = decode("moderation.work.post_review.json");
+        assert_eq!(
+            WorkPostReview::decode(200, &pb("moderation.work.post_review")),
+            Some(work_pr)
+        );
+        let comment_pr: CommentPostReview = decode("moderation.comment.post_review.json");
+        assert_eq!(
+            CommentPostReview::decode(200, &pb("moderation.comment.post_review")),
+            Some(comment_pr)
+        );
+        let unpublished: UnpublishedWork = decode("moderation.unpublish.response.json");
+        assert_eq!(
+            UnpublishedWork::decode(200, &pb("moderation.unpublish.response")),
+            Some(unpublished)
+        );
+        let correction: WorkCorrection = decode("moderation.correction.response.json");
+        assert_eq!(
+            WorkCorrection::decode(200, &pb("moderation.correction.response")),
+            Some(correction)
+        );
+
+        for name in [
+            "moderation.decision.response",
+            "moderation.hide.response",
+            "moderation.restore.response",
+        ] {
+            let expected: CommentDecision = decode(&format!("{name}.json"));
+            assert_eq!(CommentDecision::decode(200, &pb(name)), Some(expected));
+        }
+
+        assert!(CaseDetail::decode(200, &pb("moderation.work_case.detail")).is_some());
+        assert!(CaseOpened::decode(201, &pb("moderation.work_case.opened")).is_some());
+        assert!(CaseStatus::decode(200, &pb("moderation.work_case.status")).is_some());
+        assert!(
+            ConcludeCaseOutcome::decode(200, &pb("moderation.work_case.conclude.response"))
+                .is_some()
+        );
+
+        let expected_ver_pb = pb("moderation.work_case.expected_version.request");
+        let expected_ver = proto::shared::moderation::v1::CaseExpectedVersionRequest::decode(
+            expected_ver_pb.as_slice(),
+        )
+        .unwrap();
+        assert_eq!(
+            CaseExpectedVersionRequest {
+                expected_version: expected_ver.expected_version.unwrap(),
+            }
+            .encode(),
+            expected_ver_pb
+        );
+
+        let note_pb = pb("moderation.work_case.note.request");
+        let note =
+            proto::shared::moderation::v1::AddCaseNoteRequest::decode(note_pb.as_slice()).unwrap();
+        assert_eq!(
+            AddCaseNoteRequest {
+                expected_version: note.expected_version.unwrap(),
+                note: note.note.unwrap(),
+            }
+            .encode(),
+            note_pb
+        );
+
+        let takeover_pb = pb("staff.moderation.takeover.request");
+        let takeover = proto::moderation::TakeoverRequest::decode(takeover_pb.as_slice()).unwrap();
+        assert_eq!(
+            TakeoverCaseRequest {
+                expected_version: takeover.expected_version.unwrap(),
+                reason: takeover.reason.unwrap(),
+            }
+            .encode(),
+            takeover_pb
+        );
+
+        let conclude_pb = pb("moderation.work_case.conclude.request");
+        let conclude =
+            proto::shared::moderation::v1::ConcludeCaseRequest::decode(conclude_pb.as_slice())
+                .unwrap();
+        assert_eq!(
+            ConcludeCaseRequest {
+                expected_version: conclude.expected_version.unwrap(),
+                verdict: match conclude.verdict.as_deref() {
+                    Some("approved") => CaseVerdict::Approved,
+                    _ => CaseVerdict::Rejected,
+                },
+                reason: conclude.reason,
+            }
+            .encode(),
+            conclude_pb
+        );
+
+        let unpub_pb = pb("moderation.unpublish.request");
+        let unpub =
+            proto::shared::moderation::v1::UnpublishWorkRequest::decode(unpub_pb.as_slice())
+                .unwrap();
+        assert_eq!(
+            UnpublishWorkRequest {
+                expected_revision_id: unpub.expected_revision_id.unwrap(),
+                expected_decision_version: unpub.expected_decision_version.unwrap(),
+                reason: unpub.reason.unwrap(),
+            }
+            .encode(),
+            unpub_pb
+        );
+
+        let appeal_req: ConcludeAppeal = decode("moderation.appeal.conclude.request.json");
+        assert_eq!(
+            appeal_req.encode(),
+            pb("moderation.appeal.conclude.request")
+        );
+
+        let corr_req: CorrectWork = decode("moderation.correction.request.json");
+        assert_eq!(corr_req.encode(), pb("moderation.correction.request"));
+
+        let dec_pb = pb("moderation.decision.request");
+        let dec =
+            proto::shared::moderation::v1::ModerationDecisionRequest::decode(dec_pb.as_slice())
+                .unwrap();
+        assert_eq!(
+            CommentDecisionRequest {
+                expected_version: dec.expected_version.unwrap(),
+                action: match proto::shared::moderation::v1::ModerationAction::try_from(dec.action)
+                {
+                    Ok(proto::shared::moderation::v1::ModerationAction::Approve) => {
+                        CommentDecisionAction::Approve
+                    }
+                    Ok(proto::shared::moderation::v1::ModerationAction::Reject) => {
+                        CommentDecisionAction::Reject
+                    }
+                    _ => CommentDecisionAction::Remove,
+                },
+                reason: dec.reason,
+            }
+            .encode(),
+            dec_pb
+        );
+
+        for name in ["moderation.hide.request", "moderation.restore.request"] {
+            let raw_pb = pb(name);
+            let parsed =
+                proto::shared::moderation::v1::PostCommentReviewRequest::decode(raw_pb.as_slice())
+                    .unwrap();
+            assert_eq!(
+                PostCommentReviewRequest {
+                    expected_version: parsed.expected_version.unwrap(),
+                    reason: parsed.reason.unwrap(),
+                }
+                .encode(),
+                raw_pb
+            );
+        }
+
+        assert_eq!(
+            Failure::from_response(403, Some("moderator_recused"), None),
+            Failure::Recused
+        );
+        assert_eq!(
+            Failure::from_response(403, Some("not_claimant"), None),
+            Failure::NotClaimant
+        );
+        assert_eq!(
+            Failure::from_response(403, Some("escalated_to_admin"), None),
+            Failure::EscalatedToAdmin
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("comment_removed"), None),
+            Failure::CommentRemoved
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("case_closed"), None),
+            Failure::CaseClosed
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("already_claimed"), None),
+            Failure::AlreadyClaimed
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("appeal_closed"), None),
+            Failure::AppealClosed
+        );
+        assert_eq!(
+            Failure::from_response(409, Some("appeal_open"), None),
+            Failure::AppealOpen
+        );
+        assert_eq!(
+            paged_queue_path(MODERATION_WORKS_PAGE, Some("abc+1"), Some(25)),
+            "/api/v1/staff/moderation/works/queue/page?cursor=abc%2B1&limit=25"
         );
     }
 

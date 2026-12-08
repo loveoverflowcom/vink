@@ -39,7 +39,8 @@ fn civil(days: i64) -> (i64, i64, i64) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
-pub const fn days(n: i64) -> i64 {
+#[cfg(test)]
+const fn days(n: i64) -> i64 {
     n * 86_400
 }
 

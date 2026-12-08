@@ -21,6 +21,7 @@ use vink_ui::{
 
 pub mod api;
 mod members;
+mod moderation;
 mod pages;
 mod reauth;
 pub mod session;
@@ -277,6 +278,7 @@ fn Shell() -> impl IntoView {
     let session = AdminSession::get();
     let reauth = Reauth::provide();
     let store = members::MembersStore::provide();
+    let mod_store = moderation::ModerationStore::provide();
     let location = use_location();
     let path = Memo::new(move |_| location.pathname.get());
     Effect::new(move |previous: Option<String>| {
@@ -292,6 +294,7 @@ fn Shell() -> impl IntoView {
             store.close_last_seat_flow();
         }
         if next == "/thanh-vien" {
+            mod_store.clear_return_restore();
             if let Some((scroll_y, focus_pid)) = store.consume_return_restore() {
                 members::restore_members_scroll_and_focus(scroll_y, focus_pid);
             } else {
@@ -299,9 +302,11 @@ fn Shell() -> impl IntoView {
                 focus_target("main");
             }
         } else if next.starts_with("/thanh-vien/") && next.ends_with("/ghe-cuoi") {
+            mod_store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target_or_main("last-seat-heading");
         } else if next.starts_with("/thanh-vien/") {
+            mod_store.clear_return_restore();
             members::scroll_window_to_top();
             if previous
                 .as_ref()
@@ -311,8 +316,33 @@ fn Shell() -> impl IntoView {
             } else {
                 focus_target_or_main("profile-heading");
             }
+        } else if next == "/kiem-duyet" {
+            store.clear_return_restore();
+            if let Some((scroll_y, focus_id)) = mod_store.consume_return_restore() {
+                moderation::restore_hub_scroll_and_focus(scroll_y, focus_id);
+            } else {
+                members::scroll_window_to_top();
+                focus_target("main");
+            }
+        } else if next.starts_with("/kiem-duyet/ca/") {
+            store.clear_return_restore();
+            members::scroll_window_to_top();
+            focus_target_or_main("work-heading");
+        } else if next.starts_with("/kiem-duyet/tac-pham/") {
+            store.clear_return_restore();
+            members::scroll_window_to_top();
+            focus_target_or_main("work-page-heading");
+        } else if next.starts_with("/kiem-duyet/phan-doi/") {
+            store.clear_return_restore();
+            members::scroll_window_to_top();
+            focus_target_or_main("appeal-heading");
+        } else if next.starts_with("/kiem-duyet/nhan-xet/") {
+            store.clear_return_restore();
+            members::scroll_window_to_top();
+            focus_target_or_main("comment-heading");
         } else {
             store.clear_return_restore();
+            mod_store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target("main");
         }
@@ -388,7 +418,11 @@ fn Shell() -> impl IntoView {
                     <Route path=path!("/thanh-vien") view=members::MembersPage />
                     <Route path=path!("/thanh-vien/:principal_id") view=members::ProfilePage />
                     <Route path=path!("/thanh-vien/:principal_id/ghe-cuoi") view=members::LastSeatPage />
-                    <Route path=path!("/kiem-duyet") view=pages::Moderation />
+                    <Route path=path!("/kiem-duyet") view=moderation::ModerationHubPage />
+                    <Route path=path!("/kiem-duyet/ca/:case_id") view=moderation::WorkCasePage />
+                    <Route path=path!("/kiem-duyet/tac-pham/:work_id") view=moderation::WorkPage />
+                    <Route path=path!("/kiem-duyet/phan-doi/:appeal_id") view=moderation::AppealPage />
+                    <Route path=path!("/kiem-duyet/nhan-xet/:comment_id") view=moderation::CommentPage />
                     <Route path=path!("/phan-hoi") view=pages::Feedback />
                     <Route path=path!("/he-thong") view=pages::System />
                     <Route path=path!("/he-thong/nhat-ky") view=pages::AuditLog />

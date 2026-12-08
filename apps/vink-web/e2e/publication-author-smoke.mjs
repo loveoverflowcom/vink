@@ -38,14 +38,14 @@ const PUBLICATION = '#publication';
 
 // ---- small helpers -----------------------------------------------------------------------
 
-const call = async (page, path, init) => {
+export const call = async (page, path, init) => {
   if (page.fetch) {
     const response = await page.fetch(path, init);
     return { status: response.status, etag: response.headers.get('etag'), cache: response.headers.get('cache-control'), body: await response.json().catch(() => null) };
   }
   return page.eval(`fetch(${JSON.stringify(path)}, ${JSON.stringify(init ?? {})}).then(async (r) => ({ status: r.status, etag: r.headers.get('etag'), cache: r.headers.get('cache-control'), body: await r.json().catch(() => null) }))`);
 };
-const post = (page, path, body) => call(page, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export const post = (page, path, body) => call(page, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const stateOf = async (page, work) => (await call(page, `/api/v1/works/${work}/publication/state`)).body;
 const phase = (page) => page.eval(`document.querySelector('${PUBLICATION}')?.dataset.phase ?? null`);
 const waitPhase = (page, wanted, what, timeout) =>
@@ -82,7 +82,7 @@ const publicRead = async (base, work) => {
 };
 
 /** Counts and optionally drops/holds real traffic of one page. */
-class Wire {
+export class Wire {
   constructor(page) {
     this.page = page;
     this.requests = [];
@@ -366,8 +366,15 @@ async function productLedger(page, base, standing, role, check) {
 // Both factors through the real Vink Admin form (`prefix` is the page or the reauth dialog).
 async function adminSignIn(page, prefix, account, ctx) {
   await page.waitFor(q('#' + prefix + '-username'), 'Vink Admin password step (' + prefix + ')');
+  // Wait for Dialog showModal() and TwoStepSignIn's rAF focus_target to settle before typing.
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   await fill(page, '#' + prefix + '-username', account.username);
   await fill(page, '#' + prefix + '-password', account.password);
+  const usernameOk = await page.eval(`document.querySelector(${JSON.stringify('#' + prefix + '-username')})?.value === ${JSON.stringify(account.username)}`);
+  if (!usernameOk) {
+    await fill(page, '#' + prefix + '-username', account.username);
+    await fill(page, '#' + prefix + '-password', account.password);
+  }
   await page.click('#' + prefix + '-submit');
   await page.waitFor(q('#' + prefix + '-code'), 'Vink Admin code step (' + prefix + ')');
   await fill(page, '#' + prefix + '-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));

@@ -116,16 +116,6 @@ pub fn Feedback() -> impl IntoView {
     }
 }
 
-#[component]
-pub fn Moderation() -> impl IntoView {
-    view! {
-        <section class="vk-admin-page" aria-labelledby="admin-page-title">
-            <PageHeader title="Kiểm duyệt & AI" summary=GROUPS[1].summary />
-            <AutomationPanel />
-        </section>
-    }
-}
-
 #[derive(Clone, Serialize)]
 struct ModeChange {
     mode: &'static str,
@@ -170,7 +160,7 @@ async fn read_automation() -> Result<api::Automation, Failure> {
 /// MOD-14: automated moderation of Works. Pausing is the emergency stop and never waits for a
 /// sign-in; resuming is a sensitive operation (#747 Q14) that may ask for re-authentication.
 #[component]
-fn AutomationPanel() -> impl IntoView {
+pub(crate) fn AutomationPanel() -> impl IntoView {
     let session = AdminSession::get();
     let reauth = Reauth::get();
     let state = RwSignal::new(None::<api::Automation>);

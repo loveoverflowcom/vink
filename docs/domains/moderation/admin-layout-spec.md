@@ -29,11 +29,8 @@ Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](../../../apps/v
 | `reauth` | Phiên đăng nhập quá 5 phút: thao tác nhạy cảm đầu tiên đòi xác thực lại |
 | `last-seat` | Chỉ người đang xem giữ ghế Admin; mở sẵn hồ sơ của chính mình |
 | `session-expired`, `permission-lost` | Lần đọc đầu trả hết phiên / mất quyền |
-| `moderation` | Nhóm **Kiểm duyệt & AI**: cấu hình chế độ duyệt Works + MOD-14 và hàng chờ ca tác phẩm · nhận xét · phản đối |
-| `moderation-work` | Chi tiết ca tác phẩm theo phiên bản kèm lịch sử nhiều revision (`ai_mock`, `ai_real`, thiếu bằng chứng cũ, hậu kiểm, sửa sai) |
-| `moderation-appeal` | Chi tiết phản đối của tác giả kèm bản gửi duyệt và kết luận giữ nguyên / đảo của Admin |
-| `moderation-comment` | Chi tiết nhận xét: duyệt hàng chờ, ẩn hậu kiểm, khôi phục theo OP-03 A (`VDR-MODERATION-COMMENT-RESTORE@r1`), chặn tự gỡ |
-| `moderation-paused` | Trạng thái dừng khẩn cấp MOD-14 hoặc AI chưa đủ điều kiện / lỗi đẩy ca về hàng chờ người |
+| `moderation` | Nhóm **Kiểm duyệt & AI**: cấu hình chế độ duyệt Works + MOD-14 (PR 5 · #882); hàng chờ, ca, hậu kiểm, lịch sử & phản đối đã tốt nghiệp sang `apps/vink-admin` (#880) |
+| `moderation-paused` | Trạng thái dừng khẩn cấp MOD-14 hoặc AI chưa đủ điều kiện / lỗi đẩy ca về hàng chờ người (PR 5 · #882) |
 | `feedback` | Nhóm **Phản hồi**: hộp tiếp nhận gộp phản hồi tài khoản/quyền riêng tư/kỹ thuật và báo cáo nội dung chuyển lên Admin, 9 mục, mỗi trang 5 |
 | `feedback-detail` | Chi tiết báo cáo tác phẩm đã chuyển lên Admin, có lý do chuyển lên và nút thử “Admin khác vừa xử lý” |
 | `feedback-empty`, `feedback-error` | Hộp phản hồi trống; lần đọc đầu lỗi mất kết nối, *Thử lại* thành công |
