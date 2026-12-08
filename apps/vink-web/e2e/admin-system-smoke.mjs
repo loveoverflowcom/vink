@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions } from './staff-session.mjs';
-import { Wire, call, post, enterAdmin } from './publication-author-smoke.mjs';
+import { Wire, call, post, enter, enterAdmin } from './publication-author-smoke.mjs';
 import { setInput, staffSignInFull } from './admin-moderation-smoke.mjs';
 
 const AUTOMATION = '/api/v1/staff/moderation/automation';
@@ -121,6 +121,214 @@ async function selectValue(page, selector, value) {
   })()`);
 }
 
+// A click and the DOM becoming ready are timed in the browser. Resource Timing reports the
+// duration of the corresponding loopback request separately.
+async function measure(page, selector, ready, operation, path, samples) {
+  await page.eval(`(() => {
+    const button = document.querySelector(${JSON.stringify(selector)});
+    window.adminQualificationTiming = new Promise(resolve => {
+      const controller = new AbortController();
+      let started;
+      const finish = value => {
+        clearTimeout(timeout);
+        controller.abort();
+        observer.disconnect();
+        resolve(value);
+      };
+      const observer = new MutationObserver(() => {
+        if (${ready}) finish({ started, visible: performance.now() });
+      });
+      const timeout = setTimeout(() => finish(null), 35000);
+      button.addEventListener('click', () => {
+        started = performance.now();
+        observer.observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true });
+      }, { capture: true, once: true, signal: controller.signal });
+    });
+  })()`);
+  await page.click(selector);
+  const sample = await page.eval(`(async () => {
+    const timing = await window.adminQualificationTiming;
+    delete window.adminQualificationTiming;
+    if (!timing) return null;
+    await new Promise(requestAnimationFrame);
+    const entries = performance.getEntriesByType('resource').filter(entry =>
+      entry.startTime >= timing.started && new URL(entry.name).pathname === ${JSON.stringify(path)});
+    return { requestMs: entries.map(entry => Number(entry.duration.toFixed(1))),
+      visibleMs: Number((timing.visible - timing.started).toFixed(1)) };
+  })()`);
+  assert.ok(sample?.requestMs.length > 0, operation + ': expected an actual request and a visible result');
+  samples.push({ operation, ...sample });
+}
+
+async function captureAdmin(page, scene, check) {
+  try {
+    for (const width of [390, 1440]) {
+      await page.viewport(width, 900);
+      await page.eval('window.scrollTo(0, 0)');
+      const surfaces = [];
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: theme }],
+        });
+        await frame(page);
+        const context = await page.capture(`admin-883-${scene}-${width}x900-${theme}`, {
+          scenario: '#883-admin-cross-group',
+          state: 'active-staff',
+          requestedScene: { width, height: 900, scale: 100, theme: 'system' },
+          emulatedColorScheme: theme,
+          target: '#admin-page-title',
+          boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+        });
+        surfaces.push(await page.eval('getComputedStyle(document.body).backgroundColor'));
+        check(context.effectiveTheme === theme, `#883 ${scene} uses ${theme} at ${width}px`);
+      }
+      check(surfaces[0] !== surfaces[1], `#883 ${scene} renders different surfaces in light and dark at ${width}px`);
+      const titleSize = await page.eval("parseFloat(getComputedStyle(document.querySelector('#admin-page-title')).fontSize)");
+      await page.eval("document.documentElement.style.fontSize = '200%'");
+      await frame(page);
+      const layout = await page.eval(`(() => {
+        const root = document.documentElement;
+        const title = document.querySelector('#admin-page-title');
+        return { title: Boolean(title?.getClientRects().length),
+          titleSize: title ? parseFloat(getComputedStyle(title).fontSize) : null,
+          rootFont: getComputedStyle(root).fontSize, width: innerWidth, scrollWidth: root.scrollWidth };
+      })()`);
+      // The display token combines rem and vw, so changing the root size at a fixed viewport
+      // enlarges the heading without necessarily doubling its computed size.
+      check(layout.title && layout.rootFont === '32px' && layout.titleSize > titleSize
+        && layout.scrollWidth <= layout.width,
+      `#883 ${scene} ${width}px at 200% root text (heading ${titleSize} → ${layout.titleSize}px, scroll width ${layout.scrollWidth}px)`);
+      await page.capture(`admin-883-${scene}-${width}x900-text200-dark`, {
+        scenario: '#883-admin-cross-group',
+        state: 'active-staff-text200',
+        requestedScene: { width, height: 900, scale: 200, theme: 'system' },
+        emulatedColorScheme: 'dark',
+        target: '#admin-page-title',
+        textScaleLane: 'dom-override-geometry-only',
+        boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+      });
+      await page.eval("document.documentElement.style.removeProperty('font-size')");
+    }
+  } finally {
+    await page.eval("document.documentElement.style.removeProperty('font-size')");
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+    await frame(page);
+  }
+}
+
+async function crossGroupQualification(staff, staff2, reporter, { origin, account, admin, principal, ctx, check }) {
+  const samples = [];
+  const reason = 'Hành trình liên nhóm #883 [Mẫu]';
+  const created = await post(reporter, '/api/v1/reports', {
+    kind: 'account_privacy_tech', target_id: null, reason: 'technical',
+    details: 'Tài khoản thử cần kiểm tra phản hồi.', command_key: 'admin-cross-group-883',
+  });
+  assert.equal(created.status, 200, '#883 sample feedback submitted on Product');
+  const reportId = created.body.report_id;
+  const feedbackPath = '/api/v1/staff/feedback/' + reportId;
+  const memberPath = '/thanh-vien/' + principal;
+
+  // Start with an anonymous Staff deep link. Complete both factors in the browser and check that
+  // this exact route opens before using the rail to move across the remaining groups.
+  await staff.goto(origin + memberPath);
+  await staffSignInFull(staff, account, ctx, 'cross-group deep link');
+  await staff.waitFor(`location.pathname === '${memberPath}' && ${q('#action-appoint')}`, 'deep-link member profile');
+  await staff.click('#action-appoint');
+  await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'appointment dialog');
+  await selectValue(staff, '#member-action-term', '30d');
+  await setInput(staff, '#member-action-reason', reason);
+  await measure(staff, '#member-action-confirm',
+    "document.querySelector('#moderator-status')?.innerText.includes('Có thời hạn')",
+    'member-appointment', '/api/v1/staff/members/' + principal + '/moderator', samples);
+  const members = await call(staff2, '/api/v1/staff/members?q=' + encodeURIComponent('Thành viên 883'));
+  const member = members.body?.items?.find(item => item.principal_id === principal);
+  check(members.status === 200 && member?.is_moderator && !member.admin_seat && Boolean(member.appointment_id),
+    '#883 independent Staff read sees the persisted Moderator appointment and no Admin seat');
+  await captureAdmin(staff, 'thanh-vien', check);
+
+  // The appointed member can use the Product moderation API, while a browser tab carrying that
+  // Product session must still see the separate Staff sign-in surface.
+  const productQueue = await call(reporter, '/api/v1/moderation/works/queue');
+  await reporter.goto(origin + '/kiem-duyet');
+  await reporter.waitFor(q('#staff-sign-in-username'), 'Product Moderator sees the Staff sign-in gate');
+  check(productQueue.status === 200 && !(await reporter.eval(q('#admin-shell'))),
+    '#883 an appointed Product Moderator has a Product queue but no Staff shell');
+
+  const group = async (name, ready) => {
+    const link = `#admin-rail [data-destination=${name}]`;
+    await staff.eval(`document.querySelector(${JSON.stringify(link)}).focus()`);
+    await staff.key('Enter');
+    await staff.waitFor(ready, name + ' after rail navigation');
+  };
+  await group('moderation', "location.pathname === '/kiem-duyet' && " + settled);
+  const previous = (await panel(staff)).version;
+  await confirmIntent(staff, '#automation-pause', 'cross-group pause', false);
+  await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'paused'", 'cross-group pause visible');
+  const paused = await call(staff2, AUTOMATION);
+  check(paused.status === 200 && paused.body.mode === 'paused' && paused.body.version === previous + 1,
+    '#883 a second Staff session reads the saved emergency pause');
+  await captureAdmin(staff, 'kiem-duyet', check);
+  await confirmIntent(staff, '#automation-resume', 'cross-group resume', true);
+  await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'enabled'", 'resume for system checks');
+
+  const row = '#fb-item-' + reportId;
+  const dismissed = "document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'";
+  await group('feedback', "location.pathname === '/phan-hoi' && " + q(row));
+  await staff.click(row);
+  await staff.waitFor(q('#fb-action-dismissed'), 'feedback detail from the list');
+  await staff.click('#fb-action-dismissed');
+  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-dialog')?.open)", 'feedback resolution dialog');
+  await setInput(staff, '#fb-resolve-reason', reason);
+  await measure(staff, '#fb-resolve-confirm', dismissed,
+    'feedback-resolution', feedbackPath + '/resolve', samples);
+  const report = await call(staff2, feedbackPath);
+  check(report.status === 200 && report.body.status === 'dismissed' && report.body.version === 2 &&
+    report.body.staff.history.length === 1 && report.body.staff.history[0].actor_id === admin,
+    '#883 independent Staff read sees one persisted feedback resolution by the signed-in Admin');
+  await captureAdmin(staff, 'phan-hoi', check);
+  await staff.eval('history.back()');
+  await staff.waitFor(`location.pathname === '/phan-hoi' && document.activeElement?.id === '${row.slice(1)}'`,
+    'Back restores the feedback row focus');
+  check(true, '#883 browser Back restores focus to the feedback row');
+
+  await group('system', "location.pathname === '/he-thong' && " + q('#system-status-facts'));
+  const status = await call(staff2, STATUS);
+  check(status.status === 200 && status.body.automation.version === paused.body.version + 1 &&
+    await staff.eval(`document.querySelector('#system-status-facts')?.dataset.version === '${status.body.automation.version}'`),
+    '#883 Hệ thống reads the same saved automation version');
+  await captureAdmin(staff, 'he-thong', check);
+
+  await staff.click('#system-audit-link');
+  await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && " + auditLoaded, 'cross-group audit');
+  const events = await allAudit(staff2, 'actor=' + admin);
+  const expected = [
+    ['moderator_appointed', member?.appointment_id],
+    ['automation_paused', null],
+    ['report_dismissed', reportId],
+  ];
+  const visible = await auditRows(staff);
+  check(expected.every(([action, target]) =>
+    events.some(event => event.action_kind === action && event.target_id === target) &&
+    visible.some(event => event.action === action && (!target || event.text.includes(target)))),
+    '#883 Nhật ký and independent API read link the three persisted actions');
+  await captureAdmin(staff, 'nhat-ky', check);
+
+  const allEvents = await allAudit(staff2, '');
+  const rowCount = "document.querySelectorAll('#audit-list [data-audit-row]').length";
+  const readNext = () => staff.click('#audit-more-btn');
+  await readNext();
+  await staff.waitFor(`${auditLoaded} && ${rowCount} > 25`, 'second audit page warm-up');
+  for (let sample = 0; sample < 3; sample++) {
+    await measure(staff, '#audit-reload', `${auditLoaded} && ${rowCount} === 25`,
+      'audit-first-page', AUDIT, samples);
+    await measure(staff, '#audit-more-btn', `${auditLoaded} && ${rowCount} > 25`,
+      'audit-next-page', AUDIT, samples);
+  }
+  console.log('#883 timing ' + JSON.stringify({ engine: await staff.eval('navigator.userAgent'),
+    auditRows: allEvents.length, auditPageSize: 25, feedbackRows: 1, samples }));
+}
+
 export async function adminSystemPhase(page, { args, check, openPage }) {
   if (!args.outbox) throw new Error('phase admin-system needs --outbox');
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-system needs VINK_E2E_APP_BIN');
@@ -145,8 +353,6 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   cli('admin', 'add', admin2, `${REASON} admin 2`);
 
   await staff.viewport(1440, 900);
-  await staff.goto(origin + '/kiem-duyet');
-  await staffSignInFull(staff, account1, ctx, 'staff1');
   await staff2.viewport(1440, 900);
   await staff2.goto(origin + '/he-thong');
   await staffSignInFull(staff2, account2, ctx, 'staff2');
@@ -166,6 +372,10 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     state = (await post(staff2, MODE, { expected_version: state.version, work_review_policy: 'hybrid', reason: `${REASON} hybrid` })).body;
   }
   assert.equal(`${state.mode}/${state.work_review_policy}`, 'enabled/hybrid', 'seeded automation state');
+
+  const principal = await enter(page, ctx, `thanh-vien-883-${stamp}@vi-du.vn`, 'Thành viên 883 [Mẫu]');
+  await crossGroupQualification(staff, staff2, page, { origin, account: account1, admin: admin1, principal, ctx, check });
+  state = (await call(staff2, AUTOMATION)).body;
 
   // ---- AC-01: policy, server readiness and MOD-14 shown apart, as the App reports them ---------
   const first = new Wire(staff);
@@ -336,4 +546,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await late.close();
     cli('admin', 'add', admin1, `${REASON} restore`);
   }
+  check(geometryFailures.length === 0, geometryFailures.length ?
+    `#883 text geometry failures: ${geometryFailures.join(' | ')}` :
+    '#883 all five Admin screens fit at 200% text in both viewports');
 }
