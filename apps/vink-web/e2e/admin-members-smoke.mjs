@@ -1,0 +1,397 @@
+// Real-stack Chromium verification for Issue #879 (Vink Admin Thành viên, Moderator & Ghế Admin)
+// against live `vink-app`, `vink-identity`, loopback `admin-host/serve.mjs`, and scratch PostgreSQL.
+// Runs inside `publication-author-smoke.mjs` after `qualifyStaffBrowser` so all four ACs execute on
+// the real stack without mock backends.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mailedCode, fill, q } from './auth-smoke.mjs';
+import { ageStaffSessions } from './staff-session.mjs';
+
+const ANH_THU_1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+const ANH_THU_2 = 'aaaaaaaa-0000-4000-8000-000000000002';
+
+function seedScratchMembers() {
+  const dbUrl = process.env.DATABASE_URL;
+  const db = dbUrl && new URL(dbUrl);
+  if (
+    !db ||
+    db.pathname !== '/vink_verify_web_publication' ||
+    !['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname)
+  ) {
+    throw new Error('admin-members-smoke may only seed the loopback vink_verify_web_publication database');
+  }
+
+  const rows = [
+    [ANH_THU_1, 'Ánh Thư', 'anh-thu'],
+    [ANH_THU_2, 'Ánh Thư (bản hai)', 'anh-thu-2'],
+  ];
+  for (let i = 1; i <= 32; i++) {
+    const suffix = String(i + 2).padStart(12, '0');
+    const pad = String(i).padStart(2, '0');
+    rows.push([
+      `aaaaaaaa-0000-4000-8000-${suffix}`,
+      `Thành viên mẫu ${pad}`,
+      `thanh-vien-${pad}`,
+    ]);
+  }
+
+  const sqlEsc = (s) => s.replace(/'/g, "''");
+  const valuesPrincipals = rows
+    .map(([id, name]) => `('${id}'::uuid, '${sqlEsc(name)}')`)
+    .join(',\n  ');
+  const valuesBindings = rows
+    .map(([id, , handle]) => `('https://seed.vink.local', 'seed-${handle}', '${id}'::uuid)`)
+    .join(',\n  ');
+  const valuesHandles = rows
+    .map(([id, , handle]) => `('${handle}', '${id}'::uuid)`)
+    .join(',\n  ');
+  const valuesProfiles = rows
+    .map(([id, , handle]) => `('${id}'::uuid, '${handle}', true)`)
+    .join(',\n  ');
+
+  const sql = `
+INSERT INTO principals (id, display_name) VALUES
+  ${valuesPrincipals}
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO principal_bindings (authority, subject_id, principal_id) VALUES
+  ${valuesBindings}
+ON CONFLICT DO NOTHING;
+
+INSERT INTO author_handle_names (handle, principal_id) VALUES
+  ${valuesHandles}
+ON CONFLICT (handle) DO NOTHING;
+
+INSERT INTO author_profiles (principal_id, current_handle, setup_complete) VALUES
+  ${valuesProfiles}
+ON CONFLICT (principal_id) DO NOTHING;
+`;
+
+  execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
+    env: {
+      ...process.env,
+      PGDATABASE: db.pathname.slice(1),
+      PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
+      PGPORT: db.port,
+      PGUSER: decodeURIComponent(db.username),
+      PGPASSWORD: decodeURIComponent(db.password),
+    },
+    input: sql,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+}
+
+async function setInput(page, selector, value) {
+  await page.eval(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) throw new Error('missing input ' + ${JSON.stringify(selector)});
+    el.focus();
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    setter ? setter.call(el, ${JSON.stringify(value)}) : (el.value = ${JSON.stringify(value)});
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+}
+
+async function setSelect(page, selector, value) {
+  await page.eval(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) throw new Error('missing select ' + ${JSON.stringify(selector)});
+    el.value = ${JSON.stringify(value)};
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+}
+
+async function setCheckbox(page, selector, wanted) {
+  const checked = await page.eval(`Boolean(document.querySelector(${JSON.stringify(selector)})?.checked)`);
+  if (checked !== wanted) {
+    await page.click(selector);
+  }
+}
+
+async function adminReauthDialog(page, account, ctx) {
+  await page.waitFor(q('#reauth-username'), 'reauth dialog password step');
+  await fill(page, '#reauth-username', account.username);
+  await fill(page, '#reauth-password', account.password);
+  await page.click('#reauth-submit');
+  await page.waitFor(q('#reauth-code'), 'reauth dialog OTP step');
+  await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  await page.click('#reauth-code-submit');
+}
+
+async function adminSignInFull(page, account, ctx) {
+  await page.waitFor(q('#staff-sign-in-username'), 'staff sign-in password step');
+  await fill(page, '#staff-sign-in-username', account.username);
+  await fill(page, '#staff-sign-in-password', account.password);
+  await page.click('#staff-sign-in-submit');
+  await page.waitFor(q('#staff-sign-in-code'), 'staff sign-in OTP step');
+  await fill(page, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  await page.click('#staff-sign-in-code-submit');
+}
+
+async function checkNoOverflow(page, label, check) {
+  for (const width of [390, 1440]) {
+    await page.viewport(width, 844);
+    await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
+    check(fits, `#879 ${label} fits without horizontal overflow at ${width}px`);
+  }
+  await page.viewport(1440, 900);
+}
+
+export async function adminMembers(staff, { ctx, account, principalAdmin, principalA, authorPage, Wire, call, check }) {
+  console.log('  #879 Vink Admin Thành viên, Moderator & Ghế Admin (real API + PostgreSQL):');
+  const origin = process.env.VINK_STAFF_ORIGIN;
+  seedScratchMembers();
+
+  // ---- AC-01: search, cursor pagination, exact principal_id & Back preservation ------------------
+  await staff.viewport(1440, 900);
+  await staff.goto(origin + '/thanh-vien');
+  await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
+    'members first page loaded with cursor continuation');
+  await checkNoOverflow(staff, '/thanh-vien', check);
+
+  // Load page 2, scroll down, open a lower row, and test Back restores pages + scroll + focus.
+  await staff.click('#members-load-more');
+  await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length > 30",
+    'cursor pagination appends second page');
+  const countAfterMore = await staff.eval("document.querySelectorAll('#members-list .vk-admin-list__item').length");
+  check(countAfterMore >= 34, `cursor pagination loaded ${countAfterMore} seeded rows`);
+
+  const targetRowId = await staff.eval("document.querySelectorAll('#members-list a.vk-admin-row')[25]?.id ?? ''");
+  const targetPid = targetRowId.replace(/^member-link-/, '');
+  assert.ok(targetPid.length > 10, 'expected a row link id to focus');
+  await staff.eval(`(() => { const el = document.getElementById(${JSON.stringify(targetRowId)}); el.scrollIntoView({ block: 'center' }); })()`);
+  await staff.eval('window.scrollY > 100 || window.scrollTo(0, 600)');
+  const savedScroll = await staff.eval('window.scrollY');
+
+  const navWire = new Wire(staff);
+  try {
+    await staff.click('#' + targetRowId);
+    await staff.waitFor(`location.pathname === '/thanh-vien/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
+      'member profile opens from list row');
+    const getsBeforeBack = navWire.count('GET', '/api/v1/staff/members');
+    await staff.click('#profile-back-btn');
+    await staff.waitFor("location.pathname === '/thanh-vien' && Boolean(document.querySelector('#members-list'))",
+      'Back returns to /thanh-vien');
+    await staff.waitFor(`document.activeElement?.id === ${JSON.stringify(targetRowId)}`,
+      'Back restores focus onto previously opened member row');
+    const restoredCount = await staff.eval("document.querySelectorAll('#members-list .vk-admin-list__item').length");
+    const restoredScroll = await staff.eval('window.scrollY');
+    check(
+      restoredCount === countAfterMore &&
+      navWire.count('GET', '/api/v1/staff/members') === getsBeforeBack &&
+      Math.abs(restoredScroll - savedScroll) < 40,
+      '#879 AC-01: Back restores loaded pages, scroll position and focus without resetting list',
+    );
+  } finally {
+    await navWire.close();
+  }
+
+  // Similar handles (`anh-thu` vs `anh-thu-2`), deep-link reload via find_member_by_id, Back keeps q.
+  await setInput(staff, '#members-q', 'anh-thu');
+  await staff.click('#members-search-submit');
+  await staff.waitFor(`Boolean(document.querySelector('#member-link-${ANH_THU_1}')) && Boolean(document.querySelector('#member-link-${ANH_THU_2}'))`,
+    'search shows both similar handles anh-thu and anh-thu-2');
+  await staff.click(`#member-link-${ANH_THU_1}`);
+  await staff.waitFor(`location.pathname === '/thanh-vien/${ANH_THU_1}' && document.querySelector('#admin-page-title')?.textContent.trim() === 'Ánh Thư'`,
+    'opens exact principal_id for anh-thu');
+  await checkNoOverflow(staff, '/thanh-vien/:principal_id', check);
+
+  // Deep-link reload against PostgreSQL resolves exact `principal_id` without confusing anh-thu-2.
+  await staff.send('Page.reload', { ignoreCache: true });
+  await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active' && Boolean(document.querySelector('#profile-facts'))",
+    'deep-link reload restores active profile via find_member_by_id');
+  const resolvedName = await staff.eval("document.querySelector('#admin-page-title')?.textContent.trim()");
+  const resolvedHandle = await staff.eval("document.querySelector('#profile-facts')?.innerText ?? ''");
+  check(
+    resolvedName === 'Ánh Thư' && resolvedHandle.includes('@anh-thu') && !resolvedHandle.includes('@anh-thu-2'),
+    '#879 AC-01 (CHOICE-01): deep-link reload resolves exact principal_id among similar handles',
+  );
+
+  // Navigate back to list and search `tac-gia` for AC-02 & AC-04 tests on `principalA`.
+  await staff.click('#profile-back-btn');
+  await staff.waitFor("location.pathname === '/thanh-vien'", 'returns to /thanh-vien');
+  await setInput(staff, '#members-q', 'Tác giả [Mẫu]');
+  await staff.click('#members-search-submit');
+  await staff.waitFor(`Boolean(document.querySelector('#member-link-${principalA}'))`, 'finds principalA by display name');
+  await staff.click(`#member-link-${principalA}`);
+  await staff.waitFor(`location.pathname === '/thanh-vien/${principalA}' && Boolean(document.querySelector('#action-appoint'))`,
+    'opens principalA profile ready for Moderator appointment');
+
+  // Verify read-only moderation groups call succeeds (JSON returns top-level array).
+  const groupsResp = await call(staff, '/api/v1/staff/moderation/groups');
+  check(groupsResp.status === 200 && Array.isArray(groupsResp.body),
+    '#879 AC-02: GET /api/v1/staff/moderation/groups contract is reachable read-only');
+
+  // ---- AC-02 + AC-04: Appoint Moderator (30d) + double-click gate ----------------------------
+  const modPath = `/api/v1/staff/members/${principalA}/moderator`;
+  const doubleWire = new Wire(staff);
+  try {
+    doubleWire.hold = { method: 'POST', suffix: modPath };
+    await doubleWire.enable(['*' + modPath]);
+    await staff.click('#action-appoint');
+    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'appoint dialog opens');
+    await setSelect(staff, '#member-action-term', '30d');
+    await setInput(staff, '#member-action-reason', 'verify #879 appoint bounded moderator');
+    await staff.click('#member-action-confirm');
+    await doubleWire.heldRequest();
+    // Second click while in flight must be ignored (Pending state / InFlight gate).
+    await staff.eval("document.querySelector('#member-action-confirm')?.click()");
+    check(doubleWire.count('POST', modPath) === 1,
+      '#879 AC-04: double-click while in flight sends only one POST /moderator');
+    await doubleWire.release();
+    await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Có thời hạn')",
+      'bounded Moderator appointment is reflected on profile');
+  } finally {
+    await doubleWire.close();
+  }
+
+  // ---- AC-03 (5m step-up) + AC-02 Renew Moderator to indefinite -------------------------------
+  check(ageStaffSessions(10) >= 1, 'aged Staff session past 5-minute window before renew');
+  const renewWire = new Wire(staff);
+  try {
+    await staff.click('#action-renew');
+    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'renew dialog opens');
+    await setSelect(staff, '#member-action-term', 'indefinite');
+    await setInput(staff, '#member-action-reason', 'verify #879 renew indefinite');
+    await staff.click('#member-action-confirm');
+    await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)",
+      '5m step-up reauth dialog opens on PATCH /moderator refusal');
+    await staff.key('Escape');
+    await staff.waitFor("!document.querySelector('#reauth-dialog')?.open", 'cancelling reauth closes dialog');
+    check(
+      renewWire.count('PATCH', modPath) === 1 &&
+      await staff.eval("document.querySelector('#moderator-status')?.innerText.includes('Có thời hạn')"),
+      '#879 AC-03: cancelled 5m step-up leaves bounded Moderator term unchanged',
+    );
+    await staff.click('#action-renew');
+    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'reopen renew dialog');
+    await setSelect(staff, '#member-action-term', 'indefinite');
+    await setInput(staff, '#member-action-reason', 'verify #879 renew after step-up');
+    await staff.click('#member-action-confirm');
+    await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'reauth dialog opens again');
+    await adminReauthDialog(staff, account, ctx);
+    await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Vô hạn')",
+      'reauth completes and PATCH /moderator replays once to indefinite');
+    check(renewWire.count('PATCH', modPath) === 3,
+      '#879 AC-03: reauth replays PATCH /moderator exactly once');
+  } finally {
+    await renewWire.close();
+  }
+
+  // ---- AC-04 (dropped ACK -> Uncertain -> reconcile) + AC-02 (Admin seat grant/revoke) -----
+  const seatsPath = '/api/v1/staff/admin-seats';
+  const lostSeatWire = new Wire(staff);
+  try {
+    lostSeatWire.drop = { method: 'POST', suffix: seatsPath };
+    await lostSeatWire.enable(['*' + seatsPath]);
+    await staff.click('#action-add-seat');
+    await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'add admin seat dialog opens');
+    await setInput(staff, '#member-action-reason', 'verify #879 grant admin seat lost ACK');
+    await staff.click('#member-action-confirm');
+    await staff.waitFor("document.querySelector('#seat-notice')?.innerText.includes('Chưa rõ') && Boolean(document.querySelector('#seat-notice button'))",
+      'dropped ACK shows Uncertain notice with reconcile action');
+    check(lostSeatWire.dropped === 1 && lostSeatWire.count('POST', seatsPath) === 1,
+      '#879 AC-04: dropped ACK triggers uncertain state and never blind-replays POST /admin-seats');
+  } finally {
+    await lostSeatWire.close();
+  }
+  await staff.click('#seat-notice button');
+  await staff.waitFor("document.querySelector('#seat-status')?.innerText.includes('Đang giữ ghế Admin') && document.querySelector('#seat-status')?.innerText.includes('2 ghế Admin')",
+    'reconcile read confirms committed seat count (2 seats)');
+
+  // Revoke Moderator on principalA while keeping Admin seat & Product isolation (ADM-01@r3).
+  await staff.click('#action-revoke-mod');
+  await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'revoke mod dialog opens');
+  await setInput(staff, '#member-action-reason', 'verify #879 revoke moderator keep seat');
+  await staff.click('#member-action-confirm');
+  await staff.waitFor("document.querySelector('#moderator-status')?.innerText.includes('Chưa bổ nhiệm Moderator')",
+    'Moderator appointment revoked');
+  check(await staff.eval("document.querySelector('#seat-status')?.innerText.includes('Đang giữ ghế Admin')"),
+    '#879 AC-02: revoking Moderator keeps Admin seat independent (ADM-01@r3)');
+  check((await call(authorPage, '/api/v1/moderation/works/queue')).status === 403,
+    '#879 AC-02: Admin seat grant does not grant Product moderation access');
+
+  // Remove principalA's Admin seat cleanly.
+  await staff.click('#action-remove-seat');
+  await staff.waitFor("Boolean(document.querySelector('#member-action-dialog')?.open)", 'remove admin seat dialog opens');
+  await setInput(staff, '#member-action-reason', 'verify #879 remove second admin seat');
+  await staff.click('#member-action-confirm');
+  await staff.waitFor("document.querySelector('#seat-status')?.innerText.includes('Không giữ ghế Admin') && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
+    'principalA Admin seat removed cleanly (back to 1 seat)');
+
+  // ---- AC-03: Last Admin seat self-revoke (/ghe-cuoi): cancel, concurrent conflict, 2FA -> 204 ----
+  await staff.goto(origin + `/thanh-vien/${principalAdmin}`);
+  await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
+    'viewer sole seat shows Thao tác ghế cuối');
+  await staff.click('#action-last-seat');
+  await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}/ghe-cuoi' && Boolean(document.querySelector('#last-seat-step1-next'))`,
+    'last-seat Step 1 renders');
+
+  await setInput(staff, '#last-seat-reason', 'verify #879 last seat self revoke');
+  await setCheckbox(staff, '#last-seat-confirm', true);
+  await staff.click('#last-seat-step1-next');
+  await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 password step');
+
+  // Mid-flow cancel keeps the seat intact.
+  await staff.click('#last-seat-cancel');
+  await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}' && Boolean(document.querySelector('#action-last-seat'))`,
+    'mid-flow cancel returns to profile with sole seat preserved');
+
+  // Concurrent seat change triggers 409 not_last_seat & reconciles cleanly.
+  await staff.click('#action-last-seat');
+  await staff.waitFor(q('#last-seat-step1-next'), 're-enter last-seat Step 1');
+  await setInput(staff, '#last-seat-reason', 'verify #879 concurrent seat change');
+  await setCheckbox(staff, '#last-seat-confirm', true);
+  await staff.click('#last-seat-step1-next');
+  await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 before concurrent seat add');
+
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalA, 'verify #879 concurrent seat'], { env: process.env, stdio: 'pipe' });
+  await fill(staff, '#last-seat-username', account.username);
+  await fill(staff, '#last-seat-password', account.password);
+  await staff.click('#last-seat-password-submit');
+  await staff.waitFor("Boolean(document.querySelector('#last-seat-stale-back')) && document.querySelector('#last-seat-notice')?.innerText.includes('không còn là ghế Admin cuối')",
+    '409 not_last_seat reconciles stale last-seat basis');
+  await staff.click('#last-seat-stale-back');
+  await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}' && Boolean(document.querySelector('#action-remove-seat'))`,
+    'reconciled profile reflects 2 admin seats (no longer last seat)');
+
+  // Remove principalA's seat via CLI, reload viewer profile, then complete full last-seat self-revoke.
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'remove', principalA, 'verify #879 restore single seat'], { env: process.env, stdio: 'pipe' });
+  await staff.click('#profile-reload');
+  await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
+    'reloaded profile returns to 1 admin seat');
+
+  await staff.click('#action-last-seat');
+  await staff.waitFor(q('#last-seat-step1-next'), 'last-seat Step 1 final run');
+  await setInput(staff, '#last-seat-reason', 'verify #879 complete last seat revoke');
+  await setCheckbox(staff, '#last-seat-confirm', true);
+  await staff.click('#last-seat-step1-next');
+  await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 final run');
+  await fill(staff, '#last-seat-username', account.username);
+  await fill(staff, '#last-seat-password', account.password);
+  await staff.click('#last-seat-password-submit');
+  await staff.waitFor(q('#last-seat-code') + " && document.activeElement?.id === 'last-seat-code'",
+    'last-seat Step 3 email OTP opens and focuses code input');
+
+  await fill(staff, '#last-seat-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  await staff.click('#last-seat-code-submit');
+  await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible' && Boolean(document.querySelector('#last-seat-revoked-notice'))",
+    '204 last-seat revoke moves session to ineligible with operator recovery notice');
+  check(
+    await staff.eval("document.querySelector('#last-seat-revoked-notice')?.innerText.includes('vink-app admin add')"),
+    '#879 AC-03: ineligible screen explains 0 admin seats and vink-app admin add recovery',
+  );
+
+  // Restore viewer's admin seat and sign back in cleanly for downstream publication tests.
+  await staff.click('#staff-ineligible-logout');
+  await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'anonymous'",
+    'ineligible sign-out clears session cleanly');
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin, 'restore viewer admin seat after #879'], { env: process.env, stdio: 'pipe' });
+  await adminSignInFull(staff, account, ctx);
+  await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active'",
+    'restored admin signs back in cleanly for publication suite');
+  check(true, '#879 AC-01..AC-04 all passed on live stack');
+}

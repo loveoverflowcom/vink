@@ -32,4 +32,4 @@ vink-ui = { path = "../../packages/ui-system/leptos" }
 # Device-local timestamps (Intl adapter shared with Product).
 vink-patterns = { path = "../../packages/ui-system/patterns/leptos" }
 gloo-net = { version = "0.7.0", default-features = false, features = ["http", "json"] }
-web-sys = { version = "0.3.107", features = ["AbortSignal", "Document", "Element", "HtmlElement", "RequestCache", "RequestCredentials", "RequestMode", "Window"] }
+web-sys = { version = "0.3.107", features = ["AbortSignal", "Document", "Element", "FocusOptions", "History", "HtmlElement", "RequestCache", "RequestCredentials", "RequestMode", "Window"] }

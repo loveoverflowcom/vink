@@ -52,18 +52,6 @@ export async function adminAudit(page, { check, capture = true }) {
     await page.send('Page.reload', { ignoreCache: true });
     await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.querySelector('[data-draft-link="admin"]')`, 'gallery available offline from business services', 60000);
     await page.click('[data-draft-link="admin"]');
-    await waitFor('members-page');
-
-    // Epic journey in one Admin host. Cancel the demonstration before removing the sole seat.
-    await open('last-seat');
-    await byKeyboard('action-last-seat');
-    await waitFor('last-seat-page');
-    check(await textIn('last-seat-page', '0 ghế Admin'), '#832: last-seat warns about leaving no Admin');
-    await page.click('#last-seat-cancel');
-    await waitFor('seat-status');
-    check(await textIn('seat-status', 'Đang giữ ghế Admin'), '#832: cancelling retains the last seat');
-
-    await page.click('#adm-rail-primary a[href="#admin/moderation"]');
     await waitFor('moderation-page');
     await page.eval(`document.querySelector('#mod-list [id^="mod-item-work-"]').click()`);
     await waitFor('work-history-list');

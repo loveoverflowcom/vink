@@ -128,7 +128,10 @@ pub fn parse_hash(hash: &str) -> Selection {
         .scenarios
         .iter()
         .find(|s| s.id == scenario)
-        .map_or("default", |s| s.id);
+        .map_or_else(
+            || entry.scenarios.first().map_or("default", |s| s.id),
+            |s| s.id,
+        );
     Selection { entry, scenario }
 }
 
@@ -270,7 +273,11 @@ pub fn App() -> impl IntoView {
                                     view! {
                                         <li>
                                             <a
-                                                href=format!("#{}/default", entry.id)
+                                                href=format!(
+                                                    "#{}/{}",
+                                                    entry.id,
+                                                    entry.scenarios.first().map_or("default", |s| s.id)
+                                                )
                                                 aria-current=current
                                                 data-draft-link=entry.id
                                             >
@@ -902,10 +909,10 @@ mod tests {
         );
         let s = parse_hash("#foundation.motion/nope");
         assert_eq!((s.entry.id, s.scenario), ("foundation.motion", "default"));
-        let s = parse_hash("#admin/last-seat");
-        assert_eq!((s.entry.id, s.scenario), ("admin", "last-seat"));
+        let s = parse_hash("#admin/moderation");
+        assert_eq!((s.entry.id, s.scenario), ("admin", "moderation"));
         let s = parse_hash("#admin/unknown");
-        assert_eq!((s.entry.id, s.scenario), ("admin", "default"));
+        assert_eq!((s.entry.id, s.scenario), ("admin", "moderation"));
         let s = parse_hash("");
         assert_eq!((s.entry.id, s.scenario), (ENTRIES[0].id, "default"));
     }

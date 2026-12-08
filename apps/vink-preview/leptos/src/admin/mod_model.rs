@@ -8,8 +8,7 @@
 use unicode_normalization::UnicodeNormalization;
 use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
 
-use super::backend::{Failure, Id};
-use super::list::problem_kind;
+use super::backend::{Failure, Id, problem_kind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkReviewPolicy {

@@ -167,7 +167,6 @@ impl AdminHost {
     // ---- Open, Back and the detail read ----
 
     fn push_feedback_route(self, route: Route, focus: &'static str, message: String) {
-        self.leave_last_seat_if_needed(&route);
         self.fb_notice.set(None);
         let mut pushed = None;
         self.history.update(|h| {
@@ -210,7 +209,6 @@ impl AdminHost {
         if prev_is_inbox && browser_back() {
             return;
         }
-        self.leave_last_seat_if_needed(&Route::Feedback);
         self.fb_notice.set(None);
         let mut pushed = None;
         self.history.update(|h| {

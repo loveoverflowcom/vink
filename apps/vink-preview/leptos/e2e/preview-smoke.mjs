@@ -10,7 +10,6 @@
 // to open; this script asserts structure and computed values, not visual quality.
 
 import { adminAudit } from './admin-audit.mjs';
-import { adminDraft } from './admin-draft.mjs';
 import { adminFeedback } from './admin-feedback.mjs';
 import { adminModeration } from './admin-moderation.mjs';
 import { expressionPilot } from './expressions-smoke.mjs';
@@ -2373,7 +2372,6 @@ try {
   // bounded wait; interaction assertions retain the shorter default timeout.
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
   if (adminOnly) {
-    await adminDraft(page, { check, capture: true });
     await adminModeration(page, { check, capture: true });
     await adminFeedback(page, { check, capture: true });
     await adminAudit(page, { check, capture: true });
@@ -2384,7 +2382,6 @@ try {
   else if (args['actions-only'] === '1') { await actionSurfaces(page); await toggles(page); }
   else await overlayCaptures(page, {out:args.out, version, check});
   if (fullSuite) {
-    await adminDraft(page, { check, capture: true });
     await adminModeration(page, { check, capture: true });
     await adminFeedback(page, { check, capture: true });
     await adminAudit(page, { check, capture: true });

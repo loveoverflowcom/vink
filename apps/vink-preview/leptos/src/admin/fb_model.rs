@@ -6,8 +6,7 @@
 
 use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
 
-use super::backend::{Failure, Id};
-use super::list::problem_kind;
+use super::backend::{Failure, Id, problem_kind};
 
 /// `kind` on the wire. Account/privacy/technical feedback and content reports escalated by a
 /// Moderator arrive through different Staff lanes but share one Admin inbox.

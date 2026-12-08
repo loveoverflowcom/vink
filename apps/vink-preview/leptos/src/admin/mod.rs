@@ -14,13 +14,9 @@ mod fb_host;
 pub mod fb_model;
 mod feedback;
 pub mod fixture;
-pub mod flow;
 mod groups;
 pub mod history;
 mod host;
-mod last_seat;
-pub mod list;
-mod members;
 mod mod_appeal;
 pub mod mod_backend;
 mod mod_comment;
@@ -29,7 +25,6 @@ pub mod mod_model;
 mod mod_shared;
 mod mod_work;
 mod moderation;
-mod profile;
 
 use leptos::prelude::*;
 use vink_ui::values::{CatalogEntry, Scenario};
@@ -41,58 +36,22 @@ use vink_ui::{
 
 use audit::{AuditEventPage, AuditPage};
 use feedback::{FeedbackDetailPage, FeedbackGroupPage};
-use groups::{FixtureControls, ReauthDialog, SystemGroupPage};
+use groups::{FixtureControls, MembersMovedPage, ReauthDialog, SystemGroupPage};
 use history::{Group, Route};
 use host::{AdminHost, Gate};
-use last_seat::LastSeatPage;
-use members::MembersPage;
 use mod_appeal::AppealDetailPage;
 use mod_comment::CommentDetailPage;
 use mod_work::WorkDetailPage;
 use moderation::ModerationPage;
-use profile::ProfilePage;
 
-/// Gallery registration for the Leptos-only Vink Admin draft (`#admin/<scenario>`).
-/// PR 2–4 (#834, #835, #836) add their scenarios and group views here without touching the
-/// shared UI System catalog or CMP.
+/// Gallery registration for the remaining Vink Admin UX drafts (#834–#836) in Leptos Preview.
+/// Members & Admin seats (#879) have graduated to `apps/vink-admin`.
 pub const ENTRY: CatalogEntry = CatalogEntry {
     id: "admin",
     family: "screen",
     label: "Vink Admin — Bản nháp",
-    summary: "Bản nháp UX bốn nhóm (Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
+    summary: "Bản nháp UX (Kiểm duyệt & AI · Phản hồi · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
     scenarios: &[
-        Scenario {
-            id: "default",
-            label: "Thành viên (14 người, 5/trang)",
-        },
-        Scenario {
-            id: "loading",
-            label: "Đang tải (giữ phản hồi)",
-        },
-        Scenario {
-            id: "no-results",
-            label: "Tìm không khớp",
-        },
-        Scenario {
-            id: "error",
-            label: "Lỗi đọc đầu tiên",
-        },
-        Scenario {
-            id: "reauth",
-            label: "Quá 5 phút (cần xác thực lại)",
-        },
-        Scenario {
-            id: "last-seat",
-            label: "Ghế Admin cuối cùng",
-        },
-        Scenario {
-            id: "session-expired",
-            label: "Hết phiên Staff (401)",
-        },
-        Scenario {
-            id: "permission-lost",
-            label: "Mất quyền Admin (403)",
-        },
         Scenario {
             id: "moderation",
             label: "Kiểm duyệt & AI · Cấu hình & Hàng chờ (PR 2)",
@@ -158,7 +117,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         .scenarios
         .iter()
         .find(|s| s.id == scenario)
-        .map_or("default", |s| s.id);
+        .map_or("moderation", |s| s.id);
     Some(view! { <AdminDraft scenario=scenario /> }.into_any())
 }
 
@@ -374,9 +333,7 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                                 .into_any()
                             }
                             Gate::Active => match host.history.with(|h| h.current().clone()) {
-                                Route::Members => view! { <MembersPage /> }.into_any(),
-                                Route::Profile(id) => view! { <ProfilePage principal_id=id /> }.into_any(),
-                                Route::LastSeat(id) => view! { <LastSeatPage principal_id=id /> }.into_any(),
+                                Route::Members => view! { <MembersMovedPage /> }.into_any(),
                                 Route::Moderation => view! { <ModerationPage /> }.into_any(),
                                 Route::ModerationWork(id) => view! { <WorkDetailPage work_id=id /> }.into_any(),
                                 Route::ModerationAppeal(id) => view! { <AppealDetailPage appeal_id=id /> }.into_any(),

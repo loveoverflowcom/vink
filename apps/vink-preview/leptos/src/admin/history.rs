@@ -57,8 +57,7 @@ impl Group {
     /// The gallery scenario that opens this group (a real link: copy it, open it in a new tab).
     pub const fn scenario(self) -> &'static str {
         match self {
-            Self::Members => "default",
-            Self::Moderation => "moderation",
+            Self::Members | Self::Moderation => "moderation",
             Self::Feedback => "feedback",
             Self::System => "system",
         }
@@ -77,8 +76,6 @@ impl Group {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     Members,
-    Profile(Id),
-    LastSeat(Id),
     Moderation,
     ModerationWork(Id),
     ModerationAppeal(Id),
@@ -91,11 +88,11 @@ pub enum Route {
 }
 
 impl Route {
-    /// The group a route belongs to: a profile is still "Thành viên"; moderation details stay
-    /// under "Kiểm duyệt & AI"; a report's detail stays under "Phản hồi".
+    /// The group a route belongs to: moderation details stay under "Kiểm duyệt & AI";
+    /// a report's detail stays under "Phản hồi".
     pub fn group(&self) -> Group {
         match self {
-            Self::Members | Self::Profile(_) | Self::LastSeat(_) => Group::Members,
+            Self::Members => Group::Members,
             Self::Moderation
             | Self::ModerationWork(_)
             | Self::ModerationAppeal(_)
@@ -178,19 +175,17 @@ mod tests {
             assert_eq!(Group::parse(group.key()), Some(group));
             assert_eq!(group.route().group(), group);
         }
-        assert_eq!(Route::Profile("x".into()).group(), Group::Members);
-        assert_eq!(Route::LastSeat("x".into()).group(), Group::Members);
         assert_eq!(Route::FeedbackDetail("x".into()).group(), Group::Feedback);
     }
 
     #[test]
     fn push_and_go_behave_like_a_browser_stack() {
-        let mut h = History::new(Route::Members);
-        assert!(!h.push(Route::Members), "same page adds nothing");
-        assert!(h.push(Route::Profile("a".into())));
-        assert!(h.push(Route::LastSeat("a".into())));
+        let mut h = History::new(Route::Moderation);
+        assert!(!h.push(Route::Moderation), "same page adds nothing");
+        assert!(h.push(Route::Feedback));
+        assert!(h.push(Route::FeedbackDetail("a".into())));
         assert_eq!((h.index(), h.len()), (2, 3));
-        assert_eq!(h.go(1), Some(&Route::Profile("a".into())));
+        assert_eq!(h.go(1), Some(&Route::Feedback));
         assert_eq!(h.previous(), Some(0));
         assert!(
             h.push(Route::System),
@@ -199,6 +194,6 @@ mod tests {
         assert_eq!((h.index(), h.len()), (2, 3));
         assert_eq!(h.go(9), None);
         assert_eq!(h.current(), &Route::System);
-        assert_eq!(History::new(Route::Members).previous(), None);
+        assert_eq!(History::new(Route::Moderation).previous(), None);
     }
 }

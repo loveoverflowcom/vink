@@ -20,6 +20,7 @@ use vink_ui::{
 };
 
 pub mod api;
+mod members;
 mod pages;
 mod reauth;
 pub mod session;
@@ -143,18 +144,38 @@ fn observe_expiry(session: AdminSession) {
     let _ = session;
 }
 
-fn focus_target(id: impl Into<String>) {
-    let id = id.into();
+pub(crate) fn focus_target(id: impl Into<String>) {
     #[cfg(target_arch = "wasm32")]
-    request_animation_frame(move || {
-        use wasm_bindgen::JsCast;
-        if let Some(target) = document()
-            .get_element_by_id(&id)
-            .and_then(|target| target.dyn_into::<web_sys::HtmlElement>().ok())
-        {
-            let _ = target.focus();
-        }
-    });
+    {
+        let id = id.into();
+        request_animation_frame(move || {
+            use wasm_bindgen::JsCast;
+            if let Some(html) = document()
+                .get_element_by_id(&id)
+                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                let _ = html.focus();
+            }
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = id.into();
+}
+
+fn focus_target_or_main(id: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let id = id.to_owned();
+        request_animation_frame(move || {
+            use wasm_bindgen::JsCast;
+            let target = document()
+                .get_element_by_id(&id)
+                .or_else(|| document().get_element_by_id("main"));
+            if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
+                let _ = html.focus();
+            }
+        });
+    }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = id;
 }
@@ -211,6 +232,15 @@ fn Ineligible() -> impl IntoView {
     view! {
         <Centered>
             <Heading level=HeadingLevel::H1>"Tài khoản không có quyền quản trị"</Heading>
+            {move || session.last_seat_revoked.get().then(|| view! {
+                <div id="last-seat-revoked-notice">
+                    <vink_ui::InlineNotice
+                        tone=vink_ui::Tone::Info
+                        title="Đã thu hồi ghế Admin cuối cùng"
+                        message="Hệ thống hiện còn 0 ghế Admin và phiên này đã mất quyền quản trị. Để phục hồi, người vận hành có quyền cơ sở dữ liệu chạy: vink-app admin add"
+                    />
+                </div>
+            })}
             <Text role=TypeRole::Body>
                 "Tài khoản này đã đăng nhập nhưng hiện không giữ ghế Admin, hoặc đang bị hạn chế. Quyền Moderator chỉ dùng trên vink.forum."
             </Text>
@@ -246,6 +276,7 @@ fn Unavailable() -> impl IntoView {
 fn Shell() -> impl IntoView {
     let session = AdminSession::get();
     let reauth = Reauth::provide();
+    let store = members::MembersStore::provide();
     let location = use_location();
     let path = Memo::new(move |_| location.pathname.get());
     Effect::new(move |previous: Option<String>| {
@@ -253,7 +284,38 @@ fn Shell() -> impl IntoView {
         if previous.as_ref().is_some_and(|old| *old != next) {
             reauth.close();
         }
-        focus_target("main");
+        if previous
+            .as_ref()
+            .is_some_and(|old| old.ends_with("/ghe-cuoi"))
+            && !next.ends_with("/ghe-cuoi")
+        {
+            store.close_last_seat_flow();
+        }
+        if next == "/thanh-vien" {
+            if let Some((scroll_y, focus_pid)) = store.consume_return_restore() {
+                members::restore_members_scroll_and_focus(scroll_y, focus_pid);
+            } else {
+                members::scroll_window_to_top();
+                focus_target("main");
+            }
+        } else if next.starts_with("/thanh-vien/") && next.ends_with("/ghe-cuoi") {
+            members::scroll_window_to_top();
+            focus_target_or_main("last-seat-heading");
+        } else if next.starts_with("/thanh-vien/") {
+            members::scroll_window_to_top();
+            if previous
+                .as_ref()
+                .is_some_and(|old| old.ends_with("/ghe-cuoi"))
+            {
+                focus_target_or_main("action-last-seat");
+            } else {
+                focus_target_or_main("profile-heading");
+            }
+        } else {
+            store.clear_return_restore();
+            members::scroll_window_to_top();
+            focus_target("main");
+        }
         next
     });
     let expanded = RwSignal::new(rail_starts_expanded());
@@ -323,7 +385,9 @@ fn Shell() -> impl IntoView {
             <main id="main" class="vk-admin-main" tabindex="-1">
                 <Routes fallback=pages::NotFound>
                     <Route path=path!("/") view=pages::Overview />
-                    <Route path=path!("/thanh-vien") view=pages::Members />
+                    <Route path=path!("/thanh-vien") view=members::MembersPage />
+                    <Route path=path!("/thanh-vien/:principal_id") view=members::ProfilePage />
+                    <Route path=path!("/thanh-vien/:principal_id/ghe-cuoi") view=members::LastSeatPage />
                     <Route path=path!("/kiem-duyet") view=pages::Moderation />
                     <Route path=path!("/phan-hoi") view=pages::Feedback />
                     <Route path=path!("/he-thong") view=pages::System />
