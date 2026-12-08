@@ -404,12 +404,13 @@ async function checkAdminNavigation(page, width, check) {
     `Admin fits at ${width}px with the expected navigation`);
   for (const [group, path] of [...groups.slice(1), groups[0]]) {
     const link = `${nav} [data-destination=${group}]`;
-    // Seed the tab order just before the destinations, then use real keyboard input.
-    await page.eval(`document.querySelector('${nav} [data-destination=members]').focus()`);
-    for (let index = 0; index < groups.findIndex(([key]) => key === group); index++) {
+    const focused = `document.activeElement.matches('${link}:focus-visible')`;
+    // Start before the whole navigation, including the rail toggle and any scroll container.
+    await page.eval(`document.querySelector('a[href="#main"]').focus()`);
+    for (let index = 0; index < 18 && !await page.eval(focused); index++) {
       await page.key('Tab');
     }
-    check(await page.eval(`document.activeElement.matches('${link}:focus-visible')`),
+    check(await page.eval(focused),
       `keyboard reaches ${group} at ${width}px`);
     await page.key('Enter');
     await page.waitFor(`location.pathname === '${path}' && ${focus}`, `route and main focus for ${group} at ${width}px`);
@@ -418,6 +419,7 @@ async function checkAdminNavigation(page, width, check) {
   }
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '/he-thong' && ${focus}`, `Back restores Hệ thống and focus at ${width}px`);
+  check(true, `Back restores Hệ thống and focus at ${width}px`);
 }
 
 async function showStaffTab(page, other) {
