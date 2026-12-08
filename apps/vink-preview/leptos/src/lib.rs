@@ -9,7 +9,6 @@
 // Deeply nested specimen views exceed the default type-query depth.
 #![recursion_limit = "256"]
 
-mod admin;
 mod components;
 mod discovery_reputation;
 mod endorsement;
@@ -105,25 +104,18 @@ const INSPECTED: [&str; 9] = [
     "color-scheme",
 ];
 
-/// Leptos-only Web UX drafts (temporary previews removed when real Product/Admin UI replaces them).
-pub const DRAFTS: &[CatalogEntry] = &[admin::ENTRY];
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
     pub entry: &'static CatalogEntry,
     pub scenario: &'static str,
 }
 
-/// `#foundation.typography/combining-marks` or `#admin/last-seat` → that entry and scenario;
+/// `#foundation.typography/combining-marks` → that entry and scenario;
 /// anything unknown falls back to the first entry's default scenario.
 pub fn parse_hash(hash: &str) -> Selection {
     let hash = hash.trim_start_matches('#');
     let (id, scenario) = hash.split_once('/').unwrap_or((hash, "default"));
-    let entry = ENTRIES
-        .iter()
-        .chain(DRAFTS.iter())
-        .find(|e| e.id == id)
-        .unwrap_or(&ENTRIES[0]);
+    let entry = ENTRIES.iter().find(|e| e.id == id).unwrap_or(&ENTRIES[0]);
     let scenario = entry
         .scenarios
         .iter()
@@ -263,32 +255,6 @@ pub fn App() -> impl IntoView {
                 <div class="vkp-workbench flex flex-wrap gap-vk-6 items-start">
                     <nav id="catalog-nav" class="vkp-nav grid [grid-template-columns:minmax(0,1fr)] gap-vk-3 [min-inline-size:0]" aria-label="Danh mục preview">
                         <a href="/expressions.html" class="vk-ui-link">"Thử biểu cảm · Mẫu"</a>
-                        <ul class="vkp-entries vkp-drafts" aria-label="Bản nháp UX Web">
-                            {DRAFTS
-                                .iter()
-                                .map(|entry| {
-                                    let current = move || {
-                                        (selection.get().entry.id == entry.id).then_some("page")
-                                    };
-                                    view! {
-                                        <li>
-                                            <a
-                                                href=format!(
-                                                    "#{}/{}",
-                                                    entry.id,
-                                                    entry.scenarios.first().map_or("default", |s| s.id)
-                                                )
-                                                aria-current=current
-                                                data-draft-link=entry.id
-                                            >
-                                                <span>{entry.label}</span>
-                                                <small>{entry.id}</small>
-                                            </a>
-                                        </li>
-                                    }
-                                })
-                                .collect_view()}
-                        </ul>
                         <label class="vkp-search">
                             <span>"Tìm họ, thành phần, kịch bản"</span>
                             <input
@@ -529,8 +495,7 @@ pub fn specimen(id: &str, scenario: &str) -> AnyView {
         "foundation.typography" => typography(scenario == "combining-marks"),
         "foundation.shape-spacing" => shape_spacing(),
         "foundation.motion" => motion_specimen(),
-        other => admin::specimen(other, scenario)
-            .or_else(|| screens::specimen(other, scenario))
+        other => screens::specimen(other, scenario)
             .or_else(|| endorsement::specimen(other, scenario))
             .or_else(|| discovery_reputation::specimen(other, scenario))
             .or_else(|| notifications::specimen(other, scenario))
@@ -910,9 +875,7 @@ mod tests {
         let s = parse_hash("#foundation.motion/nope");
         assert_eq!((s.entry.id, s.scenario), ("foundation.motion", "default"));
         let s = parse_hash("#admin/moderation");
-        assert_eq!((s.entry.id, s.scenario), ("admin", "moderation"));
-        let s = parse_hash("#admin/unknown");
-        assert_eq!((s.entry.id, s.scenario), ("admin", "moderation"));
+        assert_eq!((s.entry.id, s.scenario), (ENTRIES[0].id, "default"));
         let s = parse_hash("");
         assert_eq!((s.entry.id, s.scenario), (ENTRIES[0].id, "default"));
     }

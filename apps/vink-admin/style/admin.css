@@ -191,6 +191,22 @@ body {
   flex: 0 0 auto;
 }
 
+.vk-admin-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--vk-space-3);
+  align-items: start;
+  padding: var(--vk-space-1);
+}
+
+.vk-admin-filters > .vk-admin-actions {
+  grid-column: 1 / -1;
+}
+
+.vk-admin-event .vk-admin-code {
+  overflow-wrap: anywhere;
+}
+
 .vk-admin-summary {
   margin: 0;
   color: var(--vk-on-surface-variant);

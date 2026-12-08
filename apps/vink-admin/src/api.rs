@@ -60,20 +60,20 @@ pub enum EvaluatorReadiness {
     Qualified182,
 }
 
-#[derive(Debug, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct AutomationPolicyChange {
     pub work_review_policy: WorkReviewPolicy,
     pub expected_version: i64,
     pub reason: String,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct SystemAuditPage {
     pub items: Vec<SystemAuditEvent>,
     pub next_cursor: Option<String>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct SystemAuditEvent {
     pub occurred_at: String,
     pub actor_id: Option<String>,
@@ -151,14 +151,14 @@ pub struct StaffReportResolution {
     pub version: i64,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct SystemStatus {
     pub automation: Automation,
     pub outbox_dead_count: i64,
     pub staff: StaffConfigPosture,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffConfigPosture {
     pub sign_in_enabled: bool,
     pub reauthentication_window_seconds: i64,
@@ -502,7 +502,12 @@ fn error_code(text: &str) -> Option<String> {
 
 impl proto::Decode for Automation {
     fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
-        let value = proto::moderation::AutomationState::decode(bytes).ok()?;
+        Automation::from_proto(proto::moderation::AutomationState::decode(bytes).ok()?)
+    }
+}
+
+impl Automation {
+    fn from_proto(value: proto::moderation::AutomationState) -> Option<Self> {
         Some(Self {
             mode: value.mode,
             version: value.version,
@@ -521,6 +526,62 @@ impl proto::Decode for Automation {
             work_routing: Some(value.work_routing),
         })
     }
+}
+
+impl proto::Decode for SystemStatus {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::SystemStatus::decode(bytes).ok()?;
+        let staff = value.staff?;
+        Some(Self {
+            automation: Automation::from_proto(value.automation?)?,
+            outbox_dead_count: value.outbox_dead_count,
+            staff: StaffConfigPosture {
+                sign_in_enabled: staff.sign_in_enabled,
+                reauthentication_window_seconds: staff.reauthentication_window_seconds,
+            },
+        })
+    }
+}
+
+impl proto::Decode for SystemAuditPage {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::moderation::AuditPage::decode(bytes).ok()?;
+        Some(Self {
+            items: value
+                .items
+                .into_iter()
+                .map(|event| SystemAuditEvent {
+                    occurred_at: event.occurred_at,
+                    actor_id: event.actor_id,
+                    action_kind: event.action_kind,
+                    target_type: event.target_type,
+                    target_id: event.target_id,
+                    related_id: event.related_id,
+                    result: event.result,
+                })
+                .collect(),
+            next_cursor: value.next_cursor,
+        })
+    }
+}
+
+pub async fn read_automation() -> Result<Automation, Failure> {
+    request_typed::<(), _>(&proto::operations::STAFF_MODERATION_AUTOMATION, None).await
+}
+
+pub async fn read_system_status() -> Result<SystemStatus, Failure> {
+    request_typed::<(), _>(&proto::operations::STAFF_MODERATION_SYSTEM_STATUS, None).await
+}
+
+/// `query` is the encoded filter and cursor (`system::state::AuditQuery::path_query`).
+pub async fn list_system_audit(query: &str) -> Result<SystemAuditPage, Failure> {
+    let path = format!("{SYSTEM_AUDIT}{query}");
+    request_typed_path::<(), _>(
+        &proto::operations::STAFF_MODERATION_SYSTEM_AUDIT,
+        &path,
+        None,
+    )
+    .await
 }
 
 /// A migrated operation uses its generated metadata and selects the codec before transmission.
@@ -2282,6 +2343,35 @@ mod tests {
         assert!(!status.staff.sign_in_enabled);
         assert_eq!(status.staff.reauthentication_window_seconds, 300);
         assert_eq!(status.outbox_dead_count, 2);
+    }
+
+    #[test]
+    fn staff_system_and_automation_decode_provider_protobuf_fixtures() {
+        use proto::Decode;
+        let read = |name: &str| std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+        for name in [
+            "staff.automation.response",
+            "staff.automation.paused",
+            "staff.system.status",
+            "staff.system.audit",
+        ] {
+            let bytes = read(name);
+            let json = std::fs::read_to_string(format!("{FIXTURES}/{name}.json")).unwrap();
+            match name {
+                "staff.system.status" => assert_eq!(
+                    SystemStatus::decode(200, &bytes),
+                    decode_success::<SystemStatus>(&json)
+                ),
+                "staff.system.audit" => assert_eq!(
+                    SystemAuditPage::decode(200, &bytes),
+                    decode_success::<SystemAuditPage>(&json)
+                ),
+                _ => assert_eq!(
+                    Automation::decode(200, &bytes),
+                    decode_success::<Automation>(&json)
+                ),
+            }
+        }
     }
 
     #[test]

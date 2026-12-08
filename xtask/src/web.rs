@@ -413,6 +413,7 @@ enum IdentityPhase {
     PublicationAuthor,
     AdminModeration,
     AdminFeedback,
+    AdminSystem,
     Collections,
     Review {
         author: u16,
@@ -511,6 +512,7 @@ fn auth_web(
                 | IdentityPhase::PublicationAuthor
                 | IdentityPhase::AdminModeration
                 | IdentityPhase::AdminFeedback
+                | IdentityPhase::AdminSystem
                 | IdentityPhase::Collections
                 | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
@@ -562,6 +564,7 @@ fn auth_web(
         IdentityPhase::PublicationAuthor
             | IdentityPhase::AdminModeration
             | IdentityPhase::AdminFeedback
+            | IdentityPhase::AdminSystem
     ) {
         Some(free_port()?)
     } else {
@@ -573,6 +576,7 @@ fn auth_web(
             | IdentityPhase::PublicationAuthor
             | IdentityPhase::AdminModeration
             | IdentityPhase::AdminFeedback
+            | IdentityPhase::AdminSystem
             | IdentityPhase::Collections
             | IdentityPhase::EvaluatorMessage
     ) {
@@ -822,7 +826,8 @@ fn auth_web(
         }
         IdentityPhase::PublicationAuthor
         | IdentityPhase::AdminModeration
-        | IdentityPhase::AdminFeedback => {
+        | IdentityPhase::AdminFeedback
+        | IdentityPhase::AdminSystem => {
             let port = fixture_port.ok_or("missing Vink Admin host port")?;
             let mut host = Command::new("node");
             crate::env::clear_capabilities(&mut host);
@@ -844,6 +849,7 @@ fn auth_web(
             let phase_arg = match phase {
                 IdentityPhase::AdminModeration => "admin-moderation",
                 IdentityPhase::AdminFeedback => "admin-feedback",
+                IdentityPhase::AdminSystem => "admin-system",
                 _ => "publication-author",
             };
             smoke_with_env(
@@ -875,6 +881,7 @@ fn publication_author(
         IdentityPhase::TaxonomyPlayground => "vink_taxonomy_scratch_web",
         IdentityPhase::AdminModeration => "vink_admin_moderation_scratch_web",
         IdentityPhase::AdminFeedback => "vink_admin_feedback_scratch_web",
+        IdentityPhase::AdminSystem => "vink_admin_system_scratch_web",
         _ => PUBLICATION_DATABASE,
     };
     let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
@@ -1214,6 +1221,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                         for (dir, phase) in [
                             ("admin-moderation", IdentityPhase::AdminModeration),
                             ("admin-feedback", IdentityPhase::AdminFeedback),
+                            ("admin-system", IdentityPhase::AdminSystem),
                         ] {
                             let phase_dir = state
                                 .parent()

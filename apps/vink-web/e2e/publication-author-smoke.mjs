@@ -501,6 +501,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   // (MOD-14 emergency stop), but resuming asks for both factors again and is then applied once.
   check(ageStaffSessions(10) >= 1, 'the scratch Staff session is outside the reauthentication window');
   const mode = () => first.eval("document.querySelector('#automation-mode')?.dataset.mode");
+  const settledAutomation = "document.querySelector('#automation-status')?.dataset.reading === 'false'";
   const confirmMode = async (button, what) => {
     await first.click(button);
     await first.waitFor("document.querySelector('#automation-confirm')?.open", 'confirmation for ' + what);
@@ -509,7 +510,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   };
   if (await mode() === 'enabled') {
     await confirmMode('#automation-pause', 'pause');
-    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused by a stale session');
+    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused' && " + settledAutomation, 'paused by a stale session');
     check(true, 'a stale Staff session still pauses automation (MOD-14)');
   }
   const wire = new Wire(first);
@@ -529,11 +530,11 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
       'the reauthentication dialog after the refusal');
     check(await mode() === 'paused', 'a refused resume changed nothing');
     await adminSignIn(first, 'reauth', account, ctx);
-    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'enabled'",
+    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'enabled' && " + settledAutomation,
       'the confirmed resume is sent once after the new sign-in');
-    check(resume.count('POST', modePath) === 2 && resume.count('GET', automationPath) === 1 &&
+    check(resume.count('POST', modePath) === 2 && resume.count('GET', automationPath) === 2 &&
       (await call(second, automationPath)).body.version === prior + 1,
-      'one refused and one admitted resume, with one fresh read and one database transition');
+      'one refused and one admitted resume, a version check before it and a read-back after it, one database transition');
     check(binaryRequest(resume, modePath) && binaryResponse(resume, modePath, 403) &&
       binaryResponse(resume, modePath, 200), 'the browser reads both the typed step-up refusal and binary success');
   } finally { await resume.close(); }
@@ -548,7 +549,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     check(await first.eval("!document.querySelector('#automation-pause, #automation-resume')"),
       'no write action is offered before the reconciliation read returns');
     await lostAck.releaseAnswer();
-    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'a fresh read reconciles the committed pause');
+    await first.waitFor("document.querySelector('#automation-mode')?.dataset.mode === 'paused' && " + settledAutomation, 'a fresh read reconciles the committed pause');
     check(lostAck.dropped === 1 && lostAck.count('POST', modePath) === 1 && lostAck.count('GET', automationPath) === 1,
       'the lost ACK triggers a read and never a second write');
   } finally { await lostAck.close(); }

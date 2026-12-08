@@ -252,11 +252,11 @@ pub fn ModerationHubPage() -> impl IntoView {
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Kiểm duyệt & AI"</Heading>
                 </div>
                 <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Dừng khẩn cấp MOD-14 và xử lý hàng chờ Ca tác phẩm, Nhận xét, Phản đối theo từng nguồn độc lập."
+                    "Chế độ duyệt Works, dừng khẩn cấp MOD-14 và xử lý hàng chờ Ca tác phẩm, Nhận xét, Phản đối theo từng nguồn độc lập."
                 </Text>
             </header>
 
-            <crate::pages::AutomationPanel />
+            <crate::system::AutomationPanel />
 
             <section id="mod-queue-section" class="vk-admin-page" aria-labelledby="mod-queue-title">
                 <div class="vk-admin-backbar">
