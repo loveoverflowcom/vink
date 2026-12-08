@@ -1020,27 +1020,30 @@ a {
   margin-inline-start: auto;
 }
 .vk-draft-search .vk-ui-search__shell {
+  --vk-draft-search-line: var(--vk-field-outline);
   min-block-size: max(48px, var(--vk-density-control-height));
   padding: 0;
   border-radius: 0;
-  background: transparent;
-  border-block-end: 1px solid var(--vk-field-outline);
-  transition: border-color var(--vk-duration-short) var(--vk-ease-emphasized);
+  background: linear-gradient(var(--vk-draft-search-line), var(--vk-draft-search-line)) bottom / 100% 1px no-repeat;
 }
 .vk-draft-search .vk-ui-search__shell:hover {
-  border-block-end-color: var(--vk-on-surface);
+  --vk-draft-search-line: var(--vk-on-surface);
 }
 .vk-draft-search .vk-ui-input { padding-block: 0; }
-/* Mark the editable part while keeping the adjacent submit and clear targets distinct. */
+/* The query focus stroke covers the shell's idle line on the same bottom edge. */
 .vk-draft-search .vk-ui-search__shell:has(.vk-ui-input:focus) { outline: 0; }
 .vk-draft-search .vk-ui-search__query:focus-within {
   box-shadow: inset 0 -2px var(--vk-primary);
 }
 @media (prefers-reduced-motion: reduce) {
-  .vk-draft-search .vk-ui-search__shell { transition: none; }
+  .vk-draft-search { transition: none; }
 }
 @media (forced-colors: active) {
-  .vk-draft-search .vk-ui-search__shell { border: 0; border-block-end: 1px solid ButtonText; }
+  .vk-draft-search .vk-ui-search__shell {
+    background: transparent;
+    border: 0;
+    border-block-end: 1px solid ButtonText;
+  }
   .vk-draft-search .vk-ui-search__query:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 #draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }

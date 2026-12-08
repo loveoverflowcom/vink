@@ -197,6 +197,34 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const heldAppeal = await holdAnswer(page, 'POST', appealPath);
   await page.click('[id^="start-appeal"]');
   await page.waitFor(`document.activeElement?.id?.startsWith('appeal-reason') && document.querySelector('[id^="cancel-appeal"]')`, '#477 Xem xét lại opens and focuses the optional reason with Hủy and Gửi');
+  for (const width of [320, 390, 834, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 900);
+    const field = await page.eval(`(async () => {
+      document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+      document.documentElement.style.fontSize = '${scale}%';
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const input = document.querySelector('textarea[id^="appeal-reason-"]');
+      input.scrollIntoView({block:"nearest"});
+      const box = input.getBoundingClientRect();
+      const label = input.labels[0]?.getBoundingClientRect();
+      const dialog = input.closest("dialog");
+      const frame = dialog.getBoundingClientRect();
+      return {
+        named: input.labels[0]?.textContent.trim() === "Lý do (không bắt buộc)",
+        fits: label?.bottom <= box.top + 1 && box.left >= frame.left && box.right <= frame.right &&
+          dialog.scrollWidth <= dialog.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth,
+        height: box.height, focused: document.activeElement === input,
+      };
+    })()`);
+    check(field.named && field.fits && field.height >= 44 && field.focused,
+      `#921 appeal reason reflows at ${width}px ${theme} ${scale}% ${JSON.stringify(field)}`);
+    await page.capture(`appeal-reason-${width}-${theme}-${scale}`, {
+      textScale: scale, requiredTargets: ['textarea[id^="appeal-reason-"]'],
+    });
+  }
+  await page.viewport(1280, 813);
+  await page.eval("document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme");
   await page.click('[id^="cancel-appeal"]');
   await page.waitFor(`!document.querySelector('[id^="appeal-reason"]') && document.activeElement?.id?.startsWith('start-appeal')`, '#477 Hủy closes the field and returns focus to Xem xét lại');
   check(appealRequests.count() === 0, '#477 opening and cancelling the field sends nothing');
@@ -206,6 +234,10 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   check([200, 201].includes(await heldAppeal.held()), '#706 the real appeal response is held while the action is pending');
   check(await page.eval(`(() => { const b=document.querySelector('[id^="file-appeal"]'); return b?.getAttribute('aria-disabled') === 'true' && b?.getAttribute('aria-busy') === 'true'; })()`),
     '#706 pending appeal exposes disabled and busy states');
+  check(await page.eval(`(() => {
+    const field = document.querySelector('textarea[id^="appeal-reason-"]');
+    return field?.readOnly && !field.disabled && field.closest(".vk-ui-field").dataset.mode === "read-only";
+  })()`), '#921 pending appeal keeps the native reason selectable and read-only');
   const appealPoint = await page.eval(`(() => { const r=document.querySelector('[id^="file-appeal"]').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
   await page.send('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...appealPoint});
   await page.send('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...appealPoint});

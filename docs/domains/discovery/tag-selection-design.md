@@ -104,7 +104,7 @@ Screen #editor-page — viết và lưu một bản nháp
 
 ## Bộ chọn compact trong Editor (#869)
 
-- “Chọn chủ đề” mở một popover và đưa focus vào ô “Tìm…” có tên “Tìm chủ đề”. Danh sách dùng
+- “Chọn chủ đề” mở một popover và đưa focus vào ô tìm gạch chân có nhãn cố định “Tìm chủ đề” (#921). Danh sách dùng
   các chủ đề gốc có sẵn trong catalog khi ô trống và dùng kết quả từ máy chủ khi
   gõ. Tên thay thế đã khớp xuất hiện ngay trong hàng kết quả. Catalog là danh
   sách giới hạn và có thể tìm thêm bằng ô tìm.

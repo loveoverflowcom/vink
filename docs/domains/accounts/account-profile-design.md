@@ -1,4 +1,3 @@
-> **Cập nhật R1-PR2 (#921):** Bút danh (`#profile-pen-name`), Giới thiệu (`#profile-bio`) và dialog địa chỉ tác giả (`#author-handle`) chuyển sang `FieldVariant::Underline` (nhãn cố định phía trên, nền trong suốt, vạch đáy 1px idle / 2px focus/lỗi; giữ nguyên inline commit `#609`/`#724`, `grow=true`, IME, `aria-describedby` và recovery). Quyền riêng tư giữ `RadioGroup` (`RadioVariant::Segmented`) hai giá trị có icon. Xem [components.md](../../../packages/ui-system/shared/components.md).
 
 # Tài khoản và Chỉnh hồ sơ R5
 
@@ -40,10 +39,11 @@ Dialog Handle giữ focus, quota và cảnh báo tại quyết định. Segmente
 lựa chọn đang lưu, phím mũi tên đổi lựa chọn và mở xác nhận, Hủy hoặc Escape trả focus về lựa
 chọn đang lưu. Mỗi ô giữ icon quả địa cầu hoặc khóa ở đầu; ô đang chọn thêm dấu check sau nhãn.
 Vùng chạm tối thiểu 48 CSS px. TextField/TextArea giữ native control,
-label, lỗi và IME. FloatingTonal không có viền bao: focus nâng nền lên `surface-container-highest`,
-vẽ vạch chỉ báo 2 px màu `primary` ở cạnh dưới và đổi màu nhãn, con trỏ; lỗi dùng vạch màu lỗi cùng
-dòng lỗi có icon. Forced colors trả về outline `Highlight`. AuthTonal giữ công thức riêng. Nhãn của ô
-nhiều dòng còn trống nằm ở dòng chữ đầu, như ô một dòng. Giới thiệu tăng chiều cao khoảng 3–8 dòng
+label, lỗi và IME. Từ [R1-PR2 (#921)](../../../packages/ui-system/shared/components.md#adoption-product-web-r1-pr2--921),
+Bút danh, Giới thiệu và địa chỉ tác giả dùng nền trong suốt và nhãn cố định phía trên.
+Vạch đáy 1 px tăng lên 2 px khi focus. Lỗi giữ vạch màu lỗi và dòng lỗi có icon.
+Forced colors dùng outline `Highlight` khi focus. AuthTonal giữ công thức riêng.
+Giới thiệu tăng chiều cao khoảng 3–8 dòng
 và bỏ tay kéo khi hỗ trợ `field-sizing`.
 Desktop/mobile dùng 100% và 150% từ Giao diện. 200% dùng root-font stress riêng.
 
@@ -90,8 +90,8 @@ thuộc màn bị hủy và trạng thái của màn cũ được bỏ.
   trị đã lưu. API kiểm tra quyền ở commit.
 - CHOICE-03 dùng `vink_ui::BackLink` trên `Link`. Caller truyền `href` nội bộ, `label` của đích,
   và thuộc tính `id` hoặc `data-profile-return` khi cần. Guard/router thuộc host.
-- `TextField variant=FloatingTonal leading=… mode=… described_by=…` và
-  `TextArea variant=FloatingTonal grow=true mode=… described_by=…` dùng cùng recipe và input native.
+- `TextField variant=Underline mode=… described_by=…` và
+  `TextArea variant=Underline grow=true mode=… described_by=…` dùng cùng recipe và input native.
   `described_by` nối mô tả của host trước trợ giúp và lỗi. Trạng thái disabled/read-only và giá
   trị theo phiên đến từ form.
 

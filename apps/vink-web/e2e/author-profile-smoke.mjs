@@ -301,12 +301,14 @@ async function underlineFieldFocus(page, check, theme) {
       const stroke = style.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0];
       const fill = surfaceBg(input);
       const colors = stroke && [luminance(stroke), luminance(fill)].sort((a, b) => b - a);
+      const focusedStroke = stroke && style.boxShadow.replace(stroke, '').trim().split(/\\s+/);
       facts.push({
         selector, focused: document.activeElement === input,
         transparentInput: style.backgroundColor === 'rgba(0, 0, 0, 0)',
         transparentControl: controlStyle.backgroundColor === 'rgba(0, 0, 0, 0)',
         shadowChanged: style.boxShadow !== idleShadow,
-        inset: style.boxShadow.includes('inset'),
+        twoPixelInset: focusedStroke?.includes('inset') &&
+          focusedStroke.filter(part => part !== 'inset').join(' ') === '0px -2px 0px 0px',
         controlOutline: controlStyle.outlineStyle, inputOutline: style.outlineStyle,
         contrast: colors ? (colors[0] + 0.05) / (colors[1] + 0.05) : 0,
       });
@@ -315,8 +317,8 @@ async function underlineFieldFocus(page, check, theme) {
     return facts;
   })()`);
   check(fields.every(field => field.focused && field.transparentInput && field.transparentControl &&
-    field.shadowChanged && field.inset && field.controlOutline === 'none' && field.inputOutline === 'none' && field.contrast >= 3),
-    `#921 ${theme} underline fields have transparent surface and one visible focus indicator (WCAG 1.4.11) ${JSON.stringify(fields)}`);
+    field.shadowChanged && field.twoPixelInset && field.controlOutline === 'none' && field.inputOutline === 'none' && field.contrast >= 3),
+    `#921 ${theme} underline fields have a single 2px focus indicator (WCAG 1.4.11) ${JSON.stringify(fields)}`);
 }
 
 async function invalidFieldForcedColors(page, check) {

@@ -288,6 +288,38 @@ async function captureCollectionRegion(page, name, anchor) {
   await page.viewport(original.width, original.height);
 }
 
+async function metadataLayouts(page, check, prefix) {
+  const original = await page.eval(`({width:innerWidth, height:innerHeight,
+    font:document.documentElement.style.fontSize, theme:document.documentElement.dataset.theme ?? null})`);
+  const name = `#${prefix}-name`, description = `#${prefix}-description`;
+  for (const width of [320, 390, 834, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 900);
+    const fields = await page.eval(`(async () => {
+      const root = document.documentElement;
+      root.dataset.theme = ${JSON.stringify(theme)};
+      root.style.fontSize = '${scale}%';
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return [${JSON.stringify(name)}, ${JSON.stringify(description)}].map(selector => {
+        const field = document.querySelector(selector);
+        const frame = field.form.getBoundingClientRect();
+        const bounds = field.getBoundingClientRect();
+        const label = field.labels[0]?.getBoundingClientRect();
+        return {height: bounds.height,
+          fits: label?.bottom <= bounds.top + 1 && bounds.left >= frame.left && bounds.right <= frame.right &&
+            root.scrollWidth <= root.clientWidth + 1};
+      });
+    })()`);
+    check(fields.every(field => field.fits && field.height >= 44),
+      `#921 ${prefix} metadata fits at ${width}px ${theme} ${scale}% ${JSON.stringify(fields)}`);
+    await page.eval(`document.querySelector(${JSON.stringify(name)}).scrollIntoView({block:'center'});`);
+    await page.capture(`${prefix}-metadata-${width}-${theme}-${scale}`, {textScale: scale, requiredTargets: [name]});
+  }
+  await page.viewport(original.width, original.height);
+  await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.font)};
+    ${original.theme ? 'document.documentElement.dataset.theme = ' + JSON.stringify(original.theme) : 'delete document.documentElement.dataset.theme'}`);
+}
+
 async function assertReader(page, path, expected, excluded) {
   await page.goto(path);
   await page.waitFor(expected, 'authorized Reader projection');
@@ -477,6 +509,7 @@ export async function collections(author, { args, check, openPage }) {
   await fill(author, '#new-collection-name', NAME);
   await fill(author, '#new-collection-description', 'Một nhóm tản văn về những buổi mưa ở phố.');
   await captureCollectionRegion(author, 'create', '#new-collection-name');
+  await metadataLayouts(author, check, 'new-collection');
   const lost = await holdAnswer(author, 'POST', OWN);
   await choose(author, 'Tạo bộ');
   check(await lost.held() === 201, 'the actual App commits the create before the simulated lost response');
@@ -760,6 +793,8 @@ export async function collections(author, { args, check, openPage }) {
 
   await choose(author, 'Sửa tên và mô tả');
   await author.waitFor("document.activeElement?.id === 'edit-collection-name'", 'owner edit field receives focus');
+  await author.send('Page.bringToFront');
+  await metadataLayouts(author, check, 'edit-collection');
   await fill(author, '#edit-collection-name', 'Chữ chưa lưu — ỹ ỷ ữ ợ');
   await choose(author, 'Về Bộ sưu tập');
   await author.waitFor("location.search.startsWith('?bo=') && document.querySelector('#edit-collection-name')?.value === 'Chữ chưa lưu — ỹ ỷ ữ ợ'",
@@ -785,6 +820,10 @@ export async function collections(author, { args, check, openPage }) {
   check(await lostEdit.held() === 200, 'the App commits metadata before the simulated lost response');
   check(await author.eval(`document.querySelector('#edit-collection-name')?.value === ${JSON.stringify(CANDIDATE)}
     && !document.querySelector('.vk-ui-snackbar')`), 'unacknowledged edit keeps the form and gives no success feedback');
+  check(await author.eval(`['#edit-collection-name', '#edit-collection-description'].every(selector => {
+    const field = document.querySelector(selector);
+    return field?.readOnly && !field.disabled;
+  })`), '#921 pending metadata edit keeps the native fields selectable and read-only');
   await lostEdit.finish(true);
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Đang ẩn') && !document.querySelector('#edit-collection-name')",

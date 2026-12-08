@@ -193,6 +193,40 @@ async function searchBarFocus(page) {
   await page.send('Emulation.setEmulatedMedia', {features: [LIGHT_SYSTEM]});
 }
 
+async function draftSearchUnderline(page, theme) {
+  const line = await page.eval(`(() => {
+    const input = document.querySelector('#draft-search');
+    const query = input.closest('.vk-ui-search__query');
+    const shell = input.closest('.vk-ui-search__shell');
+    const shellStyle = getComputedStyle(shell);
+    const shadow = getComputedStyle(query).boxShadow;
+    const stroke = shadow.match(/rgb\\([^)]+\\)/)?.[0];
+    const rgb = color => color.match(/[\\d.]+/g).map(Number);
+    const luminance = color => rgb(color).slice(0, 3).map(value => value / 255)
+      .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+    let background;
+    for (let el = shell; el; el = el.parentElement) {
+      const color = getComputedStyle(el).backgroundColor;
+      if ((rgb(color)[3] ?? 1) === 1) { background = color; break; }
+    }
+    const values = stroke && background && [luminance(stroke), luminance(background)].sort((a, b) => b - a);
+    return {
+      focused: document.activeElement === input,
+      shellHeight: shell.getBoundingClientRect().height, queryHeight: query.getBoundingClientRect().height,
+      idleLine: shellStyle.backgroundImage.startsWith('linear-gradient(') && shellStyle.backgroundSize === '100% 1px',
+      oneEdge: Math.abs(query.getBoundingClientRect().bottom - shell.getBoundingClientRect().bottom) < 0.5,
+      twoPixelInset: stroke && shadow.includes('inset') &&
+        shadow.replace(stroke, '').replace('inset', '').trim() === '0px -2px 0px 0px',
+      noOutline: [shell, input, query].every(el => getComputedStyle(el).outlineStyle === 'none'),
+      contrast: values ? (values[0] + 0.05) / (values[1] + 0.05) : 0,
+    };
+  })()`);
+  check(line.focused && line.idleLine && line.oneEdge && line.twoPixelInset && line.noOutline && line.contrast >= 3,
+    `#921 ${theme} Desk search: one 2px focus stroke on the idle line ${JSON.stringify(line)}`);
+  await textContrast(page, theme, 'desk-search', ['#draft-search']);
+}
+
 async function quietListSurfaces(page, selector, scenario) {
   check(await page.eval(`(() => {
     const rows = [...document.querySelectorAll(${JSON.stringify(selector)})];
@@ -3808,6 +3842,7 @@ async function draftDashboard(page) {
     check(closed.length === opened.length && closed.every((v,i) => Math.abs(v-opened[i]) <= 1),
       `#531 Desk ${theme} ${width}/${scale}: title and lock remain anchored while the search dock pushes list tools below`);
     await searchBarGeometry(page,'#draft-search',`Desk ${width}/${scale}/${theme}`);
+    if (width === 390 && scale === 100) await draftSearchUnderline(page, theme);
     if (([390,1440].includes(width) && scale === 100) || (width === 320 && scale === 200)) {
       await page.eval('scrollTo(0,0)');
       await page.capture(`desk-search-open-${width}-${scale}-${theme}`, {
@@ -6047,7 +6082,7 @@ async function chooseTopicByKeyboard(page, name) {
 async function checkTopicPickerLayout(page) {
   const original = await page.eval(`({width:innerWidth, height:innerHeight,
     font:document.documentElement.style.fontSize, theme:document.documentElement.dataset.theme ?? null})`);
-  for (const width of [320, 390, 1280, 1440]) {
+  for (const width of [320, 390, 834, 1280, 1440]) {
     for (const scale of [100, 200]) {
       for (const theme of ['light', 'dark']) {
         const scene = { width, height: 900, scale, theme };
@@ -6059,6 +6094,10 @@ async function checkTopicPickerLayout(page) {
         const geometry = await page.eval(`(() => {
           const panel = document.querySelector('#work-tags-picker');
           const bounds = panel.getBoundingClientRect();
+          const query = document.querySelector('#work-tags-query');
+          const label = query.labels[0];
+          const queryRect = query.getBoundingClientRect();
+          const labelRect = label.getBoundingClientRect();
           const paper = document.querySelector('.vk-editor-paper').getBoundingClientRect();
           const before = ${JSON.stringify(paper)};
           return {
@@ -6066,10 +6105,14 @@ async function checkTopicPickerLayout(page) {
             contentsFit: panel.scrollWidth <= panel.clientWidth + 1,
             panelFits: bounds.top >= -1 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
             paperStable: Math.abs(paper.width - before.width) <= 1 && Math.abs(paper.height - before.height) <= 1,
+            labelVisible: label.textContent.trim() === 'Tìm chủ đề' && labelRect.width > 1 &&
+              labelRect.height > 1 && labelRect.top >= bounds.top && labelRect.bottom <= queryRect.top + 1,
+            inputHeight: queryRect.height,
             bounds: bounds.toJSON(),
           };
         })()`);
-        check(geometry.pageFits && geometry.contentsFit && geometry.panelFits && geometry.paperStable,
+        check(geometry.pageFits && geometry.contentsFit && geometry.panelFits && geometry.paperStable &&
+          geometry.labelVisible && geometry.inputHeight >= 44,
           `topic picker fits without reflowing the paper at ${width}px, ${theme}, ${scale}% text ${JSON.stringify(geometry)}`);
         if ((theme === 'dark' && scale === 200) || (theme === 'light' && scale === 100)) {
           await page.capture(`869-editor-catalog-${width}-${theme}-${scale}`, {
