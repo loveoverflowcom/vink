@@ -994,7 +994,9 @@
   padding-inline-end: var(--vk-density-control-height);
 }
 .vk-ui-field--underline .vk-ui-field__reveal {
+  inset-block: 50% auto;
   inset-inline-end: 0;
+  translate: 0 -50%;
 }
 .vk-ui-field.vk-ui-field--underline .vk-ui-select--underline {
   padding-inline: 0 26px;

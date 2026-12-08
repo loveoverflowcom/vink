@@ -431,7 +431,7 @@ Field #field (.vk-ui-field.vk-ui-field--underline)
       Invalid:   box-shadow inset 0 -1px 0 var(--vk-error) (focus 2px); label & caret dùng --vk-error
       ReadOnly:  border-block-end 1px dashed var(--vk-field-outline); cho phép focus/copy, vạch chuyển màu --vk-primary khi focus
       Disabled:  border-block-end 1px dotted var(--vk-disabled-content); màu --vk-disabled-content; có giải thích mặc định khi thiếu help
-    [Trailing #trailing] — nút reveal password / clear search giữ target 44–48px và focus riêng; Select giữ chevron ExpandMore 18px ở inset-end 0 (reserve 26px), giá trị dài rút gọn bằng dấu ba chấm
+    [Trailing #trailing] — nút reveal password / clear search căn giữa hàng nhập, giữ target 44–48px và focus riêng; Select giữ chevron ExpandMore 18px ở inset-end 0 (reserve 26px), giá trị dài rút gọn bằng dấu ba chấm
   Help #help / Error #error — liên kết aria-describedby="{id}-help {id}-error", không clip khi chữ 200%
 ```
 

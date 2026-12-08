@@ -437,6 +437,10 @@ body {
   min-inline-size: 0;
 }
 
+.vk-admin-lookup > .vk-admin-search__actions {
+  max-inline-size: 100%;
+}
+
 .vk-admin-snapshot {
   display: flex;
   flex-direction: column;
