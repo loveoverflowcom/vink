@@ -905,10 +905,10 @@ fn field_select(scenario: &str) -> AnyView {
                     value=term
                     required=true
                     help="Select dạng underline giữ native dropdown và chevron."
-                    on_change=move |v: Option<String>| {
+                    on_change={move |v: Option<String>| {
                         log(format!("underline-select-term = {v:?}"));
                         term.set(v);
-                    }
+                    }}
                 />
                 <Select
                     id="underline-select-long"
@@ -919,10 +919,10 @@ fn field_select(scenario: &str) -> AnyView {
                         ChoiceOption::new("short", "Nhận xét"),
                     ]
                     value=long_pick
-                    on_change=move |v: Option<String>| {
+                    on_change={move |v: Option<String>| {
                         log(format!("underline-select-long = {v:?}"));
                         long_pick.set(v);
-                    }
+                    }}
                 />
                 <Select
                     id="underline-select-invalid"
@@ -932,7 +932,7 @@ fn field_select(scenario: &str) -> AnyView {
                     value=invalid_pick
                     required=true
                     error=Signal::stored(Some("Cần chọn một giá trị.".to_string()))
-                    on_change=move |v: Option<String>| invalid_pick.set(v)
+                    on_change={move |v: Option<String>| invalid_pick.set(v)}
                 />
                 <Select
                     id="underline-select-disabled"
