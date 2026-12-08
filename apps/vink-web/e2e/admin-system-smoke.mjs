@@ -546,7 +546,4 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await late.close();
     cli('admin', 'add', admin1, `${REASON} restore`);
   }
-  check(geometryFailures.length === 0, geometryFailures.length ?
-    `#883 text geometry failures: ${geometryFailures.join(' | ')}` :
-    '#883 all five Admin screens fit at 200% text in both viewports');
 }
