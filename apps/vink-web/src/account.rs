@@ -12,7 +12,9 @@ use vink_ui::{
     Link, LinkVariant, TypeRole,
 };
 
-use crate::contract::{PasswordCredentials, Registration, VerifiedEmail};
+use crate::contract::{
+    DeletionProof, PasswordCredentials, RecoveryProof, Registration, VerifiedEmail,
+};
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
 
 use flow::{AuthGate, Operation};
@@ -30,10 +32,10 @@ enum Command {
     RequestRegistrationCode(String),
     PenName(String),
     RequestRecovery(String, Option<String>),
-    CompleteRecovery(serde_json::Value),
+    CompleteRecovery(RecoveryProof),
     RecoveryStatus(String, String),
     StartDeletion(String),
-    ConfirmDeletion(serde_json::Value),
+    ConfirmDeletion(DeletionProof),
     DeletionStatus(String),
     SignOut,
 }

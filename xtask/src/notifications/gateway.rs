@@ -443,7 +443,7 @@ impl Run<'_> {
 
         let uid = drill.uid;
         let service = self.start("gateway-service", Some(uid), Some(uid))?;
-        let mut worker = self.start_worker_named(uid, "gateway-worker")?;
+        let mut worker = self.start_worker_named(uid, "gateway-worker", None)?;
         let mut apps = Vec::new();
         let result = (|| {
             for (name, principal) in [

@@ -1838,6 +1838,27 @@ mod identity_tests {
         .await;
         assert_eq!(got, StatusCode::FORBIDDEN);
 
+        let (got, headers, body) = call_wire(
+            &router,
+            "POST",
+            "/api/v1/auth/login",
+            &[
+                ORIGIN,
+                PROTO,
+                ("content-type", "application/json"),
+                ("content-type", "application/json"),
+            ],
+            Some(br#"{"username":"","password":""}"#.to_vec()),
+        )
+        .await;
+        assert_eq!(got, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(headers[header::CONTENT_TYPE], "application/protobuf");
+        let error = common_pb::ErrorEnvelope::decode(body.as_slice())
+            .unwrap()
+            .error
+            .unwrap();
+        assert_eq!(error.code, "unsupported_media_type");
+
         // The rollback alias stays JSON whatever the caller prefers.
         let (got, headers, _) = call_wire(
             &router,

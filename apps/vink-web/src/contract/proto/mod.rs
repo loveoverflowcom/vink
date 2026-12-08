@@ -116,7 +116,7 @@ pub use vink::product::saved_works::v1 as saved_works_pb;
 pub use vink::product::tags::v1 as tags_pb;
 pub use vink::product::writing::v1 as writing_pb;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "browser"))]
 mod auth;
 mod community;
 #[cfg(test)]

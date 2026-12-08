@@ -839,14 +839,71 @@ pub struct ProvisionedPrincipal {
     pub created: bool,
 }
 
+#[derive(Serialize)]
+#[cfg(feature = "browser")]
+pub(crate) struct RecoveryStart {
+    pub email: String,
+    pub previous_request_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct RecoveryProof {
+    pub request_id: String,
+    pub operation_id: String,
+    pub code: String,
+    pub password: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DeletionProof {
+    pub operation_id: String,
+    #[serde(flatten)]
+    pub method: DeletionMethod,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "method", rename_all = "snake_case")]
+pub(crate) enum DeletionMethod {
+    Password { username: String, password: String },
+    EmailCode { challenge_id: String, code: String },
+}
+
+#[cfg(feature = "browser")]
+#[derive(Serialize)]
+pub(crate) struct DeletionStatus {
+    pub operation_id: String,
+}
+
+#[cfg(feature = "browser")]
+#[derive(Deserialize)]
+pub(crate) struct RecoveryChallenge {
+    pub request_id: String,
+    pub expires_at: String,
+}
+
+#[cfg(feature = "browser")]
+#[derive(Deserialize)]
+pub(crate) struct RecoveryReceipt {
+    pub completed: bool,
+}
+
+#[cfg(feature = "browser")]
+#[derive(Deserialize)]
+pub(crate) struct DeletionChallenge {
+    pub challenge_id: String,
+}
+
+#[cfg(feature = "browser")]
+#[derive(Deserialize)]
+pub(crate) struct DeletionReceipt {
+    pub state: crate::account::DeletionStage,
+}
+
 /// A success body. `204 No Content` (and any empty body) decodes as JSON `null`, so `()` is a
 /// lawful answer and a type that needs fields is still refused.
 pub fn decode_success<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
-    if text.trim().is_empty() {
-        serde_json::from_value(serde_json::Value::Null).ok()
-    } else {
-        serde_json::from_str(text).ok()
-    }
+    let text = if text.trim().is_empty() { "null" } else { text };
+    serde_json::from_str(text).ok()
 }
 
 /// `GET|PUT|DELETE /api/v1/me/saved-works/{work_id}` (#387): the viewer's own membership for
@@ -1664,6 +1721,7 @@ mod tests {
         assert!(created.created);
         // Logout answers `204` without a body: a unit success, never a parse failure.
         assert_eq!(decode_success::<()>(""), Some(()));
+        assert_eq!(decode_success::<()>(" \r\n\t"), Some(()));
         assert_eq!(decode_success::<SessionState>(""), None);
         assert_eq!(decode_success::<()>("{\"state\":\"active\"}"), None);
     }

@@ -637,7 +637,9 @@ async fn moderation_queue_custom_plans_are_scoped_to_each_read_transaction(pool:
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn protobuf_product_moderation_authority_recusal_conflict_and_staff_isolation(pool: PgPool) {
     use prost::Message;
-    use vink_app::http::proto::{common_pb, moderation_pb};
+    use vink_app::http::proto::{
+        common_pb, moderation_pb, vink::staff::moderation::v1::AppealPage,
+    };
 
     let app = app(&pool).await;
     corpus(&pool, 3).await;
@@ -763,7 +765,7 @@ async fn protobuf_product_moderation_authority_recusal_conflict_and_staff_isolat
         "unauthenticated"
     );
 
-    // 5. Staff route stays JSON until PR 06 even when caller sends Accept: application/protobuf.
+    // 5. Staff negotiates its own schema after PR 06 and retains the JSON projection.
     moderation::add_admin_seat(
         &mut pool.acquire().await.unwrap(),
         "fixture",
@@ -772,7 +774,7 @@ async fn protobuf_product_moderation_authority_recusal_conflict_and_staff_isolat
     )
     .await
     .unwrap();
-    let (s_staff, h_staff, _) = send_raw_request(
+    let (s_staff, h_staff, b_staff) = send_raw_request(
         &app,
         "GET",
         APPEALS,
@@ -782,5 +784,39 @@ async fn protobuf_product_moderation_authority_recusal_conflict_and_staff_isolat
     )
     .await;
     assert_eq!(s_staff, StatusCode::OK);
-    assert_eq!(h_staff[header::CONTENT_TYPE], "application/json");
+    assert_eq!(h_staff[header::CONTENT_TYPE], "application/protobuf");
+    assert_eq!(h_staff[header::CACHE_CONTROL], "no-store");
+    assert_eq!(h_staff[header::VARY], "Accept");
+    let protobuf = AppealPage::decode(b_staff.as_slice()).unwrap();
+
+    let (status, headers, body) = send_raw_request(
+        &app,
+        "GET",
+        APPEALS,
+        Some(moderator),
+        &[("accept", "application/json")],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/json");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::VARY], "Accept");
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["authority_key"], protobuf.authority_key);
+    assert_eq!(protobuf.items.len(), 3);
+    let json_ids: Vec<_> = json["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        json_ids,
+        protobuf
+            .items
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>()
+    );
 }

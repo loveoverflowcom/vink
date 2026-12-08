@@ -427,7 +427,7 @@ async fn create_draft(
     request: Request,
 ) -> Result<(StatusCode, Wired<Draft>), ApiError> {
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
-    let protobuf = super::wire::is_protobuf_request(request.headers());
+    let protobuf = super::wire::is_protobuf_request(request.headers())?;
     if protobuf {
         super::wire::parse_content_type(request.headers())?;
     }

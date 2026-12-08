@@ -64,6 +64,10 @@ function createBootstrapSandbox(extra = {}) {
     window: win,
     document: {
       documentElement: root,
+      querySelector(selector) {
+        assert.equal(selector, "meta[name='vink-api-codec']");
+        return extra.authCodec ? {getAttribute: () => extra.authCodec} : null;
+      },
       getElementById(id) {
         return {
           getAttribute() { return links.get(id); },
@@ -155,4 +159,15 @@ test('discarding an unconsumed preflight aborts the request and clears the slot'
   assert.equal(aborted, true);
   assert.equal(closed, true);
   assert.equal(win.__vinkSessionPreflight, undefined);
+});
+
+test('session preflight uses the same explicit Protobuf opt-in as Product Auth', async () => {
+  const calls = [];
+  const {sandbox, win} = createBootstrapSandbox({
+    authCodec: ' Protobuf ',
+    fetch(url, init) { calls.push(init.headers.accept); return Promise.resolve({status: 200}); },
+  });
+  runInNewContext(bootstrap, sandbox);
+  assert.deepEqual(calls, ['application/protobuf, application/json;q=0.5']);
+  await win.__vinkSessionPreflight(true);
 });

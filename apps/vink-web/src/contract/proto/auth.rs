@@ -1,6 +1,6 @@
-//! Consumer bindings of the Product auth operations (Epic #884 PR 03). The browser auth client
-//! (`vink-web-auth`) still speaks JSON during the rollback window; these mappings pin the Web's
-//! reading of the provider's Protobuf fixtures so the switch (#892) starts from a tested binding.
+//! Product auth mappings from the provider's generated schema into Web-owned DTOs.
+
+use crate::api::wire::WireDecode;
 
 use super::auth_pb;
 use crate::contract::{
@@ -102,5 +102,182 @@ impl From<&ProvisionPrincipalRequest> for auth_pb::ProvisionPrincipalRequest {
         Self {
             pen_name: Some(request.pen_name.clone()),
         }
+    }
+}
+
+impl WireDecode for SessionState {
+    type Proto = auth_pb::SessionState;
+}
+
+impl From<super::common_pb::Empty> for () {
+    fn from(_: super::common_pb::Empty) -> Self {}
+}
+
+impl WireDecode for () {
+    type Proto = super::common_pb::Empty;
+}
+
+#[cfg(feature = "browser")]
+mod browser {
+    use super::*;
+    use crate::api::wire::WireEncode;
+    use crate::contract::{
+        DeletionChallenge, DeletionMethod, DeletionProof, DeletionReceipt, DeletionStatus,
+        RecoveryChallenge, RecoveryProof, RecoveryReceipt, RecoveryStart, VerifiedEmail,
+    };
+
+    macro_rules! request {
+        ($dto:ty, $proto:ident) => {
+            impl WireEncode for $dto {
+                type Proto = auth_pb::$proto;
+
+                fn to_proto(&self) -> Self::Proto {
+                    self.into()
+                }
+            }
+        };
+    }
+
+    request!(StartSignInRequest, EmailChallengeRequest);
+    request!(CompleteSignInRequest, CompleteSignInRequest);
+    request!(PasswordCredentials, LoginRequest);
+    request!(Registration, RegisterRequest);
+    request!(ProvisionPrincipalRequest, ProvisionPrincipalRequest);
+    request!(RecoveryStart, PasswordResetStartRequest);
+    request!(RecoveryProof, PasswordResetCompleteRequest);
+    request!(DeletionProof, AccountDeletionConfirmRequest);
+    request!(DeletionStatus, AccountDeletionStatusRequest);
+
+    impl From<&RecoveryStart> for auth_pb::PasswordResetStartRequest {
+        fn from(request: &RecoveryStart) -> Self {
+            Self {
+                email: Some(request.email.clone()),
+                previous_request_id: request.previous_request_id.clone(),
+            }
+        }
+    }
+
+    impl From<&RecoveryProof> for auth_pb::PasswordResetCompleteRequest {
+        fn from(proof: &RecoveryProof) -> Self {
+            Self {
+                request_id: Some(proof.request_id.clone()),
+                operation_id: Some(proof.operation_id.clone()),
+                code: Some(proof.code.clone()),
+                password: Some(proof.password.clone()),
+            }
+        }
+    }
+
+    impl From<&DeletionProof> for auth_pb::AccountDeletionConfirmRequest {
+        fn from(proof: &DeletionProof) -> Self {
+            use auth_pb::account_deletion_confirm_request::Method;
+            let operation_id = Some(proof.operation_id.clone());
+            let method = match &proof.method {
+                DeletionMethod::Password { username, password } => {
+                    Method::Password(auth_pb::AccountDeletionPasswordProof {
+                        operation_id,
+                        username: Some(username.clone()),
+                        password: Some(password.clone()),
+                    })
+                }
+                DeletionMethod::EmailCode { challenge_id, code } => {
+                    Method::EmailCode(auth_pb::AccountDeletionEmailCodeProof {
+                        operation_id,
+                        challenge_id: Some(challenge_id.clone()),
+                        code: Some(code.clone()),
+                    })
+                }
+            };
+            Self {
+                method: Some(method),
+            }
+        }
+    }
+
+    impl From<&DeletionStatus> for auth_pb::AccountDeletionStatusRequest {
+        fn from(status: &DeletionStatus) -> Self {
+            Self {
+                operation_id: Some(status.operation_id.clone()),
+            }
+        }
+    }
+
+    impl WireDecode for CurrentAccount {
+        type Proto = auth_pb::CurrentAccount;
+    }
+
+    impl WireDecode for ChallengeSent {
+        type Proto = auth_pb::ChallengeSent;
+    }
+
+    impl WireDecode for ProvisionedPrincipal {
+        type Proto = auth_pb::ProvisionedPrincipal;
+    }
+
+    impl From<auth_pb::VerifiedEmail> for VerifiedEmail {
+        fn from(email: auth_pb::VerifiedEmail) -> Self {
+            Self {
+                principal_id: email.principal_id,
+                verified_email: email.verified_email,
+            }
+        }
+    }
+
+    impl WireDecode for VerifiedEmail {
+        type Proto = auth_pb::VerifiedEmail;
+    }
+
+    impl From<auth_pb::PasswordResetPending> for RecoveryChallenge {
+        fn from(challenge: auth_pb::PasswordResetPending) -> Self {
+            Self {
+                request_id: challenge.request_id,
+                expires_at: challenge.expires_at_rfc3339,
+            }
+        }
+    }
+
+    impl WireDecode for RecoveryChallenge {
+        type Proto = auth_pb::PasswordResetPending;
+    }
+
+    impl From<auth_pb::PasswordResetStatus> for RecoveryReceipt {
+        fn from(status: auth_pb::PasswordResetStatus) -> Self {
+            Self {
+                completed: status.completed,
+            }
+        }
+    }
+
+    impl WireDecode for RecoveryReceipt {
+        type Proto = auth_pb::PasswordResetStatus;
+    }
+
+    impl From<auth_pb::AccountDeletionChallenge> for DeletionChallenge {
+        fn from(challenge: auth_pb::AccountDeletionChallenge) -> Self {
+            Self {
+                challenge_id: challenge.challenge_id,
+            }
+        }
+    }
+
+    impl WireDecode for DeletionChallenge {
+        type Proto = auth_pb::AccountDeletionChallenge;
+    }
+
+    impl TryFrom<auth_pb::AccountDeletionReceipt> for DeletionReceipt {
+        type Error = Refusal;
+        fn try_from(receipt: auth_pb::AccountDeletionReceipt) -> Result<Self, Refusal> {
+            use crate::account::DeletionStage;
+            let state = match auth_pb::AccountDeletionStage::try_from(receipt.state) {
+                Ok(auth_pb::AccountDeletionStage::Accepted) => DeletionStage::Accepted,
+                Ok(auth_pb::AccountDeletionStage::Deleted) => DeletionStage::Deleted,
+                _ => return Err("unknown or unspecified account deletion stage"),
+            };
+            Ok(Self { state })
+        }
+    }
+
+    impl WireDecode for DeletionReceipt {
+        type Proto = auth_pb::AccountDeletionReceipt;
     }
 }

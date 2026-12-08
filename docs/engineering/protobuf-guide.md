@@ -67,7 +67,11 @@ Trên macOS phát triển, mọi lệnh `cargo` / `xtask` nặng cần đi qua l
 
 ## 4. Ma trận tương thích & công tắc rollback trước khi gửi
 
-Trong thời gian rollout hai codec song song:
+Trong thời gian rollout hai codec song song, caller chọn codec trước khi gửi. Product Auth
+và preflight `GET /api/v1/auth/session` dùng JSON mặc định trong lúc nghiệm thu #892. Đặt
+`<meta name="vink-api-codec" content="protobuf">` trước script bootstrap trong tài liệu để chọn
+Protobuf cho cả hai. Đặt `content="json"` trước khi quay lại provider JSON-only.
+`vink-web-auth` quản lý deadline, cookie cùng origin và phiên. Binding Product do `vink-web` sử dụng.
 
 | Client | Server | Hành vi kỳ vọng |
 | --- | --- | --- |
@@ -75,6 +79,28 @@ Trong thời gian rollout hai codec song song:
 | Protobuf mới | Dual mới | Gửi `Accept: application/protobuf` (hoặc ưu tiên cao hơn JSON) → Server trả `200 application/protobuf` + `ETag`/`Vary: Accept` riêng theo media type. |
 | Protobuf mới | JSON cũ (rolling deploy) | Server HTTP/RPC trả `200 application/json` hoặc từ chối body `application/protobuf` fail-closed nếu endpoint chỉ hiểu JSON → Client đọc đúng `Content-Type` phản hồi, dùng công tắc rollback sang `json` trước khi gửi khi nâng cấp chéo bản, tuyệt đối không diễn giải sai byte lỗi. |
 | Bị lỗi / cần rollback tức thời | Dual mới | Web đặt `<meta name="vink-api-codec" content="json">`; Private RPC đặt `VINK_IDENTITY_RPC_CODEC=json` hoặc `VINK_NOTIFICATIONS_RPC_CODEC=json` mà không cần biên dịch lại binary. |
+
+---
+
+## 5. Vòng đời alias Product
+
+| Alias POST | Caller đã đối chiếu | Owner và đường chuẩn |
+| --- | --- | --- |
+| `/api/v1/auth/password/login` | Web `2f5cacfc` và `a9d6a4f9`. [#824](https://github.com/loveoverflowcom/vink/issues/824) theo dõi HTML, asset giữ lại và tab đã mở. | Product Auth và Web/Edge · `/api/v1/auth/login` |
+| `/api/v1/auth/register` | Script [scratch sessions](../../infra/cloudflare/production/scratch-sessions.mjs) và lane App/Identity. Hai revision Web nêu trên gửi `/api/v1/auth/password/register`. | Product Auth và Web/Edge · `/api/v1/auth/password/register` |
+| `/api/v1/works/{work_id}/publication/submit` | Các ca PostgreSQL [Publication](../../services/vink-app/tests/postgres/publication.rs) và [Author Delete](../../services/vink-app/tests/postgres/author_delete.rs). Hai revision Web nêu trên gửi `/publication/request-public`. | Product Publication và Web/Edge · `/api/v1/works/{work_id}/publication/request-public` |
+
+Web/Edge đối chiếu receipt của các revision đang phục vụ và predecessor được phép quay lại, cùng
+đường dẫn của từng bundle. Cửa sổ giữ alias tính từ lần cuối HTML hoặc asset cũ còn được cấp và
+bao gồm HTTP cache, alias asset và tab đã nạp WASM. Owner chốt cửa sổ theo từng receipt. Chỉ xét
+gỡ sau khi các caller đã biết chuyển sang đường chuẩn, các artifact còn hỗ trợ hết phụ thuộc
+vào URL cũ và số đếm POST theo path mẫu đã ẩn danh xác nhận hết lượt gọi cũ trong cửa sổ
+quan sát. Khi thiếu receipt, mốc giữ hoặc số đếm, App tiếp tục phục vụ alias.
+[Runbook #824](../../infra/production/cloudflare-edge.md#tương-thích-đăng-nhập-khi-phát-hành-và-rollback-824)
+
+Khi cần khôi phục đường tương thích, chọn App hỗ trợ cả hai URL và giữ cùng guard, Origin,
+cookie và hợp đồng ghi. Đọc lại phiên cho Auth. Với Publication, giữ expected version và
+`command_key`, đối soát receipt hoặc trạng thái trước khi gửi ý định tiếp theo.
 
 ---
 

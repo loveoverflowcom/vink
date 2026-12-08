@@ -643,8 +643,15 @@ mod tests {
             .clone();
         new_op.operation_id = "product.auth.new_unmigrated_probe".into();
         new_op.path = "/api/v1/auth/new-unmigrated".into();
+        new_op.proto_schema = None;
+        catalog.operation.push(new_op.clone());
+        assert_eq!(
+            validate(&root, &catalog).unwrap_err(),
+            "product.auth.new_unmigrated_probe: missing proto_schema"
+        );
+
         new_op.wire_status = "pending_migration".into();
-        catalog.operation.push(new_op);
+        *catalog.operation.last_mut().unwrap() = new_op;
         let err = validate(&root, &catalog).unwrap_err();
         assert!(
             err.contains("outside baseline allowlist"),

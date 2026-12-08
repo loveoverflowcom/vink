@@ -79,7 +79,7 @@ pub fn verify(report: &mut Report, scratch: &Scratch<'_>) -> bool {
         "notifications serve: two sockets ready with the runtime role; each answers only its peer user; SIGTERM removes both",
         || run.sockets(),
     ) && report.step(
-        "App relay → Notification Service, two real binaries and two databases: applied, service stop retried then delivered, operator replay already_applied",
+        "App relay → Notification Service, two real binaries and two databases: JSON → Protobuf with pending outbox, then JSON replay preserves event ID, digest and effect",
         || run.relay_end_to_end(),
     ) && report.step(
         "kill -9 of the service and the worker under load: every event applied exactly once",
@@ -577,11 +577,12 @@ impl Run<'_> {
         ))
     }
 
-    fn start_worker(&self, uid: u32) -> Result<Guard, String> {
-        self.start_worker_named(uid, "worker")
-    }
-
-    fn start_worker_named(&self, uid: u32, name: &str) -> Result<Guard, String> {
+    fn start_worker_named(
+        &self,
+        uid: u32,
+        name: &str,
+        codec: Option<&str>,
+    ) -> Result<Guard, String> {
         let log = std::fs::File::create(self.log(name)).map_err(|e| e.to_string())?;
         let mut command = Command::new(lifecycle::binary(self.scratch.root, "vink-worker"));
         crate::env::clear_capabilities(&mut command);
@@ -597,6 +598,9 @@ impl Run<'_> {
             .env_remove("VINK_DEV_PRINCIPAL")
             .stdout(Stdio::null())
             .stderr(log);
+        if let Some(codec) = codec {
+            command.env("VINK_NOTIFICATIONS_RPC_CODEC", codec);
+        }
         let child = command
             .spawn()
             .map_err(|e| format!("spawn vink-worker: {e}"))?;
@@ -623,10 +627,17 @@ impl Run<'_> {
             "11111111-1111-4111-8111-111111111111",
             "31313131-3131-4131-8131-313131313131",
         )?;
+        let stop_worker = |mut worker: Guard| {
+            let status = worker.terminate(Duration::from_secs(15))?;
+            status
+                .success()
+                .then_some(())
+                .ok_or_else(|| format!("vink-worker exited with {status}"))
+        };
         let service = self.start("serve-relay", Some(uid), Some(uid))?;
-        let mut worker = self.start_worker(uid)?;
+        let worker = self.start_worker_named(uid, "worker-rollout-json", Some("json"))?;
         let delivered = self.wait_delivery(first, "succeeded/applied", Duration::from_secs(60))?;
-        println!("==> first event: {delivered}");
+        println!("==> first event over JSON: {delivered}");
         if self.groups()? != (1, 1) {
             return Err(format!(
                 "expected one group with one actor, found {:?}",
@@ -652,16 +663,26 @@ impl Run<'_> {
         )?;
         let retried = self.wait_delivery(second, "ready/-/transport", Duration::from_secs(60))?;
         println!("==> second event while the service is down: {retried}");
+        stop_worker(worker)?;
+        let expected_receipts = query_text(
+            &self.scratch.admin_app,
+            "SELECT string_agg(id::text || '/' || payload_digest, ',' ORDER BY id)
+               FROM notification_events",
+        )?;
         let service = self.start("serve-relay-restarted", Some(uid), Some(uid))?;
+        let worker = self.start_worker_named(uid, "worker-rollout-protobuf", Some("protobuf"))?;
         let delivered = self.wait_delivery(second, "succeeded/applied", Duration::from_secs(90))?;
-        println!("==> second event after restart: {delivered}");
+        println!("==> same pending event over Protobuf after restart: {delivered}");
         if self.groups()? != (1, 2) {
             return Err(format!(
                 "expected the second actor in the same group, found {:?}",
                 self.groups()?
             ));
         }
-        // Operator replay (as after a Notification restore): already applied, no second effect.
+        // Roll the caller back before changing the provider. Replay the stored events after
+        // both have committed on the dual provider, including the one delivered over Protobuf.
+        stop_worker(worker)?;
+        let worker = self.start_worker_named(uid, "worker-rollback-json", Some("json"))?;
         let out = Command::new(lifecycle::binary(self.scratch.root, "vink-app"))
             .args([
                 "notifications",
@@ -686,7 +707,7 @@ impl Run<'_> {
         for event in [first, second] {
             let replayed =
                 self.wait_delivery(event, "succeeded/already_applied", Duration::from_secs(90))?;
-            println!("==> replayed {event}: {replayed}");
+            println!("==> replayed {event} over JSON: {replayed}");
         }
         let receipts = sql(
             &self.scratch.admin_notifications,
@@ -698,19 +719,30 @@ impl Run<'_> {
                 self.groups()?
             ));
         }
-        let status = worker.terminate(Duration::from_secs(15))?;
-        if !status.success() {
-            return Err(format!("vink-worker exited with {status}"));
+        let actual_receipts = query_text(
+            &self.scratch.admin_notifications,
+            "SELECT string_agg(event_id::text || '/' || payload_digest, ',' ORDER BY event_id)
+               FROM ingestion_receipts",
+        )?;
+        if actual_receipts != expected_receipts {
+            return Err("codec switch changed an event ID or payload digest".into());
         }
-        let log =
-            lifecycle::strip_ansi(&std::fs::read_to_string(self.log("worker")).unwrap_or_default());
-        if !log.contains("notification_relay=\"socket\"") {
-            return Err("the worker did not report its socket relay".into());
+        stop_worker(worker)?;
+        for name in [
+            "worker-rollout-json",
+            "worker-rollout-protobuf",
+            "worker-rollback-json",
+        ] {
+            let log = lifecycle::strip_ansi(
+                &std::fs::read_to_string(self.log(name)).map_err(|e| e.to_string())?,
+            );
+            if !log.contains("notification_relay=\"socket\"") {
+                return Err(format!("{name} did not report its socket relay"));
+            }
         }
         self.stop(service)?;
-        println!(
-            "==> relay delivered across two processes and two databases; replay had no second effect"
-        );
+        println!("==> receipt IDs and digests equal the stored outbox across both codec switches");
+        println!("==> operator replay had no second effect");
         Ok(())
     }
 
@@ -986,7 +1018,7 @@ impl Run<'_> {
         let uid = self.uid()?;
         self.insert_batch(DRILL, 0, EVENTS)?;
         let mut service = self.start("serve-crash-1", Some(uid), Some(uid))?;
-        let mut worker = self.start_worker_named(uid, "worker-crash-1")?;
+        let mut worker = self.start_worker_named(uid, "worker-crash-1", None)?;
         self.wait_for("first deliveries", Duration::from_secs(60), || {
             Ok(self.pending_and_replayed(DRILL)?.0 <= i64::from(EVENTS) - 50)
         })?;
@@ -1002,7 +1034,7 @@ impl Run<'_> {
         println!(
             "==> worker killed (SIGKILL) with {pending} deliveries outstanding; its leases must expire"
         );
-        let mut worker = self.start_worker_named(uid, "worker-crash-2")?;
+        let mut worker = self.start_worker_named(uid, "worker-crash-2", None)?;
         let waited = self.wait_for("every delivery", Duration::from_secs(150), || {
             Ok(self.pending_and_replayed(DRILL)?.0 == 0)
         })?;
@@ -1035,7 +1067,7 @@ impl Run<'_> {
         const DRILL: u32 = 2;
         let uid = self.uid()?;
         let service = self.start("serve-restore-1", Some(uid), Some(uid))?;
-        let mut worker = self.start_worker_named(uid, "worker-restore")?;
+        let mut worker = self.start_worker_named(uid, "worker-restore", None)?;
         self.insert_batch(DRILL, 0, 500)?;
         let drained = self.wait_for("first 500", Duration::from_secs(120), || {
             Ok(self.pending_and_replayed(DRILL)?.0 == 0)
@@ -1095,7 +1127,7 @@ impl Run<'_> {
         const DRILL: u32 = 3;
         let uid = self.uid()?;
         let service = self.start("serve-app-behind-1", Some(uid), Some(uid))?;
-        let mut worker = self.start_worker_named(uid, "worker-app-behind-1")?;
+        let mut worker = self.start_worker_named(uid, "worker-app-behind-1", None)?;
         // A backup set as backup.sh takes it: Notification first, then the App.
         let since = query_text(
             &self.scratch.admin_app,
@@ -1159,7 +1191,7 @@ impl Run<'_> {
         self.restore(self.scratch.notifications_database, &notifications)?;
         self.recovery("begin", "verify: Notification restored from the same set")?;
         let service = self.start("serve-app-behind-2", Some(uid), Some(uid))?;
-        let mut worker = self.start_worker_named(uid, "worker-app-behind-2")?;
+        let mut worker = self.start_worker_named(uid, "worker-app-behind-2", None)?;
         self.replay(&since, "verify: replay after App restore")?;
         self.wait_for("replay", Duration::from_secs(120), || {
             Ok(self.all_pending()? == 0)

@@ -2,6 +2,8 @@
 //! [`crate::server::PublicReads`]) and over `/api/v1` in the browser; both yield the same
 //! contract types. Desk calls exist only in the browser.
 
+#[cfg(any(test, feature = "browser"))]
+pub(crate) mod auth;
 pub(crate) mod collections;
 #[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
 pub(crate) mod wire;
@@ -122,6 +124,11 @@ pub(crate) fn reputation_reads_enabled() -> bool {
 /// The codec of every migrated Product call, chosen before sending: Protobuf unless the page
 /// carries `<meta name="vink-api-codec" content="json">` (rollback switch, Epic #884).
 pub(crate) fn api_codec() -> wire::WireCodec {
+    codec_from_document(wire::WireCodec::Protobuf)
+}
+
+#[cfg(feature = "browser")]
+fn codec_from_document(default: wire::WireCodec) -> wire::WireCodec {
     let raw = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| {
@@ -131,7 +138,7 @@ pub(crate) fn api_codec() -> wire::WireCodec {
                 .flatten()
         })
         .and_then(|el| el.get_attribute("content"));
-    wire::parse_codec_override(raw.as_deref(), wire::WireCodec::Protobuf)
+    wire::parse_codec_override(raw.as_deref(), default)
 }
 
 /// A migrated Product read in the codec chosen before sending (Epic #884 PR 03).
@@ -165,150 +172,6 @@ pub(crate) async fn load_following_feed(
     return_scope: Option<&str>,
 ) -> Result<(crate::contract::FeedResponse, Option<String>), ApiError> {
     http::following_feed(&format!("/api/v1/me/following-feed{query}"), return_scope).await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn request_sign_in_code(
-    email: String,
-) -> Result<crate::contract::ChallengeSent, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        "/api/v1/auth/sign-in/challenges",
-        &[202],
-        Some(&crate::contract::StartSignInRequest { email }),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn complete_sign_in(
-    code: String,
-) -> Result<crate::contract::SessionState, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        "/api/v1/auth/sign-in/complete",
-        &[200],
-        Some(&crate::contract::CompleteSignInRequest { code }),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn register_password(
-    credentials: crate::contract::Registration,
-) -> Result<crate::contract::SessionState, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        "/api/v1/auth/password/register",
-        &[200],
-        Some(&credentials),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-#[derive(serde::Deserialize)]
-pub(crate) struct RecoveryChallenge {
-    pub request_id: String,
-    pub expires_at: String,
-}
-
-#[cfg(feature = "browser")]
-#[derive(serde::Deserialize)]
-pub(crate) struct RecoveryReceipt {
-    pub completed: bool,
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn recovery_post<T: serde::de::DeserializeOwned>(
-    suffix: &str,
-    body: serde_json::Value,
-    expected: u16,
-) -> Result<T, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        &format!("/api/v1/auth/password/reset/{suffix}"),
-        &[expected],
-        Some(&body),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn recovery_status(
-    request: &str,
-    operation: &str,
-) -> Result<RecoveryReceipt, crate::session::AuthError> {
-    http::auth_with_headers(
-        "GET",
-        "/api/v1/auth/password/reset/status",
-        &[200],
-        None::<&()>,
-        &[
-            ("x-vink-request-id", request),
-            ("x-vink-operation-id", operation),
-        ],
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-#[derive(serde::Deserialize)]
-pub(crate) struct DeletionChallenge {
-    pub challenge_id: String,
-}
-
-#[cfg(feature = "browser")]
-#[derive(serde::Deserialize)]
-pub(crate) struct DeletionReceipt {
-    pub state: crate::account::DeletionStage,
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn account_deletion<T: serde::de::DeserializeOwned>(
-    suffix: &str,
-    proof: serde_json::Value,
-    status: &[u16],
-) -> Result<T, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        &format!("/api/v1/auth/account-deletion/{suffix}"),
-        status,
-        Some(&proof),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn verified_email()
--> Result<crate::contract::VerifiedEmail, crate::session::AuthError> {
-    http::auth::<(), _>("GET", "/api/v1/auth/email", &[200], None).await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn registration_code(
-    email: String,
-) -> Result<crate::contract::ChallengeSent, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        "/api/v1/auth/password/register/challenges",
-        &[202],
-        Some(&crate::contract::StartSignInRequest { email }),
-    )
-    .await
-}
-
-#[cfg(feature = "browser")]
-pub(crate) async fn provision_principal(
-    pen_name: String,
-) -> Result<crate::contract::ProvisionedPrincipal, crate::session::AuthError> {
-    http::auth(
-        "POST",
-        "/api/v1/auth/principal",
-        &[200, 201],
-        Some(&crate::contract::ProvisionPrincipalRequest { pen_name }),
-    )
-    .await
 }
 
 /// The anonymous discussion page and the public endorsement summaries (LVE #73) of its public
@@ -1593,7 +1456,6 @@ mod http {
     use serde::de::DeserializeOwned;
 
     use crate::contract::ApiError;
-    use crate::session::AuthError;
     use wasm_bindgen::JsCast;
 
     /// One timer per physical HTTP attempt (the auth package's primitive). Dropping it clears
@@ -1631,20 +1493,6 @@ mod http {
             .header("accept", "application/json"),
         )
     }
-
-    /// One `/auth` request of a Product account flow through the auth package's client:
-    /// same-origin, no-store, bounded, and classified as [`AuthError`].
-    pub async fn auth<B: Serialize, T: DeserializeOwned>(
-        method: &str,
-        path: &str,
-        expected: &[u16],
-        body: Option<&B>,
-    ) -> Result<T, AuthError> {
-        vink_web_auth::browser::request(method, path, expected, body, &[]).await
-    }
-
-    /// `/auth` requests with headers go straight to the auth package's client.
-    pub(super) use vink_web_auth::browser::request as auth_with_headers;
 
     pub(super) fn notification<B: super::wire::WireEncode, T: super::wire::WireDecode>(
         path: &str,

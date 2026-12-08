@@ -155,8 +155,12 @@ pub(super) fn RecoveryForm(
         error.set(None);
         session.dispatch(
             epoch,
-            Command::CompleteRecovery(serde_json::json!({"request_id":request_id.get_value(),
-            "operation_id":id,"code":proof.get_value(),"password":secret})),
+            Command::CompleteRecovery(crate::contract::RecoveryProof {
+                request_id: request_id.get_value(),
+                operation_id: id,
+                code: proof.get_value(),
+                password: secret,
+            }),
             move |reply| {
                 if step.try_get_untracked().is_none() {
                     return;
