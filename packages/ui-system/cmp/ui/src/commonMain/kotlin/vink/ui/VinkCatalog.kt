@@ -187,7 +187,7 @@ object VinkCatalog {
             family = "field",
             label = "Checkbox",
             summary = "Ô chọn: nhãn và ô là một target.",
-            scenarios = listOf(Scenario("default", "Mặc định"), Scenario("invalid", "Lỗi"), Scenario("disabled", "Không khả dụng"), Scenario("underline", "Gạch chân")),
+            scenarios = listOf(Scenario("default", "Mặc định"), Scenario("invalid", "Lỗi"), Scenario("disabled", "Không khả dụng")),
             leptos = "implemented-unverified",
             cmp = "implemented-unverified",
         ),
