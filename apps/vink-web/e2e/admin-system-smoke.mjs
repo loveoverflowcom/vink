@@ -108,9 +108,18 @@ async function allAudit(page, query) {
 }
 
 const auditSummary = (page) => page.eval("document.querySelector('#audit-summary')?.textContent.trim() ?? ''");
-const auditRows = (page) => page.eval(`[...document.querySelectorAll('#audit-list [data-audit-row]')].map((li) => ({
-  action: li.dataset.auditAction, target: li.dataset.auditTarget, legacy: li.dataset.auditLegacy, text: li.innerText,
-}))`);
+const auditRows = (page) => page.eval(`[...document.querySelectorAll('#audit-list [data-audit-row]')].map((li) => {
+  const ids = new Map([...li.querySelectorAll('.vk-admin-facts > dt')].map(term => [
+    term.textContent.trim(), term.nextElementSibling?.querySelector('.vk-admin-code')?.textContent.trim() ?? null,
+  ]));
+  return {
+    action: li.dataset.auditAction,
+    actorId: ids.get('Người thực hiện'),
+    targetId: ids.get('Đối tượng'),
+    legacy: li.dataset.auditLegacy,
+    text: li.innerText,
+  };
+})`);
 const auditLoaded = "/^Đã tải/.test(document.querySelector('#audit-summary')?.textContent.trim() ?? '')";
 
 async function selectValue(page, selector, value) {
@@ -303,15 +312,20 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && " + auditLoaded, 'cross-group audit');
   const events = await allAudit(staff2, 'actor=' + admin);
   const expected = [
-    ['moderator_appointed', member?.appointment_id],
+    ['moderator_appointed', member.appointment_id],
     ['automation_paused', null],
     ['report_dismissed', reportId],
   ];
   const visible = await auditRows(staff);
-  check(expected.every(([action, target]) =>
-    events.some(event => event.action_kind === action && event.target_id === target) &&
-    visible.some(event => event.action === action && (!target || event.text.includes(target)))),
-    '#883 Nhật ký and independent API read link the three persisted actions');
+  for (const [action, targetId] of expected) {
+    const apiMatches = events.filter(event =>
+      event.action_kind === action && event.actor_id === admin && event.target_id === targetId);
+    const uiMatches = visible.filter(row =>
+      row.action === action && row.actorId === admin && row.targetId === targetId);
+    check(apiMatches.length === 1 && uiMatches.length === 1,
+      `#883 Nhật ký matches ${action} for actor ${admin}, target ${targetId ?? 'none'} ` +
+      `(API ${apiMatches.length}, DOM ${uiMatches.length})`);
+  }
   await captureAdmin(staff, 'nhat-ky', check);
 
   const allEvents = await allAudit(staff2, '');
