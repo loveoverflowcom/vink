@@ -14,9 +14,7 @@ use super::fb_model::{FbDetailState, FbInFlight, FbQueueState};
 use super::fixture::RECENT_WINDOW;
 use super::history::{Group, History, Route};
 use super::mod_model::{
-    AppealDetailView, AutomationState, CommentDetailView, ModInFlight, ModOp, ModQueueFilter,
-    ModQueueItem, ModQueueState, ModQueueTarget, ModReadOutcome, ModReadTicket, ModReply,
-    ModWriteArea, ModWriteTicket, WorkDetailView,
+    AutomationState, ModInFlight, ModOp, ModReply, ModWriteArea, ModWriteTicket,
 };
 use crate::components::log;
 
@@ -66,9 +64,6 @@ pub struct ScenarioInit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartView {
     Moderation,
-    ModWork(&'static str),
-    ModAppeal(&'static str),
-    ModComment(&'static str),
     Feedback,
     FeedbackDetail(&'static str),
     System,
@@ -84,27 +79,6 @@ impl ScenarioInit {
                 mod_paused: true,
                 initial_plan: Plan::Normal,
                 start: StartView::Moderation,
-            },
-            "moderation-work" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                start: StartView::ModWork("0192f400-0000-7000-8000-000000000010"),
-            },
-            "moderation-appeal" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                start: StartView::ModAppeal("0192f400-0000-7000-8000-000000000099"),
-            },
-            "moderation-comment" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                start: StartView::ModComment("0192f3a1-0000-7000-8000-000000000011"),
             },
             "feedback" => Self {
                 recent: true,
@@ -173,9 +147,6 @@ impl ScenarioInit {
 fn initial_route_for(init: &ScenarioInit) -> Route {
     match init.start {
         StartView::Moderation => Route::Moderation,
-        StartView::ModWork(id) => Route::ModerationWork(id.into()),
-        StartView::ModAppeal(id) => Route::ModerationAppeal(id.into()),
-        StartView::ModComment(id) => Route::ModerationComment(id.into()),
         StartView::Feedback => Route::Feedback,
         StartView::FeedbackDetail(id) => Route::FeedbackDetail(id.into()),
         StartView::System => Route::System,
@@ -202,14 +173,6 @@ pub struct AdminHost {
     pub automation: RwSignal<Option<AutomationState>>,
     pub automation_loading: RwSignal<bool>,
     pub automation_notice: RwSignal<Option<CardNotice>>,
-    pub mod_queue: RwSignal<ModQueueState>,
-    pub work_detail: RwSignal<Option<WorkDetailView>>,
-    pub appeal_detail: RwSignal<Option<AppealDetailView>>,
-    pub comment_detail: RwSignal<Option<CommentDetailView>>,
-    pub mod_loading: RwSignal<bool>,
-    pub mod_error: RwSignal<Option<String>>,
-    pub mod_action_notice: RwSignal<Option<CardNotice>>,
-    pub mod_stale: RwSignal<bool>,
     pub mod_in_flight: RwSignal<ModInFlight>,
     pub fb_queue: RwSignal<FbQueueState>,
     pub fb_detail: RwSignal<FbDetailState>,
@@ -242,14 +205,6 @@ impl AdminHost {
             automation: RwSignal::new(None),
             automation_loading: RwSignal::new(false),
             automation_notice: RwSignal::new(None),
-            mod_queue: RwSignal::new(ModQueueState::default()),
-            work_detail: RwSignal::new(None),
-            appeal_detail: RwSignal::new(None),
-            comment_detail: RwSignal::new(None),
-            mod_loading: RwSignal::new(false),
-            mod_error: RwSignal::new(None),
-            mod_action_notice: RwSignal::new(None),
-            mod_stale: RwSignal::new(false),
             mod_in_flight: RwSignal::new(ModInFlight::default()),
             fb_queue: RwSignal::new(FbQueueState::default()),
             fb_detail: RwSignal::new(FbDetailState::default()),
@@ -275,9 +230,6 @@ impl AdminHost {
     fn kick_off_start_reads(self, init: &ScenarioInit) {
         match init.start {
             StartView::Moderation => self.load_moderation_hub(),
-            StartView::ModWork(id) => self.reload_work(id),
-            StartView::ModAppeal(id) => self.reload_appeal(id),
-            StartView::ModComment(id) => self.reload_comment(id),
             StartView::Feedback => self.load_feedback(),
             StartView::FeedbackDetail(id) => self.reload_feedback(id),
             StartView::Audit => self.ensure_audit_loaded(),
@@ -381,14 +333,6 @@ impl AdminHost {
         self.automation.set(None);
         self.automation_loading.set(false);
         self.automation_notice.set(None);
-        self.mod_queue.update(ModQueueState::clear);
-        self.work_detail.set(None);
-        self.appeal_detail.set(None);
-        self.comment_detail.set(None);
-        self.mod_loading.set(false);
-        self.mod_error.set(None);
-        self.mod_action_notice.set(None);
-        self.mod_stale.set(false);
         self.mod_in_flight.set(ModInFlight::default());
         self.audit.update(AuditState::clear);
         self.audit_entry_scroll.set(0);
@@ -425,10 +369,6 @@ impl AdminHost {
 
     pub(super) fn record_list_scroll(self) {
         match self.history.with_untracked(|h| h.current().clone()) {
-            Route::Moderation => {
-                let top = read_scroll_top("adm-main");
-                self.mod_queue.update(|q| q.scroll_top = top);
-            }
             Route::Audit => {
                 let top = read_scroll_top("adm-main");
                 self.audit.update(|state| state.scroll_top = top);
@@ -461,9 +401,6 @@ impl AdminHost {
             log(format!("admin · nhóm → {}", group.label()));
         }
         if target == Route::Moderation {
-            self.mod_error.set(None);
-            self.mod_action_notice.set(None);
-            self.mod_stale.set(false);
             self.ensure_moderation_loaded();
         }
         if target == Route::Feedback {
@@ -485,7 +422,7 @@ impl AdminHost {
         let Some(previous) = self.history.try_with_untracked(|h| h.current().clone()) else {
             return;
         };
-        if matches!(previous, Route::Moderation | Route::Feedback | Route::Audit) {
+        if matches!(previous, Route::Feedback | Route::Audit) {
             self.record_list_scroll();
         }
         let mut landed = None;
@@ -495,51 +432,13 @@ impl AdminHost {
             }
         });
         let Some(route) = landed else { return };
-        if matches!(
-            route,
-            Route::Moderation
-                | Route::ModerationWork(_)
-                | Route::ModerationAppeal(_)
-                | Route::ModerationComment(_)
-        ) {
-            self.mod_action_notice.set(None);
-            self.mod_error.set(None);
-            self.mod_stale.set(false);
-        }
         match route {
             Route::Members => {
                 schedule_focus(FocusTarget::Element("members-heading"));
             }
             Route::Moderation => {
                 self.ensure_moderation_loaded();
-                self.restore_moderation_context();
-            }
-            Route::ModerationWork(ref id) => {
-                let matches_current = self
-                    .work_detail
-                    .with_untracked(|w| w.as_ref().is_some_and(|v| v.work.work_id == *id));
-                if !matches_current {
-                    self.reload_work(id);
-                }
-                schedule_focus(FocusTarget::Element("work-heading"));
-            }
-            Route::ModerationAppeal(ref id) => {
-                let matches_current = self
-                    .appeal_detail
-                    .with_untracked(|a| a.as_ref().is_some_and(|v| v.appeal.id == *id));
-                if !matches_current {
-                    self.reload_appeal(id);
-                }
-                schedule_focus(FocusTarget::Element("appeal-heading"));
-            }
-            Route::ModerationComment(ref id) => {
-                let matches_current = self
-                    .comment_detail
-                    .with_untracked(|c| c.as_ref().is_some_and(|v| v.comment.comment_id == *id));
-                if !matches_current {
-                    self.reload_comment(id);
-                }
-                schedule_focus(FocusTarget::Element("comment-heading"));
+                schedule_focus(FocusTarget::Element("moderation-heading"));
             }
             Route::Feedback => {
                 self.fb_notice.set(None);
@@ -566,24 +465,12 @@ impl AdminHost {
         }
     }
 
-    fn restore_moderation_context(self) {
-        let (scroll_top, focus_key) = self
-            .mod_queue
-            .with_untracked(|q| (q.scroll_top, q.focus.clone()));
-        restore_scroll_and_focus_id(
-            "adm-main",
-            scroll_top,
-            focus_key.map(|key| format!("mod-item-{key}")),
-            "moderation-heading",
-        );
-    }
-
     pub fn request_reauth(self, retry: Option<Callback<()>>) {
         self.reauth_retry.set_value(retry);
         self.reauth_open.set(true);
     }
 
-    // ---- Moderation & AI navigation, reads and mutations ----
+    // ---- Moderation & AI automation configuration reads and mutations (PR 05) ----
 
     pub fn ensure_moderation_loaded(self) {
         if self.automation.with_untracked(Option::is_none)
@@ -591,20 +478,10 @@ impl AdminHost {
         {
             self.load_automation();
         }
-        if !self.mod_queue.with_untracked(|q| q.loaded() || q.reading()) {
-            let (filter, q_text) = self
-                .mod_queue
-                .with_untracked(|q| (q.filter, q.q().to_string()));
-            self.query_moderation(filter, &q_text);
-        }
     }
 
     pub fn load_moderation_hub(self) {
         self.load_automation();
-        let (filter, q_text) = self
-            .mod_queue
-            .with_untracked(|q| (q.filter, q.q().to_string()));
-        self.query_moderation(filter, &q_text);
     }
 
     pub fn load_automation(self) {
@@ -634,328 +511,13 @@ impl AdminHost {
         );
     }
 
-    pub fn query_moderation(self, filter: ModQueueFilter, query: &str) {
-        let mut ticket = None;
-        self.mod_queue.update(|q| {
-            q.input = query.to_string();
-            ticket = Some(q.begin_query(filter, query));
-        });
-        if let Some(ticket) = ticket {
-            self.dispatch_mod_queue_read(ticket);
-        }
-    }
-
-    pub fn search_moderation(self, query: &str) {
-        let filter = self.mod_queue.with_untracked(|q| q.filter);
-        self.query_moderation(filter, query);
-    }
-
-    pub fn set_mod_filter(self, filter: ModQueueFilter) {
-        self.mod_queue.update(|q| q.scroll_top = 0);
-        let input = self.mod_queue.with_untracked(|q| q.input.clone());
-        self.query_moderation(filter, &input);
-    }
-
-    pub fn more_moderation(self) {
-        let mut ticket = None;
-        self.mod_queue.update(|q| {
-            ticket = q.begin_more();
-        });
-        if let Some(ticket) = ticket {
-            self.dispatch_mod_queue_read(ticket);
-        }
-    }
-
-    pub fn retry_moderation(self) {
-        let mut ticket = None;
-        self.mod_queue.update(|q| {
-            ticket = q.retry();
-        });
-        if let Some(ticket) = ticket {
-            self.dispatch_mod_queue_read(ticket);
-        }
-    }
-
-    fn dispatch_mod_queue_read(self, ticket: ModReadTicket) {
-        let label = match (ticket.filter, &ticket.q[..], &ticket.cursor) {
-            (f, "", None) => format!("đọc hàng chờ {} (trang đầu)", f.label()),
-            (f, q, None) => format!("tìm hàng chờ {} q=\"{q}\"", f.label()),
-            (f, q, Some(_)) => format!("tải thêm hàng chờ {} q=\"{q}\"", f.label()),
-        };
-        let req = Op::Mod(ModOp::SearchQueue {
-            filter: ticket.filter,
-            q: ticket.q.clone(),
-            cursor: ticket.cursor.clone(),
-        });
-        self.send(label, req, move |reply| {
-            if let Err(ref err) = reply
-                && self.handle_gate_failure(err)
-            {
-                return;
-            }
-            let page_result = match reply {
-                Ok(Reply::Mod(boxed)) => match *boxed {
-                    ModReply::QueuePage(page) => Ok(page),
-                    _ => Err(Failure::Network),
-                },
-                Ok(_) => Err(Failure::Network),
-                Err(err) => Err(err),
-            };
-            let mut outcome = ModReadOutcome::Stale;
-            self.mod_queue.update(|q| {
-                outcome = q.complete(&ticket, page_result);
-            });
-            if outcome == ModReadOutcome::Stale {
-                log(format!(
-                    "admin · bỏ qua phản hồi hàng chờ muộn cho q=\"{}\"",
-                    ticket.q
-                ));
-            }
-        });
-    }
-
-    fn push_mod_route(self, route: Route, focus_heading: &'static str, msg: String) {
-        self.mod_action_notice.set(None);
-        self.mod_error.set(None);
-        self.mod_stale.set(false);
-        let mut pushed = None;
-        self.history.update(|h| {
-            if h.push(route) {
-                pushed = Some(h.index());
-            }
-        });
-        if let Some(idx) = pushed {
-            push_browser_history(idx);
-        }
-        log(msg);
-        scroll_to_top("adm-main");
-        schedule_focus(FocusTarget::Element(focus_heading));
-    }
-
-    pub fn open_mod_target(self, target: &ModQueueTarget) {
-        self.record_list_scroll();
-        self.mod_queue.update(|q| q.focus = Some(target.item_key()));
-        match target {
-            ModQueueTarget::Work(id) => {
-                self.work_detail.set(None);
-                self.push_mod_route(
-                    Route::ModerationWork(id.clone()),
-                    "work-heading",
-                    format!("admin · mở hồ sơ tác phẩm {id}"),
-                );
-                self.reload_work(id);
-            }
-            ModQueueTarget::Appeal(id) => {
-                self.appeal_detail.set(None);
-                self.push_mod_route(
-                    Route::ModerationAppeal(id.clone()),
-                    "appeal-heading",
-                    format!("admin · mở phản đối {id}"),
-                );
-                self.reload_appeal(id);
-            }
-            ModQueueTarget::Comment(id) => {
-                self.comment_detail.set(None);
-                self.push_mod_route(
-                    Route::ModerationComment(id.clone()),
-                    "comment-heading",
-                    format!("admin · mở nhận xét {id}"),
-                );
-                self.reload_comment(id);
-            }
-        }
-    }
-
-    pub fn open_appeal(self, appeal_id: &str) {
-        self.record_list_scroll();
-        self.appeal_detail.set(None);
-        self.push_mod_route(
-            Route::ModerationAppeal(appeal_id.into()),
-            "appeal-heading",
-            format!("admin · chuyển sang phản đối {appeal_id}"),
-        );
-        self.reload_appeal(appeal_id);
-    }
-
-    pub fn back_to_moderation(self) {
-        let prev_is_mod = self.history.with_untracked(|h| {
-            h.previous().is_some_and(|idx| {
-                let mut probe = h.clone();
-                matches!(probe.go(idx), Some(Route::Moderation))
-            })
-        });
-        if prev_is_mod && browser_back() {
-            return;
-        }
-        self.mod_action_notice.set(None);
-        self.mod_error.set(None);
-        self.mod_stale.set(false);
-        let mut pushed = None;
-        self.history.update(|h| {
-            if h.push(Route::Moderation) {
-                pushed = Some(h.index());
-            }
-        });
-        if let Some(idx) = pushed {
-            push_browser_history(idx);
-        }
-        self.ensure_moderation_loaded();
-        self.restore_moderation_context();
-    }
-
-    pub fn reload_work(self, work_id: &str) {
-        let id = work_id.to_string();
-        self.mod_loading.set(true);
-        self.mod_error.set(None);
-        self.send(
-            format!("đọc lại tác phẩm {id}"),
-            Op::Mod(ModOp::GetWorkDetail {
-                work_id: id.clone(),
-            }),
-            move |reply| {
-                self.mod_loading.set(false);
-                match reply {
-                    Ok(Reply::Mod(boxed)) => {
-                        if let ModReply::WorkDetail(view) = *boxed {
-                            let view = *view;
-                            self.mod_queue
-                                .update(|q| q.patch(ModQueueItem::from_work(&view.work)));
-                            self.mod_stale.set(false);
-                            let viewing = self.history.with_untracked(
-                                |h| matches!(h.current(), Route::ModerationWork(cur) if *cur == id),
-                            );
-                            if viewing {
-                                self.work_detail.set(Some(view));
-                            }
-                        }
-                    }
-                    Err(err) if !self.handle_gate_failure(&err) => {
-                        self.mod_error.set(Some(failure_message(&err)));
-                    }
-                    _ => {}
-                }
-            },
-        );
-    }
-
-    pub fn reload_appeal(self, appeal_id: &str) {
-        let id = appeal_id.to_string();
-        self.mod_loading.set(true);
-        self.mod_error.set(None);
-        self.send(
-            format!("đọc lại phản đối {id}"),
-            Op::Mod(ModOp::GetAppealDetail {
-                appeal_id: id.clone(),
-            }),
-            move |reply| {
-                self.mod_loading.set(false);
-                match reply {
-                    Ok(Reply::Mod(boxed)) => {
-                        if let ModReply::AppealDetail(view) = *boxed {
-                            self.mod_queue
-                                .update(|q| q.patch(ModQueueItem::from_appeal(&view.appeal)));
-                            self.mod_stale.set(false);
-                            let viewing = self.history.with_untracked(|h| {
-                                matches!(h.current(), Route::ModerationAppeal(cur) if *cur == id)
-                            });
-                            if viewing {
-                                self.appeal_detail.set(Some(view));
-                            }
-                        }
-                    }
-                    Err(err) if !self.handle_gate_failure(&err) => {
-                        self.mod_error.set(Some(failure_message(&err)));
-                    }
-                    _ => {}
-                }
-            },
-        );
-    }
-
-    pub fn reload_comment(self, comment_id: &str) {
-        let id = comment_id.to_string();
-        self.mod_loading.set(true);
-        self.mod_error.set(None);
-        self.send(
-            format!("đọc lại nhận xét {id}"),
-            Op::Mod(ModOp::GetCommentDetail {
-                comment_id: id.clone(),
-            }),
-            move |reply| {
-                self.mod_loading.set(false);
-                match reply {
-                    Ok(Reply::Mod(boxed)) => {
-                        if let ModReply::CommentDetail(view) = *boxed {
-                            self.mod_queue
-                                .update(|q| q.patch(ModQueueItem::from_comment(&view.comment)));
-                            self.mod_stale.set(false);
-                            let viewing = self.history.with_untracked(|h| {
-                                matches!(h.current(), Route::ModerationComment(cur) if *cur == id)
-                            });
-                            if viewing {
-                                self.comment_detail.set(Some(view));
-                            }
-                        }
-                    }
-                    Err(err) if !self.handle_gate_failure(&err) => {
-                        self.mod_error.set(Some(failure_message(&err)));
-                    }
-                    _ => {}
-                }
-            },
-        );
-    }
-
-    pub fn reload_current_mod_target(self) {
-        self.mod_action_notice.set(None);
-        self.mod_stale.set(false);
-        match self.history.with_untracked(|h| h.current().clone()) {
-            Route::Moderation => self.load_moderation_hub(),
-            Route::ModerationWork(id) => self.reload_work(&id),
-            Route::ModerationAppeal(id) => self.reload_appeal(&id),
-            Route::ModerationComment(id) => self.reload_comment(&id),
-            _ => {}
-        }
-    }
-
     pub fn apply_mod_reply(self, reply: &ModReply) {
         match reply {
-            ModReply::Automation(state) => self.automation.set(Some(*state)),
-            ModReply::SimulatedSubmission { automation, .. } => {
-                self.automation.set(Some(*automation));
-                let (filter, q_text) = self
-                    .mod_queue
-                    .with_untracked(|q| (q.filter, q.q().to_string()));
-                self.query_moderation(filter, &q_text);
-            }
-            ModReply::TargetBumped(target) => {
-                self.mod_action_notice.set(Some(CardNotice {
-                    tone: Tone::Info,
-                    message: format!(
-                        "[Mẫu] Đối tượng ({}) vừa đổi phiên bản ở hậu trường. Thử gửi quyết định để xem chặn xung đột 409, hoặc bấm “Đọc lại” để đồng bộ.",
-                        target.item_key()
-                    ),
-                    reconcile: true,
-                }));
-            }
-            ModReply::QueuePage(_) => {}
-            ModReply::WorkDetail(view) => {
-                self.mod_queue
-                    .update(|q| q.patch(ModQueueItem::from_work(&view.work)));
-                self.mod_stale.set(false);
-                self.work_detail.set(Some(view.as_ref().clone()));
-            }
-            ModReply::AppealDetail(view) => {
-                self.mod_queue
-                    .update(|q| q.patch(ModQueueItem::from_appeal(&view.appeal)));
-                self.mod_stale.set(false);
-                self.appeal_detail.set(Some(view.clone()));
-            }
-            ModReply::CommentDetail(view) => {
-                self.mod_queue
-                    .update(|q| q.patch(ModQueueItem::from_comment(&view.comment)));
-                self.mod_stale.set(false);
-                self.comment_detail.set(Some(view.clone()));
+            ModReply::Automation(state)
+            | ModReply::SimulatedSubmission {
+                automation: state, ..
+            } => {
+                self.automation.set(Some(*state));
             }
         }
     }
@@ -994,9 +556,6 @@ impl AdminHost {
         match current {
             Route::Members => {}
             Route::Moderation => self.load_moderation_hub(),
-            Route::ModerationWork(id) => self.reload_work(&id),
-            Route::ModerationAppeal(id) => self.reload_appeal(&id),
-            Route::ModerationComment(id) => self.reload_comment(&id),
             Route::Feedback => self.load_feedback(),
             Route::FeedbackDetail(id) => self.reload_feedback(&id),
             Route::System => {}
@@ -1016,14 +575,6 @@ impl AdminHost {
         self.automation.set(None);
         self.automation_loading.set(false);
         self.automation_notice.set(None);
-        self.mod_queue.set(ModQueueState::default());
-        self.work_detail.set(None);
-        self.appeal_detail.set(None);
-        self.comment_detail.set(None);
-        self.mod_loading.set(false);
-        self.mod_error.set(None);
-        self.mod_action_notice.set(None);
-        self.mod_stale.set(false);
         self.mod_in_flight.set(ModInFlight::default());
         self.fb_queue.set(FbQueueState::default());
         self.fb_detail.set(FbDetailState::default());
@@ -1045,29 +596,6 @@ impl AdminHost {
             self.scenario
         ));
     }
-}
-
-pub fn is_mod_stale_conflict(failure: &Failure) -> bool {
-    matches!(
-        failure,
-        Failure::Conflict(
-            "automation_version_stale"
-                | "unchanged"
-                | "case_closed"
-                | "case_version_stale"
-                | "escalated_to_admin"
-                | "already_claimed"
-                | "not_claimant"
-                | "stale_decision"
-                | "publication_changed_or_case_open"
-                | "decision_not_settled"
-                | "appeal_closed"
-                | "comment_removed"
-                | "version_conflict"
-                | "comment_not_approved"
-                | "comment_not_hidden"
-        )
-    )
 }
 
 pub fn failure_message(failure: &Failure) -> String {

@@ -17,13 +17,10 @@ pub mod fixture;
 mod groups;
 pub mod history;
 mod host;
-mod mod_appeal;
 pub mod mod_backend;
-mod mod_comment;
 pub mod mod_fixture;
 pub mod mod_model;
 mod mod_shared;
-mod mod_work;
 mod moderation;
 
 use leptos::prelude::*;
@@ -39,38 +36,24 @@ use feedback::{FeedbackDetailPage, FeedbackGroupPage};
 use groups::{FixtureControls, MembersMovedPage, ReauthDialog, SystemGroupPage};
 use history::{Group, Route};
 use host::{AdminHost, Gate};
-use mod_appeal::AppealDetailPage;
-use mod_comment::CommentDetailPage;
-use mod_work::WorkDetailPage;
 use moderation::ModerationPage;
 
-/// Gallery registration for the remaining Vink Admin UX drafts (#834–#836) in Leptos Preview.
-/// Members & Admin seats (#879) have graduated to `apps/vink-admin`.
+/// Gallery registration for the remaining Vink Admin UX drafts (#835–#836, PR 05 #882) in Leptos Preview.
+/// Members & Admin seats (#879) and Moderation queues/decisions/appeals/comments/post-review/history (#880)
+/// have graduated to `apps/vink-admin`.
 pub const ENTRY: CatalogEntry = CatalogEntry {
     id: "admin",
     family: "screen",
     label: "Vink Admin — Bản nháp",
-    summary: "Bản nháp UX (Kiểm duyệt & AI · Phản hồi · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
+    summary: "Bản nháp UX (Cấu hình Works & MOD-14 · Phản hồi · Hệ thống), dùng fixture cục bộ với shell thích ứng.",
     scenarios: &[
         Scenario {
             id: "moderation",
-            label: "Kiểm duyệt & AI · Cấu hình & Hàng chờ (PR 2)",
+            label: "Kiểm duyệt & AI · Cấu hình Works & MOD-14 (PR 5)",
         },
         Scenario {
             id: "moderation-paused",
             label: "Kiểm duyệt & AI · MOD-14 đang dừng & quá 5 phút",
-        },
-        Scenario {
-            id: "moderation-work",
-            label: "Kiểm duyệt & AI · Chi tiết ca & lịch sử tác phẩm",
-        },
-        Scenario {
-            id: "moderation-appeal",
-            label: "Kiểm duyệt & AI · Kết luận phản đối (Admin)",
-        },
-        Scenario {
-            id: "moderation-comment",
-            label: "Kiểm duyệt & AI · Hậu kiểm nhận xét & OP-03 A",
         },
         Scenario {
             id: "feedback",
@@ -335,9 +318,6 @@ fn AdminDraft(scenario: &'static str) -> impl IntoView {
                             Gate::Active => match host.history.with(|h| h.current().clone()) {
                                 Route::Members => view! { <MembersMovedPage /> }.into_any(),
                                 Route::Moderation => view! { <ModerationPage /> }.into_any(),
-                                Route::ModerationWork(id) => view! { <WorkDetailPage work_id=id /> }.into_any(),
-                                Route::ModerationAppeal(id) => view! { <AppealDetailPage appeal_id=id /> }.into_any(),
-                                Route::ModerationComment(id) => view! { <CommentDetailPage comment_id=id /> }.into_any(),
                                 Route::Feedback => view! { <FeedbackGroupPage /> }.into_any(),
                                 Route::FeedbackDetail(id) => view! { <FeedbackDetailPage report_id=id /> }.into_any(),
                                 Route::System => view! { <SystemGroupPage /> }.into_any(),

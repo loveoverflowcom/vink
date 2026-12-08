@@ -77,9 +77,6 @@ impl Group {
 pub enum Route {
     Members,
     Moderation,
-    ModerationWork(Id),
-    ModerationAppeal(Id),
-    ModerationComment(Id),
     Feedback,
     FeedbackDetail(Id),
     System,
@@ -88,15 +85,11 @@ pub enum Route {
 }
 
 impl Route {
-    /// The group a route belongs to: moderation details stay under "Kiểm duyệt & AI";
-    /// a report's detail stays under "Phản hồi".
+    /// The group a route belongs to: a report's detail stays under "Phản hồi".
     pub fn group(&self) -> Group {
         match self {
             Self::Members => Group::Members,
-            Self::Moderation
-            | Self::ModerationWork(_)
-            | Self::ModerationAppeal(_)
-            | Self::ModerationComment(_) => Group::Moderation,
+            Self::Moderation => Group::Moderation,
             Self::Feedback | Self::FeedbackDetail(_) => Group::Feedback,
             Self::System | Self::Audit | Self::AuditEvent(_) => Group::System,
         }

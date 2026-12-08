@@ -1,0 +1,524 @@
+// Real-stack Chromium verification for Issue #880 (Vink Admin Kiểm duyệt & AI: queues,
+// case decisions, post-review unpublish/hide/OP-03 A restore, proactive corrections, appeals
+// & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
+// and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mailedCode, fill, q } from './auth-smoke.mjs';
+import { ageStaffSessions } from './staff-session.mjs';
+import { Wire, call, post, enter, enterAdmin, newDraft, pickFormTag } from './publication-author-smoke.mjs';
+
+async function setInput(page, selector, value) {
+  await page.eval(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) throw new Error('missing input ' + ${JSON.stringify(selector)});
+    el.focus();
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    setter ? setter.call(el, ${JSON.stringify(value)}) : (el.value = ${JSON.stringify(value)});
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+}
+
+async function staffSignInFull(page, staffAccount, ctx, label = 'staff') {
+  await page.waitFor(q('#staff-sign-in-username'), `${label} sign-in password step`);
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await fill(page, '#staff-sign-in-username', staffAccount.username);
+  await fill(page, '#staff-sign-in-password', staffAccount.password);
+  const ok = await page.eval(
+    `document.querySelector('#staff-sign-in-username')?.value === ${JSON.stringify(staffAccount.username)} && ` +
+    `document.querySelector('#staff-sign-in-password')?.value === ${JSON.stringify(staffAccount.password)}`
+  );
+  if (!ok) {
+    await fill(page, '#staff-sign-in-username', staffAccount.username);
+    await fill(page, '#staff-sign-in-password', staffAccount.password);
+  }
+  await page.click('#staff-sign-in-submit');
+  await page.waitFor(q('#staff-sign-in-code'), `${label} sign-in OTP step`);
+  await fill(page, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, staffAccount.email, ctx.seen));
+  await page.click('#staff-sign-in-code-submit');
+  await page.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active'", `${label} session active`);
+}
+
+async function adminReauthDialog(page, staffAccount, ctx) {
+  await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-username'), 'reauth dialog password step');
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await fill(page, '#reauth-username', staffAccount.username);
+  await fill(page, '#reauth-password', staffAccount.password);
+  const usernameOk = await page.eval(`document.querySelector('#reauth-username')?.value === ${JSON.stringify(staffAccount.username)}`);
+  if (!usernameOk) {
+    await fill(page, '#reauth-username', staffAccount.username);
+    await fill(page, '#reauth-password', staffAccount.password);
+  }
+  await page.click('#reauth-submit');
+  await page.waitFor(q('#reauth-code'), 'reauth dialog OTP step');
+  await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, staffAccount.email, ctx.seen));
+  await page.click('#reauth-code-submit');
+  await page.waitFor("!document.querySelector('#reauth-dialog')?.open", 'reauth dialog closes after MFA');
+}
+
+async function submitReasonDialog(page, reasonText) {
+  await page.waitFor("Boolean(document.querySelector('#mod-action-dialog')?.open)", 'reason dialog opens');
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await setInput(page, '#mod-action-reason', reasonText);
+  await page.click('#mod-action-confirm');
+}
+
+async function checkNoOverflow(page, label, check) {
+  for (const width of [390, 1440]) {
+    await page.viewport(width, 844);
+    await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
+    check(fits, `#880 ${label} fits without horizontal overflow at ${width}px`);
+  }
+  await page.viewport(1440, 900);
+}
+
+async function submitPublicWork(authorPage, base, title, body) {
+  const work = await newDraft(authorPage, base, title, body);
+  await pickFormTag(authorPage);
+  await authorPage.eval(`(() => {
+    const sw = document.querySelector('#audience-public');
+    if (sw && !sw.checked) sw.click();
+  })()`);
+  await authorPage.waitFor(
+    "document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled",
+    'public submission button enabled',
+  );
+  await authorPage.click('#publication-primary');
+  await authorPage.waitFor(
+    "document.querySelector('#publication')?.dataset.phase === 'reconciled'",
+    `work ${title} submitted`,
+    30000,
+  );
+  const st = (await call(authorPage, `/api/v1/works/${work}/publication/state`)).body;
+  const revId = st.intent?.revision_id ?? st.revisions.at(-1)?.revision_id;
+  assert.ok(revId, `expected revision id for ${work}`);
+  return { workId: work, revisionId: revId };
+}
+
+export async function adminModerationPhase(page, { args, check, openPage }) {
+  if (!args.outbox) throw new Error('phase admin-moderation needs --outbox');
+  if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-moderation needs VINK_E2E_APP_BIN');
+  const base = args.base;
+  const origin = process.env.VINK_STAFF_ORIGIN;
+  const ctx = { args, base, seen: new Set() };
+  const stamp = Date.now().toString(36);
+  const author = page;
+  console.log('Vink Admin Kiểm duyệt & AI (#880, real API + PostgreSQL):');
+
+  const admin1CtxId = (await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false })).browserContextId;
+  const admin2CtxId = (await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false })).browserContextId;
+  const modCtxId = (await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false })).browserContextId;
+  const admin1Product = await openPage(admin1CtxId);
+  const staff = await openPage(admin1CtxId);
+  const admin2Product = await openPage(admin2CtxId);
+  const staff2 = await openPage(admin2CtxId);
+  const mod = await openPage(modCtxId);
+
+  const principalAuthor = await enter(author, ctx, `tac-gia-880-${stamp}@vi-du.vn`, 'Tác giả 880 [Mẫu]');
+  const { principal: principalAdmin1, staff: admin1Account } = await enterAdmin(
+    admin1Product,
+    ctx,
+    `quan-tri-mot-880-${stamp}@vi-du.vn`,
+    'Quản trị Một 880 [Mẫu]',
+  );
+  const { principal: principalAdmin2, staff: admin2Account } = await enterAdmin(
+    admin2Product,
+    ctx,
+    `quan-tri-hai-880-${stamp}@vi-du.vn`,
+    'Quản trị Hai 880 [Mẫu]',
+  );
+  const principalMod = await enter(mod, ctx, `nguoi-duyet-880-${stamp}@vi-du.vn`, 'Người duyệt 880 [Mẫu]');
+  assert.equal(new Set([principalAuthor, principalAdmin1, principalAdmin2, principalMod]).size, 4, 'four isolated principals');
+
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin1, 'verify web #880 admin 1'], { env: process.env, stdio: 'pipe' });
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin2, 'verify web #880 admin 2'], { env: process.env, stdio: 'pipe' });
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['moderator', 'appoint', principalMod, 'never', 'verify web #880 non-admin moderator'], { env: process.env, stdio: 'pipe' });
+
+  await staff.viewport(1440, 900);
+  await staff.goto(origin + '/kiem-duyet');
+  await staffSignInFull(staff, admin1Account, ctx, 'staff1');
+
+  await staff2.viewport(1440, 900);
+  await staff2.goto(origin + '/kiem-duyet');
+  await staffSignInFull(staff2, admin2Account, ctx, 'staff2');
+
+  // Ensure automation is paused so submitted works enter human review queues deterministically.
+  const auto = await call(staff, '/api/v1/staff/moderation/automation');
+  assert.equal(auto.status, 200);
+  if (auto.body.mode !== 'paused') {
+    const paused = await post(staff, '/api/v1/staff/moderation/automation/mode', {
+      expected_version: auto.body.version,
+      mode: 'paused',
+      reason: 'verify #880 pause automation for queue flow',
+    });
+    assert.equal(paused.status, 200);
+  }
+
+  // ---- AC-01: Hub tabs, honest filter scope, lookup, Back & 404 deep links -----------------
+  const titleA = `[Mẫu] Kiểm duyệt #880 — Ca A ${stamp}`;
+  const bodyA = 'Khổ thơ kiểm duyệt một.\n\nKhổ thơ kiểm duyệt hai có dấu ỹ ỷ ữ.';
+  const { workId: workA, revisionId: revA } = await submitPublicWork(author, base, titleA, bodyA);
+  const workQueuePage = await call(staff, '/api/v1/staff/moderation/works/queue/page?limit=50');
+  assert.equal(workQueuePage.status, 200);
+  const caseA = workQueuePage.body.items.find((c) => c.work_id === workA && c.revision_id === revA);
+  assert.ok(caseA, 'submitted workA has an open work case in Staff queue');
+
+  const staffWire = new Wire(staff);
+  await staff.viewport(1440, 900);
+  await staff.goto(origin + '/kiem-duyet');
+  await staff.waitFor(
+    "Boolean(document.querySelector('#automation-mode')) && Boolean(document.querySelector('#mod-tab-works')) && Boolean(document.querySelector('#mod-tab-comments')) && Boolean(document.querySelector('#mod-tab-appeals'))",
+    'hub mounts with MOD-14 panel and three source tabs',
+  );
+  await checkNoOverflow(staff, '/kiem-duyet', check);
+
+  const hasScopeAndLookup = await staff.eval(`Boolean(document.querySelector('#mod-filter-scope')) && Boolean(document.querySelector('#mod-lookup-form')) &&
+    document.querySelector('#mod-filter-scope').textContent.includes('đã tải')`);
+  check(hasScopeAndLookup, '#880 AC-01: honest in-page filter scope and direct UUID lookup present');
+
+  await staff.click('#mod-reload-tab');
+  await staff.waitFor(`Boolean(document.getElementById('mod-item-case-${caseA.id}'))`, 'caseA rendered in Works tab');
+
+  // Test in-page filter on loaded items, then clear.
+  await setInput(staff, '#mod-q', titleA);
+  await staff.waitFor(
+    `Boolean(document.getElementById('mod-item-case-${caseA.id}')) && document.querySelectorAll('#mod-list > li').length === 1`,
+    'in-page filter narrows loaded Works tab items to caseA',
+  );
+  await setInput(staff, '#mod-q', '');
+  await staff.waitFor(`document.querySelectorAll('#mod-list > li').length >= 1`, 'clearing filter restores loaded items');
+
+  // Open caseA, verify snapshot & Back restoration to hub.
+  await staff.click(`#mod-item-case-${caseA.id}`);
+  await staff.waitFor(
+    `location.pathname === '/kiem-duyet/ca/${caseA.id}' && document.querySelector('#work-snapshot-body')?.textContent.includes('Khổ thơ kiểm duyệt hai')`,
+    'work case detail loads snapshot text and title',
+  );
+  check(
+    staffWire.responses.some((r) => r.path === `/api/v1/staff/moderation/works/cases/${caseA.id}` && r.contentType === 'application/protobuf' && r.cache === 'no-store'),
+    '#880 AC-01: Staff moderation case detail negotiates application/protobuf with no-store',
+  );
+  await staffWire.close();
+
+  await staff.eval('history.back()');
+  await staff.waitFor(
+    `location.pathname === '/kiem-duyet' && document.querySelector('#mod-tab-works')?.getAttribute('aria-selected') === 'true' && document.activeElement?.id === 'mod-item-case-${caseA.id}'`,
+    'Back from work case restores hub tab and row focus',
+  );
+  check(true, '#880 AC-01: Back restores queue tab and focused item');
+
+  // Unreachable 404 deep links show clean Vietnamese error state without crashing.
+  const missingId = '00000000-0000-4000-8000-000000000099';
+  for (const [subpath, errId] of [
+    [`/kiem-duyet/ca/${missingId}`, '#work-case-load-error'],
+    [`/kiem-duyet/phan-doi/${missingId}`, '#appeal-load-error'],
+    [`/kiem-duyet/nhan-xet/${missingId}`, '#comment-load-error'],
+  ]) {
+    await staff.goto(origin + subpath);
+    await staff.waitFor(`Boolean(document.querySelector(${JSON.stringify(errId)}))`, `404 deep link ${subpath} renders LoadErrorView`);
+  }
+  check(true, '#880 AC-01: unreachable case/appeal/comment deep links handle 404 cleanly');
+
+  // ---- AC-02: Real 409 lock contention, reload, takeover, note, release & conclude -----------
+  await staff.goto(origin + `/kiem-duyet/ca/${caseA.id}`);
+  await staff2.goto(origin + `/kiem-duyet/ca/${caseA.id}`);
+  await staff.waitFor(`Boolean(document.querySelector('#work-case-claim'))`, 'staff sees queued caseA at v1');
+  await staff2.waitFor(`Boolean(document.querySelector('#work-case-claim'))`, 'staff2 sees queued caseA at v1');
+
+  // staff claims v1 -> v2
+  await staff.click('#work-case-claim');
+  await staff.waitFor(
+    `document.querySelector('#work-case-version')?.textContent.trim() === 'v2' && Boolean(document.querySelector('#work-case-approve'))`,
+    'staff claimed caseA (v2)',
+  );
+
+  // staff2 (still holding stale v1) tries to claim -> real 409 locks actions
+  await staff2.click('#work-case-claim');
+  await staff2.waitFor(
+    `Boolean(document.querySelector('#work-stale-notice button')) && document.querySelector('#work-case-claim')?.getAttribute('aria-disabled') === 'true'`,
+    'staff2 stale claim hits 409 and locks actions with StaleBanner',
+  );
+  await staff2.click('#work-stale-notice button');
+  await staff2.waitFor(
+    `!document.querySelector('#work-stale-notice button') && document.querySelector('#work-case-version')?.textContent.trim() === 'v2' && Boolean(document.querySelector('#work-case-takeover'))`,
+    'staff2 reload unlocks at v2 and offers takeover',
+  );
+
+  // staff2 takes over (v2 -> v3), adds internal note (v3 -> v4), releases (v4 -> v5)
+  await staff2.click('#work-case-takeover');
+  await submitReasonDialog(staff2, 'Tiếp quản để rà lại đoạn kết bản gửi duyệt.');
+  await staff2.waitFor(
+    `document.querySelector('#work-case-version')?.textContent.trim() === 'v3' && Boolean(document.querySelector('#work-case-release'))`,
+    'staff2 took over caseA (v3)',
+  );
+  await setInput(staff2, '#work-note-input', 'Ghi chú nội bộ #880: đã đối chiếu thể loại.');
+  await staff2.click('#work-note-submit');
+  await staff2.waitFor(
+    `document.querySelector('#work-case-version')?.textContent.trim() === 'v4' && document.querySelector('#work-case-notes')?.textContent.includes('đối chiếu thể loại')`,
+    'staff2 saved internal note (v4)',
+  );
+  await staff2.click('#work-case-release');
+  await staff2.waitFor(
+    `document.querySelector('#work-case-version')?.textContent.trim() === 'v5' && Boolean(document.querySelector('#work-case-claim'))`,
+    'staff2 released caseA back to queued (v5)',
+  );
+
+  // staff reloads caseA, tests double-click gate & approves -> revision history records human decision
+  await staff.click('#work-case-reload');
+  await staff.waitFor(
+    `document.querySelector('#work-case-version')?.textContent.trim() === 'v5' && Boolean(document.querySelector('#work-case-claim'))`,
+    'staff sees released v5',
+  );
+  await staff.click('#work-case-claim');
+  await staff.waitFor(`Boolean(document.querySelector('#work-case-approve'))`, 'staff reclaimed caseA (v6)');
+
+  const concludeWire = new Wire(staff);
+  const concludePath = `/api/v1/staff/moderation/works/cases/${caseA.id}/conclude`;
+  concludeWire.hold = { method: 'POST', suffix: concludePath };
+  await concludeWire.enable(['*' + concludePath]);
+  try {
+    await staff.click('#work-case-approve');
+    await concludeWire.heldRequest();
+    await staff.eval("document.querySelector('#work-case-approve')?.click()");
+    check(concludeWire.count('POST', concludePath) === 1, '#880 AC-02: double-click conclude sends only one request');
+    await concludeWire.release();
+  } finally {
+    await concludeWire.close();
+  }
+  await staff.waitFor(
+    `document.querySelector('#work-case-state')?.textContent.includes('Đã kết luận') && document.querySelector('#work-history-list')?.textContent.includes('approved')`,
+    'caseA concluded approved and revision history reflects decision',
+  );
+  const pubA = await (await fetch(`${base}/api/v1/works/${workA}/publication`)).json().catch(() => null);
+  check(pubA && pubA.revision_id === revA, '#880 AC-02: approved workA is now live publicly at exact revision');
+
+  // ---- AC-03: Appeal 5m step-up conclusion + Proactive work correction 5m step-up -----------
+  const titleB = `[Mẫu] Kiểm duyệt #880 — Phản đối B ${stamp}`;
+  const bodyB = 'Khổ thơ chờ từ chối và phản đối #880.';
+  const { workId: workB, revisionId: revB } = await submitPublicWork(author, base, titleB, bodyB);
+  // Moderator (non-admin per MOD-10) rejects workB so the author can appeal.
+  const modQueue = await call(mod, '/api/v1/moderation/works/queue');
+  const caseB = modQueue.body.find((c) => c.work_id === workB && c.revision_id === revB);
+  assert.ok(caseB, 'workB queued for non-admin moderator');
+  const cBClaim = await post(mod, `/api/v1/moderation/works/cases/${caseB.id}/claim`, {
+    expected_version: caseB.version,
+  });
+  assert.equal(cBClaim.status, 200);
+  const cBConclude = await post(mod, `/api/v1/moderation/works/cases/${caseB.id}/conclude`, {
+    expected_version: cBClaim.body.version,
+    verdict: 'rejected',
+    reason: 'Từ chối mẫu để kiểm thử phản đối #880.',
+  });
+  assert.equal(cBConclude.status, 200);
+
+  const bState = (await call(author, `/api/v1/works/${workB}/publication/state`)).body;
+  const revBState = bState.revisions.find((r) => r.revision_id === revB);
+  const filedAppeal = await post(author, `/api/v1/works/${workB}/revisions/${revB}/appeals`, {
+    expected_decision_version: revBState.decision_version,
+    author_reason: 'Tác giả gửi phản đối: ngữ cảnh văn học hợp lệ.',
+  });
+  assert.ok(filedAppeal.status === 200 || filedAppeal.status === 201, `filed appeal status=${filedAppeal.status}`);
+  const appealB = filedAppeal.body.appeal;
+
+  // Age staff session > 5m, open appeal from Appeals tab, reverse with 2FA step-up.
+  check(ageStaffSessions(10) >= 1, '#880 AC-03: aged Staff session past 5m before appeal conclude');
+  await staff.goto(origin + '/kiem-duyet');
+  await staff.waitFor("Boolean(document.querySelector('#mod-tab-appeals'))", 'hub ready for appeals tab');
+  await staff.click('#mod-tab-appeals');
+  await staff.waitFor(`Boolean(document.getElementById('mod-item-appeal-${appealB.id}'))`, 'appealB listed in Appeals tab');
+  await staff.click(`#mod-item-appeal-${appealB.id}`);
+  await staff.waitFor(
+    `location.pathname === '/kiem-duyet/phan-doi/${appealB.id}' && Boolean(document.querySelector('#appeal-reverse')) && document.querySelector('#appeal-snapshot-body')?.textContent.includes('Khổ thơ chờ từ chối')`,
+    'appeal detail opens with snapshot and Reverse button',
+  );
+  await checkNoOverflow(staff, '/kiem-duyet/phan-doi/:appeal_id', check);
+
+  await staff.click('#appeal-reverse');
+  await submitReasonDialog(staff, 'Admin đảo quyết định: cho phép công khai bản gửi.');
+  await adminReauthDialog(staff, admin1Account, ctx);
+  await staff.waitFor(
+    `document.querySelector('#appeal-status')?.textContent.includes('Đã đảo quyết định') && !document.querySelector('#appeal-reverse') && document.querySelector('#appeal-history')?.textContent.includes('appeal_reversed')`,
+    'appeal reversed cleanly after step-up with retained concluded view & work history',
+  );
+  const pubBResp = await fetch(`${base}/api/v1/works/${workB}/publication`);
+  check(pubBResp.status === 200, '#880 AC-03: reversed appeal publishes workB publicly');
+
+  // Age session > 5m again, then perform proactive correction on /kiem-duyet/tac-pham/:workB.
+  check(ageStaffSessions(10) >= 1, '#880 AC-03: aged Staff session past 5m before proactive correction');
+  await staff.click('#appeal-goto-work');
+  await staff.waitFor(
+    `location.pathname === '/kiem-duyet/tac-pham/${workB}' && Boolean(document.getElementById('work-correct-reject-${revB}'))`,
+    'workB detail shows proactive correction action on settled revision',
+  );
+  await checkNoOverflow(staff, '/kiem-duyet/tac-pham/:work_id', check);
+  await staff.click(`#work-correct-reject-${revB}`);
+  await submitReasonDialog(staff, 'Sửa sai chủ động #880: rút lại quyết định duyệt ở revision này.');
+  await adminReauthDialog(staff, admin1Account, ctx);
+  await staff.waitFor(
+    `document.querySelector('#work-history-list')?.textContent.includes('correct') && document.querySelector('#work-action-notice')?.textContent.includes('Đã ghi sửa sai chủ động')`,
+    'proactive correction completes after step-up and updates revision history',
+  );
+  check(
+    (await fetch(`${base}/api/v1/works/${workB}/publication`)).status === 404,
+    '#880 AC-03: proactive rejection withdraws workB from public view',
+  );
+
+  // ---- AC-04: Work post-review unpublish (preserving author work) + Comment queue, A-12 deep
+  //      link hide/OP-03 A restore, author-removed refusal, and MOD-12 self-recusal --------
+  // Post-review unpublish on public workA:
+  await staff.goto(origin + `/kiem-duyet/tac-pham/${workA}`);
+  await staff.waitFor("Boolean(document.querySelector('#work-unpublish-btn'))", 'workA offers post-review unpublish');
+  await staff.click('#work-unpublish-btn');
+  await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.');
+  await staff.waitFor(
+    `document.querySelector('#work-action-notice')?.textContent.includes('Đã thu hồi bản công khai') && document.querySelector('#work-history-list')?.textContent.includes('Đã rút khỏi hiển thị công khai')`,
+    'workA post-review unpublish recorded in work history',
+  );
+  check(
+    (await fetch(`${base}/api/v1/works/${workA}/publication`)).status === 404,
+    '#880 AC-04: workA removed from public endpoint after post-review unpublish',
+  );
+  const authorWorkAState = await call(author, `/api/v1/works/${workA}/publication/state`);
+  const authorWorkADraft = await call(author, `/api/v1/drafts/${workA}`);
+  check(
+    authorWorkAState.status === 200 && authorWorkADraft.status === 200 && authorWorkADraft.body.document.source.includes('Khổ thơ kiểm duyệt hai'),
+    '#880 AC-04: post-review unpublish preserves author work and draft intact',
+  );
+
+  // Create & approve public workC for comment lifecycle tests.
+  const titleC = `[Mẫu] Kiểm duyệt #880 — Nhận xét C ${stamp}`;
+  const { workId: workC, revisionId: revC } = await submitPublicWork(author, base, titleC, 'Nội dung mở bình luận cho #880.');
+  const qC = await call(mod, '/api/v1/moderation/works/queue');
+  const caseC = qC.body.find((c) => c.work_id === workC && c.revision_id === revC);
+  const clC = await post(mod, `/api/v1/moderation/works/cases/${caseC.id}/claim`, { expected_version: caseC.version });
+  await post(mod, `/api/v1/moderation/works/cases/${caseC.id}/conclude`, {
+    expected_version: clC.body.version,
+    verdict: 'approved',
+    reason: 'Duyệt tác phẩm để kiểm thử bình luận #880.',
+  });
+
+  // Submit 3 comments:
+  //  c1 (by author): approved from Admin UI -> deep-link reload (A-12) -> hide -> OP-03 A restore
+  //  c2 (by author): author removes self-comment -> Admin sees refusal, NO restore CTA
+  //  c3 (by admin2Product): Admin2 opens in Staff -> MOD-12 self-recusal
+  const c1Resp = await post(author, `/api/v1/works/${workC}/discussion/comments`, {
+    target_id: null,
+    body_format: 'plain',
+    body: 'Nhận xét c1 từ tác giả cho OP-03 A.',
+    command_key: `c1-${stamp}`,
+  });
+  assert.equal(c1Resp.status, 201);
+  const c1Id = c1Resp.body.comment_id;
+
+  const c2Resp = await post(author, `/api/v1/works/${workC}/discussion/comments`, {
+    target_id: null,
+    body_format: 'plain',
+    body: 'Nhận xét c2 để tác giả tự gỡ.',
+    command_key: `c2-${stamp}`,
+  });
+  assert.equal(c2Resp.status, 201);
+  const c2Id = c2Resp.body.comment_id;
+
+  const c3Resp = await post(admin2Product, `/api/v1/works/${workC}/discussion/comments`, {
+    target_id: null,
+    body_format: 'plain',
+    body: 'Nhận xét c3 của chính Admin Hai để kiểm tự né MOD-12.',
+    command_key: `c3-${stamp}`,
+  });
+  assert.equal(c3Resp.status, 201);
+  const c3Id = c3Resp.body.comment_id;
+
+  // Staff opens Comments tab -> clicks c1 -> approves.
+  await staff.goto(origin + '/kiem-duyet');
+  await staff.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'hub ready for comments tab');
+  await staff.click('#mod-tab-comments');
+  await staff.waitFor(`Boolean(document.getElementById('mod-item-comment-${c1Id}'))`, 'c1 visible in Comments tab');
+  await staff.click(`#mod-item-comment-${c1Id}`);
+  await staff.waitFor(
+    `location.pathname === '/kiem-duyet/nhan-xet/${c1Id}' && Boolean(document.querySelector('#comment-approve')) && document.querySelector('#comment-body-text')?.textContent.includes('Nhận xét c1')`,
+    'c1 opens from comment queue with body and approve CTA',
+  );
+  await staff.click('#comment-approve');
+  await staff.waitFor(
+    `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && Boolean(document.querySelector('#comment-hide'))`,
+    'c1 approved',
+  );
+
+  // A-12 deep-link test: full page reload with empty queue cache still loads history + post-review -> hide -> OP-03 A restore!
+  await staff.goto(origin + `/kiem-duyet/nhan-xet/${c1Id}`);
+  await staff.waitFor(
+    `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && Boolean(document.querySelector('#comment-hide'))`,
+    'A-12 deep-link reload resolves approved comment post-review',
+  );
+  await checkNoOverflow(staff, '/kiem-duyet/nhan-xet/:comment_id', check);
+  await staff.click('#comment-hide');
+  await submitReasonDialog(staff, 'Ẩn hậu kiểm thử OP-03 A.');
+  await staff.waitFor(
+    `document.querySelector('#comment-status')?.textContent.includes('Đã ẩn') && Boolean(document.querySelector('#comment-restore'))`,
+    'c1 hidden at post-review; OP-03 A restore offered',
+  );
+  await staff.click('#comment-restore');
+  await submitReasonDialog(staff, 'Khôi phục lại nhận xét theo VDR-MODERATION-COMMENT-RESTORE@r1.');
+  await staff.waitFor(
+    `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && document.querySelector('#comment-history-list')?.textContent.includes('hide') && document.querySelector('#comment-history-list')?.textContent.includes('restore')`,
+    'OP-03 A restore restores c1 and preserves append-only hide + restore history',
+  );
+  check(true, '#880 AC-04: A-12 deep link, post-review hide & OP-03 A restore verified');
+
+  // c2: author self-removes after approve -> Admin sees #comment-op03-removed-notice and NO #comment-restore.
+  const c2Queue = await call(staff, '/api/v1/staff/moderation/comments?limit=50');
+  assert.equal(c2Queue.status, 200, 'comments queue status');
+  const c2Entry = c2Queue.body.items.find((c) => c.comment_id === c2Id);
+  assert.ok(c2Entry, 'c2 found in comment queue');
+  await post(staff, `/api/v1/staff/moderation/comments/${c2Id}/decisions`, {
+    expected_version: c2Entry.version,
+    action: 'approve',
+    reason: null,
+  });
+  const delC2 = await call(author, `/api/v1/works/${workC}/discussion/comments/${c2Id}`, { method: 'DELETE' });
+  assert.equal(delC2.status, 200);
+  await staff.goto(origin + `/kiem-duyet/nhan-xet/${c2Id}`);
+  await staff.waitFor(
+    `Boolean(document.querySelector('#comment-op03-removed-notice')) && !document.querySelector('#comment-restore')`,
+    'author-removed comment refuses restore under OP-03 A',
+  );
+  check(true, '#880 AC-04: author-removed comment refuses OP-03 A restore cleanly');
+
+  // c3 (by Admin Hai): the App filters a reviewer's own comments out of their queue (MOD-12),
+  // so staff2 never sees c3 while it is pending. Staff (Admin Một) approves it; staff2's deep
+  // link then gets 403 moderator_recused from post-review and the UI blocks every action.
+  const c3QueueStaff2 = await call(staff2, '/api/v1/staff/moderation/comments?limit=50');
+  assert.equal(c3QueueStaff2.status, 200, 'staff2 comments queue status');
+  check(
+    !c3QueueStaff2.body.items.some((c) => c.comment_id === c3Id),
+    '#880 AC-04: own pending comment is absent from staff2 comment queue (MOD-12)',
+  );
+  await staff2.goto(origin + '/kiem-duyet');
+  await staff2.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'staff2 hub ready for comments tab');
+  await staff2.click('#mod-tab-comments');
+  await staff2.waitFor(
+    "document.querySelector('#mod-tab-comments')?.getAttribute('aria-selected') === 'true' && " +
+      "/^(Không có|Đã tải)/.test(document.querySelector('#mod-summary')?.textContent.trim() ?? '')",
+    'staff2 comments tab finished loading',
+  );
+  check(
+    !(await staff2.eval(`Boolean(document.getElementById('mod-item-comment-${c3Id}'))`)),
+    '#880 AC-04: staff2 Comments tab does not list own comment (MOD-12)',
+  );
+  await staff.goto(origin + '/kiem-duyet');
+  await staff.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'hub ready for c3 approval');
+  await staff.click('#mod-tab-comments');
+  await staff.waitFor(`Boolean(document.getElementById('mod-item-comment-${c3Id}'))`, 'c3 visible in staff Comments tab');
+  await staff.click(`#mod-item-comment-${c3Id}`);
+  await staff.waitFor(`Boolean(document.querySelector('#comment-approve'))`, 'c3 approve CTA for staff');
+  await staff.click('#comment-approve');
+  await staff.waitFor(`document.querySelector('#comment-status')?.textContent.includes('Đã duyệt')`, 'c3 approved by staff');
+  await staff2.goto(origin + `/kiem-duyet/nhan-xet/${c3Id}`);
+  await staff2.waitFor(
+    `Boolean(document.querySelector('#comment-recused-notice')) && !document.querySelector('#comment-approve')`,
+    'staff2 self-recusal notice shown and actions blocked on own comment (MOD-12)',
+  );
+  check(true, '#880 AC-04: MOD-12 self-recusal enforced in comment UI');
+}

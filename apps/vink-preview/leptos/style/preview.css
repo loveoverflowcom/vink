@@ -1171,6 +1171,22 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
 
 .vkp-adm-mod14,
 .vkp-adm-policy,
+.vkp-adm-mod14 > *,
+.vkp-adm-policy > *,
+.vkp-adm-sim > *,
+.vkp-adm-dl > div,
+.vkp-adm-page .vk-ui-stack > * {
+  min-inline-size: 0;
+}
+
+.vkp-adm-page .vk-ui-notice__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vkp-adm-page .vk-ui-notice__message {
+  overflow-wrap: anywhere;
+}
+
 .vkp-adm-sim {
   padding-block-start: var(--vk-space-3);
   border-block-start: 1px solid var(--vk-outline-variant);
@@ -1178,6 +1194,22 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   flex-direction: column;
   gap: var(--vk-space-3);
   min-inline-size: 0;
+}
+
+.vkp-adm-mod14 > *,
+.vkp-adm-policy > *,
+.vkp-adm-sim > *,
+.vkp-adm-dl > div,
+.vkp-adm-page .vk-ui-stack > * {
+  min-inline-size: 0;
+}
+
+.vkp-adm-page .vk-ui-notice__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vkp-adm-page .vk-ui-notice__message {
+  overflow-wrap: anywhere;
 }
 
 .vkp-adm-sim {

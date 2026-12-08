@@ -110,10 +110,23 @@ async function setCheckbox(page, selector, wanted) {
   }
 }
 
+async function fillCredentials(page, userSel, passSel, account) {
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await fill(page, userSel, account.username);
+  await fill(page, passSel, account.password);
+  const ok = await page.eval(
+    `document.querySelector(${JSON.stringify(userSel)})?.value === ${JSON.stringify(account.username)} && ` +
+    `document.querySelector(${JSON.stringify(passSel)})?.value === ${JSON.stringify(account.password)}`
+  );
+  if (!ok) {
+    await fill(page, userSel, account.username);
+    await fill(page, passSel, account.password);
+  }
+}
+
 async function adminReauthDialog(page, account, ctx) {
   await page.waitFor(q('#reauth-username'), 'reauth dialog password step');
-  await fill(page, '#reauth-username', account.username);
-  await fill(page, '#reauth-password', account.password);
+  await fillCredentials(page, '#reauth-username', '#reauth-password', account);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth dialog OTP step');
   await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
@@ -122,8 +135,7 @@ async function adminReauthDialog(page, account, ctx) {
 
 async function adminSignInFull(page, account, ctx) {
   await page.waitFor(q('#staff-sign-in-username'), 'staff sign-in password step');
-  await fill(page, '#staff-sign-in-username', account.username);
-  await fill(page, '#staff-sign-in-password', account.password);
+  await fillCredentials(page, '#staff-sign-in-username', '#staff-sign-in-password', account);
   await page.click('#staff-sign-in-submit');
   await page.waitFor(q('#staff-sign-in-code'), 'staff sign-in OTP step');
   await fill(page, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
@@ -349,8 +361,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 before concurrent seat add');
 
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalA, 'verify #879 concurrent seat'], { env: process.env, stdio: 'pipe' });
-  await fill(staff, '#last-seat-username', account.username);
-  await fill(staff, '#last-seat-password', account.password);
+  await fillCredentials(staff, '#last-seat-username', '#last-seat-password', account);
   await staff.click('#last-seat-password-submit');
   await staff.waitFor("Boolean(document.querySelector('#last-seat-stale-back')) && document.querySelector('#last-seat-notice')?.innerText.includes('không còn là ghế Admin cuối')",
     '409 not_last_seat reconciles stale last-seat basis');
@@ -370,8 +381,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await setCheckbox(staff, '#last-seat-confirm', true);
   await staff.click('#last-seat-step1-next');
   await staff.waitFor(q('#last-seat-username'), 'last-seat Step 2 final run');
-  await fill(staff, '#last-seat-username', account.username);
-  await fill(staff, '#last-seat-password', account.password);
+  await fillCredentials(staff, '#last-seat-username', '#last-seat-password', account);
   await staff.click('#last-seat-password-submit');
   await staff.waitFor(q('#last-seat-code') + " && document.activeElement?.id === 'last-seat-code'",
     'last-seat Step 3 email OTP opens and focuses code input');

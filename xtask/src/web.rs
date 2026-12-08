@@ -411,6 +411,7 @@ enum IdentityPhase {
     EvaluatorMessage,
     TaxonomyPlayground,
     PublicationAuthor,
+    AdminModeration,
     Collections,
     Review {
         author: u16,
@@ -507,6 +508,7 @@ fn auth_web(
                 | IdentityPhase::Standalone
                 | IdentityPhase::Review { .. }
                 | IdentityPhase::PublicationAuthor
+                | IdentityPhase::AdminModeration
                 | IdentityPhase::Collections
                 | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
@@ -553,7 +555,10 @@ fn auth_web(
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
     // Bind the fixture to a different host so Chrome enforces host-only cookies on both origins.
-    let fixture_port = if matches!(phase, IdentityPhase::PublicationAuthor) {
+    let fixture_port = if matches!(
+        phase,
+        IdentityPhase::PublicationAuthor | IdentityPhase::AdminModeration
+    ) {
         Some(free_port()?)
     } else {
         None
@@ -562,6 +567,7 @@ fn auth_web(
         phase,
         IdentityPhase::Review { .. }
             | IdentityPhase::PublicationAuthor
+            | IdentityPhase::AdminModeration
             | IdentityPhase::Collections
             | IdentityPhase::EvaluatorMessage
     ) {
@@ -809,7 +815,7 @@ fn auth_web(
                 &envs,
             )
         }
-        IdentityPhase::PublicationAuthor => {
+        IdentityPhase::PublicationAuthor | IdentityPhase::AdminModeration => {
             let port = fixture_port.ok_or("missing Vink Admin host port")?;
             let mut host = Command::new("node");
             crate::env::clear_capabilities(&mut host);
@@ -828,9 +834,13 @@ fn auth_web(
             ));
             // Scratch only: lets the scenario age a Staff session past the reauth window.
             envs.push(("VINK_STAFF_IDENTITY_SCRATCH".into(), admin_identity.clone()));
+            let phase_arg = match phase {
+                IdentityPhase::AdminModeration => "admin-moderation",
+                _ => "publication-author",
+            };
             smoke_with_env(
                 root,
-                &["--phase", "publication-author", "--outbox", &outbox],
+                &["--phase", phase_arg, "--outbox", &outbox],
                 chrome,
                 &origin,
                 state,
@@ -853,10 +863,10 @@ fn publication_author(
     state: &Path,
     phase: IdentityPhase,
 ) -> Result<(), String> {
-    let database = if matches!(phase, IdentityPhase::TaxonomyPlayground) {
-        "vink_taxonomy_scratch_web"
-    } else {
-        PUBLICATION_DATABASE
+    let database = match phase {
+        IdentityPhase::TaxonomyPlayground => "vink_taxonomy_scratch_web",
+        IdentityPhase::AdminModeration => "vink_admin_moderation_scratch_web",
+        _ => PUBLICATION_DATABASE,
     };
     let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
     let _ = crate::identity::sql(admin_url, &drop);
@@ -1182,12 +1192,34 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             _ => IdentityPhase::PasswordAuth,
                         },
                     ),
-                    Scenario::Publication
-                    | Scenario::EvaluatorMessage
+                    Scenario::Publication => {
+                        publication_author(
+                            &root,
+                            &server,
+                            &url,
+                            &chrome,
+                            &state,
+                            IdentityPhase::PublicationAuthor,
+                        )?;
+                        let admin_mod_dir = state
+                            .parent()
+                            .ok_or("state file has no directory")?
+                            .join("admin-moderation");
+                        std::fs::create_dir_all(&admin_mod_dir).map_err(|e| e.to_string())?;
+                        let admin_mod_state = admin_mod_dir.join("state.json");
+                        publication_author(
+                            &root,
+                            &server,
+                            &url,
+                            &chrome,
+                            &admin_mod_state,
+                            IdentityPhase::AdminModeration,
+                        )
+                    }
+                    Scenario::EvaluatorMessage
                     | Scenario::TaxonomyPlayground
                     | Scenario::Collections => {
                         let phase = match scenario {
-                            Scenario::Publication => IdentityPhase::PublicationAuthor,
                             Scenario::Collections => IdentityPhase::Collections,
                             Scenario::TaxonomyPlayground => IdentityPhase::TaxonomyPlayground,
                             _ => IdentityPhase::EvaluatorMessage,

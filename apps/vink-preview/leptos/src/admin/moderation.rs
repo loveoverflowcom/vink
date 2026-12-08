@@ -1,27 +1,21 @@
-//! Moderation & AI Hub (`#moderation-page`):
-//! Works AI/Human/Hybrid configuration, MOD-14 emergency stop switch, `[Mẫu]` evaluator
-//! routing simulation controls, unified Work/Appeal/Comment queue with filter chips, search
-//! and cursor pagination (`authority_key`).
+//! Moderation & AI Hub (`#moderation-page`) — Preview draft for PR 05 (#882):
+//! Works AI/Human/Hybrid configuration, MOD-14 emergency stop switch and `[Mẫu]` evaluator
+//! routing simulation controls. Moderation queues, decisions, post-review, appeals and history
+//! have graduated to `apps/vink-admin` (#880).
 
 use leptos::prelude::*;
-use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionPhase, ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, ContentRegion,
-    EmptyKind, FilterChip, Heading, HeadingLevel, IconName, InlineNotice, ListEnd, PanelContent,
-    Problem, ProblemKind, RadioGroup, RadioVariant, Radius, RecoveryAction, RecoveryIntent,
-    SearchField, SkeletonShape, Space, Stack, StatusBadge, Surface, SurfaceTone, Text, TextInput,
-    TextTone, Tone, TypeRole,
+    ActionPhase, ActionState, Button, ButtonVariant, ChoiceOption, Heading, HeadingLevel, IconName,
+    InlineNotice, ProblemKind, RadioGroup, RadioVariant, Radius, Space, Stack, StatusBadge,
+    Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
 };
 
 use super::backend::{Failure, Op, Reply};
 use super::host::{AdminHost, CardNotice, failure_message};
 use super::mod_model::{
-    AutomationMode, EvaluatorReadiness, ModOp, ModQueueFilter, ModQueueItem, ModQueueState,
-    ModReply, ModWriteArea, WorkReviewPolicy,
+    AutomationMode, EvaluatorReadiness, ModOp, ModReply, ModWriteArea, WorkReviewPolicy,
 };
-use super::mod_shared::{
-    ModActionDialog, ModCardNoticeView, ModDialogOp, ModDialogRequest, QueueToneTag, ReasonKind,
-};
+use super::mod_shared::{ModActionDialog, ModCardNoticeView, ModDialogOp, ModDialogRequest};
 
 fn policy_options() -> Vec<ChoiceOption> {
     vec![
@@ -54,97 +48,11 @@ pub fn ModerationPage() -> impl IntoView {
         }
     });
 
-    let current_filter = Signal::derive(move || host.mod_queue.with(|q| q.filter));
-    let input_val = Signal::derive(move || host.mod_queue.with(|q| q.input.clone()));
-    let region_state = Signal::derive(move || host.mod_queue.with(ModQueueState::region));
-    let summary_text = Signal::derive(move || host.mod_queue.with(ModQueueState::summary));
-    let items = Memo::new(move |_| host.mod_queue.with(|q| q.items().to_vec()));
-    let has_more = Signal::derive(move || host.mod_queue.with(ModQueueState::has_more));
-    let loaded = Signal::derive(move || host.mod_queue.with(ModQueueState::loaded));
-
     let busy_auto = Signal::derive(move || {
         host.automation_loading.get()
             || host
                 .mod_in_flight
                 .with(|g| g.busy_in(ModWriteArea::Automation))
-    });
-
-    let problem = Signal::derive(move || {
-        host.mod_queue.with(|q| {
-            let kind = q.failed()?;
-            let mut p = match kind {
-                ProblemKind::Network => Problem::new(
-                    kind,
-                    "Chưa tải được hàng chờ Kiểm duyệt & AI",
-                    "Không kết nối được tới máy chủ. Các mục đã tải trước đó (nếu có) vẫn được giữ.",
-                ),
-                other => Problem::fallback(other),
-            };
-            if kind.allows(RecoveryIntent::Retry)
-                && let Ok(with_retry) = p.clone().with_action(RecoveryIntent::Retry, "Thử lại")
-            {
-                p = with_retry;
-            }
-            Some(p)
-        })
-    });
-
-    let empty = Signal::derive(move || {
-        let q = host.mod_queue.with(|s| s.q().to_string());
-        let filter = current_filter.get();
-        if q.is_empty() {
-            PanelContent::empty(
-                EmptyKind::FirstUse,
-                "Hàng chờ đang trống",
-                format!("Hiện chưa có mục nào trong phạm vi “{}”.", filter.label()),
-                Vec::new(),
-            )
-            .ok()
-        } else {
-            PanelContent::empty(
-                EmptyKind::NoResults,
-                "Không tìm thấy mục kiểm duyệt khớp",
-                format!(
-                    "Không có mục nào trong “{}” khớp truy vấn “{q}”. Thử xóa từ khóa hoặc đổi bộ lọc.",
-                    filter.label()
-                ),
-                vec![RecoveryAction {
-                    intent: RecoveryIntent::ClearFilter,
-                    label: "Xóa tìm kiếm".into(),
-                }],
-            )
-            .ok()
-        }
-    });
-
-    let on_recover = Callback::new(move |intent: RecoveryIntent| match intent {
-        RecoveryIntent::Retry => host.retry_moderation(),
-        RecoveryIntent::ClearFilter => host.search_moderation(""),
-        _ => {}
-    });
-
-    let on_input = Callback::new(move |input: TextInput| {
-        let cleared = input.value.is_empty()
-            && !input.composing
-            && host.mod_queue.with_untracked(|q| !q.q().is_empty());
-        host.mod_queue.update(|q| q.input = input.value);
-        if cleared {
-            host.search_moderation("");
-        }
-    });
-
-    let on_submit = Callback::new(move |value: String| {
-        host.search_moderation(&value);
-    });
-
-    let load_more_state = Signal::derive(move || {
-        host.mod_queue.with(|q| {
-            if q.reading() {
-                ActionState::pending("Đang tải thêm")
-            } else {
-                ActionState::Enabled
-            }
-        })
     });
 
     let run_simulation = move |op: ModOp, label: &'static str| {
@@ -182,7 +90,6 @@ pub fn ModerationPage() -> impl IntoView {
                             ),
                         )));
                     }
-                    _ => {}
                 },
                 Err(err) if !host.handle_gate_failure(&err) => {
                     let is_uncertain = matches!(err, Failure::Uncertain);
@@ -205,7 +112,7 @@ pub fn ModerationPage() -> impl IntoView {
                         <Heading level=HeadingLevel::H1>"Kiểm duyệt & AI"</Heading>
                     </div>
                     <Text role=TypeRole::Body tone=TextTone::Muted>
-                        "Điều khiển dừng khẩn cấp MOD-14, chế độ duyệt Works và hàng chờ hợp nhất ca tác phẩm, nhận xét, phản đối."
+                        "Bản nháp cấu hình dừng khẩn cấp MOD-14 và chế độ duyệt Works (PR 5)."
                     </Text>
                 </div>
                 <Button
@@ -310,7 +217,6 @@ pub fn ModerationPage() -> impl IntoView {
                                                                         "Khôi phục automation mode → enabled (policy_version kỳ vọng v{version}). Yêu cầu xác thực lại trong 5 phút gần nhất."
                                                                     ),
                                                                     danger: false,
-                                                                    reason_kind: ReasonKind::Decision,
                                                                     success_message: "Đã bật lại tự động kiểm duyệt Works.".into(),
                                                                     op_template: ModDialogOp::SetAutomationMode {
                                                                         expected_version: version,
@@ -347,7 +253,6 @@ pub fn ModerationPage() -> impl IntoView {
                                                                     "Chuyển toàn bộ định tuyến Works sang hàng chờ người (paused · policy_version kỳ vọng v{version}). Chạy ngay không cần xác thực lại 5 phút."
                                                                 ),
                                                                 danger: true,
-                                                                reason_kind: ReasonKind::Decision,
                                                                 success_message: "Đã kích hoạt dừng tự động khẩn cấp (MOD-14). Toàn bộ bài gửi Works mới đi vào hàng chờ người.".into(),
                                                                 op_template: ModDialogOp::SetAutomationMode {
                                                                     expected_version: version,
@@ -410,7 +315,6 @@ pub fn ModerationPage() -> impl IntoView {
                                                             chosen.label()
                                                         ),
                                                         danger: false,
-                                                        reason_kind: ReasonKind::Decision,
                                                         success_message: format!("Đã cập nhật chế độ duyệt Works thành {}.", chosen.label()),
                                                         op_template: ModDialogOp::SetWorkReviewPolicy {
                                                             expected_version: version,
@@ -511,165 +415,16 @@ pub fn ModerationPage() -> impl IntoView {
                 </Surface>
             </section>
 
-            // ---- Region 2: Unified Moderation Queue ----
-            <section id="mod-queue-section" class="vkp-adm-queue" aria-labelledby="mod-queue-title">
-                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="mod-queue-title">
-                    "Hàng chờ xử lý & lịch sử"
+            // ---- Region 2: Moderation Queues Graduated Notice ----
+            <section id="mod-queue-moved" class="vkp-adm-queue" aria-labelledby="mod-queue-moved-title">
+                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="mod-queue-moved-title">
+                    "Hàng chờ, quyết định, hậu kiểm & phản đối"
                 </Heading>
-
-                <div id="mod-filters" class="vkp-adm-chips" role="group" aria-label="Lọc loại mục kiểm duyệt">
-                    {ModQueueFilter::ALL
-                        .into_iter()
-                        .map(|filter| {
-                            view! {
-                                <FilterChip
-                                    id=format!("mod-filter-{}", filter.key())
-                                    label=filter.label()
-                                    selected=Signal::derive(move || current_filter.get() == filter)
-                                    on_toggle=Callback::new(move |_| host.set_mod_filter(filter))
-                                />
-                            }
-                        })
-                        .collect_view()}
-                </div>
-
-                <form
-                    id="mod-search"
-                    class="vkp-adm-search"
-                    role="search"
-                    aria-label="Tìm trong hàng chờ kiểm duyệt"
-                    on:submit=move |ev| {
-                        ev.prevent_default();
-                        let q = host.mod_queue.with_untracked(|s| s.input.clone());
-                        host.search_moderation(&q);
-                    }
-                >
-                    <div class="vkp-adm-search__field">
-                        <SearchField
-                            id="mod-q"
-                            label="Tìm mục kiểm duyệt"
-                            value=input_val
-                            on_input=on_input
-                            on_submit=on_submit
-                            placeholder="Tiêu đề, tác giả, ID hoặc trạng thái…"
-                        />
-                    </div>
-                    <div class="vkp-adm-search__actions">
-                        <Button
-                            id="mod-search-submit"
-                            kind=ButtonKind::Submit
-                            variant=ButtonVariant::Tonal
-                            leading=IconName::Search
-                        >"Tìm"</Button>
-                    </div>
-                </form>
-
-                <p id="mod-summary" class="vkp-adm-summary" role="status" aria-live="polite">
-                    {move || summary_text.get()}
-                </p>
-
-                <div id="mod-results">
-                    <ContentRegion
-                        state=region_state
-                        label="Danh sách hàng chờ kiểm duyệt"
-                        problem=problem
-                        empty=empty
-                        skeleton=SkeletonShape::Text { lines: 5 }
-                        heading=HeadingLevel::H3
-                        on_recover=on_recover
-                    >
-                        <ul id="mod-list" class="vkp-adm-list">
-                            <For
-                                each=move || items.get()
-                                key=|it| it.target.item_key()
-                                children=move |initial: ModQueueItem| {
-                                    let key = initial.target.item_key();
-                                    let key_row = key.clone();
-                                    let target_click = initial.target.clone();
-                                    let link_id = format!("mod-item-{key}");
-                                    let href = format!("#admin/{key}");
-                                    let row = Memo::new(move |_| {
-                                        host.mod_queue
-                                            .with(|q| {
-                                                q.items()
-                                                    .iter()
-                                                    .find(|it| it.target.item_key() == key_row)
-                                                    .cloned()
-                                            })
-                                            .unwrap_or_else(|| initial.clone())
-                                    });
-                                    view! {
-                                        <li class="vkp-adm-list__item" data-mod-item=key>
-                                            <a
-                                                id=link_id
-                                                class="vkp-adm-row"
-                                                href=href
-                                                on:click=move |ev: leptos::ev::MouseEvent| {
-                                                    if ev.button() == 0
-                                                        && !ev.meta_key()
-                                                        && !ev.ctrl_key()
-                                                        && !ev.shift_key()
-                                                        && !ev.alt_key()
-                                                    {
-                                                        ev.prevent_default();
-                                                        host.open_mod_target(&target_click);
-                                                    }
-                                                }
-                                            >
-                                                <span class="vkp-adm-row__identity">
-                                                    <span class="vkp-adm-row__name">
-                                                        <span class="vkp-adm-mod-kind">
-                                                            {move || row.with(|it| it.kind_label)}
-                                                        </span>
-                                                        " · "
-                                                        {move || row.with(|it| it.title.clone())}
-                                                    </span>
-                                                    <span class="vkp-adm-row__handle">
-                                                        {move || row.with(|it| {
-                                                            format!("{} · {}", it.subtitle, it.version_tag)
-                                                        })}
-                                                    </span>
-                                                </span>
-                                                <span class="vkp-adm-row__badges">
-                                                    {move || row.with(|it| {
-                                                        view! {
-                                                            <QueueToneTag
-                                                                label=it.status_label.clone()
-                                                                tone=it.tone_tag
-                                                            />
-                                                        }
-                                                    })}
-                                                    <span class="vkp-adm-event__time">
-                                                        <Timestamp
-                                                            instant=row.with_untracked(|it| it.created_at.clone())
-                                                            mode=TimeMode::Absolute
-                                                        />
-                                                    </span>
-                                                </span>
-                                            </a>
-                                        </li>
-                                    }
-                                }
-                            />
-                        </ul>
-                        <div id="mod-more" class="vkp-adm-more">
-                            {move || if has_more.get() {
-                                view! {
-                                    <Button
-                                        id="mod-more-btn"
-                                        variant=ButtonVariant::Tonal
-                                        state=load_more_state
-                                        on_press=move |_| host.more_moderation()
-                                    >"Tải thêm"</Button>
-                                }
-                                .into_any()
-                            } else if loaded.get() {
-                                view! { <ListEnd label="Đã hết danh sách" /> }.into_any()
-                            } else {
-                                ().into_any()
-                            }}
-                        </div>
-                    </ContentRegion>
+                <div id="mod-queue-moved-notice">
+                    <InlineNotice
+                        tone=Tone::Info
+                        message="Hàng chờ kiểm duyệt, xử lý ca tác phẩm, hậu kiểm rút/ẩn/khôi phục, lịch sử theo phiên bản và kết luận phản đối đã chuyển sang ứng dụng thật `apps/vink-admin` (/kiem-duyet · #880). Bản nháp trong Preview chỉ giữ lại phần cấu hình chế độ Works & MOD-14 cho PR 5 (#882)."
+                    />
                 </div>
             </section>
 

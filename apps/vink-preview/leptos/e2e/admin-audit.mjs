@@ -53,9 +53,8 @@ export async function adminAudit(page, { check, capture = true }) {
     await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.querySelector('[data-draft-link="admin"]')`, 'gallery available offline from business services', 60000);
     await page.click('[data-draft-link="admin"]');
     await waitFor('moderation-page');
-    await page.eval(`document.querySelector('#mod-list [id^="mod-item-work-"]').click()`);
-    await waitFor('work-history-list');
-    check(await page.eval(`Boolean(document.querySelector('#work-history-list [data-revision]'))`), '#832: moderation detail keeps revision-specific history');
+    await waitFor('mod-queue-moved-notice');
+    check(await page.eval(`Boolean(document.getElementById('mod-automation'))`), '#880: Preview moderation page keeps PR 05 automation panel while queues graduated to vink-admin');
 
     await page.click('#adm-rail-primary a[href="#admin/feedback"]');
     await waitFor('feedback-page');
