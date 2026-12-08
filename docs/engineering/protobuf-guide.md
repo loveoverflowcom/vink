@@ -82,6 +82,28 @@ Protobuf cho cả hai. Đặt `content="json"` trước khi quay lại provider 
 
 ---
 
+## 5. Vòng đời alias Product
+
+| Alias POST | Caller đã đối chiếu | Owner và đường chuẩn |
+| --- | --- | --- |
+| `/api/v1/auth/password/login` | Web `2f5cacfc` và `a9d6a4f9`. [#824](https://github.com/loveoverflowcom/vink/issues/824) theo dõi HTML, asset giữ lại và tab đã mở. | Product Auth và Web/Edge · `/api/v1/auth/login` |
+| `/api/v1/auth/register` | Script [scratch sessions](../../infra/cloudflare/production/scratch-sessions.mjs) và lane App/Identity. Hai revision Web nêu trên gửi `/api/v1/auth/password/register`. | Product Auth và Web/Edge · `/api/v1/auth/password/register` |
+| `/api/v1/works/{work_id}/publication/submit` | Các ca PostgreSQL [Publication](../../services/vink-app/tests/postgres/publication.rs) và [Author Delete](../../services/vink-app/tests/postgres/author_delete.rs). Hai revision Web nêu trên gửi `/publication/request-public`. | Product Publication và Web/Edge · `/api/v1/works/{work_id}/publication/request-public` |
+
+Web/Edge đối chiếu receipt của các revision đang phục vụ và predecessor được phép quay lại, cùng
+đường dẫn của từng bundle. Cửa sổ giữ alias tính từ lần cuối HTML hoặc asset cũ còn được cấp và
+bao gồm HTTP cache, alias asset và tab đã nạp WASM. Owner chốt cửa sổ theo từng receipt. Chỉ xét
+gỡ sau khi các caller đã biết chuyển sang đường chuẩn, các artifact còn hỗ trợ hết phụ thuộc
+vào URL cũ và số đếm POST theo path mẫu đã ẩn danh xác nhận hết lượt gọi cũ trong cửa sổ
+quan sát. Khi thiếu receipt, mốc giữ hoặc số đếm, App tiếp tục phục vụ alias.
+[Runbook #824](../../infra/production/cloudflare-edge.md#tương-thích-đăng-nhập-khi-phát-hành-và-rollback-824)
+
+Khi cần khôi phục đường tương thích, chọn App hỗ trợ cả hai URL và giữ cùng guard, Origin,
+cookie và hợp đồng ghi. Đọc lại phiên cho Auth. Với Publication, giữ expected version và
+`command_key`, đối soát receipt hoặc trạng thái trước khi gửi ý định tiếp theo.
+
+---
+
 ## Tham chiếu nhanh
 
 - [ADR hợp đồng API Protobuf](../architecture/protobuf-api-contracts.md)
