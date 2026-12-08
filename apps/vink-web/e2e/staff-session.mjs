@@ -70,9 +70,9 @@ export function ageStaffSessions(minutes) {
   return updateStaffSessions(`created_at = created_at - interval '${minutes} minutes'`);
 }
 
-export function expireStaffSessions() {
-  return updateStaffSessions(`created_at = now() - interval '8 hours 1 second',
-                             expires_at = now() - interval '1 second'`);
+/** Gives the visible Admin tab a real near-term expiry to observe. */
+export function shortenStaffSessions() {
+  return updateStaffSessions(`expires_at = now() + interval '12 seconds'`);
 }
 
 function updateStaffSessions(update) {

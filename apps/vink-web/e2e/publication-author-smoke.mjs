@@ -19,7 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { rename } from 'node:fs/promises';
 import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
-import { ageStaffSessions, expireStaffSessions } from './staff-session.mjs';
+import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
@@ -422,12 +422,6 @@ async function checkAdminNavigation(page, width, check) {
   check(true, `Back restores Hệ thống and focus at ${width}px`);
 }
 
-async function showStaffTab(page, other) {
-  await other.send('Page.bringToFront');
-  await page.waitFor("document.visibilityState === 'hidden'", 'Admin tab is backgrounded');
-  await page.send('Page.bringToFront');
-}
-
 // The two Vink Admin documents share the Product admin's browser context (and cookie jar).
 // Chrome sends each host's HttpOnly cookies itself. Only the real local mail is read here.
 async function qualifyStaffBrowser(product, openTab, ctx, account, principal, check) {
@@ -612,7 +606,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await oldRead.heldAnswer();
   cli('remove');
   try {
-    await showStaffTab(first, second);
+    await signal(second, 'vink-admin-session');
     await adminState(first, 'ineligible');
     await oldRead.releaseAnswer();
     await first.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
@@ -622,10 +616,13 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     cli('add');
     await oldRead.close();
   }
-  await showStaffTab(first, second);
+  await signal(second, 'vink-admin-session');
   await adminState(first, 'active');
-  check(expireStaffSessions() >= 1, 'the scratch Identity session has expired');
-  await showStaffTab(first, second);
+  check(shortenStaffSessions() >= 1, 'scratch Identity set a near-term Staff deadline');
+  const beforeExpiry = await adminReads(first);
+  await signal(second, 'vink-admin-session');
+  await first.waitFor('Number(' + ADMIN + '.dataset.reads) > ' + beforeExpiry + ' && ' + ADMIN + '.dataset.state === "active"',
+    'the Admin read the shortened Staff deadline');
   await adminState(first, 'expired');
   check(await first.eval("!document.querySelector('#automation-mode, #admin-rail')"),
     'expired Staff session clears automation and the shell');
