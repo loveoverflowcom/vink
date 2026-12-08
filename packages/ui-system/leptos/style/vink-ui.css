@@ -922,6 +922,92 @@
 }
 .vk-ui-field--floating[data-mode="disabled"] .vk-ui-field__control { background: var(--vk-disabled-container); }
 
+/* Underline Field System (#920 R1-PR1): transparent background, persistent top label,
+ * bottom indicator only (no 4-sided outline/pill fill). Keep >=44-48px touch target and
+ * independent focus rings on trailing actions. */
+.vk-ui-field--underline > .vk-ui-field__label {
+  transition: color var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: inset 0 -1px 0 var(--vk-field-outline);
+  caret-color: var(--vk-primary);
+  transition: box-shadow var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input--area {
+  padding-block: var(--vk-space-2);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input:hover:where(:not(:focus, :disabled, [readonly], [aria-invalid="true"])) {
+  box-shadow: inset 0 -1px 0 var(--vk-on-surface);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input:focus {
+  outline: 0;
+  box-shadow: inset 0 -2px 0 var(--vk-primary);
+}
+.vk-ui-field--underline:where(:not([data-invalid]):not([data-mode="read-only"]):not([data-mode="disabled"])):has(.vk-ui-input:focus) > .vk-ui-field__label {
+  color: var(--vk-primary);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input[aria-invalid="true"] {
+  outline: 0;
+  box-shadow: inset 0 -1px 0 var(--vk-error);
+  caret-color: var(--vk-error);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input[aria-invalid="true"]:focus {
+  outline: 0;
+  box-shadow: inset 0 -2px 0 var(--vk-error);
+}
+.vk-ui-field--underline[data-invalid] > .vk-ui-field__label {
+  color: var(--vk-error);
+}
+.vk-ui-field.vk-ui-field--underline[data-mode="read-only"] .vk-ui-input {
+  border-block-end: 1px dashed var(--vk-field-outline);
+  box-shadow: none;
+  color: var(--vk-on-surface-variant);
+}
+.vk-ui-field.vk-ui-field--underline[data-mode="read-only"] .vk-ui-input:focus {
+  border-block-end-color: var(--vk-primary);
+  box-shadow: inset 0 -1px 0 var(--vk-primary);
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-input:disabled {
+  border-block-end: 1px dotted var(--vk-disabled-content);
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--vk-disabled-content);
+}
+.vk-ui-field--underline .vk-ui-field__control[data-leading],
+.vk-ui-field--underline .vk-ui-field__control[data-search] {
+  --vk-ui-field-leading-inset: calc(var(--vk-size-icon) + var(--vk-space-2));
+}
+.vk-ui-field--underline .vk-ui-field__control > .vk-ui-icon {
+  inset-inline-start: 0;
+}
+.vk-ui-field--underline .vk-ui-field__control[data-leading] > .vk-ui-input {
+  padding-inline-start: var(--vk-ui-field-leading-inset);
+}
+.vk-ui-field--underline .vk-ui-field__control[data-search] .vk-ui-input {
+  padding-inline: var(--vk-ui-field-leading-inset) var(--vk-density-control-height);
+}
+.vk-ui-field--underline .vk-ui-field__control[data-reveal] .vk-ui-input {
+  padding-inline-end: var(--vk-density-control-height);
+}
+.vk-ui-field--underline .vk-ui-field__reveal {
+  inset-block: 50% auto;
+  inset-inline-end: 0;
+  translate: 0 -50%;
+}
+.vk-ui-field.vk-ui-field--underline .vk-ui-select--underline {
+  padding-inline: 0 26px;
+  text-overflow: ellipsis;
+}
+.vk-ui-field__control--select[data-select-variant="underline"] > .vk-ui-icon {
+  inline-size: 18px;
+  block-size: 18px;
+  inset-inline: auto 0;
+}
+
 /* AuthTonal uses fill contrast to define the editable control against the
  * Account and Reader surfaces. Focus and error keep their own perimeter. */
 .vk-ui-field--auth .vk-ui-field__control {
@@ -992,6 +1078,28 @@
   .vk-ui-field--auth[data-invalid] .vk-ui-field__control:has(> .vk-ui-input:focus),
   .vk-ui-field .vk-ui-input:focus,
   .vk-ui-field .vk-ui-input[aria-invalid="true"] { outline-color: Highlight; }
+  .vk-ui-field.vk-ui-field--underline .vk-ui-input {
+    border: 0;
+    border-block-end: 1px solid ButtonText;
+    outline: 0;
+  }
+  .vk-ui-field.vk-ui-field--underline[data-mode="read-only"] .vk-ui-input {
+    border-block-end: 1px dashed ButtonText;
+  }
+  .vk-ui-field.vk-ui-field--underline .vk-ui-input[aria-invalid="true"] {
+    border-block-end: 2px solid CanvasText;
+    outline: 0;
+  }
+  .vk-ui-field.vk-ui-field--underline .vk-ui-input:disabled {
+    border-block-end: 1px dotted GrayText;
+  }
+  .vk-ui-field.vk-ui-field--underline .vk-ui-input:focus,
+  .vk-ui-field.vk-ui-field--underline .vk-ui-input[aria-invalid="true"]:focus {
+    border-block-end-width: 2px;
+    border-block-end-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* Appearance and tag filters override the shared target layout and state colors. */

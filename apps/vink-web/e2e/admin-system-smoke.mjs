@@ -57,8 +57,34 @@ async function choosePolicy(page, policy) {
   await page.waitFor(q('#automation-policy-apply'), `apply ${policy}`);
 }
 
-async function reauthenticate(page, account, ctx) {
+async function reauthenticate(page, account, ctx, check) {
   await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-username'), 'reauth password step');
+  const [width, height, fontSize] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
+  try {
+    await page.viewport(320, 900);
+    await page.eval("document.documentElement.style.fontSize = '200%'");
+    await frame(page);
+    const geometry = await page.eval(`(() => {
+      const root = document.documentElement;
+      const dialog = document.getElementById('reauth-dialog');
+      const control = document.getElementById('reauth-password').parentElement;
+      const center = (element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.y + bounds.height / 2;
+      };
+      return {
+        pageOverflow: root.scrollWidth - root.clientWidth,
+        dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+        revealOffset: Math.abs(center(control.querySelector('.vk-ui-field__reveal button')) -
+          center(control.querySelector(':scope > .vk-ui-icon'))),
+      };
+    })()`);
+    check(geometry.pageOverflow === 0 && geometry.dialogOverflow === 0 && geometry.revealOffset <= 1,
+      `#920: reauth at 320px and 200% text fits the layout viewport and keeps password icons aligned (${JSON.stringify(geometry)})`);
+  } finally {
+    await page.viewport(width, height);
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(fontSize)}`);
+  }
   await frame(page);
   await fill(page, '#reauth-username', account.username);
   await fill(page, '#reauth-password', account.password);
@@ -195,7 +221,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     const prior = api.version;
     await choosePolicy(staff, 'hybrid');
     await confirmIntent(staff, '#automation-policy-apply', 'hybrid', true);
-    await reauthenticate(staff, account1, ctx);
+    await reauthenticate(staff, account1, ctx, check);
     await staff.waitFor(settled + " && document.getElementById('automation-policy')?.dataset.policy === 'hybrid'", 'hybrid after step-up');
     api = (await call(staff2, AUTOMATION)).body;
     check(writes.count('POST', MODE) === 5 && writes.count('GET', AUTOMATION) === 4 && api.version === prior + 1,

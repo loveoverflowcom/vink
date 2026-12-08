@@ -10,8 +10,9 @@ use vink_ui::{
     Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin, Heading,
     HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
     LinkTarget, LinkVariant, Measure, Person, RadioGroup, RadioVariant, Radius, SearchField,
-    Select, SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, Text, TextArea, TextField,
-    TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope, TypeRole,
+    SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, Text,
+    TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope,
+    TypeRole,
 };
 
 /// The preview's event log; absent when a specimen is rendered in a unit test.
@@ -56,7 +57,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "action.filter-chip" => action_filter_chip(scenario),
         "field.text-field" => field_text(scenario),
         "field.text-area" => field_area(scenario),
-        "field.search-field" => field_search(scenario == "long-label"),
+        "field.search-field" => field_search(scenario),
         "field.checkbox" => field_checkbox(scenario),
         "field.radio" => field_radio(scenario),
         "field.switch" => field_switch(scenario == "disabled"),
@@ -514,6 +515,70 @@ fn text_logger(
 }
 
 fn field_text(scenario: &str) -> AnyView {
+    if scenario == "underline" {
+        let reason = RwSignal::new(String::new());
+        let filled = RwSignal::new("Tạm khóa 30 ngày do vi phạm lặp lại".to_string());
+        let invalid = RwSignal::new(String::new());
+        let secret = RwSignal::new(String::new());
+        return view! {
+            <Stack gap=Space::S6>
+                <TextField
+                    id="underline-idle"
+                    variant=FieldVariant::Underline
+                    label="Lý do xử lý"
+                    value=reason
+                    placeholder="Nhập lý do ngắn gọn…"
+                    help="Hiển thị trong nhật ký quản trị."
+                    on_input=text_logger("underline-idle", reason)
+                    required=true
+                />
+                <TextField
+                    id="underline-filled"
+                    variant=FieldVariant::Underline
+                    label="Ghi chú đã nhập"
+                    value=filled
+                    on_input=text_logger("underline-filled", filled)
+                />
+                <TextField
+                    id="underline-invalid"
+                    variant=FieldVariant::Underline
+                    label="Tên miền hoặc nhãn rất dài bằng tiếng Việt để kiểm tra xuống dòng khi phóng to"
+                    value=invalid
+                    required=true
+                    error=Signal::stored(Some("Cần nhập ít nhất 3 ký tự hợp lệ.".to_string()))
+                    on_input=text_logger("underline-invalid", invalid)
+                />
+                <TextField
+                    id="underline-readonly"
+                    variant=FieldVariant::Underline
+                    label="Trạng thái hồ sơ (chỉ đọc)"
+                    value=Signal::stored(fixture::TITLE.to_string())
+                    mode=FieldMode::ReadOnly
+                    on_input=|_| {}
+                />
+                <TextField
+                    id="underline-disabled"
+                    variant=FieldVariant::Underline
+                    label="Trường bị khóa"
+                    value=Signal::stored("Không thể chỉnh sửa".to_string())
+                    mode=FieldMode::Disabled
+                    on_input=|_| {}
+                />
+                <TextField
+                    id="underline-secret"
+                    variant=FieldVariant::Underline
+                    kind=TextKind::Password
+                    reveal_password=true
+                    leading=IconName::Key
+                    label="Mật khẩu xác thực lại"
+                    value=secret
+                    autocomplete="current-password"
+                    on_input=text_logger("underline-secret", secret)
+                />
+            </Stack>
+        }
+        .into_any();
+    }
     let (value, mode, error, label) = match scenario {
         "invalid" => (
             "",
@@ -575,6 +640,45 @@ fn field_text(scenario: &str) -> AnyView {
 }
 
 fn field_area(scenario: &str) -> AnyView {
+    if scenario == "underline" {
+        let body = RwSignal::new(String::new());
+        let invalid = RwSignal::new(String::new());
+        return view! {
+            <Stack gap=Space::S6>
+                <TextArea
+                    id="underline-area"
+                    label="Lý do chi tiết"
+                    variant=FieldVariant::Underline
+                    value=body
+                    rows=2
+                    grow=true
+                    placeholder="Một dòng, tối đa 200 ký tự…"
+                    help="Dòng trống và khoảng trắng đầu dòng được giữ nguyên."
+                    on_input=text_logger("underline-area", body)
+                    required=true
+                />
+                <TextArea
+                    id="underline-area-invalid"
+                    label="Ghi chú nội bộ"
+                    variant=FieldVariant::Underline
+                    value=invalid
+                    rows=2
+                    error=Signal::stored(Some("Cần ghi lý do trước khi xác nhận.".to_string()))
+                    on_input=text_logger("underline-area-invalid", invalid)
+                />
+                <TextArea
+                    id="underline-area-readonly"
+                    label="Bản ghi trước đó (chỉ đọc)"
+                    variant=FieldVariant::Underline
+                    value=Signal::stored(fixture::READING.to_string())
+                    rows=3
+                    mode=FieldMode::ReadOnly
+                    on_input=|_| {}
+                />
+            </Stack>
+        }
+        .into_any();
+    }
     let initial = if scenario == "multiline" {
         fixture::READING
     } else {
@@ -601,7 +705,38 @@ fn field_area(scenario: &str) -> AnyView {
     .into_any()
 }
 
-fn field_search(long: bool) -> AnyView {
+fn field_search(scenario: &str) -> AnyView {
+    if scenario == "underline" {
+        let inline_q = RwSignal::new("anh-thu".to_string());
+        let bar_q = RwSignal::new(String::new());
+        return view! {
+            <Stack gap=Space::S6>
+                <SearchField
+                    id="search-underline"
+                    label="Tìm thành viên trong danh sách"
+                    variant=SearchVariant::Underline
+                    value=inline_q
+                    clear_id="search-underline-clear"
+                    on_input=text_logger("search-underline", inline_q)
+                    on_submit=move |q: String| log(format!("search-underline → gửi {q:?}"))
+                    placeholder="Tên hiển thị, @handle hoặc email…"
+                    help="Inline search dạng underline; Enter để tìm."
+                />
+                <SearchField
+                    id="search-bar-keep"
+                    label="Tìm toàn trang (SearchVariant::Bar giữ nguyên)"
+                    variant=SearchVariant::Bar
+                    value=bar_q
+                    on_input=text_logger("search-bar-keep", bar_q)
+                    on_submit=move |q: String| log(format!("search-bar-keep → gửi {q:?}"))
+                    placeholder="Tìm tác phẩm hoặc tác giả"
+                    help="Search dock giữ surface tonal."
+                />
+            </Stack>
+        }
+        .into_any();
+    }
+    let long = scenario == "long-label";
     let query = RwSignal::new(if long {
         "Hàng Đường".to_string()
     } else {
@@ -752,6 +887,66 @@ fn field_switch(disabled: bool) -> AnyView {
 }
 
 fn field_select(scenario: &str) -> AnyView {
+    if scenario == "underline" {
+        let term = RwSignal::new(Some("30d".to_string()));
+        let long_pick = RwSignal::new(Some("long".to_string()));
+        let invalid_pick = RwSignal::new(None::<String>);
+        return view! {
+            <Stack gap=Space::S6>
+                <Select
+                    id="underline-select-term"
+                    label="Thời hạn bổ nhiệm"
+                    variant=SelectVariant::Underline
+                    options=vec![
+                        ChoiceOption::new("30d", "30 ngày"),
+                        ChoiceOption::new("90d", "90 ngày"),
+                        ChoiceOption::new("indefinite", "Không thời hạn"),
+                    ]
+                    value=term
+                    required=true
+                    help="Select dạng underline giữ native dropdown và chevron."
+                    on_change={move |v: Option<String>| {
+                        log(format!("underline-select-term = {v:?}"));
+                        term.set(v);
+                    }}
+                />
+                <Select
+                    id="underline-select-long"
+                    label="Loại đối tượng áp dụng"
+                    variant=SelectVariant::Underline
+                    options=vec![
+                        ChoiceOption::new("long", "Quyết định rút bản công khai của tác phẩm đã duyệt trước đó theo khiếu nại"),
+                        ChoiceOption::new("short", "Nhận xét"),
+                    ]
+                    value=long_pick
+                    on_change={move |v: Option<String>| {
+                        log(format!("underline-select-long = {v:?}"));
+                        long_pick.set(v);
+                    }}
+                />
+                <Select
+                    id="underline-select-invalid"
+                    label="Hành động bắt buộc"
+                    variant=SelectVariant::Underline
+                    options=genres()
+                    value=invalid_pick
+                    required=true
+                    error=Signal::stored(Some("Cần chọn một giá trị.".to_string()))
+                    on_change={move |v: Option<String>| invalid_pick.set(v)}
+                />
+                <Select
+                    id="underline-select-disabled"
+                    label="Quyền đã khóa"
+                    variant=SelectVariant::Underline
+                    options=genres()
+                    value=Signal::stored(Some("tho".to_string()))
+                    disabled=true
+                    on_change=|_| {}
+                />
+            </Stack>
+        }
+        .into_any();
+    }
     let value = RwSignal::new(None::<String>);
     let error = (scenario == "invalid").then(|| "Chọn thể loại trước khi gửi.".to_string());
     let pick = move |v: Option<String>| {

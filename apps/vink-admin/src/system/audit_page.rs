@@ -7,9 +7,10 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind, Heading,
-    HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, Select, SkeletonShape, Text, TextField, TextInput, TextTone, TypeRole,
+    ActionState, Button, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind, FieldVariant,
+    Heading, HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
+    RecoveryIntent, Select, SelectVariant, SkeletonShape, Text, TextField, TextInput, TextTone,
+    TypeRole,
 };
 
 use super::AuditStore;
@@ -164,23 +165,28 @@ pub fn AuditLogPage() -> impl IntoView {
                     apply();
                 }>
                 <TextField id="audit-actor" label="Người thực hiện (mã)"
+                    variant=FieldVariant::Underline
                     placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                     value=Signal::derive(move || draft.with(|d| d.actor.clone()))
                     error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
                     on_input=move |input: TextInput| draft.update(|d| d.actor = input.value) />
                 <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
+                    variant=SelectVariant::Underline
                     options=choices(ACTIONS)
                     value=Signal::derive(move || draft.with(|d| d.action_kind.clone()))
                     on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.action_kind = v)) />
                 <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
+                    variant=SelectVariant::Underline
                     options=choices(TARGETS)
                     value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
                     on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
                 <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
+                    variant=FieldVariant::Underline
                     value=Signal::derive(move || draft.with(|d| d.from.clone()))
                     error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
                     on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
                 <TextField id="audit-until" label="Đến ngày (UTC, gồm cả ngày này)" placeholder="YYYY-MM-DD"
+                    variant=FieldVariant::Underline
                     value=Signal::derive(move || draft.with(|d| d.until.clone()))
                     error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
                     on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />

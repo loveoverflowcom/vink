@@ -6,8 +6,9 @@
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
-    DismissReason, Heading, HeadingLevel, IconName, InlineNotice, RadioGroup, RadioVariant, Stack,
-    Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone, TypeRole,
+    DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, RadioGroup,
+    RadioVariant, Stack, Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone,
+    TypeRole,
 };
 
 use super::state::{
@@ -423,7 +424,7 @@ pub fn AutomationPanel() -> impl IntoView {
             <div id="automation-confirm-body"
                 data-intent=move || confirm.get().map(AutomationIntent::key)
                 data-step-up=move || confirm.get().map(|i| if i.requires_step_up() { "true" } else { "false" })>
-                <TextField id="automation-reason" label="Lý do" value=reason required=true
+                <TextField id="automation-reason" label="Lý do" variant=FieldVariant::Underline value=reason required=true
                     max_length=240 help="Một dòng, tối đa 240 ký tự; được lưu vào nhật ký quản trị."
                     error=reason_error_text
                     on_input=move |input: TextInput| reason.set(input.value) />

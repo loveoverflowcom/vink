@@ -27,15 +27,19 @@ pub enum FieldVariant {
     FloatingTonal,
     /// Filled Auth field for the page and Reader dialog surfaces.
     AuthTonal,
+    /// Transparent background with a bottom underline indicator and persistent top label.
+    Underline,
 }
 
 /// `Bar` composes a native form submit and an optional clear target in one tonal surface.
-/// It is a Web presentation; the host still owns its form, query and navigation.
+/// `Underline` renders an inline search input with a transparent background and bottom indicator.
+/// Both are Web presentations; the host still owns its form, query and navigation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SearchVariant {
     #[default]
     Field,
     Bar,
+    Underline,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -286,6 +290,13 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
     }
 }
 
+#[derive(Default)]
+struct SearchClear {
+    available: Signal<bool>,
+    id: Option<String>,
+    on_clear: Option<Callback<()>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn text_field(
     control: TextControl,
@@ -309,6 +320,7 @@ fn text_field(
     leading: Option<IconName>,
     description_id: Option<String>,
     area_ref: Option<NodeRef<leptos::html::Textarea>>,
+    search_clear: SearchClear,
 ) -> impl IntoView {
     let invalid = Signal::derive(move || present(error.get()).is_some());
     let help = Signal::derive(move || {
@@ -327,7 +339,10 @@ fn text_field(
             }
         })
     };
-    let floating = variant != FieldVariant::ExternalLabel;
+    let floating = matches!(
+        variant,
+        FieldVariant::FloatingTonal | FieldVariant::AuthTonal
+    );
     let node = input_ref.unwrap_or_default();
     let password_toggle = reveal_password
         && matches!(
@@ -369,21 +384,31 @@ fn text_field(
         area_ref,
     };
     let search = control == TextControl::Search;
+    let clear_id = search_clear.id.unwrap_or_else(|| format!("{id}-clear"));
+    let clear_available = search_clear.available;
+    let on_clear = search_clear.on_clear;
     let clear = move || {
-        (search && !value.get().is_empty() && mode.get() == FieldMode::Editable).then(|| {
-            view! {
-                <IconButton
-                    icon=IconName::Close
-                    label="Xóa chữ tìm"
-                    on_press=move |_| {
-                        on_input.run(TextInput { value: String::new(), composing: false });
-                        if let Some(input) = node.get_untracked() {
-                            let _ = input.focus();
+        (search
+            && (clear_available.get() || !value.get().is_empty())
+            && mode.get() == FieldMode::Editable)
+            .then(|| {
+                view! {
+                    <IconButton
+                        id=clear_id.clone()
+                        icon=IconName::Close
+                        label="Xóa chữ tìm"
+                        on_press=move |_| {
+                            on_input.run(TextInput { value: String::new(), composing: false });
+                            if let Some(on_clear) = on_clear {
+                                on_clear.run(());
+                            }
+                            if let Some(input) = node.get_untracked() {
+                                let _ = input.focus();
+                            }
                         }
-                    }
-                />
-            }
-        })
+                    />
+                }
+            })
     };
     view! {
         <div
@@ -391,6 +416,7 @@ fn text_field(
                 FieldVariant::ExternalLabel => "vk-ui-field",
                 FieldVariant::FloatingTonal => "vk-ui-field vk-ui-field--floating",
                 FieldVariant::AuthTonal => "vk-ui-field vk-ui-field--floating vk-ui-field--auth",
+                FieldVariant::Underline => "vk-ui-field vk-ui-field--underline",
             }
             data-mode=move || match mode.get() {
                 FieldMode::Editable => "editable",
@@ -509,6 +535,7 @@ pub fn TextField(
         leading,
         described_by,
         None,
+        SearchClear::default(),
     )
 }
 
@@ -569,6 +596,7 @@ pub fn TextArea(
         None,
         described_by,
         textarea_ref,
+        SearchClear::default(),
     )
 }
 
@@ -621,6 +649,11 @@ pub fn SearchField(
         )
         .into_any();
     }
+    let field_variant = match variant {
+        SearchVariant::Field => FieldVariant::ExternalLabel,
+        SearchVariant::Underline => FieldVariant::Underline,
+        SearchVariant::Bar => unreachable!("handled above"),
+    };
     text_field(
         TextControl::Search,
         id,
@@ -638,11 +671,16 @@ pub fn SearchField(
         None,
         input_ref,
         None,
-        FieldVariant::ExternalLabel,
+        field_variant,
         false,
         None,
         None,
         None,
+        SearchClear {
+            available: clear_available,
+            id: clear_id,
+            on_clear,
+        },
     )
     .into_any()
 }
@@ -1060,6 +1098,8 @@ pub enum SelectVariant {
     /// Tonal control with a leading value icon and a progressively enhanced native picker.
     /// Browsers without customizable selects retain their native text options and behavior.
     IconTonal,
+    /// Transparent background with a bottom underline indicator and native chevron.
+    Underline,
 }
 
 /// A native `<select>`. The empty placeholder option means "no value" (`None`); it cannot be
@@ -1112,7 +1152,8 @@ pub fn Select(
         Effect::new(move |_| mounted.set(true));
     }
     view! {
-        <div class="vk-ui-field" class=("flex-row", inline) class=("flex-wrap", inline)
+        <div class=if variant == SelectVariant::Underline { "vk-ui-field vk-ui-field--underline" } else { "vk-ui-field" }
+            class=("flex-row", inline) class=("flex-wrap", inline)
             class=("items-center", inline) class=("gap-x-vk-3", inline)
             data-invalid=move || invalid.get().then_some("true")>
             <label class="vk-ui-field__label" class=("flex-[1_1_10rem]", inline)
@@ -1126,6 +1167,7 @@ pub fn Select(
                     SelectVariant::Standard => None,
                     SelectVariant::Inset16 => Some("inset-16"),
                     SelectVariant::IconTonal => Some("icon-tonal"),
+                    SelectVariant::Underline => Some("underline"),
                 }
                 data-value-icon=move || (icon_tonal && selected_icon().is_some()).then_some("true")
             >
@@ -1135,6 +1177,7 @@ pub fn Select(
                         SelectVariant::Standard => "vk-ui-input vk-ui-select [padding-inline:12px_38px]",
                         SelectVariant::Inset16 => "vk-ui-input vk-ui-select [padding-inline:16px_40px]",
                         SelectVariant::IconTonal => "vk-ui-input vk-ui-select vk-ui-select--icon-tonal min-h-[48px]",
+                        SelectVariant::Underline => "vk-ui-input vk-ui-select vk-ui-select--underline",
                     }
                     prop:value=move || value.get().unwrap_or_default()
                     disabled=move || disabled.get()
@@ -1737,6 +1780,69 @@ mod native_form_tests {
             html.contains("name=\"tag\"")
                 && html.contains("value=\"thơ\"")
                 && html.contains(" checked"),
+            "{html}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod underline_tests {
+    use super::*;
+    use crate::tests::render;
+
+    #[test]
+    fn underline_text_and_area_keep_persistent_external_label_and_native_semantics() {
+        let html = render(|| {
+            view! {
+                <TextField id="u-reason" label="Lý do" variant=FieldVariant::Underline
+                    value=Signal::stored("Giá trị".to_string()) on_input=|_| {}
+                    required=true help="Gợi ý" error=Signal::stored(Some("Lỗi".to_string())) />
+                <TextArea id="u-area" label="Ghi chú" variant=FieldVariant::Underline
+                    rows=3 grow=true mode=FieldMode::ReadOnly
+                    value=Signal::stored("Dòng 1\nDòng 2".to_string()) on_input=|_| {} />
+            }
+            .into_any()
+        });
+        assert_eq!(html.matches("vk-ui-field--underline").count(), 2, "{html}");
+        assert!(!html.contains("vk-ui-field--floating"), "{html}");
+        let label_pos = html.find("for=\"u-reason\"").unwrap();
+        let input_pos = html.find("id=\"u-reason\"").unwrap();
+        assert!(
+            label_pos < input_pos,
+            "persistent label precedes input: {html}"
+        );
+        assert!(
+            html.contains("aria-invalid=\"true\"")
+                && html.contains("aria-required=\"true\"")
+                && html.contains("aria-describedby=\"u-reason-help u-reason-error\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("readonly") && html.contains("Dòng 1\nDòng 2"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn underline_search_and_select_preserve_clear_id_and_native_select() {
+        let html = render(|| {
+            view! {
+                <SearchField id="u-search" label="Tìm thành viên" variant=SearchVariant::Underline
+                    clear_available=Signal::stored(true) clear_id="u-search-clear"
+                    value=Signal::stored(String::new()) on_input=|_| {} />
+                <Select id="u-select" label="Thời hạn" variant=SelectVariant::Underline
+                    options=vec![ChoiceOption::new("30d", "30 ngày")]
+                    value=Signal::stored(Some("30d".to_string())) on_change=|_| {}
+                    error=Signal::stored(Some("Chọn thời hạn".to_string())) />
+            }
+            .into_any()
+        });
+        assert_eq!(html.matches("vk-ui-field--underline").count(), 2, "{html}");
+        assert!(html.contains("id=\"u-search-clear\""), "{html}");
+        assert!(
+            html.contains("data-select-variant=\"underline\"")
+                && html.contains("vk-ui-select--underline")
+                && html.contains("aria-invalid=\"true\""),
             "{html}"
         );
     }

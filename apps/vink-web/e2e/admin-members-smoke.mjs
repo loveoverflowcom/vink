@@ -202,6 +202,28 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   }
 
   // Similar handles (`anh-thu` vs `anh-thu-2`), deep-link reload via find_member_by_id, Back keeps q.
+  const memberSearch = '/api/v1/staff/members';
+  const searchWire = new Wire(staff);
+  try {
+    await setInput(staff, '#members-q', 'anh-thu');
+    await staff.key('Enter');
+    await staff.waitFor(`Boolean(document.querySelector('#member-link-${ANH_THU_1}')) && Boolean(document.querySelector('#member-link-${ANH_THU_2}'))`,
+      'Enter submits the member search');
+    check(searchWire.count('GET', memberSearch) === 1, '#920: Enter submits the member search once');
+
+    await staff.key('Tab');
+    check(await staff.eval("document.activeElement?.id === 'members-q-clear'"),
+      '#920: Tab reaches the member search clear action');
+    await staff.key('Enter');
+    await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30",
+      'clearing the member search restores the first unfiltered page');
+    check(searchWire.count('GET', memberSearch) === 2 &&
+      await staff.eval("document.activeElement?.id === 'members-q' && document.activeElement.value === ''"),
+    '#920: clearing the search reads the unfiltered list once and returns focus');
+  } finally {
+    await searchWire.close();
+  }
+
   await setInput(staff, '#members-q', 'anh-thu');
   await staff.click('#members-search-submit');
   await staff.waitFor(`Boolean(document.querySelector('#member-link-${ANH_THU_1}')) && Boolean(document.querySelector('#member-link-${ANH_THU_2}'))`,

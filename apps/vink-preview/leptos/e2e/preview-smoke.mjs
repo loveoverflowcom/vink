@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { checkSelectGeometry, selectCharacter } from '../../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
+import { checkSelectGeometry, selectCharacter, selectGeometry } from '../../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
 import { captureTransaction, captureSpecimen, sourceIdentity } from './focus-capture.mjs';
 import { overlayCaptures } from './overlay-capture.mjs';
 
@@ -1932,6 +1932,37 @@ async function search(page) {
   await type('');
 }
 
+async function underlineFields(page) {
+  await page.viewport(390);
+  await page.open('field.text-field', 'underline');
+  await page.click('#underline-idle');
+  const pointer = await page.eval(`(() => {
+    const r = document.querySelector('#underline-idle').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pointer });
+  await page.waitFor(`(() => {
+    const field = document.querySelector('#underline-idle');
+    return field.matches(':focus:hover') && getComputedStyle(field).boxShadow.includes('-2px');
+  })()`, 'Underline keeps the 2px focus indicator under the pointer');
+  await page.emulate('forced-colors', 'active');
+  try {
+    check(await page.css('#underline-readonly', 'border-bottom-style') === 'dashed' &&
+      await page.css('#underline-disabled', 'border-bottom-style') === 'dotted',
+      'Underline differentiates read-only and disabled in forced colors');
+  } finally {
+    await page.emulate('forced-colors', 'none');
+  }
+
+  await page.open('field.select', 'underline');
+  const selector = '#underline-select-long';
+  const select = await selectGeometry(page, selector);
+  check(select.native && select.icon.width === 18 && select.inset === 0 &&
+    select.reserve === 26 && select.gap === 8 && await page.css(selector, 'text-overflow') === 'ellipsis',
+    'Underline Select reserves the native value and keeps the trailing chevron clear');
+  await page.viewport(1440);
+}
+
 async function reflow(page) {
   // One navigation per scenario and scale, then every width: Chrome throttles rapid hash changes.
   for (const scale of ['100%', '200%']) {
@@ -2389,6 +2420,7 @@ try {
     await navigationFit(page);
     await compactVietnameseWords(page);
     await search(page);
+    await underlineFields(page);
     await screenPatterns(page);
     await reflow(page);
     await captures(page);

@@ -5,9 +5,9 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, Heading,
-    HeadingLevel, IconName, InlineNotice, RecoveryAction, RecoveryIntent, Space, Stack, Surface,
-    SurfaceTone, TextArea, TextInput, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason,
+    FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, RecoveryAction, RecoveryIntent,
+    Space, Stack, Surface, SurfaceTone, TextArea, TextInput, Tone, TypeRole,
 };
 
 use super::state::{
@@ -159,6 +159,7 @@ pub fn ReasonDialog(
                 <TextArea
                     id="mod-action-reason"
                     label="Lý do"
+                    variant=FieldVariant::Underline
                     value=reason
                     required=true
                     rows=3

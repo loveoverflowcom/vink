@@ -7,9 +7,10 @@ use leptos_router::hooks::use_navigate;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind,
-    Heading, HeadingLevel, IconName, InlineNotice, ListEnd, PanelContent, Problem, ProblemKind,
-    Radius, RecoveryAction, RecoveryIntent, SearchField, Select, SkeletonShape, Space, Stack,
-    Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone, TypeRole,
+    FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, ListEnd, PanelContent, Problem,
+    ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchField, SearchVariant, Select,
+    SelectVariant, SkeletonShape, Space, Stack, Surface, SurfaceTone, Text, TextField, TextInput,
+    TextTone, Tone, TypeRole,
 };
 
 use super::ModerationStore;
@@ -318,6 +319,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                         <SearchField
                             id="mod-q"
                             label="Lọc nhanh trong các mục đã tải"
+                            variant=SearchVariant::Underline
                             value=filter
                             on_input=Callback::new(move |input: TextInput| filter.set(input.value))
                             on_submit=Callback::new(move |val: String| filter.set(val))
@@ -534,6 +536,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                                 <Select
                                     id="mod-lookup-kind"
                                     label="Loại đối tượng"
+                                    variant=SelectVariant::Underline
                                     options=lookup_options()
                                     value=lookup_kind
                                     on_change=move |picked| lookup_kind.set(picked)
@@ -543,6 +546,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                                 <TextField
                                     id="mod-lookup-id"
                                     label="Mã UUID"
+                                    variant=FieldVariant::Underline
                                     value=lookup_id
                                     error=lookup_err
                                     placeholder="Ví dụ: 0192f400-0000-7000-8000-000000000010"

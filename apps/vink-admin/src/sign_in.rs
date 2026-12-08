@@ -79,6 +79,7 @@ pub fn TwoStepSignIn(
     on_signed_in: Callback<()>,
     #[prop(optional, into)] submit_label: Option<String>,
     #[prop(optional)] in_flight: Option<RwSignal<bool>>,
+    #[prop(default = FieldVariant::AuthTonal)] field_variant: FieldVariant,
 ) -> impl IntoView {
     let session = AdminSession::get();
     let step = RwSignal::new(Step::Password);
@@ -208,10 +209,10 @@ pub fn TwoStepSignIn(
                             send_password();
                         }>
                             <Stack gap=vink_ui::Space::S4>
-                                <TextField id=format!("{id}-username") label="Tên đăng nhập" variant=FieldVariant::AuthTonal
+                                <TextField id=format!("{id}-username") label="Tên đăng nhập" variant=field_variant
                                     value=username autocomplete="username" required=true leading=IconName::Person
                                     on_input=move |input: TextInput| username.set(input.value) />
-                                <TextField id=format!("{id}-password") label="Mật khẩu" variant=FieldVariant::AuthTonal
+                                <TextField id=format!("{id}-password") label="Mật khẩu" variant=field_variant
                                     kind=TextKind::Password reveal_password=true value=password
                                     autocomplete="current-password" required=true leading=IconName::Key
                                     on_input=move |input: TextInput| password.set(input.value) />
@@ -230,7 +231,7 @@ pub fn TwoStepSignIn(
                         <Text role=TypeRole::Body tone=TextTone::Muted>
                             "Mã 6 chữ số đã được gửi tới email đã xác minh của tài khoản. Mã dùng một lần và hết hạn sau 10 phút."
                         </Text>
-                        <TextField id=format!("{id}-code") label="Mã email" variant=FieldVariant::AuthTonal
+                        <TextField id=format!("{id}-code") label="Mã email" variant=field_variant
                             value=code autocomplete="one-time-code" required=true max_length=12
                             leading=IconName::Mail
                             on_input=move |input: TextInput| code.set(input.value) />

@@ -446,6 +446,10 @@
         {
           "id": "external-label",
           "label": "Nhãn ngoài"
+        },
+        {
+          "id": "underline",
+          "label": "Gạch chân"
         }
       ],
       "status": {
@@ -470,6 +474,10 @@
         {
           "id": "invalid",
           "label": "Lỗi"
+        },
+        {
+          "id": "underline",
+          "label": "Gạch chân"
         }
       ],
       "status": {
@@ -490,6 +498,10 @@
         {
           "id": "long-label",
           "label": "Có chữ và nhãn dài"
+        },
+        {
+          "id": "underline",
+          "label": "Gạch chân"
         }
       ],
       "status": {
@@ -582,6 +594,10 @@
         {
           "id": "disabled",
           "label": "Không khả dụng"
+        },
+        {
+          "id": "underline",
+          "label": "Gạch chân"
         }
       ],
       "status": {

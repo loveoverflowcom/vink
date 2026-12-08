@@ -376,6 +376,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
                 id: "external-label",
                 label: "Nhãn ngoài",
             },
+            Scenario {
+                id: "underline",
+                label: "Gạch chân",
+            },
         ],
         leptos: "implemented-unverified",
         cmp: "implemented-unverified",
@@ -398,6 +402,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
                 id: "invalid",
                 label: "Lỗi",
             },
+            Scenario {
+                id: "underline",
+                label: "Gạch chân",
+            },
         ],
         leptos: "implemented-unverified",
         cmp: "implemented-unverified",
@@ -415,6 +423,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
             Scenario {
                 id: "long-label",
                 label: "Có chữ và nhãn dài",
+            },
+            Scenario {
+                id: "underline",
+                label: "Gạch chân",
             },
         ],
         leptos: "implemented-unverified",
@@ -499,6 +511,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
             Scenario {
                 id: "disabled",
                 label: "Không khả dụng",
+            },
+            Scenario {
+                id: "underline",
+                label: "Gạch chân",
             },
         ],
         leptos: "implemented-unverified",
