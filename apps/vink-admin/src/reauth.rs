@@ -4,7 +4,9 @@
 //! the person already confirmed is sent again once. Dismissing the dialog drops it.
 
 use leptos::prelude::*;
-use vink_ui::{Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason};
+use vink_ui::{
+    Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, FieldVariant,
+};
 
 use crate::session::AdminSession;
 use crate::sign_in::TwoStepSignIn;
@@ -85,7 +87,7 @@ pub fn ReauthDialog() -> impl IntoView {
         >
             {move || reauth.open.get().then(|| view! {
                 <TwoStepSignIn id="reauth" submit_label="Gửi mã" in_flight=reauth.in_flight
-                    on_signed_in=done />
+                    field_variant=FieldVariant::Underline on_signed_in=done />
             })}
         </Dialog>
     }

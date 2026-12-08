@@ -5,9 +5,9 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextArea, TextInput, Tone,
-    TypeRole,
+    ActionState, Button, ButtonKind, ButtonVariant, FieldVariant, Heading, HeadingLevel, IconName,
+    InlineNotice, LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextArea,
+    TextInput, Tone, TypeRole,
 };
 
 use super::shared::{
@@ -644,6 +644,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                         <TextArea
                                                             id="work-note-input"
                                                             label="Thêm ghi chú nội bộ"
+                                                            variant=FieldVariant::Underline
                                                             value=note_input
                                                             rows=2
                                                             error=note_error

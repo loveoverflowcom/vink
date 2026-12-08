@@ -6,9 +6,9 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionPhase, ActionState, Button, ButtonKind, ButtonVariant, Checkbox, Heading, HeadingLevel,
-    IconName, InlineNotice, LoadingIndicator, Radius, Space, Stack, StatusBadge, Surface,
-    SurfaceTone, Text, TextArea, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
+    ActionPhase, ActionState, Button, ButtonKind, ButtonVariant, Checkbox, FieldVariant, Heading,
+    HeadingLevel, IconName, InlineNotice, LoadingIndicator, Radius, Space, Stack, StatusBadge,
+    Surface, SurfaceTone, Text, TextArea, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
 };
 
 use super::MembersStore;
@@ -662,6 +662,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                         <TextArea
                                             id="last-seat-reason"
                                             label="Lý do thu hồi ghế cuối"
+                                            variant=FieldVariant::Underline
                                             value=reason_value
                                             required=true
                                             rows=3
@@ -771,6 +772,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                             <TextField
                                                 id="last-seat-username"
                                                 label="Tên đăng nhập"
+                                                variant=FieldVariant::Underline
                                                 autocomplete="username"
                                                 required=true
                                                 leading=IconName::Person
@@ -785,6 +787,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                             <TextField
                                                 id="last-seat-password"
                                                 label="Mật khẩu tài khoản quản trị"
+                                                variant=FieldVariant::Underline
                                                 kind=TextKind::Password
                                                 reveal_password=true
                                                 autocomplete="current-password"
@@ -863,6 +866,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                             <TextField
                                                 id="last-seat-code"
                                                 label="Mã xác nhận 6 chữ số trong email"
+                                                variant=FieldVariant::Underline
                                                 autocomplete="one-time-code"
                                                 required=true
                                                 max_length=12

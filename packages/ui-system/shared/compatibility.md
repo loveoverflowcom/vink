@@ -96,3 +96,9 @@ hình). Rail và thanh dưới đổi nền sang `bg-nav`, mục rail bo `contro
 `control-40`, tiện ích đang mở là viền 2 px `primary` thay vì nền đích chọn, tooltip toggle đặt
 bên phải nút. CMP chỉ nhận token sinh chung (`VinkTokens.kt`), chưa có consumer mới; không
 publish binary ABI.
+
+Underline Field System (#920, PR 1/2): Leptos bổ sung opt-in `FieldVariant::Underline`,
+`SearchVariant::Underline` và `SelectVariant::Underline` với nhãn ngoài phía trên và vạch đáy trên
+nền trong suốt; caller cũ giữ nguyên mặc định (`ExternalLabel` / `Field` / `Standard`) nên không đổi
+Product Web hay Auth #848. Catalog bổ sung scenario `underline` cho `field.text-field`,
+`field.text-area`, `field.search-field` và `field.select`; CMP chưa mở rollout native trong PR1.

@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ContentRegion, EmptyKind, Heading,
     HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, SearchField, SkeletonShape, Text, TextInput, TextTone, TypeRole,
+    RecoveryIntent, SearchField, SearchVariant, SkeletonShape, Text, TextInput, TextTone, TypeRole,
 };
 
 use super::MembersStore;
@@ -161,6 +161,7 @@ pub fn MembersPage() -> impl IntoView {
                     <SearchField
                         id="members-q"
                         label="Tìm thành viên"
+                        variant=SearchVariant::Underline
                         value=input_val
                         on_input=on_input
                         on_submit=on_submit

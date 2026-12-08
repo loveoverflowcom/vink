@@ -10,9 +10,9 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
-    DismissReason, Heading, HeadingLevel, IconName, InlineNotice, LoadingIndicator, Radius,
-    RecoveryAction, RecoveryIntent, Select, Space, Stack, Surface, SurfaceTone, Text, TextField,
-    TextInput, TextTone, Tone, TypeRole,
+    DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingIndicator,
+    Radius, RecoveryAction, RecoveryIntent, Select, SelectVariant, Space, Stack, Surface,
+    SurfaceTone, Text, TextField, TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::FeedbackStore;
@@ -714,6 +714,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     <TextField
                         id="fb-resolve-reason"
                         label="Lý do"
+                        variant=FieldVariant::Underline
                         value=reason
                         required=true
                         error=reason_err
@@ -745,6 +746,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                     <Select
                                         id="fb-resolve-candidate"
                                         label="Chọn quyết định đã ghi"
+                                        variant=SelectVariant::Underline
                                         options=options
                                         value=picked_candidate
                                         on_change=on_pick
@@ -753,6 +755,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                 <TextField
                                     id="fb-resolve-related"
                                     label="Phiên bản quyết định liên quan"
+                                    variant=FieldVariant::Underline
                                     value=related
                                     required=true
                                     error=related_err

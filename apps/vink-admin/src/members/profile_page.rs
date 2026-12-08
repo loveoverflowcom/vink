@@ -6,9 +6,9 @@ use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionPhase, ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole,
-    DismissPolicy, DismissReason, Heading, HeadingLevel, IconName, InlineNotice, LoadingIndicator,
-    Radius, RecoveryAction, RecoveryIntent, Select, Space, Stack, StatusBadge, Surface,
-    SurfaceTone, Text, TextArea, TextInput, TextTone, Tone, TypeRole,
+    DismissPolicy, DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice,
+    LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Select, SelectVariant, Space, Stack,
+    StatusBadge, Surface, SurfaceTone, Text, TextArea, TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::state::{
@@ -1186,6 +1186,7 @@ pub fn ProfilePage() -> impl IntoView {
                         <Select
                             id="member-action-term"
                             label="Thời hạn bổ nhiệm"
+                            variant=SelectVariant::Underline
                             options=term_options()
                             value=term
                             required=true
@@ -1197,6 +1198,7 @@ pub fn ProfilePage() -> impl IntoView {
                     <TextArea
                         id="member-action-reason"
                         label="Lý do"
+                        variant=FieldVariant::Underline
                         value=reason
                         required=true
                         rows=3

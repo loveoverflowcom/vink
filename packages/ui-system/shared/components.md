@@ -398,3 +398,41 @@ Specimens mới: `action.icon-button/surfaces`, `action.toggle-action/surfaces`,
 Icon/toggle app consumer vẫn dùng `ActionSurface::Standard`; [#226](../../../docs/design-system/reader-and-discussion-actions.md)
 chưa opt-in. #225 đã dùng `ButtonVariant::Filled/Tonal`
 và `RefreshAction.tonal` trong #244; không đồng nhất adoption Button với toggle surface mới.
+
+## Underline Field System (R1-PR1 · #920)
+
+Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố định phía trên và vạch đáy trung tính/tím theo hướng sản phẩm ngày 08/12/2026 (`NO_APPROVED_REFERENCE` — mockup chat chỉ là mốc định hướng, không phải pixel golden), làm nền tảng dùng lại giữa `vink-ui`, Preview và `apps/vink-admin`.
+
+### Inventory và phạm vi (PR 1/2)
+
+| Nhóm / Caller | Quyết định PR1 | Ghi chú |
+| --- | --- | --- |
+| `TextField` / `TextArea` (`vink-ui/src/field.rs`) | Thêm `FieldVariant::Underline` (opt-in) | CHOICE-01 A: giữ nguyên `ExternalLabel` / `FloatingTonal` / `AuthTonal` cho caller chưa migrate |
+| `SearchField` (`vink-ui/src/field.rs`) | Thêm `SearchVariant::Underline` (opt-in) | CHOICE-02 A: inline search trong form/bảng; giữ `SearchVariant::Bar` tonal cho global search dock; nối `clear_available`/`clear_id`/`on_clear` cho search field |
+| `Select` (`vink-ui/src/field.rs`) | Thêm `SelectVariant::Underline` (opt-in) | CHOICE-02 A: giữ native `<select>`, chevron 18px ở cạnh phải (reserve 26px, gap 8px) |
+| `FilterChip` (`vink-ui/src/action.rs`) | Giữ nguyên | Chip lọc (`aria-pressed` + ✓) giữ nguyên vai trò chip và wrap nhiều dòng |
+| `apps/vink-admin` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (`TwoStepSignIn` nhận `field_variant` opt-in; giữ `AuthTonal` ở `SignInPage`) |
+| `apps/vink-preview/leptos` | Thêm scenario `underline` | `field.text-field`, `field.text-area`, `field.search-field`, `field.select` |
+| Editor chính & Composer (`apps/vink-web/src/editor.rs`, `desk.rs`, `discussion/compact.rs`) | Excluded | Bảo vệ CodeMirror, tiêu đề tác phẩm và comment composer theo quyết định đã chốt |
+| Product Web & Product Auth #848 (`apps/vink-web`) | Excluded (thuộc PR2 `#921`) | Không migrate Product Web trong PR1; kiểm tra không gây hồi quy variant cũ |
+| CMP (`packages/ui-system/cmp`) | Ghi nhận spec/parity | Chưa mở rollout native trong PR1; giữ contract dùng chung (`FieldVariant`/`SelectVariant`/`SearchVariant`) để đối chiếu khi triển khai native |
+
+### LayoutSpec rút gọn
+
+```text
+Field #field (.vk-ui-field.vk-ui-field--underline)
+  Label #label (<label for="{id}">) — cố định phía trên, không đè giá trị, xuống dòng tự nhiên; "(bắt buộc)" bằng chữ
+  Control #control (.vk-ui-field__control) — nền trong suốt, không viền 4 phía, không pill fill, border-radius: 0
+    [Leading #leading]  — icon catalog tùy chọn (20px), căn lề trái khi có
+    Input|TextArea|Select — min-block-size: var(--vk-density-control-height) (≥48px, compact ≥44px); padding-inline-start: 0 khi không có leading
+      Idle:      box-shadow inset 0 -1px 0 var(--vk-field-outline)
+      Hover:     box-shadow inset 0 -1px 0 var(--vk-on-surface)
+      Focus:     box-shadow inset 0 -2px 0 var(--vk-primary); label & caret dùng --vk-primary (outline: 0; forced-colors dùng border-block-end 2px Highlight)
+      Invalid:   box-shadow inset 0 -1px 0 var(--vk-error) (focus 2px); label & caret dùng --vk-error
+      ReadOnly:  border-block-end 1px dashed var(--vk-outline-variant); cho phép focus/copy
+      Disabled:  border-block-end 1px dotted var(--vk-disabled-content); màu --vk-disabled-content; có giải thích mặc định khi thiếu help
+    [Trailing #trailing] — nút reveal password / clear search giữ target 44–48px và focus riêng; Select giữ chevron ExpandMore 18px ở inset-end 0 (reserve 26px)
+  Help #help / Error #error — liên kết aria-describedby="{id}-help {id}-error", không clip khi chữ 200%
+```
+
+Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và chữ 100%/200% sáng/tối; nhãn tiếng Việt dài xuống dòng; giá trị `<select>` dài không đè chevron; forced-colors giữ vạch đáy bằng `border-block-end` (`ButtonText`/`Highlight`/`CanvasText`).
