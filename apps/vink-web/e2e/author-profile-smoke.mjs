@@ -268,42 +268,57 @@ async function restoredAttribution(page, check, holdAnswer, { url, endpoint, lin
   await page.waitFor(linked, 'the current projection restores the correct links');
 }
 
-async function filledFieldFocus(page, check, theme) {
+async function underlineFieldFocus(page, check, theme) {
   const fields = await page.eval(`(async () => {
-    const luminance = color => color.match(/[\\d.]+/g).slice(0, 3)
+    const rgb = color => color.match(/[\\d.]+/g).map(Number);
+    const luminance = color => rgb(color).slice(0, 3)
       .map(v => v / 255)
       .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const settle = async control => {
+    const surfaceBg = el => {
+      for (; el; el = el.parentElement) {
+        const bg = getComputedStyle(el).backgroundColor;
+        const alpha = rgb(bg)[3] ?? 1;
+        if (alpha === 1) return bg;
+      }
+      return getComputedStyle(document.body).backgroundColor;
+    };
+    const settle = async el => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      await Promise.all(control.getAnimations().map(animation => animation.finished));
+      await Promise.all(el.getAnimations().map(animation => animation.finished));
     };
     const facts = [];
     for (const selector of ${JSON.stringify([NAME, BIO])}) {
       const input = document.querySelector(selector);
       const control = input.closest('.vk-ui-field__control');
       input.blur();
-      await settle(control);
-      const idleFill = getComputedStyle(control).backgroundColor;
+      await settle(input);
+      const idleShadow = getComputedStyle(input).boxShadow;
       input.focus();
-      await settle(control);
-      const style = getComputedStyle(control);
+      await settle(input);
+      const style = getComputedStyle(input);
+      const controlStyle = getComputedStyle(control);
       const stroke = style.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0];
-      const fill = style.backgroundColor;
+      const fill = surfaceBg(input);
       const colors = stroke && [luminance(stroke), luminance(fill)].sort((a, b) => b - a);
+      const focusedStroke = stroke && style.boxShadow.replace(stroke, '').trim().split(/\\s+/);
       facts.push({
-        selector, focused: document.activeElement === input, fill, idleFill, stroke,
-        inset: style.boxShadow.includes('inset'),
-        controlOutline: style.outlineStyle, inputOutline: getComputedStyle(input).outlineStyle,
+        selector, focused: document.activeElement === input,
+        transparentInput: style.backgroundColor === 'rgba(0, 0, 0, 0)',
+        transparentControl: controlStyle.backgroundColor === 'rgba(0, 0, 0, 0)',
+        shadowChanged: style.boxShadow !== idleShadow,
+        twoPixelInset: focusedStroke?.includes('inset') &&
+          focusedStroke.filter(part => part !== 'inset').join(' ') === '0px -2px 0px 0px',
+        controlOutline: controlStyle.outlineStyle, inputOutline: style.outlineStyle,
         contrast: colors ? (colors[0] + 0.05) / (colors[1] + 0.05) : 0,
       });
       input.blur();
     }
     return facts;
   })()`);
-  check(fields.every(field => field.focused && field.fill !== field.idleFill &&
-    field.inset && field.controlOutline === 'none' && field.inputOutline === 'none' && field.contrast >= 3),
-    `#478 ${theme} active fields have one visible indicator (WCAG 1.4.11) ${JSON.stringify(fields)}`);
+  check(fields.every(field => field.focused && field.transparentInput && field.transparentControl &&
+    field.shadowChanged && field.twoPixelInset && field.controlOutline === 'none' && field.inputOutline === 'none' && field.contrast >= 3),
+    `#921 ${theme} underline fields have a single 2px focus indicator (WCAG 1.4.11) ${JSON.stringify(fields)}`);
 }
 
 async function invalidFieldForcedColors(page, check) {
@@ -311,21 +326,24 @@ async function invalidFieldForcedColors(page, check) {
   try {
     const outlines = await page.eval(`(() => {
       const input = ${q(NAME)};
-      const control = input.closest('.vk-ui-field__control');
-      const outline = () => {
-        const style = getComputedStyle(control);
-        return {width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor};
+      const state = () => {
+        const style = getComputedStyle(input);
+        return {
+          width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor,
+          bottomWidth: style.borderBottomWidth, bottomStyle: style.borderBottomStyle,
+        };
       };
-      const focused = outline();
+      const focused = state();
       input.blur();
-      const idle = outline();
+      const idle = state();
       input.focus();
       return {forced: matchMedia('(forced-colors: active)').matches,
         invalid: input.getAttribute('aria-invalid') === 'true', focused, idle};
     })()`);
-    check(outlines.forced && outlines.invalid && outlines.focused.style === 'solid' &&
-      outlines.focused.width === '2px' && outlines.idle.width === '1px',
-      `#478 forced colors distinguishes focus from the idle error edge ${JSON.stringify(outlines)}`);
+    check(outlines.forced && outlines.invalid && outlines.idle.bottomStyle === 'solid' &&
+      outlines.idle.bottomWidth === '2px' && outlines.idle.style === 'none' &&
+      outlines.focused.style === 'solid' && outlines.focused.width === '2px',
+      `#921 forced colors distinguishes focus from the idle underline error edge ${JSON.stringify(outlines)}`);
   } finally {
     await page.send('Emulation.setEmulatedMedia', {features:[]});
   }
@@ -641,7 +659,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
       a.effect.target?.checkVisibility() && Number.isFinite(a.effect.getComputedTiming().endTime))`,
       'profile colors settled');
     await textContrast(page, theme, 'profile', [NAME, BIO, '#profile-privacy-followers-label']);
-    await filledFieldFocus(page, check, theme);
+    await underlineFieldFocus(page, check, theme);
   }
   await page.eval("delete document.documentElement.dataset.theme");
   await page.viewport(320, 580);

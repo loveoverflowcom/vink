@@ -485,14 +485,6 @@
 .vk-tag-picker > :not(.vk-tag-picker__scroll) { flex: none; }
 .vk-tag-picker__scroll { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 2px; }
 .vk-tag-picker__scroll:has(.vk-tag-options) { min-block-size: min(3rem, 35dvh); }
-.vk-tag-picker .vk-ui-field__label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .vk-tag-picker__item > button { inline-size: 100%; justify-content: flex-start; text-align: start; }
 .vk-tag-picker__item > button[data-selected] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
 .vk-tag-picker__label { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }

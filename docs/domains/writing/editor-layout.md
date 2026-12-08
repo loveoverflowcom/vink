@@ -20,7 +20,9 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   container query, hỗ trợ Enter/Space; co màn khi focus trong bảng chuyển focus về summary.
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
 - Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
-  trống thay vì divider; select, chip và nút dùng `radius-full` của shared primitive. Chủ đề trống
+  trống thay vì divider. Hai select Dạng bài và Định dạng dùng `SelectVariant::Underline` theo
+  [R1-PR2 (#921)](../../../packages/ui-system/shared/components.md#adoption-product-web-r1-pr2--921).
+  Chip và nút giữ `radius-full`. Chủ đề trống
   chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
   từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
 - Lưu yên lặng (#593 AC-12–14, [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml)
@@ -49,7 +51,7 @@ Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
   Region #editor-paper — bản thảo
   Region #work-options — Tùy chọn bài viết
     Region #work-tags — Dạng bài nếu có dữ liệu hoặc cần phục hồi, Chủ đề n/3 và chip
-      Overlay #work-tags-picker — Tìm chủ đề, trạng thái, một danh sách cuộn
+      Overlay #work-tags-picker — nhãn Tìm chủ đề phía trên SearchVariant::Underline, trạng thái, một danh sách cuộn
     Region #editor-format-region — Định dạng
     Region Công khai — công tắc và hành động theo phiên bản
   Dialog #delete-work-dialog — xác nhận xóa

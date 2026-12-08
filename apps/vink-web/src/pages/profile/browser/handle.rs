@@ -1,7 +1,7 @@
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, Link, TextField,
-    TextInput,
+    ActionState, Button, ButtonVariant, Dialog, DismissPolicy, FieldMode, FieldVariant, Link,
+    TextField, TextInput,
 };
 
 use crate::{
@@ -622,6 +622,7 @@ pub(super) fn HandleDialog(controller: Controller) -> impl IntoView {
                 }
             >
                 <TextField id=FIELD label="Tên trong liên kết" value=controller.draft
+                    variant=FieldVariant::Underline
                     autocomplete="off" help=RULE error=Signal::derive(move || controller.error.get())
                     mode=Signal::derive(move || if pending() { FieldMode::ReadOnly } else { FieldMode::Editable })
                     on_input=move |input: TextInput| {

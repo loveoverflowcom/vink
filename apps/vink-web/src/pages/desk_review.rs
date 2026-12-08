@@ -5,8 +5,8 @@ use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_location, use_params_map};
 use vink_ui::{
-    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, IconButton, IconName,
-    TextArea, TextInput,
+    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, FieldVariant,
+    IconButton, IconName, TextArea, TextInput,
 };
 
 use super::publication::decision_label;
@@ -1285,6 +1285,7 @@ fn AppealField(target: AppealTarget, actions: AppealActions) -> impl IntoView {
         <Show when=move || open.get()>
             <div class="vk-review-field">
                 <TextArea id=field.get_value() label="Lý do (không bắt buộc)" value=reason rows=3
+                    variant=FieldVariant::Underline
                     on_input=move |input: TextInput| {
                         actions.ime.set(input.composing);
                         if !actions.busy.get_untracked() {
@@ -1653,5 +1654,28 @@ mod tests {
         ] {
             assert_eq!(from_href(&format!("{work}{suffix}")), Some(Err(())));
         }
+    }
+
+    #[test]
+    fn appeal_field_uses_underline_variant_and_preserves_read_only_mode() {
+        let html = Owner::new().with(|| {
+            let target: AppealTarget = (REVISION.into(), 2);
+            let actions = AppealActions {
+                composing: RwSignal::new(Some(target.clone())),
+                reasons: RwSignal::new(BTreeMap::from([(target.clone(), "Nội dung".into())])),
+                busy: RwSignal::new(true),
+                receipts: RwSignal::new(Vec::new()),
+                ime: RwSignal::new(false),
+                history_open: RwSignal::new(false),
+                submit: Callback::new(|_| {}),
+            };
+            view! { <AppealField target actions /> }.to_html()
+        });
+        assert!(html.contains("vk-ui-field--underline"), "{html}");
+        assert!(
+            html.contains(&format!("id=\"appeal-reason-{REVISION}-2\"")),
+            "{html}"
+        );
+        assert!(html.contains("readonly"), "{html}");
     }
 }

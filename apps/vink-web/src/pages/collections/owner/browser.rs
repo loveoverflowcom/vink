@@ -4,8 +4,8 @@ use leptos_router::{
     hooks::{use_navigate, use_query_map},
 };
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, Clock, FieldMode, IconButton, IconName,
-    Snackbar, SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
+    ActionState, Button, ButtonKind, ButtonVariant, Clock, FieldMode, FieldVariant, IconButton,
+    IconName, Snackbar, SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
 };
 
 use crate::account::Session;
@@ -748,9 +748,11 @@ fn MetadataForm(
             }
         }>
             <TextField id=format!("{prefix}-name") label="Tên bộ sưu tập" value=name required=true mode
+                variant=FieldVariant::Underline
                 error=move || name_limit.get().then(|| "Tên vượt giới hạn lưu trữ.".to_string())
                 on_input=move |input: vink_ui::TextInput| { name.set(input.value); composing.set(input.composing); } />
             <TextArea id=format!("{prefix}-description") label="Mô tả" value=description mode rows=3
+                variant=FieldVariant::Underline
                 error=move || description_limit.get().then(|| "Mô tả vượt giới hạn lưu trữ.".to_string())
                 on_input=move |input: vink_ui::TextInput| { description.set(input.value); composing.set(input.composing); } />
             <div class="vk-collections__actions">
