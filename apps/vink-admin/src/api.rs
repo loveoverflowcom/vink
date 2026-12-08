@@ -30,6 +30,8 @@ pub const MODERATION_HISTORY_COMMENTS: &str = "/api/v1/staff/moderation/history/
 pub const MODERATION_APPEALS_PAGE: &str = "/api/v1/staff/moderation/appeals/page";
 pub const MODERATION_APPEALS: &str = "/api/v1/staff/moderation/appeals";
 pub const MODERATION_COMMENTS: &str = "/api/v1/staff/moderation/comments";
+pub const STAFF_FEEDBACK: &str = "/api/v1/staff/feedback";
+pub const STAFF_ESCALATED_REPORTS: &str = "/api/v1/staff/moderation/reports";
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Automation {
@@ -82,7 +84,7 @@ pub struct SystemAuditEvent {
     pub result: Option<String>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportSummary {
     pub report_id: String,
     pub kind: String,
@@ -96,27 +98,27 @@ pub struct StaffReportSummary {
     pub created_at: String,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportQueue {
     pub items: Vec<StaffReportSummary>,
     pub next_cursor: Option<String>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportDetail {
     #[serde(flatten)]
     pub report: StaffReportSummary,
     pub staff: StaffReportData,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportData {
     pub reporter_id: String,
     pub details: Option<String>,
     pub history: Vec<StaffReportEvent>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportEvent {
     pub version: i64,
     pub disposition: String,
@@ -127,14 +129,14 @@ pub struct StaffReportEvent {
     pub created_at: String,
 }
 
-#[derive(Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StaffReportDisposition {
     Dismissed,
     Actioned,
 }
 
-#[derive(Debug, serde::Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, Serialize)]
 pub struct ResolveStaffReport {
     pub expected_version: i64,
     pub disposition: StaffReportDisposition,
@@ -142,7 +144,7 @@ pub struct ResolveStaffReport {
     pub related_decision_version: Option<i64>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportResolution {
     pub report_id: String,
     pub status: String,
@@ -287,6 +289,11 @@ pub enum Failure {
     AlreadyClaimed,
     /// `409 appeal_closed`: the appeal was already concluded or auto-closed.
     AppealClosed,
+    /// `409 report_closed`: the report was already resolved.
+    ReportClosed,
+    /// `409 report_decision_mismatch`: the related decision is not a recorded action on the
+    /// reported object after the version the reporter saw. The reviewer may pick another one.
+    ReportDecisionMismatch,
     /// `409` on a versioned write: someone changed it first.
     Conflict,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
@@ -334,6 +341,8 @@ impl Failure {
             (409, Some("case_closed")) => Self::CaseClosed,
             (409, Some("already_claimed")) => Self::AlreadyClaimed,
             (409, Some("appeal_closed")) => Self::AppealClosed,
+            (409, Some("report_closed")) => Self::ReportClosed,
+            (409, Some("report_decision_mismatch")) => Self::ReportDecisionMismatch,
             (409, _) => Self::Conflict,
             (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
             (422, _) => Self::Invalid,
@@ -371,6 +380,8 @@ impl Failure {
                 | Self::AlreadyClaimed
                 | Self::AppealClosed
                 | Self::AppealOpen
+                | Self::ReportClosed
+                | Self::ReportDecisionMismatch
                 | Self::Conflict
         )
     }
@@ -385,6 +396,7 @@ impl Failure {
                 | Self::AppealClosed
                 | Self::AppealOpen
                 | Self::CommentRemoved
+                | Self::ReportClosed
                 | Self::NotFound
         )
     }
@@ -444,6 +456,13 @@ impl Failure {
             }
             Self::AppealClosed => {
                 "Phản đối này đã được kết luận hoặc tự đóng trước đó. Hãy đọc lại lịch sử tác phẩm."
+                    .into()
+            }
+            Self::ReportClosed => {
+                "Hồ sơ này đã được xử lý trước đó. Hãy đọc lại để xem kết luận đã ghi.".into()
+            }
+            Self::ReportDecisionMismatch => {
+                "Phiên bản quyết định không khớp một quyết định gỡ/ẩn đã ghi trên đối tượng sau thời điểm báo cáo. Hãy đối chiếu lại lịch sử rồi chọn đúng quyết định."
                     .into()
             }
             Self::Conflict => {
@@ -1624,6 +1643,157 @@ impl proto::Encode for PostCommentReviewRequest {
     }
 }
 
+impl From<proto::reports::ReportSummary> for StaffReportSummary {
+    fn from(value: proto::reports::ReportSummary) -> Self {
+        Self {
+            report_id: value.report_id,
+            kind: value.kind,
+            work_id: value.work_id,
+            revision_id: value.revision_id,
+            comment_id: value.comment_id,
+            observed_version: value.observed_version,
+            reason: value.reason,
+            status: value.status,
+            version: value.version,
+            created_at: value.created_at,
+        }
+    }
+}
+
+impl proto::Decode for StaffReportQueue {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::reports::ReportQueue::decode(bytes).ok()?;
+        Some(Self {
+            items: value.items.into_iter().map(Into::into).collect(),
+            next_cursor: value.next_cursor,
+        })
+    }
+}
+
+impl proto::Decode for StaffReportDetail {
+    /// A Product projection (no `staff` block) is not a Staff answer.
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::reports::ReportDetail::decode(bytes).ok()?;
+        let staff = value.staff?;
+        Some(Self {
+            report: value.report?.into(),
+            staff: StaffReportData {
+                reporter_id: staff.reporter_id,
+                details: staff.details,
+                history: staff
+                    .history
+                    .into_iter()
+                    .map(|event| StaffReportEvent {
+                        version: event.version,
+                        disposition: event.disposition,
+                        actor_id: event.actor_id,
+                        moderator_grant_id: event.moderator_grant_id,
+                        reason: event.reason,
+                        related_decision_version: event.related_decision_version,
+                        created_at: event.created_at,
+                    })
+                    .collect(),
+            },
+        })
+    }
+}
+
+impl proto::Decode for StaffReportResolution {
+    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+        let value = proto::reports::ReportResolution::decode(bytes).ok()?;
+        Some(Self {
+            report_id: value.report_id,
+            status: value.status,
+            version: value.version,
+        })
+    }
+}
+
+impl proto::Encode for ResolveStaffReport {
+    fn encode(&self) -> Vec<u8> {
+        use proto::reports::ReportDisposition;
+        let disposition = match self.disposition {
+            StaffReportDisposition::Dismissed => ReportDisposition::Dismissed,
+            StaffReportDisposition::Actioned => ReportDisposition::Actioned,
+        };
+        proto::reports::ResolveReportRequest {
+            expected_version: Some(self.expected_version),
+            disposition: disposition as i32,
+            reason: Some(self.reason.clone()),
+            related_decision_version: self.related_decision_version,
+        }
+        .encode_to_vec()
+    }
+}
+
+/// The two Staff report lanes (A-16): each has its own queue, cursor, detail and resolve path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ReportLane {
+    /// Account, privacy and technical feedback straight to Admin (`/staff/feedback`).
+    Feedback,
+    /// Content reports a Moderator escalated (`/staff/moderation/reports`).
+    Escalated,
+}
+
+impl ReportLane {
+    pub const fn base(self) -> &'static str {
+        match self {
+            Self::Feedback => STAFF_FEEDBACK,
+            Self::Escalated => STAFF_ESCALATED_REPORTS,
+        }
+    }
+
+    const fn queue_op(self) -> &'static proto::operations::OperationMeta {
+        match self {
+            Self::Feedback => &proto::operations::STAFF_REPORTS_FEEDBACK_QUEUE,
+            Self::Escalated => &proto::operations::STAFF_REPORTS_QUEUE,
+        }
+    }
+
+    const fn detail_op(self) -> &'static proto::operations::OperationMeta {
+        match self {
+            Self::Feedback => &proto::operations::STAFF_REPORTS_FEEDBACK_DETAIL,
+            Self::Escalated => &proto::operations::STAFF_REPORTS_DETAIL,
+        }
+    }
+
+    const fn resolve_op(self) -> &'static proto::operations::OperationMeta {
+        match self {
+            Self::Feedback => &proto::operations::STAFF_REPORTS_FEEDBACK_RESOLVE,
+            Self::Escalated => &proto::operations::STAFF_REPORTS_RESOLVE,
+        }
+    }
+
+    pub fn detail_path(self, report_id: &str) -> String {
+        format!("{}/{}", self.base(), encode_query_component(report_id))
+    }
+}
+
+pub async fn list_staff_reports(
+    lane: ReportLane,
+    cursor: Option<&str>,
+    limit: Option<u8>,
+) -> Result<StaffReportQueue, Failure> {
+    let path = paged_queue_path(lane.base(), cursor, limit);
+    request_typed_path::<(), _>(lane.queue_op(), &path, None).await
+}
+
+pub async fn get_staff_report(
+    lane: ReportLane,
+    report_id: &str,
+) -> Result<StaffReportDetail, Failure> {
+    request_typed_path::<(), _>(lane.detail_op(), &lane.detail_path(report_id), None).await
+}
+
+pub async fn resolve_staff_report(
+    lane: ReportLane,
+    report_id: &str,
+    command: &ResolveStaffReport,
+) -> Result<StaffReportResolution, Failure> {
+    let path = format!("{}/resolve", lane.detail_path(report_id));
+    request_typed_path(lane.resolve_op(), &path, Some(command)).await
+}
+
 pub fn paged_queue_path(base: &str, cursor: Option<&str>, limit: Option<u8>) -> String {
     let mut params = Vec::new();
     if let Some(cursor) = cursor {
@@ -2034,6 +2204,52 @@ mod tests {
         }
         let product: serde_json::Value = decode("reports.product.detail.json");
         assert!(serde_json::from_value::<StaffReportDetail>(product).is_err());
+    }
+
+    #[test]
+    fn report_lanes_decode_and_encode_provider_protobuf_fixtures() {
+        use proto::{Decode, Encode};
+        let read = |name: &str| std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
+        for (lane, path) in [
+            (ReportLane::Feedback, "/api/v1/staff/feedback"),
+            (ReportLane::Escalated, "/api/v1/staff/moderation/reports"),
+        ] {
+            let prefix = match lane {
+                ReportLane::Feedback => "reports.staff.feedback",
+                ReportLane::Escalated => "reports.staff.escalated",
+            };
+            assert_eq!(lane.base(), path);
+            assert_eq!(lane.detail_path("a/b"), format!("{path}/a%2Fb"));
+            let page = StaffReportQueue::decode(200, &read(&format!("{prefix}.page"))).unwrap();
+            let detail =
+                StaffReportDetail::decode(200, &read(&format!("{prefix}.detail"))).unwrap();
+            assert_eq!(detail.report, page.items[0]);
+            let json: StaffReportDetail = decode(&format!("{prefix}.detail.json"));
+            assert_eq!(
+                detail, json,
+                "{prefix}: protobuf and JSON projections differ"
+            );
+            let wire = read(&format!("{prefix}.resolve.request"));
+            let command: ResolveStaffReport = decode(&format!("{prefix}.resolve.request.json"));
+            assert_eq!(command.encode(), wire, "{prefix}");
+            let settled =
+                StaffReportResolution::decode(200, &read(&format!("{prefix}.resolve.response")))
+                    .unwrap();
+            assert_eq!(settled.version, command.expected_version + 1);
+        }
+        // A Product projection carries no Staff block and is not a Staff answer.
+        assert!(StaffReportDetail::decode(200, &read("reports.product.detail")).is_none());
+        for (code, failure) in [
+            ("report_version_stale", Failure::Conflict),
+            ("report_closed", Failure::ReportClosed),
+            ("report_decision_mismatch", Failure::ReportDecisionMismatch),
+        ] {
+            let classified = Failure::from_response(409, Some(code), None);
+            assert_eq!(classified, failure);
+            assert!(classified.is_state_conflict());
+        }
+        assert!(!Failure::ReportDecisionMismatch.is_stale_lock());
+        assert!(Failure::ReportClosed.is_stale_lock());
     }
 
     #[test]

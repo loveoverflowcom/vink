@@ -58,9 +58,7 @@ export async function adminAudit(page, { check, capture = true }) {
 
     await page.click('#adm-rail-primary a[href="#admin/feedback"]');
     await waitFor('feedback-page');
-    await page.click('#fb-item-a0000000-0000-7000-8000-000000000001');
-    await waitFor('fb-escalation-reason');
-    check(await textIn('fb-escalation-reason', 'Cần Staff xem thêm'), '#832: escalated feedback shows the handoff reason');
+    check(await textIn('feedback-page', '/phan-hoi') && !(await page.eval(`Boolean(document.getElementById('fb-list'))`)), '#881: Preview Phản hồi points to Vink Admin and keeps no fixture inbox');
 
     await page.click('#adm-rail-primary a[href="#admin/system"]');
     await waitFor('system-page');

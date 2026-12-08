@@ -283,6 +283,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/notifications-smoke.mjs", &[S::Notifications], &[]),
         ("apps/vink-web/e2e/public-storage-smoke.mjs", &[S::Storage], &[]),
         ("apps/vink-web/e2e/admin-moderation-smoke.mjs", &[S::Publication], &[]),
+        ("apps/vink-web/e2e/admin-feedback-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/publication-author-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/auth-r3-smoke.mjs", &[S::Auth, S::Password, S::Standalone], &[]),
         ("apps/vink-web/e2e/comment-rich-smoke.mjs", &[S::Auth], &[]),

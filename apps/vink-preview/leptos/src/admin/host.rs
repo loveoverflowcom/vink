@@ -9,8 +9,6 @@ use vink_ui::Tone;
 
 use super::audit_host::AuditState;
 use super::backend::{Backend, Failure, Op, Plan, Reply};
-use super::fb_fixture;
-use super::fb_model::{FbDetailState, FbInFlight, FbQueueState};
 use super::fixture::RECENT_WINDOW;
 use super::history::{Group, History, Route};
 use super::mod_model::{
@@ -65,7 +63,6 @@ pub struct ScenarioInit {
 pub enum StartView {
     Moderation,
     Feedback,
-    FeedbackDetail(&'static str),
     System,
     Audit,
 }
@@ -85,41 +82,6 @@ impl ScenarioInit {
                 hold: false,
                 mod_paused: false,
                 initial_plan: Plan::Normal,
-                start: StartView::Feedback,
-            },
-            "feedback-detail" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                start: StartView::FeedbackDetail(fb_fixture::ESCALATED_WORK_ID),
-            },
-            "feedback-empty" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Normal,
-                start: StartView::Feedback,
-            },
-            "feedback-error" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::Disconnect,
-                start: StartView::Feedback,
-            },
-            "feedback-session-expired" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::SessionExpired,
-                start: StartView::Feedback,
-            },
-            "feedback-permission-lost" => Self {
-                recent: true,
-                hold: false,
-                mod_paused: false,
-                initial_plan: Plan::PermissionLost,
                 start: StartView::Feedback,
             },
             "audit" => Self {
@@ -148,20 +110,14 @@ fn initial_route_for(init: &ScenarioInit) -> Route {
     match init.start {
         StartView::Moderation => Route::Moderation,
         StartView::Feedback => Route::Feedback,
-        StartView::FeedbackDetail(id) => Route::FeedbackDetail(id.into()),
         StartView::System => Route::System,
         StartView::Audit => Route::Audit,
     }
 }
 
-/// The fixture App for a scenario: `feedback-empty` starts with an empty Feedback inbox.
-fn build_backend(scenario: &str, init: &ScenarioInit) -> Backend {
-    let backend = Backend::new_with_moderation(init.recent, init.mod_paused);
-    if scenario == "feedback-empty" {
-        backend.with_empty_feedback()
-    } else {
-        backend
-    }
+/// The fixture App for a scenario.
+fn build_backend(init: &ScenarioInit) -> Backend {
+    Backend::new_with_moderation(init.recent, init.mod_paused)
 }
 
 #[derive(Clone, Copy)]
@@ -174,10 +130,6 @@ pub struct AdminHost {
     pub automation_loading: RwSignal<bool>,
     pub automation_notice: RwSignal<Option<CardNotice>>,
     pub mod_in_flight: RwSignal<ModInFlight>,
-    pub fb_queue: RwSignal<FbQueueState>,
-    pub fb_detail: RwSignal<FbDetailState>,
-    pub fb_notice: RwSignal<Option<CardNotice>>,
-    pub fb_in_flight: RwSignal<FbInFlight>,
     pub plan: RwSignal<Plan>,
     pub hold: RwSignal<bool>,
     pub held: RwSignal<Vec<HeldReply>>,
@@ -194,7 +146,7 @@ pub struct AdminHost {
 impl AdminHost {
     pub fn provide(scenario: &'static str) -> Self {
         let init = ScenarioInit::for_scenario(scenario);
-        let backend = build_backend(scenario, &init);
+        let backend = build_backend(&init);
         let start_route = initial_route_for(&init);
 
         let host = Self {
@@ -206,10 +158,6 @@ impl AdminHost {
             automation_loading: RwSignal::new(false),
             automation_notice: RwSignal::new(None),
             mod_in_flight: RwSignal::new(ModInFlight::default()),
-            fb_queue: RwSignal::new(FbQueueState::default()),
-            fb_detail: RwSignal::new(FbDetailState::default()),
-            fb_notice: RwSignal::new(None),
-            fb_in_flight: RwSignal::new(FbInFlight::default()),
             plan: RwSignal::new(init.initial_plan),
             hold: RwSignal::new(init.hold),
             held: RwSignal::new(Vec::new()),
@@ -230,8 +178,7 @@ impl AdminHost {
     fn kick_off_start_reads(self, init: &ScenarioInit) {
         match init.start {
             StartView::Moderation => self.load_moderation_hub(),
-            StartView::Feedback => self.load_feedback(),
-            StartView::FeedbackDetail(id) => self.reload_feedback(id),
+            StartView::Feedback => {}
             StartView::Audit => self.ensure_audit_loaded(),
             StartView::System => {}
         }
@@ -338,10 +285,6 @@ impl AdminHost {
         self.audit_entry_scroll.set(0);
         self.held
             .update(|queue| queue.retain(|reply| !matches!(reply.request, Op::Audit { .. })));
-        self.fb_queue.update(FbQueueState::clear);
-        self.fb_detail.update(FbDetailState::clear);
-        self.fb_notice.set(None);
-        self.fb_in_flight.set(FbInFlight::default());
         self.reauth_open.set(false);
         self.reauth_retry.set_value(None);
     }
@@ -368,16 +311,12 @@ impl AdminHost {
     // ---- Navigation & History ----
 
     pub(super) fn record_list_scroll(self) {
-        match self.history.with_untracked(|h| h.current().clone()) {
-            Route::Audit => {
-                let top = read_scroll_top("adm-main");
-                self.audit.update(|state| state.scroll_top = top);
-            }
-            Route::Feedback => {
-                let top = read_scroll_top("adm-main");
-                self.fb_queue.update(|q| q.scroll_top = top);
-            }
-            _ => {}
+        if self
+            .history
+            .with_untracked(|h| h.current() == &Route::Audit)
+        {
+            let top = read_scroll_top("adm-main");
+            self.audit.update(|state| state.scroll_top = top);
         }
     }
 
@@ -403,10 +342,6 @@ impl AdminHost {
         if target == Route::Moderation {
             self.ensure_moderation_loaded();
         }
-        if target == Route::Feedback {
-            self.fb_notice.set(None);
-            self.ensure_feedback_loaded();
-        }
         scroll_to_top("adm-main");
         schedule_focus(FocusTarget::Element(match group {
             Group::Members => "members-heading",
@@ -422,7 +357,7 @@ impl AdminHost {
         let Some(previous) = self.history.try_with_untracked(|h| h.current().clone()) else {
             return;
         };
-        if matches!(previous, Route::Feedback | Route::Audit) {
+        if previous == Route::Audit {
             self.record_list_scroll();
         }
         let mut landed = None;
@@ -441,19 +376,7 @@ impl AdminHost {
                 schedule_focus(FocusTarget::Element("moderation-heading"));
             }
             Route::Feedback => {
-                self.fb_notice.set(None);
-                self.ensure_feedback_loaded();
-                self.restore_feedback_context();
-            }
-            Route::FeedbackDetail(ref id) => {
-                self.fb_notice.set(None);
-                let matches_current = self
-                    .fb_detail
-                    .with_untracked(|d| d.current() == Some(id.as_str()) && d.view().is_some());
-                if !matches_current {
-                    self.reload_feedback(id);
-                }
-                schedule_focus(FocusTarget::Element("feedback-detail-heading"));
+                schedule_focus(FocusTarget::Element("feedback-heading"));
             }
             Route::System if previous == Route::Audit => self.focus_audit_entry(),
             Route::System => schedule_focus(FocusTarget::Element("system-heading")),
@@ -556,8 +479,7 @@ impl AdminHost {
         match current {
             Route::Members => {}
             Route::Moderation => self.load_moderation_hub(),
-            Route::Feedback => self.load_feedback(),
-            Route::FeedbackDetail(id) => self.reload_feedback(&id),
+            Route::Feedback => {}
             Route::System => {}
             Route::Audit => self.ensure_audit_loaded(),
             Route::AuditEvent(_) => self.back_to_audit(),
@@ -567,7 +489,7 @@ impl AdminHost {
 
     pub fn reset_fixture(self) {
         let init = ScenarioInit::for_scenario(self.scenario);
-        let fresh = build_backend(self.scenario, &init);
+        let fresh = build_backend(&init);
         let start_route = initial_route_for(&init);
         self.backend.set_value(fresh);
         self.gate.set(Gate::Active);
@@ -576,10 +498,6 @@ impl AdminHost {
         self.automation_loading.set(false);
         self.automation_notice.set(None);
         self.mod_in_flight.set(ModInFlight::default());
-        self.fb_queue.set(FbQueueState::default());
-        self.fb_detail.set(FbDetailState::default());
-        self.fb_notice.set(None);
-        self.fb_in_flight.set(FbInFlight::default());
         self.plan.set(init.initial_plan);
         self.hold.set(init.hold);
         self.held.set(Vec::new());
@@ -699,10 +617,6 @@ pub fn failure_message(failure: &Failure) -> String {
         }
         Failure::Conflict(code) => {
             format!("Dữ liệu vừa thay đổi ({code}). Đọc lại trước khi thử tiếp.")
-        }
-        Failure::NotFound => {
-            "Đối tượng hoặc quyền tương ứng không còn tồn tại (có thể vừa bị thu hồi hoặc xóa). Đọc lại để đồng bộ."
-                .into()
         }
         Failure::Validation("reason") => {
             "Lý do không hợp lệ: cần một dòng, tối đa 200 ký tự.".into()

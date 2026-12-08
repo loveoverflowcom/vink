@@ -5,7 +5,6 @@
 pub const NOW: i64 = 1_796_356_800;
 /// The Staff recent-sign-in window (VDR-STAFF-SECURITY, PENDING).
 pub const RECENT_WINDOW: i64 = 300;
-pub const PAGE_SIZE: usize = 5;
 /// Fake email code every challenge in this fixture accepts.
 pub const CODE: &str = "042917";
 pub const CODE_HINT: &str = "042 917";

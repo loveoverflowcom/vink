@@ -1,11 +1,8 @@
 //! The fixture "App": a pure, synchronous stand-in for the Staff HTTP surface that the remaining
-//! Admin drafts (Moderation, Feedback, System, Audit) talk to. Members & Admin seats (#879) were
-//! moved to `apps/vink-admin`. Nothing outside Preview reads this module.
+//! Admin drafts (Moderation configuration, System, Audit) talk to. Members & Admin seats (#879),
+//! moderation queues (#880) and Feedback (#881) moved to `apps/vink-admin`. Nothing outside
+//! Preview reads this module.
 
-use vink_ui::ProblemKind;
-
-use super::fb_backend::FbBackend;
-use super::fb_model::{FbOp, FbReply};
 use super::fixture::{CODE, NOW, RECENT_WINDOW};
 use super::mod_backend::ModBackend;
 use super::mod_model::{ModOp, ModReply};
@@ -24,8 +21,6 @@ pub enum Op {
     ReauthComplete { code: String },
     /// Moderation & AI draft operations (#834).
     Mod(ModOp),
-    /// Feedback group draft operations (#835).
-    Fb(FbOp),
 }
 
 impl Op {
@@ -33,7 +28,6 @@ impl Op {
         match self {
             Self::Audit { .. } => true,
             Self::Mod(op) => op.is_read(),
-            Self::Fb(op) => op.is_read(),
             _ => false,
         }
     }
@@ -45,7 +39,6 @@ pub enum Reply {
     Challenge { expires_at: i64 },
     Reauthed { recent_until: i64 },
     Mod(Box<ModReply>),
-    Fb(Box<FbReply>),
 }
 
 /// What the App answers instead of success. Names follow the API's codes where one exists.
@@ -63,23 +56,10 @@ pub enum Failure {
     Reauth,
     /// 409 with a case code (`case_version_stale`, `automation_version_stale`, …).
     Conflict(&'static str),
-    NotFound,
     /// 422 for one field.
     Validation(&'static str),
     CodeRejected,
     InvalidCredentials,
-}
-
-/// How a read failure is shown. Session and permission failures are the gate's business.
-pub fn problem_kind(failure: &Failure) -> ProblemKind {
-    match failure {
-        Failure::Network => ProblemKind::Network,
-        Failure::SessionExpired => ProblemKind::SessionExpired,
-        Failure::StaffIneligible => ProblemKind::Forbidden,
-        Failure::Reauth => ProblemKind::AuthRequired,
-        Failure::NotFound => ProblemKind::NotFound,
-        _ => ProblemKind::Unknown,
-    }
 }
 
 /// The fixture control "next response": what happens to the next request only.
@@ -103,7 +83,6 @@ pub struct Backend {
     recent_until: i64,
     reauth: Option<i64>,
     moderation: ModBackend,
-    feedback: FbBackend,
 }
 
 impl Backend {
@@ -125,14 +104,7 @@ impl Backend {
             },
             reauth: None,
             moderation: ModBackend::new(mod_paused),
-            feedback: FbBackend::new(false),
         }
-    }
-
-    /// Fixture preset: the Feedback inbox starts with no reports at all.
-    pub fn with_empty_feedback(mut self) -> Self {
-        self.feedback = FbBackend::new(true);
-        self
     }
 
     pub fn epoch(&self) -> u64 {
@@ -195,16 +167,9 @@ impl Backend {
 
     /// The conflicting change another Admin makes first (fixture plan `Concurrent`).
     fn compete(&mut self, request: &Op) {
-        match request {
-            Op::Mod(mod_op) => {
-                let now = self.now;
-                self.moderation.compete(mod_op, now);
-            }
-            Op::Fb(fb_op) => {
-                let now = self.now;
-                self.feedback.compete(fb_op, now);
-            }
-            _ => {}
+        if let Op::Mod(mod_op) = request {
+            let now = self.now;
+            self.moderation.compete(mod_op, now);
         }
     }
 
@@ -216,12 +181,6 @@ impl Backend {
                 self.moderation
                     .apply(mod_op, now, recent, plan)
                     .map(|r| Reply::Mod(Box::new(r)))
-            }
-            Op::Fb(fb_op) => {
-                let now = self.now;
-                self.feedback
-                    .apply(fb_op, now, plan)
-                    .map(|r| Reply::Fb(Box::new(r)))
             }
             Op::Audit { filters, cursor } => {
                 super::audit_fixture::page(filters, *cursor).map(Reply::Audit)

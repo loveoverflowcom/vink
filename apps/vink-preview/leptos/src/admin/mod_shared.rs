@@ -1,5 +1,5 @@
-//! Shared UI primitives for remaining Vink Admin Preview drafts (PR 05 automation dialog +
-//! notice/tag helpers shared with Feedback #835).
+//! Shared UI primitives for remaining Vink Admin Preview drafts (PR 05 automation dialog and
+//! notice helpers).
 
 use leptos::prelude::*;
 use vink_ui::{
@@ -106,7 +106,7 @@ pub fn dispatch_mod_write(host: AdminHost, cmd: ModWriteCmd) {
                 if host.handle_gate_failure(&err) {
                     return;
                 }
-                let is_conflict = matches!(err, Failure::Conflict(_) | Failure::NotFound);
+                let is_conflict = matches!(err, Failure::Conflict(_));
                 cmd.notice_target.set(Some(CardNotice {
                     tone: if is_conflict {
                         Tone::Warning
@@ -298,17 +298,4 @@ pub fn ModCardNoticeView(
             })}
         </div>
     }
-}
-
-#[component]
-pub fn QueueToneTag(label: String, tone: &'static str) -> impl IntoView {
-    let class = match tone {
-        "ok" => "vkp-adm-tag vkp-adm-tag--ok",
-        "warn" => "vkp-adm-tag vkp-adm-tag--warn",
-        "info" => "vkp-adm-tag vkp-adm-tag--info",
-        "pending" => "vkp-adm-tag vkp-adm-tag--pending",
-        "muted" | "neutral" => "vkp-adm-tag vkp-adm-tag--muted",
-        _ => "vkp-adm-tag",
-    };
-    view! { <span class=class>{label}</span> }
 }

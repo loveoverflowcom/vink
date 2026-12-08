@@ -412,6 +412,7 @@ enum IdentityPhase {
     TaxonomyPlayground,
     PublicationAuthor,
     AdminModeration,
+    AdminFeedback,
     Collections,
     Review {
         author: u16,
@@ -509,6 +510,7 @@ fn auth_web(
                 | IdentityPhase::Review { .. }
                 | IdentityPhase::PublicationAuthor
                 | IdentityPhase::AdminModeration
+                | IdentityPhase::AdminFeedback
                 | IdentityPhase::Collections
                 | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
@@ -557,7 +559,9 @@ fn auth_web(
     // Bind the fixture to a different host so Chrome enforces host-only cookies on both origins.
     let fixture_port = if matches!(
         phase,
-        IdentityPhase::PublicationAuthor | IdentityPhase::AdminModeration
+        IdentityPhase::PublicationAuthor
+            | IdentityPhase::AdminModeration
+            | IdentityPhase::AdminFeedback
     ) {
         Some(free_port()?)
     } else {
@@ -568,6 +572,7 @@ fn auth_web(
         IdentityPhase::Review { .. }
             | IdentityPhase::PublicationAuthor
             | IdentityPhase::AdminModeration
+            | IdentityPhase::AdminFeedback
             | IdentityPhase::Collections
             | IdentityPhase::EvaluatorMessage
     ) {
@@ -815,7 +820,9 @@ fn auth_web(
                 &envs,
             )
         }
-        IdentityPhase::PublicationAuthor | IdentityPhase::AdminModeration => {
+        IdentityPhase::PublicationAuthor
+        | IdentityPhase::AdminModeration
+        | IdentityPhase::AdminFeedback => {
             let port = fixture_port.ok_or("missing Vink Admin host port")?;
             let mut host = Command::new("node");
             crate::env::clear_capabilities(&mut host);
@@ -836,6 +843,7 @@ fn auth_web(
             envs.push(("VINK_STAFF_IDENTITY_SCRATCH".into(), admin_identity.clone()));
             let phase_arg = match phase {
                 IdentityPhase::AdminModeration => "admin-moderation",
+                IdentityPhase::AdminFeedback => "admin-feedback",
                 _ => "publication-author",
             };
             smoke_with_env(
@@ -866,6 +874,7 @@ fn publication_author(
     let database = match phase {
         IdentityPhase::TaxonomyPlayground => "vink_taxonomy_scratch_web",
         IdentityPhase::AdminModeration => "vink_admin_moderation_scratch_web",
+        IdentityPhase::AdminFeedback => "vink_admin_feedback_scratch_web",
         _ => PUBLICATION_DATABASE,
     };
     let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
@@ -1201,20 +1210,26 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             &state,
                             IdentityPhase::PublicationAuthor,
                         )?;
-                        let admin_mod_dir = state
-                            .parent()
-                            .ok_or("state file has no directory")?
-                            .join("admin-moderation");
-                        std::fs::create_dir_all(&admin_mod_dir).map_err(|e| e.to_string())?;
-                        let admin_mod_state = admin_mod_dir.join("state.json");
-                        publication_author(
-                            &root,
-                            &server,
-                            &url,
-                            &chrome,
-                            &admin_mod_state,
-                            IdentityPhase::AdminModeration,
-                        )
+                        // Each Admin group runs on its own scratch database and state file.
+                        for (dir, phase) in [
+                            ("admin-moderation", IdentityPhase::AdminModeration),
+                            ("admin-feedback", IdentityPhase::AdminFeedback),
+                        ] {
+                            let phase_dir = state
+                                .parent()
+                                .ok_or("state file has no directory")?
+                                .join(dir);
+                            std::fs::create_dir_all(&phase_dir).map_err(|e| e.to_string())?;
+                            publication_author(
+                                &root,
+                                &server,
+                                &url,
+                                &chrome,
+                                &phase_dir.join("state.json"),
+                                phase,
+                            )?;
+                        }
+                        Ok(())
                     }
                     Scenario::EvaluatorMessage
                     | Scenario::TaxonomyPlayground

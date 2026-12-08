@@ -20,6 +20,7 @@ use vink_ui::{
 };
 
 pub mod api;
+mod feedback;
 mod members;
 mod moderation;
 mod pages;
@@ -279,6 +280,7 @@ fn Shell() -> impl IntoView {
     let reauth = Reauth::provide();
     let store = members::MembersStore::provide();
     let mod_store = moderation::ModerationStore::provide();
+    let fb_store = feedback::FeedbackStore::provide();
     let location = use_location();
     let path = Memo::new(move |_| location.pathname.get());
     Effect::new(move |previous: Option<String>| {
@@ -295,6 +297,7 @@ fn Shell() -> impl IntoView {
         }
         if next == "/thanh-vien" {
             mod_store.clear_return_restore();
+            fb_store.clear_return_restore();
             if let Some((scroll_y, focus_pid)) = store.consume_return_restore() {
                 members::restore_members_scroll_and_focus(scroll_y, focus_pid);
             } else {
@@ -318,6 +321,7 @@ fn Shell() -> impl IntoView {
             }
         } else if next == "/kiem-duyet" {
             store.clear_return_restore();
+            fb_store.clear_return_restore();
             if let Some((scroll_y, focus_id)) = mod_store.consume_return_restore() {
                 moderation::restore_hub_scroll_and_focus(scroll_y, focus_id);
             } else {
@@ -340,9 +344,24 @@ fn Shell() -> impl IntoView {
             store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target_or_main("comment-heading");
+        } else if next == "/phan-hoi" {
+            store.clear_return_restore();
+            mod_store.clear_return_restore();
+            if let Some((scroll_y, focus_id)) = fb_store.consume_return_restore() {
+                feedback::restore_inbox_scroll_and_focus(scroll_y, focus_id);
+            } else {
+                members::scroll_window_to_top();
+                focus_target("main");
+            }
+        } else if next.starts_with("/phan-hoi/") {
+            store.clear_return_restore();
+            mod_store.clear_return_restore();
+            members::scroll_window_to_top();
+            focus_target_or_main("feedback-detail-heading");
         } else {
             store.clear_return_restore();
             mod_store.clear_return_restore();
+            fb_store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target("main");
         }
@@ -423,7 +442,8 @@ fn Shell() -> impl IntoView {
                     <Route path=path!("/kiem-duyet/tac-pham/:work_id") view=moderation::WorkPage />
                     <Route path=path!("/kiem-duyet/phan-doi/:appeal_id") view=moderation::AppealPage />
                     <Route path=path!("/kiem-duyet/nhan-xet/:comment_id") view=moderation::CommentPage />
-                    <Route path=path!("/phan-hoi") view=pages::Feedback />
+                    <Route path=path!("/phan-hoi") view=feedback::FeedbackInboxPage />
+                    <Route path=path!("/phan-hoi/:lane/:report_id") view=feedback::ReportDetailPage />
                     <Route path=path!("/he-thong") view=pages::System />
                     <Route path=path!("/he-thong/nhat-ky") view=pages::AuditLog />
                 </Routes>

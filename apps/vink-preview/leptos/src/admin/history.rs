@@ -4,8 +4,6 @@
 
 use vink_ui::IconName;
 
-use super::backend::Id;
-
 /// The four administrative groups, in the order of the rail and the bottom bar (Q13).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
@@ -78,19 +76,18 @@ pub enum Route {
     Members,
     Moderation,
     Feedback,
-    FeedbackDetail(Id),
     System,
     Audit,
     AuditEvent(&'static str),
 }
 
 impl Route {
-    /// The group a route belongs to: a report's detail stays under "Phản hồi".
+    /// The group a route belongs to: an audit event stays under "Hệ thống".
     pub fn group(&self) -> Group {
         match self {
             Self::Members => Group::Members,
             Self::Moderation => Group::Moderation,
-            Self::Feedback | Self::FeedbackDetail(_) => Group::Feedback,
+            Self::Feedback => Group::Feedback,
             Self::System | Self::Audit | Self::AuditEvent(_) => Group::System,
         }
     }
@@ -168,7 +165,7 @@ mod tests {
             assert_eq!(Group::parse(group.key()), Some(group));
             assert_eq!(group.route().group(), group);
         }
-        assert_eq!(Route::FeedbackDetail("x".into()).group(), Group::Feedback);
+        assert_eq!(Route::AuditEvent("x").group(), Group::System);
     }
 
     #[test]
@@ -176,7 +173,7 @@ mod tests {
         let mut h = History::new(Route::Moderation);
         assert!(!h.push(Route::Moderation), "same page adds nothing");
         assert!(h.push(Route::Feedback));
-        assert!(h.push(Route::FeedbackDetail("a".into())));
+        assert!(h.push(Route::AuditEvent("a")));
         assert_eq!((h.index(), h.len()), (2, 3));
         assert_eq!(h.go(1), Some(&Route::Feedback));
         assert_eq!(h.previous(), Some(0));
