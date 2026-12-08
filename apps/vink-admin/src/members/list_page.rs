@@ -167,7 +167,6 @@ pub fn MembersPage() -> impl IntoView {
                         on_submit=on_submit
                         clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
                         clear_id="members-q-clear"
-                        on_clear=Callback::new(move |_| store.search(""))
                         placeholder="Tên hiển thị, @handle hoặc email…"
                     />
                 </div>
