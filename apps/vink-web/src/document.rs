@@ -450,7 +450,6 @@ impl<'a> ReadingDocument<'a> {
 mod tests {
     use super::*;
 
-    #[cfg(feature = "ssr")]
     #[test]
     fn snippet_ends_on_a_whole_word_and_preserves_vietnamese_and_emoji() {
         let word = "Việt👩‍👩‍👧‍👦";
@@ -464,6 +463,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "ssr")]
     #[test]
     fn compact_comments_use_typed_nodes_and_keep_heading_text() {
         use leptos::tachys::view::RenderHtml;
