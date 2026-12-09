@@ -119,6 +119,10 @@ pub struct PublicationSummary {
     pub has_draft_changes: ::core::option::Option<bool>,
     #[prost(message, optional, tag = "11")]
     pub current_public: ::core::option::Option<CurrentPublicSummary>,
+    /// Explicit presence of `has_review_context` (#958). New providers emit both tag 9 (for legacy
+    /// readers) and tag 12; new consumers prefer tag 12 and fall back conservatively on tag 9.
+    #[prost(bool, optional, tag = "12")]
+    pub review_context_present: ::core::option::Option<bool>,
 }
 /// One row of `GET /api/v1/author/works`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

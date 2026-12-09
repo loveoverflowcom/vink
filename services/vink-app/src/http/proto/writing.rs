@@ -147,6 +147,7 @@ impl From<&PublicationSummary> for writing_pb::PublicationSummary {
             has_review_context: summary.has_review_context,
             has_draft_changes: summary.has_draft_changes,
             current_public: summary.current_public.as_ref().map(Into::into),
+            review_context_present: Some(summary.has_review_context),
         }
     }
 }

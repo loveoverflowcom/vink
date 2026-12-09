@@ -2674,7 +2674,7 @@ wire_status = "protobuf_dual"
 proto_schema = "vink/product/writing/v1/writing.proto"
 proto_response = "vink.product.writing.v1.AuthorWorkList"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
-proto_fixtures = ["author.works.page.pb", "author.works.views.pb", "author.works.views-not-started.pb"]
+proto_fixtures = ["author.works.page.pb", "author.works.views.pb", "author.works.views.legacy.pb", "author.works.views-not-started.pb"]
 cacheable = false
 
 [[operation]]
