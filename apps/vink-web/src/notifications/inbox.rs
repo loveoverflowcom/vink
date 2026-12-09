@@ -48,6 +48,9 @@ fn InboxPageContent(owner: Notifications) -> impl IntoView {
                 })).flatten()}
             </header>
             <InboxBody owner />
+            <Show when=move || owner.available()>
+                <super::device::DevicePush owner />
+            </Show>
         </section>
     }
 }

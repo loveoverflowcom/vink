@@ -281,6 +281,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/evaluator-message.mjs", &[S::EvaluatorMessage], &[]),
         ("apps/vink-web/e2e/markdown-reader-smoke.mjs", &[S::Review], &[]),
         ("apps/vink-web/e2e/notifications-smoke.mjs", &[S::Notifications], &[]),
+        ("apps/vink-web/e2e/web-push-smoke.mjs", &[S::Notifications], &[]),
         ("apps/vink-web/e2e/public-storage-smoke.mjs", &[S::Storage], &[]),
         ("apps/vink-web/e2e/admin-moderation-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-feedback-smoke.mjs", &[S::Publication], &[]),
@@ -311,7 +312,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
 };
 pub const BROWSER_DISPATCHER: &str = "apps/vink-web/e2e/browser-smoke.mjs";
 /// Node tests and the static selector that runs them (`None`: no xtask selector).
-pub const NODE_TESTS: [(&str, Option<&str>); 7] = [
+pub const NODE_TESTS: [(&str, Option<&str>); 8] = [
     (
         "apps/vink-web/e2e/visual-evidence.test.mjs",
         Some("verify static visual"),
@@ -321,6 +322,7 @@ pub const NODE_TESTS: [(&str, Option<&str>); 7] = [
         Some("verify static perf"),
     ),
     ("apps/vink-web/e2e/appearance-bootstrap.test.mjs", None),
+    ("apps/vink-web/e2e/service-worker.test.mjs", None),
     ("apps/vink-web/assets/empty/verify.test.mjs", None),
     (
         "packages/expressions/validate.test.mjs",
@@ -748,6 +750,14 @@ fn web_assets(sel: &mut Selection, path: &str) -> bool {
         sel.artifact("Web preset avatar WebP", why, path);
         sel.add("verify static assets", why, path);
         sel.web_all(why, path);
+        return true;
+    }
+    if path == crate::build::SERVICE_WORKER {
+        let why = "Product Service Worker copied to the site root (#940)";
+        sel.owner(path, "web assets");
+        node_test(sel, "apps/vink-web/e2e/service-worker.test.mjs", None, path);
+        sel.scenario(Scenario::Notifications, why, path);
+        sel.add("verify unit xtask", "runtime script admission", path);
         return true;
     }
     if path.starts_with(EMPTY_ARTWORK_DIR) {

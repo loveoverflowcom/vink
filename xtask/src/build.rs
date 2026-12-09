@@ -54,7 +54,8 @@ pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(
         release || operation == Operation::Verify,
         false,
     )?;
-    link_avatar_namespaces(&site, &pkg)
+    link_avatar_namespaces(&site, &pkg)?;
+    publish_service_worker(&site)
 }
 
 pub fn api(release: bool) -> Result<(), String> {
@@ -165,6 +166,7 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
     )?;
     link_static_namespaces(&site, &pkg, &digests)?;
     link_avatar_namespaces(&site, &pkg)?;
+    publish_service_worker(&site)?;
     let favicon = "vpen-r1-mark-light-96.png";
     let aliases = site.join("pkg/brand");
     crate::web_assets::require_local_path(&root, &aliases)?;
@@ -195,6 +197,24 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
         index_started.elapsed().as_millis(),
         &index_digest[..12]
     );
+    Ok(())
+}
+
+pub(crate) const SERVICE_WORKER: &str = "apps/vink-web/service-worker/vink-service-worker.js";
+
+/// The Product registration (#940) lives at one stable origin-root URL with scope `/`, outside
+/// the revisioned `pkg/` namespace, so a worker update or rollback replaces it in place.
+/// Release rollout and the production asset inventory belong to #941.
+fn publish_service_worker(site: &Path) -> Result<(), String> {
+    let root = root();
+    crate::web_assets::require_local_path(&root, site)?;
+    std::fs::create_dir_all(site).map_err(|e| e.to_string())?;
+    let pending = tempfile::NamedTempFile::new_in(site).map_err(|e| e.to_string())?;
+    std::fs::copy(root.join(SERVICE_WORKER), pending.path())
+        .map_err(|e| format!("{SERVICE_WORKER}: {e}"))?;
+    pending
+        .persist(site.join("vink-service-worker.js"))
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

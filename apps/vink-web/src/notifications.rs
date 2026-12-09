@@ -10,6 +10,10 @@ mod browser;
 #[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
 mod contract;
 mod destinations;
+#[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
+mod device;
+#[cfg(feature = "browser")]
+mod device_browser;
 
 #[cfg(test)]
 mod web_push_contract {

@@ -488,7 +488,7 @@ fn jitter(range: u64) -> u64 {
     (js_sys::Math::random() * range as f64) as u64
 }
 
-fn command_key() -> Option<String> {
+pub(super) fn command_key() -> Option<String> {
     let mut bytes = [0u8; 16];
     window()
         .crypto()

@@ -216,3 +216,43 @@ Compare: r-dw-light/mob/var, r-dc-desk/mob, r-tham-d/states/mob, r-gone-d/m
 - Mục tiêu nghiệm thu specimen gồm 320/390/834/1024/1440 CSS px, sáng/tối, cỡ chữ
   100/150/200%, không tràn ngang, dấu tiếng Việt nguyên vẹn, vùng chạm ≥ 44 CSS px,
   focus thấy được và reduced motion giữ đủ tín hiệu. Ảnh và số đo specimen chưa chạy.
+
+## 10. Công tắc Web Push trên thiết bị (#940)
+
+Mở rộng §4 theo [hợp đồng Web Push](web-push.md). Chưa có bản thiết kế push đã duyệt, nên vùng
+này giữ `DESIGN_PROPOSED` và `NO_APPROVED_REFERENCE`. Quyền Notification do trình duyệt cấp;
+công tắc chỉ bật khi Gateway đã ghi nhận binding của phiên hiện tại.
+
+```text
+Region #np-device — section cuối #np, sau #np-body và Xem thêm; chỉ khi phiên có notification_scope
+  Heading h2 "Trên thiết bị này" (Title)
+  Switch #device-push-switch "Thông báo đẩy" (role=switch, nhãn Bật/Tắt hiển thị; label là vùng chạm)
+  Text #device-push-status (role=status, aria-busy khi đang kiểm/bật/tắt)
+  Text .vk-notif-device__guide (chỉ iOS/iPadOS chưa mở từ Màn hình chính)
+Hierarchy: sau danh sách; không chen giữa h1, Double Check và dòng chưa đọc. Popover không có công tắc.
+Sizing: label ≥ 44 CSS px; khoảng cách trên 2 × space-4 và đường outline-variant tách khỏi danh sách.
+Responsive: một cột ở mọi bề rộng; 320 CSS px với chữ 200% không cuộn ngang.
+States: Đang kiểm tra (SSR và trước khi đọc browser; disabled) · Tắt · Đang bật · Bật · Đang tắt ·
+  Bị chặn (permission denied; disabled nếu chưa bật) · Không hỗ trợ · Cần Màn hình chính (iOS) ·
+  Tạm chưa nhận đăng ký (capability khác AVAILABLE) · Lỗi (mất mạng, chưa trả lời prompt,
+  không tạo được subscription, trạng thái đổi, quá số thiết bị, phiên đổi, bị từ chối).
+  Đang bật mà permission bị chặn hoặc capability đóng vẫn cho tắt.
+Interaction: bấm bật → hỏi permission ngay trong thao tác (chỉ khi trình duyệt chưa có lựa chọn)
+  → đọc config → đăng ký `/vink-service-worker.js` scope `/` → subscription mới → register/update.
+  Bấm tắt → config → revoke đúng generation → hủy subscription. Lỗi giữ trạng thái trước và nêu cách thử lại.
+Accessibility: tên "Thông báo đẩy" trong section có h2; trạng thái là live region; focus không nhảy khi đổi trạng thái.
+Invariants: không báo Bật khi Gateway chưa ACK; permission granted không bật cho tài khoản khác;
+  không đọc config khi trình duyệt chưa có subscription; inbox và polling không đổi theo công tắc.
+```
+
+| Trạng thái | Câu trong `#device-push-status` |
+| --- | --- |
+| Tắt | Báo trên thiết bị này khi có thông báo mới, kể cả lúc đã đóng Vink. Hộp thư vẫn hoạt động khi tắt. |
+| Bật | Đang bật trên trình duyệt này. Màn khóa chỉ hiện “Bạn có thông báo mới”. |
+| Bị chặn | Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại. |
+| Không hỗ trợ | Trình duyệt này chưa hỗ trợ thông báo đẩy. Hộp thư vẫn hoạt động như thường. |
+| iOS/iPadOS | Trên iPhone và iPad, mở Vink từ Màn hình chính để bật thông báo. Hướng dẫn: Chia sẻ → “Thêm vào MH chính”. |
+
+Câu lỗi nằm cùng [model](../../../apps/vink-web/src/notifications/device.rs). Ảnh specimen và số đo
+ma trận 320/390/834/1024/1440 chưa chạy; `verify web --scenario notifications` kiểm 320 CSS px, chữ 200%.
+

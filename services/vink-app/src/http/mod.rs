@@ -484,7 +484,13 @@ mod tests {
             "http://127.0.0.1:3000",
             Path::new("target/site"),
         ));
-        for path in ["/", "/toi", "/ban-viet", "/pkg/vink.js"] {
+        for path in [
+            "/",
+            "/toi",
+            "/ban-viet",
+            "/pkg/vink.js",
+            "/vink-service-worker.js",
+        ] {
             assert_eq!(get(&router, path).await.0, StatusCode::NOT_FOUND, "{path}");
         }
         assert_eq!(get(&router, "/health/live").await.0, StatusCode::OK);

@@ -369,8 +369,26 @@ pub fn routes(state: &AppState) -> Router<AppState> {
                 response
             },
         ));
+    // The Product Web Push registration (#940) needs its worker at the origin root. The SSR
+    // route list ends in a catch-all page, so a site file there would never reach the fallback.
+    let service_worker = Router::new()
+        .route_service(
+            "/vink-service-worker.js",
+            tower_http::services::ServeFile::new(
+                std::path::Path::new(options.site_root.as_ref()).join("vink-service-worker.js"),
+            ),
+        )
+        .layer(middleware::map_response(
+            |mut response: Response| async move {
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+                response
+            },
+        ));
     Router::new()
         .merge(content_assets)
+        .merge(service_worker)
         .leptos_routes_with_context(
             state,
             generate_route_list(App),

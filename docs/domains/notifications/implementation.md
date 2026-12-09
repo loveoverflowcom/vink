@@ -16,7 +16,7 @@ Tài liệu này giữ ánh xạ và bằng chứng tối thiểu theo lát tri�
 
 ## 2. Hiện trạng khả năng chạy thật trên `develop`
 
-Đọc theo owner: App producer/relay (§6), service Notifications và DB riêng (§7), Gateway (§8), Ưng nhận xét (§9), UI Web (§11–12). Source có các lát này; việc mở runtime, quyền production, delta mới và kết quả kiểm thuộc từng lát. [API/RPC inventory](../../api/protobuf-inventory.md) và [feature map](../../engineering/feature-map.md) dẫn tới contract/caller. Web Push có [hợp đồng #943](web-push.md), phần ghi và thu hồi nghĩa vụ #954, và [transport HTTPS #959](../../../services/vink-notifications/README.md#vận-hành-transport). Danh sách tuyến browser/provider đủ điều kiện ở lát #959 còn rỗng. Thông báo Follow vẫn `DEFERRED`. [Baseline NOT_IMPLEMENTED trước #346–#348](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L32-L46) chỉ phục vụ truy vết.
+Đọc theo owner: App producer/relay (§6), service Notifications và DB riêng (§7), Gateway (§8), Ưng nhận xét (§9), UI Web (§11–12). Source có các lát này; việc mở runtime, quyền production, delta mới và kết quả kiểm thuộc từng lát. [API/RPC inventory](../../api/protobuf-inventory.md) và [feature map](../../engineering/feature-map.md) dẫn tới contract/caller. Web Push có [hợp đồng #943](web-push.md), phần ghi và thu hồi nghĩa vụ #954, và [transport HTTPS #959](../../../services/vink-notifications/README.md#vận-hành-transport). Lát Web #940 thêm [công tắc theo thiết bị và Service Worker](web-push.md#lát-web-940). Danh sách tuyến browser/provider đủ điều kiện ở lát #959 còn rỗng. Thông báo Follow vẫn `DEFERRED`. [Baseline NOT_IMPLEMENTED trước #346–#348](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L32-L46) chỉ phục vụ truy vết.
 
 ## 3. Bảng truy vết đầy đủ (`AC-01`)
 
@@ -548,3 +548,13 @@ dòng vẫn chưa Read. Ảnh c142 chỉ dùng phiên tổng hợp; c324 dùng c
 Cả hai ở 320 × 800 CSS px, chữ 200%, Dark và source 91191186c1ac5ec6f4032dc0292af025eb2c0458.
 [Ảnh Tài khoản c142](https://drive.google.com/file/d/1Tn18YgVIaAsWxt6hnCNHHyd77MZznXZN/view) ·
 [Ảnh Hộp thư c324](https://drive.google.com/file/d/1Qzp95q0kUVlFwZxJdb1CNiiSpt6yst6D/view).
+
+## 13. Công tắc Web Push và Service Worker (#940)
+
+| Chiều | Trạng thái |
+| --- | --- |
+| Sản phẩm | Theo [Product r2 và Contract r3](web-push.md#phạm-vi-và-quyền-duyệt). Web Push chưa bật production. |
+| Thiết kế | [LayoutSpec §10](design.md#10-công-tắc-web-push-trên-thiết-bị-940) `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. |
+| Triển khai | `web`: [model](../../../apps/vink-web/src/notifications/device.rs), [bridge web-sys](../../../apps/vink-web/src/notifications/device_browser.rs) và [Service Worker](../../../apps/vink-web/service-worker/vink-service-worker.js) tại `/vink-service-worker.js`, scope `/`. |
+| Bằng chứng | Unit model và SW, E2E `verify web --scenario notifications` dùng fixture Gateway và `PushSubscription` giả lập. Số đo bundle/boot, provider thật, banner OS, click thật và thiết bị thuộc #941. |
+
