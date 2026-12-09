@@ -28,6 +28,7 @@ pub struct MembersStore {
     pub profile_cache: RwSignal<Option<api::Member>>,
     pub flow: RwSignal<FlowOwner>,
     pub return_restore: RwSignal<bool>,
+    pub can_history_back: RwSignal<bool>,
 }
 
 impl MembersStore {
@@ -40,6 +41,7 @@ impl MembersStore {
             profile_cache: RwSignal::new(None),
             flow: RwSignal::new(FlowOwner::default()),
             return_restore: RwSignal::new(false),
+            can_history_back: RwSignal::new(false),
         };
         provide_context(store);
         store
@@ -140,6 +142,11 @@ impl MembersStore {
         });
         self.profile_cache.set(Some(member.clone()));
         self.return_restore.set(true);
+        self.can_history_back.set(true);
+    }
+
+    pub fn mark_entered_subpage(self) {
+        self.can_history_back.set(false);
     }
 
     pub fn consume_return_restore(self) -> Option<(f64, Option<String>)> {
@@ -147,6 +154,7 @@ impl MembersStore {
             return None;
         }
         self.return_restore.set(false);
+        self.can_history_back.set(false);
         let ctx = self
             .list
             .with_untracked(|list| (list.scroll_y, list.focus.clone()));
@@ -155,6 +163,7 @@ impl MembersStore {
 
     pub fn clear_return_restore(self) {
         self.return_restore.set(false);
+        self.can_history_back.set(false);
     }
 
     pub fn close_last_seat_flow(self) {
@@ -246,6 +255,29 @@ pub fn scroll_window_to_top() {
     }
 }
 
+pub fn member_initials(display_name: &str) -> String {
+    let words: Vec<&str> = display_name
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .collect();
+    let first_char = |word: &str| {
+        word.chars()
+            .find(|c| c.is_alphanumeric())
+            .map(|c| c.to_uppercase().collect::<String>())
+    };
+    match (words.first(), words.last()) {
+        (Some(first), Some(last)) if words.len() > 1 => {
+            let mut out = first_char(first).unwrap_or_default();
+            if let Some(ch) = first_char(last) {
+                out.push_str(&ch);
+            }
+            if out.is_empty() { "?".into() } else { out }
+        }
+        (Some(only), _) => first_char(only).unwrap_or_else(|| "?".into()),
+        _ => "?".into(),
+    }
+}
+
 pub fn browser_back() -> bool {
     #[cfg(target_arch = "wasm32")]
     {
@@ -256,5 +288,18 @@ pub fn browser_back() -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn member_initials_preserves_vietnamese_unicode_and_fallbacks() {
+        assert_eq!(member_initials("Ánh Thư"), "ÁT");
+        assert_eq!(member_initials("Đặng Hoàng Minh"), "ĐM");
+        assert_eq!(member_initials("tuyết"), "T");
+        assert_eq!(member_initials("   "), "?");
     }
 }

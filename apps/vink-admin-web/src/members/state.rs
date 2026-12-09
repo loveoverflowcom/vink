@@ -200,6 +200,7 @@ impl ListState {
         match (self.reading(), self.loaded, self.items.len()) {
             (true, false, _) => "Đang tải thành viên…".into(),
             (true, true, n) => format!("Đang tải thêm · đã tải {n} thành viên"),
+            (false, true, 0) if self.q().is_empty() => "Chưa có thành viên nào".into(),
             (false, true, 0) => "Không có thành viên khớp".into(),
             (false, true, n) if self.has_more() => format!("Đã tải {n} thành viên · còn nữa"),
             (false, true, n) => format!("Đã tải {n} thành viên · hết danh sách"),
@@ -762,5 +763,36 @@ mod tests {
             rfc3339_after_days(1_796_356_800, 30),
             "2027-01-03T04:00:00Z"
         );
+    }
+
+    #[test]
+    fn list_summary_distinguishes_empty_directory_from_empty_search() {
+        let mut list = ListState::default();
+        let t1 = list.begin_search("");
+        assert_eq!(list.summary(), "Đang tải thành viên…");
+        assert_eq!(
+            list.complete(
+                &t1,
+                Ok(api::MemberPage {
+                    items: Vec::new(),
+                    next_cursor: None
+                })
+            ),
+            ReadOutcome::Applied
+        );
+        assert_eq!(list.summary(), "Chưa có thành viên nào");
+
+        let t2 = list.begin_search("khong-co");
+        assert_eq!(
+            list.complete(
+                &t2,
+                Ok(api::MemberPage {
+                    items: Vec::new(),
+                    next_cursor: None
+                })
+            ),
+            ReadOutcome::Applied
+        );
+        assert_eq!(list.summary(), "Không có thành viên khớp");
     }
 }

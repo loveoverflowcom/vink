@@ -104,13 +104,16 @@ pub fn App() -> impl IntoView {
                 <Router>
                     // Reauth for the same principal keeps the current page. A change of
                     // principal replaces the whole private subtree, including its dialogs.
-                    {move || match gate_key.get().0 {
-                        "checking" => view! { <Checking /> }.into_any(),
-                        "anonymous" => view! { <SignInPage /> }.into_any(),
-                        "expired" => view! { <SignInPage expired=true /> }.into_any(),
-                        "ineligible" => view! { <Ineligible /> }.into_any(),
-                        "unavailable" => view! { <Unavailable /> }.into_any(),
-                        _ => view! { <Shell /> }.into_any(),
+                    {move || {
+                        let (state, _principal) = gate_key.get();
+                        match state {
+                            "checking" => view! { <Checking /> }.into_any(),
+                            "anonymous" => view! { <SignInPage /> }.into_any(),
+                            "expired" => view! { <SignInPage expired=true /> }.into_any(),
+                            "ineligible" => view! { <Ineligible /> }.into_any(),
+                            "unavailable" => view! { <Unavailable /> }.into_any(),
+                            _ => view! { <Shell /> }.into_any(),
+                        }
                     }}
                 </Router>
             </div>
@@ -165,14 +168,15 @@ pub(crate) fn focus_target(id: impl Into<String>) {
     let _ = id.into();
 }
 
-fn focus_target_or_main(id: &str) {
+fn focus_first_target_or_main(ids: &[&str]) {
     #[cfg(target_arch = "wasm32")]
     {
-        let id = id.to_owned();
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
         request_animation_frame(move || {
             use wasm_bindgen::JsCast;
-            let target = document()
-                .get_element_by_id(&id)
+            let target = ids
+                .iter()
+                .find_map(|id| document().get_element_by_id(id))
                 .or_else(|| document().get_element_by_id("main"));
             if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
                 let _ = html.focus();
@@ -180,7 +184,11 @@ fn focus_target_or_main(id: &str) {
         });
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = id;
+    let _ = ids;
+}
+
+fn focus_target_or_main(id: &str) {
+    focus_first_target_or_main(&[id]);
 }
 
 #[component]
@@ -308,6 +316,7 @@ fn Shell() -> impl IntoView {
             }
         } else if next.starts_with("/thanh-vien/") && next.ends_with("/ghe-cuoi") {
             mod_store.clear_return_restore();
+            store.mark_entered_subpage();
             members::scroll_window_to_top();
             focus_target_or_main("last-seat-heading");
         } else if next.starts_with("/thanh-vien/") {
@@ -317,7 +326,11 @@ fn Shell() -> impl IntoView {
                 .as_ref()
                 .is_some_and(|old| old.ends_with("/ghe-cuoi"))
             {
-                focus_target_or_main("action-last-seat");
+                focus_first_target_or_main(&[
+                    "action-last-seat",
+                    "action-remove-seat",
+                    "profile-heading",
+                ]);
             } else {
                 focus_target_or_main("profile-heading");
             }
@@ -370,6 +383,16 @@ fn Shell() -> impl IntoView {
         next
     });
     let expanded = RwSignal::new(rail_starts_expanded());
+    let user_toggled_rail = RwSignal::new(false);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let resize = window_event_listener(leptos::ev::resize, move |_| {
+            if !user_toggled_rail.get_untracked() {
+                expanded.set(rail_starts_expanded());
+            }
+        });
+        on_cleanup(move || resize.remove());
+    }
     let destinations = move || {
         GROUPS
             .iter()
@@ -401,6 +424,7 @@ fn Shell() -> impl IntoView {
                     collapse_label="Thu gọn thanh điều hướng"
                     on_toggle=Callback::new(move |_| {
                         let next = !expanded.get_untracked();
+                        user_toggled_rail.set(true);
                         expanded.set(next);
                         set_rail(next);
                     })

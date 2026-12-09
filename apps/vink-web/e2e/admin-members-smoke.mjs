@@ -143,11 +143,11 @@ async function adminSignInFull(page, account, ctx) {
 }
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
-    check(fits, `#879 ${label} fits without horizontal overflow at ${width}px`);
+    check(fits, `#926 ${label} fits without horizontal overflow at ${width}px`);
   }
   await page.viewport(1440, 900);
 }
@@ -163,6 +163,12 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
     'members first page loaded with cursor continuation');
   await checkNoOverflow(staff, '/thanh-vien', check);
+
+  // Check 4 navigation destinations and pill search bar presence (R2 00/01/12/15).
+  const navCount = await staff.eval("document.querySelectorAll('#admin-rail .vk-ui-nav-item').length");
+  check(navCount === 4, '#926 AC-01: shell renders all 4 Admin destinations in rail');
+  const hasSearchPill = await staff.eval("Boolean(document.querySelector('#members-search .vk-ui-search__shell'))");
+  check(hasSearchPill, '#926 AC-02: member search renders filled pill bar');
 
   // Load page 2, scroll down, open a lower row, and test Back restores pages + scroll + focus.
   await staff.click('#members-load-more');

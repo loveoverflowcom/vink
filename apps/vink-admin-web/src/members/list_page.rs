@@ -7,8 +7,8 @@ use vink_ui::{
     RecoveryIntent, SearchField, SearchVariant, SkeletonShape, Text, TextInput, TextTone, TypeRole,
 };
 
-use super::MembersStore;
 use super::state::{ListState, ModerationStatus, moderation_status};
+use super::{MembersStore, member_initials};
 use crate::api;
 
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
@@ -161,13 +161,14 @@ pub fn MembersPage() -> impl IntoView {
                     <SearchField
                         id="members-q"
                         label="Tìm thành viên"
-                        variant=SearchVariant::Underline
+                        variant=SearchVariant::Bar
                         value=input_val
                         on_input=on_input
                         on_submit=on_submit
                         clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
                         clear_id="members-q-clear"
                         placeholder="Tên hiển thị, @handle hoặc email…"
+                        compact_placeholder="Tên, @handle, email…"
                     />
                 </div>
                 <div class="vk-admin-search__actions">
@@ -226,6 +227,9 @@ pub fn MembersPage() -> impl IntoView {
                                                 store.record_open_profile(&member);
                                             }
                                         >
+                                            <span class="vk-admin-avatar" aria-hidden="true">
+                                                {move || row.with(|m| member_initials(&m.display_name))}
+                                            </span>
                                             <span class="vk-admin-row__identity">
                                                 <span class="vk-admin-row__name">
                                                     {move || row.with(|m| m.display_name.clone())}

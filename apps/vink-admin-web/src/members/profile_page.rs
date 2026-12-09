@@ -15,7 +15,7 @@ use super::state::{
     Action, InFlight, ModerationStatus, WriteTicket, intent_still_valid, moderation_status,
     now_unix_seconds, reason_error, rfc3339_after_days,
 };
-use super::{MembersStore, browser_back};
+use super::{MembersStore, browser_back, member_initials};
 use crate::api::{self, Failure, MemberLookup};
 use crate::reauth::Reauth;
 use crate::session::Answer;
@@ -167,6 +167,7 @@ pub fn ProfilePage() -> impl IntoView {
     let reason_err = RwSignal::new(None::<String>);
     let dialog_err = RwSignal::new(None::<String>);
     let pending_replay = StoredValue::new(None::<PendingWrite>);
+    let read_seq = RwSignal::new(0u64);
 
     let reload_profile = move |pid: String| {
         if pid.is_empty() {
@@ -176,6 +177,8 @@ pub fn ProfilePage() -> impl IntoView {
             return;
         };
         let hint = store.hint_for(&pid);
+        let seq = read_seq.get_untracked() + 1;
+        read_seq.set(seq);
         loading.set(true);
         load_error.set(None);
         lookup_note.set(None);
@@ -184,6 +187,7 @@ pub fn ProfilePage() -> impl IntoView {
             if profile.is_disposed()
                 || store.session.scope().as_ref() != Some(&scope)
                 || principal_id.get_untracked() != pid
+                || read_seq.get_untracked() != seq
             {
                 return;
             }
@@ -218,6 +222,7 @@ pub fn ProfilePage() -> impl IntoView {
             if profile.is_disposed()
                 || store.session.scope().as_ref() != Some(&scope)
                 || principal_id.get_untracked() != pid
+                || read_seq.get_untracked() != seq
             {
                 return;
             }
@@ -235,6 +240,7 @@ pub fn ProfilePage() -> impl IntoView {
 
     Effect::new(move |_| {
         let pid = principal_id.get();
+        pending_replay.set_value(None);
         dialog_action.set(None);
         dialog_err.set(None);
         reason_err.set(None);
@@ -486,7 +492,22 @@ pub fn ProfilePage() -> impl IntoView {
                                 if replay.action == Action::RemoveSeat
                                     && viewer_id.as_deref() == Some(replay.target_id.as_str())
                                 {
-                                    let _ = store.session.confirm_session_after_seat_change(false).await;
+                                    match store.session.confirm_session_after_seat_change(false).await
+                                    {
+                                        Ok(Answer::Active { .. }) => {
+                                            reload_profile(replay.target_id)
+                                        }
+                                        Ok(Answer::Ineligible | Answer::Anonymous) => {}
+                                        Err(err) => {
+                                            if !profile.is_disposed() {
+                                                replay_notice.set(Some(CardNotice {
+                                                    tone: Tone::Warning,
+                                                    message: err.message(),
+                                                    reconcile: true,
+                                                }));
+                                            }
+                                        }
+                                    }
                                     return;
                                 }
                                 let after_member =
@@ -712,7 +733,7 @@ pub fn ProfilePage() -> impl IntoView {
     });
 
     let go_back_to_list = move |_| {
-        if store.return_restore.get_untracked() && browser_back() {
+        if store.can_history_back.get_untracked() && browser_back() {
             return;
         }
         navigate.with_value(|nav| nav("/thanh-vien", Default::default()));
@@ -806,11 +827,16 @@ pub fn ProfilePage() -> impl IntoView {
 
                     view! {
                         <header class="vk-admin-page__header">
-                            <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                <Heading level=HeadingLevel::H1 id="admin-page-title">
-                                    {name.clone()}
-                                    {is_self.then_some(" (Bạn)")}
-                                </Heading>
+                            <div class="vk-admin-profile-head">
+                                <span class="vk-admin-avatar vk-admin-avatar--lg" aria-hidden="true">
+                                    {member_initials(&name)}
+                                </span>
+                                <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                                    <Heading level=HeadingLevel::H1 id="admin-page-title">
+                                        {name.clone()}
+                                        {is_self.then_some(" (Bạn)")}
+                                    </Heading>
+                                </div>
                             </div>
                             <dl id="profile-facts" class="vk-admin-facts">
                                 <dt>"Địa chỉ"</dt>
@@ -829,8 +855,9 @@ pub fn ProfilePage() -> impl IntoView {
                             />
                         })}
 
+                        <div class="vk-admin-profile-grid">
                         <section id="profile-moderator" aria-labelledby="profile-moderator-title">
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-moderator-title">
                                         "Quyền Moderator toàn Vink"
@@ -887,23 +914,35 @@ pub fn ProfilePage() -> impl IntoView {
                                         }}
                                     </div>
 
-                                    {(!group_ids.is_empty()).then(|| {
-                                        let group_ids = group_ids.clone();
-                                        view! {
-                                            <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                {move || {
-                                                    let names: Vec<String> = group_ids
-                                                        .iter()
-                                                        .map(|gid| store.group_name(gid))
-                                                        .collect();
-                                                    format!(
-                                                        "Thuộc nhóm kiểm duyệt: {}. Thu hồi bổ nhiệm trực tiếp không gỡ thành viên khỏi nhóm.",
-                                                        names.join(", ")
-                                                    )
-                                                }}
-                                            </Text>
-                                        }
-                                    })}
+                                    <div id="moderator-groups" class="vk-admin-groups-box">
+                                        <Text role=TypeRole::Label>"Nhóm kiểm duyệt (chỉ đọc)"</Text>
+                                        {if group_ids.is_empty() {
+                                            view! {
+                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                    "Không thuộc nhóm kiểm duyệt nào. Quyền qua nhóm chỉ đọc tại đây."
+                                                </Text>
+                                            }
+                                            .into_any()
+                                        } else {
+                                            let group_ids = group_ids.clone();
+                                            view! {
+                                                <ul class="vk-admin-chips" aria-label="Nhóm kiểm duyệt thuộc về">
+                                                    {move || group_ids.iter().map(|gid| {
+                                                        let label = store.group_name(gid);
+                                                        view! {
+                                                            <li>
+                                                                <span class="vk-admin-pill" data-kind="mod-group">{label}</span>
+                                                            </li>
+                                                        }
+                                                    }).collect_view()}
+                                                </ul>
+                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                    "Thu hồi bổ nhiệm trực tiếp không gỡ thành viên khỏi nhóm."
+                                                </Text>
+                                            }
+                                            .into_any()
+                                        }}
+                                    </div>
 
                                     {move || busy_mod.get().then(|| view! {
                                         <StatusBadge
@@ -996,7 +1035,7 @@ pub fn ProfilePage() -> impl IntoView {
                         </section>
 
                         <section id="profile-seat" aria-labelledby="profile-seat-title">
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-seat-title">
                                         "Ghế Admin"
@@ -1129,6 +1168,7 @@ pub fn ProfilePage() -> impl IntoView {
                                 </Stack>
                             </Surface>
                         </section>
+                        </div>
                     }
                     .into_any()
                 }
@@ -1211,6 +1251,9 @@ pub fn ProfilePage() -> impl IntoView {
                             }
                         }
                     />
+                    <p class="vk-admin-char-count" aria-live="off">
+                        {move || format!("{}/200 ký tự", reason.get().trim().chars().count())}
+                    </p>
                 </Stack>
             </Dialog>
         </section>
