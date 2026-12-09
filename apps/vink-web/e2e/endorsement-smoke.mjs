@@ -434,9 +434,11 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     if (!endorse || !rep) return false;
     const lum = c => { const m=c.match(/[0-9.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4); return m[0]*0.2126+m[1]*0.7152+m[2]*0.0722; };
     const cr = (a,b) => { const x=lum(a), y=lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
-    return cr(getComputedStyle(endorse).color, getComputedStyle(endorse).backgroundColor) >= 4.5 &&
-      cr(getComputedStyle(rep).color, getComputedStyle(rep).backgroundColor) >= 4.5;
-  })()`), '#359 R4 root enabled Ưng and Trả lời tonal controls keep >=4.5:1 resolved contrast');
+    // #976: text actions have no fill; resolve the first painted ancestor behind them.
+    const bg = el => { for (let n=el; n; n=n.parentElement) { const c=getComputedStyle(n).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
+    return cr(getComputedStyle(endorse).color, bg(endorse)) >= 4.5 &&
+      cr(getComputedStyle(rep).color, bg(rep)) >= 4.5;
+  })()`), '#976 root enabled Ưng and Trả lời text actions keep >=4.5:1 resolved contrast');
   const ssr = await (await fetch(reader)).text();
   check(ssrCount(ssr, 'endorse-work')?.text === '1', 'a fresh SSR shows the committed count');
 

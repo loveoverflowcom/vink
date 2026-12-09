@@ -1,6 +1,6 @@
 //! The Discussion adapter owns the native field, focus and the explicit upgrade gesture.
 use leptos::{html, prelude::*};
-use vink_ui::{Button, ButtonVariant, FieldMode, TextArea, TextInput};
+use vink_ui::{Button, ButtonVariant, FieldMode, FieldVariant, TextArea, TextInput};
 
 use crate::discussion_state::{ComposerKey, DiscussionController};
 
@@ -559,10 +559,17 @@ pub(super) fn CompactField(
             }>
             <div class="vk-comment-native" hidden=move || active.try_get().unwrap_or(false)>
                 <TextArea id label placeholder described_by=description value=native_value on_input=native_input
-                    mode rows=1 grow=true textarea_ref=textarea_ref />
+                    mode variant=FieldVariant::Underline rows=1 grow=true textarea_ref=textarea_ref />
             </div>
             <span id=label_id class="vk-ui-visually-hidden">{label}</span>
             <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
+            // #976: Aa precedes the toolbar it discloses, in reading and focus order.
+            <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
+                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
+                    <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
+                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
+                </span>
+            </div>
             <div class="vk-comment-toolbar" role="group" aria-label="Định dạng nhận xét" hidden=move || !format_open.try_get().unwrap_or(false)
                 on:mousedown=|event| event.prevent_default()>
                 {[("bold","Đậm","B",1_u8),("italic","Nghiêng","I",2_u8)].into_iter().map(|(kind,name,text,bit)| view! {
@@ -587,13 +594,51 @@ pub(super) fn CompactField(
                     }).collect_view()}
                 </Show>
             </div>
-            <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
-                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
-                    <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
-                        expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
-                </span>
-            </div>
             <Show when=move || failed.try_get().unwrap_or(false)><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::discussion_state::Scope;
+
+    // #976: the native field uses the shared Underline recipe, and Aa precedes the toolbar it
+    // discloses so reading, focus and visual order match in the footer row.
+    #[test]
+    fn compact_field_uses_the_shared_underline_and_discloses_the_toolbar_after_aa() {
+        let html = Owner::new().with(|| {
+            let controller = RwSignal::new(DiscussionController::new(
+                Scope {
+                    work_id: "work".into(),
+                    session: None,
+                },
+                crate::contract::CommentsSettings {
+                    comments_open: true,
+                    generation: 1,
+                },
+            ));
+            let composer = StoredValue::new(ComposerKey::Root);
+            let value = Memo::new(|_| String::new());
+            view! {
+                <CompactField id="root-composer".into() label="Viết nhận xét" placeholder="Chia sẻ cảm nhận…"
+                    description=None controller composer value on_input=Callback::new(|_: TextInput| {})
+                    mode=Signal::stored(FieldMode::Editable) />
+            }
+            .to_html()
+        });
+        assert_eq!(html.matches("vk-ui-field--underline").count(), 1, "{html}");
+        assert!(!html.contains("vk-ui-field--floating"), "{html}");
+        let native = html.find("vk-comment-native").unwrap();
+        let rich = html.find("id=\"root-composer-rich\"").unwrap();
+        let aa = html.find("id=\"root-composer-format\"").unwrap();
+        let toolbar = html.find("vk-comment-toolbar").unwrap();
+        assert!(native < rich && rich < aa && aa < toolbar, "{html}");
+        assert!(html.contains("placeholder=\"Chia sẻ cảm nhận…\""), "{html}");
+        assert!(
+            html.contains("aria-expanded=\"false\""),
+            "Aa owns the disclosure: {html}"
+        );
     }
 }

@@ -7114,7 +7114,7 @@ async function discussionReadingAndWrites(page) {
       })()`), `#616 full long composer target remains in AX with a decorative leading icon and trailing close at ${width}/${scale}/${theme}`);
       await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
       check(facts.neutral && facts.fits && facts.linked.every((entry, i) =>
-        entry.onlyLink && entry.twoLines && entry.summaryHandle && entry.size === (i === 0 ? 44 : 40)),
+        entry.onlyLink && entry.twoLines && entry.summaryHandle && entry.size === (i === 0 ? 44 : 32)),
       `#615 linked and deleted identity reflows at ${width}/${scale}/${theme} (${JSON.stringify(facts)})`);
     }
     currentFixture = fixture;
@@ -7372,7 +7372,8 @@ async function discussionReplyLane(page, rootId, expected) {
         decorative: line.pointerEvents === 'none' && line.borderInlineStartColor === outline,
       },
       fits: document.documentElement.scrollWidth <= innerWidth + 1,
-      desktop: innerWidth >= 1024,
+      // #976: the content column follows the thread's own width (20rem), not a viewport breakpoint.
+      desktop: pattern.getBoundingClientRect().width >= 20 * parseFloat(getComputedStyle(document.documentElement).fontSize),
     };
   })()`);
   const visible = expected.replies > 0 || !!(expected.pageControl || expected.kept || expected.composer);
@@ -7471,6 +7472,9 @@ async function discussionR5Geometry(page, width, scale, scenario) {
     const thread = document.querySelector('.vk-discussion-root'), pattern = thread.querySelector('.vk-discussion-thread');
     const root = pattern.querySelector(':scope > .vk-discussion-comment'), group = pattern.querySelector('.vk-discussion-reply-group');
     const composer = thread.querySelector('.vk-feedback-composer'), body = root.querySelector('.vk-discussion-body');
+    // #976: Aa · Gửi follow an engaged composer; measure the open reply composer while it owns focus.
+    composer.querySelector('textarea')?.focus({preventScroll:true});
+    const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const segment = root.querySelector('.vk-discussion-actions .vk-discussion-action-segment[data-root="true"]');
     const rootEndorse = segment?.querySelector('.vk-endorsement .vk-ui-toggle__control');
     const rootReply = segment?.querySelector('[id^="reply-to-"]');
@@ -7521,8 +7525,8 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       ratio(getComputedStyle(group.querySelector('time')).color,surface),
       ratio(getComputedStyle(native).color,fieldBg),
       ratio(getComputedStyle(native, '::placeholder').color,fieldBg),
-      ratio(getComputedStyle(rootEndorse).color, getComputedStyle(rootEndorse).backgroundColor),
-      ratio(getComputedStyle(rootReply).color, getComputedStyle(rootReply).backgroundColor),
+      ratio(getComputedStyle(rootEndorse).color, resolveBackground(rootEndorse)),
+      ratio(getComputedStyle(rootReply).color, resolveBackground(rootReply)),
     ];
     const quietBlocks = controls.length >= 2 && controls.every(control => {
       const ids = control.getAttribute('aria-describedby')?.split(' ') ?? [];
@@ -7532,16 +7536,19 @@ async function discussionR5Geometry(page, width, scale, scenario) {
         && ids.every(id => document.getElementById(id));
     });
     const segmentOrderOk = rootEndorse && rootReply && !!(rootEndorse.compareDocumentPosition(rootReply) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const segmentCornersOk = rootEndorse && rootReply &&
-      getComputedStyle(rootEndorse).borderTopRightRadius === '6px' &&
-      getComputedStyle(rootReply).borderTopLeftRadius === '6px' &&
-      getComputedStyle(segment).columnGap === '2px';
+    // #976: quiet text actions; only an expanded root Trả lời takes a container.
+    const clear = el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)';
+    const segmentCornersOk = rootEndorse && rootReply && clear(rootEndorse) &&
+      (rootReply.getAttribute('aria-expanded') === 'true' ? !clear(rootReply) : clear(rootReply)) &&
+      !segment.querySelector('.vk-ui-button--tonal, [data-surface="tonal"]');
     const headingStatic = document.querySelector('.vk-discussion-head')?.textContent.includes('Nhận xét') &&
       !document.querySelector('.vk-discussion-order') &&
       document.querySelector('#root-list')?.dataset.order === 'oldest-first' &&
       !document.querySelector('#feedback-region select');
     return {root:rect(root), group:rect(group), composer:rect(composer), body:rect(body),
-      segment:rect(segment), avatarLeft:rect(root.querySelector('.vk-discussion-byline .vk-ui-avatar')).left,
+      segment:rect(segment), segmentInset:-parseFloat(getComputedStyle(segment).marginInlineStart),
+      column:pattern.getBoundingClientRect().width >= 20 * rootFont, gapExpected:1.25 * rootFont,
+      avatarLeft:rect(root.querySelector('.vk-discussion-byline .vk-ui-avatar')).left,
       nameLeft:rect(nameEl).left,
       avatars:[avatarMetric(root), ...[...group.querySelectorAll('.vk-discussion-comment')].map(avatarMetric)],
       readerAvatar:document.querySelector('#reader-header .vk-ui-avatar').getBoundingClientRect().width,
@@ -7565,27 +7572,27 @@ async function discussionR5Geometry(page, width, scale, scenario) {
       buttons:[...thread.querySelectorAll('button')].filter(b=>b.checkVisibility()).every(b=>{const r=b.getBoundingClientRect();return r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth+1;})};
   })()`);
   const close = (a,b)=>Math.abs(a-b)<=1.5;
-  const isDesktop = width >= 1024;
+  const isDesktop = geometry.column;
   const expectedLeft = isDesktop ? geometry.nameLeft : geometry.avatarLeft;
   check(
     close(geometry.body.left, expectedLeft)
-      && close(geometry.segment.left, expectedLeft)
+      && close(geometry.segment.left + geometry.segmentInset, expectedLeft)
       && close(geometry.group.left, geometry.composer.left)
       && (isDesktop ? close(geometry.group.left, expectedLeft)
         : geometry.group.left - expectedLeft >= 20 && geometry.group.left - expectedLeft <= 28)
       && close(geometry.group.right, geometry.root.right)
       && close(geometry.composer.right, geometry.root.right),
-    `${scenario}: #616 reply lane and composer align, with desktop on the root author axis and mobile in the gutter (${JSON.stringify(geometry)})`
+    `${scenario}: #976 reply lane and composer align on the root content column when the thread has room, else in the #616 gutter (${JSON.stringify(geometry)})`
   );
   const rootId = await page.eval("document.querySelector('.vk-discussion-root').id.slice(7)");
   await discussionReplyLane(page, rootId, { replies: 3, pageControl: true, composer: true });
-  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.separate && geometry.hitTargets && geometry.gap===16, `${scenario}: symmetrical composer insets, separate 48px actions and 16px reply spacing`);
-  check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and R4 root segmented Ưng|Trả lời 6px inner corners`);
+  check(close(geometry.fieldPadLeft, geometry.fieldPadRight) && geometry.separate && geometry.hitTargets && close(geometry.gap, geometry.gapExpected), `${scenario}: symmetrical composer insets, separate 48px actions and #976 20px reply spacing`);
+  check(geometry.headingStatic && geometry.segmentOrderOk && geometry.segmentCornersOk, `${scenario}: quiet heading, semantic oldest-first order and #976 text Ưng · Trả lời without a passive fill`);
   check(geometry.quietBlocks && geometry.visibleReasons === 0, `${scenario}: each target has an accessible reason and no passive warning takes space`);
   check(geometry.field && geometry.surface==='rgba(0, 0, 0, 0)' && geometry.rootSeg48 && geometry.buttons,
     `${scenario}: compact native field without an extra card, 48px root segment and >=44px targets`);
   check(geometry.readerAvatar === 44 && geometry.avatars.length > 1 && geometry.avatars.every((avatar, i) =>
-    avatar.width === (i === 0 ? 44 : 40) && avatar.height === avatar.width &&
+    avatar.width === (i === 0 ? 44 : 32) && avatar.height === avatar.width &&
     avatar.radius >= avatar.width / 2 && avatar.stroke === 0 && close(avatar.gap, avatar.expectedGap) &&
     (avatar.timeTop >= avatar.identityBottom - 1
       ? close(avatar.timeLeft, avatar.nameLeft)
@@ -7624,13 +7631,15 @@ async function checkDiscussionThemeFrames(page, theme) {
       return rgb[0]*0.2126 + rgb[1]*0.7152 + rgb[2]*0.0722;
     };
     const minima = targets.map(() => Infinity);
+    // #976: the field and text actions are unfilled; use the first painted ancestor.
+    const paint = el => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') return c; } return 'rgb(255, 255, 255)'; };
     document.documentElement.dataset.theme = ${JSON.stringify(theme)};
     // Cover the first style update and the full 160 ms token in normal motion.
     const begin = performance.now();
     do {
       targets.forEach(([fg, bg, pseudo], index) => {
         const a = luminance(getComputedStyle(fg, pseudo).color);
-        const b = luminance(getComputedStyle(bg).backgroundColor);
+        const b = luminance(paint(bg));
         minima[index] = Math.min(minima[index], (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05));
       });
       await new Promise(requestAnimationFrame);

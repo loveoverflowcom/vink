@@ -4,12 +4,19 @@ import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 import { writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
+// #976: Aa and Gửi are clipped while the composer is idle (still focusable). A pointer user
+// reaches them after focusing the field, as a reader does.
+async function engage(page, selector) {
+  const shown = await page.eval(`(document.querySelector(${JSON.stringify(selector + '-format')})?.closest('.vk-comment-format')?.getBoundingClientRect().width ?? 0) > 1`);
+  if (!shown) await page.click(selector);
+}
+
 export async function richDiscussion(page,{args,check,rootId,workId,browserContextId}) {
   const endpoint='/api/v1/works/'+workId+'/discussion';
   const root='#root-composer', reply='#reply-composer-'+rootId;
   const source = async selector => page.eval('document.querySelector('+JSON.stringify(selector)+').value');
   const ready = selector => page.waitFor('document.querySelector('+JSON.stringify(selector+'-rich .cm-content')+') === document.activeElement','focused Comment view');
-  const open = async selector => {await page.click(selector+'-format'); await ready(selector);};
+  const open = async selector => {await engage(page, selector); await page.click(selector+'-format'); await ready(selector);};
   const enter = text => page.send('Input.insertText',{text});
   const requests=[];
   const listener = event => {
@@ -160,6 +167,7 @@ export async function delayedCommentImport(page,{args,check,workId}) {
   await page.goto(args.base+'/tac-pham/'+workId);
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#root-composer-format')",'cold textarea hydrated');
   const pending=await holdAnswer(page,'GET',path);
+  await engage(page, editor);
   await page.click(editor+'-format');
   check(await pending.held()===200,'held actual editor asset before import');
   await page.click(editor);
@@ -172,7 +180,7 @@ export async function delayedCommentImport(page,{args,check,workId}) {
   await page.goto(args.base+'/tac-pham/'+workId);
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#root-composer-format')",'fresh document after prior editing session');
   const failed=await holdAnswer(page,'GET',path);
-  await page.click(editor+'-format'); await failed.held(); await failed.finish(true);
+  await engage(page, editor); await page.click(editor+'-format'); await failed.held(); await failed.finish(true);
   await page.waitFor("document.querySelector('.vk-compact-field [role=status]')?.textContent.includes('Chưa thể định dạng')",'import failure feedback');
   await page.typeAtEnd(editor,'Nháp khi tải lỗi');
   check(await page.eval("document.querySelector('#root-composer').value==='Nháp khi tải lỗi' && !document.querySelector('[data-vink-editor=comment]')"),'failed import leaves editable textarea');
@@ -191,29 +199,35 @@ export async function commentFormatState(page, {args, check}) {
   const nativeLayout = () => page.eval(`(() => {
     const field = document.querySelector('${root}'), aa = document.querySelector('${root}-format'),
       send = document.querySelector('${root}-send'), surface = field.closest('.vk-feedback-composer__compact');
-    const f = field.getBoundingClientRect(), a = aa.getBoundingClientRect(), b = send.getBoundingClientRect();
+    const f = field.getBoundingClientRect(), a = aa.closest('.vk-comment-format').getBoundingClientRect(), b = send.getBoundingClientRect(), s = surface.getBoundingClientRect();
     const style = getComputedStyle(field), label = send.querySelector('.vk-ui-button__label');
+    const bar = getComputedStyle(field.closest('.vk-ui-field__control'), '::after');
     return { height:f.height, pointerRing:style.outlineStyle, bg:getComputedStyle(surface).backgroundColor,
-      row:f.right <= a.left + 1 && a.right <= b.left + 1, separated:f.bottom <= a.top + 1 && f.bottom <= b.top + 1,
+      line:style.boxShadow, bar:bar.transform, barHeight:bar.height, fullWidth:f.width >= s.width - 1,
+      clipped:a.width <= 1 && b.width <= 1, separated:f.bottom <= a.top + 1 && f.bottom <= b.top + 1 && a.right <= b.left + 1,
       name:field.labels[0]?.textContent.trim(), sendWidth:b.width, sendHeight:b.height,
       textVisible:getComputedStyle(label).position !== 'absolute',
       nativeOnly:!surface.querySelector('.cm-content'), focused:document.activeElement === field };
   })()`);
   const idle = await nativeLayout();
-  check(idle.row && idle.name === 'Viết nhận xét' && idle.sendWidth >= 48 && idle.sendHeight >= 48 &&
-    !idle.textVisible && idle.nativeOnly, 'idle compact surface has a named native field and icon Send');
+  check(idle.fullWidth && idle.clipped && idle.name === 'Viết nhận xét' && idle.nativeOnly &&
+    idle.bg === 'rgba(0, 0, 0, 0)' && /1px/.test(idle.line) && idle.bar !== 'none',
+    '#976 idle composer is one named underline field; Aa and Gửi stay clipped in the focus order ' + JSON.stringify(idle));
   await page.eval(`document.querySelector('${root}').scrollIntoView({block:'center'})`);
   await page.capture('849-idle-native-390', {target:root, boundary:'real-reader'});
   await page.click(root);
+  await page.waitFor(`getComputedStyle(document.querySelector('${root}').closest('.vk-ui-field__control'), '::after').transform === 'none'`, 'focus bar opens');
   const pointer = await nativeLayout();
   check(pointer.focused && pointer.separated && pointer.height > idle.height && pointer.textVisible && pointer.nativeOnly &&
-    pointer.bg !== idle.bg && pointer.pointerRing === 'none',
-    'pointer expands the same native surface without a perimeter outline ' + JSON.stringify({idle, pointer}));
+    pointer.bg === idle.bg && pointer.pointerRing === 'none' && pointer.bar === 'none' && pointer.barHeight === '2px' &&
+    pointer.sendWidth >= 48 && pointer.sendHeight >= 48,
+    '#976 pointer reveals Aa · Gửi under the same native field with a 2px primary bar, no surface or outline ' + JSON.stringify({idle, pointer}));
   await page.capture('849-pointer-native-390', {target:root, boundary:'real-reader'});
   await page.key('Tab', 0);
   await page.key('Tab', 8);
+  await page.waitFor(`getComputedStyle(document.querySelector('${root}').closest('.vk-ui-field__control'), '::after').transform === 'none'`, 'keyboard focus bar');
   const keyboard = await nativeLayout();
-  check(keyboard.focused && keyboard.pointerRing === 'solid', 'Tab back to the editor shows an outline');
+  check(keyboard.focused && keyboard.bar === 'none' && keyboard.separated, 'Tab back to the editor shows the 2px focus bar and the action row');
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors',value:'active'}]});
   await page.click(root);
   check((await nativeLayout()).pointerRing === 'solid', 'forced colors retains the focus outline under pointer input');
@@ -295,6 +309,7 @@ export async function commentFormatState(page, {args, check}) {
 
   await page.reload();
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer-format')", 'fresh rich editor');
+  await engage(page, root);
   await page.click(root + '-format');
   await page.waitFor("document.activeElement?.classList.contains('cm-content')", 'Comment editor focus');
   await page.send('Input.insertText', {text:'mưa'});
@@ -377,6 +392,7 @@ export async function commentKeyboardViewport(page, {args, check}) {
   await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer-format')", 'Reader for reduced viewport');
   await page.eval("document.documentElement.style.fontSize='200%'");
+  await engage(page, '#root-composer');
   await page.click('#root-composer-format');
   await page.waitFor("document.activeElement === document.querySelector('#root-composer-rich .cm-content')", 'focused Comment editor');
   await page.send('Input.insertText', {text:'Mưa trên phố'});
