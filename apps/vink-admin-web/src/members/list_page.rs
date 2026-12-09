@@ -2,13 +2,14 @@
 
 use leptos::prelude::*;
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, ContentRegion, EmptyKind, Heading,
-    HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, SearchField, SearchVariant, SkeletonShape, Text, TextInput, TextTone, TypeRole,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, ContentRegion,
+    EmptyKind, Heading, HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind,
+    RecoveryAction, RecoveryIntent, SearchField, SearchVariant, SkeletonShape, Text, TextInput,
+    TextTone, TypeRole,
 };
 
+use super::MembersStore;
 use super::state::{ListState, ModerationStatus, moderation_status};
-use super::{MembersStore, member_initials};
 use crate::api;
 
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
@@ -220,16 +221,23 @@ pub fn MembersPage() -> impl IntoView {
                                     <li class="vk-admin-list__item" data-member=pid>
                                         <a
                                             id=link_id
-                                            class="vk-admin-row"
+                                            class="vk-admin-row vk-admin-row--member"
                                             href=href
                                             on:click=move |_| {
                                                 let member = row.get_untracked();
                                                 store.record_open_profile(&member);
                                             }
                                         >
-                                            <span class="vk-admin-avatar" aria-hidden="true">
-                                                {move || row.with(|m| member_initials(&m.display_name))}
-                                            </span>
+                                            {move || row.with(|m| view! {
+                                                <Avatar
+                                                    name=m.display_name.clone()
+                                                    identity_key=m.principal_id.clone()
+                                                    size=AvatarSize::Reader
+                                                    kind=AvatarKind::Account
+                                                    decorative=true
+                                                />
+                                            })}
+                                            <span class="vk-admin-row__body">
                                             <span class="vk-admin-row__identity">
                                                 <span class="vk-admin-row__name">
                                                     {move || row.with(|m| m.display_name.clone())}
@@ -254,6 +262,10 @@ pub fn MembersPage() -> impl IntoView {
                                                     })
                                                     .collect_view()}
                                             </span>
+                                            </span>
+                                            <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                <Icon name=IconName::ExpandMore />
+                                            </span>
                                         </a>
                                     </li>
                                 }
@@ -274,7 +286,7 @@ pub fn MembersPage() -> impl IntoView {
                         >
                             <Button
                                 id="members-load-more"
-                                variant=ButtonVariant::Outlined
+                                variant=ButtonVariant::Tonal
                                 state=load_more_state
                                 on_press=move |_| store.load_more()
                             >"Tải thêm"</Button>

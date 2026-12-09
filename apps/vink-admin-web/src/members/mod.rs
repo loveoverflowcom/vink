@@ -255,29 +255,6 @@ pub fn scroll_window_to_top() {
     }
 }
 
-pub fn member_initials(display_name: &str) -> String {
-    let words: Vec<&str> = display_name
-        .split_whitespace()
-        .filter(|w| w.chars().any(char::is_alphanumeric))
-        .collect();
-    let first_char = |word: &str| {
-        word.chars()
-            .find(|c| c.is_alphanumeric())
-            .map(|c| c.to_uppercase().collect::<String>())
-    };
-    match (words.first(), words.last()) {
-        (Some(first), Some(last)) if words.len() > 1 => {
-            let mut out = first_char(first).unwrap_or_default();
-            if let Some(ch) = first_char(last) {
-                out.push_str(&ch);
-            }
-            if out.is_empty() { "?".into() } else { out }
-        }
-        (Some(only), _) => first_char(only).unwrap_or_else(|| "?".into()),
-        _ => "?".into(),
-    }
-}
-
 pub fn browser_back() -> bool {
     #[cfg(target_arch = "wasm32")]
     {
@@ -288,18 +265,5 @@ pub fn browser_back() -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         false
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn member_initials_preserves_vietnamese_unicode_and_fallbacks() {
-        assert_eq!(member_initials("Ánh Thư"), "ÁT");
-        assert_eq!(member_initials("Đặng Hoàng Minh"), "ĐM");
-        assert_eq!(member_initials("tuyết"), "T");
-        assert_eq!(member_initials("   "), "?");
     }
 }

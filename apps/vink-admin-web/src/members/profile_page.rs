@@ -5,10 +5,11 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionPhase, ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole,
-    DismissPolicy, DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Select, SelectVariant, Space, Stack,
-    StatusBadge, Surface, SurfaceTone, Text, TextArea, TextInput, TextTone, Tone, TypeRole,
+    ActionPhase, ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ChoiceOption,
+    Dialog, DialogRole, DismissPolicy, DismissReason, FieldVariant, Heading, HeadingLevel, Icon,
+    IconName, InlineNotice, LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Select,
+    SelectVariant, Space, Stack, StatusBadge, Surface, SurfaceTone, Text, TextArea, TextInput,
+    TextTone, Tone, TypeRole,
 };
 
 use super::state::{
@@ -16,7 +17,7 @@ use super::state::{
     begin_subject_read, intent_still_valid, moderation_status, now_unix_seconds, reason_error,
     rfc3339_after_days,
 };
-use super::{MembersStore, browser_back, member_initials};
+use super::{MembersStore, browser_back};
 use crate::api::{self, Failure, MemberLookup};
 use crate::reauth::Reauth;
 use crate::session::Answer;
@@ -839,17 +840,22 @@ pub fn ProfilePage() -> impl IntoView {
                     let last_seat_pid = member_id.clone();
 
                     view! {
-                        <header class="vk-admin-page__header">
-                            <div class="vk-admin-profile-head">
-                                <span class="vk-admin-avatar vk-admin-avatar--lg" aria-hidden="true">
-                                    {member_initials(&name)}
-                                </span>
-                                <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                    <Heading level=HeadingLevel::H1 id="admin-page-title">
-                                        {name.clone()}
-                                        {is_self.then_some(" (Bạn)")}
-                                    </Heading>
-                                </div>
+                        <header class="vk-admin-profile-head">
+                            <span class="vk-admin-profile-head__avatar">
+                                <Avatar
+                                    name=name.clone()
+                                    identity_key=member_id.clone()
+                                    size=AvatarSize::Reader
+                                    kind=AvatarKind::Account
+                                    decorative=true
+                                />
+                            </span>
+                            <div class="vk-admin-profile-head__text">
+                            <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                                <Heading level=HeadingLevel::H1 id="admin-page-title">
+                                    {name.clone()}
+                                    {is_self.then_some(" (Bạn)")}
+                                </Heading>
                             </div>
                             <dl id="profile-facts" class="vk-admin-facts">
                                 <dt>"Địa chỉ"</dt>
@@ -859,6 +865,7 @@ pub fn ProfilePage() -> impl IntoView {
                                 <dt>"Mã định danh"</dt>
                                 <dd><code class="vk-admin-code">{member_id}</code></dd>
                             </dl>
+                            </div>
                         </header>
 
                         {is_deleted.then(|| view! {
@@ -872,14 +879,19 @@ pub fn ProfilePage() -> impl IntoView {
                         <section id="profile-moderator" aria-labelledby="profile-moderator-title">
                             <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-moderator-title">
-                                        "Quyền Moderator toàn Vink"
-                                    </Heading>
+                                    <div class="vk-admin-card-title">
+                                        <span class="vk-admin-card-icon" data-kind="mod" aria-hidden="true">
+                                            <Icon name=IconName::VerifiedUserOutline />
+                                        </span>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-moderator-title">
+                                            "Quyền Moderator toàn Vink"
+                                        </Heading>
+                                    </div>
                                     <Text role=TypeRole::Body tone=TextTone::Muted>
                                         "Một bổ nhiệm toàn Vink cho cả Tác phẩm (Works) và Nhận xét (Comments) trên vink.forum (ADM-01@r3). Độc lập hoàn toàn với ghế Admin."
                                     </Text>
 
-                                    <div class="vk-admin-fact-line" id="moderator-status">
+                                    <div class="vk-admin-fact-line vk-admin-status-box" id="moderator-status">
                                         {match moderation {
                                             ModerationStatus::Appointed { expires_at: None } => view! {
                                                 <StatusBadge
@@ -993,7 +1005,7 @@ pub fn ProfilePage() -> impl IntoView {
                                             view! {
                                                 <Button
                                                     id="action-appoint"
-                                                    variant=ButtonVariant::Filled
+                                                    variant=ButtonVariant::Tonal
                                                     has_popup="dialog"
                                                     accessible_label=Signal::stored(format!("Bổ nhiệm Moderator cho {name_appoint}"))
                                                     state=Signal::derive(move || {
@@ -1050,14 +1062,19 @@ pub fn ProfilePage() -> impl IntoView {
                         <section id="profile-seat" aria-labelledby="profile-seat-title">
                             <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-seat-title">
-                                        "Ghế Admin"
-                                    </Heading>
+                                    <div class="vk-admin-card-title">
+                                        <span class="vk-admin-card-icon" data-kind="seat" aria-hidden="true">
+                                            <Icon name=IconName::LockOutline />
+                                        </span>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-seat-title">
+                                            "Ghế Admin"
+                                        </Heading>
+                                    </div>
                                     <Text role=TypeRole::Body tone=TextTone::Muted>
                                         "Ghế Admin cấp quyền đăng nhập và thao tác trên Vink Admin; độc lập với quyền Moderator. Mọi thay đổi ghế yêu cầu xác thực trong 5 phút gần nhất."
                                     </Text>
 
-                                    <div class="vk-admin-status-row" id="seat-status">
+                                    <div class="vk-admin-status-row vk-admin-status-box" id="seat-status">
                                         <StatusBadge
                                             phase=Signal::stored(if has_seat {
                                                 ActionPhase::Confirmed
@@ -1117,7 +1134,7 @@ pub fn ProfilePage() -> impl IntoView {
                                                 view! {
                                                     <Button
                                                         id="action-add-seat"
-                                                        variant=ButtonVariant::Filled
+                                                        variant=ButtonVariant::Tonal
                                                         has_popup="dialog"
                                                         accessible_label=Signal::stored(label_add)
                                                         state=Signal::derive(move || {

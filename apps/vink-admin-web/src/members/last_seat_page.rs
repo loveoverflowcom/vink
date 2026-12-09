@@ -599,7 +599,7 @@ pub fn LastSeatPage() -> impl IntoView {
             </header>
 
             <ol id="last-seat-steps" class="vk-admin-steps" aria-label="Các bước thu hồi ghế cuối">
-                {[(1usize, "1. Hậu quả và lý do"), (2, "2. Mật khẩu"), (3, "3. Mã email")]
+                {[(1usize, "Hậu quả và lý do"), (2, "Mật khẩu"), (3, "Mã email")]
                     .into_iter()
                     .map(|(n, label)| {
                         let is_current = move || current_step.get().number() == n;
@@ -618,7 +618,11 @@ pub fn LastSeatPage() -> impl IntoView {
                                     }
                                 }
                             >
-                                {label}
+                                <span class="vk-admin-step__number" aria-hidden="true">{n}</span>
+                                <span class="vk-admin-step__label">
+                                    <span class="vk-ui-visually-hidden">{format!("Bước {n}: ")}</span>
+                                    {label}
+                                </span>
                             </li>
                         }
                     })
@@ -669,6 +673,7 @@ pub fn LastSeatPage() -> impl IntoView {
                     </Show>
                 }
             >
+                <div class="vk-admin-last-seat-layout">
                 <div id="last-seat-panel">
                     {move || match current_step.get() {
                         Step::Consequence => {
@@ -679,7 +684,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                             "Bước 1 · Xác nhận hậu quả và nhập lý do"
                                         </Heading>
                                         <InlineNotice
-                                            tone=Tone::Warning
+                                            tone=Tone::Error
                                             title="Hậu quả khi thu hồi ghế Admin cuối cùng"
                                             message=format!(
                                                 "Tài khoản {} đang giữ ghế Admin duy nhất trên Vink. Sau khi thu hồi, hệ thống sẽ còn 0 ghế Admin và bạn sẽ mất quyền Staff ngay lập tức.",
@@ -793,12 +798,6 @@ pub fn LastSeatPage() -> impl IntoView {
                                         "Bước 2 · Nhập mật khẩu để cấp challenge riêng"
                                     </Heading>
                                     <dl class="vk-admin-facts">
-                                        <dt>"Đích thu hồi"</dt>
-                                        <dd>{move || target_name.get()}</dd>
-                                        <dt>"Mã định danh"</dt>
-                                        <dd><code class="vk-admin-code">{move || principal_id.get()}</code></dd>
-                                        <dt>"Ghế hiện hành"</dt>
-                                        <dd>"1 ghế Admin (duy nhất)"</dd>
                                         <dt>"Lý do"</dt>
                                         <dd>{move || reason_value.get()}</dd>
                                         <dt>"Hậu quả"</dt>
@@ -893,12 +892,6 @@ pub fn LastSeatPage() -> impl IntoView {
                                         "Bước 3 · Nhập mã email để hoàn tất thu hồi ghế cuối"
                                     </Heading>
                                     <dl class="vk-admin-facts">
-                                        <dt>"Đích thu hồi"</dt>
-                                        <dd>{move || target_name.get()}</dd>
-                                        <dt>"Mã định danh"</dt>
-                                        <dd><code class="vk-admin-code">{move || principal_id.get()}</code></dd>
-                                        <dt>"Ghế hiện hành"</dt>
-                                        <dd>"1 ghế Admin (duy nhất)"</dd>
                                         <dt>"Lý do"</dt>
                                         <dd>{move || reason_value.get()}</dd>
                                         <dt>"Hậu quả"</dt>
@@ -974,6 +967,22 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                         .into_any(),
                     }}
+                </div>
+                <aside id="last-seat-binding" class="vk-admin-binding" aria-labelledby="last-seat-binding-title">
+                    <Heading level=HeadingLevel::H2 role=TypeRole::Label id="last-seat-binding-title">
+                        "Thao tác gắn với"
+                    </Heading>
+                    <dl class="vk-admin-binding__facts">
+                        <dt>"Người thực hiện"</dt>
+                        <dd>{move || target_name.get()}</dd>
+                        <dt>"Ghế bị thu hồi"</dt>
+                        <dd>{move || format!("Ghế Admin của {}", target_name.get())}</dd>
+                        <dt>"Mã định danh"</dt>
+                        <dd><code class="vk-admin-code">{move || principal_id.get()}</code></dd>
+                        <dt>"Ghế hiện hành"</dt>
+                        <dd>"1 ghế Admin (duy nhất)"</dd>
+                    </dl>
+                </aside>
                 </div>
             </Show>
         </section>

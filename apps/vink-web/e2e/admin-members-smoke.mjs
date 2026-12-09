@@ -142,6 +142,34 @@ async function adminSignInFull(page, account, ctx) {
   await page.click('#staff-sign-in-code-submit');
 }
 
+// R2 #914 artboards 01/02/03/12: the same real state at phone, rail and wide widths, light and
+// dark, for side-by-side review against the design. PNGs are written only with --capture full.
+async function captureMembersR2(page, scene, target) {
+  try {
+    for (const [width, themes] of [[390, ['light', 'dark']], [834, ['light']], [1440, ['light', 'dark']]]) {
+      await page.viewport(width, 900);
+      await page.eval('window.scrollTo(0, 0)');
+      for (const theme of themes) {
+        await page.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: theme }],
+        });
+        await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+        await page.capture(`admin-926-${scene}-${width}x900-${theme}`, {
+          scenario: '#926-admin-members-r2',
+          state: scene,
+          requestedScene: { width, height: 900, scale: 100, theme: 'system' },
+          emulatedColorScheme: theme,
+          target,
+          boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+        });
+      }
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+  }
+}
+
 async function checkNoOverflow(page, label, check) {
   for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
@@ -163,6 +191,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
     'members first page loaded with cursor continuation');
   await checkNoOverflow(staff, '/thanh-vien', check);
+  await captureMembersR2(staff, 'danh-sach', '#members-list');
 
   // Check 4 navigation destinations and pill search bar presence (R2 00/01/12/15).
   const navCount = await staff.eval("document.querySelectorAll('#admin-rail .vk-ui-nav-item').length");
@@ -366,9 +395,11 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.goto(origin + `/thanh-vien/${principalAdmin}`);
   await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
     'viewer sole seat shows Thao tác ghế cuối');
+  await captureMembersR2(staff, 'ho-so', '#profile-heading');
   await staff.click('#action-last-seat');
   await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}/ghe-cuoi' && Boolean(document.querySelector('#last-seat-step1-next'))`,
     'last-seat Step 1 renders');
+  await captureMembersR2(staff, 'ghe-cuoi', '#last-seat-heading');
 
   await setInput(staff, '#last-seat-reason', 'verify #879 last seat self revoke');
   await setCheckbox(staff, '#last-seat-confirm', true);
