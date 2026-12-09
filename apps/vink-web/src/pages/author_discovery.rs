@@ -1,6 +1,6 @@
 //! Actor-free author search inside Khám phá. The hydrated Follow overlay has its own session scope.
 use leptos::prelude::*;
-use leptos_meta::{Link, Meta, Title};
+use leptos_meta::Title;
 use leptos_router::hooks::use_navigate;
 use vink_ui::{Heading, HeadingLevel, TypeRole};
 
@@ -71,7 +71,6 @@ pub(crate) fn author_search_content(
     // #738: in Tất cả, tag filters narrow the works group only; authors keep their own scope.
     let tag_scope_note = combined && !context.query.tags.is_empty();
     let first = context.search_in(SearchScope::Authors);
-    let all_href = first.href(None);
     let url_has_cursor = context.query.cursor.is_some();
     let context = StoredValue::new(context);
     let AuthorSearchRead {
@@ -92,7 +91,7 @@ pub(crate) fn author_search_content(
     #[cfg(not(feature = "browser"))]
     let own_handle = Signal::stored(None);
 
-    let canonical = crate::canonical_url(&all_href);
+    let canonical = context.with_value(|ctx| crate::canonical_url(&ctx.href(None)));
     let navigate = use_navigate();
     let reset = move || {
         return_notice.set(false);
@@ -127,8 +126,7 @@ pub(crate) fn author_search_content(
     view! {
         {(!combined).then(|| view! {
             <Title text="Tìm tác giả · Vink" />
-            <Meta name="description" content="Tìm tác giả Vink theo bút danh hoặc @handle." />
-            <Link rel="canonical" href=canonical />
+            <super::PublicHead title="Tìm tác giả".to_owned() description="Tìm tác giả Vink theo bút danh hoặc @handle.".to_owned() canonical />
         })}
         <section id=RESULTS_SECTION tabindex=combined.then_some("-1") aria-label=combined.then_some("Tác giả") aria-labelledby=(!combined).then_some(RESULTS_HEADING) class="vk-author-search vk-author-search__results grid [grid-template-columns:minmax(0,1fr)] gap-vk-3 [min-inline-size:0] wrap-anywhere">
             {(!combined).then(|| q.with_value(|q| results_heading(q)))}
@@ -236,7 +234,7 @@ fn SearchError(
         ),
     };
     view! {
-        <div class="vk-author-search__error grid gap-vk-2" id="author-search-error" role="alert">
+        <div data-nosnippet="" class="vk-author-search__error grid gap-vk-2" id="author-search-error" role="alert">
             {if can_retry {
                 view! {
                     <Heading level=HeadingLevel::H3 role=TypeRole::Title>{message}</Heading>
@@ -384,7 +382,7 @@ fn AuthorResults(
                         ("Danh sách đã thay đổi. Hãy tìm lại từ trang đầu.", true),
                     _ => ("Chưa tải thêm được tác giả.", false),
                 };
-                view! { <div class="vk-author-search__error grid gap-vk-2" role="alert">
+                view! { <div data-nosnippet="" class="vk-author-search__error grid gap-vk-2" role="alert">
                     <p>{message}</p>
                     {restart.then(|| view! { <FirstSearchPage context on_restart /> })}
                 </div> }

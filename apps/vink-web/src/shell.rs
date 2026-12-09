@@ -242,66 +242,72 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
             skip_label="Bỏ qua tới nội dung"
             context=context
             rail=move || view! {
-                <NavigationRail
-                    id="navigation"
-                    label="Không gian Vink"
-                    nav_label="Điều hướng chính"
-                    expanded=Signal::derive(move || match window_class.get() {
-                        WindowClass::Medium => rail_open.get(),
-                        _ => layout.get().rail_expanded(),
-                    })
-                    modal_controls=Signal::derive(move || (window_class.get() == WindowClass::Medium).then_some(RAIL_MODAL))
-                    expand_label="Mở rộng điều hướng"
-                    collapse_label="Thu gọn điều hướng"
-                    on_toggle=toggle
-                    destinations=primary(false)
-                    utility=move || view! { <RailBell current=inbox_route.into() open=popover_open.into()
-                        page_only on_open=open_notifications /> }
-                    account=move || view! {
-                        <AccountLink guest=guest.into() current=active(Destination::Me) />
-                    }
-                />
+                <div class="contents" data-nosnippet="">
+                    <NavigationRail
+                        id="navigation"
+                        label="Không gian Vink"
+                        nav_label="Điều hướng chính"
+                        expanded=Signal::derive(move || match window_class.get() {
+                            WindowClass::Medium => rail_open.get(),
+                            _ => layout.get().rail_expanded(),
+                        })
+                        modal_controls=Signal::derive(move || (window_class.get() == WindowClass::Medium).then_some(RAIL_MODAL))
+                        expand_label="Mở rộng điều hướng"
+                        collapse_label="Thu gọn điều hướng"
+                        on_toggle=toggle
+                        destinations=primary(false)
+                        utility=move || view! { <RailBell current=inbox_route.into() open=popover_open.into()
+                            page_only on_open=open_notifications /> }
+                        account=move || view! {
+                            <AccountLink guest=guest.into() current=active(Destination::Me) />
+                        }
+                    />
+                </div>
                 <script inner_html=rail_bootstrap(context.get_untracked())></script>
             }
             bar=move || view! {
-                <BottomNavigation
-                    id="bottom-navigation"
-                    label="Điều hướng mobile"
-                    destinations=primary(false)
-                    trailing=move || view! {
-                        <Show when=move || notifications.available()>
-                            <NavItem destination=Destination::Notifications.nav() active=inbox_route
-                                active_icon=IconName::Notifications accessible_label=notification_name
-                                badge=move || view! { <NotificationBadge state=badge /> } />
-                        </Show>
-                        <AccountLink guest=guest.into() current=active(Destination::Me) />
-                    }
-                />
-            }
-            overlays=move || view! {
-                <span class="vk-notif-text-probe" aria-hidden="true" node_ref=text_probe></span>
-                <ShellDialog id=POPOVER class="vk-notif-popover" label="Thông báo"
-                    labelledby="notification-popover-title"
-                    dialog=popover on_close=Callback::new(move |reason| { close_notifications(reason); })>
-                    <InboxPopover open=popover_open.into() on_close=Callback::new(move |()| { close_notifications(CloseReason::Dismiss); }) />
-                </ShellDialog>
-                <ShellDialog id=RAIL_MODAL class="vk-rail-modal m-0 p-0 [border:0] [max-inline-size:100%] [max-block-size:100%]" label="Điều hướng chính"
-                    dialog=rail_modal on_close=Callback::new(move |reason| { close_rail(reason); })>
-                    <NavigationRail
-                        id="navigation-expanded"
-                        label="Không gian Vink"
-                        nav_label="Điều hướng chính"
-                        expanded=Signal::stored(true)
-                        expand_label="Mở rộng điều hướng"
-                        collapse_label="Thu gọn điều hướng"
-                        on_toggle=Callback::new(move |()| { close_rail(CloseReason::Dismiss); })
-                        destinations=primary(true)
-                        account=move || view! {
-                            <AccountLink guest=guest.into()
-                                current=Signal::derive(move || rail_open.get() && current.get() == Some(Destination::Me)) />
+                <div class="contents" data-nosnippet="">
+                    <BottomNavigation
+                        id="bottom-navigation"
+                        label="Điều hướng mobile"
+                        destinations=primary(false)
+                        trailing=move || view! {
+                            <Show when=move || notifications.available()>
+                                <NavItem destination=Destination::Notifications.nav() active=inbox_route
+                                    active_icon=IconName::Notifications accessible_label=notification_name
+                                    badge=move || view! { <NotificationBadge state=badge /> } />
+                            </Show>
+                            <AccountLink guest=guest.into() current=active(Destination::Me) />
                         }
                     />
-                </ShellDialog>
+                </div>
+            }
+            overlays=move || view! {
+                <div class="contents" data-nosnippet="">
+                    <span class="vk-notif-text-probe" aria-hidden="true" node_ref=text_probe></span>
+                    <ShellDialog id=POPOVER class="vk-notif-popover" label="Thông báo"
+                        labelledby="notification-popover-title"
+                        dialog=popover on_close=Callback::new(move |reason| { close_notifications(reason); })>
+                        <InboxPopover open=popover_open.into() on_close=Callback::new(move |()| { close_notifications(CloseReason::Dismiss); }) />
+                    </ShellDialog>
+                    <ShellDialog id=RAIL_MODAL class="vk-rail-modal m-0 p-0 [border:0] [max-inline-size:100%] [max-block-size:100%]" label="Điều hướng chính"
+                        dialog=rail_modal on_close=Callback::new(move |reason| { close_rail(reason); })>
+                        <NavigationRail
+                            id="navigation-expanded"
+                            label="Không gian Vink"
+                            nav_label="Điều hướng chính"
+                            expanded=Signal::stored(true)
+                            expand_label="Mở rộng điều hướng"
+                            collapse_label="Thu gọn điều hướng"
+                            on_toggle=Callback::new(move |()| { close_rail(CloseReason::Dismiss); })
+                            destinations=primary(true)
+                            account=move || view! {
+                                <AccountLink guest=guest.into()
+                                    current=Signal::derive(move || rail_open.get() && current.get() == Some(Destination::Me)) />
+                            }
+                        />
+                    </ShellDialog>
+                </div>
             }
         >
             {children()}

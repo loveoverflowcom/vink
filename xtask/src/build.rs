@@ -165,6 +165,16 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
     )?;
     link_static_namespaces(&site, &pkg, &digests)?;
     link_avatar_namespaces(&site, &pkg)?;
+    let favicon = "vpen-r1-mark-light-96.png";
+    let aliases = site.join("pkg/brand");
+    crate::web_assets::require_local_path(&root, &aliases)?;
+    std::fs::create_dir_all(&aliases).map_err(|e| e.to_string())?;
+    let pending_icon = tempfile::NamedTempFile::new_in(&aliases).map_err(|e| e.to_string())?;
+    std::fs::copy(pkg.join("brand").join(favicon), pending_icon.path())
+        .map_err(|e| e.to_string())?;
+    pending_icon
+        .persist(aliases.join(favicon))
+        .map_err(|e| e.to_string())?;
     let index_started = Instant::now();
     let pending = site.join("index.tmp");
     // Unlink a pending entry left by an interrupted run (including a symlink).

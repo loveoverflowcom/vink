@@ -12,7 +12,7 @@ use crate::ui::empty_state::{EmptyState, NotFoundContent};
 
 pub(crate) mod owner;
 
-const CURSOR: &str = "trang-bo-suu-tap";
+pub(super) const CURSOR: &str = "trang-bo-suu-tap";
 const CONTEXT: &str = "bo-suu-tap";
 pub(super) const DESK_PATH: &str = "/ban-viet/bo-suu-tap";
 
@@ -179,8 +179,12 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                     let id = summary.collection_id;
                     let name = summary.name;
                     let items = collection.members.items;
+                    let canonical = crate::canonical_url(&page_href(&format!("/bo-suu-tap/{id}"), "", requested.1.as_deref()));
+                    let description = summary.description.clone().filter(|s| !s.trim().is_empty())
+                        .unwrap_or_else(|| format!("Bộ sưu tập {name} trên Vink."));
                     view! {
                         <Title text=format!("{name} · Vink") />
+                        <super::PublicHead title=name.clone() description canonical />
                         <section class="vk-collections vk-collections--page" aria-labelledby="collection-title">
                             <header class="vk-collections__public-heading">
                             <h1 id="collection-title" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
@@ -188,7 +192,7 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                             <p class="vk-muted">{count_label(count)}</p>
                             </header>
                             {if items.is_empty() {
-                                view! { <p>"Chưa có tác phẩm có thể đọc trong bộ này."</p> }.into_any()
+                                view! { <p><span data-nosnippet="">"Chưa có tác phẩm có thể đọc trong bộ này."</span></p> }.into_any()
                             } else {
                                 view! { <ol class="vk-collections__items">
                                     {items.into_iter().map(|item| {

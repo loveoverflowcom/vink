@@ -28,6 +28,20 @@ Node phục vụ asset ở loopback và chuyển API/health tới cổng thứ h
 
 Container target `api` của [Containerfile](../../infra/Containerfile) build `vink-app` với `--no-default-features`; runtime dùng `serve-api`. Target `worker` cũng bỏ dependency Leptos. `cargo xtask infra build-images docker linux/amd64 --api-only` đóng gói bộ `api/worker/identity`. Workflow publish-images có input `api_only=true` để smoke/publish ba image backend; giữ `website=false` khi chọn bộ này. Build frontend và API thực thi độc lập.
 
+## Metadata của URL công khai
+
+Host App với `legacy-ssr` ghi head theo projection công khai vào HTML trả về. Khi hydrate hoặc điều hướng, cùng component cập nhật head theo trang đang mở. Host standalone trả index chung và favicon trước JavaScript. Sau khi mount và đọc API thành công, standalone dùng cùng metadata. Khi API gián đoạn, shell vẫn mở được. [Router Web](../../apps/vink-web/src/lib.rs) · [Metadata](../../apps/vink-web/src/pages/metadata.rs)
+
+| URL | Canonical và nội dung chia sẻ |
+| --- | --- |
+| `/` | Trang Khám phá có dữ liệu WebSite. Tìm kiếm giữ phạm vi, từ khóa, bộ lọc và cursor của kết quả. Xếp hạng giữ bảng và kỳ đang chọn. Feed cá nhân dùng noindex. |
+| `/the/:slug` | Dùng slug chuẩn từ kết quả phân giải thẻ cùng bộ lọc và cursor. Thẻ đang dùng lấy tên và mô tả công khai. |
+| `/tac-pham/:id` | URL tác phẩm độc lập với ngữ cảnh quay lại. Bản Published cung cấp tiêu đề, trích đoạn và CreativeWork. Trang thay thế chỉ hiển thị dữ kiện theo chính sách thu hồi. |
+| `/@handle` | Dùng địa chỉ hiện hành, giữ cursor của danh sách tác phẩm và bộ sưu tập. Preview dùng bút danh và bio công khai. |
+| `/bo-suu-tap/:id` | Dùng ID và cursor của trang thành viên. Tên và mô tả lấy từ bộ sưu tập công khai đã duyệt. |
+
+Hai host công bố PNG 96 px tại `/pkg/brand/vpen-r1-mark-light-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Thẻ SVG thích ứng tiếp tục theo theme trình duyệt. Ảnh chia sẻ vuông dùng mark R1 512 px. [Nguồn V-pen R1](../../apps/vink-web/assets/brand/README.md)
+
 ## Đóng gói, phát hành và rollback FE
 
 Giữ hai thư mục artifact bất biến từ hai checkout sạch A và B. Tên phiên bản là Git SHA. Giữ cả index và toàn bộ cây `_v` của mỗi bản. Dùng lại đúng artifact đã kiểm khi rollback.

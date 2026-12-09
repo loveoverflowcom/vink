@@ -7,7 +7,6 @@ use vink_ui::{Heading, TypeRole};
 // Bound both the Rust/DOM recursion and the indentation of very deeply nested manuscripts.
 // Fall back to literal presentation, with the source H1 still in its position.
 const MAX_NESTING: usize = 24;
-const DESCRIPTION_CHARS: usize = 160;
 
 pub(super) struct Markdown {
     nodes: Vec<Node>,
@@ -203,7 +202,7 @@ fn description(nodes: &[Node]) -> Option<String> {
             text.lines()
                 .map(str::trim)
                 .find(|line| !line.is_empty())
-                .map(|line| line.chars().take(DESCRIPTION_CHARS).collect())
+                .map(super::excerpt)
         }
         Node::Group(
             Element::Quote | Element::BulletList | Element::OrderedList(_) | Element::Item,

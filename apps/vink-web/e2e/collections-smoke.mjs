@@ -1,3 +1,4 @@
+import { publicHeadMatrix } from './public-head.mjs';
 import { splitJourney } from './web-split-performance.mjs';
 // Product Web and v1 Collections across separate native sessions; local outbox and test verdicts.
 import { execFileSync } from 'node:child_process';
@@ -463,7 +464,8 @@ export async function collections(author, { args, check, openPage }) {
   const handle = ownHandle.setup_complete ? ownHandle.handle : (await accepted(author, '/api/v1/me/handle', {
     method:'POST', body:{ principal_id:owner, command_id:randomUUID(), expected_version:ownHandle.version, intent:'setup', handle:'tap-viet-thu' },
   })).handle;
-  const form = (await accepted(author, '/api/v1/tags')).tags.find(tag => tag.label === 'Tản văn').tag_id;
+  const formTag = (await accepted(author, '/api/v1/tags')).tags.find(tag => tag.label === 'Tản văn');
+  const form = formTag.tag_id;
   const first = await draft(author, FIRST);
   const hidden = await draft(author, HIDDEN);
   const last = await draft(author, LAST);
@@ -717,7 +719,10 @@ export async function collections(author, { args, check, openPage }) {
   check((await request(adminProduct, '/api/v1/moderation/collection-metadata')).status === 404, 'the old queue path is retired');
   check((await request(author, publicApi)).status === 404, 'pending is absent even when the caller owns the collection');
   const originalBinding = await decide(admin, reviewer, id, 'approve', check);
-  await guest.goto(base + detailHref(id));
+  await publicHeadMatrix(guest, base, {
+    work: '/tac-pham/' + first.id, profile: '/@' + handle,
+    collection: detailHref(id), tag: '/the/' + encodeURIComponent(formTag.slug),
+  }, check);
   await guest.waitFor(`${HYDRATED} && document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`, 'approved public collection');
   await guest.viewport(1280, 900);
   await guest.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });

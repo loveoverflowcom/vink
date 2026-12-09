@@ -1,6 +1,6 @@
 use crate::contract::{AuthorResolution, ProfileWork, ProfileWorks};
 use leptos::prelude::*;
-use leptos_meta::{Link, Meta, Title};
+use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
 use vink_ui::{HiddenField, Link as UiLink};
 
@@ -102,9 +102,31 @@ fn render_profile(
                 profile_summary(author.handle.clone(), *relationships);
             let profile_handle = author.handle.clone();
             let score_handle = profile_handle.clone();
+            let description = bio.as_deref().filter(|s| !s.trim().is_empty()).map_or_else(
+                || format!("Tác phẩm và bộ sưu tập của {} trên Vink.", author.pen_name),
+                str::to_owned,
+            );
+            let href = author.href.clone();
+            let query = use_query_map();
+            let canonical = move || {
+                let query = query.read();
+                let mut url = url::form_urlencoded::Serializer::new(String::new());
+                for key in ["cursor", super::collections::CURSOR] {
+                    if let Some(value) = query.get(key) {
+                        url.append_pair(key, &value);
+                    }
+                }
+                let params = url.finish();
+                crate::canonical_url(&if params.is_empty() {
+                    href.clone()
+                } else {
+                    format!("{href}?{params}")
+                })
+            };
+            let name = author.pen_name.clone();
             return view! {
                 <Title text=format!("{} · Vink", author.pen_name) />
-                <Link rel="canonical" href=crate::canonical_url(&author.href) />
+                {move || view! { <super::PublicHead title=name.clone() description=description.clone() canonical=canonical() kind="profile" /> }}
                 <article class="vk-author-public">
                     <MobileBrand />
                     <super::follow::ProfileSocial
@@ -212,13 +234,13 @@ fn works_region(
             .into_any()
         }
         Some(ProfileWorks::Restart) => view! {
-            <p role="alert">"Trang tác phẩm không còn khớp với hồ sơ này."</p>
+            <p role="alert"><span data-nosnippet="">"Trang tác phẩm không còn khớp với hồ sơ này."</span></p>
             <UiLink href>"Về trang đầu"</UiLink>
         }
         .into_any(),
         None if !has_public_works => no_public_works(),
         None => view! {
-            <p role="alert">"Chưa tải được danh sách tác phẩm."</p>
+            <p role="alert"><span data-nosnippet="">"Chưa tải được danh sách tác phẩm."</span></p>
             <vink_ui::Button leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal
                 on_press=Callback::new(move |()| retry())>"Thử lại"</vink_ui::Button>
         }

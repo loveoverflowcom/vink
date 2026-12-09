@@ -242,7 +242,7 @@ def spa_entry(site):
 def stage_spa(active, retained, output):
     """Package the selected shell and explicit rollback assets, without contacting the VPS."""
     require(not output.exists(), "staging directory exists")
-    shell, _ = spa_entry(active)
+    shell, active_version = spa_entry(active)
     index = {"/": {"sha256": sha(shell), "type": "text/html"}}
     packages = {}
     for site in [active, *retained]:
@@ -262,6 +262,10 @@ def stage_spa(active, retained, output):
         build = Path(temp) / "stage"
         for version, (pkg, entries) in packages.items():
             add_release(build, index, version, pkg, entries)
+        favicon = "brand/vpen-r1-mark-light-96.png"
+        if f"/pkg/{favicon}".encode() in shell:
+            path = f"/_v/{active_version}/pkg/{favicon}"
+            index[f"/pkg/{favicon}"] = {**index[path], "path": path}
         (build / "index.html").write_bytes(shell)
         require_references(build, index, ["/index.html"] + [f"/_v/{v}/pkg/vink.css" for v in packages])
         precompress(build, index)

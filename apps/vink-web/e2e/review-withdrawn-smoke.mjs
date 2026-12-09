@@ -12,7 +12,7 @@ const TITLE = 'O-17 [Mẫu] Bài thơ sẽ bị gỡ';
 const LINE = 'Dòng thơ chỉ có trong bản sẽ bị gỡ.';
 const COMMENT = 'O-17 [Mẫu] Nhận xét đã duyệt vẫn ở lại sau khi bản bị gỡ.';
 const NOTICE = 'Bản này đã bị gỡ sau khi kiểm duyệt.';
-const publicationMetadata = /<meta[^>]+(?:property|name)="(?:og:title|og:description|twitter:title|twitter:description)"|<link[^>]+rel="canonical"/;
+const publicationMetadata = /<meta[^>]+(?:property|name)="(?:og:[^"]+|twitter:[^"]+|description)"|<script[^>]+type="application\/ld\+json"|<link[^>]+rel="canonical"/;
 
 async function api(actor, path, init = {}) {
   const headers = { 'Content-Type': 'application/json', ...(init.headers ?? {}) };
@@ -135,7 +135,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('[data-testid=reader-review-withdrawn]')`, 'the reader shows the notice');
   check(await page.eval(`!document.body.textContent.includes(${JSON.stringify(LINE)}) && document.querySelector('#reader-header h1')?.textContent.trim() === ${JSON.stringify(NOTICE)}`), 'the hydrated page shows the notice, never the body');
   check(await page.eval(`document.body.textContent.includes(${JSON.stringify(COMMENT)}) &&
-    !document.querySelector('meta[property="og:title"],meta[property="og:description"],link[rel="canonical"]')`),
+    !document.querySelector('meta[property^="og:"],meta[name="description"],meta[name="twitter:card"],script[type="application/ld+json"],link[rel="canonical"]')`),
     'withdrawn CSR keeps discussion and does not restore publication metadata');
   async function checkReadOnly(state) {
     const id = comment.body.comment_id;

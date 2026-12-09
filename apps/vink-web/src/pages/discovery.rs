@@ -20,7 +20,7 @@ use crate::ui::{
     patterns::{AuthorIdentity, TagChip, TagFacts},
 };
 use leptos::prelude::*;
-use leptos_meta::{Link, Meta, Title};
+use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
 use vink_ui::{ActionSurface, Button, ButtonVariant, HiddenField};
 use vink_ui::{
@@ -537,7 +537,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                             <a id="ranking-context-all" class="vk-ranking-context__all" href="/">"Tất cả"</a>
                         </nav>
                     </Show>
-                    <div class=DISCOVERY_TOOLBAR_CLASS>
+                    <div data-nosnippet="" class=DISCOVERY_TOOLBAR_CLASS>
                         <a id="open-public-search" class="vk-ui-icon-button" data-state="enabled"
                             aria-label="Tìm tác phẩm hoặc tác giả" aria-expanded="false"
                             href=move || context.with(|ctx| ctx.search_in(SearchScope::All).href(None))
@@ -552,7 +552,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                         <ExploreBrand />
                     </div>
                 </header>
-                <div class="vk-discovery-mode-row">
+                <div data-nosnippet="" class="vk-discovery-mode-row">
                     <ExploreModes mode access />
                     // One sheet per mode, not per URL: a root choice moves the URL and the sheet stays.
                     <Show when=move || content.with(|ctx| ctx.mode == ExploreMode::Works)>
@@ -561,7 +561,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                 </div>
             </Show>
             <Show when=move || search_open.get()>
-                <div id="discovery-search-dock">
+                <div data-nosnippet="" id="discovery-search-dock">
                     <h1 class="vk-ui-visually-hidden">"Tìm kiếm"</h1>
                     <DiscoverySearch context authors=authored dock=search_dock />
                     <div class="vk-discovery-search-navigation">
@@ -608,7 +608,11 @@ fn DiscoveryContent(
     let combined_author_read = author_read.filter(|_| combined);
     let author_context = context.clone();
     view! {
-        {combined.then(|| view! { <Title text="Tìm kiếm · Vink" /> })}
+        {combined.then(|| view! {
+            <Title text="Tìm kiếm · Vink" />
+            <super::PublicHead title="Tìm kiếm".to_string() description="Tìm tác phẩm và tác giả trên Vink.".to_string()
+                canonical=crate::canonical_url(&context.href(None)) />
+        })}
         {works.then(|| {
             let works = works_for(&context);
             let header = (!combined).then(|| work_header(context.clone(), works));
@@ -722,7 +726,14 @@ pub(crate) fn ranking_content(ranking_stuck: RwSignal<bool>) -> impl IntoView {
     let _ = ranking_stuck;
     view! {
         <Title text="Xếp hạng tác giả · Vink" />
-        <div node_ref=controls_ref class="vk-ranking-controls">
+        {move || {
+            let path = if growth.get() && month.get() { "/?mode=ranking&board=growth&calendar=month" } else if growth.get() {
+                "/?mode=ranking&board=growth"
+            } else { ExploreMode::RANKING_HREF };
+            view! { <super::PublicHead title="Xếp hạng tác giả".to_owned()
+                description="Bảng xếp hạng tác giả trên Vink.".to_owned() canonical=crate::canonical_url(path) /> }
+        }}
+        <div node_ref=controls_ref data-nosnippet="" class="vk-ranking-controls">
             <nav class="vk-ranking-metrics" aria-label="Bảng xếp hạng tác giả">
                 <vink_ui::PlainTooltip id="ranking-growth-tooltip" text=Signal::stored("Theo tăng trưởng".to_owned()) compact=true prefer_above=true>
                     <a id="ranking-metric-growth" class="vk-ranking-choice" href="/?mode=ranking&board=growth" aria-describedby="ranking-growth-tooltip"
@@ -807,7 +818,7 @@ fn TagDiscovery(context: ExploreContext) -> impl IntoView {
                 </header> }>
                     {heading}
                 </Suspense>
-                <div class=DISCOVERY_TOOLBAR_CLASS><DiscoverySearch context=route /></div>
+                <div data-nosnippet="" class=DISCOVERY_TOOLBAR_CLASS><DiscoverySearch context=route /></div>
             </div>
             <WorkResults context works />
         </div>
@@ -1259,7 +1270,7 @@ fn DiscoveryFilters(
         context.query.tags = read.branch.0.clone();
         match read.catalog {
             Ok(list) if list.tags.is_empty() => view! {
-                <p role="status">"Chưa có thẻ để lọc."</p>
+                <p role="status"><span data-nosnippet="">"Chưa có thẻ để lọc."</span></p>
             }
             .into_any(),
             Ok(list) => view! {
@@ -1267,7 +1278,7 @@ fn DiscoveryFilters(
             }
             .into_any(),
             Err(_) => view! {
-                <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
+                <div data-nosnippet="" class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
                     <p role="alert">"Chưa tải được danh mục thẻ. Các thẻ đang áp dụng vẫn được giữ."</p>
                     <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal id=if id == "modal" { "retry-tag-catalog".to_owned() } else { format!("{id}-retry-tag-catalog") }
                         state=catalog_retry on_press=move |_| {
@@ -1283,7 +1294,7 @@ fn DiscoveryFilters(
         move |read: &api::TagSheetRead| !matches!(&read.catalog, Ok(list) if list.tags.is_empty());
     view! {
         <Transition fallback=|| view! {
-            <p class="vk-ui-visually-hidden" role="status" data-testid="tag-catalog-loading">"Đang tải danh mục thẻ…"</p>
+            <p class="vk-ui-visually-hidden" role="status" data-testid="tag-catalog-loading"><span data-nosnippet="">"Đang tải danh mục thẻ…"</span></p>
         }>
             <Show when=move || sheet_read.try_with(|read| read.as_ref().is_some_and(usable)).unwrap_or(false)>
                 <span class="vk-tag-launcher">
@@ -1392,13 +1403,13 @@ fn DiscoveryHeader(
             return view! {
                 <Title text="Chưa tải được kết quả — Vink" />
                 <Meta name="robots" content="noindex" />
-                <Link rel="canonical" href=crate::canonical_url(&context.tag_page.as_deref().map(tag_href).unwrap_or_else(|| "/".into())) />
                 {is_tag.then(|| view! {
                     <header id="explore-heading" class=EXPLORE_HEADING_CLASS>
                         <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Khám phá"</Heading>
                     </header>
                 })}
-            }.into_any();
+            }
+            .into_any();
         }
     };
     let canonical = context.canonical(&list);
@@ -1454,15 +1465,32 @@ fn DiscoveryHeader(
             })
     };
     let title = Memo::new(move |_| label());
+    let path = canonical.href(None);
+    let is_home = path == "/";
+    let url = crate::canonical_url(&path);
+    let site = is_home.then(|| {
+        serde_json::json!({
+            "@context": "https://schema.org", "@type": "WebSite", "name": "Vink", "url": url,
+        })
+    });
     view! {
         <Title text=move || format!("{} — Vink", title.get()) />
-        <Meta name="description" content="Tìm tác phẩm công khai theo tên, tác giả và thẻ trên Vink." />
-        <Link rel="canonical" href=crate::canonical_url(&canonical.href(None)) />
+        {move || {
+            let tag = tag.get().and_then(|f| f.tag);
+            if is_tag && !tag.as_ref().is_some_and(|t| t.status == "active") {
+                return view! { <Meta name="robots" content="noindex" /> }.into_any();
+            }
+            let description = tag.map(|t| t.description.filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| format!("Đọc tác phẩm mang thẻ {} trên Vink.", t.label)))
+                .unwrap_or_else(|| "Tìm tác phẩm công khai theo tên, tác giả và thẻ trên Vink.".into());
+            view! { <super::PublicHead title=title.get() description canonical=url.clone() /> }.into_any()
+        }}
+        {site.map(|value| view! { <super::StructuredData value /> })}
         {is_tag.then(|| view! {
             <header id="explore-heading" class=EXPLORE_HEADING_CLASS>
                 <Heading level=HeadingLevel::H1 role=TypeRole::Title>{move || title.get()}</Heading>
                 {move || match tag.get() {
-                    Some(filter) if filter.resolution == "not_found" => view! { <p>"Không tìm thấy thẻ này. Hãy quay về Khám phá để chọn thẻ khác."</p> }.into_any(),
+                    Some(filter) if filter.resolution == "not_found" => view! { <p><span data-nosnippet="">"Không tìm thấy thẻ này. Hãy quay về Khám phá để chọn thẻ khác."</span></p> }.into_any(),
                     Some(filter) => {
                         let retired = filter.resolution == "retired";
                         let tag = filter.tag;
@@ -1501,7 +1529,7 @@ fn AppliedFilters(context: ExploreContext, list: Option<WorkList>) -> AnyView {
     let clear_all = cleared.href(None);
     let several = tags.len() > 1;
     view! {
-        <div id="applied-filters" class="vk-applied-filters flex flex-wrap items-center gap-vk-2 [margin-block:0_var(--vk-space-3)]">
+        <div data-nosnippet="" id="applied-filters" class="vk-applied-filters flex flex-wrap items-center gap-vk-2 [margin-block:0_var(--vk-space-3)]">
             {move || {
                 let resolved = live.as_ref().map(|live| live.data.with(|list| list.filters.tags.clone())).unwrap_or_default();
                 let filter_of = |slug: &str| resolved.iter().find(|filter| filter.requested == requested_slug(slug));
@@ -1773,7 +1801,7 @@ fn FilterForm(
     // “Bỏ lọc <cha>” already clears a lone branch: one control per action.
     let row_shown = branch_open && branch_row_shown(&read, child_selected);
     view! {
-        <div class="vk-discovery-filter-form grid min-w-0 gap-vk-4" id=format!("{id}-tag-form")>
+        <div data-nosnippet="" class="vk-discovery-filter-form grid min-w-0 gap-vk-4" id=format!("{id}-tag-form")>
             {legacy.then(|| view! { <p class="vk-discovery-legacy">{format!("Bộ lọc cũ · khớp tất cả {count} thẻ đang áp dụng")}</p> })}
             {move || sheet.limited.get().map(|label| view! {
                 <p id=format!("{id}-tag-limit") class="vk-discovery-limit" role="alert">
@@ -1895,7 +1923,7 @@ fn BranchRow(
                 |child| child.label.clone(),
             );
             view! {
-                <div class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
+                <div data-nosnippet="" class="vk-discovery-catalog-error grid justify-items-start gap-vk-3">
                     <p role="alert">{format!("Chưa tải được chủ đề con. Kết quả vẫn lọc theo {scope}.")}</p>
                     <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal id=format!("{id}-retry-tag-branch") on_press=move |_| {
                         focus_recovery(format!("{id}-tag-branch"));
@@ -2225,7 +2253,7 @@ fn PublicResults(
                     <Show when=move || combined && !plain_group_empty()>{work_group_heading()}</Show>
                     <crate::ui::RefreshProgress active=refreshing />
                     <Show when=move || failed.get()>
-                        <div data-testid="public-refresh-failed"><InlineNotice tone=Tone::Warning
+                        <div data-nosnippet="" data-testid="public-refresh-failed"><InlineNotice tone=Tone::Warning
                             message="Chưa làm mới được kết quả. Bạn vẫn đang xem bản đã tải cho cùng bộ lọc."
                             action=RecoveryAction { intent: RecoveryIntent::Retry, label: "Thử lại".into() }
                             on_recover={ let live = live.clone(); move |_| live.refresh() } /></div>
@@ -2241,7 +2269,7 @@ fn PublicResults(
                             let mut no_tags = empty_context.clone(); no_tags.query.tags.clear(); no_tags.query.cursor = None; no_tags.tag_page = None;
                             let show_clear_tags = has_tags && (empty_context.tag_page.is_none() || has_query || page_empty);
                             if unavailable_tag.get() {
-                                view! { <div data-testid="public-tag-unavailable">
+                                view! { <div data-nosnippet="" data-testid="public-tag-unavailable">
                                     <p role="status" aria-atomic="true">"Không thể tìm tác phẩm theo thẻ này."</p>
                                     <a id="clear-public-tags" class="vk-ui-link" href=no_tags.href(None)>"Bỏ lọc thẻ"</a>
                                 </div> }.into_any()
@@ -2251,7 +2279,7 @@ fn PublicResults(
                                 });
                                 if has_query && !page_empty {
                                     if retained() {
-                                        view! { <div data-testid="public-retained-empty">
+                                        view! { <div data-nosnippet="" data-testid="public-retained-empty">
                                             <p role="status">"Bản đã tải chưa có tác phẩm."</p>
                                             {clear_tags}
                                         </div> }.into_any()
@@ -2329,7 +2357,7 @@ fn PublicResults(
                                         let mut first = page_context.clone();
                                         first.query.cursor = None;
                                         view! {
-                                            <div class="grid justify-items-start gap-vk-2 [flex-basis:100%]" role="alert">
+                                            <div data-nosnippet="" class="grid justify-items-start gap-vk-2 [flex-basis:100%]" role="alert">
                                                 <p class="m-0">{message}</p>
                                                 {is_restart.then(|| view! {
                                                     <a id="public-first" class="vk-ui-link" href=first.href(None)>"Về trang đầu"</a>
