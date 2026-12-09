@@ -1,0 +1,32 @@
+version = 1
+id = "VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "1fb6b1e516be35a68f2417e8bba296b971363f194c1e648c2e2b95f828076880"
+
+[content]
+kind = "architecture"
+domain = "notifications"
+title = "Giới hạn lưu tag và tách khóa đăng ký Web Push khỏi khóa gửi (#937)"
+resolution = """
+Kế thừa r2 về authority, subscription mới sau thu hồi hoặc đổi chủ, generation, định danh intent chung cho #732 và recovery. Khi thu hồi, xóa vật liệu subscription và liên kết chủ. Giữ riêng tag HMAC theo môi trường tối đa 30 ngày kể từ thu hồi, không gia hạn theo retry.
+Mỗi môi trường có tối đa một phiên bản VAPID nhận đăng ký mới hoặc thay subscription tại một thời điểm. Cửa sổ mỗi khóa tối đa 28 ngày, dùng cặp khóa mới độc lập và chỉ công bố public key khi cửa sổ mở. Kiểm tra cửa sổ tại commit. Sau khi đóng, khóa cũ chỉ ký cho các binding đã commit còn hợp lệ và giữ đúng version/generation. Cấu hình cửa sổ và trạng thái nghỉ nhận đăng ký ở ngoài snapshot Notifications, không mở lùi khi restore. Khi xóa tag đúng hạn, mọi khóa đã công bố tới lúc thu hồi đều đã đóng cửa sổ đăng ký, dù subscription cũ vẫn nhận dưới khóa cũ. Không pause khóa dùng chung chỉ do endpoint mồ côi.
+Chỉ bật cho tuyến browser/provider đã được xác minh có ràng buộc VAPID cho mọi địa chỉ được chấp nhận trong tuyến đó, giữ ràng buộc không đổi suốt vòng đời subscription, và từ chối giao cho địa chỉ không ràng buộc hoặc lệch key. Version từ browser chỉ là điều kiện tương thích. Gửi dùng duy nhất key của đúng binding đã ghim. Nếu chỉ có địa chỉ cũ, từ chối cục bộ trước purge hoặc provider từ chối trước giao sau purge. Chỉ cập nhật lỗi có căn cứ theo generation của binding bị ảnh hưởng. Khi người dùng chọn đăng ký lại, lấy config mới và tạo subscription mới bằng key nhận đăng ký. Không tự lặp. Nếu thiếu key kế tiếp, dừng đăng ký mới/thay subscription cho phạm vi môi trường đến khi vận hành đưa key mới hợp lệ vào sử dụng. Các binding cũ đủ điều kiện vẫn gửi. Nếu provider chưa được chứng minh, giữ tuyến chưa bật. Chi tiết và bằng chứng cần có tại docs/domains/notifications/web-push.md.
+"""
+rationale = "Mạnh ủy quyền Dot chọn trong hai bản r2 và chấp nhận một số ca fail-closed khi ưu tiên đơn giản, ChatGPT ngày 09/12/2026 tin Sentinel_5231e9f987548191984bd44eb2f38661. Dot chỉ duyệt Product r2, giữ contract r2 chờ xử lý blast radius. Đề xuất r3 tách vòng đời nhận đăng ký và gửi, dựa trên RFC 8292 mục 4 với điều kiện rollout riêng. R3 cần duyệt đúng digest."
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-NOTIFICATIONS-WEB-PUSH@r2",
+]
+related_ids = [
+    "NOTIF-02",
+    "NOTIF-03",
+    "NOTIF-04",
+    "NOTIF-06",
+    "NOTIF-07",
+    "NOTIF-09",
+    "NOTIF-10",
+    "NOTIF-11",
+]

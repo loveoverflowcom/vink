@@ -1,0 +1,188 @@
+{
+  "contract_version": 1,
+  "wire_format": "application/protobuf",
+  "cases": [
+    {
+      "id": "active",
+      "input": {},
+      "status": 200
+    },
+    {
+      "id": "cross_owner",
+      "input": {
+        "owner": "foreign"
+      },
+      "status": 404,
+      "code": "push_binding_not_found"
+    },
+    {
+      "id": "unknown_owner",
+      "input": {
+        "owner": "unknown"
+      },
+      "status": 404,
+      "code": "push_binding_not_found"
+    },
+    {
+      "id": "large_body",
+      "input": {
+        "body_bytes": 4097
+      },
+      "status": 413,
+      "code": "payload_too_large"
+    },
+    {
+      "id": "quota",
+      "input": {
+        "active_installations": 8
+      },
+      "status": 429,
+      "code": "push_quota_exceeded"
+    },
+    {
+      "id": "old_key",
+      "input": {
+        "key_version": "retired"
+      },
+      "status": 409,
+      "code": "push_vapid_version_mismatch"
+    },
+    {
+      "id": "future_version",
+      "input": {
+        "version": 2
+      },
+      "status": 422,
+      "code": "push_unsupported_version"
+    },
+    {
+      "id": "missing_version",
+      "input": {
+        "version": 0
+      },
+      "status": 422,
+      "code": "push_unsupported_version"
+    },
+    {
+      "id": "late_generation",
+      "input": {
+        "generation": "stale"
+      },
+      "status": 409,
+      "code": "push_binding_changed"
+    },
+    {
+      "id": "duplicate",
+      "input": {
+        "duplicate": "exact",
+        "active_installations": 8
+      },
+      "status": 200
+    },
+    {
+      "id": "duplicate_mismatch",
+      "input": {
+        "duplicate": "changed"
+      },
+      "status": 422,
+      "code": "idempotency_key_reused"
+    },
+    {
+      "id": "old_endpoint",
+      "input": {
+        "endpoint": "retired"
+      },
+      "status": 409,
+      "code": "push_subscription_conflict"
+    },
+    {
+      "id": "guest",
+      "input": {
+        "actor": "guest"
+      },
+      "status": 401,
+      "code": "unauthenticated"
+    },
+    {
+      "id": "staff",
+      "input": {
+        "actor": "staff"
+      },
+      "status": 401,
+      "code": "unauthenticated"
+    },
+    {
+      "id": "inactive",
+      "input": {
+        "actor": "inactive"
+      },
+      "status": 401,
+      "code": "unauthenticated"
+    },
+    {
+      "id": "wrong_origin",
+      "input": {
+        "origin": "foreign"
+      },
+      "status": 403,
+      "code": "forbidden"
+    },
+    {
+      "id": "no_origin",
+      "input": {
+        "origin": "absent"
+      },
+      "status": 403,
+      "code": "forbidden"
+    },
+    {
+      "id": "wrong_session_scope",
+      "input": {
+        "scope": "mismatch"
+      },
+      "status": 401,
+      "code": "unauthenticated"
+    },
+    {
+      "id": "wrong_worker_scope",
+      "input": {
+        "worker_scope": "/other/"
+      },
+      "status": 422,
+      "code": "push_scope_mismatch"
+    },
+    {
+      "id": "revoke_at_quota",
+      "input": {
+        "active_installations": 8,
+        "operation": "revoke"
+      },
+      "status": 200
+    },
+    {
+      "id": "feature_gate",
+      "input": {
+        "capability": "disabled"
+      },
+      "status": 503,
+      "code": "push_unavailable"
+    },
+    {
+      "id": "revoke_while_disabled",
+      "input": {
+        "capability": "disabled",
+        "operation": "revoke"
+      },
+      "status": 200
+    },
+    {
+      "id": "late_duplicate_after_revoke",
+      "input": {
+        "duplicate": "exact",
+        "scope": "mismatch"
+      },
+      "status": 401,
+      "code": "unauthenticated"
+    }
+  ]
+}

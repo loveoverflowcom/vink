@@ -110,3 +110,48 @@ Invalidation bình luận không đụng nhóm Ưng: Gateway lọc theo quyền 
 | Câu trả lời lệnh ACK | 7 ngày | Cửa sổ idempotency của `command_key` |
 | `max_staleness_seconds` (`P-04B`) | 60 | Hạn trễ count Gateway được phục vụ |
 | Recovery horizon | 30 ngày | Bằng replay horizon của App; runbook và RPO theo loại sự cố ở [§7.3](../../../../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi) |
+
+## Web Push V1
+
+Ingest giữ `work.moderation.decided` v1 cho quyết định tác phẩm thường và cả hai kết luận #732.
+Từ đích `work_moderation_decision`, dùng version kết quả đã commit bằng `source_order`. Một khóa
+nghĩa vụ push theo environment, recipient, work, revision và decision version được claim cùng
+giao dịch ghi intent. Hai tín hiệu cùng định danh chỉ có một intent dù khác nhóm hoặc thứ tự.
+Bản ghi độc lập còn đủ điều kiện vẫn có intent. Ingest bỏ sự kiện tiếp nhận, replay hoặc tự đóng
+khi xét push. Kết luận dùng chung hợp đồng ingest hiện có.
+[Fixture intent](fixtures/web-push.decision-intents.json) · [SSOT](../../../../../docs/domains/notifications/web-push.md#allowlist-v1).
+
+Đặc tả #937 · [Authority và recovery](../../../../../docs/domains/notifications/web-push.md) ·
+[Fixtures](fixtures/web-push.contract.json). Cả bốn route dành cho inbox socket của Gateway ở lát runtime
+và mang `contract_only` trong catalog. Schema `inbox.proto`; `application/protobuf`,
+`Cache-Control: no-store`, body tối đa 4 KiB. Xác thực Unix peer trước khi đọc body.
+
+| Đường dẫn dưới `/v1/inboxes/{recipient}/push/` | Request → Response |
+| --- | --- |
+| `POST config` | `WebPushConfigRequest` → `WebPushConfig` |
+| `POST register` | `WebPushRegisterRequest` → `WebPushBinding` |
+| `PUT update` | `WebPushUpdateRequest` → `WebPushBinding` |
+| `POST revoke` | `WebPushRevokeRequest` → `WebPushBinding` |
+
+Gateway giải recipient từ Product principal và gửi môi trường, installation ref và session fence ref
+đã xác thực. Session fence ref mờ, chỉ dùng tra trạng thái authority và không dùng để đăng nhập.
+Notifications xét scope trước khi đọc hoặc ghi. Config trả installation revision làm fence CAS
+cho command; update/revoke còn phải kèm binding generation. Exact retry kiểm epoch và authority
+hiện tại, đồng thời kiểm generation đã commit vẫn là kết quả mới nhất trước khi trả receipt.
+Gateway giữ quan hệ giữa token scope Product và revision của RPC.
+
+Dùng common RPC `ErrorEnvelope`. Code cho version, scope, generation, quota, subscription,
+payload và idempotency theo [Product contract](../../../../vink-app/contracts/http/v1/notifications.md#web-push-v1).
+Sai peer hoặc fence không dùng được trả `401 caller_unauthenticated`; sai socket/route trả
+`404 unknown_route`; cổng recovery đóng trả `503 recovering` cho lệnh ghi. Config có thể báo
+`RECOVERING` mà không cấp key/grant. Code lạ được coi là refusal chung.
+
+### Cửa sổ nhận đăng ký và key đã ghim
+
+Config chỉ trả key đang nhận đăng ký. Lệnh tạo hoặc thay subscription đối chiếu installation
+revision, generation, authority và key nhận đăng ký ở thời điểm commit. Key cũ chỉ còn quyền
+ký cho binding hợp lệ đã ghim, không dùng làm dự phòng. Hạn admission và cấu hình nguồn không
+được quay lùi khi phục hồi DB Notifications. Khi chưa có key kế tiếp, chặn đăng ký mới và thay
+subscription của môi trường đó, giữ quyền gửi đã cấp cho binding khác. Lỗi đã quy được cho
+endpoint chỉ ảnh hưởng đúng binding generation. Không mở route riêng và không đổi Protobuf.
+[Fixture key lifecycle](fixtures/web-push.key-lifecycle.json) · [Điều kiện đủ tư cách của provider](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint-và-cửa-sổ-khóa).

@@ -1,0 +1,1 @@
+fixture*/vink-service-worker.js2/:scope-fixture

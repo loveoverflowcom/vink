@@ -140,3 +140,77 @@ message MarkAllReadResponse {
   string up_to_snapshot = 1;
   uint64 groups_marked = 2;
 }
+
+// Only the authenticated inbox socket may accept this Gateway-resolved authority.
+message WebPushAuthority {
+  string environment = 1;
+  string installation_ref = 2;
+  string session_fence_ref = 3;
+}
+
+message WebPushConfigRequest {
+  uint32 contract_version = 1;
+  WebPushAuthority authority = 2;
+}
+
+enum WebPushCapability {
+  WEB_PUSH_CAPABILITY_UNSPECIFIED = 0;
+  WEB_PUSH_CAPABILITY_DISABLED = 1;
+  WEB_PUSH_CAPABILITY_AVAILABLE = 2;
+  WEB_PUSH_CAPABILITY_RECOVERING = 3;
+}
+
+enum WebPushBindingState {
+  WEB_PUSH_BINDING_STATE_UNSPECIFIED = 0;
+  WEB_PUSH_BINDING_STATE_ACTIVE = 1;
+  WEB_PUSH_BINDING_STATE_REVOKED = 2;
+}
+
+message WebPushVapidKey {
+  string version = 1;
+  bytes public_key = 2;
+}
+
+message WebPushBinding {
+  string generation = 1;
+  WebPushBindingState state = 2;
+  optional string expires_at_rfc3339 = 3;
+}
+
+message WebPushConfig {
+  uint32 contract_version = 1;
+  WebPushCapability capability = 2;
+  optional WebPushVapidKey vapid_key = 3;
+  string installation_revision = 4;
+  optional WebPushBinding binding = 5;
+}
+
+message WebPushCommand {
+  uint32 contract_version = 1;
+  string command_key = 2;
+  WebPushAuthority authority = 3;
+  string expected_installation_revision = 4;
+  optional string expected_binding_generation = 5;
+}
+
+message WebPushSubscription {
+  string endpoint = 1;
+  bytes p256dh = 2;
+  bytes auth = 3;
+  optional string expires_at_rfc3339 = 4;
+  string vapid_key_version = 5;
+}
+
+message WebPushRegisterRequest {
+  WebPushCommand command = 1;
+  WebPushSubscription subscription = 2;
+}
+
+message WebPushUpdateRequest {
+  WebPushCommand command = 1;
+  WebPushSubscription subscription = 2;
+}
+
+message WebPushRevokeRequest {
+  WebPushCommand command = 1;
+}

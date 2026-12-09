@@ -1841,6 +1841,78 @@ impl From<&SavedWorkTags> for SavedDraftTagsResponse {
 
 #[cfg(test)]
 mod tests {
+
+    mod web_push_contract {
+        use crate::http::proto::{common_pb as common, notifications_pb as pb};
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/contracts/http/v1/tests/web_push.rs"
+        ));
+        #[test]
+        fn work_decision_producer_identity_matches_web_push_contract() {
+            use crate::domain::ids::{PrincipalId, RevisionId, WorkId};
+            use crate::domain::notification::{
+                Conclusion, Target, WorkDecisionFacts, work_decided,
+            };
+            use crate::domain::publication::Moderation;
+
+            let original = WorkDecisionFacts {
+                work: WorkId::from_uuid("11111111-1111-4111-8111-11111111111a".parse().unwrap()),
+                revision: RevisionId::from_uuid(
+                    "11111111-1111-4111-8111-11111111111b".parse().unwrap(),
+                ),
+                owner: PrincipalId::from_uuid(
+                    "11111111-1111-4111-8111-11111111111c".parse().unwrap(),
+                ),
+                decision_version: 7,
+                moderation: Moderation::Rejected,
+                prior: None,
+                appeal_concluded: false,
+            };
+            let initial = work_decided(original).unwrap();
+            let reaffirmed = WorkDecisionFacts {
+                decision_version: 8,
+                prior: Some(Conclusion::Rejected),
+                ..original
+            };
+            assert!(work_decided(reaffirmed).is_none());
+
+            let upheld = work_decided(WorkDecisionFacts {
+                appeal_concluded: true,
+                ..reaffirmed
+            })
+            .unwrap();
+            let ordinary_approval = WorkDecisionFacts {
+                moderation: Moderation::Approved,
+                ..reaffirmed
+            };
+            let reversed = work_decided(WorkDecisionFacts {
+                appeal_concluded: true,
+                ..ordinary_approval
+            })
+            .unwrap();
+            let ordinary = work_decided(ordinary_approval).unwrap();
+
+            for conclusion in [&upheld, &reversed] {
+                assert_eq!(conclusion.event_type().code(), "work.moderation.decided");
+                assert_eq!(conclusion.source_owner().code(), "publication_moderation");
+                assert_eq!(conclusion.source_order(), 8);
+                assert!(!conclusion.action_required());
+                assert_eq!(conclusion.recipients(), &[original.owner]);
+                assert_eq!(
+                    conclusion.target(),
+                    Target::WorkModerationDecision {
+                        work: original.work,
+                        revision: original.revision,
+                        decision_version: 8,
+                    }
+                );
+                assert_ne!(conclusion.dedup_key(), initial.dedup_key());
+            }
+            assert_eq!(reversed.dedup_key(), ordinary.dedup_key());
+        }
+    }
+
     #[test]
     fn staff_automation_fixtures_match_provider_types() {
         use super::{AutomationStateDto, SetAutomationModeReq};

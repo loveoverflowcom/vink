@@ -604,6 +604,15 @@ impl NotificationInbox for SocketInbox {
 
 #[cfg(test)]
 mod tests {
+
+    mod web_push_contract {
+        use super::super::proto::{common_pb as common, inbox_pb as pb};
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../vink-notifications/contracts/rpc/v1/tests/web_push.rs"
+        ));
+    }
+
     use super::*;
 
     fn lookup(pairs: &[(&str, &str)]) -> Result<Option<InboxTransport>, String> {

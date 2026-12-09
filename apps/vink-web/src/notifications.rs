@@ -10,6 +10,16 @@ mod browser;
 #[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
 mod contract;
 mod destinations;
+
+#[cfg(test)]
+mod web_push_contract {
+    use crate::contract::proto::{common_pb as common, notifications_pb as pb};
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../services/vink-app/contracts/http/v1/tests/web_push.rs"
+    ));
+}
+
 mod inbox;
 #[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
 mod state;

@@ -747,3 +747,57 @@ giai đoạn Design/Web sau khi hợp đồng và API BE sẵn sàng:
    lại được ở trên), kênh gửi quản trị thực tế (`P-05`), và Follow Notifications.
 
 Ở chi tiết quyết định tác phẩm, `reason.message` là lý do của người duyệt hoặc lời nhắn evaluator đã lưu tại đúng work/revision/decision_version. Bản cũ có thể có `reason.code` và message null. Gateway giữ lời nhắn trong phép đọc riêng tư. Envelope, count, danh sách và các phép đọc công khai không mang lời nhắn.
+
+## Web Push V1
+
+Đặc tả #937 · [Owner và threat model](../../../../../docs/domains/notifications/web-push.md) ·
+[Fixture](fixtures/web-push.contract.json). Catalog `contract_only` giữ route dự thảo và schema.
+
+Kết luận giữ nguyên và đảo của #732 dùng cùng `work.moderation.decided` do Publication/Moderation
+phát cho bản ghi `(work_id, revision_id, decision_version)` mới. Gateway chỉ chiếu nhãn kết luận
+cho tác giả trong inbox. Kênh push dùng chung allowlist, payload trung tính, và đích `/thong-bao`
+qua phiên Product hiện tại. Biên nhận chỉ xác nhận đã nộp hồ sơ. Các phiên bản quyết định độc lập
+giữ điều kiện hiện hành. [Allowlist và định danh](../../../../../docs/domains/notifications/web-push.md#allowlist-v1).
+
+Product API trả `Cache-Control: no-store` và dùng `application/protobuf` v1 theo quy ước HTTP.
+
+| Đường dẫn dưới `/api/v1/me/notifications/push/` | Request → Response | Điều kiện |
+| --- | --- | --- |
+| `POST config` | `WebPushConfigRequest` → `WebPushConfig` | POST để browser same-origin gửi Origin. Config có thể cấp cookie installation, không cấp opt-in. |
+| `POST register` | `WebPushRegisterRequest` → `WebPushBinding` | Opt-in rõ ràng, chưa có grant active và không gửi generation cũ. |
+| `PUT update` | `WebPushUpdateRequest` → `WebPushBinding` | Cùng owner, installation và phiên; đúng generation. Rotation cần endpoint mới. |
+| `POST revoke` | `WebPushRevokeRequest` → `WebPushBinding` | Cùng owner, installation và đúng generation. Có thể tắt khi khả năng gửi disabled. |
+
+### VAPID key dùng để đăng ký hoặc thay subscription
+
+`vapid_key` trong config là key đang nhận đăng ký mới tại môi trường đó. Gateway đối chiếu
+version tại lúc commit. Nếu version đã đóng cửa sổ, trả `push_vapid_version_mismatch`; khi thiếu
+key kế tiếp hợp lệ, trả `push_unavailable` cho lệnh tạo/thay subscription. Tắt push và đọc trạng
+thái binding vẫn theo authority hiện hành. Binding còn hiệu lực có thể đang gửi với key đã ghim
+từ cửa sổ trước. Việc xem config hay chuyển cửa sổ không tự tạo subscription hoặc thay key của
+binding. Khi thiết bị cần đăng ký lại, thao tác người dùng lấy config hiện tại và tạo subscription
+mới. Nếu vẫn bị từ chối, kết thúc lượt đăng ký và giữ inbox. [Phục hồi và giới hạn lưu](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint-và-cửa-sổ-khóa).
+
+Mọi route yêu cầu đúng một Origin Product, một `X-Vink-Notification-Scope` và phiên browser Product
+đang đủ điều kiện qua cookie host-only. Product bearer, Staff-only và credential mơ hồ bị từ chối. Scope installation mờ sống tối đa 5 phút và ràng buộc owner, installation,
+session, môi trường, epoch và revision. Config chỉ trả binding được phép đọc, VAPID public key P-256
+uncompressed theo version/môi trường chỉ có khi `AVAILABLE`. Capability thiếu, lạ, disabled hoặc
+recovering đều chặn đăng ký. Mọi request phải có `contract_version = 1`; thêm field tùy chọn theo quy
+trình tương thích Protobuf. Body tối đa 4096 byte, endpoint tối đa 2048 byte, p256dh 65 byte là điểm
+P-256 uncompressed hợp lệ, auth 16 byte, và tối đa 8 installation active mỗi recipient/môi trường.
+
+Command key 1–128 ký tự ASCII in được, receipt 7 ngày trong scope authority. Retry chính xác gồm
+cùng thao tác, subscription chuẩn hóa và expected binding generation; token được đổi khi hết hạn,
+cùng authority. Chỉ trả receipt khi fence kết quả còn đúng và epoch/phiên chưa đổi. Mismatch key
+bị từ chối; revoke không phụ thuộc quota đăng ký.
+
+| Phản hồi | Nghĩa |
+| --- | --- |
+| `401 unauthenticated`, `403 forbidden` | Phiên/scope hoặc Origin không hợp lệ. |
+| `404 push_binding_not_found` | Cùng câu trả lời cho binding ngoài scope hoặc không tồn tại. |
+| `409 push_binding_changed`, `push_vapid_version_mismatch`, `push_subscription_conflict` | Fence hoặc key đã đổi, hoặc không thể cấp subscription. Đọc config và yêu cầu lại opt-in khi cần. |
+| `413 payload_too_large`; `422 push_unsupported_version`, `push_scope_mismatch`, `idempotency_key_reused` | Body quá lớn, version hoặc scope không phù hợp, hoặc lặp command key với nội dung khác. |
+| `429 push_quota_exceeded`; `503 push_unavailable` | Hạn admission hoặc capability/authority tạm không khả dụng. |
+
+Lỗi dùng Product `ErrorEnvelope` với thông điệp cố định. Error, binding ACK và config không chứa endpoint,
+keys của subscription, dữ liệu owner khác hay credential.

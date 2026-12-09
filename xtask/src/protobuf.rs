@@ -76,6 +76,7 @@ struct CatalogOperation {
     provider: String,
     callers: Vec<String>,
     wire_status: String,
+    mount: Option<String>,
     proto_schema: Option<String>,
     proto_request: Option<String>,
     proto_response: Option<String>,
@@ -528,6 +529,7 @@ fn render_scoped_outputs(
         .iter()
         .filter(|op| {
             op.provider == "vink-app"
+                && op.mount.as_deref() != Some("contract_only")
                 && matches!(
                     op.wire_status.as_str(),
                     "protobuf_dual" | "protobuf_default"
@@ -539,6 +541,7 @@ fn render_scoped_outputs(
         .iter()
         .filter(|op| {
             op.callers.iter().any(|c| c == "vink-web")
+                && op.mount.as_deref() != Some("contract_only")
                 && matches!(
                     op.wire_status.as_str(),
                     "protobuf_dual" | "protobuf_default"
@@ -627,6 +630,7 @@ fn render_scoped_outputs(
         .iter()
         .filter(|op| {
             op.provider == "vink-notifications"
+                && op.mount.as_deref() != Some("contract_only")
                 && matches!(
                     op.wire_status.as_str(),
                     "protobuf_dual" | "protobuf_default"

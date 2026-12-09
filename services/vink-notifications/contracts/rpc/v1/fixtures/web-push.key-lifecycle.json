@@ -1,0 +1,116 @@
+[
+  {
+    "id": "tombstone_denies_old_subscription_until_the_limit",
+    "now_day": 29,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "subscription_conflict", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "after_purge_old_subscription_is_refused_by_the_qualified_provider",
+    "now_day": 30,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "accepted", "binding_key": "K2", "target_delivery": "refused", "other_delivery": "delivered"}
+  },
+  {
+    "id": "after_purge_unrestricted_endpoint_is_refused_by_the_qualified_provider",
+    "now_day": 30,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": null, "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "accepted", "binding_key": "K2", "target_delivery": "refused", "other_delivery": "delivered"}
+  },
+  {
+    "id": "delayed_config_cannot_admit_under_the_egress_only_key",
+    "now_day": 30,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K1", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "key_version_mismatch", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "key_window_is_closed_at_its_deadline",
+    "now_day": 28,
+    "admission_key": {"version": "K1", "opens_day": 0, "closes_day": 28},
+    "attempt": {"posted_key": "K1", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "restored_old_admission_pointer_cannot_reopen_window",
+    "now_day": 31,
+    "admission_key": {"version": "K1", "opens_day": 0, "closes_day": 28},
+    "attempt": {"posted_key": "K1", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "missing_successor_blocks_new_admission_and_keeps_other_binding",
+    "now_day": 31,
+    "admission_key": null,
+    "attempt": {"posted_key": "K1", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "successor_is_not_admitted_before_clock_window",
+    "now_day": 27,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K2", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "misconfigured_window_cannot_outlive_the_bound",
+    "now_day": 30,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 60},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K2", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "operator_adds_successor_and_user_creates_a_fresh_subscription",
+    "now_day": 31,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K2", "tombstone_until_day": null, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "accepted", "binding_key": "K2", "target_delivery": "delivered", "other_delivery": "delivered"}
+  },
+  {
+    "id": "new_cookie_without_explicit_opt_in_does_not_register",
+    "now_day": 31,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K2", "tombstone_until_day": null, "explicit_opt_in": false},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "opt_in_required", "binding_key": null, "target_delivery": "skipped", "other_delivery": "delivered"}
+  },
+  {
+    "id": "unqualified_provider_route_stays_disabled",
+    "now_day": 31,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": null, "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "provider_qualified": false,
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "skipped"}
+  },
+  {
+    "id": "restore_without_authority_fence_stays_closed",
+    "now_day": 31,
+    "admission_key": {"version": "K2", "opens_day": 28, "closes_day": 56},
+    "attempt": {"posted_key": "K2", "provider_restricted_key": "K2", "tombstone_until_day": null, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "authority_ready": false,
+    "expected": {"admission": "unavailable", "binding_key": null, "target_delivery": "skipped", "other_delivery": "skipped"}
+  },
+  {
+    "id": "second_rollover_keeps_an_older_eligible_binding",
+    "now_day": 56,
+    "admission_key": {"version": "K3", "opens_day": 56, "closes_day": 84},
+    "attempt": {"posted_key": "K3", "provider_restricted_key": "K1", "tombstone_until_day": 30, "explicit_opt_in": true},
+    "other_binding": {"pinned_key": "K1", "provider_restricted_key": "K1"},
+    "expected": {"admission": "accepted", "binding_key": "K3", "target_delivery": "refused", "other_delivery": "delivered"}
+  }
+]

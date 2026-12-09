@@ -156,7 +156,11 @@ async fn catalog_matches_api_router() {
             .operation
             .iter()
             .filter(|op| match op.surface.as_str() {
-                "product" => op.mount.as_deref() != Some("taxonomy_playground") || playground,
+                "product" => match op.mount.as_deref() {
+                    Some("contract_only") => false,
+                    Some("taxonomy_playground") => playground,
+                    _ => true,
+                },
                 "staff" => staff,
                 _ => false,
             })

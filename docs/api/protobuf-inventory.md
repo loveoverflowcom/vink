@@ -4,25 +4,26 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **207 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **215 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
 | Phân nhóm | Số lượng |
 | --- | ---: |
 | Surface `identity-rpc` | 22 |
-| Surface `notifications-rpc` | 8 |
-| Surface `product` | 121 |
+| Surface `notifications-rpc` | 12 |
+| Surface `product` | 125 |
 | Surface `staff` | 56 |
 | Nhóm `PR-01` | 2 |
-| Nhóm `PR-02` | 30 |
-| Nhóm `PR-03` | 41 |
+| Nhóm `PR-02` | 34 |
+| Nhóm `PR-03` | 45 |
 | Nhóm `PR-04` | 33 |
 | Nhóm `PR-05` | 45 |
 | Nhóm `PR-06` | 56 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
+| Trạng thái `protobuf_default` | 8 |
 | Trạng thái `protobuf_dual` | 194 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
@@ -65,6 +66,10 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `notifications-rpc.notifications.groups` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
 | `notifications-rpc.notifications.ingest` | `notifications-rpc` | `vink-notifications` | `vink-worker` | `PR-02` | `protobuf_dual` | vink/notifications/ingest/v1/ingest.proto |
 | `notifications-rpc.notifications.mark_all_read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.push_config` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_default` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.push_register` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_default` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.push_revoke` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_default` | vink/notifications/inbox/v1/inbox.proto |
+| `notifications-rpc.notifications.push_update` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_default` | vink/notifications/inbox/v1/inbox.proto |
 | `notifications-rpc.notifications.read` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
 | `notifications-rpc.notifications.seen` | `notifications-rpc` | `vink-notifications` | `vink-app` | `PR-02` | `protobuf_dual` | vink/notifications/inbox/v1/inbox.proto |
 | `product.auth.account` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
@@ -99,6 +104,10 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.notifications.endorsers` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/notifications/v1/notifications.proto |
 | `product.notifications.list` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/notifications/v1/notifications.proto |
 | `product.notifications.mark_all_read` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/notifications/v1/notifications.proto |
+| `product.notifications.push_config` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_default` | vink/product/notifications/v1/notifications.proto |
+| `product.notifications.push_register` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_default` | vink/product/notifications/v1/notifications.proto |
+| `product.notifications.push_revoke` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_default` | vink/product/notifications/v1/notifications.proto |
+| `product.notifications.push_update` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_default` | vink/product/notifications/v1/notifications.proto |
 | `product.notifications.read` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/notifications/v1/notifications.proto |
 | `product.notifications.seen` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/notifications/v1/notifications.proto |
 | `product.notifications.work_decision` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/notifications/v1/notifications.proto |

@@ -1,0 +1,14 @@
+version = 1
+id = "VDR-NOTIFICATIONS-WEB-PUSH"
+revision = 1
+
+[content]
+kind = "product"
+domain = "notifications"
+title = "Phạm vi đề xuất của Web Push V1 (#937)"
+resolution = """
+Đề xuất một công tắc Web Push theo thiết bị và opt-in rõ ràng. Sau opt-in, gửi nhận xét gốc, phản hồi được duyệt và các quyết định kiểm duyệt liên quan chính người nhận theo loại inbox được duyệt cho Web Push. Thấm và Ưng mặc định tắt. Follow và quản trị hoãn. Màn khóa chỉ hiện “Bạn có thông báo mới”, click mở /thong-bao trên Product và dùng quyền của phiên hiện hành. Tắt push vẫn dùng inbox, badge, Seen và Read. Giữ push OS DEFERRED khi chưa đủ thẩm quyền để bật.
+"""
+rationale = "Delta kênh của #305 được đề xuất tại https://github.com/loveoverflowcom/vink/issues/936 và https://github.com/loveoverflowcom/vink/issues/937. Chủ sản phẩm chốt allowlist, gồm kết luận #732 nếu đưa vào V1, copy, click và phạm vi opt-in."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = ["NOTIF-01", "NOTIF-02", "NOTIF-03", "NOTIF-05", "NOTIF-06", "NOTIF-07", "NOTIF-10"]
