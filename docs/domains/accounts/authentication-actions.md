@@ -20,8 +20,7 @@ Hình thức biểu tượng thuộc LayoutSpec, nên công việc này không t
 | Các guard còn lại | Inbox `.vk-notif-empty`, Desk review status, lỗi xuất bản và nhận xét, thông báo phiên | Mở Tài khoản là liên kết hỗ trợ, còn chỉ dẫn và tiêu đề là nội dung đọc. Không thêm CTA vào các trạng thái này. Biểu tượng trạng thái (EmptyState, Gửi khi đóng đăng nhập) giữ Lock vì mô tả trạng thái khóa, không phải hành động đăng nhập. |
 
 Người dùng guest, expired, suspended và cần bút danh có nhánh riêng ở các owner nói trên.
-`AuthEntry` không dựng form cho guest khi deployment đóng sign-in. Không khôi phục Auth
-recovery chưa triển khai và không đưa lựa chọn email vào form đăng ký. Shared Button và Link
+`AuthEntry` không dựng form cho guest khi deployment đóng sign-in. Reset có đường riêng theo [owner recovery](password-recovery.md), mặc định đóng theo gate App/Identity; không cấp mật khẩu đầu tiên cho tài khoản chỉ dùng mã. Không suy production đã mở. Shared Button và Link
 theo [UIS-02](../../../packages/ui-system/shared/components.md), pending theo UIS-03 từ #624.
 Icon Logout và Key đến từ đúng pin của [catalog](../../../packages/ui-system/shared/icons.json) và được
 sinh cho cả Rust lẫn Kotlin.
