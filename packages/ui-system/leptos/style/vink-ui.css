@@ -2566,3 +2566,108 @@ a.vk-ui-byline__identity:focus-visible {
     outline-offset: var(--vk-size-focus-offset);
   }
 }
+
+/* Compact two-step progress and the one-input code recipe (Admin D0). */
+.vk-ui-compact-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  gap: var(--vk-space-2);
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-ui-compact-stepper::before {
+  content: "";
+  order: 1;
+  inline-size: var(--vk-space-8);
+  block-size: 1px;
+  background: var(--vk-field-outline);
+  flex: 0 1 auto;
+}
+
+.vk-ui-compact-stepper:has([data-complete])::before { background: var(--vk-primary); }
+
+.vk-ui-compact-stepper > li {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+}
+
+.vk-ui-compact-stepper > li:last-child { order: 2; }
+.vk-ui-compact-stepper [aria-current],
+.vk-ui-compact-stepper [data-complete] { color: var(--vk-on-surface); }
+
+.vk-ui-compact-stepper__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: max(var(--vk-space-6), 1.5em);
+  block-size: max(var(--vk-space-6), 1.5em);
+  border: 1px solid var(--vk-field-outline);
+  border-radius: var(--vk-radius-full);
+  box-sizing: border-box;
+  font-weight: 600;
+}
+
+.vk-ui-compact-stepper :is([aria-current], [data-complete]) > .vk-ui-compact-stepper__mark {
+  background: var(--vk-primary);
+  border-color: var(--vk-primary);
+  color: var(--vk-on-primary);
+}
+
+.vk-ui-field[data-otp] .vk-ui-field__control {
+  container-type: inline-size;
+  overflow: clip;
+}
+
+.vk-ui-field.vk-ui-field--underline[data-otp] .vk-ui-input {
+  --vk-otp-gap: var(--vk-space-2);
+  --vk-otp-stride: calc((100cqi + var(--vk-otp-gap)) / 6);
+  --vk-otp-cell: calc(var(--vk-otp-stride) - var(--vk-otp-gap));
+  /* Native letter-spacing also adds space after the sixth digit. The clipped tail reserves
+   * that advance so entering the last digit never shifts the earlier glyphs. */
+  inline-size: calc(100% + var(--vk-otp-stride) / 2);
+  flex: none;
+  max-inline-size: none;
+  border-block-end: 0;
+  padding-inline-start: max(0px, calc((var(--vk-otp-cell) - 1ch) / 2));
+  font-family: monospace;
+  font-size: var(--vk-type-title-size);
+  letter-spacing: calc(var(--vk-otp-stride) - 1ch);
+  min-block-size: max(48px, 2lh);
+  box-shadow: none;
+  direction: ltr;
+}
+
+.vk-ui-otp__indicators {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--vk-space-2);
+  pointer-events: none;
+}
+
+.vk-ui-otp__indicators > span { border-block-end: 1px solid var(--vk-field-outline); }
+.vk-ui-input:focus + .vk-ui-otp__indicators > span { border-block-end: 2px solid var(--vk-primary); }
+.vk-ui-input[aria-invalid="true"] + .vk-ui-otp__indicators > span { border-color: var(--vk-error); }
+.vk-ui-input:disabled + .vk-ui-otp__indicators > span {
+  border-color: var(--vk-disabled-content);
+  border-style: dotted;
+}
+
+@media (forced-colors: active) {
+  .vk-ui-compact-stepper [aria-current] > .vk-ui-compact-stepper__mark {
+    outline: 2px solid Highlight;
+  }
+  .vk-ui-input:focus + .vk-ui-otp__indicators > span { border-color: Highlight; }
+}

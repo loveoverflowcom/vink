@@ -5,6 +5,7 @@ dùng hợp đồng này. [#747](https://github.com/loveoverflowcom/vink/issues/
 phiên và các gate sản phẩm. Ứng dụng [Vink Admin](../../../apps/vink-admin-web/README.md) thay consumer
 kiểm thử của #746, đăng nhập hai yếu tố, phiên 8 giờ và xác thực lại thao tác nhạy cảm (mục 3).
 Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục 7.
+[LayoutSpec xác thực Admin D0 r4](admin-auth-design.md) mô tả các bước nhập, cổng phiên và xác thực lại.
 
 | Quyết định hiện hành | Trạng thái |
 | --- | --- |

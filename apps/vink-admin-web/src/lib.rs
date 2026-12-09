@@ -15,8 +15,7 @@ use leptos_router::hooks::use_location;
 use leptos_router::path;
 use vink_ui::{
     AdaptiveScaffold, BottomNavigation, Button, ButtonVariant, Heading, HeadingLevel, IconName,
-    LoadingIndicator, NavDestination, NavigationRail, Stack, Surface, SurfaceTone, Text, TextTone,
-    TopBar, TypeRole, UiRoot,
+    LoadingIndicator, NavDestination, NavigationRail, Stack, Text, TopBar, TypeRole, UiRoot,
 };
 
 pub mod api;
@@ -212,12 +211,12 @@ fn focus_target_or_main(id: &str) {
 fn Centered(children: Children) -> impl IntoView {
     view! {
         <main id="main" class="vk-admin-centered" tabindex="-1">
-            <Surface tone=SurfaceTone::Container padding=vink_ui::Space::S8 radius=vink_ui::Radius::Md>
+            <div class="vk-admin-auth-panel">
                 <Stack gap=vink_ui::Space::S6>
                     <p class="vk-admin-brand">"Vink Admin"</p>
                     {children()}
                 </Stack>
-            </Surface>
+            </div>
         </main>
     }
 }
@@ -238,17 +237,7 @@ fn Checking() -> impl IntoView {
 fn SignInPage(#[prop(optional)] expired: bool) -> impl IntoView {
     view! {
         <Centered>
-            <Stack gap=vink_ui::Space::S2>
-                <Heading level=HeadingLevel::H1>"Đăng nhập quản trị"</Heading>
-                {expired.then(|| view! {
-                    <vink_ui::InlineNotice tone=vink_ui::Tone::Warning
-                        message="Phiên quản trị đã kết thúc. Hãy đăng nhập lại." />
-                })}
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Dùng tài khoản Vink có ghế Admin. Sau mật khẩu, Vink gửi mã một lần tới email đã xác minh của tài khoản. Phiên quản trị độc lập với phiên trên vink.forum."
-                </Text>
-            </Stack>
-            <TwoStepSignIn id="staff-sign-in" on_signed_in=|_| {} />
+            <TwoStepSignIn id="staff-sign-in" expired on_signed_in=|_| {} />
         </Centered>
     }
 }
@@ -270,7 +259,7 @@ fn Ineligible() -> impl IntoView {
                 </div>
             })}
             <Text role=TypeRole::Body>
-                "Tài khoản này đã đăng nhập nhưng hiện không giữ ghế Admin, hoặc đang bị hạn chế. Quyền Moderator chỉ dùng trên vink.forum."
+                "Phiên này hiện không có quyền vào Vink Admin."
             </Text>
             <Button id="staff-ineligible-logout" variant=ButtonVariant::Outlined leading=IconName::Logout
                 on_press=move |_| {
@@ -290,7 +279,7 @@ fn Unavailable() -> impl IntoView {
         <Centered>
             <Heading level=HeadingLevel::H1>"Chưa thể xác minh phiên"</Heading>
             <Text role=TypeRole::Body>
-                "Máy chủ xác thực hoặc cơ sở dữ liệu chưa trả lời. Chưa có quyết định nào về phiên của bạn."
+                "Chưa kết nối được để kiểm tra phiên. Hãy thử lại."
             </Text>
             <Button id="staff-read" variant=ButtonVariant::Filled leading=IconName::Refresh
                 on_press=move |_| session.refresh()>"Thử lại"</Button>

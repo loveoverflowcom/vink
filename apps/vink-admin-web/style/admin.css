@@ -29,16 +29,62 @@ body {
   min-block-size: 100dvh;
   padding: var(--vk-space-4);
   box-sizing: border-box;
+  text-align: center;
 }
 
-.vk-admin-centered > * {
-  inline-size: min(100%, 28rem);
+.vk-admin-auth-panel {
+  box-sizing: border-box;
+  inline-size: min(100%, 26rem);
+  padding: var(--vk-space-6);
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface);
 }
 
 .vk-admin-checking {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--vk-space-3);
+}
+
+.vk-admin-sign-in {
+  display: grid;
+  gap: var(--vk-space-4);
+  min-inline-size: 0;
+}
+
+.vk-admin-sign-in > .vk-ui-compact-stepper { margin-block-end: var(--vk-space-2); }
+.vk-admin-sign-in form { min-inline-size: 0; text-align: start; }
+
+.vk-admin-auth-expiry {
+  margin: 0;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+}
+
+.vk-admin-auth-actions {
+  display: grid;
+  gap: var(--vk-space-2);
+}
+
+.vk-admin-auth-actions--code { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.vk-admin-auth-actions button {
+  inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+.vk-admin-sign-in[data-dialog] .vk-admin-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 30rem), (max-height: 36rem) {
+  .vk-admin-centered { align-items: start; }
+  .vk-admin-auth-panel { padding-inline: 0; background: transparent; }
 }
 
 .vk-admin-main {

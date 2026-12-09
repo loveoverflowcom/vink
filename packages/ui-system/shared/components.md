@@ -414,7 +414,7 @@ Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố �
 | `SearchField` (`vink-ui/src/field.rs`) | Thêm `SearchVariant::Underline` (opt-in) | CHOICE-02 A: inline search trong form/bảng; giữ `SearchVariant::Bar` tonal cho global search dock; nối `clear_available`/`clear_id`/`on_clear` cho search field |
 | `Select` (`vink-ui/src/field.rs`) | Thêm `SelectVariant::Underline` (opt-in) | CHOICE-02 A: giữ native `<select>`, chevron 18px ở cạnh phải (reserve 26px, gap 8px) |
 | `FilterChip` (`vink-ui/src/action.rs`) | Giữ nguyên | Chip lọc (`aria-pressed` + ✓) giữ nguyên vai trò chip và wrap nhiều dòng |
-| `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (`TwoStepSignIn` nhận `field_variant` opt-in; giữ `AuthTonal` ở `SignInPage`) |
+| `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (mốc PR1); [D0 r4](../../../docs/domains/accounts/admin-auth-design.md) áp dụng Underline cho cả trang Staff, cổng hết phiên và dialog xác thực lại |
 | `apps/vink-preview/leptos` | Thêm scenario `underline` | `field.text-field`, `field.text-area`, `field.search-field`, `field.select` |
 | Editor chính & Composer (`apps/vink-web/src/editor.rs`, `desk.rs`, `discussion/compact.rs`) | Excluded | Bảo vệ CodeMirror, tiêu đề tác phẩm và comment composer theo quyết định đã chốt |
 | Product Web & Product Auth #848 (`apps/vink-web`) | Đã cập nhật trong PR2 `#921` (ngoại lệ Auth #848 giữ nguyên) | Xem bảng Adoption Product Web (R1-PR2 · #921) bên dưới |
@@ -439,6 +439,18 @@ Field #field (.vk-ui-field.vk-ui-field--underline)
 ```
 
 Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và chữ 100%/200% sáng/tối; nhãn tiếng Việt dài xuống dòng; giá trị `<select>` dài không đè chevron; forced-colors giữ vạch đáy bằng `border-block-end` (`ButtonText`/`Highlight`/`CanvasText`).
+
+### Chỉ báo hai bước và mã dùng một lần (#951)
+
+- `CompactStepper` biểu diễn hai bước có tên do caller cấp. Danh sách có tên truy cập,
+  đúng một `aria-current="step"` và dấu kiểm trang trí cho bước đã qua. Vị trí hai
+  nhãn giữ ổn định khi đổi bước. Form sở hữu chuyển bước và focus.
+- `OtpField` dùng cùng label, lỗi, chế độ nhập và token của Underline. Sáu vạch
+  trang trí nằm dưới một native input `inputmode="numeric"`,
+  `autocomplete="one-time-code"`. DOM sở hữu nội dung, caret và selection. Caller
+  đọc giá trị khi submit, kiểm mã, xử lý pending và xóa giá trị khi rời bước.
+- Caller hiện tại là [D0 Admin](../../../docs/domains/accounts/admin-auth-design.md).
+  [#952](https://github.com/loveoverflowcom/vink/issues/952) sở hữu áp dụng phía Product.
 
 ### Adoption Product Web (R1-PR2 · #921)
 

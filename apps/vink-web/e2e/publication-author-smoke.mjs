@@ -19,6 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { rename } from 'node:fs/promises';
 import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { createContrastMeasure } from './auth-r3-smoke.mjs';
 import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
@@ -363,22 +364,87 @@ async function productLedger(page, base, standing, role, check) {
   }
 }
 
-// Both factors through the real Vink Admin form (`prefix` is the page or the reauth dialog).
+// Autofill can update a native input without dispatching input or change.
+async function setNativeValues(page, prefix, values) {
+  await page.eval(`(() => {
+    for (const [field, value] of Object.entries(${JSON.stringify(values)})) {
+      document.getElementById(${JSON.stringify(prefix + '-')} + field).value = value;
+    }
+  })()`);
+}
+
+// Both factors through the real Vink Admin form (including the reauth dialog).
 async function adminSignIn(page, prefix, account, ctx) {
   await page.waitFor(q('#' + prefix + '-username'), 'Vink Admin password step (' + prefix + ')');
-  // Wait for Dialog showModal() and TwoStepSignIn's rAF focus_target to settle before typing.
-  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  await fill(page, '#' + prefix + '-username', account.username);
-  await fill(page, '#' + prefix + '-password', account.password);
-  const usernameOk = await page.eval(`document.querySelector(${JSON.stringify('#' + prefix + '-username')})?.value === ${JSON.stringify(account.username)}`);
-  if (!usernameOk) {
-    await fill(page, '#' + prefix + '-username', account.username);
-    await fill(page, '#' + prefix + '-password', account.password);
-  }
+  await setNativeValues(page, prefix, { username: account.username, password: account.password });
   await page.click('#' + prefix + '-submit');
   await page.waitFor(q('#' + prefix + '-code'), 'Vink Admin code step (' + prefix + ')');
-  await fill(page, '#' + prefix + '-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  await setNativeValues(page, prefix, { code: await mailedCode(ctx.args.outbox, account.email, ctx.seen) });
   await page.click('#' + prefix + '-code-submit');
+}
+
+async function adminAuthLayout(page, check, step) {
+  await page.send('Page.bringToFront');
+  const failures = [];
+  for (const theme of ['light', 'dark']) {
+    for (const scale of [100, 150, 200]) {
+      for (const width of [320, 390, 834, 1440]) {
+        const height = width < 800 ? 844 : 900;
+        await page.viewport(width, height);
+        await page.eval(`document.documentElement.dataset.theme = '${theme}';
+          document.documentElement.style.fontSize = '${scale}%'`);
+        const layout = await page.eval(`(() => {
+          const form = document.querySelector('.vk-admin-sign-in');
+          const panel = document.querySelector('.vk-admin-auth-panel');
+          const current = form.querySelector('[aria-current="step"]');
+          const controls = [...form.querySelectorAll('input, button')];
+          const fits = controls.every(node => {
+            const rect = node.inputMode === 'numeric'
+              ? node.parentElement.getBoundingClientRect() : node.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.height >= 44 &&
+              (node.tagName !== 'BUTTON' || node.scrollWidth <= node.clientWidth + 1);
+          });
+          return {
+            fits: document.documentElement.scrollWidth <= innerWidth && fits,
+            phase: current?.textContent.trim().endsWith(${JSON.stringify(step === 'password' ? 'Mật khẩu' : 'Mã email')}),
+            borderless: getComputedStyle(panel).borderTopWidth === '0px',
+          };
+        })()`);
+        if (!layout.fits || !layout.phase || !layout.borderless) failures.push(`${width}/${theme}/${scale}`);
+        if (scale === 100 && [390, 1440].includes(width)) {
+          const contrast = await page.eval(`(() => {
+            const ratio = (${createContrastMeasure.toString()})();
+            const panel = document.querySelector('.vk-admin-auth-panel');
+            const surface = getComputedStyle(panel).backgroundColor;
+            const background = surface === 'rgba(0, 0, 0, 0)'
+              ? getComputedStyle(panel.closest('.vk-admin')).backgroundColor : surface;
+            return [...panel.querySelectorAll('.vk-ui-field--underline')].every(field => {
+              const input = field.querySelector('input');
+              const label = getComputedStyle(field.querySelector('label'));
+              const css = getComputedStyle(input);
+              const underline = field.querySelector('.vk-ui-otp__indicators span');
+              const edge = underline ? getComputedStyle(underline).borderBottomColor
+                : css.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0];
+              const icon = input.parentElement.querySelector(':scope > .vk-ui-icon');
+              return edge && ratio(edge, background) >= 3 &&
+                ratio(label.color, background) >= 4.5 && ratio(css.color, background) >= 4.5 &&
+                (!icon || ratio(getComputedStyle(icon).color, background) >= 3);
+            });
+          })()`);
+          if (!contrast) failures.push(`${width}/${theme}/contrast`);
+          await page.capture(`admin-d0-${step}-${width}-${theme}`, {
+            state: step,
+            target: step === 'password' ? '#staff-sign-in-username' : '#staff-sign-in-code',
+            boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+          });
+        }
+      }
+    }
+  }
+  await page.eval(`document.documentElement.removeAttribute('data-theme');
+    document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
+  await page.viewport(390, 844);
+  check(failures.length === 0, `Admin D0 ${step} fits 320/390/834/1440, 100/150/200% and light/dark (${failures.join(', ') || 'all'})`);
 }
 
 const ADMIN = "document.querySelector('#admin-session')";
@@ -453,33 +519,66 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
       /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),
     'Vink Admin loads none of the Product artifacts');
   await first.waitFor(q('#staff-sign-in-username'), 'Vink Admin sign-in form');
-  const signInCard = await first.eval(`(() => {
-    const surface = document.querySelector('.vk-admin-centered > .vk-ui-surface');
-    const stack = surface?.querySelector(':scope > .vk-ui-stack');
-    if (!surface || !stack) return null;
-    const css = getComputedStyle(surface);
-    return [css.paddingTop, css.borderTopLeftRadius, getComputedStyle(stack).rowGap].join(' ');
-  })()`);
-  check(signInCard === '32px 12px 24px',
-    `Admin CSP: sign-in card uses the S8 padding, Md radius and S6 gap (got ${signInCard})`);
-  for (const [width, height] of [[390, 844], [1440, 900]]) {
-    await first.viewport(width, height);
-    await first.capture(`admin-926-dang-nhap-${width}x${height}`, {
-      state: 'sign-in',
-      target: '#staff-sign-in-username',
-      boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
-    });
-  }
-  await first.viewport(390, 844);
-  await fill(first, '#staff-sign-in-username', account.username);
-  await fill(first, '#staff-sign-in-password', account.password);
+  await adminAuthLayout(first, check, 'password');
+  const loginRequests = () => staffWire.requests.filter(entry => entry.path === '/api/v1/staff/auth/login').length;
+  const completionRequests = () => staffWire.requests.filter(entry => entry.path === '/api/v1/staff/auth/sign-in/complete').length;
   await first.click('#staff-sign-in-submit');
+  await first.waitFor(`document.activeElement?.id === 'staff-sign-in-username' &&
+    document.activeElement.getAttribute('aria-invalid') === 'true' &&
+    document.getElementById(document.activeElement.getAttribute('aria-describedby')) !== null`, 'missing username receives focus and an inline error');
+  check(loginRequests() === 0, 'empty credentials are reported locally');
+
+  await setNativeValues(first, 'staff-sign-in', { username: account.username, password: account.password });
+  await first.click('#staff-sign-in-password-reveal');
+  check(await first.eval(`document.querySelector('#staff-sign-in-password')?.type === 'text'`), 'password reveal keeps the native input');
+  await first.click('#staff-sign-in-password-reveal');
+  await first.eval(`(() => {
+    const name = document.querySelector('#staff-sign-in-username');
+    name.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    name.form.requestSubmit();
+  })()`);
+  check(loginRequests() === 0, 'native values alone and a submit during composition send no request');
+  await first.eval(`document.querySelector('#staff-sign-in-username')
+    .dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))`);
+  await first.eval(`(() => {
+    const password = document.querySelector('#staff-sign-in-password');
+    window.d0PasswordInput = password;
+    password.form.requestSubmit();
+    password.form.requestSubmit();
+  })()`);
   await first.waitFor(q('#staff-sign-in-code'), 'Vink Admin code step');
   await first.waitFor("document.activeElement?.id === 'staff-sign-in-code'", 'email code receives focus');
+  check(loginRequests() === 1 && await first.eval(`window.d0PasswordInput.value === '' &&
+    !window.d0PasswordInput.isConnected && !!delete window.d0PasswordInput`),
+    'DOM-only password is submitted once and cleared from the detached input');
   check((await call(first, session)).body.state === 'anonymous', 'a password alone opens no Staff session');
-  await fill(first, '#staff-sign-in-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
+  check(await first.eval(`(() => {
+    const code = document.querySelector('#staff-sign-in-code');
+    return code.inputMode === 'numeric' && code.autocomplete === 'one-time-code' &&
+      code.form.querySelectorAll('input').length === 1 &&
+      code.parentElement.querySelectorAll('.vk-ui-otp__indicators > span').length === 6 &&
+      /^Hết hạn lúc [0-2]\\d:[0-5]\\d$/.test(document.querySelector('#staff-sign-in-expires').textContent);
+  })()`), 'OTP has one native input, six visual positions and a projected local expiry');
+  await adminAuthLayout(first, check, 'code');
   await first.click('#staff-sign-in-code-submit');
+  check(completionRequests() === 0 && await first.eval(`document.querySelector('#staff-sign-in-code')
+    .getAttribute('aria-invalid') === 'true'`), 'incomplete OTP has an inline error and sends no request');
+  const staffCode = await mailedCode(ctx.args.outbox, account.email, ctx.seen);
+  await setNativeValues(first, 'staff-sign-in', { code: staffCode === '000000' ? '000001' : '000000' });
+  await first.click('#staff-sign-in-code-submit');
+  await first.waitFor(`document.querySelector('#staff-sign-in-code-error')?.textContent.includes('Mã không đúng')`, 'wrong OTP has a field error');
+  await setNativeValues(first, 'staff-sign-in', { code: staffCode.slice(0, 3) + ' ' + staffCode.slice(3) });
+  check(completionRequests() === 1, 'DOM-only code changes wait for explicit confirmation');
+  await first.eval(`(() => {
+    const code = document.querySelector('#staff-sign-in-code');
+    window.d0CodeInput = code;
+    code.form.requestSubmit();
+    code.form.requestSubmit();
+  })()`);
   await adminState(first, 'active');
+  check(completionRequests() === 2 && await first.eval(`window.d0CodeInput.value === '' &&
+    !window.d0CodeInput.isConnected && !!delete window.d0CodeInput`),
+    'DOM-only OTP confirms once, clears the detached input and opens the authorized page');
   const protobuf = 'application/protobuf';
   const passwordPath = '/api/v1/staff/auth/login';
   const completePath = '/api/v1/staff/auth/sign-in/complete';
