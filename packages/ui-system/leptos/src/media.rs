@@ -542,7 +542,10 @@ mod tests {
         ] {
             assert!(html.contains(needle), "{needle} in {html}");
         }
-        assert!(!html.contains("style="), "CSP-safe, no inline style: {html}");
+        assert!(
+            !html.contains("style="),
+            "CSP-safe, no inline style: {html}"
+        );
         let html = render(|| view! { <Avatar decorative=true /> }.into_any());
         assert!(html.contains("data-tone=\"neutral\""), "{html}");
         assert!(html.contains("data-icon=\"person\""), "{html}");

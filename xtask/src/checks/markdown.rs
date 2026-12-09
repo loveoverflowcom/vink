@@ -32,14 +32,18 @@ fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-pub(super) fn links(root: &Path, problems: &mut Vec<String>) {
+pub(super) fn files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     markdown_files(root, &mut files);
     files.sort();
+    files
+}
+
+pub(super) fn links(root: &Path, files: &[PathBuf], problems: &mut Vec<String>) {
     let mut cache = AnchorCache::new();
     for file in files {
-        let Some(text) = read(&file) else { continue };
-        check(root, &file, &text, problems, &mut cache);
+        let Some(text) = read(file) else { continue };
+        check(root, file, &text, problems, &mut cache);
     }
 }
 
@@ -66,9 +70,12 @@ fn check(
     } else {
         text
     };
+    let name = file.file_name().and_then(|name| name.to_str());
+    let local_guide = name == Some("AGENTS.md") && file.parent() != Some(root);
     let is_instruction = file.strip_prefix(root).is_ok_and(|path| {
         path.starts_with(".agents/skills")
-            || matches!(path.to_str(), Some("AGENTS.md" | "README.md" | "CLAUDE.md"))
+            || path == Path::new("README.md")
+            || matches!(name, Some("AGENTS.md" | "CLAUDE.md" | "GEMINI.md"))
     });
     let header_len = text.len() - body.len();
     for (event, range) in Parser::new_ext(body, Options::ENABLE_TABLES).into_offset_iter() {
@@ -99,6 +106,13 @@ fn check(
                         || code.starts_with("docs/development/")) =>
             {
                 problems.push(format!("{}: retired instruction path `{code}`", location()));
+                continue;
+            }
+            Event::Code(code) if local_guide && code.contains('/') => {
+                problems.push(format!(
+                    "{}: use a relative Markdown link for `{code}`",
+                    location()
+                ));
                 continue;
             }
             _ => continue,
