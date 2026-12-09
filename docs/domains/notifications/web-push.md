@@ -146,3 +146,39 @@ giao và không thử key khác. RFC không chứng minh cấu hình của provi
 Dành một registration Product tại `/vink-service-worker.js`, scope `/`, cùng Product origin. URL entry ổn định trên asset inventory và kiểm update/rollback, không rơi vào HTML fallback của SPA. Lối vào dựa trên hướng standalone của [#504](https://github.com/loveoverflowcom/vink/issues/504); [#204](https://github.com/loveoverflowcom/vink/issues/204) dùng lại registration khi bổ sung offline shell, không tạo cache riêng chứa response phiên/inbox hoặc đăng ký chồng scope. Staff và preview origin không thuộc hợp đồng này. Script và asset rollout thuộc các lát sau.
 
 Trước PR 4, khóa SHA, browser/OS, thiết bị, corpus và điều kiện mạng theo [baseline Web](../../engineering/web-performance-baseline.md). Lấy số byte nén JS/WASM trên đường khởi động và thời gian đến inbox dùng được trên cùng build Product. Tách profile cold (cache rỗng) và warm (cùng release, cache nóng), ghi mẫu p50/p95 và số mẫu, kiểm cả push chưa bật và sau khi đăng ký bằng fake tại lát Web. Ghi dataset, cache state, transport và startup của registration; chốt ngân sách từ baseline thực đo. #937 chưa đo và chưa có kết quả browser, OS hay production.
+
+### Lát Web #940
+
+**CHOICE-01 = binding `web-sys`.** `Notification`, `ServiceWorkerContainer`, `PushManager` và
+`PushSubscription` đã có trong `web-sys` 0.3.107. Rust gọi `Notification.requestPermission()`
+đồng bộ trong handler của công tắc, trước mọi `await`, nên giữ user activation mà không cần JS
+bridge. Chỉ thêm feature `web-sys`; Rust giữ session, scope, command key và điều hướng.
+Service Worker là script duy nhất được thêm vào [inventory](../../engineering/web-preview-boundary.md#script-trong-product-web).
+Số byte Brotli và cold/warm boot trước/sau chưa đo; chạy `verify web --scenario perf-baseline --release` trước khi chốt ngân sách ở #941.
+
+- **Đọc lại.** Trang `/thong-bao` đọc subscription của browser. Chỉ khi có subscription mới gọi
+  `POST config` để đọc binding của phiên hiện tại, nên thiết bị chưa opt-in không gửi request push.
+  Đổi phiên hoặc scope đọc lại và bỏ kết quả đang bay. Không lưu endpoint/keys vào Web Storage,
+  không dựa vào `pushsubscriptionchange`.
+- **Bật.** Từ chối hoặc chưa trả lời prompt không gửi request. Config phải `AVAILABLE`, có VAPID key,
+  installation scope và đúng `/vink-service-worker.js` với scope `/`. Subscription cũ của owner khác,
+  key khác hoặc grant đã thu hồi bị hủy, rồi tạo subscription mới với `userVisibleOnly`. Không có binding
+  active thì `register`; binding active nhưng thiếu subscription của thiết bị thì `update` với generation
+  hiện tại. Mất mạng thử lại đúng một lần với cùng command key. Lệnh bị từ chối hủy subscription vừa tạo.
+- **Tắt.** Đọc config mới, `revoke` đúng generation (404 coi như đã tắt), rồi hủy subscription.
+- **Service Worker.** [Script](../../../apps/vink-web/service-worker/vink-service-worker.js) không có
+  `fetch` listener, cache hay request mạng. Mọi push hiện “Vink · Bạn có thông báo mới” với tag `vink-inbox`
+  qua `waitUntil(showNotification(...))`, kể cả payload thiếu, lỗi hay khác version. Click đóng thông báo,
+  focus tab đang ở `/thong-bao` cùng origin, nếu không thì mở tab mới tại `/thong-bao`; các tab khác giữ
+  nguyên trang và chữ chưa lưu. Push và click không đánh Seen/Read.
+- **Phân phối.** `cargo xtask build bundle` và `build spa` copy script ra gốc site, ngoài namespace
+  `pkg/` theo revision. Host SSR phục vụ file qua route riêng với `Cache-Control: no-cache`, vì route
+  catch-all của trang sẽ che file gốc site; host chỉ có API không phục vụ script này. Script được tải lại
+  qua `updateViaCache: 'none'` và `skipWaiting`. Inventory
+  production, header và rollback thuộc #941, cùng icon/badge của thông báo. #204 dùng lại registration này.
+- **Kiểm chứng.** [Unit SW](../../../apps/vink-web/e2e/service-worker.test.mjs) và
+  [E2E](../../../apps/vink-web/e2e/web-push-smoke.mjs) trong `verify web --scenario notifications`.
+  Phần giả lập: phản hồi Gateway và đối tượng `PushSubscription` (headless Chrome không có push service).
+  Phần thật: registration, permission qua CDP, user activation lúc hỏi quyền, push gửi tới worker qua CDP.
+  Banner OS, click thật, provider và thiết bị iOS/Android/desktop thuộc #941.
+

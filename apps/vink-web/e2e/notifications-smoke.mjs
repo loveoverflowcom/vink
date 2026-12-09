@@ -5,6 +5,7 @@ import { collectElementAccessibility } from './visual-evidence.mjs';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isProtobuf, requestBody as wireBody, SCHEMAS } from './protobuf-request.mjs';
+import { pushFixture, webPush } from './web-push-smoke.mjs';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const examples = json('../../../services/vink-app/contracts/http/v1/fixtures/notifications-examples.json');
@@ -38,6 +39,7 @@ async function fixture(page) {
     pageSize: null, marked: false, moreFailure: true, holdCount: false, holdMark: false,
     markFailure: false, holdFirst: false, checkFailure: false, holdSession: false, scopeAllowed: true, standing: 'anonymous' };
   const held = new Map();
+  const push = pushFixture();
   const root = gateway.response.items[0];
   const [tham, rejected] = examples.inbox.items;
   const revision = review.state.revisions[0];
@@ -91,6 +93,16 @@ async function fixture(page) {
     } else if (path === '/api/v1/auth/session/account') {
       response = scope ? [200, { principal_id: sessionId[scope], display_name: `Bút danh ${scope}`, notification_scope: state.scopeAllowed ? scope : null }]
         : [401, { error: { code: 'unauthenticated' } }];
+    } else if (path.startsWith(`${push.path}/`)) {
+      const answer = push.answer(path, request, expectScope === scope ? scope : null, headers(request, 'origin'));
+      if (!answer) {
+        page.send('Fetch.failRequest', { requestId, errorReason: 'Failed' }).catch(() => {});
+        return;
+      }
+      page.send('Fetch.fulfillRequest', { requestId, responseCode: answer[0], responseHeaders: [
+        { name: 'Content-Type', value: 'application/protobuf' }, { name: 'Cache-Control', value: 'no-store' }],
+      body: answer[1].toString('base64') }).catch(() => {});
+      return;
     } else if (path.startsWith(inbox) && (!scope || expectScope !== scope)) {
       response = [401, { error: { code: 'unauthenticated' } }];
     } else if (path === appealPath && request.method === 'POST') {
@@ -181,7 +193,7 @@ async function fixture(page) {
   await page.send('Fetch.enable', { patterns: [
     { urlPattern: '*/api/v1/auth/session*' }, { urlPattern: `*${inbox}*` }, { urlPattern: `*${apiReview}` }, { urlPattern: `*${appealPath}` },
   ] });
-  return { state, calls, trace, rows: source, held, async change(next) {
+  return { state, calls, trace, rows: source, held, push, async change(next) {
     state.session = next;
     await page.eval(`(() => { const channel = new BroadcastChannel('vink-session');
       channel.postMessage('changed'); setTimeout(() => channel.close(), 10); })()`);
@@ -1166,5 +1178,6 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(commands.length > 0 && commands.every(call => call.protobuf && call.body?.command_key),
     '#888 Seen/Read/MarkAllRead commands travel as Protobuf with their command key');
   await controlled.change('A');
+  await webPush(page, { args, check, controlled, push: controlled.push });
   await captureInboxCases(page, args, controlled);
 }

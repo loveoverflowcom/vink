@@ -12,6 +12,7 @@ const MODULES: &[&str] = &[
     "apps/vink-web/editor/src/markdown.ts",
     "apps/vink-web/editor/src/outline.ts",
     "apps/vink-web/public-cache/indexeddb.js",
+    "apps/vink-web/service-worker/vink-service-worker.js",
 ];
 
 pub(super) fn roots(root: &Path, tree: &str, paths: &mut BTreeSet<PathBuf>) {
