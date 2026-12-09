@@ -933,17 +933,19 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(`${invalid('username', 'Hãy nhập tên đăng nhập.')} &&
     ${invalid('password', 'Hãy nhập mật khẩu.')} && document.activeElement === ${loginField('username')}`,
     'F-11 empty login marks both fields and focuses the first');
+  await page.waitFor(APPEARANCE_SETTLED, 'Auth error indicator settles');
   const invalidPaint = await page.eval(`(() => {
-    const fields = [...document.querySelectorAll('#password-login .vk-ui-field__control')];
-    return fields.map(field => {
-      const s = getComputedStyle(field), input = getComputedStyle(field.querySelector('input'));
-      return [s.outlineWidth, s.outlineColor, s.borderTopWidth, input.outlineWidth];
+    const fields = [...document.querySelectorAll('#password-login input')];
+    return fields.map(input => {
+      const paint = getComputedStyle(input);
+      const error = getComputedStyle(document.getElementById(input.id + '-error')).color;
+      const width = input === document.activeElement ? 2 : 1;
+      return paint.boxShadow === error + ' 0px -' + width + 'px 0px 0px inset' &&
+        paint.outlineWidth === '0px' && paint.borderWidth === '0px';
     });
   })()`);
-  check(invalidPaint[0][0] === '2px' && invalidPaint[1][0] === '1px' &&
-    invalidPaint[0][1] === invalidPaint[1][1] &&
-    invalidPaint.every(([, , border, inputOutline]) => border === '0px' && inputOutline === '0px'),
-    `#559 error and error+focus use one shared perimeter (${JSON.stringify(invalidPaint)})`);
+  check(invalidPaint.length === 2 && invalidPaint.every(Boolean),
+    '#952 invalid login uses the inline error color on its bottom edge and thickens the focused edge');
   await fill(page, LOGIN + '-username', userA);
   await page.key('Enter');
   await page.waitFor(`${invalid('password', 'Hãy nhập mật khẩu.')} && document.activeElement === ${loginField('password')} &&
@@ -958,6 +960,20 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.key('Enter');
   await page.waitFor(`document.activeElement?.id === 'registration-address'`, 'registration focuses the email field');
   await matrix(page, 'registration', '#registration-email', check);
+  // Chrome's address autofill engine fills the actual native email control.
+  // Use a synthetic address and clear it before submitting or capturing.
+  await page.send('DOM.enable');
+  const { root } = await page.send('DOM.getDocument');
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#registration-address' });
+  const { node } = await page.send('DOM.describeNode', { nodeId });
+  await page.send('Autofill.trigger', { fieldId: node.backendNodeId,
+    address: { fields: [{ name: 'EMAIL_ADDRESS', value: 'autofill@example.test' }] } });
+  await page.waitFor("document.querySelector('#registration-address:autofill')?.value === 'autofill@example.test'",
+    'Chrome has applied native address autofill');
+  await page.eval("document.querySelector('#registration-address').blur()");
+  await checkAuthR31(page, check, '/toi Chrome email autofill, blurred', 'registration');
+  await page.eval("document.querySelector('#registration-address').focus()");
+  await checkAuthR31(page, check, '/toi Chrome email autofill, focused', 'registration');
   await fill(page, '#registration-address', '');
   await page.key('Enter');
   await page.waitFor(`${q('#registration-address')}?.getAttribute('aria-invalid') === 'true'`, 'blank registration email shows validation');

@@ -88,7 +88,7 @@ Scenario `password` và `standalone` đi qua phiên thật để kiểm vùng c�
 và chuỗi đăng nhập/đăng xuất. [LayoutSpec](../../design-system/appearance-preferences.md).
 Reader [#328](https://github.com/loveoverflowcom/vink/issues/328) gắn cùng view trong
 [host nhận xét](../../../apps/vink-web/src/pages/discussion/auth.rs). #615 dùng chung cột,
-logo, kiểu chữ, trường `AuthTonal` và hành động với `/toi`. Tiêu đề theo mục đích, cỡ Reader
+logo, kiểu chữ, trường `Underline` và hành động với `/toi`. Tiêu đề theo mục đích, cỡ Reader
 và nút Đóng thuộc overlay. Thấm, Ưng, Lưu và Gửi mở cùng overlay từ Reader.
 Khách soạn nhận xét gốc và trả lời bằng cùng nút Gửi như thành viên. Kích hoạt Gửi mở Auth kể cả khi ô trống và gate đóng. Mode, đích trả lời, IME và lượt gửi đang xử lý vẫn được kiểm trước thao tác. Auth hiển thị form, bước Chọn bút danh hoặc lý do chưa mở đăng nhập theo trạng thái phiên và gate.
 Composer phân luồng qua `SendIntent`. Quyền ghi vẫn phải qua `DiscussionController::begin`
@@ -177,11 +177,10 @@ dùng cỡ chữ mặc định 100%, fixture cho CSS 150% của Product và stre
 
 Nguồn của nhóm hành động là `GuestAuth` và [Button](../../../packages/ui-system/leptos/src/action.rs).
 CSS Auth giới hạn hình học trong `.vk-auth-entry`; Filled, Tonal, Text và focus dùng recipe chung.
-R5 [#605](https://github.com/loveoverflowcom/vink/issues/605) chọn biến thể `AuthTonal` của
-TextField cho Tôi, Reader, email và luồng xóa chuyên biệt. [#848](https://github.com/loveoverflowcom/vink/issues/848)
-dùng tương phản của nền ô ở trạng thái nghỉ, gồm cả hai bước đăng ký. Vành focus/lỗi và
-màu hệ thống khi forced colors vẫn hiện. Chỉnh hồ sơ và các caller ngoài Auth dùng
-`FloatingTonal` hoặc variant của từng luồng. Reader giữ native `dialog` với CSS sheet.
+Trang Tôi và Reader dùng `Underline` cho đăng nhập, đăng ký, mã email, khôi phục và
+bút danh. Phép kiểm giao diện đo tương phản của đường đáy với nền trang hoặc dialog
+ở cả hai theme. Form xóa tài khoản dùng `AuthTonal` và vành focus/lỗi theo #848.
+Reader giữ native `dialog` với CSS sheet.
 Điểm vào xóa Active thuộc Quản lý tài khoản (`/toi?quan-ly=tai-khoan`, #718). Hồ sơ bị đình chỉ
 giữ liên kết hỗ trợ. Người đã đăng xuất dùng đường dẫn chuyên biệt hoặc Quản lý tài khoản.
 Chế độ `/toi?quan-ly=xoa` trong `Me` sở hữu mount của `AccountDeletion` qua các thay đổi
@@ -263,4 +262,4 @@ Khi mở cài đặt, Web đọc `GET /api/v1/auth/email` theo principal và epo
 
 ## Đặt lại mật khẩu (#181, phần còn lại của #329)
 
-[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R5. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r2 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L269).
+[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R6. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r2 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L269).

@@ -358,7 +358,7 @@ a {
   }
 }
 
-/* Auth R5 uses the shared input and action states in both Reader and Tôi. */
+/* Account and Reader share the Auth layout and action states. */
 .vk-auth-entry {
   gap: var(--vk-space-6);
   inline-size: min(100%, 24rem);
@@ -381,6 +381,15 @@ a {
   overflow-wrap: anywhere;
 }
 .vk-auth-entry .vk-account-form { inline-size: 100%; }
+.vk-auth-entry .vk-ui-field--underline .vk-ui-input { min-block-size: 56px; }
+/* Clip the browser autofill tint to the glyphs; the shared inset underline
+ * and the surface of the page or Reader dialog stay visible. */
+@media (forced-colors: none) {
+  .vk-auth-entry .vk-ui-field--underline .vk-ui-input:autofill {
+    background-clip: text;
+    -webkit-text-fill-color: var(--vk-on-surface);
+  }
+}
 .vk-auth-entry .vk-account-actions { display: grid; gap: var(--vk-space-3); margin-block-start: var(--vk-space-1); }
 .vk-auth-entry .vk-account-actions > .vk-ui-action {
   min-inline-size: 0;

@@ -103,7 +103,7 @@ pub(super) fn RegistrationForm(
                     ev.prevent_default(); if let Some(address) = email.read() { send(address); }
                 }>
                     <TextField id="registration-address" name="email" label="Email" autocomplete="email"
-                        kind=TextKind::Email required=true max_length=254 variant=FieldVariant::AuthTonal
+                        kind=TextKind::Email required=true max_length=254 variant=FieldVariant::Underline
                         input_ref=email.node value=Signal::stored(step.address.get_untracked())
                         on_input=email.edit_error(error, |e| *e == AuthError::InvalidEmail)
                         error=field_error(error, |e| *e == AuthError::InvalidEmail) />

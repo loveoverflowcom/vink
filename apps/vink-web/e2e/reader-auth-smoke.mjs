@@ -873,22 +873,23 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     const forcedPaint = await page.eval(`(() => {
       const user = document.querySelector('#password-login-username'), password = document.querySelector('#password-login-password');
       const paint = input => {
-        const s = getComputedStyle(input.closest('.vk-ui-field__control'));
-        return [s.outlineWidth, s.outlineStyle, s.outlineColor, s.borderTopWidth, getComputedStyle(input).outlineWidth];
+        const s = getComputedStyle(input);
+        return { line: s.borderBottomWidth, style: s.borderBottomStyle, top: s.borderTopWidth,
+          outline: s.outlineWidth, outlineStyle: s.outlineStyle };
       };
       return { active: document.activeElement === user, user: paint(user), password: paint(password) };
     })()`);
-    check(forcedPaint.active && forcedPaint.user[0] === '2px' && forcedPaint.user[1] === 'solid' &&
-      forcedPaint.password[0] === '0px' && forcedPaint.password[3] === '1px' &&
-      [forcedPaint.user, forcedPaint.password].every(([, , , , inputOutline]) => inputOutline === '0px'),
-      `#559 Reader forced colors retains a single system-color edge and a distinct input focus (${JSON.stringify(forcedPaint)})`);
+    check(forcedPaint.active && forcedPaint.user.line === '2px' && forcedPaint.user.outline === '2px' &&
+      forcedPaint.user.outlineStyle === 'solid' && forcedPaint.password.line === '1px' && forcedPaint.password.outline === '0px' &&
+      [forcedPaint.user, forcedPaint.password].every(p => p.style === 'solid' && p.top === '0px'),
+      `#952 Reader forced colors keeps a bottom edge and distinct input focus (${JSON.stringify(forcedPaint)})`);
     await page.key('Tab');
     await page.key('Tab');
     check(await page.eval(`(() => {
       const reveal = document.querySelector('#password-login-password-reveal');
-      const shell = reveal.closest('.vk-ui-field__control');
+      const input = getComputedStyle(document.querySelector('#password-login-password'));
       return document.activeElement === reveal && getComputedStyle(reveal).outlineWidth === '2px' &&
-        getComputedStyle(shell).borderTopWidth === '1px' && getComputedStyle(shell).outlineWidth === '0px';
+        input.borderBottomWidth === '1px' && input.outlineWidth === '0px';
     })()`), '#559 password reveal owns its own focus perimeter in forced colors');
     await page.send('Emulation.setEmulatedMedia', { features: [] });
     await page.click('#reader-auth-close');

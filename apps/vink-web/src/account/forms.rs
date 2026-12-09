@@ -342,6 +342,10 @@ fn PasswordFields(
     };
     let registration = matches!(purpose, PasswordUse::Register);
     let guest = matches!(purpose, PasswordUse::Login | PasswordUse::Register);
+    let variant = match purpose {
+        PasswordUse::Login | PasswordUse::Register => FieldVariant::Underline,
+        PasswordUse::Deletion => deletion::FIELD_VARIANT,
+    };
     let help = registration.then_some("3–30 ký tự: chữ không dấu, số, _ hoặc dấu chấm.");
     let password_help = registration.then_some("10–128 ký tự.");
     let user_error = field_error(error, username_error);
@@ -351,7 +355,7 @@ fn PasswordFields(
         .name("username")
         .label("Tên đăng nhập")
         .autocomplete("username")
-        .variant(FieldVariant::AuthTonal)
+        .variant(variant)
         .required(true)
         .input_ref(username.node)
         .value(empty_value())
@@ -374,7 +378,7 @@ fn PasswordFields(
         .label("Mật khẩu")
         .autocomplete(autocomplete)
         .kind(TextKind::Password)
-        .variant(FieldVariant::AuthTonal)
+        .variant(variant)
         .reveal_password(true)
         .required(true)
         .input_ref(password.node)
@@ -559,7 +563,7 @@ fn GuestPassword(
                     <p role="status">"Đã ghi nhận yêu cầu gửi mã xác minh tới " <strong class="wrap-anywhere">{step.address}</strong> "." {instant(expires)}</p>
                 })}
                 <TextField id="registration-code" label="Mã xác minh" name="code" autocomplete="one-time-code"
-                    required=true variant=FieldVariant::AuthTonal input_ref=digits.node value=empty_value()
+                    required=true variant=FieldVariant::Underline input_ref=digits.node value=empty_value()
                     on_input=digits.edit_error(error, code_error) error=field_error(error, code_error) />
             })}
             <PasswordFields purpose username password error />
@@ -773,7 +777,7 @@ fn EmailSignIn(
                         " Nếu chưa thấy thư, hãy xem cả mục thư rác."
                     </p>
                     <TextField id="sign-in-digits" label="Mã 6 chữ số" name="code"
-                        autocomplete="one-time-code" required=true variant=FieldVariant::AuthTonal
+                        autocomplete="one-time-code" required=true variant=FieldVariant::Underline
                         input_ref=code.node value=empty_value() on_input=code.edit_error(error, code_error)
                         error=field_error(error, code_error) />
                     <FormError error operation=Operation::EmailCode password_fields=true
@@ -828,7 +832,7 @@ fn EmailSignIn(
                         if let Some(value) = email.read() { request(value); }
                     }>
                     <TextField id="sign-in-address" label="Email" name="email" kind=TextKind::Email
-                        autocomplete="email" required=true max_length=254 variant=FieldVariant::AuthTonal
+                        autocomplete="email" required=true max_length=254 variant=FieldVariant::Underline
                         input_ref=email.node value=first_value
                         on_input=email.edit_error(error, |e| *e == AuthError::InvalidEmail)
                         error=field_error(error, |e| *e == AuthError::InvalidEmail) />
@@ -916,7 +920,7 @@ pub(super) fn PenName(epoch: u64, focus: bool) -> impl IntoView {
                 });
             }>
             <TextField id="pen-name" label="Bút danh" name="pen_name" autocomplete="nickname"
-                required=true max_length=80 variant=FieldVariant::AuthTonal
+                required=true max_length=80 variant=FieldVariant::Underline
                 help="Tên hiển thị cùng bài viết và nhận xét của bạn. Bút danh không dùng để đăng nhập."
                 input_ref=pen_name.node value=empty_value() on_input=pen_name.edit()
                 error=field_error(error, |e| *e == AuthError::InvalidPenName) />

@@ -1,3 +1,5 @@
+import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
+
 // Shared Auth composition on the actual Product hosts. The caller supplies the route,
 // theme and text size, and decides which matched scenes to capture.
 const modes = {
@@ -111,23 +113,31 @@ function inspectAuth(mode, contrast) {
       const style = getComputedStyle(el);
       const label = labels[i];
       const glyph = icon(el);
-      const fill = style.backgroundColor;
-      const edge = style.outlineColor;
-      const mark = getComputedStyle(el, '::after');
-      const markVisible = mark.content !== 'none' && mark.display !== 'none';
-      const focused = inputs[i] === document.activeElement;
-      return { height: box(el).height, fill, edge, outline: style.outlineWidth, border: style.borderTopWidth,
-        radius: style.borderTopLeftRadius, outlineStyle: style.outlineStyle,
-        fillContrast: contrast(fill, host), edgeContrast: contrast(edge, host),
-        markVisible,
-        textContrast: contrast(getComputedStyle(label).color, fill),
-        inputContrast: contrast(getComputedStyle(inputs[i]).color, fill),
-        placeholderContrast: focused ? contrast(getComputedStyle(inputs[i], '::placeholder').color, fill) : null,
-        revealContrast: el.querySelector('.vk-ui-field__reveal button')
-          ? contrast(getComputedStyle(el.querySelector('.vk-ui-field__reveal button')).color, fill) : null,
-        focused,
-        icon: glyph?.dataset.icon, iconContrast: glyph ? contrast(getComputedStyle(glyph).color, fill) : null,
-        labelFits: (!glyph || box(label).left >= box(glyph).right) && label.scrollWidth <= label.clientWidth + 1,
+      const input = inputs[i];
+      const paint = getComputedStyle(input);
+      const autofill = input.matches(':autofill');
+      const focused = input === document.activeElement;
+      const reveal = el.querySelector('.vk-ui-field__reveal button');
+      // Chrome serializes the computed inset shadow as color, offsets, blur, spread, inset.
+      const line = /^(.*) 0px -(\d+)px 0px 0px inset$/.exec(paint.boxShadow);
+      const clear = 'rgba(0, 0, 0, 0)';
+      return { height: box(input).height, focused,
+        underline: el.parentElement.classList.contains('vk-ui-field--underline') &&
+          style.backgroundColor === clear && (autofill ? paint.backgroundClip === 'text' : paint.backgroundColor === clear) &&
+          [style, paint].every(s => s.borderWidth === '0px' && s.outlineWidth === '0px' &&
+            s.borderRadius === '0px' && s.backgroundImage === 'none') && style.boxShadow === 'none' &&
+          sameColumn(input),
+        lineWidth: Number(line?.[2]), lineContrast: line ? contrast(line[1], host) : 0,
+        textContrast: contrast(getComputedStyle(label).color, host),
+        inputContrast: contrast(autofill ? paint.webkitTextFillColor : paint.color, host),
+        placeholderContrast: focused ? contrast(getComputedStyle(input, '::placeholder').color, host) : null,
+        revealContrast: reveal ? contrast(getComputedStyle(reveal).color, host) : null,
+        targetsFit: (!glyph || box(glyph).right <= box(input).left + parseFloat(paint.paddingLeft) + 1) &&
+          (!reveal || box(reveal).width >= 44 && box(reveal).height >= 44 &&
+            box(reveal).left >= box(input).right - parseFloat(paint.paddingRight) - 1),
+        icon: glyph?.dataset.icon, iconContrast: glyph ? contrast(getComputedStyle(glyph).color, host) : null,
+        labelFits: label.checkVisibility() && box(label).bottom <= box(input).top + 1 &&
+          label.scrollWidth <= label.clientWidth + 1,
         native: label.htmlFor === inputs[i].id && inputs[i].getAttribute('aria-required') === 'true',
       };
     }),
@@ -147,6 +157,7 @@ function inspectAuth(mode, contrast) {
 }
 
 export async function checkAuthR31(page, check, scene, mode = 'login') {
+  await page.waitFor(APPEARANCE_SETTLED, 'Auth indicator and label colors settle');
   const spec = modes[mode];
   const result = await page.eval(
     `(${inspectAuth})(${JSON.stringify(spec)}, (${createContrastMeasure})())`,
@@ -154,9 +165,8 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
   const { account, buttons } = result;
   check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&
     result.actionGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
-    result.fields.every((f, i) => f.height >= 56 && f.radius === '16px' &&
-      (f.focused ? f.outlineStyle === 'solid' && f.outline === '2px' : f.outlineStyle === 'none') && f.border === '0px' &&
-      !f.markVisible && f.fillContrast >= 3 && (!f.focused || f.edgeContrast >= 3) &&
+    result.fields.every((f, i) => f.height >= 56 && f.underline && f.targetsFit &&
+      f.lineWidth === (f.focused ? 2 : 1) && f.lineContrast >= 3 &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&
       (f.placeholderContrast === null || f.placeholderContrast >= 4.5) &&
       (f.revealContrast === null || f.revealContrast >= 3) &&
