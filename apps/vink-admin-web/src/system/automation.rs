@@ -6,9 +6,8 @@
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
-    DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, RadioGroup,
-    RadioVariant, Stack, Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone,
-    TypeRole,
+    DismissReason, FieldVariant, Icon, IconName, InlineNotice, RadioGroup, RadioVariant, Radius,
+    Space, Stack, Surface, SurfaceTone, Text, TextField, TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::state::{
@@ -260,106 +259,157 @@ pub fn AutomationPanel() -> impl IntoView {
             .unwrap_or_default()
     });
 
+    let paused = move || state.with(|s| s.as_ref().is_some_and(|s| s.mode == "paused"));
+    let reason_count = Signal::derive(move || {
+        format!(
+            "{}/{}",
+            reason.with(|s| s.trim().chars().count()),
+            crate::moderation::state::MAX_DECISION_REASON
+        )
+    });
+
     view! {
-        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Tự động duyệt">
-            <div id="mod-automation">
-            <Stack gap=vink_ui::Space::S4>
-                <div class="vk-admin-backbar">
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Tự động duyệt tác phẩm"</Heading>
-                    <Button id="automation-read" variant=ButtonVariant::Outlined leading=IconName::Refresh
-                        state=Signal::derive(move || if reading.get() {
-                            ActionState::pending("Đang đọc")
-                        } else {
-                            ActionState::Enabled
-                        })
-                        on_press=move |_| {
-                            notice.set(None);
-                            read(None);
-                        }>"Đọc lại trạng thái"</Button>
-                </div>
-                {move || load_error.get().map(|message| view! {
-                    <InlineNotice tone=Tone::Error message />
-                })}
-                {move || (state.with(Option::is_none) && load_error.with(Option::is_none)).then(|| view! {
-                    <p role="status">"Đang đọc trạng thái tự động duyệt…"</p>
-                })}
-                <div id="mod-automation-notice" role="status" aria-live="polite">
-                    {move || notice.get().map(|(tone, message)| view! {
-                        <InlineNotice tone message />
-                    })}
-                </div>
-                {move || state.get().map(|automation| {
-                    let reason = routing_reason(&automation);
-                    let policy = automation.work_review_policy;
-                    view! {
-                        <dl class="vk-admin-facts" id="automation-status"
-                            data-reading=move || if reading.get() { "true" } else { "false" }>
-                            <dt>"Công tắc MOD-14"</dt>
-                            <dd id="automation-mode" data-mode=automation.mode.clone()
-                                data-version=automation.version>
-                                <strong>{mode_label(&automation.mode)}</strong>
-                            </dd>
-                            <dt>"Chế độ duyệt Works"</dt>
-                            <dd id="automation-policy"
-                                data-policy=policy.map_or("unknown", policy_key)>
-                                {policy.map_or_else(|| "Máy chủ chưa báo".to_owned(), |p| policy_label(p).to_owned())}
-                            </dd>
-                            <dt>"Evaluator"</dt>
-                            <dd id="automation-readiness"
-                                data-readiness=readiness_key(automation.evaluator_readiness)>
-                                {readiness_label(automation.evaluator_readiness)}
-                            </dd>
-                            <dt>"Lượt gửi Works mới đi tới"</dt>
-                            <dd id="automation-routing"
-                                data-routing=automation.work_routing.clone().unwrap_or_default()>
-                                {routing_label(automation.work_routing.as_deref())}
-                            </dd>
-                            <dt>"Phiên bản cấu hình"</dt>
-                            <dd>{automation.version}</dd>
-                        </dl>
-                        {reason.map(|message| view! {
-                            <p id="automation-routing-reason" class="vk-admin-summary">{message}</p>
-                        })}
-                    }
-                })}
-                <Text role=TypeRole::Caption tone=TextTone::Muted>
-                    "Nhận xét luôn duyệt thủ công hoặc hậu kiểm. Công tắc MOD-14 ưu tiên hơn mọi chế độ Works."
-                </Text>
-                <Show when=move || state.with(Option::is_some)>
-                    <div id="mod-emergency-controls" class="vk-admin-actions">
-                        <Show
-                            when=enabled
-                            fallback=move || view! {
-                                <Button id="automation-resume" variant=ButtonVariant::Filled state=action_state
-                                    has_popup="dialog" on_press=move |_| {
-                                        if !busy.get_untracked() {
-                                            confirm.set(Some(AutomationIntent::Resume));
-                                        }
-                                    }>
-                                    "Bật lại tự động duyệt"
-                                </Button>
-                            }
-                        >
-                            <Button id="automation-pause" variant=ButtonVariant::Danger state=action_state
-                                has_popup="dialog" on_press=move |_| {
-                                    if !busy.get_untracked() {
-                                        confirm.set(Some(AutomationIntent::Pause));
-                                    }
-                                }>
-                                "Dừng khẩn cấp (MOD-14)"
-                            </Button>
-                        </Show>
+        <div id="mod-automation" class="vk-admin-auto-strip">
+            <Show when=paused>
+                <div class="vk-admin-emergency-banner" role="alert">
+                    <span class="vk-admin-emergency-banner__icon" aria-hidden="true">
+                        <Icon name=IconName::Error />
+                    </span>
+                    <div class="vk-admin-emergency-banner__body">
+                        <p class="vk-admin-emergency-banner__title">"Đang dừng khẩn tự động (MOD-14)"</p>
+                        <p class="vk-admin-emergency-banner__desc">
+                            "Mọi lượt gửi tác phẩm mới được chuyển sang hàng chờ người duyệt cho tới khi bật lại."
+                        </p>
                     </div>
-                    <div id="mod-policy-controls">
-                        <Stack gap=vink_ui::Space::S3>
+                    <div id="mod-emergency-controls" class="vk-admin-auto-strip__actions">
+                        <Button
+                            id="automation-resume"
+                            variant=ButtonVariant::Tonal
+                            state=action_state
+                            has_popup="dialog"
+                            on_press=move |_| {
+                                if !busy.get_untracked() {
+                                    confirm.set(Some(AutomationIntent::Resume));
+                                }
+                            }
+                        >"Tiếp tục tự động"</Button>
+                    </div>
+                </div>
+            </Show>
+
+            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Cấu hình tự động duyệt">
+                <Stack gap=Space::S4>
+                    <div class="vk-admin-auto-strip__head">
+                        <div class="vk-admin-auto-strip__summary">
+                            <Text role=TypeRole::Caption tone=TextTone::Muted>"Chế độ duyệt tác phẩm"</Text>
+                            {move || match state.get() {
+                                None if load_error.with(Option::is_none) => view! {
+                                    <p role="status" class="vk-admin-summary">"Đang đọc trạng thái tự động duyệt…"</p>
+                                }.into_any(),
+                                None => ().into_any(),
+                                Some(automation) => {
+                                    let policy = automation.work_review_policy;
+                                    view! {
+                                        <dl
+                                            id="automation-status"
+                                            class="vk-admin-auto-strip__meta"
+                                            data-reading=move || if reading.get() { "true" } else { "false" }
+                                        >
+                                            <dt>"Chế độ duyệt Works"</dt>
+                                            <dd id="automation-policy" data-policy=policy.map_or("unknown", policy_key)>
+                                                <strong>{policy.map_or_else(|| "Máy chủ chưa báo".to_owned(), |p| policy_label(p).to_owned())}</strong>
+                                            </dd>
+                                            <dt>"Evaluator"</dt>
+                                            <dd
+                                                id="automation-readiness"
+                                                class="vk-admin-summary"
+                                                data-readiness=readiness_key(automation.evaluator_readiness)
+                                            >
+                                                {format!("· {}", readiness_label(automation.evaluator_readiness))}
+                                            </dd>
+                                            <dt>"Lượt gửi Works mới đi tới"</dt>
+                                            <dd
+                                                id="automation-routing"
+                                                class="vk-admin-pill"
+                                                data-routing=automation.work_routing.clone().unwrap_or_default()
+                                            >
+                                                {routing_label(automation.work_routing.as_deref())}
+                                            </dd>
+                                            <dt>"Công tắc MOD-14"</dt>
+                                            <dd
+                                                id="automation-mode"
+                                                class="vk-admin-pill"
+                                                data-kind=if automation.mode == "paused" { "warn" } else { "neutral" }
+                                                data-mode=automation.mode.clone()
+                                                data-version=automation.version
+                                            >
+                                                {format!("{} · v{}", mode_label(&automation.mode), automation.version)}
+                                            </dd>
+                                        </dl>
+                                    }.into_any()
+                                }
+                            }}
+                        </div>
+
+                        <div class="vk-admin-auto-strip__actions">
+                            <Show when=enabled>
+                                <span class="vk-admin-summary">"Chưa bật dừng khẩn"</span>
+                                <div id="mod-emergency-controls" class="vk-admin-actions">
+                                    <Button
+                                        id="automation-pause"
+                                        variant=ButtonVariant::Danger
+                                        leading=IconName::Error
+                                        state=action_state
+                                        has_popup="dialog"
+                                        on_press=move |_| {
+                                            if !busy.get_untracked() {
+                                                confirm.set(Some(AutomationIntent::Pause));
+                                            }
+                                        }
+                                    >"Dừng khẩn"</Button>
+                                </div>
+                            </Show>
+                            <Button
+                                id="automation-read"
+                                variant=ButtonVariant::Outlined
+                                leading=IconName::Refresh
+                                state=Signal::derive(move || if reading.get() {
+                                    ActionState::pending("Đang đọc")
+                                } else {
+                                    ActionState::Enabled
+                                })
+                                on_press=move |_| {
+                                    notice.set(None);
+                                    read(None);
+                                }
+                            >"Đọc lại"</Button>
+                        </div>
+                    </div>
+
+                    {move || load_error.get().map(|message| view! {
+                        <InlineNotice tone=Tone::Error message />
+                    })}
+
+                    <div id="mod-automation-notice" role="status" aria-live="polite">
+                        {move || notice.get().map(|(tone, message)| view! {
+                            <InlineNotice tone message />
+                        })}
+                    </div>
+
+                    {move || state.get().and_then(|automation| routing_reason(&automation)).map(|message| view! {
+                        <p id="automation-routing-reason" class="vk-admin-summary">{message}</p>
+                    })}
+
+                    <Show when=move || state.with(Option::is_some)>
+                        <div id="mod-policy-controls" class="vk-admin-auto-strip__policy">
                             <RadioGroup
                                 id="automation-policy-choice"
-                                legend="Chế độ duyệt Works"
+                                legend="Đổi chế độ duyệt Works"
                                 options=policy_options.get_value()
                                 value=shown_policy
                                 variant=RadioVariant::Segmented
                                 disabled=busy
-                                help="Thủ công dùng phiên hiện tại. AI hoặc Kết hợp cần xác thực trong 5 phút gần nhất."
+                                help="Thủ công dùng phiên hiện tại; AI hoặc Kết hợp cần xác thực trong 5 phút. Nhận xét luôn duyệt thủ công/hậu kiểm."
                                 on_change=Callback::new(move |raw: String| {
                                     policy_choice.set(parse_policy(&raw));
                                 })
@@ -367,27 +417,33 @@ pub fn AutomationPanel() -> impl IntoView {
                             {move || policy_choice.get().map(|policy| view! {
                                 <Text role=TypeRole::Caption tone=TextTone::Muted>{policy_help(policy)}</Text>
                             })}
-                            <div class="vk-admin-actions">
-                                <Show when=move || policy_changed.get()>
-                                    <Button id="automation-policy-apply" variant=ButtonVariant::Tonal
-                                        state=action_state has_popup="dialog"
+                            <Show when=move || policy_changed.get()>
+                                <div class="vk-admin-actions">
+                                    <Button
+                                        id="automation-policy-apply"
+                                        variant=ButtonVariant::Tonal
+                                        state=action_state
+                                        has_popup="dialog"
                                         on_press=move |_| {
                                             if let Some(policy) = policy_choice.get_untracked()
                                                 && !busy.get_untracked()
                                             {
                                                 confirm.set(Some(AutomationIntent::Policy(policy)));
                                             }
-                                        }>"Áp dụng chế độ"</Button>
-                                    <Button id="automation-policy-reset" variant=ButtonVariant::Text
-                                        on_press=move |_| policy_choice.set(None)>"Bỏ chọn"</Button>
-                                </Show>
-                            </div>
-                        </Stack>
-                    </div>
-                </Show>
-            </Stack>
-            </div>
-        </Surface>
+                                        }
+                                    >"Áp dụng chế độ"</Button>
+                                    <Button
+                                        id="automation-policy-reset"
+                                        variant=ButtonVariant::Text
+                                        on_press=move |_| policy_choice.set(None)
+                                    >"Bỏ chọn"</Button>
+                                </div>
+                            </Show>
+                        </div>
+                    </Show>
+                </Stack>
+            </Surface>
+        </div>
         <Dialog
             id="automation-confirm"
             open=Signal::derive(move || confirm.get().is_some())
@@ -424,10 +480,13 @@ pub fn AutomationPanel() -> impl IntoView {
             <div id="automation-confirm-body"
                 data-intent=move || confirm.get().map(AutomationIntent::key)
                 data-step-up=move || confirm.get().map(|i| if i.requires_step_up() { "true" } else { "false" })>
-                <TextField id="automation-reason" label="Lý do" variant=FieldVariant::Underline value=reason required=true
-                    max_length=240 help="Một dòng, tối đa 240 ký tự; được lưu vào nhật ký quản trị."
-                    error=reason_error_text
-                    on_input=move |input: TextInput| reason.set(input.value) />
+                <Stack gap=Space::S1>
+                    <TextField id="automation-reason" label="Lý do" variant=FieldVariant::Underline value=reason required=true
+                        max_length=240 help="Một dòng, tối đa 240 ký tự; được lưu vào nhật ký quản trị."
+                        error=reason_error_text
+                        on_input=move |input: TextInput| reason.set(input.value) />
+                    <p class="vk-admin-char-count">{move || reason_count.get()}</p>
+                </Stack>
             </div>
         </Dialog>
     }

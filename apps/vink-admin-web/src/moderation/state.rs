@@ -602,6 +602,20 @@ pub fn case_state_label(state: &str) -> &'static str {
     }
 }
 
+pub fn case_queue_pill(state: &str, origin: &str) -> (&'static str, &'static str) {
+    match state {
+        "escalated" => ("warn", "Chuyển cấp Admin"),
+        "claimed" => ("mod", "Đang có người giữ"),
+        "concluded" => ("neutral", "Đã kết luận"),
+        _ => match origin {
+            "retries_exhausted" => ("warn", "AI quá hạn → người"),
+            "evaluator_uncertain" => ("warn", "AI chưa chắc → người"),
+            "invalid_output" => ("warn", "AI lỗi → người"),
+            _ => ("neutral", "Chờ người duyệt"),
+        },
+    }
+}
+
 pub fn appeal_state_label(state: &str) -> &'static str {
     match state {
         "open" => "Đang chờ Admin kết luận",

@@ -86,19 +86,16 @@ pub fn ReasonDialog(
             ButtonVariant::Filled
         }
     });
-    let reason_rule = Signal::derive(move || {
+    let char_count = Signal::derive(move || {
         let kind = open_spec
             .with(|s| s.as_ref().map(|d| d.reason_kind))
             .unwrap_or(ReasonKind::Decision);
         let len = reason.with(|s| s.trim().chars().count());
-        match kind {
-            ReasonKind::Decision => format!(
-                "Bắt buộc · một dòng, tối đa {MAX_DECISION_REASON} ký tự (hiện có {len}/{MAX_DECISION_REASON})."
-            ),
-            ReasonKind::Comment => format!(
-                "Bắt buộc · cho phép xuống dòng, tối đa {MAX_COMMENT_REASON} ký tự (hiện có {len}/{MAX_COMMENT_REASON})."
-            ),
-        }
+        let max = match kind {
+            ReasonKind::Decision => MAX_DECISION_REASON,
+            ReasonKind::Comment => MAX_COMMENT_REASON,
+        };
+        format!("{len}/{max}")
     });
 
     let on_confirm = move |_| {
@@ -120,6 +117,20 @@ pub fn ReasonDialog(
         let cleaned = raw.trim().to_string();
         on_submit.run(cleaned);
     };
+
+    let reason_rule = Signal::derive(move || {
+        let kind = open_spec
+            .with(|s| s.as_ref().map(|d| d.reason_kind))
+            .unwrap_or(ReasonKind::Decision);
+        match kind {
+            ReasonKind::Decision => {
+                format!("Bắt buộc · một dòng, tối đa {MAX_DECISION_REASON} ký tự.")
+            }
+            ReasonKind::Comment => {
+                format!("Bắt buộc · cho phép xuống dòng, tối đa {MAX_COMMENT_REASON} ký tự.")
+            }
+        }
+    });
 
     view! {
         <Dialog
@@ -154,7 +165,7 @@ pub fn ReasonDialog(
                 >"Xác nhận"</Button>
             }
         >
-            <Stack gap=Space::S3>
+            <Stack gap=Space::S2>
                 <p id="mod-action-rule" class="vk-admin-summary">{move || reason_rule.get()}</p>
                 <TextArea
                     id="mod-action-reason"
@@ -172,6 +183,7 @@ pub fn ReasonDialog(
                         }
                     }
                 />
+                <p class="vk-admin-char-count">{move || char_count.get()}</p>
             </Stack>
         </Dialog>
     }
@@ -263,6 +275,21 @@ pub fn provenance_view(ev: &api::ModerationEvent) -> AnyView {
     .into_any()
 }
 
+fn event_dot_tone(ev: &api::ModerationEvent) -> &'static str {
+    if ev.publicly_withdrawn {
+        return "warn";
+    }
+    match ev.outcome.as_str() {
+        "approved" => "ok",
+        "rejected" | "removed" => "danger",
+        "needs_admin" => "warn",
+        _ => match ev.source_kind {
+            Some(crate::api::ModerationSource::Human) => "mod",
+            _ => "neutral",
+        },
+    }
+}
+
 pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
     let title = match (
         &ev.decision_version,
@@ -274,6 +301,7 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
         (_, Some(mv), _) => format!("{} → {} · phiên bản v{mv}", ev.action, ev.outcome),
         _ => format!("{} → {}", ev.action, ev.outcome),
     };
+    let dot_tone = event_dot_tone(ev);
     let occurred = ev.occurred_at.clone();
     let reason_code = ev.reason_code.clone();
     let reason = ev.reason.clone();
@@ -284,43 +312,49 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
     let prov = provenance_view(ev);
 
     view! {
-        <li class="vk-admin-event">
-            <div class="vk-admin-event__head">
-                <strong>{title}</strong>
-                <span class="vk-admin-event__time">
-                    <Timestamp instant=occurred mode=TimeMode::Absolute />
-                </span>
-            </div>
-            {prov}
-            {reason_code.map(|rc| view! {
-                <p class="vk-admin-event__line">
-                    <span>"Mã lý do: "</span>
-                    <span class="vk-admin-code">{rc}</span>
-                </p>
-            })}
-            {reason.map(|r| view! {
-                <p class="vk-admin-event__line">{format!("Lý do: {r}")}</p>
-            })}
-            {author_msg.map(|m| view! {
-                <p class="vk-admin-event__line">{format!("Lời nhắn tác giả: {m}")}</p>
-            })}
-            {appeal_id.map(|aid| {
-                let href = format!("/kiem-duyet/phan-doi/{aid}");
-                view! {
+        <li class="vk-admin-timeline__item">
+            <span class="vk-admin-timeline__track" aria-hidden="true">
+                <span class="vk-admin-timeline__dot" data-tone=dot_tone></span>
+                <span class="vk-admin-timeline__line"></span>
+            </span>
+            <div class="vk-admin-timeline__body">
+                <div class="vk-admin-event__head">
+                    <strong>{title}</strong>
+                    <span class="vk-admin-event__time">
+                        <Timestamp instant=occurred mode=TimeMode::Absolute />
+                    </span>
+                </div>
+                {prov}
+                {reason_code.map(|rc| view! {
                     <p class="vk-admin-event__line">
-                        <span>"Phản đối liên quan: "</span>
-                        <a class="vk-admin-code" href=href>{aid}</a>
+                        <span>"Mã lý do: "</span>
+                        <span class="vk-admin-code">{rc}</span>
                     </p>
-                }
-            })}
-            {withdrawn.then(|| view! {
-                <span class="vk-admin-pill" data-kind="warn">"Đã rút khỏi hiển thị công khai"</span>
-            })}
-            {legacy.then(|| view! {
-                <p class="vk-admin-event__legacy">
-                    "Bản ghi thiếu bằng chứng nguồn cũ (`missing_legacy_evidence = true`); không suy diễn thành AI hay người."
-                </p>
-            })}
+                })}
+                {reason.map(|r| view! {
+                    <p class="vk-admin-event__line">{format!("Lý do: {r}")}</p>
+                })}
+                {author_msg.map(|m| view! {
+                    <p class="vk-admin-event__line">{format!("Lời nhắn tác giả: {m}")}</p>
+                })}
+                {appeal_id.map(|aid| {
+                    let href = format!("/kiem-duyet/phan-doi/{aid}");
+                    view! {
+                        <p class="vk-admin-event__line">
+                            <span>"Phản đối liên quan: "</span>
+                            <a class="vk-admin-code" href=href>{aid}</a>
+                        </p>
+                    }
+                })}
+                {withdrawn.then(|| view! {
+                    <span class="vk-admin-pill" data-kind="warn">"Đã rút khỏi hiển thị công khai"</span>
+                })}
+                {legacy.then(|| view! {
+                    <p class="vk-admin-event__legacy">
+                        "Bản ghi thiếu bằng chứng nguồn cũ (`missing_legacy_evidence = true`); không suy diễn thành AI hay người."
+                    </p>
+                })}
+            </div>
         </li>
     }
     .into_any()
@@ -340,7 +374,7 @@ pub fn WorkHistorySection(
                         "Lịch sử kiểm duyệt theo từng phiên bản (revision)"
                     </Heading>
                     <p class="vk-admin-summary">
-                        "Phân biệt rõ Người duyệt, AI thật, Mock bootstrap #536, Hệ thống và bản ghi thiếu bằng chứng cũ (không trộn với Nhật ký Hệ thống)."
+                        "Phân biệt rõ Người duyệt, AI thật, Mock bootstrap #536, Hệ thống và bản ghi thiếu bằng chứng cũ."
                     </p>
                     {move || {
                         let Some(h) = history.get() else {
@@ -388,9 +422,9 @@ pub fn WorkHistorySection(
                                                 </div>
                                                 <span class="vk-admin-code">{rev_id_text}</span>
                                             </div>
-                                            <ul class="vk-admin-event-list">
+                                            <ol class="vk-admin-timeline">
                                                 {group.events.iter().map(history_event_row).collect_view()}
-                                            </ul>
+                                            </ol>
                                         </li>
                                     }
                                 }).collect_view()}
@@ -416,7 +450,7 @@ pub fn CommentHistorySection(
                         "Lịch sử kiểm duyệt & hậu kiểm nhận xét"
                     </Heading>
                     <p class="vk-admin-summary">
-                        "Ghi nối tiếp theo từng `moderation_version` (không ghi đè sự kiện trước; lý do tự do bị che theo MOD-15 nếu tác giả gỡ hoặc tác phẩm không công khai)."
+                        "Ghi nối tiếp theo từng `moderation_version` (lý do tự do bị che theo MOD-15 nếu tác giả gỡ hoặc tác phẩm không công khai)."
                     </p>
                     {move || {
                         let Some(h) = history.get() else {
@@ -429,9 +463,9 @@ pub fn CommentHistorySection(
                             .into_any();
                         }
                         view! {
-                            <ul id="comment-history-list" class="vk-admin-event-list">
+                            <ol id="comment-history-list" class="vk-admin-timeline">
                                 {h.events.iter().map(history_event_row).collect_view()}
-                            </ul>
+                            </ol>
                         }
                         .into_any()
                     }}

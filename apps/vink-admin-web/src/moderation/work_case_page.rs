@@ -5,16 +5,18 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, FieldVariant, Heading, HeadingLevel, IconName,
-    InlineNotice, LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text, TextArea,
-    TextInput, Tone, TypeRole,
+    ActionState, Button, ButtonKind, ButtonVariant, FieldVariant, Heading, HeadingLevel, Icon,
+    IconName, InlineNotice, LoadingIndicator, Radius, Space, Stack, Surface, SurfaceTone, Text,
+    TextArea, TextInput, Tone, TypeRole,
 };
 
 use super::shared::{
     ActionNotice, ActionNoticeView, LoadErrorView, ReasonDialog, ReasonDialogSpec, ReasonKind,
     StaleBanner, WorkHistorySection,
 };
-use super::state::{InFlightGuard, case_origin_label, case_state_label, internal_note_error};
+use super::state::{
+    InFlightGuard, MAX_INTERNAL_NOTE, case_origin_label, case_state_label, internal_note_error,
+};
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, CaseVerdict, Failure};
 use crate::session::Gate;
@@ -388,6 +390,14 @@ pub fn WorkCasePage() -> impl IntoView {
         _ => None,
     };
 
+    let note_count = Signal::derive(move || {
+        format!(
+            "{}/{}",
+            note_input.with(|s| s.trim().chars().count()),
+            MAX_INTERNAL_NOTE
+        )
+    });
+
     view! {
         <section id="work-case-page" class="vk-admin-page" aria-labelledby="work-heading">
             <div class="vk-admin-backbar">
@@ -396,7 +406,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     variant=ButtonVariant::Text
                     leading=IconName::ArrowBack
                     on_press=move |_| go_back()
-                >"← Hàng chờ Kiểm duyệt & AI"</Button>
+                >"Hàng chờ tác phẩm"</Button>
                 <Button
                     id="work-case-reload"
                     variant=ButtonVariant::Outlined
@@ -438,22 +448,41 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_claimant = viewer_pid().as_deref() == case.claimed_by.as_deref();
                 let is_open = case.state != "concluded";
                 let work_href = format!("/kiem-duyet/tac-pham/{}", case.work_id);
+                let work_href_card = work_href.clone();
                 let doc = case.document.clone();
                 let notes = case.notes.clone();
                 let rev_for_facts = case.revision_id.clone().unwrap_or_else(|| "—".into());
+                let rev_short: String = rev_for_facts.chars().take(8).collect();
+                let case_short: String = case.id.chars().take(8).collect();
                 let rev_for_history = case.revision_id.unwrap_or_default();
+                let origin_pill_kind = match case.origin.as_str() {
+                    "retries_exhausted" | "evaluator_uncertain" | "invalid_output" => "warn",
+                    _ => "neutral",
+                };
 
                 view! {
                     <Stack gap=Space::S6>
                         <header class="vk-admin-page__header">
                             <div id="work-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                <Heading level=HeadingLevel::H1 id="admin-page-title">{title}</Heading>
+                                <h1 id="admin-page-title" class="vk-admin-case-title">{title}</h1>
                             </div>
+                            <p class="vk-admin-case-meta">
+                                {format!(
+                                    "{} · bản gửi {} · ca {} · qđ v{} · ",
+                                    case.author_name,
+                                    rev_short,
+                                    case_short,
+                                    case.decision_version
+                                )}
+                                <Timestamp instant=case.created_at.clone() mode=TimeMode::Absolute />
+                            </p>
                             <div class="vk-admin-row__badges">
                                 <span id="work-case-state" class="vk-admin-pill" data-kind="mod">
                                     {case_state_label(&case.state)}
                                 </span>
-                                <span class="vk-admin-pill">{case_origin_label(&case.origin)}</span>
+                                <span class="vk-admin-pill" data-kind=origin_pill_kind>
+                                    {case_origin_label(&case.origin)}
+                                </span>
                             </div>
                         </header>
 
@@ -470,222 +499,259 @@ pub fn WorkCasePage() -> impl IntoView {
                             />
                         })}
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin ca">
-                            <dl id="work-facts" class="vk-admin-facts">
-                                <dt>"Mã ca"</dt>
-                                <dd class="vk-admin-code" id="work-case-id">{case.id.clone()}</dd>
-                                <dt>"Phiên bản ca (CAS)"</dt>
-                                <dd id="work-case-version">{format!("v{}", case.version)}</dd>
-                                <dt>"Người giữ ca"</dt>
-                                <dd id="work-case-claimed-by">{
-                                    case.claimed_by.clone().unwrap_or_else(|| "Chưa có ai nhận".into())
-                                }</dd>
-                                <dt>"Tác phẩm"</dt>
-                                <dd>
-                                    <a id="work-case-to-work" class="vk-admin-code" href=work_href>{case.work_id.clone()}</a>
-                                </dd>
-                                <dt>"Revision đang xét"</dt>
-                                <dd class="vk-admin-code">{rev_for_facts}</dd>
-                                <dt>"Phiên bản quyết định"</dt>
-                                <dd>{format!("v{}", case.decision_version)}</dd>
-                                <dt>"Tác giả"</dt>
-                                <dd>{case.author_name.clone()}</dd>
-                                <dt>"Digest bản gửi"</dt>
-                                <dd class="vk-admin-code">{case.content_digest.clone().unwrap_or_else(|| "—".into())}</dd>
-                                <dt>"Mở lúc"</dt>
-                                <dd><Timestamp instant=case.created_at.clone() mode=TimeMode::Absolute /></dd>
-                            </dl>
-                        </Surface>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
-                            <section id="work-snapshot" aria-labelledby="work-snapshot-title">
-                                <Stack gap=Space::S3>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-snapshot-title">
-                                        "Nội dung bản gửi duyệt"
-                                    </Heading>
-                                    {match doc {
-                                        Some(d) => view! {
-                                            <div id="work-snapshot-body" class="vk-admin-snapshot">
-                                                <p class="vk-admin-summary">{format!("Định dạng: {}", d.format)}</p>
-                                                <pre class="vk-admin-pre">{d.source}</pre>
-                                            </div>
-                                        }.into_any(),
-                                        None => view! {
-                                            <InlineNotice
-                                                tone=Tone::Info
-                                                message="Bản gửi duyệt không còn trong phạm vi đọc hoặc đã bị ẩn theo MOD-15."
-                                            />
-                                        }.into_any(),
-                                    }}
-                                </Stack>
-                            </section>
-                        </Surface>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động trên ca">
-                            <section id="work-case-actions" aria-labelledby="work-actions-title">
-                                <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-actions-title">
-                                        "Xử lý ca kiểm duyệt"
-                                    </Heading>
-
-                                    <ActionNoticeView
-                                        id="work-action-notice"
-                                        notice=action_notice
-                                        on_reconcile=Callback::new(move |_| load_case(case_id.get_untracked(), false))
-                                    />
-
-                                    {if !is_open {
-                                        view! {
-                                            <InlineNotice
-                                                tone=Tone::Info
-                                                message="Ca này đã được kết luận. Để hậu kiểm thu hồi công khai hoặc sửa sai, mở trang Tác phẩm."
-                                            />
-                                        }.into_any()
-                                    } else if is_self_author {
-                                        ().into_any()
-                                    } else {
-                                        view! {
-                                            <div class="vk-admin-actions">
-                                                {(case.state == "queued").then(|| view! {
-                                                    <Button
-                                                        id="work-case-claim"
-                                                        variant=ButtonVariant::Filled
-                                                        state=btn_state
-                                                        on_press=run_claim
-                                                    >"Nhận ca"</Button>
-                                                })}
-
-                                                {(case.state == "claimed" && is_claimant).then(|| view! {
-                                                    <Button
-                                                        id="work-case-approve"
-                                                        variant=ButtonVariant::Filled
-                                                        state=btn_state
-                                                        on_press=run_approve
-                                                    >"Duyệt tác phẩm"</Button>
-                                                    <Button
-                                                        id="work-case-reject"
-                                                        variant=ButtonVariant::Danger
-                                                        has_popup="dialog"
-                                                        state=btn_state
-                                                        on_press=move |_| {
-                                                            if locked.get_untracked() {
-                                                                return;
-                                                            }
-                                                            dialog_kind.set_value(Some(CaseDialogKind::Reject));
-                                                            dialog_spec.set(Some(ReasonDialogSpec {
-                                                                title: "Từ chối bản gửi duyệt?".into(),
-                                                                context: format!(
-                                                                    "Kết luận ca v{} với quyết định Từ chối. Lý do bắt buộc sẽ hiển thị cho tác giả theo chính sách MOD-15.",
-                                                                    case.version
-                                                                ),
-                                                                danger: true,
-                                                                reason_kind: ReasonKind::Decision,
-                                                            }));
-                                                        }
-                                                    >"Từ chối tác phẩm"</Button>
-                                                    <Button
-                                                        id="work-case-release"
-                                                        variant=ButtonVariant::Outlined
-                                                        state=btn_state
-                                                        on_press=run_release
-                                                    >"Trả ca"</Button>
-                                                    <Button
-                                                        id="work-case-escalate"
-                                                        variant=ButtonVariant::Tonal
-                                                        state=btn_state
-                                                        on_press=run_escalate
-                                                    >"Chuyển cấp Admin"</Button>
-                                                })}
-
-                                                {(case.state == "escalated" || (case.state == "claimed" && !is_claimant)).then(|| view! {
-                                                    <Button
-                                                        id="work-case-takeover"
-                                                        variant=ButtonVariant::Tonal
-                                                        has_popup="dialog"
-                                                        state=btn_state
-                                                        on_press=move |_| {
-                                                            if locked.get_untracked() {
-                                                                return;
-                                                            }
-                                                            dialog_kind.set_value(Some(CaseDialogKind::TakeOver));
-                                                            dialog_spec.set(Some(ReasonDialogSpec {
-                                                                title: "Tiếp quản ca kiểm duyệt?".into(),
-                                                                context: format!(
-                                                                    "Chuyển quyền giữ ca ở phiên bản kỳ vọng v{} về bạn. Yêu cầu ghi lý do nội bộ.",
-                                                                    case.version
-                                                                ),
-                                                                danger: false,
-                                                                reason_kind: ReasonKind::Decision,
-                                                            }));
-                                                        }
-                                                    >"Tiếp quản ca"</Button>
-                                                })}
-                                            </div>
-                                        }.into_any()
-                                    }}
-
-                                    <div id="work-case-notes">
+                        <div class="vk-admin-case-grid">
+                            <div class="vk-admin-case-area--text">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
+                                    <section id="work-snapshot" aria-labelledby="work-snapshot-title">
                                         <Stack gap=Space::S3>
-                                            <Heading level=HeadingLevel::H3 role=TypeRole::Label>
-                                                "Ghi chú nội bộ ca (không gửi cho tác giả)"
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-snapshot-title">
+                                                "Nội dung bản gửi duyệt"
                                             </Heading>
-                                            {if notes.is_empty() {
-                                                view! { <p class="vk-admin-summary">"Chưa có ghi chú nội bộ."</p> }.into_any()
+                                            {match doc {
+                                                Some(d) => view! {
+                                                    <div id="work-snapshot-body" class="vk-admin-snapshot">
+                                                        <p class="vk-admin-summary">{format!("Định dạng: {}", d.format)}</p>
+                                                        <div class="vk-admin-poem">{d.source}</div>
+                                                    </div>
+                                                }.into_any(),
+                                                None => view! {
+                                                    <InlineNotice
+                                                        tone=Tone::Info
+                                                        message="Bản gửi duyệt không còn trong phạm vi đọc hoặc đã bị ẩn theo MOD-15."
+                                                    />
+                                                }.into_any(),
+                                            }}
+                                        </Stack>
+                                    </section>
+                                </Surface>
+                            </div>
+
+                            <div class="vk-admin-case-area--ai">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bộ đánh giá và thông tin ca">
+                                    <Stack gap=Space::S3>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title>
+                                            "Bộ đánh giá & thông tin ca"
+                                        </Heading>
+                                        <p class="vk-admin-summary">
+                                            "Kết quả bộ đánh giá chỉ để tham khảo; kết quả đến muộn không thay đổi quyết định của người duyệt (MOD-01..15)."
+                                        </p>
+                                        <dl id="work-facts" class="vk-admin-facts">
+                                            <dt>"Mã ca"</dt>
+                                            <dd class="vk-admin-code" id="work-case-id">{case.id.clone()}</dd>
+                                            <dt>"Phiên bản ca (CAS)"</dt>
+                                            <dd id="work-case-version">{format!("v{}", case.version)}</dd>
+                                            <dt>"Người giữ ca"</dt>
+                                            <dd id="work-case-claimed-by">{
+                                                case.claimed_by.clone().unwrap_or_else(|| "Chưa có ai nhận".into())
+                                            }</dd>
+                                            <dt>"Tác phẩm"</dt>
+                                            <dd>
+                                                <a id="work-case-to-work" class="vk-admin-code" href=work_href>{case.work_id.clone()}</a>
+                                            </dd>
+                                            <dt>"Revision đang xét"</dt>
+                                            <dd class="vk-admin-code">{rev_for_facts}</dd>
+                                            <dt>"Phiên bản quyết định"</dt>
+                                            <dd>{format!("v{}", case.decision_version)}</dd>
+                                            <dt>"Digest bản gửi"</dt>
+                                            <dd class="vk-admin-code">{case.content_digest.clone().unwrap_or_else(|| "—".into())}</dd>
+                                        </dl>
+                                    </Stack>
+                                </Surface>
+                            </div>
+
+                            <div class="vk-admin-case-area--dec">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động trên ca">
+                                    <section id="work-case-actions" aria-labelledby="work-actions-title">
+                                        <Stack gap=Space::S4>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-actions-title">
+                                                "Quyết định & xử lý ca"
+                                            </Heading>
+
+                                            <ActionNoticeView
+                                                id="work-action-notice"
+                                                notice=action_notice
+                                                on_reconcile=Callback::new(move |_| load_case(case_id.get_untracked(), false))
+                                            />
+
+                                            {if !is_open {
+                                                view! {
+                                                    <InlineNotice
+                                                        tone=Tone::Info
+                                                        message="Ca này đã được kết luận. Để hậu kiểm thu hồi công khai hoặc sửa sai, mở trang Tác phẩm."
+                                                    />
+                                                }.into_any()
+                                            } else if is_self_author {
+                                                ().into_any()
                                             } else {
                                                 view! {
-                                                    <ul class="vk-admin-event-list">
-                                                        {notes.into_iter().map(|n| view! {
-                                                            <li class="vk-admin-event">
-                                                                <div class="vk-admin-event__head">
-                                                                    <span class="vk-admin-code">{n.author_id}</span>
-                                                                    <span class="vk-admin-event__time">
-                                                                        <Timestamp instant=n.created_at mode=TimeMode::Absolute />
-                                                                    </span>
-                                                                </div>
-                                                                <p class="vk-admin-event__line">{n.note}</p>
-                                                            </li>
-                                                        }).collect_view()}
-                                                    </ul>
-                                                }.into_any()
-                                            }}
-                                            {(is_open && !is_self_author).then(|| view! {
-                                                <form id="work-note-form" class="vk-admin-note-form" on:submit=on_note_submit>
-                                                    <Stack gap=Space::S2>
-                                                        <TextArea
-                                                            id="work-note-input"
-                                                            label="Thêm ghi chú nội bộ"
-                                                            variant=FieldVariant::Underline
-                                                            value=note_input
-                                                            rows=2
-                                                            error=note_error
-                                                            on_input=move |input: TextInput| {
-                                                                note_input.set(input.value);
-                                                                if note_error.get_untracked().is_some() {
-                                                                    note_error.set(None);
-                                                                }
-                                                            }
-                                                        />
-                                                        <div class="vk-admin-actions">
+                                                    <div class="vk-admin-actions">
+                                                        {(case.state == "queued").then(|| view! {
                                                             <Button
-                                                                id="work-note-submit"
-                                                                kind=ButtonKind::Submit
+                                                                id="work-case-claim"
+                                                                variant=ButtonVariant::Filled
+                                                                state=btn_state
+                                                                on_press=run_claim
+                                                            >"Nhận ca"</Button>
+                                                        })}
+
+                                                        {(case.state == "claimed" && is_claimant).then(|| view! {
+                                                            <Button
+                                                                id="work-case-approve"
+                                                                variant=ButtonVariant::Filled
+                                                                state=btn_state
+                                                                on_press=run_approve
+                                                            >"Duyệt tác phẩm"</Button>
+                                                            <Button
+                                                                id="work-case-reject"
+                                                                variant=ButtonVariant::Danger
+                                                                has_popup="dialog"
+                                                                state=btn_state
+                                                                on_press=move |_| {
+                                                                    if locked.get_untracked() {
+                                                                        return;
+                                                                    }
+                                                                    dialog_kind.set_value(Some(CaseDialogKind::Reject));
+                                                                    dialog_spec.set(Some(ReasonDialogSpec {
+                                                                        title: "Từ chối bản gửi duyệt?".into(),
+                                                                        context: format!(
+                                                                            "Kết luận ca v{} với quyết định Từ chối. Lý do bắt buộc sẽ hiển thị cho tác giả theo chính sách MOD-15.",
+                                                                            case.version
+                                                                        ),
+                                                                        danger: true,
+                                                                        reason_kind: ReasonKind::Decision,
+                                                                    }));
+                                                                }
+                                                            >"Từ chối tác phẩm"</Button>
+                                                            <Button
+                                                                id="work-case-release"
                                                                 variant=ButtonVariant::Outlined
                                                                 state=btn_state
-                                                            >"Lưu ghi chú"</Button>
-                                                        </div>
-                                                    </Stack>
-                                                </form>
-                                            })}
-                                        </Stack>
-                                    </div>
-                                </Stack>
-                            </section>
-                        </Surface>
+                                                                on_press=run_release
+                                                            >"Trả ca"</Button>
+                                                            <Button
+                                                                id="work-case-escalate"
+                                                                variant=ButtonVariant::Tonal
+                                                                state=btn_state
+                                                                on_press=run_escalate
+                                                            >"Chuyển cấp Admin"</Button>
+                                                        })}
 
-                        <WorkHistorySection
-                            history=history
-                            highlight_revision_id=rev_for_history
-                        />
+                                                        {(case.state == "escalated" || (case.state == "claimed" && !is_claimant)).then(|| view! {
+                                                            <Button
+                                                                id="work-case-takeover"
+                                                                variant=ButtonVariant::Tonal
+                                                                has_popup="dialog"
+                                                                state=btn_state
+                                                                on_press=move |_| {
+                                                                    if locked.get_untracked() {
+                                                                        return;
+                                                                    }
+                                                                    dialog_kind.set_value(Some(CaseDialogKind::TakeOver));
+                                                                    dialog_spec.set(Some(ReasonDialogSpec {
+                                                                        title: "Tiếp quản ca kiểm duyệt?".into(),
+                                                                        context: format!(
+                                                                            "Chuyển quyền giữ ca ở phiên bản kỳ vọng v{} về bạn. Yêu cầu ghi lý do nội bộ.",
+                                                                            case.version
+                                                                        ),
+                                                                        danger: false,
+                                                                        reason_kind: ReasonKind::Decision,
+                                                                    }));
+                                                                }
+                                                            >"Tiếp quản ca"</Button>
+                                                        })}
+                                                    </div>
+                                                }.into_any()
+                                            }}
+
+                                            <div id="work-case-notes" class="vk-admin-divider">
+                                                <Stack gap=Space::S3>
+                                                    <Heading level=HeadingLevel::H3 role=TypeRole::Label>
+                                                        "Ghi chú nội bộ ca (không gửi cho tác giả)"
+                                                    </Heading>
+                                                    {if notes.is_empty() {
+                                                        view! { <p class="vk-admin-summary">"Chưa có ghi chú nội bộ."</p> }.into_any()
+                                                    } else {
+                                                        view! {
+                                                            <ul class="vk-admin-event-list">
+                                                                {notes.into_iter().map(|n| view! {
+                                                                    <li class="vk-admin-event">
+                                                                        <div class="vk-admin-event__head">
+                                                                            <span class="vk-admin-code">{n.author_id}</span>
+                                                                            <span class="vk-admin-event__time">
+                                                                                <Timestamp instant=n.created_at mode=TimeMode::Absolute />
+                                                                            </span>
+                                                                        </div>
+                                                                        <p class="vk-admin-event__line">{n.note}</p>
+                                                                    </li>
+                                                                }).collect_view()}
+                                                            </ul>
+                                                        }.into_any()
+                                                    }}
+                                                    {(is_open && !is_self_author).then(|| view! {
+                                                        <form id="work-note-form" class="vk-admin-note-form" on:submit=on_note_submit>
+                                                            <Stack gap=Space::S2>
+                                                                <TextArea
+                                                                    id="work-note-input"
+                                                                    label="Thêm ghi chú nội bộ"
+                                                                    variant=FieldVariant::Underline
+                                                                    value=note_input
+                                                                    rows=2
+                                                                    error=note_error
+                                                                    on_input=move |input: TextInput| {
+                                                                        note_input.set(input.value);
+                                                                        if note_error.get_untracked().is_some() {
+                                                                            note_error.set(None);
+                                                                        }
+                                                                    }
+                                                                />
+                                                                <p class="vk-admin-char-count">{move || note_count.get()}</p>
+                                                                <div class="vk-admin-actions">
+                                                                    <Button
+                                                                        id="work-note-submit"
+                                                                        kind=ButtonKind::Submit
+                                                                        variant=ButtonVariant::Outlined
+                                                                        state=btn_state
+                                                                    >"Lưu ghi chú"</Button>
+                                                                </div>
+                                                            </Stack>
+                                                        </form>
+                                                    })}
+                                                </Stack>
+                                            </div>
+                                        </Stack>
+                                    </section>
+                                </Surface>
+                            </div>
+
+                            <div class="vk-admin-case-area--pub">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Tác phẩm và hậu kiểm">
+                                    <Stack gap=Space::S3>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title>
+                                            "Bản công khai & hậu kiểm"
+                                        </Heading>
+                                        <p class="vk-admin-summary">
+                                            "Thu hồi bản công khai hoặc sửa sai chủ động theo phiên bản được thực hiện độc lập trên trang Tác phẩm."
+                                        </p>
+                                        <a class="vk-admin-row" href=work_href_card>
+                                            <span class="vk-admin-row__identity">
+                                                <span class="vk-admin-row__name">"Mở trang Tác phẩm"</span>
+                                                <span class="vk-admin-row__handle">"Xem bản đang công khai & sửa sai"</span>
+                                            </span>
+                                            <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                <Icon name=IconName::ExpandMore />
+                                            </span>
+                                        </a>
+                                    </Stack>
+                                </Surface>
+                            </div>
+
+                            <div class="vk-admin-case-area--hist">
+                                <WorkHistorySection
+                                    history=history
+                                    highlight_revision_id=rev_for_history
+                                />
+                            </div>
+                        </div>
                     </Stack>
                 }
             })}

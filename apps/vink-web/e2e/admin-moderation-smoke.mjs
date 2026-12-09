@@ -65,7 +65,7 @@ async function submitReasonDialog(page, reasonText) {
 }
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);

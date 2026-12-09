@@ -400,13 +400,13 @@ pub fn AppealPage() -> impl IntoView {
                     <Stack gap=Space::S6>
                         <header class="vk-admin-page__header">
                             <div id="appeal-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                <Heading level=HeadingLevel::H1 id="admin-page-title">
+                                <h1 id="admin-page-title" class="vk-admin-case-title">
                                     {if d.title.trim().is_empty() {
                                         "Phản đối tác phẩm".to_string()
                                     } else {
                                         format!("Phản đối · {}", d.title)
                                     }}
-                                </Heading>
+                                </h1>
                             </div>
                             <div class="vk-admin-row__badges" id="appeal-status">
                                 <span class="vk-admin-pill" data-kind="mod">
@@ -424,121 +424,129 @@ pub fn AppealPage() -> impl IntoView {
                             on_reload=Callback::new(move |_| load_appeal(appeal_id.get_untracked(), true))
                         />
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Chi tiết phản đối">
-                            <dl class="vk-admin-facts">
-                                <dt>"Mã phản đối"</dt>
-                                <dd class="vk-admin-code">{appeal.id.clone()}</dd>
-                                <dt>"Tác phẩm"</dt>
-                                <dd>
-                                    <a id="appeal-goto-work" class="vk-admin-code" href=work_href>{appeal.work_id.clone()}</a>
-                                </dd>
-                                <dt>"Revision bị phản đối"</dt>
-                                <dd class="vk-admin-code">{rev_id.clone()}</dd>
-                                <dt>"Phiên bản quyết định bị phản đối"</dt>
-                                <dd>{format!("v{dv}")}</dd>
-                                <dt>"Lý do tác giả gửi"</dt>
-                                <dd>{appeal.author_reason.clone().unwrap_or_else(|| "Tác giả không ghi thêm lý do.".into())}</dd>
-                                {appeal.resolution_reason.clone().map(|res| view! {
-                                    <dt>"Kết luận của Admin"</dt>
-                                    <dd>{res}</dd>
-                                })}
-                                <dt>"Gửi lúc"</dt>
-                                <dd><Timestamp instant=appeal.created_at.clone() mode=TimeMode::Absolute /></dd>
-                            </dl>
-                        </Surface>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
-                            <section id="appeal-snapshot" aria-labelledby="appeal-snapshot-title">
-                                <Stack gap=Space::S3>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-snapshot-title">
-                                        "Bản gửi duyệt bị phản đối"
-                                    </Heading>
-                                    <div id="appeal-snapshot-body" class="vk-admin-snapshot">
-                                        <p class="vk-admin-summary">{format!("Định dạng: {}", doc.format)}</p>
-                                        <pre class="vk-admin-pre">{doc.source}</pre>
-                                    </div>
-                                </Stack>
-                            </section>
-                        </Surface>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Kết luận phản đối">
-                            <section id="appeal-decision" aria-labelledby="appeal-decision-title">
+                        <div class="vk-admin-detail-grid">
+                            <div class="vk-admin-detail-area--evidence">
                                 <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-decision-title">
-                                        "Kết luận của Admin (MOD-10)"
-                                    </Heading>
-                                    <ActionNoticeView
-                                        id="appeal-notice"
-                                        notice=action_notice
-                                        on_reconcile=Callback::new(move |_| load_appeal(appeal_id.get_untracked(), false))
-                                    />
-                                    {if is_open {
-                                        view! {
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
+                                        <section id="appeal-snapshot" aria-labelledby="appeal-snapshot-title">
                                             <Stack gap=Space::S3>
-                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                    "Kết luận phản đối là quyết định cuối ở V1 và yêu cầu xác thực lại trong 5 phút gần nhất cùng lý do bắt buộc."
-                                                </Text>
-                                                <div class="vk-admin-actions">
-                                                    <Button
-                                                        id="appeal-uphold"
-                                                        variant=ButtonVariant::Danger
-                                                        has_popup="dialog"
-                                                        state=btn_state
-                                                        on_press=move |_| {
-                                                            if locked.get_untracked() {
-                                                                return;
-                                                            }
-                                                            pending_verdict.set_value(Some(AppealVerdict::Uphold));
-                                                            dialog_spec.set(Some(ReasonDialogSpec {
-                                                                title: "Giữ nguyên quyết định từ chối?".into(),
-                                                                context: format!(
-                                                                    "Xác nhận giữ nguyên quyết định bị phản đối (qđ kỳ vọng v{dv}). Yêu cầu xác thực lại 5 phút."
-                                                                ),
-                                                                danger: true,
-                                                                reason_kind: ReasonKind::Decision,
-                                                            }));
-                                                        }
-                                                    >"Giữ nguyên quyết định"</Button>
-                                                    <Button
-                                                        id="appeal-reverse"
-                                                        variant=ButtonVariant::Filled
-                                                        has_popup="dialog"
-                                                        state=btn_state
-                                                        on_press=move |_| {
-                                                            if locked.get_untracked() {
-                                                                return;
-                                                            }
-                                                            pending_verdict.set_value(Some(AppealVerdict::Reverse));
-                                                            dialog_spec.set(Some(ReasonDialogSpec {
-                                                                title: "Đảo quyết định → Duyệt bản gửi?".into(),
-                                                                context: format!(
-                                                                    "Đảo quyết định từ chối ở v{dv} sang Duyệt và cập nhật con trỏ công khai nếu hợp lệ. Yêu cầu xác thực lại 5 phút."
-                                                                ),
-                                                                danger: false,
-                                                                reason_kind: ReasonKind::Decision,
-                                                            }));
-                                                        }
-                                                    >"Đảo quyết định"</Button>
+                                                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-snapshot-title">
+                                                    "Bản gửi duyệt bị phản đối"
+                                                </Heading>
+                                                <div id="appeal-snapshot-body" class="vk-admin-snapshot">
+                                                    <p class="vk-admin-summary">{format!("Định dạng: {}", doc.format)}</p>
+                                                    <div class="vk-admin-poem">{doc.source}</div>
                                                 </div>
                                             </Stack>
-                                        }.into_any()
-                                    } else {
-                                        view! {
-                                            <InlineNotice
-                                                tone=Tone::Info
-                                                message=format!("Phản đối đã ở trạng thái: {}.", appeal_state_label(&appeal.state))
-                                            />
-                                        }.into_any()
-                                    }}
-                                </Stack>
-                            </section>
-                        </Surface>
+                                        </section>
+                                    </Surface>
 
-                        <div id="appeal-history">
-                            <WorkHistorySection
-                                history=history
-                                highlight_revision_id=rev_id_for_history
-                            />
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Chi tiết phản đối">
+                                        <dl class="vk-admin-facts">
+                                            <dt>"Mã phản đối"</dt>
+                                            <dd class="vk-admin-code">{appeal.id.clone()}</dd>
+                                            <dt>"Tác phẩm"</dt>
+                                            <dd>
+                                                <a id="appeal-goto-work" class="vk-admin-code" href=work_href>{appeal.work_id.clone()}</a>
+                                            </dd>
+                                            <dt>"Revision bị phản đối"</dt>
+                                            <dd class="vk-admin-code">{rev_id.clone()}</dd>
+                                            <dt>"Phiên bản quyết định bị phản đối"</dt>
+                                            <dd>{format!("v{dv}")}</dd>
+                                            <dt>"Lý do tác giả gửi"</dt>
+                                            <dd>{appeal.author_reason.clone().unwrap_or_else(|| "Tác giả không ghi thêm lý do.".into())}</dd>
+                                            {appeal.resolution_reason.clone().map(|res| view! {
+                                                <dt>"Kết luận của Admin"</dt>
+                                                <dd>{res}</dd>
+                                            })}
+                                            <dt>"Gửi lúc"</dt>
+                                            <dd><Timestamp instant=appeal.created_at.clone() mode=TimeMode::Absolute /></dd>
+                                        </dl>
+                                    </Surface>
+                                </Stack>
+                            </div>
+
+                            <div class="vk-admin-detail-area--actions">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Kết luận phản đối">
+                                    <section id="appeal-decision" aria-labelledby="appeal-decision-title">
+                                        <Stack gap=Space::S4>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-decision-title">
+                                                "Kết luận của Admin (MOD-10)"
+                                            </Heading>
+                                            <ActionNoticeView
+                                                id="appeal-notice"
+                                                notice=action_notice
+                                                on_reconcile=Callback::new(move |_| load_appeal(appeal_id.get_untracked(), false))
+                                            />
+                                            {if is_open {
+                                                view! {
+                                                    <Stack gap=Space::S3>
+                                                        <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                            "Kết luận phản đối là quyết định cuối ở V1 và yêu cầu xác thực lại trong 5 phút gần nhất cùng lý do bắt buộc."
+                                                        </Text>
+                                                        <div class="vk-admin-actions">
+                                                            <Button
+                                                                id="appeal-uphold"
+                                                                variant=ButtonVariant::Danger
+                                                                has_popup="dialog"
+                                                                state=btn_state
+                                                                on_press=move |_| {
+                                                                    if locked.get_untracked() {
+                                                                        return;
+                                                                    }
+                                                                    pending_verdict.set_value(Some(AppealVerdict::Uphold));
+                                                                    dialog_spec.set(Some(ReasonDialogSpec {
+                                                                        title: "Giữ nguyên quyết định từ chối?".into(),
+                                                                        context: format!(
+                                                                            "Xác nhận giữ nguyên quyết định bị phản đối (qđ kỳ vọng v{dv}). Yêu cầu xác thực lại 5 phút."
+                                                                        ),
+                                                                        danger: true,
+                                                                        reason_kind: ReasonKind::Decision,
+                                                                    }));
+                                                                }
+                                                            >"Giữ nguyên quyết định"</Button>
+                                                            <Button
+                                                                id="appeal-reverse"
+                                                                variant=ButtonVariant::Filled
+                                                                has_popup="dialog"
+                                                                state=btn_state
+                                                                on_press=move |_| {
+                                                                    if locked.get_untracked() {
+                                                                        return;
+                                                                    }
+                                                                    pending_verdict.set_value(Some(AppealVerdict::Reverse));
+                                                                    dialog_spec.set(Some(ReasonDialogSpec {
+                                                                        title: "Đảo quyết định → Duyệt bản gửi?".into(),
+                                                                        context: format!(
+                                                                            "Đảo quyết định từ chối ở v{dv} sang Duyệt và cập nhật con trỏ công khai nếu hợp lệ. Yêu cầu xác thực lại 5 phút."
+                                                                        ),
+                                                                        danger: false,
+                                                                        reason_kind: ReasonKind::Decision,
+                                                                    }));
+                                                                }
+                                                            >"Đảo quyết định"</Button>
+                                                        </div>
+                                                    </Stack>
+                                                }.into_any()
+                                            } else {
+                                                view! {
+                                                    <InlineNotice
+                                                        tone=Tone::Info
+                                                        message=format!("Phản đối đã ở trạng thái: {}.", appeal_state_label(&appeal.state))
+                                                    />
+                                                }.into_any()
+                                            }}
+                                        </Stack>
+                                    </section>
+                                </Surface>
+                            </div>
+
+                            <div id="appeal-history" class="vk-admin-detail-area--history">
+                                <WorkHistorySection
+                                    history=history
+                                    highlight_revision_id=rev_id_for_history
+                                />
+                            </div>
                         </div>
                     </Stack>
                 }

@@ -33,7 +33,7 @@ const binaryAnswer = (wire, path, status) => wire.responses.some((r) =>
   r.path === path && r.status === status && r.contentType === PROTOBUF && r.cache === 'no-store');
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await frame(page);
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);

@@ -321,9 +321,9 @@ pub fn CommentPage() -> impl IntoView {
                     <Stack gap=Space::S6>
                         <header class="vk-admin-page__header">
                             <div id="comment-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                <Heading level=HeadingLevel::H1 id="admin-page-title">
+                                <h1 id="admin-page-title" class="vk-admin-case-title">
                                     "Kiểm duyệt & hậu kiểm nhận xét"
-                                </Heading>
+                                </h1>
                             </div>
                             <div class="vk-admin-row__badges" id="comment-status">
                                 <span class="vk-admin-pill" data-kind=pill_kind>{status_label}</span>
@@ -337,180 +337,190 @@ pub fn CommentPage() -> impl IntoView {
                             on_reload=Callback::new(move |_| load_comment(comment_id.get_untracked(), true))
                         />
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin nhận xét">
-                            <dl id="comment-facts" class="vk-admin-facts">
-                                <dt>"Mã nhận xét"</dt>
-                                <dd class="vk-admin-code">{cid}</dd>
-                                <dt>"Thuộc tác phẩm"</dt>
-                                <dd><a class="vk-admin-code" href=format!("/kiem-duyet/tac-pham/{}", h.work_id)>{h.work_id.clone()}</a></dd>
-                                <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
-                                <dd>{format!("v{version_display}")}</dd>
-                                {entry_for_facts.map(|author| view! {
-                                    <dt>"Tác giả nhận xét"</dt>
-                                    <dd>{author}</dd>
-                                })}
-                            </dl>
-                        </Surface>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Nội dung nhận xét">
-                            <section id="comment-body" aria-labelledby="comment-body-title">
-                                <Stack gap=Space::S3>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-body-title">
-                                        "Nội dung nhận xét"
-                                    </Heading>
-                                    {match entry_for_body {
-                                        Some(e) => view! {
-                                            <div id="comment-body-text" class="vk-admin-snapshot">
-                                                <pre class="vk-admin-pre">{e.body_text}</pre>
-                                            </div>
-                                        }.into_any(),
-                                        None => view! {
-                                            <InlineNotice
-                                                tone=Tone::Info
-                                                message="Mở trực tiếp theo mã (A-12): API Staff hậu kiểm/lịch sử chỉ trả phiên bản CAS và chuỗi sự kiện (không trả nội dung văn bản sau khi rời hàng chờ; lý do tự do bị che theo MOD-15 nếu tác giả gỡ hoặc tác phẩm không công khai)."
-                                            />
-                                        }.into_any(),
-                                    }}
-                                </Stack>
-                            </section>
-                        </Surface>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động nhận xét">
-                            <section id="comment-actions" aria-labelledby="comment-actions-title">
+                        <div class="vk-admin-detail-grid">
+                            <div class="vk-admin-detail-area--evidence">
                                 <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-actions-title">
-                                        "Quyết định & hậu kiểm (OP-03 A)"
-                                    </Heading>
-                                    <ActionNoticeView
-                                        id="comment-notice"
-                                        notice=action_notice
-                                        on_reconcile=Callback::new(move |_| load_comment(comment_id.get_untracked(), false))
-                                    />
-                                    {match lifecycle {
-                                        CommentLifecycle::Pending { version, can_decide: true } => view! {
-                                            <div class="vk-admin-actions">
-                                                <Button
-                                                    id="comment-approve"
-                                                    variant=ButtonVariant::Filled
-                                                    state=btn_state
-                                                    on_press=move |_| run_approve(version)
-                                                >"Duyệt"</Button>
-                                                <Button
-                                                    id="comment-reject"
-                                                    variant=ButtonVariant::Outlined
-                                                    has_popup="dialog"
-                                                    state=btn_state
-                                                    on_press=move |_| {
-                                                        if locked.get_untracked() {
-                                                            return;
-                                                        }
-                                                        dialog_op.set_value(Some(CommentDialogOp::Reject { expected_version: version }));
-                                                        dialog_spec.set(Some(ReasonDialogSpec {
-                                                            title: "Từ chối nhận xét?".into(),
-                                                            context: format!("Từ chối nhận xét đang chờ ở phiên bản v{version}. Lý do bắt buộc."),
-                                                            danger: false,
-                                                            reason_kind: ReasonKind::Comment,
-                                                        }));
-                                                    }
-                                                >"Từ chối"</Button>
-                                                <Button
-                                                    id="comment-remove"
-                                                    variant=ButtonVariant::Danger
-                                                    has_popup="dialog"
-                                                    state=btn_state
-                                                    on_press=move |_| {
-                                                        if locked.get_untracked() {
-                                                            return;
-                                                        }
-                                                        dialog_op.set_value(Some(CommentDialogOp::Remove { expected_version: version }));
-                                                        dialog_spec.set(Some(ReasonDialogSpec {
-                                                            title: "Gỡ bỏ nhận xét?".into(),
-                                                            context: format!("Gỡ bỏ nhận xét ở phiên bản v{version}. Lý do bắt buộc."),
-                                                            danger: true,
-                                                            reason_kind: ReasonKind::Comment,
-                                                        }));
-                                                    }
-                                                >"Gỡ bỏ"</Button>
-                                            </div>
-                                        }.into_any(),
-                                        CommentLifecycle::Pending { can_decide: false, .. } | CommentLifecycle::Recused => view! {
-                                            <div id="comment-recused-notice">
-                                                <InlineNotice
-                                                    tone=Tone::Warning
-                                                    message="Bạn là tác giả nhận xét hoặc tác giả bài viết — theo MOD-12 phải tự né, không thể duyệt, ẩn hoặc khôi phục."
-                                                />
-                                            </div>
-                                        }.into_any(),
-                                        CommentLifecycle::Approved { post_review_version } => view! {
-                                            <div class="vk-admin-actions">
-                                                <Button
-                                                    id="comment-hide"
-                                                    variant=ButtonVariant::Danger
-                                                    has_popup="dialog"
-                                                    state=btn_state
-                                                    on_press=move |_| {
-                                                        if locked.get_untracked() {
-                                                            return;
-                                                        }
-                                                        dialog_op.set_value(Some(CommentDialogOp::Hide { expected_version: post_review_version }));
-                                                        dialog_spec.set(Some(ReasonDialogSpec {
-                                                            title: "Ẩn nhận xét hậu kiểm?".into(),
-                                                            context: format!(
-                                                                "Ẩn nhận xét đã duyệt (phiên bản kỳ vọng v{post_review_version}). Có thể khôi phục sau theo OP-03 A."
-                                                            ),
-                                                            danger: true,
-                                                            reason_kind: ReasonKind::Comment,
-                                                        }));
-                                                    }
-                                                >"Ẩn nhận xét"</Button>
-                                            </div>
-                                        }.into_any(),
-                                        CommentLifecycle::HiddenByModeration { post_review_version } => view! {
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Nội dung nhận xét">
+                                        <section id="comment-body" aria-labelledby="comment-body-title">
                                             <Stack gap=Space::S3>
-                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                    "Nhận xét đang bị ẩn do hậu kiểm; theo OP-03 A (VDR-MODERATION-COMMENT-RESTORE@r1), Admin có thể khôi phục về trạng thái Đã duyệt bằng sự kiện mới (không ghi đè lịch sử)."
-                                                </Text>
-                                                <div class="vk-admin-actions">
-                                                    <Button
-                                                        id="comment-restore"
-                                                        variant=ButtonVariant::Filled
-                                                        has_popup="dialog"
-                                                        state=btn_state
-                                                        on_press=move |_| {
-                                                            if locked.get_untracked() {
-                                                                return;
-                                                            }
-                                                            dialog_op.set_value(Some(CommentDialogOp::Restore { expected_version: post_review_version }));
-                                                            dialog_spec.set(Some(ReasonDialogSpec {
-                                                                title: "Khôi phục nhận xét (OP-03 A)?".into(),
-                                                                context: format!(
-                                                                    "Khôi phục nhận xét đã ẩn do hậu kiểm (phiên bản kỳ vọng v{post_review_version}). Tạo sự kiện khôi phục mới."
-                                                                ),
-                                                                danger: false,
-                                                                reason_kind: ReasonKind::Comment,
-                                                            }));
-                                                        }
-                                                    >"Khôi phục nhận xét"</Button>
-                                                </div>
+                                                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-body-title">
+                                                    "Nội dung nhận xét"
+                                                </Heading>
+                                                {match entry_for_body {
+                                                    Some(e) => view! {
+                                                        <div id="comment-body-text" class="vk-admin-snapshot">
+                                                            <div class="vk-admin-poem">{e.body_text}</div>
+                                                        </div>
+                                                    }.into_any(),
+                                                    None => view! {
+                                                        <InlineNotice
+                                                            tone=Tone::Info
+                                                            message="Mở trực tiếp theo mã (A-12): API Staff hậu kiểm/lịch sử chỉ trả phiên bản CAS và chuỗi sự kiện (không trả nội dung văn bản sau khi rời hàng chờ; lý do tự do bị che theo MOD-15 nếu tác giả gỡ hoặc tác phẩm không công khai)."
+                                                        />
+                                                    }.into_any(),
+                                                }}
                                             </Stack>
-                                        }.into_any(),
-                                        CommentLifecycle::RemovedOrUnavailable { message, .. } => view! {
-                                            <div id="comment-op03-removed-notice">
-                                                <InlineNotice tone=Tone::Info message />
-                                            </div>
-                                        }.into_any(),
-                                        CommentLifecycle::RejectedInQueue => view! {
-                                            <InlineNotice
-                                                tone=Tone::Info
-                                                message="Nhận xét này bị từ chối trước khi xuất bản; OP-03 A chỉ áp dụng khôi phục cho nhận xét bị ẩn do hậu kiểm."
-                                            />
-                                        }.into_any(),
-                                    }}
-                                </Stack>
-                            </section>
-                        </Surface>
+                                        </section>
+                                    </Surface>
 
-                        <CommentHistorySection history=history />
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin nhận xét">
+                                        <dl id="comment-facts" class="vk-admin-facts">
+                                            <dt>"Mã nhận xét"</dt>
+                                            <dd class="vk-admin-code">{cid}</dd>
+                                            <dt>"Thuộc tác phẩm"</dt>
+                                            <dd><a class="vk-admin-code" href=format!("/kiem-duyet/tac-pham/{}", h.work_id)>{h.work_id.clone()}</a></dd>
+                                            <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
+                                            <dd>{format!("v{version_display}")}</dd>
+                                            {entry_for_facts.map(|author| view! {
+                                                <dt>"Tác giả nhận xét"</dt>
+                                                <dd>{author}</dd>
+                                            })}
+                                        </dl>
+                                    </Surface>
+                                </Stack>
+                            </div>
+
+                            <div class="vk-admin-detail-area--actions">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động nhận xét">
+                                    <section id="comment-actions" aria-labelledby="comment-actions-title">
+                                        <Stack gap=Space::S4>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-actions-title">
+                                                "Quyết định & hậu kiểm (OP-03 A)"
+                                            </Heading>
+                                            <ActionNoticeView
+                                                id="comment-notice"
+                                                notice=action_notice
+                                                on_reconcile=Callback::new(move |_| load_comment(comment_id.get_untracked(), false))
+                                            />
+                                            {match lifecycle {
+                                                CommentLifecycle::Pending { version, can_decide: true } => view! {
+                                                    <div class="vk-admin-actions">
+                                                        <Button
+                                                            id="comment-approve"
+                                                            variant=ButtonVariant::Filled
+                                                            state=btn_state
+                                                            on_press=move |_| run_approve(version)
+                                                        >"Duyệt"</Button>
+                                                        <Button
+                                                            id="comment-reject"
+                                                            variant=ButtonVariant::Outlined
+                                                            has_popup="dialog"
+                                                            state=btn_state
+                                                            on_press=move |_| {
+                                                                if locked.get_untracked() {
+                                                                    return;
+                                                                }
+                                                                dialog_op.set_value(Some(CommentDialogOp::Reject { expected_version: version }));
+                                                                dialog_spec.set(Some(ReasonDialogSpec {
+                                                                    title: "Từ chối nhận xét?".into(),
+                                                                    context: format!("Từ chối nhận xét đang chờ ở phiên bản v{version}. Lý do bắt buộc."),
+                                                                    danger: false,
+                                                                    reason_kind: ReasonKind::Comment,
+                                                                }));
+                                                            }
+                                                        >"Từ chối"</Button>
+                                                        <Button
+                                                            id="comment-remove"
+                                                            variant=ButtonVariant::Danger
+                                                            has_popup="dialog"
+                                                            state=btn_state
+                                                            on_press=move |_| {
+                                                                if locked.get_untracked() {
+                                                                    return;
+                                                                }
+                                                                dialog_op.set_value(Some(CommentDialogOp::Remove { expected_version: version }));
+                                                                dialog_spec.set(Some(ReasonDialogSpec {
+                                                                    title: "Gỡ bỏ nhận xét?".into(),
+                                                                    context: format!("Gỡ bỏ nhận xét ở phiên bản v{version}. Lý do bắt buộc."),
+                                                                    danger: true,
+                                                                    reason_kind: ReasonKind::Comment,
+                                                                }));
+                                                            }
+                                                        >"Gỡ bỏ"</Button>
+                                                    </div>
+                                                }.into_any(),
+                                                CommentLifecycle::Pending { can_decide: false, .. } | CommentLifecycle::Recused => view! {
+                                                    <div id="comment-recused-notice">
+                                                        <InlineNotice
+                                                            tone=Tone::Warning
+                                                            message="Bạn là tác giả nhận xét hoặc tác giả bài viết — theo MOD-12 phải tự né, không thể duyệt, ẩn hoặc khôi phục."
+                                                        />
+                                                    </div>
+                                                }.into_any(),
+                                                CommentLifecycle::Approved { post_review_version } => view! {
+                                                    <div class="vk-admin-actions">
+                                                        <Button
+                                                            id="comment-hide"
+                                                            variant=ButtonVariant::Danger
+                                                            has_popup="dialog"
+                                                            state=btn_state
+                                                            on_press=move |_| {
+                                                                if locked.get_untracked() {
+                                                                    return;
+                                                                }
+                                                                dialog_op.set_value(Some(CommentDialogOp::Hide { expected_version: post_review_version }));
+                                                                dialog_spec.set(Some(ReasonDialogSpec {
+                                                                    title: "Ẩn nhận xét hậu kiểm?".into(),
+                                                                    context: format!(
+                                                                        "Ẩn nhận xét đã duyệt (phiên bản kỳ vọng v{post_review_version}). Có thể khôi phục sau theo OP-03 A."
+                                                                    ),
+                                                                    danger: true,
+                                                                    reason_kind: ReasonKind::Comment,
+                                                                }));
+                                                            }
+                                                        >"Ẩn nhận xét"</Button>
+                                                    </div>
+                                                }.into_any(),
+                                                CommentLifecycle::HiddenByModeration { post_review_version } => view! {
+                                                    <Stack gap=Space::S3>
+                                                        <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                            "Nhận xét đang bị ẩn do hậu kiểm; theo OP-03 A (VDR-MODERATION-COMMENT-RESTORE@r1), Admin có thể khôi phục về trạng thái Đã duyệt bằng sự kiện mới (không ghi đè lịch sử)."
+                                                        </Text>
+                                                        <div class="vk-admin-actions">
+                                                            <Button
+                                                                id="comment-restore"
+                                                                variant=ButtonVariant::Filled
+                                                                has_popup="dialog"
+                                                                state=btn_state
+                                                                on_press=move |_| {
+                                                                    if locked.get_untracked() {
+                                                                        return;
+                                                                    }
+                                                                    dialog_op.set_value(Some(CommentDialogOp::Restore { expected_version: post_review_version }));
+                                                                    dialog_spec.set(Some(ReasonDialogSpec {
+                                                                        title: "Khôi phục nhận xét (OP-03 A)?".into(),
+                                                                        context: format!(
+                                                                            "Khôi phục nhận xét đã ẩn do hậu kiểm (phiên bản kỳ vọng v{post_review_version}). Tạo sự kiện khôi phục mới."
+                                                                        ),
+                                                                        danger: false,
+                                                                        reason_kind: ReasonKind::Comment,
+                                                                    }));
+                                                                }
+                                                            >"Khôi phục nhận xét"</Button>
+                                                        </div>
+                                                    </Stack>
+                                                }.into_any(),
+                                                CommentLifecycle::RemovedOrUnavailable { message, .. } => view! {
+                                                    <div id="comment-op03-removed-notice">
+                                                        <InlineNotice tone=Tone::Info message />
+                                                    </div>
+                                                }.into_any(),
+                                                CommentLifecycle::RejectedInQueue => view! {
+                                                    <InlineNotice
+                                                        tone=Tone::Info
+                                                        message="Nhận xét này bị từ chối trước khi xuất bản; OP-03 A chỉ áp dụng khôi phục cho nhận xét bị ẩn do hậu kiểm."
+                                                    />
+                                                }.into_any(),
+                                            }}
+                                        </Stack>
+                                    </section>
+                                </Surface>
+                            </div>
+
+                            <div class="vk-admin-detail-area--history">
+                                <CommentHistorySection history=history />
+                            </div>
+                        </div>
                     </Stack>
                 }
                 .into_any()
