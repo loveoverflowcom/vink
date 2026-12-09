@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod css_vars;
 mod instructions;
 mod markdown;
 mod search_scope;
@@ -36,6 +37,9 @@ pub fn run(root: &Path) -> Result<(), String> {
     editor_packages(root, &mut problems);
     crate::tailwind::check(root, &mut problems);
     crate::ui_qualification::check(root, &mut problems);
+    if let Err(problem) = css_vars::check(root, &mut problems) {
+        problems.push(problem);
+    }
     if let Err(error) = crate::web_boundary::check(root) {
         problems.push(error);
     }

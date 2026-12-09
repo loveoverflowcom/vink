@@ -106,6 +106,16 @@ runtime asset, build input hoặc fixture thật, kèm bản ghi hash và lý do
 thô thuộc GitHub Actions artifact, artwork và ảnh thuộc Drive
 ([quy ước lưu trữ](../README.md#quy-ước-lưu-trữ)).
 
+### Kiểm biến CSS chưa khai báo
+
+`verify static repo` kiểm các lời gọi `var(--vk-…)` trong `vink-ui.css` và các tệp `*.css`
+thuộc `apps/vink-web/style`, `apps/vink-admin-web/style` và `apps/vink-preview/leptos/style`.
+Khai báo trong `tokens.css` và `vink-ui.css` dùng chung. Khai báo trong thư mục style của một
+ứng dụng chỉ dùng cho ứng dụng đó, kể cả khi nằm ở tệp khác. Có thể dùng biến chưa khai báo
+khi `var()` có giá trị dự phòng. Các lời gọi `var()` bên trong giá trị dự phòng vẫn được kiểm
+theo cùng quy tắc. Phép kiểm xác nhận sự tồn tại của khai báo trong CSS, còn selector, cascade
+và giá trị tại thời điểm chạy do trình duyệt quyết định.
+
 ## Lập kế hoạch theo diff
 
 ```sh

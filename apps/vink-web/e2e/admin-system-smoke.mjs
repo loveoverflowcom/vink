@@ -33,7 +33,7 @@ const binaryAnswer = (wire, path, status) => wire.responses.some((r) =>
   r.path === path && r.status === status && r.contentType === PROTOBUF && r.cache === 'no-store');
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await frame(page);
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
@@ -53,6 +53,11 @@ async function confirmIntent(page, button, what, stepUp) {
 }
 
 async function choosePolicy(page, policy) {
+  // R2 04: the policy switch is a disclosure inside the compact mode card.
+  if (await page.eval("document.getElementById('automation-policy-toggle')?.getAttribute('aria-expanded') !== 'true'")) {
+    await page.click('#automation-policy-toggle');
+  }
+  await page.waitFor(q(`#automation-policy-choice-${policy}`), `policy ${policy} choice shown`);
   await page.click(`label:has(#automation-policy-choice-${policy})`);
   await page.waitFor(q('#automation-policy-apply'), `apply ${policy}`);
 }

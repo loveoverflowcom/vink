@@ -1,4 +1,4 @@
-//! `/kiem-duyet`: MOD-14 automation control, per-source moderation queues (`Ca tác phẩm`,
+//! `/kiem-duyet`: MOD-14 automation control, per-source moderation queues (`Tác phẩm`,
 //! `Nhận xét`, `Phản đối`) with independent cursor pagination (CHOICE-01), in-page filter
 //! over loaded items, and direct lookup by ID.
 
@@ -7,16 +7,16 @@ use leptos_router::hooks::use_navigate;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind,
-    FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, ListEnd, PanelContent, Problem,
-    ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchField, SearchVariant, Select,
-    SelectVariant, SkeletonShape, Space, Stack, Surface, SurfaceTone, Text, TextField, TextInput,
-    TextTone, Tone, TypeRole,
+    FieldVariant, Heading, HeadingLevel, Icon, IconName, InlineNotice, ListEnd, PanelContent,
+    Problem, ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchField, SearchVariant,
+    Select, SelectVariant, SkeletonShape, Space, Stack, Surface, SurfaceTone, Text, TextField,
+    TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::ModerationStore;
 use super::state::{
     QueueTab, appeal_matches_filter, appeal_state_label, case_matches_filter, case_origin_label,
-    case_state_label, comment_matches_filter,
+    case_queue_pill, comment_matches_filter,
 };
 use crate::api;
 
@@ -163,11 +163,8 @@ pub fn ModerationHubPage() -> impl IntoView {
         if raw_len == 0 || trimmed.is_empty() {
             PanelContent::empty(
                 EmptyKind::FirstUse,
-                format!("Hàng chờ {} đang trống", tab.noun_plural()),
-                format!(
-                    "Hiện không có {} đang chờ trong tab này. Bạn có thể mở trực tiếp theo ID ở khung bên dưới.",
-                    tab.noun_plural()
-                ),
+                format!("Chưa có {} chờ duyệt", tab.noun_plural()),
+                "Bạn có thể mở trực tiếp theo mã UUID ở khung bên dưới.",
                 Vec::new(),
             )
             .ok()
@@ -252,22 +249,40 @@ pub fn ModerationHubPage() -> impl IntoView {
                 <div id="mod-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Kiểm duyệt & AI"</Heading>
                 </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Chế độ duyệt Works, dừng khẩn cấp MOD-14 và xử lý hàng chờ Ca tác phẩm, Nhận xét, Phản đối theo từng nguồn độc lập."
-                </Text>
             </header>
 
             <crate::system::AutomationPanel />
 
             <section id="mod-queue-section" class="vk-admin-page" aria-labelledby="mod-queue-title">
-                <div class="vk-admin-backbar">
-                    <div>
-                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="mod-queue-title">
-                            "Hàng chờ xử lý theo nguồn"
-                        </Heading>
-                        <Text role=TypeRole::Caption tone=TextTone::Muted>
-                            "Mỗi nguồn giữ con trỏ phân trang riêng (CHOICE-01)."
-                        </Text>
+                <h2 id="mod-queue-title" class="vk-admin-sr-only">"Hàng chờ xử lý theo nguồn"</h2>
+                <div class="vk-admin-queue-head">
+                    <div id="mod-tabs" class="vk-admin-tabs" role="tablist" aria-label="Nguồn hàng chờ kiểm duyệt">
+                        {QueueTab::ALL
+                            .into_iter()
+                            .map(|tab| {
+                                let is_selected = Signal::derive(move || active_tab.get() == tab);
+                                let label = move || match tab {
+                                    QueueTab::Comments => match store.comments.with(|q| q.pending_total) {
+                                        Some(total) => format!("{} ({total})", tab.label()),
+                                        None => tab.label().to_string(),
+                                    },
+                                    _ => tab.label().to_string(),
+                                };
+                                view! {
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        id=format!("mod-tab-{}", tab.key())
+                                        class="vk-admin-tab"
+                                        aria-selected=move || if is_selected.get() { "true" } else { "false" }
+                                        data-selected=move || if is_selected.get() { "true" } else { "false" }
+                                        on:click=move |_| store.select_tab(tab)
+                                    >
+                                        {label}
+                                    </button>
+                                }
+                            })
+                            .collect_view()}
                     </div>
                     <Button
                         id="mod-reload-tab"
@@ -276,35 +291,6 @@ pub fn ModerationHubPage() -> impl IntoView {
                         state=reload_state
                         on_press=move |_| store.refresh_active()
                     >"Đọc lại tab"</Button>
-                </div>
-
-                <div id="mod-tabs" class="vk-admin-tabs" role="tablist" aria-label="Nguồn hàng chờ kiểm duyệt">
-                    {QueueTab::ALL
-                        .into_iter()
-                        .map(|tab| {
-                            let is_selected = Signal::derive(move || active_tab.get() == tab);
-                            let label = move || match tab {
-                                QueueTab::Comments => match store.comments.with(|q| q.pending_total) {
-                                    Some(total) => format!("{} ({total})", tab.label()),
-                                    None => tab.label().to_string(),
-                                },
-                                _ => tab.label().to_string(),
-                            };
-                            view! {
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    id=format!("mod-tab-{}", tab.key())
-                                    class="vk-admin-tab"
-                                    aria-selected=move || if is_selected.get() { "true" } else { "false" }
-                                    data-selected=move || if is_selected.get() { "true" } else { "false" }
-                                    on:click=move |_| store.select_tab(tab)
-                                >
-                                    {label}
-                                </button>
-                            }
-                        })
-                        .collect_view()}
                 </div>
 
                 {move || authority_changed.get().then(|| view! {
@@ -319,19 +305,19 @@ pub fn ModerationHubPage() -> impl IntoView {
                         <SearchField
                             id="mod-q"
                             label="Lọc nhanh trong các mục đã tải"
-                            variant=SearchVariant::Underline
+                            variant=SearchVariant::Bar
                             value=filter
                             on_input=Callback::new(move |input: TextInput| filter.set(input.value))
                             on_submit=Callback::new(move |val: String| filter.set(val))
                             clear_available=Signal::derive(move || !filter.with(String::is_empty))
                             clear_id="mod-q-clear"
                             on_clear=Callback::new(move |_| filter.set(String::new()))
-                            placeholder="Tiêu đề, ID, tác giả hoặc trạng thái…"
+                            placeholder="Lọc theo tiêu đề, ID, tác giả hoặc trạng thái…"
                         />
                     </div>
                 </div>
                 <p id="mod-filter-scope" class="vk-admin-summary">
-                    "Phạm vi lọc: API hàng chờ Works và Phản đối phân trang theo con trỏ không nhận tham số tìm kiếm `q`; ô này chỉ lọc trên các mục đã tải ở tab đang chọn."
+                    "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
                 </p>
 
                 <p id="mod-summary" class="vk-admin-summary" role="status" aria-live="polite">
@@ -344,7 +330,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                         label="Danh sách hàng chờ theo nguồn"
                         problem=problem
                         empty=empty
-                        skeleton=SkeletonShape::Text { lines: 5 }
+                        skeleton=SkeletonShape::Byline
                         heading=HeadingLevel::H3
                         on_recover=on_recover
                     >
@@ -365,18 +351,13 @@ pub fn ModerationHubPage() -> impl IntoView {
                                                 .filter(|t| !t.trim().is_empty())
                                                 .unwrap_or_else(|| format!("Tác phẩm {}", short_id(&case.work_id)));
                                             let subtitle = format!(
-                                                "{} · qđ v{} · ca v{} · tác phẩm {}",
+                                                "{} · qđ v{} · ca v{} · mã {}",
                                                 case_origin_label(&case.origin),
                                                 case.decision_version,
                                                 case.version,
                                                 short_id(&case.work_id)
                                             );
-                                            let state_pill = case_state_label(&case.state);
-                                            let pill_kind = match case.state.as_str() {
-                                                "escalated" => "warn",
-                                                "claimed" => "mod",
-                                                _ => "neutral",
-                                            };
+                                            let (pill_kind, state_pill) = case_queue_pill(&case.state, &case.origin);
                                             view! {
                                                 <li class="vk-admin-list__item" data-mod-item=format!("case:{case_id}")>
                                                     <a
@@ -386,13 +367,17 @@ pub fn ModerationHubPage() -> impl IntoView {
                                                         on:click=move |_| store.record_open_case(&case_id_click)
                                                     >
                                                         <span class="vk-admin-row__identity">
-                                                            <span class="vk-admin-row__name">{title}</span>
-                                                            <span class="vk-admin-row__handle">{subtitle}</span>
+                                                            <span class="vk-admin-row__title--reading">{title}</span>
+                                                            <span class="vk-admin-row__handle">
+                                                                {subtitle}
+                                                                {" · "}
+                                                                <Timestamp instant=case.created_at mode=TimeMode::Absolute />
+                                                            </span>
                                                         </span>
                                                         <span class="vk-admin-row__badges">
                                                             <span class="vk-admin-pill" data-kind=pill_kind>{state_pill}</span>
-                                                            <span class="vk-admin-summary">
-                                                                <Timestamp instant=case.created_at mode=TimeMode::Absolute />
+                                                            <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                                <Icon name=IconName::ExpandMore />
                                                             </span>
                                                         </span>
                                                     </a>
@@ -435,13 +420,17 @@ pub fn ModerationHubPage() -> impl IntoView {
                                                         on:click=move |_| store.record_open_comment(&entry_click)
                                                     >
                                                         <span class="vk-admin-row__identity">
-                                                            <span class="vk-admin-row__name">{title}</span>
-                                                            <span class="vk-admin-row__handle">{subtitle}</span>
+                                                            <span class="vk-admin-row__title--reading">{title}</span>
+                                                            <span class="vk-admin-row__handle">
+                                                                {subtitle}
+                                                                {" · "}
+                                                                <Timestamp instant=entry.created_at mode=TimeMode::Absolute />
+                                                            </span>
                                                         </span>
                                                         <span class="vk-admin-row__badges">
                                                             <span class="vk-admin-pill" data-kind=pill_kind>{pill_text}</span>
-                                                            <span class="vk-admin-summary">
-                                                                <Timestamp instant=entry.created_at mode=TimeMode::Absolute />
+                                                            <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                                <Icon name=IconName::ExpandMore />
                                                             </span>
                                                         </span>
                                                     </a>
@@ -483,13 +472,17 @@ pub fn ModerationHubPage() -> impl IntoView {
                                                         on:click=move |_| store.record_open_appeal(&aid_click)
                                                     >
                                                         <span class="vk-admin-row__identity">
-                                                            <span class="vk-admin-row__name">{title}</span>
-                                                            <span class="vk-admin-row__handle">{subtitle}</span>
+                                                            <span class="vk-admin-row__title--reading">{title}</span>
+                                                            <span class="vk-admin-row__handle">
+                                                                {subtitle}
+                                                                {" · "}
+                                                                <Timestamp instant=appeal.created_at mode=TimeMode::Absolute />
+                                                            </span>
                                                         </span>
                                                         <span class="vk-admin-row__badges">
                                                             <span class="vk-admin-pill" data-kind="mod">{state_pill}</span>
-                                                            <span class="vk-admin-summary">
-                                                                <Timestamp instant=appeal.created_at mode=TimeMode::Absolute />
+                                                            <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                                <Icon name=IconName::ExpandMore />
                                                             </span>
                                                         </span>
                                                     </a>
@@ -512,7 +505,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                             >
                                 <Button
                                     id="mod-more-btn"
-                                    variant=ButtonVariant::Outlined
+                                    variant=ButtonVariant::Tonal
                                     state=load_more_state
                                     on_press=move |_| store.load_more_active()
                                 >"Tải thêm"</Button>

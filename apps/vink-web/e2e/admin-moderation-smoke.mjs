@@ -65,13 +65,41 @@ async function submitReasonDialog(page, reasonText) {
 }
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
     check(fits, `#880 ${label} fits without horizontal overflow at ${width}px`);
   }
   await page.viewport(1440, 900);
+}
+
+// R2 #914 comparison shots (04 hub, 06/13 case): only written with --capture full.
+async function captureR2(page, scene, sizes) {
+  try {
+    for (const [width, height] of sizes) {
+      await page.viewport(width, height);
+      await page.eval('window.scrollTo(0, 0)');
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: theme }],
+        });
+        await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+        await page.eval('Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))');
+        await page.capture(`admin-927-${scene}-${width}x${height}-${theme}`, {
+          scenario: '#927-admin-moderation',
+          state: scene,
+          requestedScene: { width, height, scale: 100, theme: 'system' },
+          emulatedColorScheme: theme,
+          target: '#admin-page-title',
+          boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+        });
+      }
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+  }
 }
 
 export async function submitPublicWork(authorPage, base, title, body) {
@@ -173,6 +201,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     'hub mounts with MOD-14 panel and three source tabs',
   );
   await checkNoOverflow(staff, '/kiem-duyet', check);
+  await captureR2(staff, 'hang-cho', [[1440, 920], [390, 1400]]);
 
   const hasScopeAndLookup = await staff.eval(`Boolean(document.querySelector('#mod-filter-scope')) && Boolean(document.querySelector('#mod-lookup-form')) &&
     document.querySelector('#mod-filter-scope').textContent.includes('đã tải')`);
@@ -230,7 +259,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // staff claims v1 -> v2
   await staff.click('#work-case-claim');
   await staff.waitFor(
-    `document.querySelector('#work-case-version')?.textContent.trim() === 'v2' && Boolean(document.querySelector('#work-case-approve'))`,
+    `document.querySelector('#work-case-version')?.textContent.trim() === 'v2' && Boolean(document.querySelector('#work-case-conclude'))`,
     'staff claimed caseA (v2)',
   );
 
@@ -272,16 +301,35 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     'staff sees released v5',
   );
   await staff.click('#work-case-claim');
-  await staff.waitFor(`Boolean(document.querySelector('#work-case-approve'))`, 'staff reclaimed caseA (v6)');
+  await staff.waitFor(`Boolean(document.querySelector('#work-case-conclude'))`, 'staff reclaimed caseA (v6)');
+  await captureR2(staff, 'ca-tac-pham', [[1440, 1240], [390, 2400]]);
+  await checkNoOverflow(staff, '/kiem-duyet/ca (claimed decision card)', check);
 
   const concludeWire = new Wire(staff);
   const concludePath = `/api/v1/staff/moderation/works/cases/${caseA.id}/conclude`;
   concludeWire.hold = { method: 'POST', suffix: concludePath };
   await concludeWire.enable(['*' + concludePath]);
   try {
-    await staff.click('#work-case-approve');
+    // R2 06: an outcome must be picked before "Ghi quyết định" sends anything.
+    await staff.click('#work-case-conclude');
+    await staff.waitFor(
+      "document.querySelector('#work-case-decision')?.getAttribute('aria-invalid') === 'true'",
+      'conclude without a choice shows an error and sends nothing',
+    );
+    check(concludeWire.count('POST', concludePath) === 0, '#927 AC-02: no conclude request before an outcome is picked');
+    await staff.click('label:has(#work-case-decision-reject)');
+    await staff.waitFor(q('#work-case-reason'), 'reject reveals the policy reason field');
+    await staff.click('#work-case-conclude');
+    await staff.waitFor(
+      "document.querySelector('#work-case-reason')?.getAttribute('aria-invalid') === 'true'",
+      'reject without a reason is blocked client-side',
+    );
+    check(concludeWire.count('POST', concludePath) === 0, '#927 AC-02: rejection needs a policy reason before sending');
+    await staff.click('label:has(#work-case-decision-approve)');
+    await staff.waitFor("!document.querySelector('#work-case-reason')", 'approve hides the reason field');
+    await staff.click('#work-case-conclude');
     await concludeWire.heldRequest();
-    await staff.eval("document.querySelector('#work-case-approve')?.click()");
+    await staff.eval("document.querySelector('#work-case-conclude')?.click()");
     check(concludeWire.count('POST', concludePath) === 1, '#880 AC-02: double-click conclude sends only one request');
     await concludeWire.release();
   } finally {
