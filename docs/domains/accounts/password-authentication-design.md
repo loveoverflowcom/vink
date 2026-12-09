@@ -28,7 +28,7 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
 ```
 
 **Responsive.** Cột form căn giữa phần nội dung, tối đa 24rem, lề mobile 20px tại 390px.
-Logo và tiêu đề Be Vietnam Pro 600 căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột.
+Logo và tiêu đề Be Vietnam Pro 600 căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
 Nút chính cách trường cuối hoặc dòng hướng dẫn, báo lỗi bên dưới trường `space-6` (24 px).
 Nút Filled và Tonal cùng trục, mỗi nút một hàng toàn chiều rộng, cao ít nhất 48 px. Nhóm hành
 động chính dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối
@@ -45,7 +45,7 @@ thực sự yêu cầu đăng nhập. PersonAdd đứng trước Tạo tài kho�
 Filled sau xác minh. Mail dành cho dùng mã email, gửi và gửi lại mã. Đăng xuất dùng Logout
 trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa. NavItem dùng Key
 khi nhãn là Đăng nhập, biểu tượng tài khoản khi gate đóng và avatar khi có phiên đã xác nhận.
-Lock chỉ còn cho field mật khẩu, đổi/đặt lại mật khẩu, quyền riêng tư và biểu tượng trạng thái khóa.
+Lock chỉ còn cho field mật khẩu (dạng `LockOutline`, cùng kiểu nét với `PersonOutline`), đổi/đặt lại mật khẩu, quyền riêng tư và biểu tượng trạng thái khóa.
 Liên kết giữ đích thật và các thao tác mở trong thẻ mới của trình duyệt.
 Nút gửi và đăng xuất dùng MicroArc của UIS-03 trong ô leading `size.icon-sm`. Khe `space-2`,
 tọa độ nút và nhãn giữ ổn định khi chờ với sai số đo tối đa 1 CSS px. Trang Tài khoản giữ chỗ cho

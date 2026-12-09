@@ -13,7 +13,7 @@ với cùng step/error, dễ deep-link nhưng thêm routing/history trong khi kh
 ```text
 Screen #page-account — giữ trang Tôi, Giao diện và điều hướng
   Region #password-login
-    Action #forgot-password — “Quên mật khẩu?”
+    Action #forgot-password — “Quên mật khẩu?”, nút Text căn phải ngay dưới trường Mật khẩu, trước nút Đăng nhập
   Region #password-recovery — thay vùng form, không modal lồng
     Heading — “Đặt lại mật khẩu”
     Step #recovery-request — email khôi phục → “Yêu cầu mã”

@@ -398,6 +398,16 @@ a {
   background-color: light-dark(currentColor, var(--vk-on-primary));
 }
 .vk-auth-entry .vk-ui-field--underline .vk-ui-input { min-block-size: 56px; }
+/* A label sits about space-5 above its own text inside the 56px line. Keep the
+ * previous underline farther away (space-6) so each label reads with its field. */
+.vk-auth-entry .vk-account-form > .vk-ui-field + .vk-ui-field { margin-block-start: var(--vk-space-3); }
+/* "Quên mật khẩu?" belongs to the password field: right-aligned under it, with
+ * the 48px target pulled up so its text stays close to the underline. */
+.vk-auth-entry .vk-auth-forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: calc(-1 * var(--vk-space-2));
+}
 /* Clip the browser autofill tint to the glyphs; the shared inset underline
  * and the surface of the page or Reader dialog stay visible. */
 @media (forced-colors: none) {

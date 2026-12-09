@@ -4,7 +4,7 @@ import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 // theme and text size, and decides which matched scenes to capture.
 const modes = {
   login: { form: '#password-login', inputs: ['#password-login-username', '#password-login-password'],
-    icons: ['person-outline', 'lock'], primary: ['#password-login-submit', 'Đăng nhập', 'key'],
+    icons: ['person-outline', 'lock-outline'], primary: ['#password-login-submit', 'Đăng nhập', 'key'],
     method: ['#use-email-code', 'Dùng mã email', 'mail'],
     account: ['#use-registration', 'Tạo tài khoản', 'Chưa có tài khoản?', 'person-add'] },
   registration: { form: '#registration-email', inputs: ['#registration-address'],
@@ -12,7 +12,7 @@ const modes = {
     account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
   'registration-complete': { form: '#password-register',
     inputs: ['#registration-code', '#password-register-username', '#password-register-password'],
-    icons: [null, 'person-outline', 'lock'],
+    icons: [null, 'person-outline', 'lock-outline'],
     primary: ['#password-register-submit', 'Tạo tài khoản', 'person-add'],
     account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
   email: { form: '#sign-in-email', inputs: ['#sign-in-address'], icons: [null],
@@ -85,6 +85,9 @@ function inspectAuth(mode, contrast) {
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
     submitGap: Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * 1.5) <= 1,
     actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
+    // The underline above a label stays farther away than the label's own line (#952).
+    fieldGap: inputs.slice(1).every((input, i) =>
+      Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * 1.5) <= 1),
     account: account && accountRow ? {
       text: account.textContent.trim(), prompt: accountRow.firstElementChild.textContent.trim(),
       leading: leading(account),
@@ -166,7 +169,7 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
   );
   const { account, buttons } = result;
   check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&
-    result.submitGap && result.actionGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
+    result.submitGap && result.actionGap && result.fieldGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
     result.fields.every((f, i) => f.height >= 56 && f.underline && f.targetsFit &&
       f.lineWidth === (f.focused ? 2 : 1) && f.lineContrast >= 3 &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&

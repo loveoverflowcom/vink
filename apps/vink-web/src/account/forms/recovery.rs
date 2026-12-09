@@ -251,7 +251,7 @@ pub(super) fn RecoveryForm(
                     view!{ <form class="vk-account-form" method="post" novalidate on:submit=move |ev|{ev.prevent_default();complete();}>
                         <TextField id="recovery-password" name="password" label="Mật khẩu mới" kind=TextKind::Password
                             autocomplete="new-password" reveal_password=true required=true variant=FieldVariant::Underline
-                            help="Dùng từ 10 đến 128 ký tự." leading=IconName::Lock input_ref=password.node value=empty_value()
+                            help="Dùng từ 10 đến 128 ký tự." leading=IconName::LockOutline input_ref=password.node value=empty_value()
                             on_input=password.edit() error=field_error(error, |e| Step::Password.has_field_error(e))/>
                         <p>"Sau khi đặt lại, bạn cần đăng nhập lại trên các thiết bị."</p>
                         <div class="vk-account-actions">

@@ -395,7 +395,7 @@ fn PasswordFields(
         }))
         .build();
     secret.help = password_help.map(str::to_owned);
-    secret.leading = guest.then_some(IconName::Lock);
+    secret.leading = guest.then_some(IconName::LockOutline);
     view! { {TextField(user)} {TextField(secret)} }
 }
 
@@ -567,6 +567,12 @@ fn GuestPassword(
                     on_input=digits.edit_error(error, code_error) error=field_error(error, code_error) />
             })}
             <PasswordFields purpose username password error />
+            {(!is_register && crate::api::password_recovery_open()).then(|| view! {
+                <div class="vk-auth-forgot">
+                    <Button id="forgot-password" variant=ButtonVariant::Text attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"
+                        on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
+                </div>
+            })}
             <FormError error operation password_fields=true waiting=session.retry_wait(operation, now) />
             {move || match result.get() {
                 GuestResult::Ready => ().into_any(),
@@ -614,9 +620,6 @@ fn GuestPassword(
                 || error.with(|error| *error == Some(AuthError::ChallengeClosed)))).then(|| view! {
                 <Button id="registration-use-email-code" variant=ButtonVariant::Text leading=IconName::Mail
                     on_press=move |_| switch.run(Mode::Email)>"Đăng nhập bằng mã email"</Button>
-            })}
-            {(!is_register && crate::api::password_recovery_open()).then(|| view! {
-                <Button id="forgot-password" variant=ButtonVariant::Text on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
             })}
             <AuthAccountSwitch to_login=is_register switch />
         </form>
