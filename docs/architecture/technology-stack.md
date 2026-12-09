@@ -43,7 +43,7 @@ App + worker dùng database App; Identity và Notifications có process/database
 | Identity | Credential, bằng chứng xác thực, phiên và lifecycle định danh |
 | Notifications | Ingest receipt, rollup, inbox/read state; không quyết quyền đọc nội dung App |
 
-Không ghi chéo database. [Ranh giới PostgreSQL/Identity](identity-database-boundaries.md) mô tả thiết kế nền hai owner; [Notifications](../domains/notifications/architecture.md) bổ sung owner thứ ba. Cơ chế xóa tài khoản và phối hợp lifecycle theo [Accounts](../domains/accounts/README.md). Cantos không phải owner dữ liệu Vink.
+Không ghi chéo database. [Ranh giới PostgreSQL và Identity](identity-database-boundaries.md) mô tả ba database theo owner trong local/dev cùng quyền kết nối của từng service. Cơ chế xóa tài khoản và phối hợp lifecycle theo [Accounts](../domains/accounts/README.md). Cantos không phải owner dữ liệu Vink.
 
 ## 6. Mô hình nội dung ở mức định hướng
 

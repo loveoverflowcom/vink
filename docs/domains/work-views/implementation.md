@@ -540,7 +540,7 @@ Tới lúc đó `r2` giữ `PENDING`, marker `active VDR-WORK-VIEWS@r1` giữ ng
 
 ## 14. Nghiệm thu Web của Epic #323 trên Mac mini
 
-**Bằng chứng lịch sử, không tái sử dụng như PASS hiện tại.** Đối chứng `95dcca81`, bản sửa `e07f5cdd`, probe `acfead02`. Hai lỗi đã quan sát: timer CSR trước khi thân bài vào DOM và danh sách cũ còn hiện lúc đổi phiên. [Biên bản đầy đủ](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L586-L674).
+**Bằng chứng lịch sử, không tái sử dụng như PASS hiện tại.** Đối chứng `95dcca81`, bản sửa `e07f5cdd`, probe `acfead02`. Hai lỗi đã quan sát: timer CSR trước khi thân bài vào DOM và danh sách cũ còn hiện lúc đổi phiên. [Biên bản đầy đủ](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L586-L673).
 
 ### Kịch bản và kết quả
 
@@ -565,5 +565,4 @@ Không kiểm touch vật lý hoặc screen reader vật lý. [Kết quả chi t
 
 ### Đối chiếu acceptance
 
-**Acceptance tại mốc Epic #323**, không đánh dấu đạt ở HEAD. [Ma trận AC-01..10 và giới hạn gốc](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L654-L674). Tra [README miền](README.md) cho requirement/implementation/evidence; [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) cho xóa tác phẩm. Không tự chốt các proposal đang PENDING.
-
+**Acceptance tại mốc Epic #323**, không đánh dấu đạt ở HEAD. [Ma trận AC-01..10 và giới hạn gốc](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/work-views/implementation.md#L654-L673). Tra [README miền](README.md) cho requirement/implementation/evidence; [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) cho xóa tác phẩm. Không tự chốt các proposal đang PENDING.

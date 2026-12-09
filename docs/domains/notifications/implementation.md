@@ -16,9 +16,11 @@ Tài liệu này giữ ánh xạ và bằng chứng tối thiểu theo lát tri�
 
 ## 2. Hiện trạng khả năng chạy thật trên `develop`
 
-Đọc theo owner: App producer/relay (§6), service Notifications và DB riêng (§7), Gateway (§8), Ưng nhận xét (§9), UI Web (§11–12). Source có các lát này; việc mở runtime, quyền production, delta mới và kết quả kiểm thuộc từng lát. [API/RPC inventory](../../api/protobuf-inventory.md) và [feature map](../../engineering/feature-map.md) dẫn tới contract/caller. Không suy tính năng push hay Follow đã bật. [Baseline NOT_IMPLEMENTED trước #346–#348](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L32-L46) chỉ phục vụ truy vết.
+Đọc theo owner: App producer/relay (§6), service Notifications và DB riêng (§7), Gateway (§8), Ưng nhận xét (§9), UI Web (§11–12). Source có các lát này; việc mở runtime, quyền production, delta mới và kết quả kiểm thuộc từng lát. [API/RPC inventory](../../api/protobuf-inventory.md) và [feature map](../../engineering/feature-map.md) dẫn tới contract/caller. Web Push có [hợp đồng #943](web-push.md), phần ghi và thu hồi nghĩa vụ #954, và [transport HTTPS #959](../../../services/vink-notifications/README.md#vận-hành-transport). Danh sách tuyến browser/provider đủ điều kiện ở lát #959 còn rỗng. Thông báo Follow vẫn `DEFERRED`. [Baseline NOT_IMPLEMENTED trước #346–#348](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/notifications/implementation.md#L32-L46) chỉ phục vụ truy vết.
 
 ## 3. Bảng truy vết đầy đủ (`AC-01`)
+
+Bảng truy vết dưới đây ghi trạng thái tại mốc bàn giao #345. Tra §6–12 và [README miền](README.md) để đối chiếu mức triển khai và revision hiện hành.
 
 ### 3.1. Truy vết `N1–N8` (Quyết định nghiệp vụ cốt lõi)
 
@@ -546,4 +548,3 @@ dòng vẫn chưa Read. Ảnh c142 chỉ dùng phiên tổng hợp; c324 dùng c
 Cả hai ở 320 × 800 CSS px, chữ 200%, Dark và source 91191186c1ac5ec6f4032dc0292af025eb2c0458.
 [Ảnh Tài khoản c142](https://drive.google.com/file/d/1Tn18YgVIaAsWxt6hnCNHHyd77MZznXZN/view) ·
 [Ảnh Hộp thư c324](https://drive.google.com/file/d/1Qzp95q0kUVlFwZxJdb1CNiiSpt6yst6D/view).
-
