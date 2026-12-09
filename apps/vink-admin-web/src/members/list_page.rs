@@ -37,9 +37,7 @@ fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
         "deleted" => pills.push(("muted", "Đã xóa")),
         _ => {}
     }
-    if pills.is_empty() {
-        pills.push(("neutral", "Thành viên"));
-    }
+    // R2 01/12: a member without a role shows no pill.
     pills
 }
 

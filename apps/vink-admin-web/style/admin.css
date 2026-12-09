@@ -48,6 +48,60 @@ body {
   outline: none;
 }
 
+/* `#main` takes focus only to move the reading position; it draws no ring of its own. */
+.vk-admin .vk-admin-main:focus-visible {
+  outline: none;
+}
+
+/* The Admin host's CSP (`style-src 'self'`) drops inline style attributes, and with them the
+ * custom properties Surface, Stack and Avatar set per instance. Give them R2 defaults here, which
+ * an allowed inline value still overrides, until the UI System carries them as attributes. */
+.vk-admin .vk-ui-surface {
+  --vk-ui-padding: var(--vk-space-6);
+  --vk-ui-radius: var(--vk-radius-md);
+}
+
+.vk-admin .vk-ui-surface .vk-ui-surface {
+  --vk-ui-padding: var(--vk-space-4);
+}
+
+.vk-admin .vk-ui-stack {
+  --vk-ui-gap: var(--vk-space-4);
+}
+
+.vk-admin .vk-ui-stack--row {
+  --vk-ui-gap: var(--vk-space-2);
+}
+
+.vk-admin .vk-ui-avatar {
+  --vk-ui-avatar-bg: var(--vk-avatar-neutral);
+  --vk-ui-avatar-fg: var(--vk-on-avatar-neutral);
+}
+
+.vk-admin .vk-ui-avatar[data-tone="1"] { --vk-ui-avatar-bg: var(--vk-avatar-1); --vk-ui-avatar-fg: var(--vk-on-avatar-1); }
+.vk-admin .vk-ui-avatar[data-tone="2"] { --vk-ui-avatar-bg: var(--vk-avatar-2); --vk-ui-avatar-fg: var(--vk-on-avatar-2); }
+.vk-admin .vk-ui-avatar[data-tone="3"] { --vk-ui-avatar-bg: var(--vk-avatar-3); --vk-ui-avatar-fg: var(--vk-on-avatar-3); }
+.vk-admin .vk-ui-avatar[data-tone="4"] { --vk-ui-avatar-bg: var(--vk-avatar-4); --vk-ui-avatar-fg: var(--vk-on-avatar-4); }
+.vk-admin .vk-ui-avatar[data-tone="5"] { --vk-ui-avatar-bg: var(--vk-avatar-5); --vk-ui-avatar-fg: var(--vk-on-avatar-5); }
+.vk-admin .vk-ui-avatar[data-tone="6"] { --vk-ui-avatar-bg: var(--vk-avatar-6); --vk-ui-avatar-fg: var(--vk-on-avatar-6); }
+
+/* R2 00: page titles and card titles use the UI face, not the reading face. */
+.vk-admin-page h1.vk-ui-heading {
+  font-family: var(--vk-type-page-title-font);
+  font-size: var(--vk-type-page-title-size);
+  font-weight: var(--vk-type-page-title-weight);
+  line-height: var(--vk-type-page-title-line-height);
+  letter-spacing: var(--vk-type-page-title-tracking);
+}
+
+.vk-admin-page h2.vk-ui-heading {
+  font-family: var(--vk-type-section-font);
+  font-size: var(--vk-type-section-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-section-line-height);
+  letter-spacing: var(--vk-type-section-tracking);
+}
+
 @media (min-width: 760px) {
   .vk-admin-main {
     padding: var(--vk-space-6) var(--vk-space-6) var(--vk-space-8);
@@ -266,6 +320,14 @@ body {
   align-items: center;
   gap: var(--vk-space-2) var(--vk-space-4);
   min-inline-size: 0;
+}
+
+.vk-admin-row--member .vk-admin-row__identity {
+  flex: 1 1 12rem;
+}
+
+.vk-admin-row--member .vk-admin-row__badges {
+  flex: 1 1 15rem;
 }
 
 .vk-admin-row__chevron {

@@ -590,7 +590,8 @@ pub fn LastSeatPage() -> impl IntoView {
             <header class="vk-admin-page__header">
                 <div id="last-seat-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">
-                        {move || format!("Thu hồi ghế Admin cuối cùng của {}", target_name.get())}
+                        // Only the sole seat holder reaches this page for their own seat (R2 03).
+                        "Thu hồi ghế Admin cuối cùng của bạn"
                     </Heading>
                 </div>
                 <Text role=TypeRole::Body tone=TextTone::Muted>
@@ -751,7 +752,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                         <div class="vk-admin-actions">
                                             <Button
                                                 id="last-seat-step1-next"
-                                                variant=ButtonVariant::Danger
+                                                variant=ButtonVariant::Tonal
                                                 on_press=move |_| {
                                                     let id = principal_id.get_untracked();
                                                     let mut res = Ok(());
@@ -852,7 +853,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                                 <Button
                                                     id="last-seat-password-submit"
                                                     kind=ButtonKind::Submit
-                                                    variant=ButtonVariant::Danger
+                                                    variant=ButtonVariant::Filled
                                                     state=action_state
                                                 >"Gửi mã email"</Button>
                                                 <Button
