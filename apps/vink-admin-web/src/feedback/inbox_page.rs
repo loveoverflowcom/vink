@@ -6,14 +6,14 @@ use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, ContentRegion, EmptyKind, FilterChip, Heading,
-    HeadingLevel, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, SkeletonShape, Text, TextTone, TypeRole,
+    HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
+    RecoveryIntent, SkeletonShape,
 };
 
 use super::FeedbackStore;
 use super::state::{
     InboxTab, StatusFilter, detail_href, item_dom_id, kind_label, matches_filter, reason_label,
-    status_kind, status_label, target_label,
+    row_kind_pill, status_kind, status_label, target_label,
 };
 use crate::api::StaffReportSummary;
 
@@ -127,25 +127,62 @@ pub fn FeedbackInboxPage() -> impl IntoView {
     };
 
     view! {
-        <section id="feedback-page" class="vk-admin-page" aria-labelledby="admin-page-title">
+        <section id="feedback-page" class="vk-admin-page" aria-labelledby="feedback-heading">
             <header class="vk-admin-page__header">
                 <div id="feedback-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Phản hồi"</Heading>
                 </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Phản hồi về tài khoản, quyền riêng tư, kỹ thuật gửi thẳng tới Admin, và báo cáo tác phẩm/nhận xét do Moderator chuyển lên."
-                </Text>
             </header>
 
             <section id="fb-queue-section" class="vk-admin-page" aria-labelledby="fb-queue-title">
-                <div class="vk-admin-backbar">
-                    <div>
-                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-queue-title">
-                            "Hộp tiếp nhận theo luồng"
-                        </Heading>
-                        <Text role=TypeRole::Caption tone=TextTone::Muted>
-                            "Mỗi luồng giữ con trỏ phân trang riêng (CHOICE-01)."
-                        </Text>
+                <h2 id="fb-queue-title" class="vk-admin-sr-only">"Hộp tiếp nhận theo luồng"</h2>
+                <div class="vk-admin-queue-head">
+                    <div id="fb-tabs" class="vk-admin-tabs" role="tablist" aria-label="Luồng phản hồi">
+                        {InboxTab::ALL
+                            .into_iter()
+                            .map(|tab| {
+                                let selected = Signal::derive(move || active_tab.get() == tab);
+                                let flag = move || if selected.get() { "true" } else { "false" };
+                                view! {
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        id=format!("fb-tab-{}", tab.key())
+                                        class="vk-admin-tab"
+                                        aria-selected=flag
+                                        aria-controls="fb-panel"
+                                        tabindex=move || if selected.get() { 0 } else { -1 }
+                                        data-selected=flag
+                                        on:click=move |_| store.select_tab(tab)
+                                        on:keydown=move |event| {
+                                            let next = match event.key().as_str() {
+                                                "ArrowLeft" | "ArrowRight" => match tab {
+                                                    InboxTab::Feedback => InboxTab::Escalated,
+                                                    InboxTab::Escalated => InboxTab::Feedback,
+                                                },
+                                                "Home" => InboxTab::Feedback,
+                                                "End" => InboxTab::Escalated,
+                                                _ => return,
+                                            };
+                                            event.prevent_default();
+                                            store.select_tab(next);
+                                            #[cfg(target_arch = "wasm32")]
+                                            {
+                                                use wasm_bindgen::JsCast;
+                                                if let Some(button) = document()
+                                                    .get_element_by_id(&format!("fb-tab-{}", next.key()))
+                                                    .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+                                                {
+                                                    let _ = button.focus();
+                                                }
+                                            }
+                                        }
+                                    >
+                                        {tab.label()}
+                                    </button>
+                                }
+                            })
+                            .collect_view()}
                     </div>
                     <Button
                         id="fb-reload"
@@ -156,29 +193,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                     >"Đọc lại hộp"</Button>
                 </div>
 
-                <div id="fb-tabs" class="vk-admin-tabs" role="tablist" aria-label="Luồng phản hồi">
-                    {InboxTab::ALL
-                        .into_iter()
-                        .map(|tab| {
-                            let selected = Signal::derive(move || active_tab.get() == tab);
-                            let flag = move || if selected.get() { "true" } else { "false" };
-                            view! {
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    id=format!("fb-tab-{}", tab.key())
-                                    class="vk-admin-tab"
-                                    aria-selected=flag
-                                    data-selected=flag
-                                    on:click=move |_| store.select_tab(tab)
-                                >
-                                    {tab.label()}
-                                </button>
-                            }
-                        })
-                        .collect_view()}
-                </div>
-
+                <div id="fb-panel" role="tabpanel" aria-labelledby=move || format!("fb-tab-{}", active_tab.get().key())>
                 <div id="fb-status-filters" class="vk-admin-chips" role="group" aria-label="Trạng thái">
                     {StatusFilter::ALL
                         .into_iter()
@@ -193,7 +208,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                         .collect_view()}
                 </div>
                 <p id="fb-filter-scope" class="vk-admin-summary">
-                    "Hai luồng của App chỉ nhận con trỏ và giới hạn, không lọc theo trạng thái; ô trạng thái chỉ lọc các mục đã tải ở tab đang chọn."
+                    "Bộ lọc trạng thái chỉ áp dụng cho các mục đã tải trong tab này."
                 </p>
 
                 <p id="fb-summary" class="vk-admin-summary" role="status" aria-live="polite">
@@ -206,7 +221,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                         label="Danh sách phản hồi theo luồng"
                         problem=problem
                         empty=empty
-                        skeleton=SkeletonShape::Text { lines: 5 }
+                        skeleton=SkeletonShape::Byline
                         heading=HeadingLevel::H3
                         on_recover=on_recover
                     >
@@ -224,6 +239,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                                         reason_label(&report.reason)
                                     );
                                     let subtitle = format!("{} · hồ sơ v{}", target_label(&report), report.version);
+                                    let (pill_kind, pill_label) = row_kind_pill(&report);
                                     view! {
                                         <li
                                             class="vk-admin-list__item"
@@ -239,14 +255,21 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                                             >
                                                 <span class="vk-admin-row__identity">
                                                     <span class="vk-admin-row__name">{title}</span>
-                                                    <span class="vk-admin-row__handle">{subtitle}</span>
+                                                    <span class="vk-admin-row__handle">
+                                                        {subtitle}
+                                                        {" · "}
+                                                        <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
+                                                    </span>
                                                 </span>
                                                 <span class="vk-admin-row__badges">
+                                                    <span class="vk-admin-pill" data-kind=pill_kind>
+                                                        {pill_label}
+                                                    </span>
                                                     <span class="vk-admin-pill" data-kind=status_kind(&report.status)>
                                                         {status_label(&report.status)}
                                                     </span>
-                                                    <span class="vk-admin-summary">
-                                                        <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
+                                                    <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                        <Icon name=IconName::ExpandMore />
                                                     </span>
                                                 </span>
                                             </a>
@@ -267,13 +290,14 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                             >
                                 <Button
                                     id="fb-more-btn"
-                                    variant=ButtonVariant::Outlined
+                                    variant=ButtonVariant::Tonal
                                     state=read_state("Đang tải thêm")
                                     on_press=move |_| store.load_more_active()
                                 >"Tải thêm"</Button>
                             </Show>
                         </div>
                     </ContentRegion>
+                </div>
                 </div>
             </section>
         </section>

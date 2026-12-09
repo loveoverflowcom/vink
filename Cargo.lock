@@ -4336,6 +4336,7 @@ dependencies = [
  "vink-ui",
  "vink-web-auth",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

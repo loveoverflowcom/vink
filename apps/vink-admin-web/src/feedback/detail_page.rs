@@ -1,25 +1,28 @@
 //! `/phan-hoi/tai-khoan/:report_id` and `/phan-hoi/bao-cao/:report_id`: one report read from
 //! its own lane, its history, the Moderator's escalation reason and the Admin resolution.
 //!
-//! The App owns the outcome: `report_version_stale`/`report_closed` refresh the record,
-//! `report_decision_mismatch` keeps the dialog open to pick another decision, a lost answer is
-//! read back from the record, and a `404` removes what this session may no longer read.
+//! R2 08/09/14: evidence cards + history timeline alongside an inline conclusion card.
+//! `report_version_stale`/`report_closed` and lost ACKs lock the form (`stale`), preserve any
+//! typed draft separately, and require an explicit read-back (`Đọc lại báo cáo`) before acting or
+//! copying the unsent draft. `report_decision_mismatch` keeps the form editable to pick another
+//! decision, and `404`/session loss drops all private report data.
 
+use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
-    DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingIndicator,
-    Radius, RecoveryAction, RecoveryIntent, Select, SelectVariant, Space, Stack, Surface,
-    SurfaceTone, Text, TextField, TextInput, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, ChoiceOption, FieldMode, FieldVariant, Heading,
+    HeadingLevel, IconName, InlineNotice, LoadingIndicator, Radius, Select, SelectVariant, Space,
+    Stack, Surface, SurfaceTone, Text, TextArea, TextField, TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::FeedbackStore;
 use super::state::{
-    DecisionCandidate, Reconciled, closing_event, decision_candidates, disposition_label,
-    escalation, is_open, kind_label, needs_related_decision, parse_related, reason_label,
-    reconcile, reported_by_viewer, status_kind, status_label,
+    DecisionCandidate, InboxTab, Reconciled, closing_event, conflict_banner_copy,
+    decision_candidates, disposition_label, draft_after_reconcile, escalation, is_open,
+    item_dom_id, kind_label, needs_related_decision, parse_related, reason_label, reconcile,
+    reported_by_viewer, row_kind_pill, short_id, status_kind, status_label,
 };
 use crate::api::{
     self, Failure, ReportLane, ResolveStaffReport, StaffReportDetail, StaffReportDisposition,
@@ -49,6 +52,50 @@ fn focus_element(id: &'static str) {
     });
     #[cfg(not(target_arch = "wasm32"))]
     let _ = id;
+}
+
+fn copy_draft_to_clipboard(
+    text: String,
+    note: NodeRef<html::P>,
+    copy_status: RwSignal<Option<&'static str>>,
+) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let promise = web_sys::window()
+            .map(|window| window.navigator().clipboard())
+            .filter(|clipboard| !clipboard.is_undefined() && !clipboard.is_null())
+            .map(|clipboard| clipboard.write_text(&text));
+        leptos::task::spawn_local(async move {
+            let ok = match promise {
+                Some(promise) => wasm_bindgen_futures::JsFuture::from(promise).await.is_ok(),
+                None => false,
+            };
+            let Some(node) = note
+                .try_get_untracked()
+                .flatten()
+                .filter(|node| node.is_connected())
+            else {
+                return;
+            };
+            if ok {
+                let _ = copy_status.try_set(Some("Đã sao chép ghi chú vào bộ nhớ tạm."));
+                return;
+            }
+            let selected = Some(node)
+                .zip(web_sys::window().and_then(|w| w.get_selection().ok().flatten()))
+                .is_some_and(|(node, selection)| {
+                    let _ = node.focus();
+                    selection.select_all_children(&node).is_ok()
+                });
+            let _ = copy_status.try_set(Some(if selected {
+                "Không thể tự động sao chép. Đã chọn sẵn ghi chú để bạn tự sao chép."
+            } else {
+                "Không thể tự động sao chép. Hãy chọn chữ để sao chép."
+            }));
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (text, note, copy_status);
 }
 
 /// Candidate decisions for an escalated content report, read from the object's history.
@@ -83,8 +130,10 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     let loading = RwSignal::new(false);
     let load_error = RwSignal::new(None::<String>);
     let stale = RwSignal::new(false);
+    let uncertain_ack = RwSignal::new(false);
     let notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
+    let active_disposition = RwSignal::new(None::<StaffReportDisposition>);
     let candidates = RwSignal::new(Candidates::Idle);
     // A read is applied only if it is still the latest one for this page (ABA-safe).
     let read_seq = StoredValue::new(0_u64);
@@ -92,14 +141,29 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     // The command whose answer was lost, kept only until the next read settles it.
     let unsettled = StoredValue::new(None::<ResolveStaffReport>);
 
-    let dialog = RwSignal::new(None::<StaffReportDisposition>);
     let reason = RwSignal::new(String::new());
     let reason_err = RwSignal::new(None::<String>);
     let related = RwSignal::new(String::new());
     let related_err = RwSignal::new(None::<String>);
-    let dialog_err = RwSignal::new(None::<String>);
+    let resolve_err = RwSignal::new(None::<String>);
+
+    // Draft preserved separately after 409/lost-ACK readback when another conclusion closed the report.
+    let unsent_draft = RwSignal::new(None::<String>);
+    let copy_status = RwSignal::new(None::<&'static str>);
+
+    let clear_private_inputs = move || {
+        reason.set(String::new());
+        reason_err.set(None);
+        related.set(String::new());
+        related_err.set(None);
+        resolve_err.set(None);
+        unsent_draft.set(None);
+        copy_status.set(None);
+    };
 
     let load_candidates = move |report: api::StaffReportSummary| {
+        let seq = candidate_seq.get_value() + 1;
+        candidate_seq.set_value(seq);
         if lane != ReportLane::Escalated || !is_open(&report.status) {
             candidates.set(Candidates::Idle);
             return;
@@ -107,8 +171,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         let Some(scope) = session.scope() else {
             return;
         };
-        let seq = candidate_seq.get_value() + 1;
-        candidate_seq.set_value(seq);
+        let id = report.report_id.clone();
         candidates.set(Candidates::Loading);
         leptos::task::spawn_local(async move {
             let reply = match (&report.comment_id, &report.work_id) {
@@ -122,26 +185,38 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             if candidates.is_disposed()
                 || session.scope().as_ref() != Some(&scope)
                 || candidate_seq.get_value() != seq
+                || report_id.with_untracked(|current| current != &id)
             {
                 return;
             }
             match reply {
                 Ok(history) => {
-                    candidates.set(Candidates::Ready(decision_candidates(&report, &history)));
+                    let list = decision_candidates(&report, &history);
+                    if related.with_untracked(String::is_empty)
+                        && let Some(first) = list.first()
+                    {
+                        related.set(first.version.to_string());
+                    }
+                    candidates.set(Candidates::Ready(list));
                 }
-                Err(err) if err.ends_session() => session.refused(&err),
+                Err(err) if err.ends_session() => {
+                    clear_private_inputs();
+                    session.refused(&err);
+                }
                 Err(err) => candidates.set(Candidates::Failed(err.message())),
             }
         });
     };
 
     let forget = move |id: &str| {
+        candidate_seq.update_value(|seq| *seq += 1);
         detail.set(None);
         candidates.set(Candidates::Idle);
-        dialog.set(None);
         unsettled.set_value(None);
         stale.set(false);
+        uncertain_ack.set(false);
         notice.set(None);
+        clear_private_inputs();
         store.evict(lane, id);
         load_error.set(Some(
             "Hồ sơ này không còn đọc được trong phiên này: đã bị gỡ, nằm ngoài quyền hiện tại hoặc bạn phải tự né.".into(),
@@ -157,26 +232,35 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         };
         let seq = read_seq.get_value() + 1;
         read_seq.set_value(seq);
-        loading.set(true);
-        load_error.set(None);
-        if clear_notice {
+        let reading_back = stale.get_untracked();
+        if clear_notice
+            || reading_back
+            || notice.with_untracked(|n| n.as_ref().is_some_and(|n| n.reconcile))
+        {
             notice.set(None);
         }
+        loading.set(true);
+        load_error.set(None);
         leptos::task::spawn_local(async move {
             let reply = api::get_staff_report(lane, &id).await;
             if loading.is_disposed()
                 || session.scope().as_ref() != Some(&scope)
                 || read_seq.get_value() != seq
+                || report_id.with_untracked(|current| current != &id)
             {
                 return;
             }
             loading.set(false);
             match reply {
+                Ok(d) if d.report.report_id != id => forget(&id),
                 Ok(d) => {
+                    let report_open = is_open(&d.report.status);
+                    let mut reconciled_outcome = None;
                     if let Some(command) = unsettled.get_value() {
                         unsettled.set_value(None);
                         let viewer = session.principal();
-                        let (tone, message) = match reconcile(&d, &command, viewer.as_deref()) {
+                        let outcome = reconcile(&d, &command, viewer.as_deref());
+                        let (tone, message) = match outcome {
                             Reconciled::Ours => (
                                 Tone::Success,
                                 format!(
@@ -187,26 +271,55 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             ),
                             Reconciled::Other => (
                                 Tone::Info,
-                                "Đối chiếu xong: hồ sơ đã thay đổi bởi một kết luận khác. Xem lịch sử bên dưới.".into(),
+                                "Đối chiếu xong: hồ sơ đã thay đổi bởi một kết luận khác. Xem chi tiết bên dưới.".into(),
                             ),
                             Reconciled::NotWritten => (
                                 Tone::Info,
                                 "Đối chiếu xong: kết luận trước chưa được ghi. Bạn có thể ghi lại.".into(),
                             ),
                         };
+                        reconciled_outcome = Some(outcome);
                         notice.set(Some(ActionNotice {
                             tone,
                             message,
                             reconcile: false,
                         }));
                     }
+                    let preserved = unsent_draft.with_untracked(|saved| {
+                        let fallback = reason.get_untracked();
+                        let candidate = saved.as_deref().or(Some(fallback.as_str()));
+                        draft_after_reconcile(candidate, reconciled_outcome.as_ref(), report_open)
+                    });
+                    if !report_open {
+                        reason.set(String::new());
+                        reason_err.set(None);
+                        related.set(String::new());
+                        related_err.set(None);
+                        resolve_err.set(None);
+                    }
+                    if unsent_draft.get_untracked() != preserved {
+                        copy_status.set(None);
+                    }
+                    unsent_draft.set(preserved);
                     store.replace(lane, &d.report);
                     load_candidates(d.report.clone());
                     detail.set(Some(d));
                     stale.set(false);
+                    uncertain_ack.set(false);
+                    if reading_back {
+                        let target = if report_open {
+                            "fb-resolve-reason"
+                        } else {
+                            "fb-resolution"
+                        };
+                        focus_element(target);
+                    }
                 }
-                Err(err) if err.ends_session() => session.refused(&err),
-                Err(Failure::NotFound) => forget(&id),
+                Err(err) if err.ends_session() => {
+                    clear_private_inputs();
+                    session.refused(&err);
+                }
+                Err(Failure::NotFound | Failure::Forbidden) => forget(&id),
                 Err(err) => {
                     if detail.with_untracked(Option::is_none) {
                         load_error.set(Some(err.message()));
@@ -224,57 +337,64 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
 
     Effect::new(move |_| {
         let id = report_id.get();
+        read_seq.update_value(|seq| *seq += 1);
+        candidate_seq.update_value(|seq| *seq += 1);
+        loading.set(false);
         detail.set(None);
         stale.set(false);
+        uncertain_ack.set(false);
         notice.set(None);
         load_error.set(None);
-        dialog.set(None);
         unsettled.set_value(None);
         candidates.set(Candidates::Idle);
+        active_disposition.set(None);
+        clear_private_inputs();
         in_flight.update(InFlightGuard::clear);
         load(id, true);
     });
 
-    let reload = move || load(report_id.get_untracked(), false);
+    let reload = move || {
+        if !loading.get_untracked() && !in_flight.with_untracked(InFlightGuard::busy) {
+            load(report_id.get_untracked(), false);
+        }
+    };
 
     let go_back = move || {
-        if !browser_back() {
+        let tab = InboxTab::from_lane(lane);
+        let row = item_dom_id(&report_id.get_untracked());
+        let opened_from_inbox = store.return_restore.get_untracked()
+            && store
+                .queue(tab)
+                .with_untracked(|queue| queue.focus.as_deref() == Some(row.as_str()));
+        if !opened_from_inbox || !browser_back() {
+            if !opened_from_inbox {
+                store.clear_return_restore();
+            }
+            store.select_tab(tab);
             navigate.with_value(|nav| nav("/phan-hoi", Default::default()));
         }
     };
 
-    let open_dialog = move |disposition: StaffReportDisposition| {
-        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+    let submit = move |disposition: StaffReportDisposition| {
+        if loading.get_untracked()
+            || stale.get_untracked()
+            || in_flight.with_untracked(InFlightGuard::busy)
+        {
             return;
         }
-        reason.set(String::new());
-        reason_err.set(None);
-        related_err.set(None);
-        dialog_err.set(None);
-        let first = candidates.with_untracked(|c| match c {
-            Candidates::Ready(list) => list.first().map(|c| c.version.to_string()),
-            _ => None,
-        });
-        related.set(first.unwrap_or_default());
-        dialog.set(Some(disposition));
-    };
-
-    let close_dialog = move || {
-        if !in_flight.with_untracked(InFlightGuard::busy) {
-            dialog.set(None);
-        }
-    };
-
-    let submit = move || {
-        let Some(disposition) = dialog.get_untracked() else {
-            return;
-        };
         let Some(current) = detail.get_untracked() else {
             return;
         };
+        if !is_open(&current.report.status)
+            || report_id.with_untracked(|id| id != &current.report.report_id)
+            || reported_by_viewer(&current, session.principal().as_deref())
+        {
+            return;
+        }
         let raw_reason = reason.get_untracked();
         if let Some(msg) = decision_reason_error(&raw_reason) {
             reason_err.set(Some(msg.into()));
+            focus_element("fb-resolve-reason");
             return;
         }
         let related_decision_version = if needs_related_decision(lane, disposition) {
@@ -282,6 +402,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 Ok(version) => Some(version),
                 Err(msg) => {
                     related_err.set(Some(msg.into()));
+                    focus_element("fb-resolve-related");
                     return;
                 }
             }
@@ -295,7 +416,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         let mut ticket = None;
         in_flight.update(|g| ticket = g.begin(&id));
         let Some(ticket) = ticket else { return };
-        dialog_err.set(None);
+        active_disposition.set(Some(disposition));
+        resolve_err.set(None);
+        notice.set(None);
         let command = ResolveStaffReport {
             expected_version: current.report.version,
             disposition,
@@ -304,15 +427,19 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         };
         leptos::task::spawn_local(async move {
             let reply = api::resolve_staff_report(lane, &id, &command).await;
-            if in_flight.is_disposed() || session.scope().as_ref() != Some(&scope) {
+            if in_flight.is_disposed()
+                || session.scope().as_ref() != Some(&scope)
+                || report_id.with_untracked(|current| current != &id)
+                || in_flight.try_update(|guard| guard.finish(&ticket)) != Some(true)
+            {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
+            active_disposition.set(None);
             match reply {
                 Ok(resolution) => {
-                    dialog.set(None);
+                    clear_private_inputs();
+                    stale.set(false);
+                    uncertain_ack.set(false);
                     store.patch(lane, &id, &resolution.status, resolution.version);
                     detail.update(|d| {
                         if let Some(d) = d {
@@ -320,6 +447,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             d.report.version = resolution.version;
                         }
                     });
+                    candidate_seq.update_value(|seq| *seq += 1);
                     candidates.set(Candidates::Idle);
                     notice.set(Some(ActionNotice {
                         tone: Tone::Success,
@@ -334,43 +462,32 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     load(id, false);
                 }
                 Err(err) if err.ends_session() => {
-                    dialog.set(None);
+                    clear_private_inputs();
                     session.refused(&err);
                 }
                 Err(err @ (Failure::ReportDecisionMismatch | Failure::Invalid)) => {
-                    dialog_err.set(Some(err.message()));
                     if err == Failure::ReportDecisionMismatch {
+                        related_err.set(Some(err.message()));
                         load_candidates(current.report.clone());
+                        focus_element("fb-resolve-related");
+                    } else {
+                        resolve_err.set(Some(err.message()));
+                        focus_element("fb-resolve-error");
                     }
                 }
-                Err(Failure::NotFound) => forget(&id),
+                Err(Failure::NotFound | Failure::Forbidden) => forget(&id),
                 Err(err) if err.write_outcome_uncertain() => {
-                    dialog.set(None);
+                    uncertain_ack.set(true);
                     stale.set(true);
                     unsettled.set_value(Some(command));
-                    notice.set(Some(ActionNotice {
-                        tone: Tone::Warning,
-                        message: "Chưa rõ kết luận đã được ghi hay chưa. Bấm “Đọc lại” để đối chiếu với hồ sơ trên máy chủ trước khi làm gì tiếp.".into(),
-                        reconcile: true,
-                    }));
-                    focus_element("fb-outcome");
+                    focus_element("fb-stale-notice");
                 }
-                Err(err @ (Failure::Conflict | Failure::ReportClosed)) => {
-                    dialog.set(None);
+                Err(Failure::Conflict | Failure::ReportClosed) => {
+                    uncertain_ack.set(false);
                     stale.set(true);
-                    notice.set(Some(ActionNotice {
-                        tone: Tone::Warning,
-                        message: format!(
-                            "{} Hồ sơ đang được đọc lại; kết luận của bạn chưa được ghi.",
-                            err.message()
-                        ),
-                        reconcile: false,
-                    }));
-                    focus_element("fb-outcome");
-                    load(id, false);
+                    focus_element("fb-stale-notice");
                 }
                 Err(err) => {
-                    dialog.set(None);
                     notice.set(Some(ActionNotice {
                         tone: Tone::Error,
                         message: err.message(),
@@ -383,19 +500,41 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
-    let action_state = Signal::derive(move || {
-        if busy.get() {
-            ActionState::pending("Đang ghi")
-        } else if stale.get() {
-            ActionState::disabled("Đang đọc lại hồ sơ sau khi dữ liệu vừa đổi")
+    let locked = Signal::derive(move || busy.get() || stale.get() || loading.get());
+    let field_mode = Signal::derive(move || {
+        if locked.get() {
+            FieldMode::Disabled
         } else {
-            ActionState::Enabled
+            FieldMode::Editable
         }
     });
 
-    let back_label = "Hộp phản hồi";
+    let disposition_button_state = move |target: StaffReportDisposition| {
+        Signal::derive(move || {
+            if busy.get() {
+                if active_disposition.get() == Some(target) {
+                    ActionState::pending("Đang ghi…")
+                } else {
+                    ActionState::disabled("Đang ghi kết luận")
+                }
+            } else if stale.get() {
+                ActionState::Disabled { reason: None }
+            } else if loading.get() {
+                ActionState::disabled("Đang đọc hồ sơ")
+            } else {
+                ActionState::Enabled
+            }
+        })
+    };
+
+    let back_label = InboxTab::from_lane(lane).label();
+    let reload_label = match lane {
+        ReportLane::Feedback => "Đọc lại phản hồi",
+        ReportLane::Escalated => "Đọc lại báo cáo",
+    };
+
     view! {
-        <section id="feedback-detail-page" class="vk-admin-page" aria-labelledby="admin-page-title" data-fb-lane=match lane {
+        <section id="feedback-detail-page" class="vk-admin-page" aria-labelledby="feedback-detail-heading" data-fb-lane=match lane {
             ReportLane::Feedback => "feedback",
             ReportLane::Escalated => "escalated",
         }>
@@ -406,6 +545,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     leading=IconName::ArrowBack
                     on_press=move |_| go_back()
                 >{back_label}</Button>
+                <Show when=move || !stale.get()>
                 <Button
                     id="fb-reload-detail"
                     variant=ButtonVariant::Outlined
@@ -413,12 +553,15 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     state=Signal::derive(move || {
                         if loading.get() {
                             ActionState::pending("Đang đọc")
+                        } else if busy.get() {
+                            ActionState::disabled("Đang ghi kết luận")
                         } else {
                             ActionState::Enabled
                         }
                     })
                     on_press=move |_| reload()
-                >"Đọc lại phản hồi"</Button>
+                >{reload_label}</Button>
+                </Show>
             </div>
 
             {move || (loading.get() && detail.with(Option::is_none) && load_error.with(Option::is_none)).then(|| view! {
@@ -458,319 +601,370 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let work_href = report.work_id.as_ref().map(|w| format!("/kiem-duyet/tac-pham/{w}"));
                 let comment_href = report.comment_id.as_ref().map(|c| format!("/kiem-duyet/nhan-xet/{c}"));
                 let title = format!("{} · {}", kind_label(&report.kind), reason_label(&report.reason));
+                let (pill_kind, pill_label) = row_kind_pill(&report);
                 view! {
                     <Stack gap=Space::S6>
                         <header class="vk-admin-page__header">
-                            <div id="feedback-detail-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                <Heading level=HeadingLevel::H1 id="admin-page-title">{title}</Heading>
-                            </div>
                             <div class="vk-admin-row__badges" id="fb-status" data-fb-status=report.status.clone()>
+                                <span class="vk-admin-pill" data-kind=pill_kind>{pill_label}</span>
                                 <span class="vk-admin-pill" data-kind=status_kind(&report.status)>{status_label(&report.status)}</span>
                                 <span class="vk-admin-pill" data-kind="neutral">{format!("hồ sơ v{}", report.version)}</span>
                             </div>
+                            <div id="feedback-detail-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                                <Heading level=HeadingLevel::H1 id="admin-page-title">{title}</Heading>
+                            </div>
+                            <p class="vk-admin-case-meta">
+                                {format!("Hồ sơ {} · gửi bởi ", short_id(&report.report_id))}
+                                <span class="vk-admin-code" id="fb-reporter">{reporter}</span>
+                                " · "
+                                <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
+                            </p>
                         </header>
 
-                        <div id="fb-stale-notice">
-                            {move || stale.get().then(|| view! {
-                                <InlineNotice
-                                    tone=Tone::Warning
-                                    message="Hồ sơ vừa thay đổi (409). Nút kết luận tạm khóa cho tới khi đọc lại xong."
-                                    action=RecoveryAction { intent: RecoveryIntent::Reconcile, label: "Đọc lại".into() }
-                                    on_recover=move |_| reload()
-                                />
-                            })}
-                        </div>
-
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Dữ kiện hồ sơ">
-                            <dl id="fb-facts" class="vk-admin-facts">
-                                <dt>"Loại"</dt>
-                                <dd>{kind_label(&report.kind)}</dd>
-                                <dt>"Lý do người gửi chọn"</dt>
-                                <dd>{reason_label(&report.reason)}</dd>
-                                <dt>"Gửi lúc"</dt>
-                                <dd><Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute /></dd>
-                                <dt>"Người gửi"</dt>
-                                <dd class="vk-admin-code" id="fb-reporter">{reporter}</dd>
-                                {work_href.map(|href| view! {
-                                    <dt>"Tác phẩm"</dt>
-                                    <dd><a id="fb-goto-work" class="vk-admin-code" href=href>{report.work_id.clone()}</a></dd>
-                                })}
-                                {report.revision_id.clone().map(|rev| view! {
-                                    <dt>"Revision"</dt>
-                                    <dd class="vk-admin-code">{rev}</dd>
-                                })}
-                                {comment_href.map(|href| view! {
-                                    <dt>"Nhận xét"</dt>
-                                    <dd><a id="fb-goto-comment" class="vk-admin-code" href=href>{report.comment_id.clone()}</a></dd>
-                                })}
-                                {report.observed_version.map(|v| view! {
-                                    <dt>"Phiên bản người gửi đã thấy"</dt>
-                                    <dd>{format!("v{v}")}</dd>
-                                })}
-                                <dt>"Mã hồ sơ"</dt>
-                                <dd class="vk-admin-code">{report.report_id.clone()}</dd>
-                            </dl>
-                        </Surface>
-
-                        {(lane == ReportLane::Escalated).then(|| view! {
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Lý do chuyển lên Admin">
-                                <section id="fb-escalation" aria-labelledby="fb-escalation-title">
-                                    <Stack gap=Space::S2>
-                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-escalation-title">"Lý do chuyển lên Admin"</Heading>
-                                        {match escalated {
-                                            Some(event) => view! {
-                                                <Text role=TypeRole::Body>
-                                                    {if event.reason.trim().is_empty() { "Người chuyển lên không ghi lý do.".to_string() } else { event.reason.clone() }}
-                                                </Text>
-                                                <p class="vk-admin-summary">
-                                                    <span class="vk-admin-code">{format!("actor={}", event.actor_id)}</span>
-                                                    {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={g}")}</span> })}
-                                                    " · "
-                                                    <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
-                                                </p>
-                                            }.into_any(),
-                                            None => view! {
-                                                <Text role=TypeRole::Body tone=TextTone::Muted>"Lịch sử không có bước chuyển lên."</Text>
-                                            }.into_any(),
-                                        }}
-                                    </Stack>
-                                </section>
-                            </Surface>
+                        {move || stale.get().then(|| {
+                            let has_draft = reason.with(|text| !text.trim().is_empty());
+                            let (banner_title, banner_body) = conflict_banner_copy(uncertain_ack.get(), has_draft);
+                            view! {
+                                <div id="fb-stale-notice" class="vk-admin-conflict-banner vk-admin-focus-anchor" tabindex="-1">
+                                    <div class="vk-admin-conflict-banner__body" role="alert">
+                                        <b class="vk-admin-conflict-banner__title">{banner_title}</b>
+                                        <span class="vk-admin-conflict-banner__desc">{banner_body}</span>
+                                        {move || notice.get().map(|notice| view! {
+                                            <span class="vk-admin-conflict-banner__desc">{notice.message}</span>
+                                        })}
+                                    </div>
+                                    <Button
+                                        id="fb-stale-reload"
+                                        variant=ButtonVariant::Tonal
+                                        leading=IconName::Refresh
+                                        state=Signal::derive(move || {
+                                            if loading.get() {
+                                                ActionState::pending("Đang đọc lại…")
+                                            } else {
+                                                ActionState::Enabled
+                                            }
+                                        })
+                                        on_press=move |_| reload()
+                                    >"Đọc lại báo cáo"</Button>
+                                </div>
+                            }
                         })}
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Lời người gửi">
-                            <section id="fb-details" aria-labelledby="fb-details-title">
-                                <Stack gap=Space::S2>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-details-title">"Lời người gửi"</Heading>
-                                    {match details.filter(|t| !t.trim().is_empty()) {
-                                        Some(text) => view! { <pre id="fb-details-body" class="vk-admin-pre">{text}</pre> }.into_any(),
-                                        None => view! { <Text role=TypeRole::Body tone=TextTone::Muted>"Người gửi không viết thêm chi tiết."</Text> }.into_any(),
-                                    }}
-                                </Stack>
-                            </section>
-                        </Surface>
+                        <div class="vk-admin-detail-grid">
+                            <div class="vk-admin-detail-area--evidence">
+                                <Stack gap=Space::S3>
+                                    {(lane == ReportLane::Escalated).then(|| view! {
+                                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Lý do chuyển lên Admin">
+                                            <section id="fb-escalation" aria-labelledby="fb-escalation-title">
+                                                <Stack gap=Space::S2>
+                                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-escalation-title">"Lý do chuyển lên Admin"</Heading>
+                                                    {match escalated {
+                                                        Some(event) => view! {
+                                                            <Text role=TypeRole::Body>
+                                                                {if event.reason.trim().is_empty() { "Người chuyển lên không ghi lý do.".to_string() } else { event.reason.clone() }}
+                                                            </Text>
+                                                            <p class="vk-admin-summary">
+                                                                <span class="vk-admin-code">{format!("actor={}", event.actor_id)}</span>
+                                                                {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={g}")}</span> })}
+                                                                " · "
+                                                                <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
+                                                            </p>
+                                                        }.into_any(),
+                                                        None => view! {
+                                                            <Text role=TypeRole::Body tone=TextTone::Muted>"Lịch sử không có bước chuyển lên."</Text>
+                                                        }.into_any(),
+                                                    }}
+                                                </Stack>
+                                            </section>
+                                        </Surface>
+                                    })}
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Cách xử lý">
-                            <section id="fb-actions" aria-labelledby="fb-actions-title">
-                                <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-actions-title">"Cách xử lý"</Heading>
-                                    <div id="fb-outcome" class="vk-admin-focus-anchor" tabindex="-1" role="status" aria-live="polite">
-                                        <ActionNoticeView id="fb-notice" notice=notice on_reconcile=Callback::new(move |_| reload()) />
-                                    </div>
-                                    {if recused {
-                                        view! {
-                                            <div id="fb-recused">
-                                                <InlineNotice tone=Tone::Info message="Bạn là người gửi hồ sơ này nên không thể tự kết luận (tự né). Một Admin khác cần xử lý." />
-                                            </div>
-                                        }.into_any()
-                                    } else if open {
-                                        view! {
-                                            <Stack gap=Space::S3>
-                                                {(lane == ReportLane::Escalated).then(|| view! {
-                                                    <div id="fb-related-hint">
-                                                        <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                            "“Ghi đã xử lý” cần gắn một quyết định đã ghi ở Kiểm duyệt & AI trên đúng đối tượng, sau phiên bản người gửi đã thấy: rút bản công khai của revision (tác phẩm) hoặc ẩn/gỡ nhận xét. Chưa có quyết định thì mở đối tượng ở trên để hậu kiểm trước."
-                                                        </Text>
-                                                        {move || match candidates.get() {
-                                                            Candidates::Loading => view! { <p class="vk-admin-summary" id="fb-candidates">"Đang đọc quyết định trên đối tượng…"</p> }.into_any(),
-                                                            Candidates::Ready(list) if list.is_empty() => view! { <p class="vk-admin-summary" id="fb-candidates" data-count="0">"Chưa thấy quyết định gỡ/ẩn nào phù hợp trong lịch sử đối tượng."</p> }.into_any(),
-                                                            Candidates::Ready(list) => view! {
-                                                                <p class="vk-admin-summary" id="fb-candidates" data-count=list.len().to_string()>
-                                                                    {format!("Quyết định có thể gắn: {}", list.iter().map(|c| format!("v{}", c.version)).collect::<Vec<_>>().join(", "))}
-                                                                </p>
-                                                            }.into_any(),
-                                                            Candidates::Failed(message) => view! { <p class="vk-admin-summary" id="fb-candidates">{format!("Chưa đọc được lịch sử đối tượng: {message} Bạn vẫn có thể nhập phiên bản quyết định.")}</p> }.into_any(),
-                                                            Candidates::Idle => ().into_any(),
-                                                        }}
-                                                    </div>
-                                                })}
-                                                <div class="vk-admin-actions">
-                                                    <Button
-                                                        id="fb-action-actioned"
-                                                        variant=ButtonVariant::Filled
-                                                        has_popup="dialog"
-                                                        state=action_state
-                                                        on_press=move |_| open_dialog(StaffReportDisposition::Actioned)
-                                                    >"Ghi đã xử lý"</Button>
-                                                    <Button
-                                                        id="fb-action-dismissed"
-                                                        variant=ButtonVariant::Outlined
-                                                        has_popup="dialog"
-                                                        state=action_state
-                                                        on_press=move |_| open_dialog(StaffReportDisposition::Dismissed)
-                                                    >"Bỏ qua"</Button>
-                                                </div>
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Nội dung báo cáo">
+                                        <section id="fb-details" aria-labelledby="fb-details-title">
+                                            <Stack gap=Space::S2>
+                                                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-details-title">"Lời người gửi"</Heading>
+                                                {match details.filter(|t| !t.trim().is_empty()) {
+                                                    Some(text) => view! { <pre id="fb-details-body" class="vk-admin-pre">{text}</pre> }.into_any(),
+                                                    None => view! { <Text role=TypeRole::Body tone=TextTone::Muted>"Người gửi không viết thêm chi tiết."</Text> }.into_any(),
+                                                }}
                                             </Stack>
-                                        }.into_any()
-                                    } else {
-                                        view! {
-                                            <div id="fb-resolution">
-                                                <InlineNotice tone=Tone::Info message=format!("Hồ sơ đã đóng: {}.", status_label(&report.status)) />
-                                                {closing.map(|event| view! {
-                                                    <dl class="vk-admin-facts">
-                                                        <dt>"Kết luận"</dt>
-                                                        <dd>{disposition_label(&event.disposition)}</dd>
-                                                        <dt>"Người xử lý"</dt>
-                                                        <dd class="vk-admin-code">{event.actor_id.clone()}</dd>
-                                                        <dt>"Lúc"</dt>
-                                                        <dd><Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute /></dd>
-                                                        <dt>"Lý do"</dt>
-                                                        <dd>{event.reason.clone()}</dd>
-                                                        {event.related_decision_version.map(|v| view! {
-                                                            <dt>"Quyết định liên quan"</dt>
-                                                            <dd>{format!("v{v}")}</dd>
-                                                        })}
-                                                    </dl>
-                                                })}
-                                            </div>
-                                        }.into_any()
-                                    }}
-                                </Stack>
-                            </section>
-                        </Surface>
+                                        </section>
+                                    </Surface>
 
-                        <section id="fb-history" aria-labelledby="fb-history-title">
-                            <Stack gap=Space::S3>
-                                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-history-title">"Lịch sử xử lý"</Heading>
-                                {if history.is_empty() {
-                                    view! { <p id="fb-history-empty" class="vk-admin-summary">"Chưa có bước xử lý nào được ghi."</p> }.into_any()
-                                } else {
-                                    view! {
-                                        <ol id="fb-history-list" class="vk-admin-list">
-                                            {history.into_iter().map(|event| view! {
-                                                <li class="vk-admin-event" data-fb-event=event.version.to_string() data-fb-disposition=event.disposition.clone()>
-                                                    <div class="vk-admin-event__head">
-                                                        <strong>{format!("v{} · {}", event.version, disposition_label(&event.disposition))}</strong>
-                                                        <span class="vk-admin-event__time">
-                                                            <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
-                                                        </span>
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Dữ kiện hồ sơ">
+                                        <Stack gap=Space::S2>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Dữ kiện hồ sơ"</Heading>
+                                            <dl id="fb-facts" class="vk-admin-facts">
+                                                <dt>"Loại"</dt>
+                                                <dd>{kind_label(&report.kind)}</dd>
+                                                <dt>"Lý do người gửi chọn"</dt>
+                                                <dd>{reason_label(&report.reason)}</dd>
+                                                {work_href.map(|href| view! {
+                                                    <dt>"Tác phẩm"</dt>
+                                                    <dd><a id="fb-goto-work" class="vk-admin-code" href=href>{report.work_id.clone()}</a></dd>
+                                                })}
+                                                {report.revision_id.clone().map(|rev| view! {
+                                                    <dt>"Revision"</dt>
+                                                    <dd class="vk-admin-code">{rev}</dd>
+                                                })}
+                                                {comment_href.map(|href| view! {
+                                                    <dt>"Nhận xét"</dt>
+                                                    <dd><a id="fb-goto-comment" class="vk-admin-code" href=href>{report.comment_id.clone()}</a></dd>
+                                                })}
+                                                {report.observed_version.map(|v| view! {
+                                                    <dt>"Phiên bản đã thấy"</dt>
+                                                    <dd>{format!("v{v}")}</dd>
+                                                })}
+                                                <dt>"Mã hồ sơ"</dt>
+                                                <dd class="vk-admin-code">{report.report_id.clone()}</dd>
+                                            </dl>
+                                        </Stack>
+                                    </Surface>
+                                </Stack>
+                            </div>
+
+                            <div class="vk-admin-detail-area--actions">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Kết luận">
+                                    <aside id="fb-actions" class="vk-admin-decision" aria-labelledby="fb-actions-title">
+                                        <Stack gap=Space::S4>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-actions-title">"Kết luận"</Heading>
+                                            <div id="fb-outcome" class="vk-admin-focus-anchor" tabindex="-1" role="status" aria-live="polite">
+                                                <Show when=move || !stale.get()>
+                                                    <ActionNoticeView id="fb-notice" notice=notice on_reconcile=Callback::new(move |_| reload()) />
+                                                </Show>
+                                            </div>
+                                            {if recused {
+                                                view! {
+                                                    <div id="fb-recused">
+                                                        <InlineNotice tone=Tone::Info message="Bạn là người gửi hồ sơ này nên không thể tự kết luận (tự né). Một Admin khác cần xử lý." />
                                                     </div>
-                                                    <div class="vk-admin-event__prov">
-                                                        <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", event.actor_id)}</span>
-                                                        {event.moderator_grant_id.clone().map(|g| view! {
-                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("grant={g}")}</span>
+                                                }.into_any()
+                                            } else if open {
+                                                view! {
+                                                    <div class="vk-admin-decision__form">
+                                                        {move || resolve_err.get().map(|message| view! {
+                                                            <div id="fb-resolve-error" class="vk-admin-focus-anchor" tabindex="-1">
+                                                                <InlineNotice tone=Tone::Error message />
+                                                            </div>
                                                         })}
-                                                        {event.related_decision_version.map(|v| view! {
-                                                            <span class="vk-admin-event__meta">{format!("quyết định liên quan v{v}")}</span>
+                                                        <TextArea
+                                                            id="fb-resolve-reason"
+                                                            label="Lý do xử lý"
+                                                            variant=FieldVariant::Underline
+                                                            value=reason
+                                                            required=true
+                                                            rows=3
+                                                            mode=field_mode
+                                                            error=reason_err
+                                                            help="Bắt buộc · một dòng, tối đa 240 ký tự. Được ghi vào lịch sử xử lý."
+                                                            on_input=move |input: TextInput| {
+                                                                reason.set(input.value);
+                                                                if reason_err.get_untracked().is_some() {
+                                                                    reason_err.set(None);
+                                                                }
+                                                                resolve_err.set(None);
+                                                            }
+                                                        />
+                                                        <p id="fb-resolve-rule" class="vk-admin-char-count">
+                                                            {move || {
+                                                                let len = reason.with(|s| s.trim().chars().count());
+                                                                format!("{len}/{MAX_DECISION_REASON}")
+                                                            }}
+                                                        </p>
+                                                        {(lane == ReportLane::Escalated).then(|| {
+                                                            let on_pick = Callback::new(move |picked: Option<String>| {
+                                                                related.set(picked.unwrap_or_default());
+                                                                related_err.set(None);
+                                                                resolve_err.set(None);
+                                                            });
+                                                            let picked_candidate = Signal::derive(move || {
+                                                                let value = related.get();
+                                                                (!value.is_empty()).then_some(value)
+                                                            });
+                                                            view! {
+                                                                <Stack gap=Space::S2>
+                                                                    <div id="fb-related-hint">
+                                                                        {move || match candidates.get() {
+                                                                            Candidates::Loading => view! { <p class="vk-admin-summary" id="fb-candidates">"Đang đọc quyết định trên đối tượng…"</p> }.into_any(),
+                                                                            Candidates::Ready(list) if list.is_empty() => view! { <p class="vk-admin-summary" id="fb-candidates" data-count="0">"Chưa thấy quyết định gỡ/ẩn nào phù hợp; hãy hậu kiểm đối tượng trước khi chọn “Ghi đã xử lý”."</p> }.into_any(),
+                                                                            Candidates::Ready(list) => {
+                                                                                let options = list
+                                                                                    .iter()
+                                                                                    .map(|c| ChoiceOption::new(c.version.to_string(), c.label.clone()))
+                                                                                    .collect::<Vec<_>>();
+                                                                                view! {
+                                                                                    <Stack gap=Space::S2>
+                                                                                        <p class="vk-admin-summary" id="fb-candidates" data-count=list.len().to_string()>
+                                                                                            {format!("Quyết định có thể gắn: {}", list.iter().map(|c| format!("v{}", c.version)).collect::<Vec<_>>().join(", "))}
+                                                                                        </p>
+                                                                                        <Select
+                                                                                            id="fb-resolve-candidate"
+                                                                                            label="Chọn quyết định đã ghi"
+                                                                                            variant=SelectVariant::Underline
+                                                                                            options=options
+                                                                                            value=picked_candidate
+                                                                                            disabled=locked
+                                                                                            on_change=on_pick
+                                                                                        />
+                                                                                    </Stack>
+                                                                                }.into_any()
+                                                                            },
+                                                                            Candidates::Failed(message) => view! { <p class="vk-admin-summary" id="fb-candidates">{format!("Chưa đọc được lịch sử đối tượng: {message} Bạn vẫn có thể nhập phiên bản quyết định.")}</p> }.into_any(),
+                                                                            Candidates::Idle => ().into_any(),
+                                                                        }}
+                                                                    </div>
+                                                                    <TextField
+                                                                        id="fb-resolve-related"
+                                                                        label="Phiên bản quyết định liên quan"
+                                                                        variant=FieldVariant::Underline
+                                                                        value=related
+                                                                        mode=field_mode
+                                                                        error=related_err
+                                                                        help="Bắt buộc khi chọn “Ghi đã xử lý” (rút bản công khai hoặc ẩn/gỡ nhận xét đã ghi ở Kiểm duyệt & AI)."
+                                                                        on_input=move |input: TextInput| {
+                                                                            related.set(input.value);
+                                                                            if related_err.get_untracked().is_some() {
+                                                                                related_err.set(None);
+                                                                            }
+                                                                            if resolve_err.get_untracked().is_some() {
+                                                                                resolve_err.set(None);
+                                                                            }
+                                                                        }
+                                                                    />
+                                                                </Stack>
+                                                            }
                                                         })}
+                                                        <div class="vk-admin-decision__actions">
+                                                            <Button
+                                                                id="fb-action-actioned"
+                                                                variant=ButtonVariant::Filled
+                                                                state=disposition_button_state(StaffReportDisposition::Actioned)
+                                                                on_press=move |_| submit(StaffReportDisposition::Actioned)
+                                                            >"Ghi đã xử lý"</Button>
+                                                            <Button
+                                                                id="fb-action-dismissed"
+                                                                variant=ButtonVariant::Tonal
+                                                                state=disposition_button_state(StaffReportDisposition::Dismissed)
+                                                                on_press=move |_| submit(StaffReportDisposition::Dismissed)
+                                                            >"Bỏ qua báo cáo"</Button>
+                                                        </div>
                                                     </div>
-                                                    <p class="vk-admin-event__reason">
-                                                        {if event.reason.trim().is_empty() { "Không ghi lý do.".to_string() } else { event.reason.clone() }}
-                                                    </p>
-                                                </li>
-                                            }).collect_view()}
-                                        </ol>
-                                    }.into_any()
-                                }}
-                            </Stack>
-                        </section>
+                                                }.into_any()
+                                            } else {
+                                                let result_tone = if report.status == "actioned" { "ok" } else { "neutral" };
+                                                view! {
+                                                    <Stack gap=Space::S3>
+                                                        <div id="fb-resolution" class="vk-admin-result-card vk-admin-focus-anchor" data-tone=result_tone tabindex="-1">
+                                                            {match closing {
+                                                                Some(event) => view! {
+                                                                    <b class="vk-admin-result-card__title">
+                                                                        {format!("Kết luận hiện hành: {}", disposition_label(&event.disposition))}
+                                                                    </b>
+                                                                    <p class="vk-admin-result-card__meta">
+                                                                        <span class="vk-admin-code">{event.actor_id.clone()}</span>
+                                                                        " · "
+                                                                        <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
+                                                                    </p>
+                                                                    <p class="vk-admin-result-card__note">
+                                                                        {format!("Lý do: {}", event.reason)}
+                                                                    </p>
+                                                                    {event.related_decision_version.map(|v| view! {
+                                                                        <p class="vk-admin-result-card__meta">
+                                                                            {format!("Quyết định liên quan: v{v}")}
+                                                                        </p>
+                                                                    })}
+                                                                }.into_any(),
+                                                                None => view! {
+                                                                    <b class="vk-admin-result-card__title">
+                                                                        {format!("Hồ sơ đã đóng: {}", status_label(&report.status))}
+                                                                    </b>
+                                                                }.into_any(),
+                                                            }}
+                                                        </div>
+
+                                                        {move || unsent_draft.get().map(|draft_text| {
+                                                            let note = NodeRef::<html::P>::new();
+                                                            view! {
+                                                            <div id="fb-unsent-draft" class="vk-admin-draft-card">
+                                                                <span class="vk-admin-draft-card__label">"Ghi chú nháp của bạn (chưa ghi)"</span>
+                                                                <p id="fb-draft-note" class="vk-admin-draft-card__text vk-admin-focus-anchor" tabindex="-1" node_ref=note>{draft_text.clone()}</p>
+                                                                <div class="vk-admin-actions">
+                                                                    <Button
+                                                                        id="fb-copy-draft"
+                                                                        variant=ButtonVariant::Tonal
+                                                                        on_press=move |_| copy_draft_to_clipboard(draft_text.clone(), note, copy_status)
+                                                                    >"Sao chép ghi chú"</Button>
+                                                                </div>
+                                                                {move || copy_status.get().map(|msg| view! {
+                                                                    <p class="vk-admin-summary" role="status">{msg}</p>
+                                                                })}
+                                                            </div>
+                                                            }
+                                                        })}
+                                                    </Stack>
+                                                }.into_any()
+                                            }}
+                                        </Stack>
+                                    </aside>
+                                </Surface>
+                            </div>
+
+                            <div class="vk-admin-detail-area--history">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Lịch sử xử lý">
+                                    <section id="fb-history" aria-labelledby="fb-history-title">
+                                        <Stack gap=Space::S3>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-history-title">"Lịch sử xử lý"</Heading>
+                                            {if history.is_empty() {
+                                                view! { <p id="fb-history-empty" class="vk-admin-summary">"Chưa có bước xử lý nào được ghi."</p> }.into_any()
+                                            } else {
+                                                view! {
+                                                    <ol id="fb-history-list" class="vk-admin-timeline">
+                                                        {history.into_iter().map(|event| {
+                                                            let dot_tone = match event.disposition.as_str() {
+                                                                "actioned" => "ok",
+                                                                "escalated" => "warn",
+                                                                _ => "neutral",
+                                                            };
+                                                            view! {
+                                                                <li class="vk-admin-timeline__item" data-fb-event=event.version.to_string() data-fb-disposition=event.disposition.clone()>
+                                                                    <span class="vk-admin-timeline__track" aria-hidden="true">
+                                                                        <span class="vk-admin-timeline__dot" data-tone=dot_tone></span>
+                                                                        <span class="vk-admin-timeline__line"></span>
+                                                                    </span>
+                                                                    <div class="vk-admin-timeline__body">
+                                                                        <div class="vk-admin-event__head">
+                                                                            <strong>{format!("v{} · {}", event.version, disposition_label(&event.disposition))}</strong>
+                                                                            <span class="vk-admin-event__time">
+                                                                                <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
+                                                                            </span>
+                                                                        </div>
+                                                                        <div class="vk-admin-event__prov">
+                                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", event.actor_id)}</span>
+                                                                            {event.moderator_grant_id.clone().map(|g| view! {
+                                                                                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={g}")}</span>
+                                                                            })}
+                                                                            {event.related_decision_version.map(|v| view! {
+                                                                                <span class="vk-admin-event__meta">{format!("quyết định liên quan v{v}")}</span>
+                                                                            })}
+                                                                        </div>
+                                                                        <p class="vk-admin-event__reason">
+                                                                            {if event.reason.trim().is_empty() { "Không ghi lý do.".to_string() } else { event.reason.clone() }}
+                                                                        </p>
+                                                                    </div>
+                                                                </li>
+                                                            }
+                                                        }).collect_view()}
+                                                    </ol>
+                                                }.into_any()
+                                            }}
+                                        </Stack>
+                                    </section>
+                                </Surface>
+                            </div>
+                        </div>
                     </Stack>
                 }
             })}
-
-            <Dialog
-                id="fb-resolve-dialog"
-                open=Signal::derive(move || dialog.with(Option::is_some))
-                role=DialogRole::AlertDialog
-                title=Signal::derive(move || match dialog.get() {
-                    Some(StaffReportDisposition::Actioned) => "Ghi đã xử lý".to_string(),
-                    _ => "Bỏ qua hồ sơ".to_string(),
-                })
-                context=Signal::derive(move || {
-                    let version = detail.with(|d| d.as_ref().map(|d| d.report.version)).unwrap_or_default();
-                    format!("Kết luận gửi kèm phiên bản hồ sơ v{version}. Nếu người khác vừa xử lý, máy chủ từ chối (409) và không ghi gì.")
-                })
-                dismiss=DismissPolicy::EscapeOnly
-                block_dismiss=busy
-                on_dismiss=move |_: DismissReason| close_dialog()
-                actions=move || view! {
-                    <Button
-                        id="fb-resolve-cancel"
-                        variant=ButtonVariant::Text
-                        state=Signal::derive(move || if busy.get() { ActionState::disabled("Đang gửi") } else { ActionState::Enabled })
-                        on_press=move |_| close_dialog()
-                    >"Hủy"</Button>
-                    <Button
-                        id="fb-resolve-confirm"
-                        variant=ButtonVariant::Filled
-                        state=Signal::derive(move || if busy.get() { ActionState::pending("Đang ghi") } else { ActionState::Enabled })
-                        on_press=move |_| {
-                            if !busy.get_untracked() {
-                                submit();
-                            }
-                        }
-                    >"Xác nhận"</Button>
-                }
-            >
-                <Stack gap=Space::S3>
-                    <div id="fb-resolve-error">
-                        {move || dialog_err.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
-                    </div>
-                    <p id="fb-resolve-rule" class="vk-admin-summary">
-                        {move || {
-                            let len = reason.with(|s| s.trim().chars().count());
-                            format!("Bắt buộc · một dòng, tối đa {MAX_DECISION_REASON} ký tự (hiện có {len}/{MAX_DECISION_REASON}).")
-                        }}
-                    </p>
-                    <TextField
-                        id="fb-resolve-reason"
-                        label="Lý do"
-                        variant=FieldVariant::Underline
-                        value=reason
-                        required=true
-                        error=reason_err
-                        help="Lý do được ghi vào lịch sử xử lý của hồ sơ."
-                        on_input=move |input: TextInput| {
-                            reason.set(input.value);
-                            reason_err.set(None);
-                        }
-                    />
-                    {move || dialog.get().filter(|d| needs_related_decision(lane, *d)).map(|_| {
-                        let options = candidates.with(|c| match c {
-                            Candidates::Ready(list) => list
-                                .iter()
-                                .map(|c| ChoiceOption::new(c.version.to_string(), c.label.clone()))
-                                .collect::<Vec<_>>(),
-                            _ => Vec::new(),
-                        });
-                        let on_pick = Callback::new(move |picked: Option<String>| {
-                            related.set(picked.unwrap_or_default());
-                            related_err.set(None);
-                        });
-                        let picked_candidate = Signal::derive(move || {
-                            let value = related.get();
-                            (!value.is_empty()).then_some(value)
-                        });
-                        view! {
-                            <Stack gap=Space::S2>
-                                {(!options.is_empty()).then(|| view! {
-                                    <Select
-                                        id="fb-resolve-candidate"
-                                        label="Chọn quyết định đã ghi"
-                                        variant=SelectVariant::Underline
-                                        options=options
-                                        value=picked_candidate
-                                        on_change=on_pick
-                                    />
-                                })}
-                                <TextField
-                                    id="fb-resolve-related"
-                                    label="Phiên bản quyết định liên quan"
-                                    variant=FieldVariant::Underline
-                                    value=related
-                                    required=true
-                                    error=related_err
-                                    help="Phiên bản quyết định rút bản công khai (tác phẩm) hoặc ẩn/gỡ (nhận xét) đã ghi ở Kiểm duyệt & AI."
-                                    on_input=move |input: TextInput| {
-                                        related.set(input.value);
-                                        related_err.set(None);
-                                    }
-                                />
-                            </Stack>
-                        }
-                    })}
-                </Stack>
-            </Dialog>
         </section>
     }
 }
