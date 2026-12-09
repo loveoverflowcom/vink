@@ -132,6 +132,11 @@ rather than inferring speedups from crate or module counts.
   counting rule and the Web explanation share the 24-hour window (`VIEW_WINDOW_HOURS`) and the
   Web timer and copy share the threshold. Vietnamese copy moved to `apps/vink-web`; the App no
   longer re-exports the browser-only threshold.
+- **Read lifecycle (`packages/read-lifecycle`, #933)**: Product Web and Vink Admin `/thanh-vien`
+  both fence late answers with the same one-flight `ReadOwner`; a dependency-free crate is the
+  only lawful shared owner because Admin may not depend on `vink-web`. `PageChain` stays in Product
+  (Staff skips duplicate rows instead of refusing an overlapping page), and Staff keeps seat,
+  reauth, cursor and error policy. `verify static repo` rejects any dependency of the crate.
 
 ## Report
 

@@ -17,7 +17,7 @@ pub use profile_page::ProfilePage;
 
 use crate::api;
 use crate::session::AdminSession;
-use state::{FlowOwner, ListState, ReadOutcome, ReadTicket};
+use state::{FlowOwner, ListState, ReadTicket};
 
 #[derive(Clone, Copy)]
 pub struct MembersStore {
@@ -52,7 +52,7 @@ impl MembersStore {
     pub fn search(self, query: &str) {
         let mut ticket = None;
         self.list.update(|list| {
-            ticket = Some(list.begin_search(query));
+            ticket = list.begin_search(query);
         });
         if let Some(ticket) = ticket {
             self.dispatch_list_read(ticket);
@@ -84,21 +84,21 @@ impl MembersStore {
             return;
         };
         leptos::task::spawn_local(async move {
-            let reply = api::list_members(&ticket.q, ticket.cursor.as_deref(), None).await;
+            let reply = api::list_members(&ticket.scope, ticket.cursor.as_deref(), None).await;
             if self.list.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            if let Err(ref err) = reply
-                && err.ends_session()
-            {
-                self.session.refused(err);
-                return;
+            let ended = reply
+                .as_ref()
+                .err()
+                .filter(|err| err.ends_session())
+                .cloned();
+            // Commit first: a refusal drops the loaded rows before the session gate changes. A
+            // superseded answer commits nothing, but its 401/403 still reaches the session owner.
+            self.list.try_update(|list| list.complete(&ticket, reply));
+            if let Some(err) = ended {
+                self.session.refused(&err);
             }
-            let mut outcome = ReadOutcome::Stale;
-            self.list.update(|list| {
-                outcome = list.complete(&ticket, reply);
-            });
-            let _ = outcome;
         });
     }
 

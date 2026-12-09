@@ -18,7 +18,7 @@ real reader/writer flows; example fixtures live in `apps/vink-preview/leptos`
 | --- | --- |
 | Routes, shell, pages | `apps/vink-web/src/{lib,shell}.rs`, `src/pages/` |
 | Reads, fetch, DTOs | `src/{api,server,contract}.rs` (reuse the fetch wrapper in `Resource`) |
-| Pure state lifecycles | `src/desk_state.rs` (`EditorSession`/`DraftSession`), `src/tag_state.rs`, `src/read_lifecycle.rs` (`ReadOwner`/`PageChain`), `src/navigation.rs` |
+| Pure state lifecycles | `src/desk_state.rs` (`EditorSession`/`DraftSession`), `src/tag_state.rs`, `src/read_lifecycle.rs` (`PageChain`; `ReadOwner` from [`vink-read-lifecycle`](../../../packages/read-lifecycle/src/lib.rs)), `src/navigation.rs` |
 | Auth mechanics vs Web projection | [`vink-web-auth`](../../../packages/web-auth/README.md) (no Leptos) → `src/{session,account}.rs` |
 | Document & CodeMirror 6 | `src/{document,editor}.rs` (`BodySource::snapshot`), `apps/vink-web/editor/` |
 | Primitives, patterns, tokens, time | `packages/ui-system/shared/tokens.json`, `vink-ui`, `vink-patterns`, `vink-intl` (RFC 3339; viewer zone and reactive clock come from the renderer) ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ)) |
@@ -99,7 +99,8 @@ product name, origin, `/api/v1/staff/*`, Staff session scope `vink-admin`, tab c
 `vink-admin-session` and `cargo xtask build|verify admin` keep independent runtime identities.
 Use `author_works` for the author's list (a work can lack a draft) and `draft` for draft operations.
 Keep each app's DTOs, authority projection and interaction policy with its caller. Extract matching read mechanics under `packages/` when Product and Staff
-both consume them and their stale-response tests agree on the shared behavior.
+both consume them and their stale-response tests agree on the shared behavior: `vink-read-lifecycle`
+(`ReadOwner`, #933) is the example; page validation, errors and refusal stay in each app.
 Start with a Product member refused at the Staff entrance. Define the app's projection,
 scope/channel, client paths, HTML and CSS roots locally. Build its own WASM and inspect its
 manifest, then exercise outstanding session reads across logout with two real browser origins.

@@ -1,9 +1,10 @@
 # Read lifecycle — SSOT hành vi của primitive Web
 
 [`read-lifecycle.qnt`](read-lifecycle.qnt) mô tả `ReadOwner`, `ReadTicket`, `PageChain` từ
-[#212](https://github.com/loveoverflowcom/vink/pull/212), hiện được dùng bởi danh sách Bàn viết,
-thảo luận và queue kiểm duyệt. Owner implementation:
-[`read_lifecycle.rs`](../src/read_lifecycle.rs); trạng thái quyết định:
+[#212](https://github.com/loveoverflowcom/vink/pull/212). Owner implementation: `ReadOwner`/`ReadTicket`
+trong [`vink-read-lifecycle`](../../../packages/read-lifecycle/src/lib.rs), có hai production caller
+là Product Web (Bàn viết, thảo luận, Khám phá, hồ sơ) và Vink Admin `/thanh-vien` (#933);
+`PageChain` chỉ Product dùng, nằm ở [`read_lifecycle.rs`](../src/read_lifecycle.rs). Trạng thái quyết định:
 [`VDR-WEB-READ-LIFECYCLE@r1`](../../../docs/decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml)
 **PENDING**, không phải signoff sản phẩm. Source đối chiếu: `develop@6e07806` ngày 16/11/2026.
 
@@ -54,6 +55,8 @@ state ở bước cuối. Nhãn `PURE_CORE_CONFORMANCE` chỉ áp cho seam này.
 cargo xtask verify discussion
 # Khi chỉ kiểm replay đã sinh (không phải full lane):
 cargo test --locked -p vink-web --lib --features ssr -- read_lifecycle::
+# Ma trận một flight của hai caller (không replay Quint):
+cargo xtask verify unit read-lifecycle
 # Sau thay đổi model có chủ đích, review cả fixture diff; không sửa expected bằng tay:
 node services/vink-app/behavior/target/verify.mjs --write
 ```

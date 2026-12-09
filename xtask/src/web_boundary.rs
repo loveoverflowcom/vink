@@ -115,6 +115,17 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
             "Web auth all features",
             &["-p", "vink-web-auth", "--all-features", "--target", "all"],
         ),
+        // #933: the read ticket owner shared by Product and Staff has no dependency at all.
+        (
+            "Read lifecycle",
+            &[
+                "-p",
+                "vink-read-lifecycle",
+                "--all-features",
+                "--target",
+                "all",
+            ],
+        ),
         ("API only", &["-p", "vink-app", "--no-default-features"]),
         ("App default", &["-p", "vink-app"]),
         ("Identity", &["-p", "vink-identity"]),
@@ -181,6 +192,9 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         }
         if label == "Intl" {
             intl_graph(&String::from_utf8_lossy(&output.stdout))?;
+        }
+        if label == "Read lifecycle" {
+            read_lifecycle_graph(&String::from_utf8_lossy(&output.stdout))?;
         }
         if label.starts_with("Web auth") {
             web_auth_graph(&String::from_utf8_lossy(&output.stdout))
@@ -271,6 +285,26 @@ fn web_auth_graph(tree: &str) -> Result<(), String> {
         return Err("vink-web-auth graph has no root".into());
     }
     Ok(())
+}
+
+/// Product and Staff share only which answer may commit. The owner may not reach a renderer,
+/// DOM binding, transport, DTO crate or either app's policy, so its normal graph is the root alone.
+fn read_lifecycle_graph(tree: &str) -> Result<(), String> {
+    let mut root = false;
+    for line in tree.lines().filter(|line| !line.trim().is_empty()) {
+        match line.split_whitespace().next() {
+            Some("vink-read-lifecycle") => root = true,
+            Some(package) => {
+                return Err(format!("vink-read-lifecycle graph contains {package}"));
+            }
+            None => {}
+        }
+    }
+    if root {
+        Ok(())
+    } else {
+        Err("vink-read-lifecycle graph has no root".into())
+    }
 }
 
 fn routes(source: &str) -> Result<(), String> {
@@ -424,6 +458,25 @@ mod tests {
         ] {
             assert!(intl_graph(&format!("vink-intl v0.1\n{owner} v0.1")).is_err());
         }
+    }
+
+    #[test]
+    fn read_lifecycle_rejects_any_dependency() {
+        let lawful = "vink-read-lifecycle v0.1.0 (/w/packages/read-lifecycle)";
+        assert!(read_lifecycle_graph(lawful).is_ok());
+        for owner in [
+            "leptos v0.8",
+            "web-sys v0.3",
+            "gloo-net v0.7",
+            "serde v1.0",
+            "vink-web v0.1",
+        ] {
+            assert!(
+                read_lifecycle_graph(&format!("{lawful}\n{owner}")).is_err(),
+                "{owner}"
+            );
+        }
+        assert!(read_lifecycle_graph("").is_err());
     }
 
     #[test]

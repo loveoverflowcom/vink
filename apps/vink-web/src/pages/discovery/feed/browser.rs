@@ -290,8 +290,8 @@ pub(super) fn ActiveFeed(
                     )) => {
                         let ids = works.iter().map(|work| work.work_id.clone());
                         if !state
-                            .owner
-                            .accept_page(&ticket, &mut state.chain, ids, next_cursor)
+                            .chain
+                            .accept_page(&state.owner, &ticket, ids, next_cursor)
                         {
                             state.fail(intent, ApiError::Unexpected { status: 200 });
                         } else {

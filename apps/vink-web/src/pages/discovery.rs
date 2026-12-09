@@ -2062,7 +2062,7 @@ fn PublicResults(
             let mut chain = PageChain::default();
             if let Some(ticket) = owner.begin(Intent::Initial, None) {
                 let ids = list.works.iter().map(|work| work.work_id.clone());
-                owner.accept_page(&ticket, &mut chain, ids, list.next_cursor.clone());
+                chain.accept_page(&owner, &ticket, ids, list.next_cursor.clone());
                 owner.finish(&ticket);
             }
             (owner, chain)
@@ -2095,7 +2095,7 @@ fn PublicResults(
                     if let Some(ticket) = owner.begin(Intent::Initial, None) {
                         data.with_untracked(|list| {
                             let ids = list.works.iter().map(|work| work.work_id.clone());
-                            owner.accept_page(&ticket, chain, ids, list.next_cursor.clone());
+                            chain.accept_page(owner, &ticket, ids, list.next_cursor.clone());
                         });
                         owner.finish(&ticket);
                     }
@@ -2135,9 +2135,9 @@ fn PublicResults(
                             let first_new_id = page.works.first().map(|work| work.work_id.clone());
                             let accepted = paging
                                 .try_update(|(owner, chain)| {
-                                    owner.accept_page(
+                                    chain.accept_page(
+                                        owner,
                                         &ticket,
-                                        chain,
                                         page.works.iter().map(|work| work.work_id.clone()),
                                         page.next_cursor.clone(),
                                     )

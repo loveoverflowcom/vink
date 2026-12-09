@@ -43,9 +43,9 @@ impl AuthorWorkPages {
         } else {
             self.chain.clone()
         };
-        if !owner.accept_page(
+        if !chain.accept_page(
+            owner,
             ticket,
-            &mut chain,
             page.works.iter().map(|d| d.work_id.clone()),
             page.next_cursor,
         ) {

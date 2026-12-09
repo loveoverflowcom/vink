@@ -2116,29 +2116,29 @@ mod tests {
         let mut reads = ReadOwner::new("desk:a/1:q:sort:limit");
         let mut chain = PageChain::default();
         let head = reads.begin(Intent::Initial, None).unwrap();
-        assert!(reads.accept_page(&head, &mut chain, ["a".into()], Some("c1".into())));
+        assert!(chain.accept_page(&reads, &head, ["a".into()], Some("c1".into())));
         reads.finish(&head);
         let append = reads
             .begin(Intent::Append, chain.next_cursor.clone())
             .unwrap();
-        assert!(!reads.accept_page(&append, &mut chain, ["a".into()], Some("c2".into())));
+        assert!(!chain.accept_page(&reads, &append, ["a".into()], Some("c2".into())));
         assert_eq!(chain.next_cursor.as_deref(), Some("c1"));
         reads.finish(&append); // failed/cancelled: caller retains data and cursor
         let delayed = reads
             .begin(Intent::Append, chain.next_cursor.clone())
             .unwrap();
         let refresh = reads.begin(Intent::Refresh, None).unwrap();
-        assert!(!reads.accept_page(&delayed, &mut chain, ["late".into()], None));
-        assert!(reads.accept_page(
+        assert!(!chain.accept_page(&reads, &delayed, ["late".into()], None));
+        assert!(chain.accept_page(
+            &reads,
             &refresh,
-            &mut chain,
             ["new-head".into()],
             Some("new-cursor".into())
         ));
         reads.finish(&refresh);
         reads.change_scope("desk:b/2:q:sort:limit");
         reads.change_scope("desk:a/1:q:sort:limit");
-        assert!(!reads.accept_page(&refresh, &mut chain, ["old-head".into()], None));
+        assert!(!chain.accept_page(&reads, &refresh, ["old-head".into()], None));
         let mut c = Coordinator::with_cache(Policy::V1, cache);
         let key = PublicKey::Reader("w1".into());
         c.follow_seed(key.clone(), sample_pub("w1", "r1"), 0.0, 0.0);
@@ -2518,7 +2518,7 @@ mod tests {
         let mut chain = PageChain::default();
         let mut reads = ReadOwner::new("desk:scope:page");
         let t = reads.begin(Intent::Initial, None).unwrap();
-        assert!(reads.accept_page(&t, &mut chain, vec!["w1".into()], Some("cur-1".into())));
+        assert!(chain.accept_page(&reads, &t, vec!["w1".into()], Some("cur-1".into())));
         reads.finish(&t);
 
         for i in 0..6u32 {
