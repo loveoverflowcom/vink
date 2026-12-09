@@ -1,4 +1,4 @@
-//! `/kiem-duyet`: MOD-14 automation control, per-source moderation queues (`Ca tác phẩm`,
+//! `/kiem-duyet`: MOD-14 automation control, per-source moderation queues (`Tác phẩm`,
 //! `Nhận xét`, `Phản đối`) with independent cursor pagination (CHOICE-01), in-page filter
 //! over loaded items, and direct lookup by ID.
 

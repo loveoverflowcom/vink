@@ -260,6 +260,8 @@ pub fn AutomationPanel() -> impl IntoView {
     });
 
     let paused = move || state.with(|s| s.as_ref().is_some_and(|s| s.mode == "paused"));
+    // R2 04/05 keep the mode card compact; the policy switch opens on request.
+    let policy_open = RwSignal::new(false);
     let reason_count = Signal::derive(move || {
         format!(
             "{}/{}",
@@ -371,7 +373,7 @@ pub fn AutomationPanel() -> impl IntoView {
                             </Show>
                             <Button
                                 id="automation-read"
-                                variant=ButtonVariant::Outlined
+                                variant=ButtonVariant::Text
                                 leading=IconName::Refresh
                                 state=Signal::derive(move || if reading.get() {
                                     ActionState::pending("Đang đọc")
@@ -383,6 +385,14 @@ pub fn AutomationPanel() -> impl IntoView {
                                     read(None);
                                 }
                             >"Đọc lại"</Button>
+                            <Show when=move || state.with(Option::is_some)>
+                                <Button
+                                    id="automation-policy-toggle"
+                                    variant=ButtonVariant::Text
+                                    expanded=Signal::derive(move || policy_open.get())
+                                    on_press=move |_| policy_open.update(|open| *open = !*open)
+                                >"Đổi chế độ"</Button>
+                            </Show>
                         </div>
                     </div>
 
@@ -400,7 +410,7 @@ pub fn AutomationPanel() -> impl IntoView {
                         <p id="automation-routing-reason" class="vk-admin-summary">{message}</p>
                     })}
 
-                    <Show when=move || state.with(Option::is_some)>
+                    <Show when=move || policy_open.get() && state.with(Option::is_some)>
                         <div id="mod-policy-controls" class="vk-admin-auto-strip__policy">
                             <RadioGroup
                                 id="automation-policy-choice"

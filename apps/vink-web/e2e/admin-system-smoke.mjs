@@ -53,6 +53,11 @@ async function confirmIntent(page, button, what, stepUp) {
 }
 
 async function choosePolicy(page, policy) {
+  // R2 04: the policy switch is a disclosure inside the compact mode card.
+  if (await page.eval("document.getElementById('automation-policy-toggle')?.getAttribute('aria-expanded') !== 'true'")) {
+    await page.click('#automation-policy-toggle');
+  }
+  await page.waitFor(q(`#automation-policy-choice-${policy}`), `policy ${policy} choice shown`);
   await page.click(`label:has(#automation-policy-choice-${policy})`);
   await page.waitFor(q('#automation-policy-apply'), `apply ${policy}`);
 }

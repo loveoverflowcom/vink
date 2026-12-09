@@ -37,7 +37,7 @@ impl QueueTab {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Works => "Ca tác phẩm",
+            Self::Works => "Tác phẩm",
             Self::Comments => "Nhận xét",
             Self::Appeals => "Phản đối",
         }
@@ -340,6 +340,30 @@ pub fn decision_reason_error(raw: &str) -> Option<&'static str> {
     None
 }
 
+/// Why the R2 decision card (06/13) cannot send a conclusion yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaseConclusionError {
+    NoChoice,
+    Reason(&'static str),
+}
+
+/// Maps the decision card to a `ConcludeCaseRequest` before anything is sent: an outcome must be
+/// picked, approval carries no reason, and rejection needs a one-line policy reason that MOD-15
+/// shows to the author. Internal notes stay separate and never become an author message.
+pub fn case_conclusion(
+    choice: Option<&str>,
+    reason: &str,
+) -> Result<(api::CaseVerdict, Option<String>), CaseConclusionError> {
+    match choice {
+        Some("approve") => Ok((api::CaseVerdict::Approved, None)),
+        Some("reject") => match decision_reason_error(reason) {
+            Some(message) => Err(CaseConclusionError::Reason(message)),
+            None => Ok((api::CaseVerdict::Rejected, Some(reason.trim().to_owned()))),
+        },
+        _ => Err(CaseConclusionError::NoChoice),
+    }
+}
+
 /// Validates a comment moderation/hide/restore reason (`ModerationReason::parse` in `services/vink-app`).
 pub fn comment_reason_error(raw: &str) -> Option<&'static str> {
     let normalized = raw.replace("\r\n", "\n");
@@ -611,7 +635,7 @@ pub fn case_queue_pill(state: &str, origin: &str) -> (&'static str, &'static str
             "retries_exhausted" => ("warn", "AI quá hạn → người"),
             "evaluator_uncertain" => ("warn", "AI chưa chắc → người"),
             "invalid_output" => ("warn", "AI lỗi → người"),
-            _ => ("neutral", "Chờ người duyệt"),
+            _ => ("info", "Chờ người duyệt"),
         },
     }
 }
@@ -694,6 +718,37 @@ pub fn appeal_matches_filter(item: &api::Appeal, filter: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_conclusion_requires_a_choice_and_a_reason_only_for_rejection() {
+        assert_eq!(
+            case_conclusion(None, "lý do"),
+            Err(CaseConclusionError::NoChoice)
+        );
+        assert_eq!(
+            case_conclusion(Some("other"), ""),
+            Err(CaseConclusionError::NoChoice)
+        );
+        assert_eq!(
+            case_conclusion(Some("approve"), "  bị bỏ qua  "),
+            Ok((api::CaseVerdict::Approved, None))
+        );
+        assert!(matches!(
+            case_conclusion(Some("reject"), "   "),
+            Err(CaseConclusionError::Reason(_))
+        ));
+        assert!(matches!(
+            case_conclusion(Some("reject"), "dòng một\ndòng hai"),
+            Err(CaseConclusionError::Reason(_))
+        ));
+        assert_eq!(
+            case_conclusion(Some("reject"), "  Thông tin cá nhân của người khác "),
+            Ok((
+                api::CaseVerdict::Rejected,
+                Some("Thông tin cá nhân của người khác".to_owned())
+            ))
+        );
+    }
 
     fn sample_case(id: &str) -> api::CaseSummary {
         api::CaseSummary {
