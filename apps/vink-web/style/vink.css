@@ -720,10 +720,21 @@ a {
 .vk-discussion-target-lost__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--vk-space-2); }
 
 .vk-discussion-root {
-  margin-block: var(--vk-space-6);
+  /* #976: about 28px between branches at 100%, more than the 20px between replies. */
+  margin-block: calc(var(--vk-space-6) + var(--vk-space-1));
   min-width: 0;
 }
 .vk-discussion-reply-composer { display: grid; gap: var(--vk-space-3); min-width: 0; }
+/* #976: the open reply composer carries the same 2px primary rail segment as its target. */
+.vk-discussion-reply-lane > .vk-discussion-reply-composer { position: relative; }
+.vk-discussion-reply-lane > .vk-discussion-reply-composer::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--vk-discussion-rail-x) - 0.5px);
+  border-inline-start: 2px solid var(--vk-primary);
+  pointer-events: none;
+}
 .vk-discussion-reply-composer[hidden] { display: none; }
 .vk-discussion-reply-composer > .vk-ui-action { justify-self: start; }
 
@@ -3570,25 +3581,29 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   white-space: nowrap;
 }
 
-/* #849: one in-flow surface. The field and its actions share a grid without remounting
-   the native or rich editing owner. Only the editor area grows while typing. */
+/* #976: an underline field on the page, no tonal surface (#849). Aa · format · Gửi follow the
+   field on the same grid without remounting the native or rich owner. While idle they are
+   clipped, not removed, so Tab, programmatic focus and assistive technology still reach them;
+   focus within, text, the rich editor, the toolbar or a reason reveals the row. */
 .vk-discussion-composer { container: discussion-composer / inline-size; }
 .vk-feedback-composer__compact {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--vk-space-1);
-  padding: var(--vk-space-1);
-  border-radius: var(--vk-radius-xl);
-  background-color: var(--vk-surface-container);
+  gap: var(--vk-space-1);
   min-inline-size: 0;
 }
-.vk-feedback-composer__compact:focus-within { background-color: var(--vk-surface-container-high); }
 .vk-compact-field,
 .vk-feedback-composer__compact .vk-feedback-composer__footer,
 .vk-feedback-composer__compact .vk-feedback-composer__footer > .vk-ui-action { display: contents; }
 
-.vk-comment-native, .vk-comment-editor { grid-column: 1; min-inline-size: 0; }
+.vk-comment-native, .vk-comment-editor {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-inline-size: 0;
+}
 .vk-comment-native { container: discussion-field / inline-size; }
 .vk-comment-native .vk-ui-field__label {
   position: absolute;
@@ -3611,27 +3626,73 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
     text-overflow: ellipsis;
   }
 }
+/* The shared Underline recipe draws the 1px line; native and rich share font and padding. */
 .vk-comment-native .vk-ui-input--area {
   /* Include padding in the shared grow utility's line-height bounds. */
   min-block-size: calc(1lh + 2 * var(--vk-space-2)) !important;
   max-block-size: calc(8lh + 2 * var(--vk-space-2)) !important;
-  padding: var(--vk-space-2) var(--vk-space-3);
-  background: transparent;
-  caret-color: var(--vk-primary);
+  padding: var(--vk-space-2) 0;
+  font-family: var(--vk-type-reading-font);
   resize: none;
 }
-.vk-compact-field[data-pointer-focus] .vk-comment-native .vk-ui-input:focus:not([aria-invalid="true"]) {
-  outline: none;
+.vk-comment-editor {
+  box-shadow: inset 0 -1px 0 var(--vk-field-outline);
+  transition: box-shadow var(--vk-duration-short) var(--vk-ease-emphasized);
 }
-.vk-comment-editor .cm-scroller { max-block-size: calc(8lh + 2 * var(--vk-space-2)); }
-
-@container discussion-composer (max-width: 12rem) {
-  .vk-feedback-composer__compact { row-gap: var(--vk-space-1); }
-  .vk-feedback-composer__compact :is(.vk-comment-native, .vk-comment-editor) { grid-column: 1 / -1; }
+.vk-comment-editor:hover:not(:focus-within) { box-shadow: inset 0 -1px 0 var(--vk-on-surface); }
+.vk-comment-editor .cm-editor { background-color: transparent; }
+.vk-comment-editor .cm-editor.cm-focused { outline: none; }
+.vk-comment-editor .cm-editor .cm-scroller {
+  max-block-size: calc(8lh + 2 * var(--vk-space-2));
+  font-family: var(--vk-type-reading-font);
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+}
+.vk-comment-editor .cm-editor .cm-content {
+  box-sizing: border-box;
+  min-block-size: calc(3lh + 2 * var(--vk-space-2));
+  padding: var(--vk-space-2) 0;
+  caret-color: var(--vk-primary);
+}
+.vk-comment-editor .cm-editor .cm-line { padding: 0; }
+@media (max-height: 500px) {
+  .vk-comment-editor .cm-editor .cm-content { min-block-size: calc(2lh + 2 * var(--vk-space-2)); }
+}
+/* Focus: a 2px primary bar opens from the centre over the idle line. Reduced motion sets the
+   duration token to 0. Errors keep the shared error line. */
+.vk-comment-native .vk-ui-field__control::after,
+.vk-comment-editor::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 2px;
+  background-color: var(--vk-primary);
+  transform: scaleX(0);
+  transition: transform var(--vk-duration-short) var(--vk-ease-emphasized);
+  pointer-events: none;
+}
+.vk-comment-native .vk-ui-field__control:has(.vk-ui-input:focus:not([aria-invalid="true"]))::after,
+.vk-comment-editor:focus-within::after { transform: none; }
+.vk-comment-native .vk-ui-field.vk-ui-field--underline .vk-ui-input:focus:not([aria-invalid="true"]) {
+  box-shadow: inset 0 -1px 0 var(--vk-field-outline);
 }
 
-.vk-comment-format { grid-column: 2; }
-.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button { grid-column: 3; }
+.vk-comment-format { grid-column: 1; grid-row: 2; }
+.vk-comment-toolbar:not([hidden]) {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+}
+.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  padding-inline: var(--vk-space-3) var(--vk-space-4);
+}
 .vk-comment-format .vk-ui-button,
 .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button {
   min-inline-size: 48px;
@@ -3641,44 +3702,40 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   border-radius: var(--vk-radius-full);
 }
 .vk-comment-format .vk-ui-button { inline-size: 48px; padding: 0; }
-.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button { padding-inline: var(--vk-space-2); }
-.vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button__label {
+@container discussion-composer (max-width: 20rem) {
+  .vk-comment-toolbar:not([hidden]) { grid-column: 1 / -1; grid-row: 3; }
+}
+
+.vk-feedback-composer__compact:not(:focus-within, :has(
+  textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
+  .vk-comment-editor:not([hidden]), .vk-comment-toolbar:not([hidden]),
+  .vk-compact-field > p, .vk-ui-action__note
+)) :is(.vk-comment-format, .vk-feedback-composer__footer .vk-ui-button) {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-.vk-feedback-composer__compact:has(
-  textarea:focus, textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
-  .vk-comment-editor:not([hidden]),
-  .vk-comment-toolbar:not([hidden]), button:focus-visible
-) {
-  row-gap: var(--vk-space-1);
-
-  .vk-comment-native, .vk-comment-editor { grid-column: 1 / -1; }
-  .vk-comment-native .vk-ui-input--area { min-block-size: calc(3lh + 2 * var(--vk-space-2)) !important; }
-  @media (max-height: 500px) {
-    .vk-comment-native .vk-ui-input--area { min-block-size: calc(2lh + 2 * var(--vk-space-2)) !important; }
-  }
-  .vk-feedback-composer__footer .vk-ui-button__label {
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    overflow: visible;
-    clip-path: none;
-  }
+.vk-feedback-composer__compact:is(:focus-within, :has(
+  textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
+  .vk-comment-editor:not([hidden]), .vk-comment-toolbar:not([hidden]),
+  .vk-compact-field > p, .vk-ui-action__note
+)) .vk-comment-native .vk-ui-input--area {
+  min-block-size: calc(3lh + 2 * var(--vk-space-2)) !important;
 }
-.vk-comment-toolbar:not([hidden]) {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  justify-self: end;
-  max-inline-size: 100%;
-  min-inline-size: 0;
-  padding-inline: var(--vk-space-1);
+@media (max-height: 500px) {
+  .vk-feedback-composer__compact:is(:focus-within, :has(
+    textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
+  .vk-comment-editor:not([hidden]), .vk-comment-toolbar:not([hidden]),
+  .vk-compact-field > p, .vk-ui-action__note
+  )) .vk-comment-native .vk-ui-input--area {
+    min-block-size: calc(2lh + 2 * var(--vk-space-2)) !important;
+  }
 }
 .vk-compact-field [hidden] { display: none; }
 .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-action__note,
@@ -3686,7 +3743,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   grid-column: 1 / -1;
   order: 1;
   margin: 0;
-  padding-inline: var(--vk-space-3);
   overflow-wrap: anywhere;
 }
 .vk-comment-toolbar button {
@@ -3697,11 +3753,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   overflow-wrap: anywhere;
 }
 @media (forced-colors: active) {
-  .vk-feedback-composer__compact { border: 1px solid ButtonText; }
   .vk-compact-field .vk-comment-native .vk-ui-field .vk-ui-input:focus:not([aria-invalid="true"]) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+  .vk-comment-editor { border-block-end: 1px solid ButtonText; }
+  .vk-comment-editor:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
+  .vk-comment-native .vk-ui-field__control::after, .vk-comment-editor::after { display: none; }
 }
 
 .vk-comment-toolbar [data-format-action=bold] button { font-weight: bold; }

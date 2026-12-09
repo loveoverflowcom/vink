@@ -344,6 +344,29 @@ fn r4_orders_endorsement_before_reply_and_keeps_read_only_static() {
         "the branch is expanded and marks the selected reply: {interactive}"
     );
     assert_eq!(interactive.matches("data-reply-target=\"true\"").count(), 1);
+    // #976: quiet text actions on both tiers; only the expanded root Trả lời is emphasized by CSS.
+    assert!(
+        root_reply.contains("vk-ui-button--text") && !interactive.contains("vk-ui-button--tonal"),
+        "root Trả lời is a text action with aria-expanded: {interactive}"
+    );
+    assert!(
+        !interactive.contains("data-surface=\"tonal\"")
+            && interactive.matches("data-surface=\"standard\"").count() == 2,
+        "root and reply Ưng share the standard surface: {interactive}"
+    );
+    let root_heart = interactive
+        .split_once("id=\"endorse-comment-root\"")
+        .map(|(_, rest)| rest.split_once("</button>").unwrap().0)
+        .unwrap();
+    assert!(
+        root_heart.contains("aria-pressed=\"true\"") && root_heart.contains("data-icon=\"heart\""),
+        "confirmed Ưng keeps its pressed state and filled heart: {root_heart}"
+    );
+    assert!(
+        interactive.matches("vk-ui-avatar--reader").count() == 1
+            && interactive.matches("vk-ui-avatar--sm").count() == 1,
+        "root avatar 44, reply avatar 32: {interactive}"
+    );
 
     let readonly = Owner::new().with(|| {
         view! {

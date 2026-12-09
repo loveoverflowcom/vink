@@ -682,8 +682,10 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
           check(await page.eval(`(() => {
             const field = ${q(ROOT_EDITOR)};
             const send = document.querySelector(${JSON.stringify(ROOT_SEND)});
+            // #976: an idle composer clips Send; when shown it sits below the field.
+            const sent = send.getBoundingClientRect();
             return getComputedStyle(field).overflowX !== 'hidden' && field.scrollWidth <= field.clientWidth + 1 &&
-              field.getBoundingClientRect().bottom <= send.getBoundingClientRect().top + 1;
+              (sent.width <= 1 || field.getBoundingClientRect().bottom <= sent.top + 1);
           })()`), '#860 enlarged placeholder wraps above the actions at the narrow measure');
         }
         await page.capture(`328-discussion-guest-${width}-${theme}-${scale}`, {
@@ -736,10 +738,15 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     check(saveWrite.count() === 0, '#559 opening and dismissing Auth from Lưu does not save');
     saveWrite.close();
 
+    // #976: a pointer reaches Gửi after focusing the idle field; pressing it keeps the editor's focus.
+    await page.click(ROOT_EDITOR);
     await page.click(ROOT_SEND);
     await page.waitFor(isOpen, 'empty guest Send opens Auth');
     await page.key('Escape');
-    await page.waitFor(`!${isOpen} && ${active(ROOT_SEND.slice(1))}`, 'empty intent returns to Send');
+    await page.waitFor(`!${isOpen} && document.activeElement && document.activeElement !== document.body`, 'empty intent closes Auth');
+    const focusOwner = await page.eval('document.activeElement.id || document.activeElement.className');
+    console.log('#976 empty guest intent returned focus to:', focusOwner);
+    check([ROOT_EDITOR.slice(1), ROOT_SEND.slice(1)].includes(focusOwner), '#976 empty intent returns focus to the composer (editor or Gửi)');
     await page.eval(`${q(ROOT_EDITOR)}.focus()`);
     await page.key('Enter');
     await page.typeAtEnd(ROOT_EDITOR, '  ');

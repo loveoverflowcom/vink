@@ -56,10 +56,13 @@
 .vk-discussion-root,
 .vk-discussion-thread {
   --vk-discussion-root-author-inset: calc(var(--vk-size-avatar-reader) + var(--vk-space-3));
+  --vk-discussion-reply-author-inset: calc(var(--vk-size-avatar-sm) + var(--vk-space-3));
   --vk-discussion-reply-inset: clamp(20px, var(--vk-space-6), 28px);
 }
+/* #976: the thread's own width decides the content column, so enlarged text reflows too. */
+.vk-discussion-thread { container: vk-discussion-thread / inline-size; }
 .vk-discussion-byline {
-  --vk-discussion-author-inset: calc(var(--vk-size-avatar-md) + var(--vk-space-3));
+  --vk-discussion-author-inset: var(--vk-discussion-reply-author-inset);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -94,6 +97,7 @@
 .vk-discussion-byline + .vk-discussion-context { margin-block-start: calc(min(var(--vk-space-2), 8px) * -1); }
 /* The branch owns one line. Empty/closed composers remain mounted but take no space. */
 .vk-discussion-reply-lane {
+  --vk-discussion-rail-x: calc(var(--vk-discussion-reply-inset) / -2);
   position: relative;
   display: grid;
   gap: var(--vk-space-3);
@@ -107,12 +111,22 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline-start: calc(var(--vk-discussion-reply-inset) / -2);
+  inset-inline-start: var(--vk-discussion-rail-x);
   border-inline-start: 1px solid var(--vk-outline-variant);
   pointer-events: none;
 }
+/* #976: the reply being answered is marked by a 2px primary segment over the rail, not a fill.
+   The composer heading names the same target, so colour is not the only signal. */
+.vk-discussion-replies .vk-discussion-comment[data-reply-target="true"] { position: relative; }
+.vk-discussion-replies .vk-discussion-comment[data-reply-target="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--vk-discussion-rail-x) - 0.5px);
+  border-inline-start: 2px solid var(--vk-primary);
+  pointer-events: none;
+}
 .vk-discussion-comment:focus { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
-.vk-discussion-comment[data-reply-target="true"] { border-radius: var(--vk-radius-md); background: color-mix(in srgb, var(--vk-primary-container) 32%, transparent); }
 .vk-discussion-body {
   color: var(--vk-on-surface);
   font-family: var(--vk-type-reading-font);
@@ -143,8 +157,7 @@
   overflow-wrap: anywhere;
 }
 .vk-discussion-status { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
-.vk-discussion-action-segment { gap: var(--vk-space-1); }
-.vk-discussion-action-segment[data-root="true"] { gap: 2px; }
+.vk-discussion-action-segment { gap: var(--vk-space-1); margin-inline-start: calc(-1 * var(--vk-space-2)); }
 /* Pen Flight and comment hearts share the 48px endorsement target, including compact density. */
 .vk-endorsement .vk-ui-toggle__control {
   min-block-size: max(48px, var(--vk-density-control-height));
@@ -160,8 +173,8 @@
 .vk-endorsement[data-kind="comment"] .vk-ui-toggle__count[data-count="known"]::before { content: "·\00a0"; }
 .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
   color: var(--vk-primary);
-  background-color: var(--vk-surface-container-low);
-  border-color: var(--vk-primary);
+  background-color: transparent;
+  border-color: transparent;
 }
 /* Pending occupies the button's reserved arc slot. Keep its announcement without moving
  * the surrounding actions or opening a feedback row. */
@@ -330,47 +343,21 @@
 }
 /* Foreground and fill switch together. Cross-fading opposite palettes loses text contrast. */
 .vk-discussion-action-segment :is(.vk-ui-toggle__control, .vk-ui-button) { transition-property: border-color; }
-.vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control {
-  padding: 0 14px 0 12px;
-  border-width: 1px;
-  border-radius: 24px 6px 6px 24px;
-}
-.vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control:not([data-pressed="true"]) {
-  background-color: var(--vk-secondary-container);
-  color: var(--vk-on-secondary-container);
-}
-.vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"]:only-child .vk-ui-toggle__control {
-  border-radius: var(--vk-radius-full);
-}
-.vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-state="disabled"] {
-  background-color: var(--vk-surface-container-highest);
-  color: var(--vk-on-surface-variant);
-}
-.vk-discussion-action-segment[data-root="true"] > .vk-ui-action .vk-ui-button--tonal {
+/* #976: Ưng, Trả lời and Gỡ are quiet text actions on both tiers with a 48px target. Only the
+   open root Trả lời (aria-expanded) takes the secondary container. */
+.vk-discussion-action-segment .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control,
+.vk-discussion-action-segment .vk-ui-button--text {
   min-block-size: max(48px, var(--vk-density-control-height));
-  padding: 0 16px 0 12px;
-  border: 0;
-  border-radius: 6px 24px 24px 6px;
+  padding: 0 var(--vk-space-3) 0 var(--vk-space-2);
+  border-radius: var(--vk-radius-full);
+}
+.vk-discussion-action-segment .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control:not([data-pressed="true"], [data-state="disabled"]),
+.vk-discussion-action-segment .vk-ui-button--text:not([aria-expanded="true"], [aria-disabled="true"]) {
+  color: var(--vk-on-surface-variant);
+}
+.vk-discussion-action-segment .vk-ui-button--text[aria-expanded="true"] {
   background-color: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
-}
-.vk-discussion-action-segment[data-root="true"] > .vk-ui-action:only-child .vk-ui-button--tonal {
-  border-radius: var(--vk-radius-full);
-}
-.vk-discussion-action-segment[data-root="true"] > .vk-ui-action .vk-ui-button--tonal[aria-expanded="true"] {
-  background-color: var(--vk-primary-container);
-  color: var(--vk-on-primary-container);
-  font-weight: var(--vk-type-section-weight);
-}
-.vk-discussion-replies .vk-discussion-action-segment {
-  gap: 4px;
-  margin-inline-start: calc(-1 * var(--vk-space-2));
-}
-.vk-discussion-replies .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control,
-.vk-discussion-replies .vk-discussion-action-segment .vk-ui-button--text {
-  padding: 0 10px;
-  border-radius: var(--vk-radius-full);
-  color: var(--vk-on-surface-variant);
 }
 .vk-discussion-static-endorsement {
   background: var(--vk-surface-container-high);
@@ -378,13 +365,19 @@
   font-size: var(--vk-type-label-size);
   font-weight: var(--vk-type-label-weight);
 }
-@media (min-width: 1024px) {
-  .vk-discussion-root > .vk-discussion-thread {
-    --vk-discussion-reply-inset: var(--vk-discussion-root-author-inset);
-  }
-  .vk-discussion-root > .vk-discussion-thread > .vk-discussion-comment > :is(.vk-discussion-status, .vk-discussion-body, .vk-discussion-actions),
-  .vk-discussion-root > .vk-discussion-thread > .vk-discussion-shared-reason {
+/* #976: avatar column | content column once the thread has room (#615 used 1024px). The rail
+   passes through the root avatar's centre; narrower threads keep #616's edge layout. */
+@container vk-discussion-thread (min-width: 20rem) {
+  .vk-discussion-thread > .vk-discussion-comment > :not(.vk-discussion-byline),
+  .vk-discussion-thread > .vk-discussion-shared-reason {
     margin-inline-start: var(--vk-discussion-root-author-inset);
+  }
+  .vk-discussion-replies .vk-discussion-comment > :not(.vk-discussion-byline) {
+    margin-inline-start: var(--vk-discussion-reply-author-inset);
+  }
+  .vk-discussion-reply-lane {
+    --vk-discussion-reply-inset: var(--vk-discussion-root-author-inset);
+    --vk-discussion-rail-x: calc(var(--vk-size-avatar-reader) / 2 - var(--vk-discussion-root-author-inset));
   }
 }
 @media (max-width: 759px) {
@@ -557,9 +550,7 @@
 
 .vk-discussion-thread > .vk-muted { margin: 0; padding-inline: 16px; }
 @media (forced-colors: active) {
-  .vk-discussion-action-segment[data-root="true"] .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control,
-  .vk-discussion-action-segment[data-root="true"] > .vk-ui-action .vk-ui-button--tonal { border: 1px solid ButtonText; }
-  .vk-discussion-action-segment[data-root="true"] .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) { border-color: Highlight; }
+  .vk-discussion-action-segment .vk-ui-button--text[aria-expanded="true"] { border: 1px solid Highlight; }
   .vk-feedback-composer--tonal .vk-ui-field--floating .vk-ui-field__control { border: 1px solid ButtonText; }
   .vk-discussion-comment[data-reply-target="true"],
   .vk-discussion-remove-confirm { outline: 2px solid Highlight; }

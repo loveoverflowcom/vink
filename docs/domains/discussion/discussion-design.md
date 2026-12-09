@@ -295,7 +295,7 @@ vùng riêng, xác nhận gỡ, biên nhận chờ duyệt và thông báo đón
 
 ## Composer Markdown compact (#618)
 
-Nhận xét gốc và phản hồi dùng chung mặt filled tonal theo delta #849. Chọn chữ hoặc bấm Aa mở một hàng định dạng trong composer, dành chỗ cho nội dung và không phủ heading hoặc hành động; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Đậm và Nghiêng báo trạng thái đang áp dụng trên vùng chọn hoặc caret bằng pressed; trạng thái pha trộn không giả là toàn bộ đang bật. Lệnh Comment chia hoặc bỏ dấu Markdown khi có thể bảo toàn cấu trúc; vùng chọn cắt qua cấu trúc lồng phức tạp được giữ nguyên và báo lỗi thay vì sửa sai nháp. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
+Nhận xét gốc và phản hồi dùng chung ô soạn gạch chân theo [delta #976](#976-ô-soạn-gạch-chân-và-phân-tầng-nhận-xét). Chọn chữ hoặc bấm Aa mở một hàng định dạng trong composer, dành chỗ cho nội dung và không phủ heading hoặc hành động; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Đậm và Nghiêng báo trạng thái đang áp dụng trên vùng chọn hoặc caret bằng pressed; trạng thái pha trộn không giả là toàn bộ đang bật. Lệnh Comment chia hoặc bỏ dấu Markdown khi có thể bảo toàn cấu trúc; vùng chọn cắt qua cấu trúc lồng phức tạp được giữ nguyên và báo lỗi thay vì sửa sai nháp. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
 
 Enter xuống dòng; xác thực trả về nháp. Khi đóng nhận xét, controller giữ nội dung và chỉ hiện phục hồi sao chép nếu có nháp; không mount editor cho đến khi mở lại. Khi đổi chủ sở hữu, giải phóng view và đọc lại nháp của controller. Nội dung đã gửi dùng renderer của Reader, heading hiển thị cỡ chữ nhận xét và ảnh chỉ hiện nhãn. Giữ inset tác giả, đường nối và vị trí phản hồi theo #616.
 
@@ -368,6 +368,8 @@ hành thật, trình đọc màn hình thật, Safari/Firefox.
 
 ## 849. Ô soạn filled tonal và danh sách công khai rỗng
 
+[#976](#976-ô-soạn-gạch-chân-và-phân-tầng-nhận-xét) thay bề mặt tonal của ô soạn; trạng thái công khai rỗng vẫn theo bảng dưới.
+
 [Issue #849](https://github.com/loveoverflowcom/vink/issues/849) ghi hướng đã chọn ngày
 05/12/2026 và hai quan sát từ ảnh crop. Bố cục dưới đây là bảng trạng thái của revision
 này. Kích thước, theme và SHA của ảnh crop chưa được xác định.
@@ -396,3 +398,66 @@ nút gửi khi caller chọn compact. `EmptyState` nhận mark trang trí bằng
 cùng chữ và trạng thái từ Discussion. Kiểm lại hai theme, 320/390/834/1440 CSS px,
 chữ 100%/200%, pointer, Tab và forced-colors. Đối chiếu public empty với tải, lỗi,
 phân trang và tier riêng trước khi báo đạt.
+
+## 976. Ô soạn gạch chân và phân tầng nhận xét
+
+[Issue #976](https://github.com/loveoverflowcom/vink/issues/976) ghi hướng chủ sản phẩm duyệt ngày
+09/12/2026: ô soạn gạch chân học cách YouTube mở dần thao tác, nhận xét gốc và phản hồi phân tầng
+rõ hơn. [Redesign r01](https://drive.google.com/drive/folders/1VZ-jgNPdJJmXWrZ9G7z59B_1qvvI-lBv)
+là DESIGN_PROPOSED, chỉ tham chiếu hướng. Phần này thay bề mặt tonal của #849, nền đích trả lời
+của #616 và nút Ưng/Trả lời tonal ở gốc. Quyền ghi, premoderation, biên nhận, nháp, phục hồi,
+thứ tự provider, copy và hai tầng phẳng giữ nguyên.
+
+```text
+#feedback-region · h2 Nhận xét (Literata)
+  #root-composer · nền trang, không pill hoặc viền bao
+    nghỉ: [ô nhập Literata 1 dòng · gạch chân 1px --vk-field-outline]
+          Aa và Gửi ẩn bằng clip, vẫn trong cây trợ năng và thứ tự Tab
+    mở (focus trong ô, có chữ, CodeMirror, thanh định dạng, lỗi định dạng, lý do chặn):
+      [ô nhập 3–8 dòng · focus: vạch 2px --vk-primary mở từ giữa]
+      [Aa] [B · I · Liên kết · ⋯ · xuống dòng] ………… [Gửi]
+      lý do chặn gửi · lỗi định dạng
+  biên nhận · Bạn đã gửi · Công khai · #root-list như #808/#849
+  #thread-[id] · container vk-discussion-thread
+    gốc: [avatar 44] | Tên 600 · thời gian caption → ngữ cảnh → thân Literata → Ưng · Trả lời · Gỡ
+    trục phản hồi: rail 1px --vk-outline-variant qua tâm avatar gốc
+      phản hồi: [avatar 32] | Tên · thời gian → Đang trả lời <tên> → thân → thao tác
+      đích đang trả lời: đoạn rail 2px --vk-primary, không nền
+      ô trả lời: đoạn rail 2px --vk-primary · Trả lời <tên> · Về nhận xét gốc · × → ô soạn gạch chân
+```
+
+- **Ô soạn.** Textarea native dùng `FieldVariant::Underline`; host CodeMirror dùng cùng gạch chân,
+  padding 8px dọc, không padding ngang, font Literata cỡ body, line-height body. Hover đổi
+  vạch 1px sang `--vk-on-surface`. Focus vẽ vạch 2px `--vk-primary` mở từ giữa trong
+  `--vk-duration-short`; giảm chuyển động thì hiện ngay. Forced-colors dùng outline Highlight.
+  Đổi native ↔ CodeMirror giữ hàng 1 của cùng grid nên chiều ngang và vạch không đổi.
+- **Thao tác ô soạn.** Hàng sau ô nhập: Aa (Text 48px), thanh định dạng ngay sau Aa và tự xuống
+  dòng, Gửi cuối hàng. Gửi là Tonal khi rỗng và vẫn bấm được để giải thích hoặc mở Auth, Filled
+  khi có chữ, luôn có icon và chữ “Gửi”. Khi ô soạn hẹp hơn 20rem, thanh định dạng xuống một hàng
+  riêng dưới Aa/Gửi. Nhấn Gửi khi đang gõ không đóng hàng này trước mouse-up.
+- **Phân tầng.** Khi nhánh rộng từ 20rem, thân, ngữ cảnh, trạng thái và thao tác nằm trong cột
+  nội dung: gốc lùi `--vk-discussion-root-author-inset` (44 + space-3), phản hồi lùi avatar 32 +
+  space-3. Hẹp hơn (320/200%) thì nội dung về biên như #616. Trục phản hồi bắt đầu từ cột nội
+  dung gốc, rail đi qua tâm avatar gốc. Khoảng giữa các nhánh 28px, giữa phản hồi 20px.
+- **Thao tác nhận xét.** Ưng, Trả lời và Gỡ là nút chữ `on-surface-variant`, vùng nhấn 48px,
+  không nền mặc định. Chỉ Trả lời đang mở (`aria-expanded=true`) dùng `secondary-container`.
+  Ưng đã chọn dùng tim đầy và `--vk-primary`; pending, chưa rõ, lỗi, chỉ đọc, bị chặn và số
+  đếm giữ facts cùng copy hiện có.
+
+| Trạng thái | Trình bày |
+| --- | --- |
+| Nghỉ / hover | Vạch 1px outline; hover vạch on-surface; Aa/Gửi ẩn bằng clip |
+| Focus chuột, chạm hoặc Tab | Vạch 2px primary, ô 3 dòng, hàng Aa · Gửi hiện, không đổi nền |
+| Có chữ / định dạng | Gửi Filled; thanh B · I · Liên kết · ⋯ ngay sau Aa |
+| Lỗi định dạng / gửi bị chặn | Lý do hiện dưới hàng thao tác, kể cả khi ô không có focus |
+| Đang gửi / chưa rõ / biên nhận | Gửi pending; khối biên nhận và đối soát như #808 |
+| Trả lời | Đích và ô trả lời có đoạn rail 2px primary; Trả lời gốc mở dùng secondary-container |
+| Đóng / chỉ đọc | Như #722/#808: không ô soạn, thẻ nháp giữ nguyên |
+
+| Lựa chọn | Quyết định và lý do |
+| --- | --- |
+| CHOICE-01 | **Footer mở dần (B).** Ô nghỉ chỉ có vạch. Aa/Gửi dùng clip thay vì `display:none`, nên Tab, `.focus()` và trình đọc màn hình vẫn tìm thấy; khách bấm vào ô rồi Gửi để mở Auth như trước. Lý do chặn luôn hiện cùng hàng thao tác |
+| CHOICE-02 | **Phẳng + rail (A).** Bỏ nền đích trả lời; đoạn rail 2px primary cùng tiêu đề “Trả lời <tên>” và × nên tín hiệu không chỉ dựa vào màu |
+| CHOICE-03 | **Underline dùng chung (A).** `CompactField` truyền `FieldVariant::Underline`; không thêm prop cho `FeedbackComposer` |
+| Font khi nhập | **Literata** cho cả textarea và CodeMirror: khớp thân nhận xét đã đăng; CodeMirror trước đó dùng font mặc định monospace |
+

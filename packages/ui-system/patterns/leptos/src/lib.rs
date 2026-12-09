@@ -855,7 +855,7 @@ pub fn DiscussionThread(
                 .unwrap_or_else(|| view! { <p class="vk-muted">"Bình luận gốc không còn hiển thị."</p> }.into_any())}
             <div class="vk-discussion-reply-lane">
                 <div class="vk-discussion-reply-group min-w-0" hidden=move || facts.get().replies.is_empty() && !has_more_replies.get()>
-                    <ul class="vk-discussion-replies grid gap-[16px] [list-style:none] p-0 m-0 [border:0]" aria-label="Phản hồi theo thứ tự cũ đến mới">
+                    <ul class="vk-discussion-replies grid gap-[calc(var(--vk-space-4)+var(--vk-space-1))] [list-style:none] p-0 m-0 [border:0]" aria-label="Phản hồi theo thứ tự cũ đến mới">
                         <For each=move || { facts.get().replies.into_iter().map(|comment| comment.id).collect::<Vec<_>>() } key=|id| id.clone()
                             children=move |id| {
                                 let comment = Memo::new(move |_| facts.get().replies.into_iter().find(|comment| comment.id == id));
@@ -943,17 +943,14 @@ fn discussion_comment(
     let author_id = format!("comment-{}-author", comment.id);
     let context_id = format!("comment-{}-context-author", comment.id);
     let author_label = comment.author.name.clone();
-    // The flat reply tier uses a smaller avatar than the root (#615).
+    // #976: the root keeps the Reader avatar; the flat reply tier steps down to 32px.
     let size = if is_root {
         AvatarSize::Reader
     } else {
-        AvatarSize::Medium
+        AvatarSize::Small
     };
-    let surface = if is_root {
-        vink_ui::ActionSurface::Tonal
-    } else {
-        vink_ui::ActionSurface::Standard
-    };
+    // #976: both tiers use quiet text actions; only the open root Trả lời gains a fill.
+    let surface = vink_ui::ActionSurface::Standard;
     let published_at = comment.author.published_at.clone();
     let is_target = Signal::derive(move || {
         !is_root
@@ -1007,7 +1004,7 @@ fn discussion_comment(
                         let reply_button_id = reply_button_id.clone();
                         if is_root {
                             view! {
-                                <Button id=reply_button_id variant=ButtonVariant::Tonal leading=IconName::Reply
+                                <Button id=reply_button_id variant=ButtonVariant::Text leading=IconName::Reply
                                     expanded=reply_expanded on_press=move |_| on_reply.run(reply_id.clone())>"Trả lời"</Button>
                             }.into_any()
                         } else {
@@ -1705,7 +1702,7 @@ mod tests {
             }
             .to_html()
         });
-        for (id, size) in [("root", "reader"), ("reply", "md")] {
+        for (id, size) in [("root", "reader"), ("reply", "sm")] {
             let start = html
                 .find(&format!(r#"id="comment-{id}-author""#))
                 .expect("linked author");

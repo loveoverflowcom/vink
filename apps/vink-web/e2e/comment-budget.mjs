@@ -49,6 +49,8 @@ export async function commentBudget(page, {args, check}) {
       const supported=await page.eval("!!document.querySelector('"+activation+"')");
       if(supported) {
         await page.eval("document.querySelector('#root-composer-format').addEventListener('click',e=>vkTiming.intent=e.timeStamp,{once:true,capture:true})");
+        // #976: Aa is clipped while idle; focusing the field reveals it, as a reader does.
+        await page.click('#root-composer');
         await page.click(activation);
         await page.waitFor("!!document.querySelector('"+rich+"')", 'compact root ready');
       }
