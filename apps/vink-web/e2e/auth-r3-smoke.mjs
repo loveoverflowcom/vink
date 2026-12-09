@@ -83,6 +83,7 @@ function inspectAuth(mode, contrast) {
     noDeletion: !(dialog ?? document.querySelector('#account-session'))
       .querySelector('#open-account-deletion, #account-deletion-settings-link, #account-deletion-link, #delete-account-form'),
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
+    submitGap: Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * 1.5) <= 1,
     actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
     account: account && accountRow ? {
       text: account.textContent.trim(), prompt: accountRow.firstElementChild.textContent.trim(),
@@ -165,7 +166,7 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
   );
   const { account, buttons } = result;
   check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&
-    result.actionGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
+    result.submitGap && result.actionGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
     result.fields.every((f, i) => f.height >= 56 && f.underline && f.targetsFit &&
       f.lineWidth === (f.focused ? 2 : 1) && f.lineContrast >= 3 &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&

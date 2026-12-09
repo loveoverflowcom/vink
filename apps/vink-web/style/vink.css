@@ -407,6 +407,7 @@ a {
   }
 }
 .vk-auth-entry .vk-account-actions { display: grid; gap: var(--vk-space-3); margin-block-start: var(--vk-space-1); }
+.vk-auth-entry form.vk-account-form > .vk-account-actions { margin-block-start: var(--vk-space-3); }
 .vk-auth-entry .vk-account-actions > .vk-ui-action {
   min-inline-size: 0;
   align-items: stretch;
