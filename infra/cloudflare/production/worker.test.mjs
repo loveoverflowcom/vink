@@ -369,3 +369,38 @@ test('Product API request scopes reach the App without trusting internal headers
     assert.equal(forwarded.headers.get('X-Vink-Client-IP'), '192.0.2.2');
   }
 });
+
+test('crawler documents reach App with either package and private headers stay on their routes', async () => {
+  for (const standalone of [false, true]) {
+    const html = () => new Response('Web', {headers: {'content-type': 'text/html'}});
+    const serve = handler(standalone ? {...index, '/': {}} : index, req => {
+      const path = new URL(req.url).pathname;
+      if (path.endsWith('.xml') || path === '/robots.txt') {
+        return new Response(req.method === 'HEAD' ? null : path, {headers: {
+          'content-type': path.endsWith('.xml') ? 'application/xml' : 'text/plain',
+        }});
+      }
+      return html();
+    });
+    const bindings = {...env, ASSETS: {fetch: html}};
+    for (const path of ['/robots.txt', '/sitemap.xml', ...['works', 'profiles', 'tags', 'collections'].map(s => '/sitemap-' + s + '.xml')]) {
+      for (const method of ['GET', 'HEAD']) {
+        const response = await send(serve, path, {method}, bindings);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.equal(response.headers.get('content-type'), path.endsWith('.xml') ? 'application/xml' : 'text/plain');
+        assert.equal(await response.text(), method === 'HEAD' ? '' : path);
+      }
+      for (const host of ['admin.vink.forum', 'test.vink.forum', 'preview.pages.dev']) {
+        const response = await serve(new Request('https://' + host + path), bindings);
+        assert.equal(response.status, 404);
+        assert.match(response.headers.get('x-robots-tag'), /noindex/);
+      }
+    }
+    for (const path of ['/ban-viet/edit', '/toi', '/toi/quyen-rieng-tu', '/thong-bao', '/@abc/da-luu', '/?mode=following', '/tac-pham/123/tham/abc', '/', '/tac-pham/123', '/@toi-nguyen']) {
+      const response = await send(serve, path, {headers: {accept: 'text/html'}}, bindings);
+      assert.equal(response.headers.get('x-robots-tag'),
+        ['/', '/tac-pham/123', '/@toi-nguyen'].includes(path) ? null : 'noindex', path);
+    }
+  }
+});

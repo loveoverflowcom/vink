@@ -28,10 +28,13 @@ const asset = path => {
 };
 createServer((req, res) => {
   if (req.headers.host !== 'localhost:' + port) { res.writeHead(400).end(); return; }
+  res.setHeader('x-robots-tag', security['x-robots-tag']);
+  res.setHeader('cache-control', 'no-store');
   if (req.url.startsWith('/api/v1/staff/')) {
     const upstream = request({ hostname: '127.0.0.1', port: apiPort, path: req.url,
       method: req.method, headers: req.headers }, reply => {
-      res.writeHead(reply.statusCode, reply.headers);
+      res.writeHead(reply.statusCode, {...reply.headers,
+        'x-robots-tag': security['x-robots-tag'], 'cache-control': 'no-store'});
       reply.on('error', () => res.destroy()).pipe(res);
     });
     upstream.on('error', () => res.headersSent ? res.destroy() : res.writeHead(502).end());
@@ -40,7 +43,6 @@ createServer((req, res) => {
     return;
   }
   for (const [name, value] of Object.entries(security)) res.setHeader(name, value);
-  res.setHeader('cache-control', 'no-store');
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
   const path = new URL(req.url, 'http://localhost').pathname;
   // Files have an extension; every other path is an app route served by index.html.

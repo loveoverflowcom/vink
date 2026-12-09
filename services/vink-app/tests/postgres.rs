@@ -155,6 +155,8 @@ mod reputation_projection;
 mod reputation_statistics;
 #[path = "postgres/saved_works.rs"]
 mod saved_works;
+#[path = "postgres/sitemap.rs"]
+mod sitemap;
 #[path = "postgres/social_retirement.rs"]
 mod social_retirement;
 #[path = "postgres/staff_session.rs"]

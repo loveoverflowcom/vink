@@ -27,6 +27,7 @@ mod proto_fixtures;
 mod reports;
 mod reputation;
 mod saved_works;
+mod sitemap;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
 mod staff_members;
@@ -398,6 +399,7 @@ fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(playground)
         .merge(health::routes())
+        .merge(sitemap::routes())
         .nest("/api/v1", api)
 }
 

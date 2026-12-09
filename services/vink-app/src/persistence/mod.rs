@@ -37,6 +37,7 @@ pub mod reputation_projection;
 pub mod reputation_read;
 pub mod reputation_statistics;
 mod saved_works;
+pub(crate) mod sitemap;
 mod social_retirement;
 mod taxonomy;
 pub mod work_view;

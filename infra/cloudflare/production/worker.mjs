@@ -20,8 +20,18 @@ const textError = (status, message) => new Response(message, {
     "x-robots-tag": "noindex", "x-content-type-options": "nosniff" },
 });
 
-// Reserve API, probes and asset-like paths even when opened in the address bar.
+export function privateDocument(url) {
+  return /^\/(?:ban-viet|toi|thong-bao)(?:\/|$)/.test(url.pathname) ||
+    /^\/@[^/]+\/da-luu\/?$/.test(url.pathname) ||
+    /^\/tac-pham\/[^/]+\/tham\/[^/]+\/?$/.test(url.pathname) ||
+    (url.pathname === "/" && url.searchParams.get("mode") === "following");
+}
+
+// Crawler documents come from App in both the standalone and SSR topologies.
 export function spaRoute(path, method, accept) {
+  if (/^\/(?:robots\.txt|sitemap(?:-(?:works|profiles|tags|collections))?\.xml)$/.test(path)) {
+    return method === "GET" || method === "HEAD" ? "discovery" : "method";
+  }
   if (/^\/api\/v1(?:\/|$)/.test(path) || /^\/health\/(live|ready)$/.test(path)) return "api";
   if (/^\/(api|health|pkg|_v|_h|_z)(?:\/|$)/.test(path) || /\.[^/]+\/?$/.test(path)) return "missing";
   if (method !== "GET" && method !== "HEAD") return "method";
@@ -118,6 +128,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
           }
           return new Response(request.method === "HEAD" ? null : page.body, { headers: {
             "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+            ...(privateDocument(url) && { "x-robots-tag": "noindex" }),
             "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
           } });
         } catch { return textError(502, "Document storage unavailable"); }
@@ -143,6 +154,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       const upstream = await originFetch(new Request(target, { method: request.method,
         body: request.body, duplex: "half", headers, redirect: "manual" }), { cache: "no-store" });
       const result = new Response(upstream.body, upstream);
+      if (privateDocument(url)) result.headers.set("x-robots-tag", "noindex");
       // READ-01 endpoints alone may retain an App-supplied private revalidation contract.
       const publicRead = /^\/api\/v1\/works(?:\/[0-9a-f-]+\/(?:reader|publication))?$/.test(url.pathname);
       if (!publicRead || !["GET", "HEAD"].includes(request.method) || headers.has("cookie") ||

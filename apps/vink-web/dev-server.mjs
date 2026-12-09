@@ -1,9 +1,9 @@
-// Loopback host for the standalone artifact. Only API/probes go to the local Rust service.
+// Loopback host for the standalone artifact. App serves API, probes and public crawler documents.
 import {createServer, request as proxy} from 'node:http';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {resolve, extname} from 'node:path';
-import {spaRoute} from '../../infra/cloudflare/production/worker.mjs';
+import {privateDocument, spaRoute} from '../../infra/cloudflare/production/worker.mjs';
 
 const [site = 'target/spa', portArg = '8080', apiPortArg = '3000'] = process.argv.slice(2);
 function port(value) {
@@ -28,7 +28,7 @@ createServer(async (req, res) => {
   }
   const url = new URL(req.url, 'http://' + req.headers.host);
   const route = spaRoute(url.pathname, req.method, req.headers.accept);
-  if (route === 'api') {
+  if (route === 'api' || route === 'discovery') {
     const upstream = proxy({hostname: host, port: apiPort, path: url.pathname + url.search,
       method: req.method, headers: {...req.headers, host: host + ':' + apiPort}}, reply => {
       res.writeHead(reply.statusCode, reply.headers);
@@ -49,6 +49,7 @@ createServer(async (req, res) => {
     const info = await stat(file);
     if (!info.isFile()) return fail(404, 'Not found');
     res.writeHead(200, {'content-type': types[extname(file)] ?? 'application/octet-stream',
+      ...(!asset && privateDocument(url) && {'x-robots-tag': 'noindex'}),
       'content-length': info.size, 'cache-control': favicon ? 'no-cache' : asset ? 'public, max-age=31536000, immutable' : 'no-store'});
     if (req.method === 'HEAD') res.end();
     else createReadStream(file).on('error', () => res.destroy()).pipe(res);

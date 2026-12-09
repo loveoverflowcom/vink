@@ -20,6 +20,36 @@ function inspectHead(doc) {
 export async function publicHeadMatrix(page, base, { work, profile, collection, tag }, check) {
   const inspect = '(' + inspectHead.toString() + ')';
   const read = () => page.eval(inspect + '(document)');
+  async function locations(path, root) {
+    const response = await fetch(base + path);
+    check(response.status === 200 && response.headers.get('content-type')?.startsWith('application/xml'),
+      'sitemap XML ' + path);
+    const xml = await response.text();
+    return page.eval(`(() => {
+      const doc = new DOMParser().parseFromString(${JSON.stringify(xml)}, 'application/xml');
+      if (doc.documentElement.localName !== ${JSON.stringify(root)} ||
+          doc.documentElement.namespaceURI !== 'http://www.sitemaps.org/schemas/sitemap/0.9')
+        throw Error('Invalid sitemap');
+      return [...doc.querySelectorAll('loc')].map(el => el.textContent);
+    })()`);
+  }
+  const pages = await locations('/sitemap.xml', 'sitemapindex');
+  const published = [];
+  for (const pageUrl of pages) {
+    const child = new URL(pageUrl);
+    check(child.origin === base, 'sitemap belongs to the public origin');
+    for (const href of await locations(child.pathname, 'urlset')) {
+      const url = new URL(href);
+      check(url.origin === base && !url.search && !url.hash &&
+        /^(?:\/|\/@[^/]+|\/(?:tac-pham|the|bo-suu-tap)\/[^/]+)$/.test(url.pathname),
+        'public canonical location ' + url.pathname);
+      published.push(href);
+    }
+  }
+  check(new Set(published).size === published.length, 'canonical URLs appear once');
+  for (const path of ['/', work, profile, collection, tag]) {
+    check(published.includes(base + path), 'sitemap includes ' + path);
+  }
   const matrix = [
     ['/', 'WebSite'], [tag, null], [profile, null], [work, 'CreativeWork'], [collection, null],
   ];

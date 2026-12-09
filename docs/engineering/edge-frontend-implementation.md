@@ -24,7 +24,7 @@ export RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain
 VINK_BIND=127.0.0.1:3000 VINK_PUBLIC_ORIGIN=http://127.0.0.1:8080 target/debug/vink-app serve-api
 ```
 
-Node phục vụ asset ở loopback và chuyển API/health tới cổng thứ hai. Cần đặt public origin của App trùng URL frontend để các thao tác đăng nhập/lưu vượt kiểm tra Origin. Cấu hình socket/UID, mail outbox và DB của Identity theo [runbook auth](../domains/accounts/authentication-operations.md). Lane `cargo xtask verify web --scenario standalone` tự dựng scratch App/Identity và chạy Chrome. [Cấu hình credential test](scoped-workflows.md)
+Node phục vụ asset ở loopback và chuyển API, health, robots và sitemap tới cổng App. Cần đặt public origin của App trùng URL frontend để các thao tác đăng nhập/lưu vượt kiểm tra Origin. Cấu hình socket/UID, mail outbox và DB của Identity theo [runbook auth](../domains/accounts/authentication-operations.md). Lane `cargo xtask verify web --scenario standalone` tự dựng scratch App/Identity và chạy Chrome. [Cấu hình credential test](scoped-workflows.md)
 
 Container target `api` của [Containerfile](../../infra/Containerfile) build `vink-app` với `--no-default-features`; runtime dùng `serve-api`. Target `worker` cũng bỏ dependency Leptos. `cargo xtask infra build-images docker linux/amd64 --api-only` đóng gói bộ `api/worker/identity`. Workflow publish-images có input `api_only=true` để smoke/publish ba image backend; giữ `website=false` khi chọn bộ này. Build frontend và API thực thi độc lập.
 
@@ -42,6 +42,21 @@ Host App với `legacy-ssr` ghi head theo projection công khai vào HTML trả 
 
 Hai host công bố PNG 96 px tại `/pkg/brand/vpen-r1-mark-light-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Thẻ SVG thích ứng tiếp tục theo theme trình duyệt. Ảnh chia sẻ vuông dùng mark R1 512 px. [Nguồn V-pen R1](../../apps/vink-web/assets/brand/README.md)
 
+### Khám phá URL và quyền lập chỉ mục
+
+Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitemap.xml` và bốn tệp sitemap con tới App ở cả hai chế độ. App dựng URL bằng `VINK_PUBLIC_ORIGIN`. Sitemap tác phẩm gồm cả trang chủ. Ba tệp còn lại lấy handle hiện hành, slug của thẻ đang hoạt động và ID bộ sưu tập từ projection công khai đã duyệt. Các tệp dùng `no-store`, bỏ `lastmod` và chỉ chứa URL gốc của từng thực thể. [Handler](../../services/vink-app/src/http/sitemap.rs) · [Truy vấn](../../services/vink-app/src/persistence/sitemap.rs)
+
+| Document trên host công khai | Sitemap | Kết quả crawler |
+| --- | --- | --- |
+| Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, bộ sưu tập công khai đã duyệt | Có | SSR xuất metadata của projection. Standalone trả shell trung tính rồi đọc projection sau khi mount. |
+| Reader Hidden, ReviewWithdrawn, AuthorDeleted có trang thay thế | Loại | SSR 200, noindex, no-store. Reader giữ thông tin thay thế và nhận xét theo quyền hiện hành. |
+| Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Standalone phân giải trạng thái sau khi tải shell. |
+| Bàn viết, tài khoản, thông báo, danh sách đã lưu, người Thấm và feed đang theo dõi | Loại | Worker gắn `X-Robots-Tag: noindex` trên document. Đăng nhập Vink Web mở trong giao diện, API kiểm tra phiên tại từng thao tác. |
+| API, asset và biến thể query | Loại | API Reader có hợp đồng conditional read riêng. Robots cho phép tải asset để render. |
+| Host Admin, preview và test | Loại | Host Admin có meta tĩnh và header riêng. Preview của Worker từ chối document, host test đã ngừng phục vụ. |
+
+Mỗi tệp con có tối đa 50.000 URL, truy vấn chỉ lấy khóa URL và tối đa một hàng bổ sung để phát hiện tràn. Khi một nhóm vượt giới hạn hoặc câu lệnh PostgreSQL quá ba giây, App trả 503 để crawler thử lại. Khi gần giới hạn, cần chia nhỏ nhóm đó trước khi tăng quy mô. [Quyền Reader](../domains/publication/author-authority.md) · [Host Admin](../../infra/production/admin-edge.md)
+
 ## Đóng gói, phát hành và rollback FE
 
 Giữ hai thư mục artifact bất biến từ hai checkout sạch A và B. Tên phiên bản là Git SHA. Giữ cả index và toàn bộ cây `_v` của mỗi bản. Dùng lại đúng artifact đã kiểm khi rollback.
@@ -53,7 +68,7 @@ python3 infra/cloudflare/production/artifacts.py --spa "$BUILD_A" --retain "$BUI
 
 Mỗi lệnh tạo một thư mục mới, xác thực inventory, giới hạn file và trùng namespace. Packager cũng dựng `/_h/<digest>/` cho font, brand và ảnh empty-state, kiểm mọi tham chiếu `/_h/` trong `index.html` và `vink.css`, rồi tạo bản Brotli q11 ở `/_z/` bằng Node 22+ ([#491](../../infra/production/cloudflare-edge.md#asset-theo-nội-dung-và-tiền-nén-491)). Khi rollback, document chọn A còn tab đã mở B vẫn tải được các import của B. Có thể lặp `--retain` cho các bản trong cửa sổ tương thích. Lần chuyển từ SSR phải giữ các asset versioned của document SSR đang mở trong cửa sổ đó. Truyền `--retain "$ARCHIVES/$OLD_SHA"` cho thư mục cũ chứa `pkg` và `manifest.json` của controller. Packager đối chiếu SHA và inventory cũ trước khi nhận.
 
-Dùng `npm ci --prefix infra/cloudflare` rồi chạy `node infra/cloudflare/production/local-edge.mjs "$PAGES_B" http://127.0.0.1:3000 8080` để diễn tập local bằng workerd. Kiểm Reader hiện văn bản của `GET /api/v1/works/{id}/reader`, guest không đọc được nháp, cookie/Origin, `/health/ready`, asset A/B và hành vi API down. Xác nhận backend đang phục vụ DTO v1 mà cả hai artifact sử dụng trước mỗi promote/rollback. `serve-api` không phục vụ document hoặc asset.
+Dùng `npm ci --prefix infra/cloudflare` rồi chạy `node infra/cloudflare/production/local-edge.mjs "$PAGES_B" http://127.0.0.1:3000 8080` để diễn tập local bằng workerd. Kiểm Reader hiện văn bản của `GET /api/v1/works/{id}/reader`, guest không đọc được nháp, cookie/Origin, `/health/ready`, asset A/B và hành vi API down. Xác nhận backend đang phục vụ DTO v1 mà cả hai artifact sử dụng trước mỗi promote/rollback. `serve-api` phục vụ robots và sitemap. HTML và asset của standalone do frontend cung cấp.
 
 Đối chiếu URL đăng nhập của từng bundle, cả ở tab đang mở và khi rollback Web với App giữ nguyên, theo [ma trận tương thích đăng nhập #824](../../infra/production/cloudflare-edge.md#tương-thích-đăng-nhập-khi-phát-hành-và-rollback-824).
 
