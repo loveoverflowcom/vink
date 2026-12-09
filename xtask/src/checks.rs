@@ -7,8 +7,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod instructions;
 mod markdown;
-use markdown::links;
 #[cfg(test)]
 use markdown::{broken, check_markdown_links};
 use saphyr::{LoadableYamlNode, MarkedYaml};
@@ -58,7 +58,9 @@ fn docs_problems(root: &Path, problems: &mut Vec<String>) {
     if let Err(problem) = crate::api_reference::run(root, true) {
         problems.push(problem);
     }
-    links(root, problems);
+    let files = markdown::files(root);
+    instructions::check(root, &files, problems);
+    markdown::links(root, &files, problems);
 }
 
 fn finish(label: &str, problems: Vec<String>) -> Result<(), String> {
@@ -240,24 +242,7 @@ fn rel(root: &Path, path: &Path) -> String {
         .to_string()
 }
 
-const MAX_AGENTS_MD_BYTES: usize = 24_000;
-
 fn skills(root: &Path, problems: &mut Vec<String>) {
-    let agents_md = root.join("AGENTS.md");
-    if let Some(text) = read(&agents_md) {
-        if text.len() >= MAX_AGENTS_MD_BYTES {
-            problems.push(format!(
-                "AGENTS.md is {} bytes (must be < {MAX_AGENTS_MD_BYTES} bytes so Antigravity does not truncate project rules)",
-                text.len()
-            ));
-        }
-    } else {
-        problems.push("AGENTS.md is missing".into());
-    }
-    let claude_md = read(&root.join("CLAUDE.md")).unwrap_or_default();
-    if !claude_md.lines().any(|l| l.trim() == "@AGENTS.md") {
-        problems.push("CLAUDE.md must import `@AGENTS.md` for Claude Code parity".into());
-    }
     let dir = root.join(".agents/skills");
     let index = read(&dir.join("README.md")).unwrap_or_default();
     let Ok(entries) = std::fs::read_dir(&dir) else {
