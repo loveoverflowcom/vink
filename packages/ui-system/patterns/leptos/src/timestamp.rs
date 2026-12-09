@@ -70,6 +70,12 @@ fn local_instant(ms: i64) -> Option<OffsetDateTime> {
     }
 }
 
+/// An RFC 3339 instant as a local 24-hour time, when a viewer timezone is available.
+pub fn viewer_clock_time(instant: &str) -> Option<String> {
+    let local = local_instant(timestamp_millis(instant)?)?;
+    Some(format!("{:02}:{:02}", local.hour(), local.minute()))
+}
+
 /// Install once at the Web root. SSR and the initial hydration pass have no viewer zone.
 pub fn provide_display_clock(visible: Signal<bool>) {
     let now = RwSignal::new(None::<i64>);

@@ -11,7 +11,9 @@ pub use notification::{
 };
 
 mod timestamp;
-pub use timestamp::{TimeMode, Timestamp, inbox_day_group, provide_display_clock};
+pub use timestamp::{
+    TimeMode, Timestamp, inbox_day_group, provide_display_clock, viewer_clock_time,
+};
 
 mod tags;
 pub use tags::{

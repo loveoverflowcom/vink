@@ -26,6 +26,7 @@ pub mod navigation_vectors;
 mod notification;
 pub mod root;
 pub mod state;
+mod stepper;
 pub mod support;
 #[rustfmt::skip]
 pub mod state_vectors;
@@ -49,9 +50,9 @@ pub use feedback::{
     use_snackbar_timeout,
 };
 pub use field::{
-    Checkbox, ChoiceOption, FieldMode, FieldVariant, FormSummary, HiddenField, RadioGroup,
-    RadioTile, RadioVariant, SearchField, SearchVariant, Select, SelectVariant, Switch, TextArea,
-    TextField, TextFieldProps, TextInput, TextKind,
+    Checkbox, ChoiceOption, FieldMode, FieldVariant, FormSummary, HiddenField, OtpField,
+    RadioGroup, RadioTile, RadioVariant, SearchField, SearchVariant, Select, SelectVariant, Switch,
+    TextArea, TextField, TextFieldProps, TextInput, TextKind,
 };
 pub use icons::IconName;
 pub use layout::{
@@ -76,6 +77,7 @@ pub use state::{
     RecoveryIntent, RegionCopy, RegionLayout, RegionNotice, RegionState, SkeletonShape,
     SnackbarMessage, Tone, placement_for,
 };
+pub use stepper::CompactStepper;
 pub use support::{PlainTooltip, SupportingDetails, TooltipIconButton};
 pub use text::{Heading, HeadingLevel, Text, TextTag, TextTone, TypeRole};
 pub use theme::{

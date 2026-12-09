@@ -149,6 +149,7 @@ enum TextControl {
         unbounded: bool,
     },
     Search,
+    Otp,
 }
 
 struct TextProps {
@@ -237,12 +238,13 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
             </textarea>
         }
         .into_any(),
-        TextControl::Field { .. } | TextControl::Search => {
+        TextControl::Field { .. } | TextControl::Search | TextControl::Otp => {
             let (kind, native_required) = match control {
                 TextControl::Field {
                     kind,
                     native_required,
                 } => (kind.value(), p.required && native_required),
+                TextControl::Otp => ("text", false),
                 _ => ("search", false),
             };
             view! {
@@ -254,6 +256,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                         if is_password && revealed.get() { "text" } else { kind }
                     }
                     name=p.name
+                    inputmode=(control == TextControl::Otp).then_some("numeric")
                     maxlength=p.max_length
                     on:focus=move |_| { if let Some(focus) = p.on_focus { focus.run(()); } }
                     value=initial
@@ -384,6 +387,7 @@ fn text_field(
         area_ref,
     };
     let search = control == TextControl::Search;
+    let otp = control == TextControl::Otp;
     let clear_id = search_clear.id.unwrap_or_else(|| format!("{id}-clear"));
     let clear_available = search_clear.available;
     let on_clear = search_clear.on_clear;
@@ -424,6 +428,7 @@ fn text_field(
                 FieldMode::Disabled => "disabled",
             }
             data-invalid=move || invalid.get().then_some("true")
+            data-otp=otp.then_some("true")
         >
             {(!floating).then(|| view! {
                 <label class="vk-ui-field__label" for=id.clone() id=format!("{id}-label")>
@@ -435,6 +440,11 @@ fn text_field(
                 data-reveal=move || reveal().then_some("true") data-leading=leading.map(|_| "true")>
                 {if search { Some(IconName::Search) } else { leading }.map(|name| view! { <Icon name /> })}
                 {text_control(control, props, node)}
+                {otp.then(|| view! {
+                    <div class="vk-ui-otp__indicators" aria-hidden="true">
+                        {(0..6).map(|_| view! { <span></span> }).collect_view()}
+                    </div>
+                })}
                 {floating.then(|| view! {
                     <label class="vk-ui-field__label" for=id.clone() id=format!("{id}-label")>
                         {label}
@@ -533,6 +543,44 @@ pub fn TextField(
         variant,
         reveal_password,
         leading,
+        described_by,
+        None,
+        SearchClear::default(),
+    )
+}
+
+/// A six-position code with one native selection, keyboard target and autofill value.
+/// The host owns validation, submission and secret lifetime.
+#[component]
+pub fn OtpField(
+    #[prop(into)] id: String,
+    #[prop(into)] label: String,
+    input_ref: NodeRef<leptos::html::Input>,
+    #[prop(into)] on_input: Callback<TextInput>,
+    #[prop(optional, into)] error: Signal<Option<String>>,
+    #[prop(optional, into)] mode: Signal<FieldMode>,
+    #[prop(optional_no_strip)] described_by: Option<String>,
+) -> impl IntoView {
+    text_field(
+        TextControl::Otp,
+        id,
+        label,
+        Signal::stored(String::new()),
+        on_input,
+        None,
+        None,
+        error,
+        true,
+        mode,
+        None,
+        Some("one-time-code".into()),
+        Some("code".into()),
+        Some(12),
+        Some(input_ref),
+        None,
+        FieldVariant::Underline,
+        false,
+        None,
         described_by,
         None,
         SearchClear::default(),

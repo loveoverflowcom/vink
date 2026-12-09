@@ -6,8 +6,9 @@
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, FieldVariant, IconName, InlineNotice, Stack,
-    Text, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonKind, ButtonVariant, CompactStepper, FieldMode, FieldVariant,
+    Heading, HeadingLevel, IconName, InlineNotice, OtpField, Space, Stack, TextField, TextInput,
+    TextKind, Tone,
 };
 
 use crate::api::proto::{self, auth, operations};
@@ -52,9 +53,12 @@ impl proto::Encode for SecondFactor<'_> {
 }
 
 impl proto::Decode for CodeSent {
-    fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
+    fn decode(status: u16, bytes: &[u8]) -> Option<Self> {
+        if status != 202 {
+            return None;
+        }
         let auth::ChallengeSent { expires_at } = auth::ChallengeSent::decode(bytes).ok()?;
-        (!expires_at.is_empty()).then_some(Self { expires_at })
+        Some(Self { expires_at })
     }
 }
 
@@ -64,53 +68,137 @@ enum Step {
     Code,
 }
 
+fn compact_code(raw: &str) -> String {
+    raw.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 /// Six digits, spaces removed, as the App expects.
 fn code_digits(raw: &str) -> Option<String> {
-    let digits: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+    let digits = compact_code(raw);
     (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_digit())).then_some(digits)
 }
 
-/// `id` prefixes every field id, so the page form and the re-authentication dialog never clash.
+#[derive(Clone, Copy)]
+struct NativeField(NodeRef<leptos::html::Input>);
+
+impl NativeField {
+    fn new() -> Self {
+        let field = Self(NodeRef::new());
+        on_cleanup(move || field.clear());
+        field
+    }
+
+    fn value(self) -> Option<String> {
+        self.0.get_untracked().map(|node| node.value())
+    }
+
+    fn focus(self) {
+        #[cfg(target_arch = "wasm32")]
+        request_animation_frame(move || {
+            if let Some(Some(node)) = self.0.try_get_untracked()
+                && node.is_connected()
+            {
+                let _ = node.focus();
+            }
+        });
+    }
+
+    fn clear(self) {
+        if let Some(Some(node)) = self.0.try_get_untracked() {
+            node.set_value("");
+        }
+    }
+}
+
+/// Page and dialog share the same workflow. Secrets stay in the native inputs until submit.
 #[component]
 pub fn TwoStepSignIn(
     id: &'static str,
-    /// Runs after the App issued the new Staff session and the shell applied it.
-    #[prop(into)]
-    on_signed_in: Callback<()>,
-    #[prop(optional, into)] submit_label: Option<String>,
+    #[prop(into)] on_signed_in: Callback<()>,
     #[prop(optional)] in_flight: Option<RwSignal<bool>>,
-    #[prop(default = FieldVariant::AuthTonal)] field_variant: FieldVariant,
+    #[prop(optional, into)] on_cancel: Option<Callback<()>>,
+    #[prop(optional)] expired: bool,
 ) -> impl IntoView {
     let session = AdminSession::get();
     let step = RwSignal::new(Step::Password);
-    let username = RwSignal::new(String::new());
-    let password = RwSignal::new(String::new());
-    let code = RwSignal::new(String::new());
+    let username = NativeField::new();
+    let password = NativeField::new();
+    let code = NativeField::new();
+    let last_name = RwSignal::new(String::new());
+    let composing = RwSignal::new(false);
     let expires = RwSignal::new(None::<String>);
     let error = RwSignal::new(None::<String>);
+    let code_error = RwSignal::new(None::<String>);
+    let missing_name = RwSignal::new(false);
+    let missing_password = RwSignal::new(false);
     let pending = in_flight.unwrap_or_else(|| RwSignal::new(false));
-    let submit_label = submit_label.unwrap_or_else(|| "Tiếp tục".into());
-    Effect::new(move |_| {
-        let field = if step.get() == Step::Code {
-            "code"
-        } else {
-            "username"
-        };
-        crate::focus_target(format!("{id}-{field}"));
+    let retry_wait = RwSignal::new(false);
+    #[cfg(target_arch = "wasm32")]
+    let retry_timeout = StoredValue::new_local(None::<TimeoutHandle>);
+    #[cfg(target_arch = "wasm32")]
+    on_cleanup(move || {
+        if let Some(handle) = retry_timeout.try_update_value(Option::take).flatten() {
+            handle.clear();
+        }
+    });
+    let report_failure = move |failure: Failure| {
+        error.set(Some(failure.sign_in_message()));
+        #[cfg(target_arch = "wasm32")]
+        if let Failure::RateLimited {
+            retry_after_seconds: Some(seconds),
+        } = failure
+            && seconds > 0
+            && let Ok(handle) = set_timeout_with_handle(
+                move || {
+                    retry_wait.set(false);
+                    error.set(None);
+                },
+                std::time::Duration::from_secs(u64::from(seconds)),
+            )
+        {
+            retry_wait.set(true);
+            retry_timeout.set_value(Some(handle));
+        }
+    };
+    let dialog = on_cancel.is_some();
+    let on_second = Signal::derive(move || step.get() == Step::Code);
+
+    Effect::new(move |previous: Option<Step>| {
+        let current = step.get();
+        // Page entry is passive. The dialog and explicit step transitions own focus.
+        if dialog || previous.is_some() {
+            let field = if current == Step::Code {
+                code
+            } else {
+                username
+            };
+            field.focus();
+        }
+        current
     });
 
+    let can_submit = move || {
+        !pending.get_untracked() && !retry_wait.get_untracked() && !composing.get_untracked()
+    };
     let send_password = move || {
-        if pending.get_untracked() {
+        if !can_submit() {
             return;
         }
-        let name = username.get_untracked().trim().to_owned();
-        let secret = password.get_untracked();
+        let (Some(name), Some(secret)) = (username.value(), password.value()) else {
+            return;
+        };
+        let name = name.trim().to_owned();
+        missing_name.set(name.is_empty());
+        missing_password.set(secret.is_empty());
+        error.set(None);
         if name.is_empty() || secret.is_empty() {
-            error.set(Some("Nhập tên đăng nhập và mật khẩu.".into()));
+            let field = if name.is_empty() { username } else { password };
+            field.focus();
             return;
         }
         pending.set(true);
-        error.set(None);
+        last_name.set(name.clone());
+        let generation = session.generation();
         leptos::task::spawn_local(async move {
             let reply = api::request_typed::<_, CodeSent>(
                 &operations::STAFF_AUTH_LOGIN,
@@ -124,28 +212,39 @@ pub fn TwoStepSignIn(
                 return;
             }
             pending.set(false);
+            if session.generation() != generation {
+                return;
+            }
             match reply {
                 Ok(sent) => {
-                    password.set(String::new());
-                    code.set(String::new());
+                    password.clear();
                     expires.set(Some(sent.expires_at));
                     step.set(Step::Code);
                 }
-                Err(failure) => error.set(Some(failure.message())),
+                Err(failure) => report_failure(failure),
             }
         });
     };
 
+    let reset_step = move || {
+        code.clear();
+        code_error.set(None);
+        expires.set(None);
+        composing.set(false);
+        step.set(Step::Password);
+    };
     let send_code = move || {
-        if pending.get_untracked() {
+        if !can_submit() {
             return;
         }
-        let Some(digits) = code_digits(&code.get_untracked()) else {
-            error.set(Some("Mã gồm 6 chữ số trong email.".into()));
+        let Some(digits) = code.value().and_then(|raw| code_digits(&raw)) else {
+            code_error.set(Some("Nhập đủ 6 chữ số trong email.".into()));
+            code.focus();
             return;
         };
         pending.set(true);
         error.set(None);
+        code_error.set(None);
         let generation = session.generation();
         leptos::task::spawn_local(async move {
             let reply = api::request_typed::<_, Answer>(
@@ -153,27 +252,33 @@ pub fn TwoStepSignIn(
                 Some(&SecondFactor { code: &digits }),
             )
             .await;
+            if !step.is_disposed() {
+                pending.set(false);
+            }
             if step.is_disposed() || session.generation() != generation {
-                // A response can set a cookie even after the originating form has gone away.
+                // A response can set a cookie after the originating form has gone away.
                 session.refresh();
                 return;
             }
-            pending.set(false);
             match reply {
                 Ok(answer @ Answer::Active { .. }) => {
-                    code.set(String::new());
-                    step.set(Step::Password);
+                    code.clear();
                     session.signed_in(answer);
                     on_signed_in.run(());
                 }
-                Ok(_) => error.set(Some(Failure::Ineligible.message())),
-                Err(failure @ (Failure::ChallengeClosed | Failure::Ineligible)) => {
-                    // The App cleared the challenge cookie: start again from the password.
-                    code.set(String::new());
-                    step.set(Step::Password);
-                    error.set(Some(failure.message()));
+                Ok(_) => {
+                    reset_step();
+                    error.set(Some(Failure::Ineligible.message()));
                 }
-                Err(failure) => error.set(Some(failure.message())),
+                Err(failure @ (Failure::ChallengeClosed | Failure::Ineligible)) => {
+                    reset_step();
+                    error.set(Some(failure.sign_in_message()));
+                }
+                Err(Failure::CodeRejected) => {
+                    code_error.set(Some(Failure::CodeRejected.sign_in_message()));
+                    code.focus();
+                }
+                Err(failure) => report_failure(failure),
             }
         });
     };
@@ -181,72 +286,141 @@ pub fn TwoStepSignIn(
     let state = Signal::derive(move || {
         if pending.get() {
             ActionState::Pending {
-                status: "Đang gửi".into(),
+                status: "Đang gửi…".into(),
             }
+        } else if retry_wait.get() {
+            ActionState::Disabled { reason: None }
         } else {
             ActionState::Enabled
         }
     });
-    let error_view = move || {
-        error
-            .get()
-            .map(|message| view! { <InlineNotice tone=Tone::Error message /> })
+    let secondary = Signal::derive(move || {
+        if pending.get() {
+            ActionState::Disabled { reason: None }
+        } else {
+            ActionState::Enabled
+        }
+    });
+    let mode = Signal::derive(move || {
+        if pending.get() {
+            FieldMode::ReadOnly
+        } else {
+            FieldMode::Editable
+        }
+    });
+    let cancel = move || {
+        on_cancel.map(|cancel| {
+            view! {
+                <Button id="reauth-cancel" variant=ButtonVariant::Text state=secondary
+                    on_press=move |_| cancel.run(())>"Hủy"</Button>
+            }
+        })
+    };
+    let title = move || {
+        if on_second.get() {
+            "Nhập mã email"
+        } else {
+            "Đăng nhập quản trị"
+        }
+    };
+    let expires_id = StoredValue::new(format!("{id}-expires"));
+    let expiry = Memo::new(move |_| {
+        let instant = expires.get()?;
+        let clock = vink_patterns::viewer_clock_time(&instant)?;
+        Some((instant, clock))
+    });
+    let expires_label = move || {
+        let (instant, clock) = expiry.get()?;
+        Some(view! {
+            <p class="vk-admin-auth-expiry" id=expires_id.get_value()>
+                "Hết hạn lúc " <time datetime=instant>{clock}</time>
+            </p>
+        })
     };
 
     view! {
-        <div class="vk-admin-sign-in" data-step=move || match step.get() {
-            Step::Password => "password",
-            Step::Code => "code",
-        }>
-            {error_view}
-            <Show
-                when=move || step.get() == Step::Code
-                fallback=move || {
-                    let label = submit_label.clone();
-                    view! {
-                        <form id=format!("{id}-form") novalidate on:submit=move |ev| {
-                            ev.prevent_default();
-                            send_password();
-                        }>
-                            <Stack gap=vink_ui::Space::S4>
-                                <TextField id=format!("{id}-username") label="Tên đăng nhập" variant=field_variant
-                                    value=username autocomplete="username" required=true leading=IconName::Person
-                                    on_input=move |input: TextInput| username.set(input.value) />
-                                <TextField id=format!("{id}-password") label="Mật khẩu" variant=field_variant
-                                    kind=TextKind::Password reveal_password=true value=password
-                                    autocomplete="current-password" required=true leading=IconName::Key
-                                    on_input=move |input: TextInput| password.set(input.value) />
+        <div class="vk-admin-sign-in" data-dialog=dialog.then_some("true")
+            data-step=move || if on_second.get() { "code" } else { "password" }
+            on:compositionstart=move |_| composing.set(true)
+            on:compositionend=move |_| composing.set(false)>
+            <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
+                second="Mã email" on_second />
+            {(!dialog).then(|| view! { <Heading level=HeadingLevel::H1>{title}</Heading> })}
+            {expired.then(|| view! {
+                <InlineNotice tone=Tone::Warning
+                    message="Phiên quản trị đã kết thúc. Hãy đăng nhập lại." />
+            })}
+            {expires_label}
+            {move || error.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
+            <Show when=move || on_second.get() fallback=move || {
+                view! {
+                    <form id=format!("{id}-form") novalidate on:submit=move |ev| {
+                        ev.prevent_default();
+                        send_password();
+                    }>
+                        <Stack gap=Space::S4>
+                            <TextField id=format!("{id}-username") label="Tên đăng nhập"
+                                variant=FieldVariant::Underline input_ref=username.0 value=last_name
+                                name="username" autocomplete="username" required=true mode leading=IconName::Person
+                                error=Signal::derive(move || missing_name.get().then_some("Nhập tên đăng nhập."))
+                                on_input=move |input: TextInput| {
+                                    if !input.composing {
+                                        missing_name.set(false);
+                                        if !retry_wait.get_untracked() { error.set(None); }
+                                    }
+                                } />
+                            <TextField id=format!("{id}-password") label="Mật khẩu"
+                                variant=FieldVariant::Underline input_ref=password.0
+                                kind=TextKind::Password reveal_password=true value=Signal::stored(String::new())
+                                name="password" autocomplete="current-password" required=true mode leading=IconName::Lock
+                                error=Signal::derive(move || missing_password.get().then_some("Nhập mật khẩu."))
+                                on_input=move |input: TextInput| {
+                                    if !input.composing {
+                                        missing_password.set(false);
+                                        if !retry_wait.get_untracked() { error.set(None); }
+                                    }
+                                } />
+                            <div class="vk-admin-auth-actions">
+                                {cancel()}
                                 <Button id=format!("{id}-submit") kind=ButtonKind::Submit state=state
-                                    variant=ButtonVariant::Filled>{label}</Button>
-                            </Stack>
-                        </form>
-                    }
+                                    variant=ButtonVariant::Filled leading=IconName::Key pending_in_leading=true>
+                                    {move || if pending.get() { "Đang gửi…" } else { "Tiếp tục" }}
+                                </Button>
+                            </div>
+                        </Stack>
+                    </form>
                 }
-            >
+            }>
                 <form id=format!("{id}-code-form") novalidate on:submit=move |ev| {
                     ev.prevent_default();
                     send_code();
                 }>
-                    <Stack gap=vink_ui::Space::S4>
-                        <Text role=TypeRole::Body tone=TextTone::Muted>
-                            "Mã 6 chữ số đã được gửi tới email đã xác minh của tài khoản. Mã dùng một lần và hết hạn sau 10 phút."
-                        </Text>
-                        <TextField id=format!("{id}-code") label="Mã email" variant=field_variant
-                            value=code autocomplete="one-time-code" required=true max_length=12
-                            leading=IconName::Mail
-                            on_input=move |input: TextInput| code.set(input.value) />
-                        <Stack direction=vink_ui::Direction::Row gap=vink_ui::Space::S2 wrap=true>
-                            <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state
-                                variant=ButtonVariant::Filled>"Xác nhận"</Button>
+                    <Stack gap=Space::S4>
+                        <OtpField id=format!("{id}-code") label="Mã email" input_ref=code.0
+                            error=code_error mode
+                            described_by=expiry.with_untracked(|label| label.as_ref().map(|_| expires_id.get_value()))
+                            on_input=move |input: TextInput| {
+                                if !input.composing {
+                                    code_error.set(None);
+                                    if let Some(node) = code.0.get_untracked() {
+                                        let compact = compact_code(&input.value);
+                                        if compact != input.value { node.set_value(&compact); }
+                                    }
+                                }
+                            } />
+                        <div class="vk-admin-auth-actions vk-admin-auth-actions--code">
                             <Button id=format!("{id}-back") variant=ButtonVariant::Text
-                                state=state
+                                leading=IconName::ArrowBack state=secondary
                                 on_press=move |_| {
-                                    code.set(String::new());
-                                    error.set(None);
-                                    step.set(Step::Password);
-                                }>"Nhập lại mật khẩu"</Button>
-                        </Stack>
-                        <span hidden data-expires=move || expires.get()></span>
+                                    if !retry_wait.get_untracked() { error.set(None); }
+                                    reset_step();
+                                }>"Quay lại"</Button>
+                            {cancel()}
+                            <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state
+                                variant=ButtonVariant::Filled leading=IconName::Key pending_in_leading=true>
+                                {move || if pending.get() { "Đang gửi…" } else { "Xác nhận" }}
+                            </Button>
+                        </div>
                     </Stack>
                 </form>
             </Show>

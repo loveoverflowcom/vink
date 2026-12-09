@@ -401,6 +401,15 @@ impl Failure {
         )
     }
 
+    /// Copy for the two-step Staff entrance and its generic reauthentication dialog.
+    pub fn sign_in_message(&self) -> String {
+        match self {
+            Self::InvalidCredentials => "Sai tên đăng nhập hoặc mật khẩu.".into(),
+            Self::CodeRejected => "Mã không đúng".into(),
+            _ => self.message(),
+        }
+    }
+
     /// Vietnamese copy for the person. Recovery stays with the caller.
     pub fn message(&self) -> String {
         match self {

@@ -4,9 +4,7 @@
 //! the person already confirmed is sent again once. Dismissing the dialog drops it.
 
 use leptos::prelude::*;
-use vink_ui::{
-    Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, FieldVariant,
-};
+use vink_ui::{Dialog, DialogRole, DismissPolicy, DismissReason};
 
 use crate::session::AdminSession;
 use crate::sign_in::TwoStepSignIn;
@@ -72,22 +70,15 @@ pub fn ReauthDialog() -> impl IntoView {
             role=DialogRole::Dialog
             title=Signal::stored("Xác thực lại".to_string())
             context=Signal::stored(
-                "Thao tác này cần đăng nhập trong 5 phút gần nhất. Nhập lại mật khẩu và mã email; phiên quản trị sẽ được cấp mới.".to_string(),
+                "Thao tác này cần đăng nhập lại.".to_string(),
             )
             dismiss=DismissPolicy::EscapeOnly
             block_dismiss=reauth.in_flight
             on_dismiss=move |_: DismissReason| reauth.close()
-            actions=move || view! {
-                <Button id="reauth-cancel" variant=ButtonVariant::Text
-                    state=Signal::derive(move || if reauth.in_flight.get() {
-                        vink_ui::ActionState::Disabled { reason: None }
-                    } else { vink_ui::ActionState::Enabled })
-                    on_press=move |_| reauth.close()>"Hủy"</Button>
-            }
         >
             {move || reauth.open.get().then(|| view! {
-                <TwoStepSignIn id="reauth" submit_label="Gửi mã" in_flight=reauth.in_flight
-                    field_variant=FieldVariant::Underline on_signed_in=done />
+                <TwoStepSignIn id="reauth" in_flight=reauth.in_flight
+                    on_cancel=move |_| reauth.close() on_signed_in=done />
             })}
         </Dialog>
     }
