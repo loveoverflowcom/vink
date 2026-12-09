@@ -1,13 +1,12 @@
 # Đọc công khai cache-first và lifecycle Web (READ-02)
 
-**Issue:** [#53](https://github.com/loveoverflowcom/vink/issues/53), cập nhật tính đúng tại [#200](https://github.com/loveoverflowcom/vink/issues/200) và lifecycle [#202](https://github.com/loveoverflowcom/vink/issues/202) · **Nền:** `develop`
-(có READ-01 [#52](https://github.com/loveoverflowcom/vink/issues/52), Discovery #100, Author publication #158, Moderation & `O-17@r2`)
+**Issue:** [#53](https://github.com/loveoverflowcom/vink/issues/53), cập nhật tính đúng tại [#200](https://github.com/loveoverflowcom/vink/issues/200), lifecycle [#202](https://github.com/loveoverflowcom/vink/issues/202), IndexedDB [#203](https://github.com/loveoverflowcom/vink/issues/203), đối soát [#233](https://github.com/loveoverflowcom/vink/issues/233) và ngân sách RAM [#237](https://github.com/loveoverflowcom/vink/issues/237) · **Đối soát hiện hành:** 09/12/2026 (`develop@ce753ba4`)
 
 **Bốn chiều trạng thái (tách biệt độc lập):**
-- **Quyết định sản phẩm:** `OPEN` cho chính sách hiển thị dữ liệu cũ (`max_display_age = 15 phút` là giả định kỹ thuật v1, chưa chốt với chủ sản phẩm); `PRODUCT_CONFIRMED` cho `O-17@r2` (trang thay thế khi rút bài sau kiểm duyệt) và `PUB-07` (ẩn tác phẩm).
-- **Quyết định kiến trúc:** `DESIGN_PROPOSED` cho `READ-02-CHOICE-01..04` (chỉ áp dụng ở Web pilot; không tự nâng lên `Accepted` khi test xanh). Tương thích với cập nhật CHOICE-01 = A (adapter lỗi có kiểu theo `status + error.code + error.field`) và CHOICE-02 = A (tách `mark_stale` giữ backoff khỏi `mutation_confirmed` wake ngay).
-- **Mức triển khai (`implementation level`):** `web` pilot (`apps/vink-web/src/freshness.rs`, `public_reads.rs`, `contract.rs`, `api.rs`, `pages/discovery.rs`, `pages/mod.rs`); CMP/native là `NOT_IMPLEMENTED`.
-- **Bằng chứng kiểm chứng (`verification evidence`):** ghi theo từng lần chạy thực tế ở mục [Bằng chứng](#bằng-chứng), tách riêng unit/contract, PostgreSQL và trình duyệt Chrome headless.
+- **Quyết định sản phẩm:** `OPEN` cho chính sách hiển thị dữ liệu cũ (`max_display_age = 15 phút` là giả định kỹ thuật v1, chưa chốt với chủ sản phẩm), `POLICY-02` (clearing khi logout/đổi tài khoản) và UX hết hạn; `VDR-PUBLIC-OFFLINE-AGE@r1` (cửa sổ 24 giờ cho persistence) hiện `current = none`, `head r1 PENDING` (chưa signoff); `PRODUCT_CONFIRMED` cho `O-17@r2` (trang thay thế khi rút bài sau kiểm duyệt; `head r3 PENDING`), `O-03@r2`, `USER-02@r1`, `USER-09@r1` và `PUB-07` (ẩn tác phẩm).
+- **Quyết định kiến trúc:** `DESIGN_PROPOSED` cho `READ-01-CHOICE-01..04@r1`, `READ-02-CHOICE-01..04@r1` (chỉ áp dụng ở Web pilot; không tự nâng lên `Accepted` khi test xanh) và `WEB-PERF-07 CHOICE-01 = B`; `VDR-PUBLIC-SNAPSHOT-STORAGE@r1` và `VDR-WEB-READ-LIFECYCLE@r1` hiện `PENDING`. Tương thích với cập nhật CHOICE-01 = A (adapter lỗi có kiểu theo `status + error.code + error.field`) và CHOICE-02 = A (tách `mark_stale` giữ backoff khỏi `mutation_confirmed` wake ngay).
+- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,read_cache,read_lifecycle,contract,api}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); CMP/native là `NOT_IMPLEMENTED`.
+- **Bằng chứng kiểm chứng (`verification evidence`):** các bảng ở mục [Bằng chứng](#bằng-chứng), [Lifecycle Web #202](#lifecycle-web-202) và [IndexedDB #203](#indexeddb-203) giữ nguyên SHA, target, môi trường và giới hạn lịch sử của từng lượt chạy; không gán `PASS` lịch sử cho `HEAD`.
 
 Mục tiêu: có snapshot được phép thì hiển thị ngay, làm mới phía sau, không xóa nội dung đang đọc
 để hiện loading toàn màn; kiểm tra lại khoảng 2 phút khi màn đang hiển thị. Không thêm cache phía
@@ -36,36 +35,31 @@ Giữ GET Reader khi người đọc kích hoạt liên kết. Ở bài ngắn, 
 | Comment command / composer | [`DiscussionController`](../../../apps/vink-web/src/discussion_state.rs), `Submission`, typed ACK | Snapshot/key và edit generation bất biến khi gửi; Uncertain dùng exact-key/payload reconcile cùng scope; ACK không xóa chữ mới; collapse khác dispose, không bảo đảm giữ qua rời route/restart |
 | Vị trí Khám phá | `remember_public_position` / `restore_public_position` trong [`pages/mod.rs`](../../../apps/vink-web/src/pages/mod.rs), URL `ExploreContext` | [#236](../discovery/return-position-design.md): đồng bộ row anchor/query/cursor qua router, chờ scope settle và giữ focus người dùng đã chọn; fallback vùng kết quả nếu thiếu hàng. Không có offset snapshot hay retained public view |
 
-### Phân loại delta của Epic
+### Hiện trạng sau chuỗi `#233`–`#239`
 
-| Loại | Kết luận và owner tiếp theo |
+Bảng phân loại backlog tại mốc audit `#233` trước khi làm `#234`–`#239` được lưu ở [snapshot lịch sử `ce753ba4`](https://github.com/loveoverflowcom/vink/blob/ce753ba4f4f04ea4b8f8ac6a3d6e6756403af326/docs/domains/public-reading/read-freshness.md#L39-L49); không đọc lại snapshot đó như việc còn thiếu ngân sách byte RAM hay baseline release.
+
+| Nhóm | Hiện trạng đối chiếu source (`ce753ba4`) và owner |
 | --- | --- |
-| Đã có | #200/#202: typed lỗi, backoff/invalidation, Reader shared flight/control, ReadOwner/PageChain; #184: selected runner/plan; #203: adapter lưu bền dưới gate tắt; #217: save projection |
-| Lỗi tài liệu | Inventory `/publication`, recipe rollback trước #202, câu IndexedDB chưa có và consumer moderation chưa migrate được sửa trong #233. Không suy ra runtime defect từ prose cũ |
-| Trùng nếu làm lại | Reader cache framework, save-state mới, generic runner hoặc document corpus mới. Reuse #202, #217, #184 và [#229](https://github.com/loveoverflowcom/vink/issues/229) |
-| Thiếu / chưa chứng minh | Hard byte budget RAM; baseline journey release/noise; relative-offset/retained-view qualification; physical IME và screen-reader. Thiếu phép đo không chứng minh leak hoặc jank |
-| Giả thuyết | Streaming, keep-alive, containment, prefetch có lợi: cần baseline cùng fixture/config và stop condition trong #234–#239; giữ nguyên có evidence là kết quả hợp lệ |
-| Product còn mở | Mount age 15 phút, durable clearing/logout và UX hết hạn. Không thay policy hoặc bật gate trong PR này |
+| Đã hoàn tất trong code | `#200/#202`: typed lỗi, backoff/invalidation, Reader shared flight/control, `ReadOwner`/`PageChain`; `#203`: adapter lưu bền [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate `ENABLED = false`; `#217`: save projection; `#234`: harness baseline release opt-in ([Perf baseline](../../engineering/web-performance-baseline.md)); `#235`: giữ SSR `Async` ([SSR Reader](server-rendering.md)); `#236`: return position; `#237`: `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) trong [`public_reads.rs`](../../../apps/vink-web/src/public_reads.rs); `#239`: giữ nguyên không intent-prefetch |
+| Trùng nếu làm lại | Reader cache framework mới, save-state mới, generic runner mới hoặc document corpus mới; tái sử dụng `#202`, `#217`, `#184` và [#229](https://github.com/loveoverflowcom/vink/issues/229) |
+| Còn mở về sản phẩm (`OPEN`/`PENDING`) | `max_display_age = 15 phút` (`OPEN`); [`VDR-PUBLIC-OFFLINE-AGE@r1`](../../decisions/proposals/public-read/VDR-PUBLIC-OFFLINE-AGE.r1.toml) 24 giờ (`PENDING`, chưa signoff); `POLICY-02` clearing khi logout/đổi tài khoản và UX hết hạn (`OPEN`). Giữ `public_persistence::ENABLED = false` và `display policy = None`, không thay policy hoặc bật rollout trong tài liệu này |
+| Chưa triển khai / ngoài lab | CMP/native network owner (`NOT_IMPLEMENTED`), Top 100 runtime (`NOT_IMPLEMENTED`); thiết bị di động thật, OS IME vật lý, screen-reader hệ điều hành và field RUM chưa đo. Lưu ý `READ_CACHE_BUDGET` chỉ đo proxy UTF-8 + cấu trúc của retention không quan sát, không thay trần RSS OS hay bộ nhớ GPU |
 
-### Query quyết định tại base
+### Query quyết định tại checkout
 
-Đã chạy `cargo xtask decision query ID` cho từng ID trong bảng, `decision validate` và
-`decision refs`. Snapshot SHA-256:
-`cef5662c19d3db1219bab14d197b5413f203aa816c99eaa11e8f2c31688091c2`.
-Validate ghi 118 revisions; refs ghi 79 declared references (tại `69f71f0` trước khi rebase
-PR #232 là 78; từ #232 tới `develop@6e07806` là 79), không có problems.
-Đây là kiểm cấu trúc và pin; semantic review/signoff là việc riêng.
+Kết quả tra `cargo xtask decision query/validate/refs` tại snapshot `44334e5ffd4422f71479780eeb4cc457744ea1c258ea2c3f9e2ee980f6bf02f1` (`205` revisions, `108` declared references, `0` problems; semantic review và signoff là việc riêng). Mốc tra cứu cũ tại `#233` (`develop@6e07806`, `118` revisions, `79` refs) giữ ở [snapshot `ce753ba4`](https://github.com/loveoverflowcom/vink/blob/ce753ba4f4f04ea4b8f8ac6a3d6e6756403af326/docs/domains/public-reading/read-freshness.md#L50-L68).
 
 | IDs | Current / head | Trạng thái / nguồn |
 | --- | --- | --- |
-| READ-01-CHOICE-01..04, READ-02-CHOICE-01..04, DISC-WEB-CHOICE-01..03 | r1 / r1 | `DESIGN_PROPOSED`, [development import](../../decisions/decision-dev-20261112.toml); `source` của từng record giữ commit/path/line nhập |
-| O-17, O-03 | r2 / r2 | `PRODUCT_CONFIRMED`, proposal + signoff tương ứng trong [kho TOML](../../decisions/README.md) |
-| USER-02, USER-09 | r1 / r1 | `PRODUCT_CONFIRMED`, [DecisionDelta import](../../decisions/decision-delta-20261110.toml) |
-| D-04, D-05 | r1 / r1 | `DESIGN_PROPOSED`, `PROVISIONAL` tương ứng, [D-log import](../../decisions/decision-log-20261111.toml) |
-| VDR-PUBLIC-OFFLINE-AGE | không current / r1 | `pending_only`, proposal `PENDING`, digest `72bb815fc75137819c252cc7cc632a17503389d7bbd0e9fbcf866f3c4900d2aa`; chưa signoff |
-
-Lát docs-only #233 không tạo proposal mới; recommendations trong Epic là
-câu hỏi kỹ thuật có điều kiện. Thay policy/contract phải qua owner và revision đúng phạm vi.
+| `READ-01-CHOICE-01..04`, `READ-02-CHOICE-01..04`, `DISC-WEB-CHOICE-01..03` | r1 / r1 | `DESIGN_PROPOSED`, [development import](../../decisions/decision-dev-20261112.toml); `source` của từng record giữ commit/path/line nhập |
+| `O-17` | r2 / r3 | `current r2` `PRODUCT_CONFIRMED` ([signoff](../../decisions/signoffs/publication/O-17.r2.toml)); `head r3` `PENDING` ([proposal](../../decisions/proposals/publication/O-17.r3.toml)) |
+| `O-03` | r2 / r2 | `PRODUCT_CONFIRMED`, [nguồn `af3c34bd`](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L187) trong [kho TOML](../../decisions/README.md) |
+| `USER-02`, `USER-09` | r1 / r1 | `PRODUCT_CONFIRMED`, [DecisionDelta import](../../decisions/decision-delta-20261110.toml) |
+| `D-04`, `D-05` | r1 / r1 | `DESIGN_PROPOSED` (`D-04`), `PROVISIONAL` (`D-05`), [D-log import](../../decisions/decision-log-20261111.toml) |
+| `VDR-PUBLIC-OFFLINE-AGE` | none / r1 | `pending_only`, [proposal `PENDING`](../../decisions/proposals/public-read/VDR-PUBLIC-OFFLINE-AGE.r1.toml), SHA-256 `72bb815fc75137819c252cc7cc632a17503389d7bbd0e9fbcf866f3c4900d2aa`; chưa signoff |
+| `VDR-PUBLIC-SNAPSHOT-STORAGE` | none / r1 | `pending_only`, [proposal `PENDING`](../../decisions/proposals/platform/VDR-PUBLIC-SNAPSHOT-STORAGE.r1.toml), SHA-256 `c380fad92998d2acb822aad90babad41c5de3b420f8099eaedc3ce7efa038f34`; chưa signoff |
+| `VDR-WEB-READ-LIFECYCLE` | none / r1 | `pending_only`, [proposal `PENDING`](../../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml), SHA-256 `3b5ae7212937087e70b71e4a1bc1d7973e3b26eec22ae8c589feeeff1153e355`; chưa signoff |
 
 ### Rule → seam → phép kiểm
 
@@ -78,14 +72,11 @@ câu hỏi kỹ thuật có điều kiện. Thay policy/contract phải qua owne
 | UX-01/02: main HTML, GET, context | `publicReading`, `cacheFirstPublicReads`, discovery corpus; Async routes trong `lib.rs` | Web `main`/`discovery`/`review`; no-JS/status/privacy khác performance trace hoặc screen-reader |
 
 Các command/scenario trên được đối chiếu với [scoped workflows](../../engineering/scoped-workflows.md) và
-`xtask/src/cli.rs`; dùng `--plan` để xem đúng phụ thuộc. **NOT_RUN trong audit docs-only #233:** unit/browser/
-PostgreSQL/benchmark/model lanes, vì chỉ sửa tài liệu. Historical PASS bên dưới giữ nguyên phạm vi.
-**No semantic/model impact trong #233:** không sửa state/guard/permission/race/recovery.
-Canonical M1/M3/M4 ở `services/vink-app/behavior/publication` và D2T ở `behavior/discussion`
-giữ nguyên. Sau audit này, #243 bổ sung [model/replay primitive Web](../../../apps/vink-web/behavior/README.md)
-cho `ReadOwner/PageChain`; model đó không phủ `freshness::Store/Coordinator`, save reducer hay
-I/O của Desk.
-không dùng nó làm mới kết quả browser/PG của #233.
+`xtask/src/cli.rs`; dùng `--plan` để xem đúng phụ thuộc. Canonical M1/M3/M4 ở `services/vink-app/behavior/publication`
+và D2T ở `behavior/discussion` giữ nguyên; [model/replay primitive Web](../../../apps/vink-web/behavior/README.md)
+chỉ phủ `ReadOwner/PageChain`, không phủ `freshness::Store/Coordinator`, save reducer hay I/O của Desk.
+Mọi bằng chứng lịch sử `#202/#203/#233/#237` bên dưới giữ nguyên SHA và phạm vi của từng lần chạy,
+không tự trở thành `PASS` tại `HEAD`.
 
 ## HOW
 
@@ -105,11 +96,11 @@ Hydrate            Resource lấy dữ liệu hydration ─┐
 View (`PublicResults` trong `pages/discovery.rs`, `ReaderLoaded` trong `pages/mod.rs`) render `Live { data,
 cached_unverified, refreshing, failed, removed, rejected, key }` và gửi ý định “Thử lại” / “Xem bản mới” / “Thử từ trang đầu” / “Bỏ toàn bộ bộ lọc”.
 
-## Quyết định chọn owner và thư viện
+## Quyết định chọn owner và thư viện (mốc pilot ban đầu)
 
-Đọc tài liệu và source ở execution HEAD (Leptos 0.8.22, toolchain 1.99.1). Không thêm thư viện
-mới; chỉ thêm `futures-channel 0.3.34` (đã nằm trong dependency graph qua Leptos) và ba feature
-`web-sys` (`Performance`, `VisibilityState`, `RequestCache`).
+> **Lưu ý thời điểm:** bảng lựa chọn dưới đây được ghi ở lượt thiết kế pilot ban đầu (Leptos `0.8.22`, toolchain `1.99.1`), không phải cấu hình toolchain tại `HEAD`; phiên bản hiện hành đọc từ `Cargo.toml`/`Cargo.lock`.
+
+Không thêm thư viện mới ở lượt pilot; chỉ thêm `futures-channel 0.3.34` (đã nằm trong dependency graph qua Leptos) và ba feature `web-sys` (`Performance`, `VisibilityState`, `RequestCache`).
 
 | Ứng viên | Kết luận | Lý do |
 | --- | --- | --- |
@@ -223,7 +214,9 @@ Phân biệt rạch ròi bốn khái niệm dễ nhầm lẫn:
 
 ## Bằng chứng
 
-### Số đo
+> **Phân lớp thời điểm:** các số liệu dưới đây là bằng chứng lịch sử gắn đúng SHA/corpus/profile lúc chạy; giữ nguyên để đối chiếu, không gán kết quả `PASS` lịch sử cho `HEAD`.
+
+### Số đo pilot READ-02 (lịch sử `develop@fab4f95` → READ-02 pilot)
 
 **Môi trường tham chiếu READ-02 pilot trước đó:** Apple M4, macOS 26.5.2, Chrome headless, server
 debug của `verify web` trên loopback, dataset seed (1 tác phẩm công khai). Một lần chạy, không lặp
@@ -244,9 +237,9 @@ hoặc quan sát). Truy vấn phía server cho một 304 không đổi so với 
 
 ### Ngân sách byte RAM trong READ-02 (#237, WEB-PERF-07 / CHOICE-01)
 
-**Đối soát canonical, 18/11/2026.** Resource đang chờ mount và view đang quan sát có lifetime riêng. Hết cả hai owner, Store mới đưa snapshot vào admission. Rút bài chỉ sửa danh sách chứa card và giữ thứ tự eviction của các Reader khác. Gate thiết bị tắt bỏ qua bước dựng envelope. Với source hợp lệ 2 MiB, B giao đủ dữ liệu cho view, rồi refetch khi mở lại.
+**Bằng chứng lịch sử từ base `origin/develop@afb4020` (18/11/2026).** Resource đang chờ mount và view đang quan sát có lifetime riêng. Hết cả hai owner, Store mới đưa snapshot vào admission. Rút bài chỉ sửa danh sách chứa card và giữ thứ tự eviction của các Reader khác. Gate thiết bị tắt bỏ qua bước dựng envelope. Với source hợp lệ 2 MiB, B giao đủ dữ liệu cho view, rồi refetch khi mở lại.
 
-Bản sửa từ base `origin/develop@afb4020` đo và chọn **`WEB-PERF-07 CHOICE-01 = B`** trên 21 case corpus `#229` + baseline `#234` ở build `release`/`wasm-release`.
+Bản sửa từ base `origin/develop@afb4020` đo và chọn **`WEB-PERF-07 CHOICE-01 = B`** trên 21 case corpus `#229` + baseline `#234` ở build `release`/`wasm-release`. Lưu ý theo [`public_reads.rs`](../../../apps/vink-web/src/public_reads.rs#L78-L83): phép đo clone/heap của `#237` thuộc mô hình blocks/lines cũ; từ `#255`, document canonical giữ một chuỗi source UTF-8 duy nhất nên trọng số đếm byte nguyên văn mà không cộng allocation theo từng dòng.
 
 1. **Product decision:** giữ nguyên `OPEN` cho chính sách hiển thị cũ `max_display_age = 15 phút`, `24 giờ` offline và UX dọn cache; `O-17@r2` và `O-03@r2` giữ `PRODUCT_CONFIRMED`.
 2. **Architecture decision:** `READ-01/02`, `DISC-WEB` và `WEB-PERF-07 CHOICE-01 = B` ở trạng thái **`DESIGN_PROPOSED`** (bài test xanh và PR không tự nâng lên `Accepted`). Không signoff `VDR-*`, không bật `public_persistence::ENABLED = false`, không đổi 15 phút/24 giờ.
@@ -294,11 +287,9 @@ Chưa chọn giữa Kotlin repository + StateFlow + Ktor (A của issue) và Rus
 
 ## Lifecycle Web #202
 
-Proposal kỹ thuật: [VDR-WEB-READ-LIFECYCLE@r1](../../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml), **PENDING**; không thay active READ-02 đã nhập. [Model canonical và replay](../../../apps/vink-web/behavior/README.md) chỉ kiểm `ReadOwner/PageChain`, không kiểm freshness/storage/authority của adapter.
+> **Mốc lịch sử:** phần contract dưới đây thuộc lát `#202` trên `develop@ebbde221` (bảng consumer đối soát lại tại `develop@69f71f0` trong `#233`). Proposal kỹ thuật [`VDR-WEB-READ-LIFECYCLE@r1`](../../decisions/proposals/platform/VDR-WEB-READ-LIFECYCLE.r1.toml) hiện `PENDING`; không thay active `READ-02` đã nhập. [Model canonical và replay](../../../apps/vink-web/behavior/README.md) chỉ kiểm `ReadOwner/PageChain`, không kiểm freshness/storage/authority của adapter.
 
-Lát #202 trên `develop@ebbde221` (dependency #200/#210). Giữ trạng thái sản phẩm và
-kiến trúc ở đầu tài liệu; không chốt retention/offline mới. Mức triển khai là `web`, không có
-native, Service Worker hay replay mutation trong #202. IndexedDB được bổ sung sau đó ở [#203](#indexeddb-203), dưới gate tắt.
+Giữ nguyên trạng thái sản phẩm và kiến trúc ở đầu tài liệu; không chốt retention/offline mới. Mức triển khai là `web`, không có native, Service Worker hay replay mutation trong `#202`. IndexedDB được bổ sung sau đó ở [#203](#indexeddb-203), dưới gate tắt (`ENABLED = false`).
 
 ### Contract và lựa chọn kỹ thuật
 
@@ -471,6 +462,8 @@ Quy tắc transaction/upgrade được đối chiếu với
 | NoOp/Memory | Cùng transition suite, nhưng **không bao giờ ACK durable write**. Runtime RAM là Store hiện hành; adapter lỗi không chuyển quyền/retry sang storage |
 
 ### AC và bằng chứng #203
+
+> **Mốc lịch sử (`develop@f22815ec`):** mọi kết quả `PASS` dưới đây thuộc lượt chạy của PR `#203` tại base `f22815ec`; `public_persistence::ENABLED` hiện vẫn `false` và không là bằng chứng bật rollout hay `PASS` ở `HEAD`.
 
 Bộ browser [`public-storage-smoke.mjs`](../../../apps/vink-web/e2e/public-storage-smoke.mjs) chạy cùng
 harness và app scratch của `cargo xtask verify web --scenario storage`; cũng nằm trong `main`.

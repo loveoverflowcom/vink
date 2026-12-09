@@ -16,7 +16,7 @@ Tra đường dẫn trong issue hoặc PR cũ qua [bản đối chiếu đườn
 | Tài liệu | Câu hỏi được giải quyết |
 | --- | --- |
 | [Vision](product/vision.md) | Vink tồn tại để làm gì và trải nghiệm nào đáng đầu tư? |
-| [Yêu cầu theo miền](domains/README.md) · [Nguồn và cách tra](references/specification-ownership.md) | Bản đọc theo ID, hiệu lực quyết định, giới hạn và bằng chứng |
+| [Yêu cầu theo miền](domains/README.md) · [Bảng thuật ngữ](domains/README.md#phân-biệt-thuật-ngữ-xuyên-miền) · [Nguồn và cách tra](references/specification-ownership.md) | Bản đọc theo ID, hiệu lực quyết định, ranh giới khái niệm, giới hạn và bằng chứng |
 | [Requirements](product/requirements.md) | Phạm vi, yêu cầu có ID và tiêu chí nghiệm thu |
 | [Kho quyết định TOML](decisions/README.md) | Quyết định nào đang có hiệu lực, revision nào đang chờ signoff? |
 | [Tech stack](architecture/technology-stack.md) | Chọn công nghệ nào, vì sao và khi nào đổi hướng? |
@@ -76,4 +76,4 @@ hiện hành; lịch sử quá trình nằm ở nơi khác.
 Không thêm thư mục archive hay evidence vào Git; Git history đã giữ lịch sử. `cargo xtask verify
 static repo` từ chối file theo dõi quá cỡ, ảnh/archive/log ngoài allowlist có lý do và thư mục
 evidence/archive (xem [repository guards](engineering/scoped-workflows.md#guard-chống-phình-repository)).
-Khi đổi hành vi, cập nhật registry owner bằng trạng thái hiện hành thay vì nối thêm changelog.
+Khi đổi hành vi, cập nhật registry owner bằng trạng thái hiện hành thay vì nối thêm changelog. Khi dọn hoặc tách lớp tài liệu: giữ tối thiểu `SHA`/lệnh/target/kết quả/giới hạn cần truy vết và dẫn phần chi tiết lịch sử về permalink GitHub ghim commit/PR; không trình bày kế hoạch đã xong, bảng current/head sao chép hay số đo lịch sử như backlog, luật hiện hành hoặc `PASS` ở `HEAD`; không sửa bytes đã ký, import pin hay baseline/fixture còn consumer, và không dùng tuổi tài liệu làm lý do xóa bằng chứng duy nhất.

@@ -62,6 +62,10 @@ The following boundaries guide work within the selected scope:
   an evaluator result carries no authority, a failure or timeout never approves, an admin
   decision on a revision beats a late evaluator result. MOD-06 gates real AI. Check the
   [moderation registry](docs/domains/moderation/implementation.md) for provider and bootstrap scope.
+- **Semantic-first (proposed guideline):** preserve domain meaning, owner and contract invariants across
+  domain, API and UI; keep `absent`, `false`, `0`, `unknown` and `unavailable` distinct; resolve
+  cross-domain terms through [the domain glossary](docs/domains/README.md#phân-biệt-thuật-ngữ-xuyên-miền)
+  instead of inferring rules from names.
 
 Product Web keeps history, focus and public storage policy in Rust. Review any JS or inline script against the [runtime inventory](docs/engineering/web-preview-boundary.md#script-trong-product-web).
 

@@ -27,7 +27,7 @@ Extend the same block when the work needs more context:
   completes and defers, the existing parent if any, integration owner, ordered dependencies
   and scenario that closes the integrated journey. If partial exposure is unsafe, identify
   how an existing control protects the affected entrypoints or sequence delivery safely.
-- **SOURCES_AND_OWNERS and DECISIONS.** Use the [ownership guide](../../../../docs/references/specification-ownership.md) to link the requirement ID, editable source and generated view. Record current and head separately when they differ. Link the actual caller,
+- **SOURCES_AND_OWNERS and DECISIONS.** Use the [ownership guide](../../../../docs/references/specification-ownership.md) to link the requirement ID, editable source and generated view, and consult [the domain glossary](../../../../docs/domains/README.md#phân-biệt-thuật-ngữ-xuyên-miền) when a slice spans cross-domain concepts. Record current and head separately when they differ; preserve historical SHA provenance instead of rewriting old pins to `HEAD`. Link the actual caller,
   implementation owner and relevant skill. Carry applicable `registry_refs` (ID@revision,
   status, source and snapshot), `confirmed`, `open_product`, `open_technical` and `assumptions`.
   Give each material open choice its owner, affected requirements and dependent work.
