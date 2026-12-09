@@ -11,11 +11,12 @@ code, hành vi đích đã được mô hình hóa và phần còn mở. Các ow
 [requirements](requirements.md) giữ ID và acceptance, [decision log](../architecture/decision-log.md) giữ
 D-ID; file này không thay chúng.
 
-**Tra cứu sau #164.** [Kho quyết định TOML](../decisions/README.md) sở hữu record của §2–4 và
-§7.1–7.2 (`ADM-01..10`, revision mới của `O-03/05/15`, `O-17..19`), cùng các revision có signoff về
-sau (ví dụ `O-12@r2`).
-Giữ các bảng bên dưới làm snapshot 10/11, gồm hiện trạng code ghi ở thời điểm đó. Tra mục
-hiện hành, lịch sử và đề xuất bằng `cargo xtask decision query`.
+**Tra cứu hiện trạng tại HEAD (sau #164 và #656):** đây là **nhật ký lịch sử DecisionDelta** cho ba lượt 10/11, 11/11 và 30/11/2026 — không dùng làm nguồn hiện trạng code hay trạng thái phê duyệt hiện hành. Tra theo ba owner:
+- **Quyết định có hiệu lực & proposal chờ ký:** [kho quyết định TOML](../decisions/README.md) (`cargo xtask decision query <ID>`).
+- **Yêu cầu & đặc tả miền:** [bản đồ miền](../domains/README.md) và [quyền sở hữu đặc tả](../references/specification-ownership.md).
+- **Hiện trạng triển khai & bằng chứng:** [bảng tính năng](../engineering/feature-map.md) và các sổ `implementation.md` theo miền.
+
+Giữ nguyên các bảng bên dưới làm snapshot lịch sử.
 
 <!-- vdr: historical USER-08@r1 -->
 
@@ -30,12 +31,11 @@ hiện hành, lịch sử và đề xuất bằng `cargo xtask decision query`.
 | `DEFERRED` | Chủ động chưa làm ở giai đoạn này | Đã quyết định theo hướng nào |
 | `OPEN` | Chưa đủ quyết định; có đề xuất tối thiểu | Chặn phần độc lập khác |
 
-Mọi hành vi đích trong lượt này có trạng thái implementation **NOT_IMPLEMENTED**. Model Quint ở
-[`behavior/target`](../../services/vink-app/behavior/target/README.md) chạy được nhưng không có
-hàm Rust nào được replay; bảng yêu cầu → model → gap nằm ở
-[registry](../decisions/product-decision-coverage.md).
+Tại mốc lập tài liệu **10/11/2026 (`origin/develop@f3af6005`)**, mọi hành vi đích của lượt này mang trạng thái `NOT_IMPLEMENTED`. Model Quint ở [`behavior/target`](../../services/vink-app/behavior/target/README.md) chạy được nhưng chưa có hàm Rust nào được replay ở thời điểm đó; bảng ánh xạ lịch sử nằm ở [registry](../decisions/product-decision-coverage.md). (Hiện trạng code tại HEAD xem [bảng tính năng](../engineering/feature-map.md).)
 
 ## 2. DecisionDelta
+
+> **Snapshot ngày 10/11/2026:** cột “Hiện trạng code” và mô tả dưới đây phản ánh mã nguồn tại `f3af6005`; nhiều hạng mục sau đó đã thay đổi qua §7, §8, signoff và các PR triển khai.
 
 | Quyết định | ID canonical | Luật cũ | Luật mới (`PRODUCT_CONFIRMED`) | Model / source bị ảnh hưởng | Hiện trạng code |
 | --- | --- | --- | --- | --- | --- |
@@ -77,8 +77,9 @@ Corpus so sánh CHOICE-02 và grammar hashtag: [discovery-ranking](../domains/di
 
 ## 4. Điểm còn `OPEN`
 
-Mỗi dòng có đề xuất tối thiểu (baseline an toàn) đã dùng trong model; không dòng nào chặn phần
-tài liệu/model khác.
+> **Snapshot ngày 10/11/2026:** một số câu hỏi bên dưới đã được đóng một phần hoặc toàn bộ ở §7.2 (`O-03`, `O-05`, `O-15`) hay có proposal mới ở §8 / `Epic #693` / `Epic #734`. Tra `cargo xtask decision query <O-ID>` cho trạng thái hiện hành.
+
+Mỗi dòng có đề xuất tối thiểu (baseline an toàn) đã dùng trong model ở thời điểm 10/11; không dòng nào chặn phần tài liệu/model khác.
 
 | # | Câu hỏi | Đề xuất tối thiểu đang dùng | Tác động nếu đổi |
 | --- | --- | --- | --- |
@@ -145,9 +146,9 @@ Chủ sản phẩm cho phép bổ sung yêu cầu UX/dữ liệu hợp lý. Các
 
 ### 6.2. Thứ tự PR runtime đề xuất
 
-Thứ tự theo phụ thuộc thật và owner của file; mỗi PR chuyển model của mình từ `behavior/target`
-sang thư mục owner kèm Rust replay (xem README của thư mục đó). Không PR nào ở đây được triển khai
-trong lượt này.
+> **Kế hoạch lịch sử ngày 10/11/2026 (không phải backlog hiện hành):** phần lớn các lát bên dưới đã được triển khai qua các PR riêng; riêng PR #9 (Hashtag `HTG`) đã được thay thế bằng [Phân loại V2](../domains/discovery/taxonomy-v2.md) (`Epic #734`). Tra hiện trạng triển khai tại [bảng tính năng](../engineering/feature-map.md).
+
+Thứ tự dưới đây phản ánh phụ thuộc dự kiến tại thời điểm 10/11/2026:
 
 | # | PR | Phụ thuộc | Owner chính | Model chuyển sang replay |
 | --- | --- | --- | --- | --- |
@@ -201,6 +202,8 @@ model Quint và replay**; không migration, API/CLI, worker, design/UI.
 
 ### 7.3. Bàn giao
 
+> **Mốc bàn giao lịch sử ngày 11/11/2026:** kiểm hiện trạng runtime và hợp đồng sau #159/#170/#745/#797/#798/#800 tại [moderation implementation](../domains/moderation/implementation.md) và [publication implementation](../domains/publication/implementation.md).
+
 Chi tiết hành vi: [publication-moderation §5–§8](../domains/moderation/publication-moderation.md#5-quản-trị-viên-moderator-và-phản-đối).
 Core và bằng chứng: [moderation-core](../domains/moderation/core.md#admin-moderation-core--admin-core-01),
 [publication-core](../domains/publication/core.md#trang-ẩn-và-gửi-duyệt-theo-phiên-bản--pub-hidden-01),
@@ -230,4 +233,4 @@ Thuật ngữ theo review [PR #697](https://github.com/loveoverflowcom/vink/pull
 “từ chối xuất bản” và “thu hồi xuất bản”; “gỡ” và “xóa” tác phẩm chỉ dành cho tác giả. Identifier nội
 bộ như `ReviewWithdrawn` giữ nguyên. `O-18@r1` (thời hạn grant và hồ sơ điều tra) vẫn `OPEN`; phần hồ sơ
 điều tra không còn đối tượng.
-Chi tiết, ma trận và bàn giao cho #691/#692: [PUB-AUTHORITY-01](../domains/publication/author-authority.md).
+Chi tiết, ma trận và bàn giao lịch sử cho #691/#692: [PUB-AUTHORITY-01](../domains/publication/author-authority.md) (kiểm tra `cargo xtask decision query` cho trạng thái signoff hiện hành của `ADM-03/09/10@r2` và `O-08/10/17`).

@@ -8,8 +8,8 @@ Lệnh phát triển chung vẫn nằm ở [docs/engineering](../../docs/enginee
 | --- | --- |
 | [compose.yaml](compose.yaml) | Định nghĩa container duy nhất: `postgres:17.11-alpine`, project `vink-dev`, volume external, healthcheck; **không publish cổng** |
 | [compose.local.yaml](compose.local.yaml) | Overlay local: password bootstrap dùng một lần, cổng `127.0.0.1:55432` |
-| [provision.sh](provision.sh) | Tạo/kiểm database và role của App và Identity; chạy lại an toàn |
-| [provision/owner.sql](provision/owner.sql) | Provisioning một owner, gồm kiểm tra trước/sau; `provision.sh` gọi hai lần |
+| [provision.sh](provision.sh) | Tạo/kiểm database và role của App, Identity và Notifications; chạy lại an toàn |
+| [provision/owner.sql](provision/owner.sql) | Provisioning một owner, gồm kiểm tra trước/sau; `provision.sh` gọi cho từng owner (App, Identity, Notifications) |
 | [provision.env.example](provision.env.example) | Cấu hình mẫu; giá trị local dùng một lần, không phải secret production |
 
 ## Mô hình
@@ -20,7 +20,7 @@ khác; `PUBLIC` không còn `CONNECT`/`TEMPORARY` trên database owner.
 | Database | Migrator (`VINK_MIGRATE_DATABASE_URL`) | Runtime (`DATABASE_URL`) |
 | --- | --- | --- |
 | `vink` (App, có sẵn) | `vink_app_migrator`: sở hữu object trong `public`, được `CREATE` schema | `vink_app_runtime`: DML trên bảng, chỉ `SELECT` `_sqlx_migrations` |
-| `vink_identity` (migrations của [vink-identity](../vink-identity/README.md); hiện chỉ baseline) | `vink_identity_migrator` (`VINK_IDENTITY_MIGRATE_DATABASE_URL`) | `vink_identity_runtime` (`VINK_IDENTITY_DATABASE_URL`) |
+| `vink_identity` (migrations của [vink-identity](../vink-identity/README.md)) | `vink_identity_migrator` (`VINK_IDENTITY_MIGRATE_DATABASE_URL`) | `vink_identity_runtime` (`VINK_IDENTITY_DATABASE_URL`) |
 | `vink_notifications` (migrations của [vink-notifications](../vink-notifications/README.md), `#347`) | `vink_notifications_migrator` (`VINK_NOTIFICATIONS_MIGRATE_DATABASE_URL`) | `vink_notifications_runtime` (`VINK_NOTIFICATIONS_DATABASE_URL`) |
 
 Operator/bootstrap là superuser `vink` do image tạo khi khởi tạo volume. Chỉ dùng nó cho
@@ -89,17 +89,24 @@ File cũ `infra/dev/compose.yaml` tạo volume `<project>_vink-postgres`, mặc 
      VINK_IDENTITY_RUNTIME_ROLE=vink_identity_copy_runtime
      VINK_IDENTITY_MIGRATOR_PASSWORD=copy-only
      VINK_IDENTITY_RUNTIME_PASSWORD=copy-only
+     VINK_NOTIFICATIONS_DATABASE=vink_notifications_copy
+     VINK_NOTIFICATIONS_MIGRATOR_ROLE=vink_notifications_copy_migrator
+     VINK_NOTIFICATIONS_RUNTIME_ROLE=vink_notifications_copy_runtime
+     VINK_NOTIFICATIONS_MIGRATOR_PASSWORD=copy-only
+     VINK_NOTIFICATIONS_RUNTIME_PASSWORD=copy-only
      services/postgres/provision.sh
    )
    ```
 
-   Subshell nạp cấu hình local trước rồi chọn database/role thử cho cả hai owner. `--env-file` được source
+   Subshell nạp cấu hình local trước rồi chọn database/role thử cho cả ba owner (App, Identity và
+   Notifications — vì `provision.sh` chạy đủ ba owner trong một lần gọi). `--env-file` được source
    trong script và ghi đè biến đã truyền, nên không ghép nó với các biến chọn bản sao ở trên.
-   Identity thử được tạo riêng, không thay đổi database Identity đang dùng.
+   Identity và Notifications thử được tạo riêng, không thay đổi hai database đang dùng.
 
-   Xem NOTICE `adopting ...`, chạy app với role của bản sao nếu muốn, rồi xóa **hai database thử**
-   (`DROP DATABASE vink_copy`, `DROP DATABASE vink_identity_copy`) và các role thử
-   (`DROP ROLE vink_copy_migrator, vink_copy_runtime, vink_identity_copy_migrator, vink_identity_copy_runtime`).
+   Xem NOTICE `adopting ...`, chạy app với role của bản sao nếu muốn, rồi xóa **ba database thử**
+   (`DROP DATABASE vink_copy`, `DROP DATABASE vink_identity_copy`,
+   `DROP DATABASE vink_notifications_copy`) và các role thử
+   (`DROP ROLE vink_copy_migrator, vink_copy_runtime, vink_identity_copy_migrator, vink_identity_copy_runtime, vink_notifications_copy_migrator, vink_notifications_copy_runtime`).
 4. Chạy `provision.sh` cho database thật, cập nhật `.env` theo `.env.example` (`DATABASE_URL`
    runtime, `VINK_MIGRATE_DATABASE_URL`, `VINK_TEST_DATABASE_URL`), rồi `cargo xtask db migrate`.
    Migration đã áp dụng không chạy lại; dữ liệu và lịch sử giữ nguyên.
@@ -137,13 +144,16 @@ liệu Vink; script chỉ báo NOTICE. Object ngoài schema `public` không đư
 ## Migration theo owner, restart và rollback code
 
 - **Migrate:** mỗi owner chạy bằng credential migrator của mình: `vink-app migrate`
-  (`VINK_MIGRATE_DATABASE_URL`) và `vink-identity migrate` (`VINK_IDENTITY_MIGRATE_DATABASE_URL`);
-  `cargo xtask db migrate` chạy App rồi Identity khi Identity được cấu hình. Không có transaction
-  xuyên hai owner: lỗi ở Identity để App đã migrate; chạy lại lệnh là đủ (migration đã áp dụng là
-  no-op). `serve` của cả hai không tự migrate và báo `pending_migrations` cho tới khi migrate xong.
-- **Restart:** App, Identity và container khởi động lại độc lập. App vẫn phục vụ đọc công khai khi
-  Identity dừng; request có credential nhận `503 dependency_unavailable` tới khi Identity trở lại.
-  Container restart giữ volume; không dùng `down -v`.
+  (`VINK_MIGRATE_DATABASE_URL`), `vink-identity migrate` (`VINK_IDENTITY_MIGRATE_DATABASE_URL`)
+  và `vink-notifications migrate` (`VINK_NOTIFICATIONS_MIGRATE_DATABASE_URL`).
+  `cargo xtask db migrate` chạy App rồi Identity khi `.env` cấu hình
+  `VINK_IDENTITY_MIGRATE_DATABASE_URL`; `vink-notifications migrate` chạy riêng với biến migrator
+  của Notifications. Không có transaction xuyên ba owner: lỗi ở owner sau để các owner trước đã
+  migrate; chạy lại lệnh là đủ (migration đã áp dụng là no-op). `serve` của cả ba không tự
+  migrate và báo `pending_migrations` cho tới khi migrate xong.
+- **Restart:** App, Identity, Notifications và container khởi động lại độc lập. App vẫn phục vụ đọc
+  công khai khi Identity hoặc Notifications dừng; request cần xác thực hoặc inbox trả `503` tới khi
+  service tương ứng trở lại. Container restart giữ volume; không dùng `down -v`.
 - **Rollback code:** triển khai lại binary cũ hơn. Nếu database đã có migration mà binary cũ không
   biết, readiness của binary cũ là `diverged` và nó không migrate: đó là tín hiệu dừng, không phải
   lý do sửa hay xóa lịch sử. Muốn quay lại schema cũ thì restore một backup đã kiểm vào nơi tách
@@ -164,6 +174,10 @@ pg_dump --format=custom --file vink-app.dump --dbname vink
 pg_dump --format=custom --file vink-identity.dump --dbname vink_identity
 ```
 
+```bash
+pg_dump --format=custom --file vink-notifications.dump --dbname vink_notifications
+```
+
 Restore thử luôn vào **nơi tách biệt** (database mới hoặc cluster khác), không đè database đang dùng:
 
 ```bash
@@ -178,14 +192,20 @@ Rồi đối chiếu số dòng, ID, nội dung và `_sqlx_migrations` với ngu
 của object khi các role tồn tại; quyền `CONNECT` cấp ở mức database không nằm trong dump, nên một
 database restore để phục vụ thật cần chạy `provision.sh` cho tên database đó.
 
-**Giới hạn nhất quán:** hai dump là hai thời điểm khác nhau; không có snapshot chung của App và
-Identity. Hiện Identity chưa có dữ liệu ngoài lịch sử migration nên không mất gì; khi có binding
-subject → principal (App) và credential (Identity), restore phải đối soát hai phía và coi binding
-trỏ tới subject không còn ở Identity là “chưa rõ”, không tự xóa hay tự gán. Backup trong container:
+**Giới hạn nhất quán:** các bản dump là những thời điểm khác nhau; không có snapshot giao dịch
+chung giữa App, Identity và Notifications.
+- Với App và Identity: khi phục hồi `principal_bindings` (App) và tài khoản/credential (Identity),
+  cần đối soát hai phía và coi binding trỏ tới `subject` không còn ở Identity là “chưa rõ”, không tự
+  xóa hay tự gán.
+- Với App và Notifications: đối soát outbox/inbox, đóng cổng recovery trước khi phục hồi riêng DB
+  Notifications, replay inbox và kích hoạt lại epoch Web Push mới theo
+  [runbook Notifications](../vink-notifications/README.md).
+Backup trong container:
 `podman compose ... exec -T postgres pg_dump -U vink -Fc vink > vink-app.dump`.
 
-`verify postgres` dump hai owner tạm, restore vào database tạm khác tên và kiểm dữ liệu, ID, Unicode,
-con trỏ publication, lịch sử migration và owner object giống nguồn, nguồn không đổi.
+`verify postgres` dump cả ba owner tạm (App, Identity, Notifications), restore vào các database
+tạm khác tên và kiểm dữ liệu, ID, Unicode, con trỏ publication, lịch sử migration và owner object
+giống nguồn, nguồn không đổi.
 
 ## Production
 
@@ -193,12 +213,13 @@ Chỉ dùng `compose.yaml`, không dùng overlay local. Cung cấp `POSTGRES_PAS
 `POSTGRES_PASSWORD_FILE`) từ secret store khi khởi tạo volume, đặt `VINK_POSTGRES_VOLUME` và project
 riêng (`-p`), không publish cổng database ra Internet; service khác kết nối qua mạng nội bộ.
 Provisioning chạy từ máy operator bằng `psql`. PostgreSQL managed không có superuser thật cần một
-quy trình tương đương được kiểm riêng; chưa có ở đây. Backup/restore theo từng owner và giới hạn
-nhất quán giữa hai database thuộc commit 3 của PR này.
+quy trình tương đương được kiểm riêng; chưa có ở đây. Khi vận hành backup/restore từng owner, tuân
+thủ giới hạn nhất quán ở mục [Backup và restore theo owner](#backup-và-restore-theo-owner). Tài liệu
+này không chốt cấu trúc triển khai production (một hay nhiều instance).
 
 ## Kiểm chứng
 
 `cargo xtask verify postgres` chạy provisioning thật với tên tạm trên server của
-`VINK_TEST_DATABASE_URL`: database App tạo theo cách cũ rồi được nhận quyền, App mới, Identity;
-chạy lại; migrate/seed bằng binary thật; thử DDL và kết nối chéo bằng chính các role; một ca âm
-chứng minh `--check` bắt được quyền thừa.
+`VINK_TEST_DATABASE_URL`: database App tạo theo cách cũ rồi được nhận quyền, App mới, Identity và
+Notifications; chạy lại; migrate/seed bằng binary thật; thử DDL và kết nối chéo bằng chính các role;
+một ca âm chứng minh `--check` bắt được quyền thừa.
