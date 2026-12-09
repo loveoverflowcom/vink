@@ -445,13 +445,32 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   const headers = await first.eval(`fetch('/kiem-duyet').then(r => ({
     csp: r.headers.get('content-security-policy'), type: r.headers.get('content-type'),
     frame: r.headers.get('x-frame-options') }))`);
-  check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") && !headers.csp.includes('unsafe-inline') &&
+  check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") &&
+    headers.csp.includes("style-src 'self'") && !headers.csp.includes('unsafe-inline') &&
     headers.type.startsWith('text/html') && headers.frame === 'DENY',
-    'Vink Admin routes fall back to its own HTML with a strict policy (no inline script)');
+    'Vink Admin routes fall back to its own HTML with a strict script and style policy');
   check(await first.eval(String.raw`!performance.getEntriesByType('resource').some(entry =>
       /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),
     'Vink Admin loads none of the Product artifacts');
   await first.waitFor(q('#staff-sign-in-username'), 'Vink Admin sign-in form');
+  const signInCard = await first.eval(`(() => {
+    const surface = document.querySelector('.vk-admin-centered > .vk-ui-surface');
+    const stack = surface?.querySelector(':scope > .vk-ui-stack');
+    if (!surface || !stack) return null;
+    const css = getComputedStyle(surface);
+    return [css.paddingTop, css.borderTopLeftRadius, getComputedStyle(stack).rowGap].join(' ');
+  })()`);
+  check(signInCard === '32px 12px 24px',
+    `Admin CSP: sign-in card uses the S8 padding, Md radius and S6 gap (got ${signInCard})`);
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await first.viewport(width, height);
+    await first.capture(`admin-926-dang-nhap-${width}x${height}`, {
+      state: 'sign-in',
+      target: '#staff-sign-in-username',
+      boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+    });
+  }
+  await first.viewport(390, 844);
   await fill(first, '#staff-sign-in-username', account.username);
   await fill(first, '#staff-sign-in-password', account.password);
   await first.click('#staff-sign-in-submit');

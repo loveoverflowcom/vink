@@ -470,7 +470,7 @@ pub fn WorkCasePage() -> impl IntoView {
                             />
                         })}
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Thông tin ca">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin ca">
                             <dl id="work-facts" class="vk-admin-facts">
                                 <dt>"Mã ca"</dt>
                                 <dd class="vk-admin-code" id="work-case-id">{case.id.clone()}</dd>
@@ -497,7 +497,7 @@ pub fn WorkCasePage() -> impl IntoView {
                             </dl>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Bản gửi duyệt">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
                             <section id="work-snapshot" aria-labelledby="work-snapshot-title">
                                 <Stack gap=Space::S3>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-snapshot-title">
@@ -521,7 +521,7 @@ pub fn WorkCasePage() -> impl IntoView {
                             </section>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Hành động trên ca">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động trên ca">
                             <section id="work-case-actions" aria-labelledby="work-actions-title">
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-actions-title">

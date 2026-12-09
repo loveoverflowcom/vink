@@ -440,7 +440,7 @@ pub fn WorkPage() -> impl IntoView {
                             on_reconcile=Callback::new(move |_| load_work(work_id.get_untracked(), false))
                         />
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Hậu kiểm bản công khai">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hậu kiểm bản công khai">
                             <section id="work-post-review" aria-labelledby="work-pr-title">
                                 <Stack gap=Space::S3>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-pr-title">
@@ -507,7 +507,7 @@ pub fn WorkPage() -> impl IntoView {
                             </section>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Sửa sai chủ động theo phiên bản">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Sửa sai chủ động theo phiên bản">
                             <section id="work-revisions-actions" aria-labelledby="work-rev-actions-title">
                                 <Stack gap=Space::S3>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-rev-actions-title">

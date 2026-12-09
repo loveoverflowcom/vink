@@ -189,11 +189,38 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
 
   // ---- AC-01: search, cursor pagination, exact principal_id & Back preservation ------------------
   await staff.viewport(1440, 900);
+  const observer = await staff.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const blocked = window.adminStyleViolations = [];
+    document.addEventListener('securitypolicyviolation', event => {
+      if (event.disposition === 'enforce' && event.effectiveDirective.startsWith('style-src')) {
+        blocked.push(event.effectiveDirective);
+      }
+    });
+  }` });
   await staff.goto(origin + '/thanh-vien');
+  await staff.send('Page.removeScriptToEvaluateOnNewDocument', observer);
   await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
     'members first page loaded with cursor continuation');
   await checkNoOverflow(staff, '/thanh-vien', check);
   await captureMembersR2(staff, 'danh-sach', '#members-list');
+
+  // The scaffold sets the measured bottom bar height through CSSOM, which CSP allows.
+  const styles = await staff.eval(`({
+    blocked: window.adminStyleViolations,
+    inlinePrimitives: Array.from(document.querySelectorAll(
+      ':is(.vk-ui-surface, .vk-ui-stack, .vk-ui-grid, .vk-ui-avatar)[style]',
+    ), el => el.className),
+  })`);
+  check(styles.blocked.length === 0 && styles.inlinePrimitives.length === 0,
+    `Admin CSP: no blocked styles or inline styles on the four UI primitives (${JSON.stringify(styles)})`);
+  const avatarTone = await staff.eval(`(() => {
+    const avatar = document.querySelector('#members-list .vk-ui-avatar:not([data-tone="neutral"])');
+    if (!avatar) return null;
+    const css = getComputedStyle(avatar);
+    const want = css.getPropertyValue('--vk-avatar-' + avatar.dataset.tone).trim();
+    return want !== '' && css.getPropertyValue('--vk-ui-avatar-bg').trim() === want;
+  })()`);
+  check(avatarTone === true, 'Admin CSP: member Avatar takes its identity tone from data-tone');
 
   // Check 4 navigation destinations and pill search bar presence (R2 00/01/12/15).
   const navCount = await staff.eval("document.querySelectorAll('#admin-rail .vk-ui-nav-item').length");
@@ -220,6 +247,15 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await staff.click('#' + targetRowId);
     await staff.waitFor(`location.pathname === '/thanh-vien/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
       'member profile opens from list row');
+    const card = await staff.eval(`(() => {
+      const surface = document.querySelector('#profile-moderator > .vk-ui-surface');
+      const stack = surface?.querySelector(':scope > .vk-ui-stack');
+      if (!surface || !stack) return null;
+      const s = getComputedStyle(surface);
+      return [s.paddingTop, s.borderTopLeftRadius, getComputedStyle(stack).rowGap].join(' ');
+    })()`);
+    check(card === '24px 12px 16px',
+      `Admin CSP: profile card keeps Surface padding/radius and Stack gap (got ${card})`);
     const getsBeforeBack = navWire.count('GET', '/api/v1/staff/members');
     await staff.click('#profile-back-btn');
     await staff.waitFor("location.pathname === '/thanh-vien' && Boolean(document.querySelector('#members-list'))",

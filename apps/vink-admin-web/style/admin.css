@@ -53,38 +53,6 @@ body {
   outline: none;
 }
 
-/* The Admin host's CSP (`style-src 'self'`) drops inline style attributes, and with them the
- * custom properties Surface, Stack and Avatar set per instance. Give them R2 defaults here, which
- * an allowed inline value still overrides, until the UI System carries them as attributes. */
-.vk-admin .vk-ui-surface {
-  --vk-ui-padding: var(--vk-space-6);
-  --vk-ui-radius: var(--vk-radius-md);
-}
-
-.vk-admin .vk-ui-surface .vk-ui-surface {
-  --vk-ui-padding: var(--vk-space-4);
-}
-
-.vk-admin .vk-ui-stack {
-  --vk-ui-gap: var(--vk-space-4);
-}
-
-.vk-admin .vk-ui-stack--row {
-  --vk-ui-gap: var(--vk-space-2);
-}
-
-.vk-admin .vk-ui-avatar {
-  --vk-ui-avatar-bg: var(--vk-avatar-neutral);
-  --vk-ui-avatar-fg: var(--vk-on-avatar-neutral);
-}
-
-.vk-admin .vk-ui-avatar[data-tone="1"] { --vk-ui-avatar-bg: var(--vk-avatar-1); --vk-ui-avatar-fg: var(--vk-on-avatar-1); }
-.vk-admin .vk-ui-avatar[data-tone="2"] { --vk-ui-avatar-bg: var(--vk-avatar-2); --vk-ui-avatar-fg: var(--vk-on-avatar-2); }
-.vk-admin .vk-ui-avatar[data-tone="3"] { --vk-ui-avatar-bg: var(--vk-avatar-3); --vk-ui-avatar-fg: var(--vk-on-avatar-3); }
-.vk-admin .vk-ui-avatar[data-tone="4"] { --vk-ui-avatar-bg: var(--vk-avatar-4); --vk-ui-avatar-fg: var(--vk-on-avatar-4); }
-.vk-admin .vk-ui-avatar[data-tone="5"] { --vk-ui-avatar-bg: var(--vk-avatar-5); --vk-ui-avatar-fg: var(--vk-on-avatar-5); }
-.vk-admin .vk-ui-avatar[data-tone="6"] { --vk-ui-avatar-bg: var(--vk-avatar-6); --vk-ui-avatar-fg: var(--vk-on-avatar-6); }
-
 /* R2 00: page titles and card titles use the UI face, not the reading face. */
 .vk-admin-page h1.vk-ui-heading {
   font-family: var(--vk-type-page-title-font);

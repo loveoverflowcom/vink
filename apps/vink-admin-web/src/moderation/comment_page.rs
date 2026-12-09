@@ -337,7 +337,7 @@ pub fn CommentPage() -> impl IntoView {
                             on_reload=Callback::new(move |_| load_comment(comment_id.get_untracked(), true))
                         />
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Thông tin nhận xét">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin nhận xét">
                             <dl id="comment-facts" class="vk-admin-facts">
                                 <dt>"Mã nhận xét"</dt>
                                 <dd class="vk-admin-code">{cid}</dd>
@@ -352,7 +352,7 @@ pub fn CommentPage() -> impl IntoView {
                             </dl>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Nội dung nhận xét">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Nội dung nhận xét">
                             <section id="comment-body" aria-labelledby="comment-body-title">
                                 <Stack gap=Space::S3>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-body-title">
@@ -375,7 +375,7 @@ pub fn CommentPage() -> impl IntoView {
                             </section>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Hành động nhận xét">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động nhận xét">
                             <section id="comment-actions" aria-labelledby="comment-actions-title">
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-actions-title">

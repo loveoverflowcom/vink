@@ -481,7 +481,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             })}
                         </div>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Dữ kiện hồ sơ">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Dữ kiện hồ sơ">
                             <dl id="fb-facts" class="vk-admin-facts">
                                 <dt>"Loại"</dt>
                                 <dd>{kind_label(&report.kind)}</dd>
@@ -513,7 +513,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                         </Surface>
 
                         {(lane == ReportLane::Escalated).then(|| view! {
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Lý do chuyển lên Admin">
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Lý do chuyển lên Admin">
                                 <section id="fb-escalation" aria-labelledby="fb-escalation-title">
                                     <Stack gap=Space::S2>
                                         <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-escalation-title">"Lý do chuyển lên Admin"</Heading>
@@ -538,7 +538,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             </Surface>
                         })}
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Lời người gửi">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Lời người gửi">
                             <section id="fb-details" aria-labelledby="fb-details-title">
                                 <Stack gap=Space::S2>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-details-title">"Lời người gửi"</Heading>
@@ -550,7 +550,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             </section>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Cách xử lý">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Cách xử lý">
                             <section id="fb-actions" aria-labelledby="fb-actions-title">
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-actions-title">"Cách xử lý"</Heading>

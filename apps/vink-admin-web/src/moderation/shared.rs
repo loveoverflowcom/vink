@@ -333,7 +333,7 @@ pub fn WorkHistorySection(
     #[prop(optional)] highlight_revision_id: Option<String>,
 ) -> impl IntoView {
     view! {
-        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Lg label="Lịch sử kiểm duyệt tác phẩm">
+        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Md label="Lịch sử kiểm duyệt tác phẩm">
             <section id="work-history" aria-labelledby="work-history-title">
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-history-title">
@@ -409,7 +409,7 @@ pub fn CommentHistorySection(
     #[prop(into)] history: Signal<Option<api::ModerationHistory>>,
 ) -> impl IntoView {
     view! {
-        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Lg label="Lịch sử nhận xét">
+        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Md label="Lịch sử nhận xét">
             <section id="comment-history" aria-labelledby="comment-history-title">
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-history-title">

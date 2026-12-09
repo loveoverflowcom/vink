@@ -31,6 +31,23 @@ impl Space {
             Self::Density => "var(--vk-density-stack-gap)",
         }
     }
+
+    /// The `data-gap`/`data-padding` value `vink-ui.css` maps back to [`Self::var`]. Hosts whose
+    /// CSP has no `'unsafe-inline'` (Vink Admin) drop inline `style=`, so layout values travel as
+    /// attributes.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::None => "0",
+            Self::S1 => "1",
+            Self::S2 => "2",
+            Self::S3 => "3",
+            Self::S4 => "4",
+            Self::S6 => "6",
+            Self::S8 => "8",
+            Self::S12 => "12",
+            Self::Density => "density",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -78,6 +95,17 @@ impl Radius {
             Self::Xl => "var(--vk-radius-xl)",
         }
     }
+
+    /// The `data-radius` value `vink-ui.css` maps back to [`Self::var`].
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Sm => "sm",
+            Self::Md => "md",
+            Self::Lg => "lg",
+            Self::Xl => "xl",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -102,23 +130,20 @@ pub fn Surface(
         "vk-ui-surface vk-ui-surface--{} box-border [min-inline-size:0]",
         tone.id()
     );
-    let style = format!(
-        "--vk-ui-radius: {}; --vk-ui-padding: {};",
-        radius.var(),
-        padding.var()
-    );
+    let (radius, padding) = (radius.id(), padding.id());
     match tag {
-        SurfaceTag::Div => {
-            view! { <div class=class style=style aria-label=label>{children()}</div> }.into_any()
+        SurfaceTag::Div => view! {
+            <div class=class data-radius=radius data-padding=padding aria-label=label>{children()}</div>
         }
-        SurfaceTag::Section => {
-            view! { <section class=class style=style aria-label=label>{children()}</section> }
-                .into_any()
+        .into_any(),
+        SurfaceTag::Section => view! {
+            <section class=class data-radius=radius data-padding=padding aria-label=label>{children()}</section>
         }
-        SurfaceTag::Article => {
-            view! { <article class=class style=style aria-label=label>{children()}</article> }
-                .into_any()
+        .into_any(),
+        SurfaceTag::Article => view! {
+            <article class=class data-radius=radius data-padding=padding aria-label=label>{children()}</article>
         }
+        .into_any(),
     }
 }
 
@@ -191,6 +216,17 @@ impl Align {
             Self::Baseline => "baseline",
         }
     }
+
+    /// The `data-align` value `vink-ui.css` maps back to [`Self::css`].
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Stretch => "stretch",
+            Self::Start => "start",
+            Self::Center => "center",
+            Self::End => "end",
+            Self::Baseline => "baseline",
+        }
+    }
 }
 
 /// Children in DOM order with a named gap. Rows may wrap; reading order never changes.
@@ -210,13 +246,11 @@ pub fn Stack(
             "vk-ui-stack vk-ui-stack--row flex flex-row [min-inline-size:0] [gap:var(--vk-ui-gap)] [align-items:var(--vk-ui-align,stretch)]"
         }
     };
-    let style = format!(
-        "--vk-ui-gap: {}; --vk-ui-align: {};{}",
-        gap.var(),
-        align.css(),
-        if wrap { " flex-wrap: wrap;" } else { "" }
-    );
-    view! { <div class=class style=style>{children()}</div> }
+    view! {
+        <div class=class data-gap=gap.id() data-align=align.id() data-wrap=wrap.then_some("")>
+            {children()}
+        </div>
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -233,6 +267,14 @@ impl GridMin {
             Self::Medium => "var(--vk-size-grid-min-md)",
         }
     }
+
+    /// The `data-min` value `vink-ui.css` maps back to [`Self::var`].
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Small => "sm",
+            Self::Medium => "md",
+        }
+    }
 }
 
 /// As many columns of at least `min` as fit; one column when even that does not.
@@ -242,9 +284,8 @@ pub fn Grid(
     #[prop(optional)] gap: Space,
     children: Children,
 ) -> impl IntoView {
-    let style = format!("--vk-ui-gap: {}; --vk-ui-min: {};", gap.var(), min.var());
     view! {
-        <div class="vk-ui-grid grid [gap:var(--vk-ui-gap)] [grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--vk-ui-min)),1fr))]" style=style>
+        <div class="vk-ui-grid grid [gap:var(--vk-ui-gap)] [grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--vk-ui-min)),1fr))]" data-gap=gap.id() data-min=min.id()>
             {children()}
         </div>
     }
@@ -305,7 +346,11 @@ mod tests {
         assert!(column.contains("flex-col"), "{column}");
         let (_, after_first) = column.split_once("<span>A</span>").expect("first child");
         assert!(after_first.contains("<span>B</span>"), "{column}");
-        assert!(!column.contains("flex-wrap:"), "{column}");
+        assert!(!column.contains("data-wrap"), "{column}");
+        assert!(
+            column.contains(r#"data-gap="4""#) && column.contains(r#"data-align="stretch""#),
+            "{column}"
+        );
 
         let row = render(|| {
             view! { <Stack direction=Direction::Row align=Align::End gap=Space::Density wrap=true>"A"</Stack> }
@@ -315,9 +360,9 @@ mod tests {
             "vk-ui-stack--row",
             "flex-row",
             "[align-items:var(--vk-ui-align,stretch)]",
-            "--vk-ui-align: flex-end",
-            "--vk-ui-gap: var(--vk-density-stack-gap)",
-            "flex-wrap: wrap",
+            r#"data-align="end""#,
+            r#"data-gap="density""#,
+            "data-wrap",
         ] {
             assert!(row.contains(token), "{token}: {row}");
         }
@@ -328,8 +373,8 @@ mod tests {
             "vk-ui-grid grid",
             "[gap:var(--vk-ui-gap)]",
             "[grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--vk-ui-min)),1fr))]",
-            "--vk-ui-gap: var(--vk-space-3)",
-            "--vk-ui-min: var(--vk-size-grid-min-sm)",
+            r#"data-gap="3""#,
+            r#"data-min="sm""#,
         ] {
             assert!(grid.contains(token), "{token}: {grid}");
         }
@@ -345,10 +390,15 @@ mod tests {
             }
             .into_any()
         });
-        assert!(html.contains("var(--vk-density-stack-gap)"), "{html}");
-        assert!(html.contains("flex-wrap: wrap"), "{html}");
+        assert!(html.contains(r#"data-gap="density""#), "{html}");
+        assert!(html.contains("data-wrap"), "{html}");
         assert!(html.contains("vk-ui-surface--primary"), "{html}");
-        assert!(html.contains("var(--vk-radius-lg)"), "{html}");
+        assert!(
+            html.contains(r#"data-radius="lg""#) && html.contains(r#"data-padding="6""#),
+            "{html}"
+        );
+        // Vink Admin's CSP (`style-src 'self'`) drops inline style attributes.
+        assert!(!html.contains("style="), "{html}");
         let divider = render(|| view! { <Divider decorative=true /> }.into_any());
         assert!(divider.contains("aria-hidden=\"true\""), "{divider}");
         assert!(
@@ -364,5 +414,58 @@ mod tests {
             rule.contains("vk-ui-divider m-0 [inline-size:100%]"),
             "{rule}"
         );
+    }
+
+    /// Each attribute value must resolve, in `vink-ui.css`, to the token the enum names.
+    #[test]
+    fn every_layout_attribute_has_its_token_rule() {
+        let css = include_str!("../style/vink-ui.css");
+        let has = |rule: String| assert!(css.contains(&rule), "missing {rule}");
+        let spaces = [
+            Space::None,
+            Space::S1,
+            Space::S2,
+            Space::S3,
+            Space::S4,
+            Space::S6,
+            Space::S8,
+            Space::S12,
+            Space::Density,
+        ];
+        for space in spaces {
+            let (id, var) = (space.id(), space.var());
+            has(format!(
+                r#".vk-ui-surface[data-padding="{id}"] {{ --vk-ui-padding: {var}; }}"#
+            ));
+            has(format!(
+                r#":is(.vk-ui-stack, .vk-ui-grid)[data-gap="{id}"] {{ --vk-ui-gap: {var}; }}"#
+            ));
+        }
+        for radius in [Radius::None, Radius::Sm, Radius::Md, Radius::Lg, Radius::Xl] {
+            let (id, var) = (radius.id(), radius.var());
+            has(format!(
+                r#".vk-ui-surface[data-radius="{id}"] {{ --vk-ui-radius: {var}; }}"#
+            ));
+        }
+        let aligns = [
+            Align::Stretch,
+            Align::Start,
+            Align::Center,
+            Align::End,
+            Align::Baseline,
+        ];
+        for align in aligns {
+            let (id, css_value) = (align.id(), align.css());
+            has(format!(
+                r#".vk-ui-stack[data-align="{id}"] {{ --vk-ui-align: {css_value}; }}"#
+            ));
+        }
+        for min in [GridMin::Small, GridMin::Medium] {
+            let (id, var) = (min.id(), min.var());
+            has(format!(
+                r#".vk-ui-grid[data-min="{id}"] {{ --vk-ui-min: {var}; }}"#
+            ));
+        }
+        has(".vk-ui-stack[data-wrap] { flex-wrap: wrap; }".into());
     }
 }

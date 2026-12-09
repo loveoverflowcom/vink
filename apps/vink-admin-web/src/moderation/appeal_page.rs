@@ -424,7 +424,7 @@ pub fn AppealPage() -> impl IntoView {
                             on_reload=Callback::new(move |_| load_appeal(appeal_id.get_untracked(), true))
                         />
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Chi tiết phản đối">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Chi tiết phản đối">
                             <dl class="vk-admin-facts">
                                 <dt>"Mã phản đối"</dt>
                                 <dd class="vk-admin-code">{appeal.id.clone()}</dd>
@@ -447,7 +447,7 @@ pub fn AppealPage() -> impl IntoView {
                             </dl>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Bản gửi duyệt">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
                             <section id="appeal-snapshot" aria-labelledby="appeal-snapshot-title">
                                 <Stack gap=Space::S3>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-snapshot-title">
@@ -461,7 +461,7 @@ pub fn AppealPage() -> impl IntoView {
                             </section>
                         </Surface>
 
-                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Kết luận phản đối">
+                        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Kết luận phản đối">
                             <section id="appeal-decision" aria-labelledby="appeal-decision-title">
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-decision-title">

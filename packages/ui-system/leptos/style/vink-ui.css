@@ -141,6 +141,42 @@
   color: var(--vk-on-primary-container);
 }
 
+/* Layout values travel as data attributes, never inline `style=`: Vink Admin's CSP
+ * (`style-src 'self'`) drops style attributes. Each value is the token the Rust enum's `var()`
+ * names; layout.rs tests keep the two in step. Every instance sets every value, so a nested
+ * Stack or Surface never inherits its parent's. */
+.vk-ui-surface[data-padding="0"] { --vk-ui-padding: 0; }
+.vk-ui-surface[data-padding="1"] { --vk-ui-padding: var(--vk-space-1); }
+.vk-ui-surface[data-padding="2"] { --vk-ui-padding: var(--vk-space-2); }
+.vk-ui-surface[data-padding="3"] { --vk-ui-padding: var(--vk-space-3); }
+.vk-ui-surface[data-padding="4"] { --vk-ui-padding: var(--vk-space-4); }
+.vk-ui-surface[data-padding="6"] { --vk-ui-padding: var(--vk-space-6); }
+.vk-ui-surface[data-padding="8"] { --vk-ui-padding: var(--vk-space-8); }
+.vk-ui-surface[data-padding="12"] { --vk-ui-padding: var(--vk-space-12); }
+.vk-ui-surface[data-padding="density"] { --vk-ui-padding: var(--vk-density-stack-gap); }
+.vk-ui-surface[data-radius="none"] { --vk-ui-radius: 0; }
+.vk-ui-surface[data-radius="sm"] { --vk-ui-radius: var(--vk-radius-sm); }
+.vk-ui-surface[data-radius="md"] { --vk-ui-radius: var(--vk-radius-md); }
+.vk-ui-surface[data-radius="lg"] { --vk-ui-radius: var(--vk-radius-lg); }
+.vk-ui-surface[data-radius="xl"] { --vk-ui-radius: var(--vk-radius-xl); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="0"] { --vk-ui-gap: 0; }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="1"] { --vk-ui-gap: var(--vk-space-1); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="2"] { --vk-ui-gap: var(--vk-space-2); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="3"] { --vk-ui-gap: var(--vk-space-3); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="4"] { --vk-ui-gap: var(--vk-space-4); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="6"] { --vk-ui-gap: var(--vk-space-6); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="8"] { --vk-ui-gap: var(--vk-space-8); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="12"] { --vk-ui-gap: var(--vk-space-12); }
+:is(.vk-ui-stack, .vk-ui-grid)[data-gap="density"] { --vk-ui-gap: var(--vk-density-stack-gap); }
+.vk-ui-stack[data-align="stretch"] { --vk-ui-align: stretch; }
+.vk-ui-stack[data-align="start"] { --vk-ui-align: flex-start; }
+.vk-ui-stack[data-align="center"] { --vk-ui-align: center; }
+.vk-ui-stack[data-align="end"] { --vk-ui-align: flex-end; }
+.vk-ui-stack[data-align="baseline"] { --vk-ui-align: baseline; }
+.vk-ui-stack[data-wrap] { flex-wrap: wrap; }
+.vk-ui-grid[data-min="sm"] { --vk-ui-min: var(--vk-size-grid-min-sm); }
+.vk-ui-grid[data-min="md"] { --vk-ui-min: var(--vk-size-grid-min-md); }
+
 /* Keep child shrinkability at its existing priority so child styles can still override it. */
 .vk-ui-stack > * { min-inline-size: 0; }
 
@@ -1328,6 +1364,15 @@
 .vk-ui-avatar--feed { --vk-ui-avatar-size: var(--vk-size-avatar-feed); }
 .vk-ui-avatar--spotlight { --vk-ui-avatar-size: var(--vk-size-avatar-spotlight); }
 .vk-ui-avatar--reader { --vk-ui-avatar-size: var(--vk-size-avatar-reader); }
+
+/* Tone from `data-tone` (identity key → 1..6, else neutral); see the layout note on CSP. */
+.vk-ui-avatar[data-tone="neutral"] { --vk-ui-avatar-bg: var(--vk-avatar-neutral); --vk-ui-avatar-fg: var(--vk-on-avatar-neutral); }
+.vk-ui-avatar[data-tone="1"] { --vk-ui-avatar-bg: var(--vk-avatar-1); --vk-ui-avatar-fg: var(--vk-on-avatar-1); }
+.vk-ui-avatar[data-tone="2"] { --vk-ui-avatar-bg: var(--vk-avatar-2); --vk-ui-avatar-fg: var(--vk-on-avatar-2); }
+.vk-ui-avatar[data-tone="3"] { --vk-ui-avatar-bg: var(--vk-avatar-3); --vk-ui-avatar-fg: var(--vk-on-avatar-3); }
+.vk-ui-avatar[data-tone="4"] { --vk-ui-avatar-bg: var(--vk-avatar-4); --vk-ui-avatar-fg: var(--vk-on-avatar-4); }
+.vk-ui-avatar[data-tone="5"] { --vk-ui-avatar-bg: var(--vk-avatar-5); --vk-ui-avatar-fg: var(--vk-on-avatar-5); }
+.vk-ui-avatar[data-tone="6"] { --vk-ui-avatar-bg: var(--vk-avatar-6); --vk-ui-avatar-fg: var(--vk-on-avatar-6); }
 
 @media (max-width: 759.98px) {
   .vk-ui-avatar--feed { --vk-ui-avatar-size: var(--vk-size-avatar-feed-narrow); }
