@@ -28,10 +28,11 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
 ```
 
 **Responsive.** Cột form căn giữa phần nội dung, tối đa 24rem, lề mobile 20px tại 390px.
-Logo và tiêu đề Literata căn giữa. Trường `AuthTonal` cao ít nhất 56 px, dùng `radius.control-56` (16 px).
+Logo và tiêu đề Be Vietnam Pro 600 căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
+Nút chính cách trường cuối hoặc dòng hướng dẫn, báo lỗi bên dưới trường `space-6` (24 px).
 Nút Filled và Tonal cùng trục, mỗi nút một hàng toàn chiều rộng, cao ít nhất 48 px. Nhóm hành
-động chính dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách nhóm
-`space-4` (16 px), căn giữa, có thể xuống dòng và giữ đích bấm tối thiểu 48 px chiều cao.
+động chính dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối
+`space-6` (24 px), căn giữa, có thể xuống dòng và giữ đích bấm tối thiểu 48 px chiều cao.
 Hai trường mật khẩu khách dùng biểu tượng người/khóa và nút hiện/ẩn riêng ở cuối ô mật khẩu.
 Từ đăng ký, chọn Đăng nhập để về Login rồi chọn Dùng mã email khi cần.
 Từ [#576](https://github.com/loveoverflowcom/vink/issues/576), vùng Auth chỉ trình bày các tác vụ
@@ -44,7 +45,7 @@ thực sự yêu cầu đăng nhập. PersonAdd đứng trước Tạo tài kho�
 Filled sau xác minh. Mail dành cho dùng mã email, gửi và gửi lại mã. Đăng xuất dùng Logout
 trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa. NavItem dùng Key
 khi nhãn là Đăng nhập, biểu tượng tài khoản khi gate đóng và avatar khi có phiên đã xác nhận.
-Lock chỉ còn cho field mật khẩu, đổi/đặt lại mật khẩu, quyền riêng tư và biểu tượng trạng thái khóa.
+Lock chỉ còn cho field mật khẩu (dạng `LockOutline`, cùng kiểu nét với `PersonOutline`), đổi/đặt lại mật khẩu, quyền riêng tư và biểu tượng trạng thái khóa.
 Liên kết giữ đích thật và các thao tác mở trong thẻ mới của trình duyệt.
 Nút gửi và đăng xuất dùng MicroArc của UIS-03 trong ô leading `size.icon-sm`. Khe `space-2`,
 tọa độ nút và nhãn giữ ổn định khi chờ với sai số đo tối đa 1 CSS px. Trang Tài khoản giữ chỗ cho
@@ -52,17 +53,17 @@ thanh cuộn dọc khi ghi chú chờ gửi lại mã thay đổi chiều cao tr
 bằng `aria-describedby`; reduced motion hiển thị arc tĩnh. Nút mở Auth từ một ý định như
 Gửi, Lưu hoặc Theo dõi giữ vai trò và biểu tượng của ý định đó.
 
-**Màu và trạng thái.** [R5 #605](https://github.com/loveoverflowcom/vink/issues/605) thay góc
-`radius-xl` và viền bao lúc nghỉ của R3.1. Trong follow-up [#699](https://github.com/loveoverflowcom/vink/issues/699),
-`AuthTonal` giữ hình học và vai trò chữ của R5. Trên Web, [#848](https://github.com/loveoverflowcom/vink/issues/848)
-bỏ nét đáy và vành mặc định. Màu nền nhận biết ô đạt ít nhất 3:1 với nền liền kề
-(`bg-page` ở trang, `surface-container` ở dialog). Áp dụng cho Email ở bước xin mã và
-Mã xác minh, Tên đăng nhập, Mật khẩu ở bước hoàn tất, cũng như các form dùng chung.
-Nhãn, nội dung nhập và placeholder đạt 4,5:1 trên nền ô. Icon dẫn và nút hiện mật khẩu đạt 3:1.
-Vành ngoài hiện khi focus (2 px) hoặc lỗi (1 px, tăng lên 2 px khi focus) và đạt 3:1
-với nền liền kề. Nút hiện/ẩn có focus riêng. Forced colors dùng viền và focus màu hệ thống.
-Filled và Tonal giữ trạng thái của Button.
-Điểm vào xóa thuộc [luồng quản lý tài khoản chuyên biệt](account-deletion-design.md).
+**Trường nhập · R6.** Đăng nhập, hai bước đăng ký, mã email, khôi phục và bút danh
+dùng chung `FieldVariant::Underline` với màn đăng nhập Admin. Vùng nhập trong suốt.
+Đường đáy chạy suốt chiều rộng, dày 1 px khi nghỉ và 2 px màu primary khi focus.
+Lỗi dùng đường đáy màu error kèm lời giải thích liên kết với input. Nhãn nằm trên
+dòng nhập ở cả trạng thái trống, có chữ và tự điền. Đường đáy và icon đạt ít nhất
+3:1 trên nền trang hoặc dialog, chữ đạt 4,5:1. Nút hiện mật khẩu có focus riêng.
+Trong forced colors, trình duyệt dùng màu hệ thống cho đường đáy và dấu focus.
+[Phạm vi R6, #952](https://github.com/loveoverflowcom/vink/issues/952)
+
+Trường xác nhận trong [luồng xóa tài khoản](account-deletion-design.md) tiếp tục dùng
+`AuthTonal` theo [#848](https://github.com/loveoverflowcom/vink/issues/848).
 Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi tên đăng nhập, mật khẩu
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.

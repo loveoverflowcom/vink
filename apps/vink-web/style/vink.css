@@ -358,8 +358,11 @@ a {
   }
 }
 
-/* Auth R5 uses the shared input and action states in both Reader and Tôi. */
+/* Account and Reader share the Auth layout and action states. */
 .vk-auth-entry {
+  --vk-action-primary-container: light-dark(var(--vk-primary), color-mix(in srgb, var(--vk-primary-fixed) 85%, var(--vk-primary)));
+  --vk-action-primary-content: light-dark(var(--vk-on-primary), var(--vk-on-primary-fixed));
+  --vk-action-tonal-container: light-dark(var(--vk-secondary-container), var(--vk-surface-container-high));
   gap: var(--vk-space-6);
   inline-size: min(100%, 24rem);
 }
@@ -375,13 +378,46 @@ a {
 }
 .vk-auth-title {
   margin: 0;
-  font: var(--vk-type-display-weight) var(--vk-auth-title-size, var(--vk-text-auth-heading))/var(--vk-type-display-line-height) var(--vk-font-reading);
+  font: var(--vk-type-page-title-weight) var(--vk-auth-title-size, var(--vk-text-auth-heading))/var(--vk-type-page-title-line-height) var(--vk-type-page-title-font);
   letter-spacing: var(--vk-type-display-tracking);
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* Give the form one more spacing step after its heading (or the Reader lead).
+ * Other siblings, including status and retry actions, keep their own rhythm. */
+.vk-auth-entry :is(.vk-auth-heading, .vk-auth-title, .vk-reader-auth-lead) + :is(form, div) {
+  margin-block-start: var(--vk-space-2);
+}
 .vk-auth-entry .vk-account-form { inline-size: 100%; }
+.vk-auth-entry .vk-ui-field--underline > .vk-ui-field__label,
+.vk-auth-entry .vk-account-actions :is(.vk-ui-button--filled, .vk-ui-button--tonal) {
+  font-size: var(--vk-type-body-size);
+  font-weight: var(--vk-type-page-title-weight);
+}
+.vk-auth-entry .vk-ui-button--filled::after {
+  background-color: light-dark(currentColor, var(--vk-on-primary));
+}
+.vk-auth-entry .vk-ui-field--underline .vk-ui-input { min-block-size: 56px; }
+/* A label sits about space-5 above its own text inside the 56px line. Keep the
+ * previous underline farther away (space-6) so each label reads with its field. */
+.vk-auth-entry .vk-account-form > .vk-ui-field + .vk-ui-field { margin-block-start: var(--vk-space-3); }
+/* "Quên mật khẩu?" belongs to the password field: right-aligned under it, with
+ * the 48px target pulled up so its text stays close to the underline. */
+.vk-auth-entry .vk-auth-forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: calc(-1 * var(--vk-space-2));
+}
+/* Clip the browser autofill tint to the glyphs; the shared inset underline
+ * and the surface of the page or Reader dialog stay visible. */
+@media (forced-colors: none) {
+  .vk-auth-entry .vk-ui-field--underline .vk-ui-input:autofill {
+    background-clip: text;
+    -webkit-text-fill-color: var(--vk-on-surface);
+  }
+}
 .vk-auth-entry .vk-account-actions { display: grid; gap: var(--vk-space-3); margin-block-start: var(--vk-space-1); }
+.vk-auth-entry form.vk-account-form > .vk-account-actions { margin-block-start: var(--vk-space-3); }
 .vk-auth-entry .vk-account-actions > .vk-ui-action {
   min-inline-size: 0;
   align-items: stretch;

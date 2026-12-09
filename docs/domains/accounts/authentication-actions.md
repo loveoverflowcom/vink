@@ -1,6 +1,6 @@
 # Kiểm kê hành động Auth trên Product Web · #625, #699
 
-[LayoutSpec R5](password-authentication-design.md) sở hữu quy ước trình bày. Lát cắt này áp dụng
+[LayoutSpec Auth](password-authentication-design.md) sở hữu quy ước trình bày. Lát cắt này áp dụng
 quy ước ấy ở các caller Product Web. Thẩm quyền phiên và thứ tự đăng ký theo
 [D-05](authentication-authority.md), [Auth Web](web-authentication.md) và ACC-03.
 Hình thức biểu tượng thuộc LayoutSpec, nên công việc này không thêm bản ghi quyết định TOML.

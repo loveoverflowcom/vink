@@ -146,8 +146,8 @@ không shadow vẽ viền. Nút trailing chỉ vẽ focus của chính nó. Acti
 flush; Outlined vẫn có API riêng. CMP tắt cả bốn indicator Material, một border trên native
 TextField là perimeter duy nhất. Chỉ focus của text control kích hoạt perimeter, không dùng
 focus-within của parent cho trailing action. Forced-colors được thêm stroke hệ thống và giữ
-focus; không có chuyển động nhãn custom. [Auth Web R3](../../../docs/domains/accounts/password-authentication-design.md)
-chọn nền và một nét nhận biết ở trạng thái nghỉ trong form Auth. Recipe mặc định giữ
+focus; không có chuyển động nhãn custom. [Auth Web R6](../../../docs/domains/accounts/password-authentication-design.md)
+dùng nhãn cố định và đường đáy trên nền trong suốt cho khách và bước bút danh. Recipe mặc định giữ
 nguyên cho TextField, TextArea, Select và SearchField.
 
 Chip idle dùng SurfaceContainer, selected dùng SecondaryContainer + check/pressed; slot check
@@ -417,7 +417,7 @@ Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố �
 | `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (mốc PR1); [D0 r4](../../../docs/domains/accounts/admin-auth-design.md) áp dụng Underline cho cả trang Staff, cổng hết phiên và dialog xác thực lại |
 | `apps/vink-preview/leptos` | Thêm scenario `underline` | `field.text-field`, `field.text-area`, `field.search-field`, `field.select` |
 | Editor chính & Composer (`apps/vink-web/src/editor.rs`, `desk.rs`, `discussion/compact.rs`) | Excluded | Bảo vệ CodeMirror, tiêu đề tác phẩm và comment composer theo quyết định đã chốt |
-| Product Web & Product Auth #848 (`apps/vink-web`) | Đã cập nhật trong PR2 `#921` (ngoại lệ Auth #848 giữ nguyên) | Xem bảng Adoption Product Web (R1-PR2 · #921) bên dưới |
+| Product Web & Product Auth (`apps/vink-web`) | Product Web theo #921, Auth khách và bút danh theo #952 | Xem bảng Adoption Product Web (R1-PR2 · #921) bên dưới |
 | CMP (`packages/ui-system/cmp`) | Ghi nhận spec/parity | Chưa mở rollout native trong PR1; giữ contract dùng chung (`FieldVariant`/`SelectVariant`/`SearchVariant`) để đối chiếu khi triển khai native |
 
 ### LayoutSpec rút gọn
@@ -450,7 +450,7 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
   `autocomplete="one-time-code"`. DOM sở hữu nội dung, caret và selection. Caller
   đọc giá trị khi submit, kiểm mã, xử lý pending và xóa giá trị khi rời bước.
 - Caller hiện tại là [D0 Admin](../../../docs/domains/accounts/admin-auth-design.md).
-  [#952](https://github.com/loveoverflowcom/vink/issues/952) sở hữu áp dụng phía Product.
+  Form mã phía Product dùng `TextField` với một đường đáy liên tục theo [#952](https://github.com/loveoverflowcom/vink/issues/952).
 
 ### Adoption Product Web (R1-PR2 · #921)
 
@@ -474,7 +474,8 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 | Khám phá — Tìm kiếm toàn trang & Lọc thẻ | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs) (`#public-query`, `#tag-picker`, `vk-applied-tag`) | **Keep** `SearchVariant::Bar` & chip lọc | Giữ dock 56px, 3 phạm vi, GET/no-JS, link xóa, inset `#851` và chip lọc |
 | Khám phá — Tìm tác giả | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs), [author_discovery.rs](../../../apps/vink-web/src/pages/author_discovery.rs) | **Keep** | Phạm vi tác giả dùng chung `#public-query`. Giữ Back, focus, phân trang và kết quả theo phiên |
 | Editor chính & Comment composer | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#draft-title`), [editor.rs](../../../apps/vink-web/src/editor.rs), [compact.rs](../../../apps/vink-web/src/pages/discussion/compact.rs) | **Excluded** | Ngoại lệ bắt buộc bảo vệ mặt viết, CodeMirror 6 và ô soạn nhận xét |
-| Product Auth & Cài đặt giao diện | [account/forms.rs](../../../apps/vink-web/src/account/forms.rs), [appearance.rs](../../../apps/vink-web/src/appearance.rs) | **Keep (Exception #848)** | Giữ `FieldVariant::AuthTonal` cho đăng nhập/đăng ký/OTP/khôi phục/xóa tài khoản và `RadioGroup` giao diện |
+| Product Auth | [Form Tài khoản và Reader](../../../apps/vink-web/src/account/forms.rs) | **Underline (#952)** | Đăng nhập, đăng ký, mã email, khôi phục và bút danh dùng nhãn cố định và đường đáy chung. |
+| Xóa tài khoản và Cài đặt giao diện | [Xóa tài khoản](../../../apps/vink-web/src/account/forms/deletion.rs), [Giao diện](../../../apps/vink-web/src/appearance.rs) | **Giữ kiểu riêng** | Xác nhận xóa dùng `AuthTonal` theo #848. Giao diện dùng `RadioGroup`. |
 
 ```text
 LayoutSpec: R1-PR2 Product Web adoption (selected, #921)

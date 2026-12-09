@@ -218,7 +218,7 @@ pub(super) fn RecoveryForm(
                     email.focus_on_mount(focus_next.get_value());
                     view! { <form class="vk-account-form" method="post" novalidate on:submit=move |ev|{ev.prevent_default();issue(false);}>
                         <TextField id="recovery-email" label="Email đã xác minh" name="email" kind=TextKind::Email
-                            autocomplete="email" required=true variant=FieldVariant::AuthTonal leading=IconName::Mail
+                            autocomplete="email" required=true variant=FieldVariant::Underline leading=IconName::Mail
                             input_ref=email.node value=empty_value() on_input=email.edit() error=field_error(error, |e| Step::Email.has_field_error(e))/>
                         <p>"Bạn cần truy cập được hộp thư đã xác minh của tài khoản."</p>
                         <div class="vk-account-actions">
@@ -237,7 +237,7 @@ pub(super) fn RecoveryForm(
                         <p role="status">"Nếu email đủ điều kiện, bạn sẽ nhận được mã đặt lại." {move || instant(expiry.get())}</p>
                         {move || receipt_absent.get().then(||view!{<p role="status">"Chưa ghi nhận lần đặt lại vừa rồi. Bạn có thể nhập lại mã."</p>})}
                         <TextField id="recovery-code" name="code" label="Mã 6 chữ số" autocomplete="one-time-code" required=true
-                            variant=FieldVariant::AuthTonal input_ref=code.node value=empty_value() on_input=code.edit()
+                            variant=FieldVariant::Underline input_ref=code.node value=empty_value() on_input=code.edit()
                             error=field_error(error, |e| Step::Code.has_field_error(e))/>
                         <div class="vk-account-actions">
                             <Button id="recovery-next" kind=ButtonKind::Submit variant=ButtonVariant::Filled state=navigation>"Tiếp tục"</Button>
@@ -250,8 +250,8 @@ pub(super) fn RecoveryForm(
                     password.focus_on_mount(focus_next.get_value());
                     view!{ <form class="vk-account-form" method="post" novalidate on:submit=move |ev|{ev.prevent_default();complete();}>
                         <TextField id="recovery-password" name="password" label="Mật khẩu mới" kind=TextKind::Password
-                            autocomplete="new-password" reveal_password=true required=true variant=FieldVariant::AuthTonal
-                            help="Dùng từ 10 đến 128 ký tự." leading=IconName::Lock input_ref=password.node value=empty_value()
+                            autocomplete="new-password" reveal_password=true required=true variant=FieldVariant::Underline
+                            help="Dùng từ 10 đến 128 ký tự." leading=IconName::LockOutline input_ref=password.node value=empty_value()
                             on_input=password.edit() error=field_error(error, |e| Step::Password.has_field_error(e))/>
                         <p>"Sau khi đặt lại, bạn cần đăng nhập lại trên các thiết bị."</p>
                         <div class="vk-account-actions">

@@ -1,6 +1,6 @@
 # LayoutSpec · Quên mật khẩu (#181)
 
-**Trạng thái.** Fixture dùng chung Auth R5 tại Tài khoản và trong dialog/bottom sheet của Reader. Chính sách phiên của O-11@r3 đang chờ duyệt, cả hai điểm vào đều đóng trong bản phát hành. Email được xác minh khi đăng ký theo [#607](password-authentication-design.md).
+**Trạng thái.** Fixture dùng chung Auth R6 tại Tài khoản và trong dialog/bottom sheet của Reader. Chính sách phiên của O-11@r3 đang chờ duyệt, cả hai điểm vào đều đóng trong bản phát hành. Email được xác minh khi đăng ký theo [#607](password-authentication-design.md).
 Nguồn: [đặc tả recovery](password-recovery.md),
 [Auth Password Web](password-authentication-design.md), `/toi` và component hiện có tại `4c78601`.
 Không có mốc thị giác recovery đã duyệt: `NO_APPROVED_REFERENCE`.
@@ -13,7 +13,7 @@ với cùng step/error, dễ deep-link nhưng thêm routing/history trong khi kh
 ```text
 Screen #page-account — giữ trang Tôi, Giao diện và điều hướng
   Region #password-login
-    Action #forgot-password — “Quên mật khẩu?”
+    Action #forgot-password — “Quên mật khẩu?”, nút Text căn phải ngay dưới trường Mật khẩu, trước nút Đăng nhập
   Region #password-recovery — thay vùng form, không modal lồng
     Heading — “Đặt lại mật khẩu”
     Step #recovery-request — email khôi phục → “Yêu cầu mã”
@@ -30,9 +30,10 @@ Screen #page-account — giữ trang Tôi, Giao diện và điều hướng
   Region #account-email — email đã xác minh, chỉ đọc trong đúng phiên, ở Quản lý tài khoản (#718)
 ```
 
-**Hierarchy/sizing.** Giữ cột Auth R5 tối đa 24rem ở cả Tài khoản và Reader. Dùng khoảng cách
-`space-6` giữa tiêu đề và nội dung, với nút chính rộng bằng trường và cao ít nhất 48 px.
-Trường `AuthTonal` giữ nhãn độc lập với placeholder và nút hiện mật khẩu. Lỗi định dạng hoặc
+**Hierarchy/sizing.** Giữ cột Auth R6 tối đa 24rem ở cả Tài khoản và Reader. Dùng khoảng cách
+`space-8` giữa tiêu đề và form. Nút chính rộng bằng trường, cao ít nhất 48 px và cách
+trường cuối hoặc dòng hướng dẫn bên dưới trường `space-6` (24 px ở cỡ chữ mặc định).
+Trường `Underline` giữ nhãn độc lập với placeholder và nút hiện mật khẩu. Lỗi định dạng hoặc
 mã bị từ chối hiện một lần tại trường, liên kết qua `aria-describedby` và có thông báo live riêng.
 Lỗi ở cấp form vẫn hiển thị cạnh các thao tác. Recovery dùng lại Button và text action hiện có.
 Không hỏi username hoặc bút danh trong reset. Không hiện “không tìm thấy tài khoản”.

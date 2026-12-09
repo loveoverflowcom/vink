@@ -275,7 +275,14 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                         emit(&ev, false);
                     }
                     on:input=move |ev| emit(&ev, composing.get_value())
-                    on:keydown=move |ev| {
+                    on:keydown:capture=move |ev| {
+                        use leptos::wasm_bindgen::JsCast;
+                        // Chromium autofill can emit a plain Event named "keydown".
+                        // Do not pass it to IME, dialog or shell keyboard shortcuts.
+                        if !ev.is_instance_of::<leptos::ev::KeyboardEvent>() {
+                            ev.stop_propagation();
+                            return;
+                        }
                         // 229: Safari's keydown for the key that ends a composition.
                         let ime = composing.get_value() || ev.is_composing() || ev.key_code() == 229;
                         if ev.key() == "Enter" && ime {

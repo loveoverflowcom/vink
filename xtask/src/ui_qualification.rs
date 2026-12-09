@@ -173,9 +173,20 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             }
         }
     }
+    let auth_forms = Path::new("apps/vink-web/src/account/forms");
     for file in files(&root.join("apps/vink-web/src"), "rs") {
+        let relative = file.strip_prefix(root).unwrap();
+        let guest_auth = relative == auth_forms.with_extension("rs")
+            || relative.starts_with(auth_forms) && relative != auth_forms.join("deletion.rs");
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         for (i, line) in text.lines().enumerate() {
+            if guest_auth && line.split("//").next().unwrap_or("").contains("AuthTonal") {
+                problems.push(format!(
+                    "{}:{}: guest Auth fields use Underline (#952); AuthTonal belongs to deletion",
+                    relative.display(),
+                    i + 1
+                ));
+            }
             if ["<button", "<input", "<select", "<textarea"]
                 .iter()
                 .any(|tag| line.contains(tag))
