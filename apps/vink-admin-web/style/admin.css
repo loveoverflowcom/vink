@@ -37,7 +37,15 @@ body {
   inline-size: min(100%, 26rem);
   padding: var(--vk-space-6);
   border-radius: var(--vk-radius-lg);
-  background: var(--vk-surface);
+  background: var(--vk-surface-container-low);
+}
+
+.vk-admin-auth-panel h1.vk-ui-heading {
+  font-family: var(--vk-type-title-font);
+  font-size: var(--vk-type-title-size);
+  font-weight: var(--vk-type-title-weight);
+  line-height: var(--vk-type-title-line-height);
+  overflow-wrap: break-word;
 }
 
 .vk-admin-checking {
