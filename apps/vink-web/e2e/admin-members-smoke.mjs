@@ -189,16 +189,30 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
 
   // ---- AC-01: search, cursor pagination, exact principal_id & Back preservation ------------------
   await staff.viewport(1440, 900);
+  const observer = await staff.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const blocked = window.adminStyleViolations = [];
+    document.addEventListener('securitypolicyviolation', event => {
+      if (event.disposition === 'enforce' && event.effectiveDirective.startsWith('style-src')) {
+        blocked.push(event.effectiveDirective);
+      }
+    });
+  }` });
   await staff.goto(origin + '/thanh-vien');
+  await staff.send('Page.removeScriptToEvaluateOnNewDocument', observer);
   await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
     'members first page loaded with cursor continuation');
   await checkNoOverflow(staff, '/thanh-vien', check);
   await captureMembersR2(staff, 'danh-sach', '#members-list');
 
-  // The Admin CSP (`style-src 'self'`) drops inline style attributes: UI System primitives must
-  // carry layout and tone as data attributes that `vink-ui.css` resolves.
-  check(await staff.eval("document.querySelectorAll('[style]').length === 0"),
-    'Admin CSP: no element relies on an inline style attribute');
+  // The scaffold sets the measured bottom bar height through CSSOM, which CSP allows.
+  const styles = await staff.eval(`({
+    blocked: window.adminStyleViolations,
+    inlinePrimitives: Array.from(document.querySelectorAll(
+      ':is(.vk-ui-surface, .vk-ui-stack, .vk-ui-grid, .vk-ui-avatar)[style]',
+    ), el => el.className),
+  })`);
+  check(styles.blocked.length === 0 && styles.inlinePrimitives.length === 0,
+    `Admin CSP: no blocked styles or inline styles on the four UI primitives (${JSON.stringify(styles)})`);
   const avatarTone = await staff.eval(`(() => {
     const avatar = document.querySelector('#members-list .vk-ui-avatar:not([data-tone="neutral"])');
     if (!avatar) return null;

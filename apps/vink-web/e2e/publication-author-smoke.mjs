@@ -445,9 +445,10 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   const headers = await first.eval(`fetch('/kiem-duyet').then(r => ({
     csp: r.headers.get('content-security-policy'), type: r.headers.get('content-type'),
     frame: r.headers.get('x-frame-options') }))`);
-  check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") && !headers.csp.includes('unsafe-inline') &&
+  check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") &&
+    headers.csp.includes("style-src 'self'") && !headers.csp.includes('unsafe-inline') &&
     headers.type.startsWith('text/html') && headers.frame === 'DENY',
-    'Vink Admin routes fall back to its own HTML with a strict policy (no inline script)');
+    'Vink Admin routes fall back to its own HTML with a strict script and style policy');
   check(await first.eval(String.raw`!performance.getEntriesByType('resource').some(entry =>
       /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),
     'Vink Admin loads none of the Product artifacts');
