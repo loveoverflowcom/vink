@@ -656,6 +656,48 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "WebPushDenySessionRequest": {
+          "fields": {
+            "1": {
+              "name": "environment",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "session_reference",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session_expiry_unix",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushDenySessionResponse": {
+          "fields": {
+            "1": {
+              "name": "recorded",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "WebPushRegisterRequest": {
           "fields": {
             "1": {

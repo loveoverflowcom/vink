@@ -551,6 +551,34 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "ProductSessionReferenceRequest": {
+          "fields": {
+            "1": {
+              "name": "reference",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ProductSessionReferenceResponse": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "RegisterPasswordAuthenticated": {
           "fields": {
             "1": {
