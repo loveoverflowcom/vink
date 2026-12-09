@@ -153,6 +153,8 @@ async function captureMembersR2(page, scene, target) {
         await page.send('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-color-scheme', value: theme }],
         });
+        // A theme switch runs colour transitions: shoot the settled state, not a blend.
+        await page.eval('Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))');
         await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
         await page.capture(`admin-926-${scene}-${width}x900-${theme}`, {
           scenario: '#926-admin-members-r2',
