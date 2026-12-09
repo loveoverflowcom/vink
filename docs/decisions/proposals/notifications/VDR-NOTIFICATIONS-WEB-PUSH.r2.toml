@@ -1,0 +1,27 @@
+version = 1
+id = "VDR-NOTIFICATIONS-WEB-PUSH"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "f7f3e4032f261cee16f48e6d23286ebf9a9e6facf85a7a9f8090f05466d8c69e"
+
+[content]
+kind = "product"
+domain = "notifications"
+title = "Web Push V1 gồm cả hai kết luận yêu cầu xem xét lại (#937)"
+resolution = """
+Đề xuất một công tắc Web Push theo thiết bị và opt-in rõ ràng. Sau opt-in, allowlist gồm nhận xét gốc được duyệt, phản hồi được duyệt và quyết định kiểm duyệt inbox liên quan chính người nhận. Quyết định tác phẩm gồm kết luận giữ nguyên và đảo quyết định kiểm duyệt của #732. Mỗi kết luận hợp lệ tạo một nghĩa vụ push qua cùng pipeline; việc tiếp nhận, nộp lại và tự đóng hồ sơ không phát push. Quyết định kiểm duyệt thông thường và cách mô tả kết luận xem xét lại của cùng một quyết định chỉ tạo một nghĩa vụ. Quyết định độc lập vẫn đủ điều kiện theo luật inbox. Thấm và Ưng mặc định tắt. Theo dõi và quản trị hoãn. Màn khóa chỉ hiện “Bạn có thông báo mới”; click mở /thong-bao trên Product và dùng quyền của phiên hiện hành. Tắt push vẫn dùng inbox, badge, Seen và Read. Push OS vẫn DEFERRED cho đến khi đủ thẩm quyền để bật.
+"""
+rationale = "Ngày 09/12/2026, Mạnh chọn phương án 2 trong ChatGPT message Sentinel_ba92a4f0f0b08191a56899dce556444a, yêu cầu gồm kết luận giữ nguyên và đảo của #732, chống trùng với quyết định thông thường, tái sử dụng pipeline, và muốn duyệt revision/digest mới. Phạm vi #305/#936/#937."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "NOTIF-01",
+    "NOTIF-02",
+    "NOTIF-03",
+    "NOTIF-05",
+    "NOTIF-06",
+    "NOTIF-07",
+    "NOTIF-10",
+    "NOTIF-11",
+]

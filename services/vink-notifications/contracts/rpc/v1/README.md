@@ -113,6 +113,14 @@ Invalidation bình luận không đụng nhóm Ưng: Gateway lọc theo quyền 
 
 ## Web Push V1
 
+Ingest giữ `work.moderation.decided` v1 cho quyết định tác phẩm thường và cả hai kết luận #732.
+Từ đích `work_moderation_decision`, dùng version kết quả đã commit bằng `source_order`. Một khóa
+nghĩa vụ push theo environment, recipient, work, revision và decision version được claim cùng
+giao dịch ghi intent. Hai tín hiệu cùng định danh chỉ có một intent dù khác nhóm hoặc thứ tự.
+Bản ghi độc lập còn đủ điều kiện vẫn có intent. Ingest bỏ sự kiện tiếp nhận, replay hoặc tự đóng
+khi xét push. Kết luận dùng chung hợp đồng ingest hiện có.
+[Fixture intent](fixtures/web-push.decision-intents.json) · [SSOT](../../../../../docs/domains/notifications/web-push.md#allowlist-v1).
+
 Đặc tả #937 · [Authority và recovery](../../../../../docs/domains/notifications/web-push.md) ·
 [Fixtures](fixtures/web-push.contract.json). Cả bốn route dành cho inbox socket của Gateway ở lát runtime
 và mang `contract_only` trong catalog. Schema `inbox.proto`; `application/protobuf`,

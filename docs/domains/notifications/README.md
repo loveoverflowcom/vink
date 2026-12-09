@@ -26,8 +26,10 @@ Các yêu cầu dưới đây ghi lựa chọn trong brief sản phẩm. Bảng 
 | [Đích khai thác từ lịch sử kết luận yêu cầu xem xét lại (#732)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r3.toml) · `VDR-NOTIFICATIONS-CONTRACT@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Badge và vị trí chuông Thông báo R4](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-DESIGN.r1.toml) · `VDR-NOTIFICATIONS-DESIGN@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đích Thông báo trong thanh điều hướng mobile Web](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-MOBILE-NAV.r1.toml) · `VDR-NOTIFICATIONS-MOBILE-NAV@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Phạm vi đề xuất của Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r1.toml) · `VDR-NOTIFICATIONS-WEB-PUSH@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Authority, binding và intent cho Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r1.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Phạm vi đề xuất của Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r1.toml) · `VDR-NOTIFICATIONS-WEB-PUSH@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Web Push V1 gồm cả hai kết luận yêu cầu xem xét lại (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r2.toml) · `VDR-NOTIFICATIONS-WEB-PUSH@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Authority, binding và intent cho Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r1.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r1` | Kiến trúc | PENDING | Lịch sử |
+| [Authority, binding và định danh quyết định Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r2.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 16. Thông báo cộng đồng và danh sách Thấm công khai (Notifications v1)
 
@@ -136,9 +138,13 @@ Triển khai Web trước nhưng hợp đồng API, định danh đích nghiệp
 
 ### NOTIF-11 · Opt-in Web Push, nội dung màn khóa và mở hộp thư
 
-- **Nghiệm thu** — Xem xét loại tín hiệu, quyền opt-in theo thiết bị và nội dung generic ở #937. Kiểm quyền đăng ký, thu hồi và mở hộp thư trước khi bật.
-- **Đề xuất UX và dữ liệu** — Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Phạm vi loại sự kiện, nội dung và click chờ chủ sản phẩm xác nhận.
+**VDR-NOTIFICATIONS-WEB-PUSH@r2 · PENDING** — Mạnh chọn đưa cả kết luận giữ nguyên và đảo của #732 vào Web Push V1; tiếp nhận hồ sơ chỉ có biên nhận. Revision còn chờ signoff.
+
+**VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2 · PENDING** — Cùng một quyết định đã commit dùng chung định danh nghĩa vụ push; giải pháp retention có hạn còn chờ duyệt.
+
+- **Nghiệm thu** — Xem xét loại tín hiệu, quyền opt-in theo thiết bị và nội dung generic ở #937. Kiểm quyền đăng ký, thu hồi và mở hộp thư trước khi bật. Mỗi kết luận giữ nguyên hoặc đảo hợp lệ tạo một nghĩa vụ trong cùng pipeline, không phát khi nộp hoặc tự đóng hồ sơ; quyết định độc lập giữ khả năng tạo tín hiệu riêng.
+- **Đề xuất UX và dữ liệu** — Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Allowlist gồm cả kết luận giữ nguyên và đảo của #732. Tiếp nhận hồ sơ chỉ có biên nhận. Hai cách biểu diễn của cùng quyết định dùng chung một nghĩa vụ push. Web Push còn chờ signoff đúng revision/digest.
 - **Phạm vi lát triển khai gốc** — Hợp đồng Product/Notifications và fixture ở #937. Runtime binding, provider và Web nằm ở các lát tiếp theo.
 - **Bằng chứng cần có** — Fixture authority, tương thích wire và lifecycle ở #937. Bằng chứng tích hợp cần PostgreSQL, browser, fake transport và lần phát hành được cấp quyền.
-- **Mốc truy vết trong nguồn** — #305, #936, #937
+- **Mốc truy vết trong nguồn** — #305, #732, #936, #937; lựa chọn chủ sản phẩm ngày 09/12/2026, chờ signoff đúng revision/digest
 - **Trạng thái trong brief** — OPEN

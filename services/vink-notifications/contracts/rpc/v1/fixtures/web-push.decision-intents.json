@@ -1,0 +1,137 @@
+[
+  {
+    "id": "uphold_is_new_even_in_the_same_rejection_group",
+    "inputs": [
+      {"event_id": "original-reject", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 10},
+      {"event_id": "upheld", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 10},
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ]
+  },
+  {
+    "id": "reverse_is_new_at_the_resulting_version",
+    "inputs": [
+      {"event_id": "original-reject", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 10},
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 10},
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ]
+  },
+  {
+    "id": "filing_and_auto_close_are_silent",
+    "inputs": [
+      {"event_id": "filing", "role": "filing", "decision": null, "signal_version": 20},
+      {"event_id": "filing_retry", "role": "filing_retry", "decision": null, "signal_version": 20},
+      {"event_id": "auto_close", "role": "auto_close", "decision": null, "signal_version": 20},
+      {"event_id": "reaffirmation", "role": "reaffirmation", "decision": null, "signal_version": 20}
+    ],
+    "intents": [
+
+    ]
+  },
+  {
+    "id": "appeal_then_ordinary_projection_claims_once",
+    "inputs": [
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "ordinary-projection", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 21}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ]
+  },
+  {
+    "id": "ordinary_projection_then_appeal_claims_once",
+    "inputs": [
+      {"event_id": "ordinary-projection", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 21},
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 21}
+    ]
+  },
+  {
+    "id": "repeated_envelope_and_second_id_for_uphold",
+    "inputs": [
+      {"event_id": "upheld", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "upheld", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "new-envelope-id", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 24}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ]
+  },
+  {
+    "id": "ordinary_and_qualified_appeal_cannot_duplicate_when_both_are_reordered",
+    "inputs": [
+      {"event_id": "ordinary-projection", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 21},
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "ordinary-projection", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 21}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 21}
+    ]
+  },
+  {
+    "id": "independent_old_version_arrives_after_new_version_with_both_fresh",
+    "inputs": [
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "original-reject", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 10}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 10}
+    ]
+  },
+  {
+    "id": "same_version_on_another_revision_or_work",
+    "inputs": [
+      {"event_id": "upheld", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "other-revision", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r2", "decision_version": 8}, "signal_version": 22},
+      {"event_id": "other-work", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w2", "revision_id": "r1", "decision_version": 8}, "signal_version": 23}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r2", "decision_version": 8}, "signal_version": 22},
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w2", "revision_id": "r1", "decision_version": 8}, "signal_version": 23}
+    ]
+  },
+  {
+    "id": "independent_recipients_and_environments",
+    "inputs": [
+      {"event_id": "upheld", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"event_id": "other-recipient", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "b", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 22},
+      {"event_id": "other-env", "role": "ordinary", "decision": {"environment": "fixture2", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 23}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20},
+      {"decision": {"environment": "fixture", "recipient": "b", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 22},
+      {"decision": {"environment": "fixture2", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 23}
+    ]
+  },
+  {
+    "id": "replay_restore_and_stale_do_not_claim",
+    "inputs": [
+      {"event_id": "old", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 6}, "signal_version": 25, "state": "replay"},
+      {"event_id": "restored", "role": "upheld", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 7}, "signal_version": 26, "state": "recovery"},
+      {"event_id": "stale", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 9}, "signal_version": 27, "state": "stale"}
+    ],
+    "intents": [
+
+    ]
+  },
+  {
+    "id": "invalid_or_rolled_back_input_does_not_reserve_a_decision",
+    "inputs": [
+      {"event_id": "conflicting-envelope", "role": "ordinary", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 18, "state": "conflict"},
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20, "state": "rollback"},
+      {"event_id": "reversed", "role": "reversed", "decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ],
+    "intents": [
+      {"decision": {"environment": "fixture", "recipient": "a", "work_id": "w1", "revision_id": "r1", "decision_version": 8}, "signal_version": 20}
+    ]
+  }
+]

@@ -88,10 +88,10 @@ context = "web-push.md"
 id = "NOTIF-11"
 brief_status = "open"
 title = "Opt-in Web Push, nội dung màn khóa và mở hộp thư"
-source_note = "#305, #936, #937"
-design_proposal = "Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Phạm vi loại sự kiện, nội dung và click chờ chủ sản phẩm xác nhận."
+source_note = "#305, #732, #936, #937; lựa chọn chủ sản phẩm ngày 09/12/2026, chờ signoff đúng revision/digest"
+design_proposal = "Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Allowlist gồm cả kết luận giữ nguyên và đảo của #732. Tiếp nhận hồ sơ chỉ có biên nhận. Hai cách biểu diễn của cùng quyết định dùng chung một nghĩa vụ push. Web Push còn chờ signoff đúng revision/digest."
 implementation_scope = "Hợp đồng Product/Notifications và fixture ở #937. Runtime binding, provider và Web nằm ở các lát tiếp theo."
-acceptance = "Xem xét loại tín hiệu, quyền opt-in theo thiết bị và nội dung generic ở #937. Kiểm quyền đăng ký, thu hồi và mở hộp thư trước khi bật."
+acceptance = "Xem xét loại tín hiệu, quyền opt-in theo thiết bị và nội dung generic ở #937. Kiểm quyền đăng ký, thu hồi và mở hộp thư trước khi bật. Mỗi kết luận giữ nguyên hoặc đảo hợp lệ tạo một nghĩa vụ trong cùng pipeline, không phát khi nộp hoặc tự đóng hồ sơ; quyết định độc lập giữ khả năng tạo tín hiệu riêng."
 verification_needed = "Fixture authority, tương thích wire và lifecycle ở #937. Bằng chứng tích hợp cần PostgreSQL, browser, fake transport và lần phát hành được cấp quyền."
 
 [[decision_reading]]
@@ -105,3 +105,15 @@ revision = "VDR-NOTIFICATIONS@r2"
 payload_sha256 = "92098b9188aa850cc3134dc04af3242b3cfabedc255caca87d80cbca33e53cb9"
 requirement_id = "NOTIF-01"
 explanation = "Lượt bổ sung mở thông báo Ưng cho tác giả nhận xét."
+
+[[decision_reading]]
+revision = "VDR-NOTIFICATIONS-WEB-PUSH@r2"
+payload_sha256 = "94b29934f1601214311711e33c379d800edaf73a040bfc10774186a652162faa"
+requirement_id = "NOTIF-11"
+explanation = "Mạnh chọn đưa cả kết luận giữ nguyên và đảo của #732 vào Web Push V1; tiếp nhận hồ sơ chỉ có biên nhận. Revision còn chờ signoff."
+
+[[decision_reading]]
+revision = "VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2"
+payload_sha256 = "1fb6b1e516be35a68f2417e8bba296b971363f194c1e648c2e2b95f828076880"
+requirement_id = "NOTIF-11"
+explanation = "Cùng một quyết định đã commit dùng chung định danh nghĩa vụ push; giải pháp retention có hạn còn chờ duyệt."

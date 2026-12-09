@@ -280,3 +280,105 @@ fn recipient_and_binding_lifecycle_scenarios() {
         assert_eq!(modeled_deliveries(&case), case.deliveries, "{}", case.id);
     }
 }
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+struct DecisionIdentity {
+    environment: String,
+    recipient: String,
+    work_id: String,
+    revision_id: String,
+    decision_version: u64,
+}
+
+#[derive(Deserialize)]
+struct DecisionCandidate {
+    event_id: String,
+    role: DecisionRole,
+    decision: Option<DecisionIdentity>,
+    signal_version: u64,
+    #[serde(default)]
+    state: CandidateState,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DecisionRole {
+    Ordinary,
+    Upheld,
+    Reversed,
+    Filing,
+    FilingRetry,
+    AutoClose,
+    Reaffirmation,
+}
+
+#[derive(Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum CandidateState {
+    #[default]
+    Live,
+    Replay,
+    Recovery,
+    Stale,
+    Conflict,
+    Rollback,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct DecisionIntent {
+    decision: DecisionIdentity,
+    signal_version: u64,
+}
+
+#[derive(Deserialize)]
+struct DecisionScenario {
+    id: String,
+    inputs: Vec<DecisionCandidate>,
+    intents: Vec<DecisionIntent>,
+}
+
+// Model the transaction's uniqueness rule in either arrival order. PostgreSQL concurrency,
+// producer authority, commit atomicity and delivery are outside this fixture's boundary.
+fn modeled_decision_intents(inputs: Vec<DecisionCandidate>) -> Vec<DecisionIntent> {
+    use std::collections::BTreeSet;
+
+    let mut receipts = BTreeSet::new();
+    let mut decisions = BTreeSet::new();
+    let mut intents = Vec::new();
+    for candidate in inputs {
+        if candidate.state != CandidateState::Live
+            || !matches!(
+                candidate.role,
+                DecisionRole::Ordinary | DecisionRole::Upheld | DecisionRole::Reversed
+            )
+        {
+            continue;
+        }
+        let decision = candidate
+            .decision
+            .expect("eligible work decision has a result version");
+        if receipts.insert((decision.environment.clone(), candidate.event_id))
+            && decisions.insert(decision.clone())
+        {
+            intents.push(DecisionIntent {
+                decision,
+                signal_version: candidate.signal_version,
+            });
+        }
+    }
+    intents
+}
+
+#[test]
+fn appeal_and_ordinary_decisions_share_one_push_intent_identity() {
+    let scenarios: Vec<DecisionScenario> =
+        serde_json::from_str(include_str!("../fixtures/web-push.decision-intents.json")).unwrap();
+    for scenario in scenarios {
+        assert_eq!(
+            modeled_decision_intents(scenario.inputs),
+            scenario.intents,
+            "{}",
+            scenario.id
+        );
+    }
+}

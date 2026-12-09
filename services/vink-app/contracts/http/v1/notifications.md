@@ -752,6 +752,13 @@ giai đoạn Design/Web sau khi hợp đồng và API BE sẵn sàng:
 
 Đặc tả #937 · [Owner và threat model](../../../../../docs/domains/notifications/web-push.md) ·
 [Fixture](fixtures/web-push.contract.json). Catalog `contract_only` giữ route dự thảo và schema.
+
+Kết luận giữ nguyên và đảo của #732 dùng cùng `work.moderation.decided` do Publication/Moderation
+phát cho bản ghi `(work_id, revision_id, decision_version)` mới. Gateway chỉ chiếu nhãn kết luận
+cho tác giả trong inbox. Kênh push dùng chung allowlist, payload trung tính, và đích `/thong-bao`
+qua phiên Product hiện tại. Biên nhận chỉ xác nhận đã nộp hồ sơ. Các phiên bản quyết định độc lập
+giữ điều kiện hiện hành. [Allowlist và định danh](../../../../../docs/domains/notifications/web-push.md#allowlist-v1).
+
 Product API trả `Cache-Control: no-store` và dùng `application/protobuf` v1 theo quy ước HTTP.
 
 | Đường dẫn dưới `/api/v1/me/notifications/push/` | Request → Response | Điều kiện |
