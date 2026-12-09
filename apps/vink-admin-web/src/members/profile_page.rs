@@ -12,8 +12,9 @@ use vink_ui::{
 };
 
 use super::state::{
-    Action, InFlight, ModerationStatus, WriteTicket, intent_still_valid, moderation_status,
-    now_unix_seconds, reason_error, rfc3339_after_days,
+    Action, InFlight, MAX_REASON, ModerationStatus, SubjectReads, SubjectTicket, WriteTicket,
+    begin_subject_read, intent_still_valid, moderation_status, now_unix_seconds, reason_error,
+    rfc3339_after_days,
 };
 use super::{MembersStore, browser_back, member_initials};
 use crate::api::{self, Failure, MemberLookup};
@@ -167,28 +168,35 @@ pub fn ProfilePage() -> impl IntoView {
     let reason_err = RwSignal::new(None::<String>);
     let dialog_err = RwSignal::new(None::<String>);
     let pending_replay = StoredValue::new(None::<PendingWrite>);
-    let read_seq = RwSignal::new(0u64);
+    let reads = StoredValue::new(SubjectReads::new(Default::default()));
+    // Only the newest read for this page's principal and Staff session may commit; a page
+    // left during an await answers `false` instead of touching disposed signals.
+    let read_current = move |ticket: &SubjectTicket| {
+        reads.try_with_value(|r| r.accepts(ticket)).unwrap_or(false)
+            && store.session.scope().as_deref() == Some(ticket.scope.0.as_str())
+            && principal_id.try_get_untracked().as_deref() == Some(ticket.scope.1.as_str())
+    };
 
     let reload_profile = move |pid: String| {
-        if pid.is_empty() {
+        if pid.is_empty() || profile.is_disposed() {
             return;
         }
         let Some(scope) = store.session.scope() else {
             return;
         };
+        let Some(ticket) = reads
+            .try_update_value(|r| begin_subject_read(r, &scope, &pid))
+            .flatten()
+        else {
+            return;
+        };
         let hint = store.hint_for(&pid);
-        let seq = read_seq.get_untracked() + 1;
-        read_seq.set(seq);
         loading.set(true);
         load_error.set(None);
         lookup_note.set(None);
         leptos::task::spawn_local(async move {
             let member_res = api::find_member_by_id(&pid, hint.as_deref()).await;
-            if profile.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-                || read_seq.get_untracked() != seq
-            {
+            if !read_current(&ticket) {
                 return;
             }
             match member_res {
@@ -219,13 +227,12 @@ pub fn ProfilePage() -> impl IntoView {
             }
 
             let seats_res = api::list_admin_seats().await;
-            if profile.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-                || read_seq.get_untracked() != seq
-            {
+            if !read_current(&ticket) {
                 return;
             }
+            reads.update_value(|r| {
+                r.finish(&ticket);
+            });
             match seats_res {
                 Ok(seats) => store.seats.set(Some(seats)),
                 Err(err) if err.ends_session() => {
@@ -494,8 +501,14 @@ pub fn ProfilePage() -> impl IntoView {
                                 {
                                     match store.session.confirm_session_after_seat_change(false).await
                                     {
+                                        // Still Staff after dropping the own seat: read the
+                                        // profile again only if this page still shows it.
                                         Ok(Answer::Active { .. }) => {
-                                            reload_profile(replay.target_id)
+                                            if !profile.is_disposed()
+                                                && principal_id.get_untracked() == replay.target_id
+                                            {
+                                                reload_profile(replay.target_id);
+                                            }
                                         }
                                         Ok(Answer::Ineligible | Answer::Anonymous) => {}
                                         Err(err) => {
@@ -1252,7 +1265,7 @@ pub fn ProfilePage() -> impl IntoView {
                         }
                     />
                     <p class="vk-admin-char-count" aria-live="off">
-                        {move || format!("{}/200 ký tự", reason.get().trim().chars().count())}
+                        {move || format!("{}/{MAX_REASON} ký tự", reason.get().trim().chars().count())}
                     </p>
                 </Stack>
             </Dialog>

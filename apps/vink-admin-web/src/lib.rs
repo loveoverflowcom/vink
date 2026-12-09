@@ -34,7 +34,24 @@ use reauth::{Reauth, ReauthDialog};
 use session::{AdminSession, Gate};
 use sign_in::TwoStepSignIn;
 
-/// The rail as CSS lays it out on load: expanded only in an expanded window (UI System bounds).
+/// The rail choice a person already made in this document (`:root[data-rail]`). CSS honors it
+/// over the window class, and it outlives a Shell remounted for another principal.
+fn rail_choice() -> Option<bool> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.document_element())
+            .and_then(|root| root.get_attribute("data-rail"))
+            .map(|value| value == "expanded")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+/// The rail as CSS lays it out without a choice: expanded only in an expanded window (UI System bounds).
 fn rail_starts_expanded() -> bool {
     #[cfg(target_arch = "wasm32")]
     {
@@ -382,12 +399,14 @@ fn Shell() -> impl IntoView {
         }
         next
     });
-    let expanded = RwSignal::new(rail_starts_expanded());
-    let user_toggled_rail = RwSignal::new(false);
+    // `aria-expanded` follows what CSS shows: the window class until the person toggles.
+    let chosen = rail_choice();
+    let expanded = RwSignal::new(chosen.unwrap_or_else(rail_starts_expanded));
+    let user_toggled_rail = StoredValue::new(chosen.is_some());
     #[cfg(target_arch = "wasm32")]
     {
         let resize = window_event_listener(leptos::ev::resize, move |_| {
-            if !user_toggled_rail.get_untracked() {
+            if !user_toggled_rail.get_value() {
                 expanded.set(rail_starts_expanded());
             }
         });
@@ -424,7 +443,7 @@ fn Shell() -> impl IntoView {
                     collapse_label="Thu gọn thanh điều hướng"
                     on_toggle=Callback::new(move |_| {
                         let next = !expanded.get_untracked();
-                        user_toggled_rail.set(true);
+                        user_toggled_rail.set_value(true);
                         expanded.set(next);
                         set_rail(next);
                     })

@@ -12,7 +12,9 @@ use vink_ui::{
 };
 
 use super::MembersStore;
-use super::state::{Blocked, FlowOwner, Step, code_digits};
+use super::state::{
+    Blocked, FlowOwner, MAX_REASON, Step, SubjectReads, begin_subject_read, code_digits,
+};
 use crate::api::{self, Failure, MemberLookup};
 use crate::reauth::Reauth;
 use crate::session::Answer;
@@ -38,12 +40,12 @@ pub fn LastSeatPage() -> impl IntoView {
     let code = RwSignal::new(String::new());
     let code_err = RwSignal::new(None::<String>);
     let target_display = RwSignal::new(None::<String>);
-    let load_seq = RwSignal::new(0u64);
+    let reads = StoredValue::new(SubjectReads::new(Default::default()));
 
     Effect::new(move |_| {
         let pid = principal_id.get();
-        let seq = load_seq.get_untracked() + 1;
-        load_seq.set(seq);
+        // Every run fences the previous load, including one that ends early below.
+        reads.update_value(SubjectReads::invalidate);
         loading.set(true);
         stale_basis.set(false);
         uncertain.set(false);
@@ -65,14 +67,24 @@ pub fn LastSeatPage() -> impl IntoView {
         let Some(scope) = store.session.scope() else {
             return;
         };
+        let Some(ticket) = reads
+            .try_update_value(|r| begin_subject_read(r, &scope, &pid))
+            .flatten()
+        else {
+            return;
+        };
+        // A page left during an await answers `false` instead of touching disposed signals.
+        let current = move || {
+            reads
+                .try_with_value(|r| r.accepts(&ticket))
+                .unwrap_or(false)
+                && store.session.scope().as_deref() == Some(ticket.scope.0.as_str())
+                && principal_id.try_get_untracked().as_deref() == Some(ticket.scope.1.as_str())
+        };
         let hint = store.hint_for(&pid);
         leptos::task::spawn_local(async move {
             let seats_res = api::list_admin_seats().await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-                || load_seq.get_untracked() != seq
-            {
+            if !current() {
                 return;
             }
             let seats = match seats_res {
@@ -91,11 +103,7 @@ pub fn LastSeatPage() -> impl IntoView {
             store.seats.set(Some(seats.clone()));
 
             let member_res = api::find_member_by_id(&pid, hint.as_deref()).await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-                || load_seq.get_untracked() != seq
-            {
+            if !current() {
                 return;
             }
             if let Ok(MemberLookup::Found(member)) = member_res {
@@ -714,7 +722,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                             }
                                         />
                                         <p class="vk-admin-char-count" aria-live="off">
-                                            {move || format!("{}/200 ký tự", reason_value.get().trim().chars().count())}
+                                            {move || format!("{}/{MAX_REASON} ký tự", reason_value.get().trim().chars().count())}
                                         </p>
 
                                         <Checkbox
@@ -860,6 +868,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                                     })
                                                     on_press=move |_| {
                                                         let id = principal_id.get_untracked();
+                                                        username.set(String::new());
                                                         password.set(String::new());
                                                         credentials_err.set(None);
                                                         store.flow.update(|o| {
