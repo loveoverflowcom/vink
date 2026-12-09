@@ -37,8 +37,10 @@ Notifications chỉ bật fixture khi có `VINK_WEB_PUSH_FAKE_CONFIG` và dùng 
 Tệp cấu hình nằm ngoài DB và backup DB. Tệp JSON chứa `environment` bắt đầu bằng `local-`,
 `epoch` UUID, `activated_at` RFC 3339, `custody_key` 32 byte của fixture, cấu hình `current`
 và `retiring` (có thể null), cùng `authority_socket` và `authority_uid`. Mỗi slot mang `id`,
-`public` P-256 dạng byte, `opens` và `closes` RFC 3339. Fixture nhận endpoint HTTPS dưới
-`.invalid` và ghi kết quả cục bộ. App cần profile `local`, HTTP loopback và cấu hình
+`public` P-256 dạng byte, `opens` và `closes` RFC 3339. Tệp cấu hình chỉ cấp quyền cho chủ tệp.
+Khi mỗi slot có `private_pkcs8` (DER dạng mảng byte), fixture dùng adapter ký và mã hóa rồi
+nhận phản hồi từ provider tổng hợp trong tiến trình. Fixture nhận endpoint HTTPS dưới
+`.invalid`. App cần profile `local`, HTTP loopback và cấu hình
 `VINK_WEB_PUSH_FAKE_ENVIRONMENT`, `VINK_WEB_PUSH_AUTHORITY_SOCKET` và
 `VINK_WEB_PUSH_AUTHORITY_CALLER_UID` cùng Unix socket inbox hiện có.
 
@@ -51,11 +53,34 @@ và `retiring` (có thể null), cùng `authority_socket` và `authority_uid`. M
 4. Kiểm `./tools/local-budget run -- cargo xtask verify postgres notifications`,
    `./tools/local-budget run -- cargo xtask verify api contract` và
    `./tools/local-budget run -- cargo xtask verify api live --scenario notifications-web-push`.
-   Các test dùng PostgreSQL scratch và fake transport.
+   Các test dùng PostgreSQL scratch và transport tổng hợp.
+5. Kiểm giao thức và biên kết nối bằng
+   `./tools/local-budget run -- cargo test --locked -p vink-notifications --lib web_push::`.
+   Fixture receiver đọc vector RFC 8291 và giải mã bản tin adapter sinh. Resolver và lớp kết nối giả
+   kiểm rằng địa chỉ ngoài policy bị từ chối trước khi mở socket.
 
 Thu hồi xóa binding và job liên quan trong một giao dịch. Tag HMAC tách khỏi binding và hết hạn
 sau tối đa 30 ngày kể từ thu hồi. Mỗi intent và binding generation tạo tối đa một job. Lease hết
 hạn có thể cho phép cùng job gửi lần nữa khi mất ACK.
+
+### Vận hành transport
+
+- Worker giữ tối đa hai slot cấu hình theo [hợp đồng r3](../../docs/domains/notifications/web-push.md).
+  Khi cửa sổ current đóng và slot retiring vẫn có binding hợp lệ, đăng ký mới và thay subscription
+  tạm dừng. Worker vẫn ký bằng version đã ghim của mỗi binding hợp lệ. Kích hoạt một slot mới yêu
+  cầu mọi binding chưa hết hạn còn tìm được khóa tương ứng trong hai slot.
+- Nếu cấu hình có `kill_file`, dùng đường dẫn tuyệt đối trong thư mục riêng của Notifications.
+  Tạo file để dừng claim và lượt gửi mới. Xóa file để tiếp tục xử lý công việc còn TTL. Bản tin
+  đã gửi trước khi dừng có thể đã đến provider.
+- Queue ghi `accepted_by_provider` từ phản hồi 2xx. Kết quả hiển thị trên thiết bị cần bằng chứng
+  riêng. Log worker dùng loại outcome, tuổi hàng đợi và số lượng pending, retry, hết hạn. Worker
+  dùng pool riêng với tối đa ba kết nối DB. Giới hạn đồng thời mỗi tiến trình là tám lượt tổng
+  cộng và hai lượt trên một provider.
+- `VINK_WEB_PUSH_CONFIG` yêu cầu key file riêng, epoch đã kích hoạt thủ công, `contact`,
+  `kill_file` và tuyến browser/provider đủ điều kiện cho môi trường. Danh sách tuyến đủ điều kiện
+  của #939 rỗng. Inbox phục vụ khi cấu hình Web Push bị từ chối. Migration trạng thái provider
+  đổi các giá trị `accepted` cũ sang `accepted_by_provider`. Khi diễn tập rollback, dừng worker
+  trước và chạy SQL backout tương ứng trên scratch.
 
 ## Lệnh
 
@@ -66,6 +91,7 @@ hạn có thể cho phép cùng job gửi lần nữa khi mất ACK.
 | --- | --- | --- |
 | `serve` (mặc định) | `VINK_NOTIFICATIONS_DATABASE_URL` (runtime) | Bind hai socket, purge mỗi giờ; không bao giờ migrate |
 | `migrate` | `VINK_NOTIFICATIONS_MIGRATE_DATABASE_URL` (migrator) | Áp migrations; không dùng runtime làm dự phòng |
+| `maintenance activate-push` (fixture: `activate-push-fixture`) | runtime | Đối chiếu cửa sổ và ghi epoch đã cấp vào Notifications |
 | `maintenance purge` | runtime | Xóa hàng hết hạn theo lô |
 | `maintenance status` | runtime | Đếm inbox, nhóm, receipt, dấu Thấm/Ưng, tuổi nhóm cũ nhất và trạng thái cổng recovery (không in ID) |
 | `maintenance recovery begin\|end <ghi chú>` | runtime | Đóng/mở cổng recovery: inbox trả `503 recovering` trong lúc đối soát sau restore; có audit ([runbook](../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi)) |

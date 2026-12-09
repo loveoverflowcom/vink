@@ -14,7 +14,7 @@ workspace = true
 vink-store-postgres = { path = "../../packages/store-postgres" }
 axum.workspace = true
 http-body-util = "0.1.5"
-hyper = { version = "1.13.0", features = ["http1", "server"] }
+hyper = { version = "1.13.0", features = ["http1", "client", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "net", "time", "fs"] }
 tower = { workspace = true, features = ["util"] }
@@ -28,9 +28,15 @@ time = { workspace = true, features = ["serde", "formatting", "parsing", "macros
 uuid = { workspace = true, features = ["v7", "serde"] }
 sha2 = "0.11.3"
 ring = "0.17.14"
+base64 = "0.22.1"
+ece-native = "0.6.0"
+httpdate = "1.0.3"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
 url = "2"
 
 [dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
 toml = "1"
-hyper = { version = "1.13.0", features = ["http1", "client", "server"] }
+web-push-native = { version = "0.6.0", default-features = false }
 proptest = "1.12.0"

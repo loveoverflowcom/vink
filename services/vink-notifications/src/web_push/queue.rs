@@ -164,10 +164,77 @@ pub struct Delivery<'a> {
 
 #[derive(Clone, Copy)]
 pub enum Outcome {
-    Accepted,
+    AcceptedByProvider,
     InvalidBinding,
-    Retry,
+    Retry(Retry),
+    MessageRejected,
+    ProviderConfiguration,
+    EndpointRefused,
     Discard,
+}
+
+#[derive(Clone, Copy)]
+pub struct Retry {
+    pub reason: RetryReason,
+    pub not_before: Option<OffsetDateTime>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum RetryReason {
+    AuthorityUnavailable,
+    Network,
+    Paused,
+    RateLimited,
+    ServerError,
+    Timeout,
+}
+
+impl From<RetryReason> for Outcome {
+    fn from(reason: RetryReason) -> Self {
+        Self::Retry(Retry {
+            reason,
+            not_before: None,
+        })
+    }
+}
+
+impl Outcome {
+    fn terminal(self) -> &'static str {
+        match self {
+            Self::AcceptedByProvider => "accepted_by_provider",
+            Self::Retry(_) => "retry_exhausted",
+            Self::MessageRejected => "message_rejected",
+            Self::ProviderConfiguration => "provider_configuration",
+            Self::EndpointRefused => "endpoint_refused",
+            Self::InvalidBinding | Self::Discard => "discarded",
+        }
+    }
+
+    fn record(self) {
+        match self {
+            Self::ProviderConfiguration => tracing::warn!(
+                outcome = "provider_configuration",
+                "Web Push provider rejected credentials or signing configuration is unavailable"
+            ),
+            Self::Retry(retry) => {
+                tracing::debug!(reason = ?retry.reason, "Web Push retry considered")
+            }
+            Self::InvalidBinding => {
+                tracing::debug!(outcome = "invalid_binding", "Web Push attempt completed")
+            }
+            _ => tracing::debug!(outcome = self.terminal(), "Web Push attempt completed"),
+        }
+    }
+}
+
+fn retry_at(claim: &Claim, retry: Retry, now: OffsetDateTime) -> OffsetDateTime {
+    // Reclaim gets an independent lease token. Keep jitter below one second and honor
+    // Retry-After as a floor, even when that makes the job ineligible before expiry.
+    let random = claim.lease_token.as_bytes();
+    let jitter = u16::from_be_bytes([random[14], random[15]]) % 1000;
+    let local = now + Duration::seconds(1_i64 << claim.attempts);
+    let floor = retry.not_before.map_or(local, |until| local.max(until));
+    floor + Duration::milliseconds(jitter.into())
 }
 
 pub type Call<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -190,7 +257,10 @@ pub async fn finish(
 ) -> Result<bool, Refusal> {
     let mut tx = pool.begin().await?;
     fence(&mut tx, &push.epoch).await?;
-    let retry_at = now + Duration::seconds(1_i64 << claim.attempts);
+    let (retry, available_at) = match outcome {
+        Outcome::Retry(retry) => (true, retry_at(claim, retry, now)),
+        _ => (false, now),
+    };
     let result = sqlx::query(
         "UPDATE web_push_jobs SET
              state = CASE WHEN $5 AND attempts < $6 AND expires_at > $7
@@ -205,18 +275,18 @@ pub async fn finish(
     .bind(claim.binding_generation)
     .bind(claim.lease_token)
     .bind(now)
-    .bind(matches!(outcome, Outcome::Retry))
+    .bind(retry)
     .bind(MAX_ATTEMPTS)
-    .bind(retry_at)
-    .bind(match outcome {
-        Outcome::Accepted => "accepted",
-        Outcome::Retry => "retry_exhausted",
-        Outcome::InvalidBinding | Outcome::Discard => "discarded",
-    })
+    .bind(available_at)
+    .bind(outcome.terminal())
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(result.rows_affected() == 1)
+    let updated = result.rows_affected() == 1;
+    if updated {
+        outcome.record();
+    }
+    Ok(updated)
 }
 
 pub async fn dispatch(
@@ -242,26 +312,33 @@ pub async fn dispatch(
             if remaining == 0 || !push.sending_key(&current.key_id) {
                 Outcome::Discard
             } else {
-                let subscription =
-                    push.open(claim.binding_generation, current.sealed_subscription)?;
-                let delivery = Delivery {
-                    subscription,
-                    key_id: &current.key_id,
-                    topic: push.topic(claim.binding_generation, current.group_id),
-                    ttl_seconds: remaining as u32,
-                    payload: br#"{"v":1}"#,
-                };
-                tokio::time::timeout(CALL_TIMEOUT, transport.send(delivery))
-                    .await
-                    .unwrap_or(Outcome::Retry)
+                match push.open(claim.binding_generation, current.sealed_subscription) {
+                    Ok(subscription) => {
+                        let delivery = Delivery {
+                            subscription,
+                            key_id: &current.key_id,
+                            topic: push.topic(claim.binding_generation, current.group_id),
+                            ttl_seconds: remaining as u32,
+                            payload: br#"{"v":1}"#,
+                        };
+                        tokio::time::timeout(CALL_TIMEOUT, transport.send(delivery))
+                            .await
+                            .unwrap_or_else(|_| RetryReason::Timeout.into())
+                    }
+                    Err(_) => Outcome::ProviderConfiguration,
+                }
             }
         }
         Permit::SignalDenied => Outcome::Discard,
         Permit::BindingDenied => Outcome::InvalidBinding,
-        Permit::Unavailable => Outcome::Retry,
+        Permit::Unavailable => RetryReason::AuthorityUnavailable.into(),
     };
     if matches!(outcome, Outcome::InvalidBinding) {
-        return invalidate(pool, push, claim, candidate.installation, clock()).await;
+        let invalidated = invalidate(pool, push, claim, candidate.installation, clock()).await?;
+        if invalidated {
+            outcome.record();
+        }
+        return Ok(invalidated);
     }
     finish(pool, push, claim, outcome, clock()).await
 }
@@ -300,4 +377,42 @@ async fn invalidate(
     super::bindings::advance_fence(&mut tx, &push.epoch, installation, Uuid::now_v7()).await?;
     tx.commit().await?;
     Ok(true)
+}
+
+/// Aggregate only this epoch's queue state, with no subscription or account identifiers.
+pub(super) async fn observe(
+    pool: &PgPool,
+    push: &Push,
+    now: OffsetDateTime,
+) -> Result<(), Refusal> {
+    let (oldest, pending, retrying, expired): (Option<OffsetDateTime>, i64, i64, i64) =
+        sqlx::query_as(
+            "WITH backlog AS (
+                 SELECT occurred_at, expires_at, 0 AS attempts
+                 FROM web_push_intents
+                 WHERE environment = $1 AND epoch = $2 AND fanned_at IS NULL
+                 UNION ALL
+                 SELECT i.occurred_at, j.expires_at, j.attempts
+                 FROM web_push_intents i JOIN web_push_jobs j ON i.id = j.intent_id
+                 WHERE i.environment = $1 AND i.epoch = $2 AND j.state <> 'terminal'
+             )
+             SELECT min(occurred_at) FILTER (WHERE expires_at > $3),
+                    count(*) FILTER (WHERE expires_at > $3),
+                    count(*) FILTER (WHERE expires_at > $3 AND attempts > 0),
+                    count(*) FILTER (WHERE expires_at <= $3)
+             FROM backlog",
+        )
+        .bind(&push.epoch.environment)
+        .bind(push.epoch.id)
+        .bind(now)
+        .fetch_one(pool)
+        .await?;
+    tracing::info!(
+        queue_age_seconds = oldest.map_or(0, |time| (now - time).whole_seconds().max(0)),
+        pending,
+        retrying,
+        expired,
+        "Web Push queue"
+    );
+    Ok(())
 }

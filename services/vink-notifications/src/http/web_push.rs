@@ -284,7 +284,7 @@ async fn execute(
             expected_generation,
             action,
         },
-        now,
+        || state.now(),
     )
     .await
     .map_err(refuse)?;

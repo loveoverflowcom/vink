@@ -5,8 +5,10 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 pub mod bindings;
+mod protocol;
 pub mod queue;
 pub mod runtime;
+mod transport;
 
 use crate::envelope::{Event, EventType, Target};
 use crate::rollup::RECEIPT_HORIZON;

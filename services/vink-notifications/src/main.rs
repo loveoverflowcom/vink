@@ -40,7 +40,7 @@ fn parse_maintenance(args: &[String]) -> Result<Maintenance, String> {
     match (args.first().map(String::as_str), args.len()) {
         (Some("purge"), 1) => Ok(Maintenance::Purge),
         (Some("status"), 1) => Ok(Maintenance::Status),
-        (Some("activate-push-fixture"), 1) => Ok(Maintenance::ActivatePushFixture),
+        (Some("activate-push" | "activate-push-fixture"), 1) => Ok(Maintenance::ActivatePushFixture),
         (Some("recovery"), n) if n >= 3 => {
             let recovering = match args[1].as_str() {
                 "begin" => true,
@@ -187,12 +187,12 @@ async fn maintenance(config: &OperatorConfig, task: Maintenance) -> Result<(), F
             })
             .map_err(|error| Failure::Runtime(format!("status failed: {}", store::error_class(&error)))),
         Maintenance::ActivatePushFixture => {
-            let fixture = vink_notifications::web_push::runtime::Fixture::from_env(&config.database_url)
+            let fixture = vink_notifications::web_push::runtime::Worker::from_env(&config.database_url)
                 .map_err(|error| Failure::Usage(error.into()))?
-                .ok_or_else(|| Failure::Usage("VINK_WEB_PUSH_FAKE_CONFIG is not set".into()))?;
-            fixture.activate(&pool).await
-                .map_err(|_| Failure::Runtime("Web Push fixture activation refused".into()))?;
-            println!("Web Push fixture epoch activated");
+                .ok_or_else(|| Failure::Usage("Web Push configuration is not set".into()))?;
+            vink_notifications::web_push::runtime::activate(&pool, &fixture.push).await
+                .map_err(|_| Failure::Runtime("Web Push activation refused".into()))?;
+            println!("Web Push epoch activated");
             Ok(())
         }
         Maintenance::Recovery(recovering, note) => store::set_recovery(&pool, recovering, &note)
@@ -241,8 +241,26 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             "VINK_NOTIFICATIONS_DATABASE_URL is not usable: {error}"
         ))
     })?;
-    let fixture = vink_notifications::web_push::runtime::Fixture::from_env(&config.database_url)
-        .map_err(|error| Failure::Usage(error.into()))?;
+    let push_worker =
+        match vink_notifications::web_push::runtime::Worker::from_env(&config.database_url) {
+            Ok(Some(worker)) => match persistence::lazy_push_pool(&config.database_url) {
+                Ok(pool) => Some((worker, pool)),
+                Err(_) => {
+                    tracing::warn!(
+                        "Web Push disabled because the worker database configuration is unavailable"
+                    );
+                    None
+                }
+            },
+            Ok(None) => None,
+            Err(reason) => {
+                tracing::warn!(
+                    reason,
+                    "Web Push disabled because its configuration was refused"
+                );
+                None
+            }
+        };
     let (ingest_listener, ingest_bound) = bind("ingest", &config.ingest.path)?;
     let (inbox_listener, inbox_bound) = match bind("inbox", &config.inbox.path) {
         Ok(bound) => bound,
@@ -291,8 +309,8 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
         }
     };
     let enable = |state: NotificationState| {
-        if let Some(fixture) = &fixture {
-            state.with_push(fixture.push.clone())
+        if let Some((worker, _)) = &push_worker {
+            state.with_push(worker.push.clone())
         } else {
             state
         }
@@ -317,7 +335,7 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
         ))),
         when_stopped(stopped.clone()),
     );
-    let worker = fixture.map(|fixture| tokio::spawn(fixture.run(pool.clone(), stopped)));
+    let worker = push_worker.map(|(worker, pool)| tokio::spawn(worker.run(pool, stopped)));
     tokio::join!(ingest, inbox);
     let _ = stop.send(true);
     let _ = purger.await;

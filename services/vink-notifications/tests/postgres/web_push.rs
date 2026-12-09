@@ -324,7 +324,7 @@ async fn register(
             expected_generation: None,
             action: bindings::Action::Register(subscription(endpoint, key)),
         },
-        now,
+        || now,
     )
     .await
 }
@@ -466,12 +466,18 @@ async fn concurrent_workers_fence_reclaim_and_never_fan_out_to_late_opt_in(pool:
         .unwrap()
         .unwrap();
     assert!(
-        !queue::finish(&pool, &push, &old, queue::Outcome::Accepted, after_lease)
-            .await
-            .unwrap()
+        !queue::finish(
+            &pool,
+            &push,
+            &old,
+            queue::Outcome::AcceptedByProvider,
+            after_lease
+        )
+        .await
+        .unwrap()
     );
     let fake = Fake {
-        outcome: queue::Outcome::Accepted,
+        outcome: queue::Outcome::AcceptedByProvider,
         handed_off: Default::default(),
     };
     assert!(
@@ -568,7 +574,7 @@ async fn a_closed_admission_window_preserves_both_pinned_sends(pool: PgPool) {
     );
     assert_eq!(queue::fan_out(&pool, &push, close_new).await.unwrap(), 1);
     let fake = Fake {
-        outcome: queue::Outcome::Accepted,
+        outcome: queue::Outcome::AcceptedByProvider,
         handed_off: Default::default(),
     };
     let claim = queue::claim(&pool, &previous, close_new)
@@ -628,10 +634,10 @@ async fn retries_are_bounded_without_changing_badge_and_recovery_fences_the_old_
     );
     queue::fan_out(&pool, &push, T0).await.unwrap();
     let fake = Fake {
-        outcome: queue::Outcome::Retry,
+        outcome: queue::RetryReason::ServerError.into(),
         handed_off: Default::default(),
     };
-    for delay in [0, 2, 6, 14] {
+    for delay in [0, 3, 8, 17] {
         let now = T0 + Duration::seconds(delay);
         let claim = queue::claim(&pool, &push, now).await.unwrap().unwrap();
         assert!(
@@ -785,4 +791,495 @@ async fn standing_and_deletion_retire_only_older_binding_fences(pool: PgPool) {
         store::purge(&pool, horizon, 32, 2).await.unwrap().push_tags,
         2
     );
+}
+
+// Exercise the operator activation path. A third key cannot displace a key
+// that an unexpired, committed binding still needs.
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn rotation_pauses_admission_until_a_retiring_slot_can_be_released(pool: PgPool) {
+    setup(&pool).await;
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let mut old = window("old", now - Duration::hours(3), now - Duration::hours(2));
+    let old_public = old.public.clone();
+    let before = bindings::Push::new(fixture_epoch(), &[7; 32], old, None).unwrap();
+    vink_notifications::web_push::runtime::activate(&pool, &before)
+        .await
+        .unwrap();
+    let first = scope(0xa1, 0x21, 0x31);
+    let first_binding = register(
+        &pool,
+        &before,
+        &first,
+        "retiring",
+        "old",
+        now - Duration::minutes(130),
+    )
+    .await
+    .unwrap();
+    old = bindings::KeyWindow {
+        id: "old".into(),
+        public: old_public,
+        opens: now - Duration::hours(3),
+        closes: now - Duration::hours(2),
+    };
+
+    let make_middle = |public| bindings::KeyWindow {
+        id: "middle".into(),
+        public,
+        opens: now - Duration::hours(2),
+        closes: now - Duration::hours(1),
+    };
+    let middle_public = public_point();
+    let both = bindings::Push::new(
+        fixture_epoch(),
+        &[7; 32],
+        make_middle(middle_public.clone()),
+        Some(old),
+    )
+    .unwrap();
+    vink_notifications::web_push::runtime::activate(&pool, &both)
+        .await
+        .unwrap();
+    let second = scope(0xa1, 0x22, 0x31);
+    let second_binding = register(
+        &pool,
+        &both,
+        &second,
+        "middle",
+        "middle",
+        now - Duration::minutes(70),
+    )
+    .await
+    .unwrap();
+    let third = bindings::Push::new(
+        fixture_epoch(),
+        &[7; 32],
+        window("third", now - Duration::hours(1), now + Duration::hours(1)),
+        Some(make_middle(middle_public)),
+    )
+    .unwrap();
+    assert_eq!(
+        vink_notifications::web_push::runtime::activate(&pool, &third)
+            .await
+            .unwrap_err(),
+        bindings::Refusal::KeyVersion,
+    );
+    let second_config = bindings::config(&pool, &both, &second, now).await.unwrap();
+    assert!(second_config.admission.is_none());
+    assert_eq!(
+        bindings::command(
+            &pool,
+            &both,
+            &second,
+            bindings::Command {
+                key: "paused-replacement".into(),
+                expected_revision: second_config.revision,
+                expected_generation: Some(second_binding.generation),
+                action: bindings::Action::Replace(subscription("fresh", "third")),
+            },
+            || now
+        )
+        .await
+        .unwrap_err(),
+        bindings::Refusal::Unavailable,
+    );
+    let first_config = bindings::config(&pool, &both, &first, now).await.unwrap();
+    assert_eq!(
+        first_config.binding.unwrap().generation,
+        first_binding.generation
+    );
+    bindings::command(
+        &pool,
+        &both,
+        &first,
+        bindings::Command {
+            key: "retire-old".into(),
+            expected_revision: first_config.revision,
+            expected_generation: Some(first_binding.generation),
+            action: bindings::Action::Revoke,
+        },
+        || now,
+    )
+    .await
+    .unwrap();
+    vink_notifications::web_push::runtime::activate(&pool, &third)
+        .await
+        .unwrap();
+    let candidate = scope(0xa1, 0x23, 0x31);
+    assert!(
+        register(&pool, &third, &candidate, "third", "third", now)
+            .await
+            .unwrap()
+            .active
+    );
+    let config = bindings::config(&pool, &third, &second, now).await.unwrap();
+    assert_eq!(
+        config.binding.unwrap().generation,
+        second_binding.generation
+    );
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn retry_after_respects_ttl_and_provider_configuration_keeps_registrations(pool: PgPool) {
+    setup(&pool).await;
+    let push = fixture_push(&pool).await;
+    let owner = scope(0xa1, 0x21, 0x31);
+    let other = scope(0xa2, 0x22, 0x32);
+    for (scope, endpoint) in [(&owner, "owner"), (&other, "other")] {
+        register(
+            &pool,
+            &push,
+            scope,
+            endpoint,
+            "current",
+            T0 - Duration::seconds(1),
+        )
+        .await
+        .unwrap();
+        let event = root(event_id(), id(1), scope.recipient, id(2), id(3), 2, T0);
+        assert_eq!(
+            store::ingest_with_push(&pool, event_id_of(&event), &event, T0, Some(push.epoch()))
+                .await
+                .effect,
+            Some(Effect::Signal),
+        );
+    }
+    queue::fan_out(&pool, &push, T0).await.unwrap();
+    let retry = queue::claim(&pool, &push, T0).await.unwrap().unwrap();
+    let config = queue::claim(&pool, &push, T0).await.unwrap().unwrap();
+    let retry_after = T0 + Duration::seconds(20);
+    assert!(
+        queue::finish(
+            &pool,
+            &push,
+            &retry,
+            queue::Outcome::Retry(queue::Retry {
+                reason: queue::RetryReason::RateLimited,
+                not_before: Some(retry_after),
+            }),
+            T0
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        queue::finish(
+            &pool,
+            &push,
+            &config,
+            queue::Outcome::ProviderConfiguration,
+            T0
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        queue::claim(&pool, &push, retry_after - Duration::milliseconds(1))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let retry_at: OffsetDateTime =
+        sqlx::query_scalar("SELECT available_at FROM web_push_jobs WHERE state = 'pending'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!((retry_after..retry_after + Duration::seconds(1)).contains(&retry_at));
+    let retry = queue::claim(&pool, &push, retry_at).await.unwrap().unwrap();
+    assert!(
+        queue::finish(
+            &pool,
+            &push,
+            &retry,
+            queue::Outcome::Retry(queue::Retry {
+                reason: queue::RetryReason::ServerError,
+                not_before: Some(T0 + Duration::seconds(300)),
+            }),
+            retry_after
+        )
+        .await
+        .unwrap()
+    );
+    let outcomes: Vec<String> =
+        sqlx::query_scalar("SELECT terminal_outcome FROM web_push_jobs ORDER BY terminal_outcome")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(outcomes, ["provider_configuration", "retry_exhausted"]);
+    for scope in [&owner, &other] {
+        assert!(
+            bindings::config(&pool, &push, scope, retry_after)
+                .await
+                .unwrap()
+                .binding
+                .unwrap()
+                .active
+        );
+        assert_eq!(badge(&pool, scope.recipient, retry_after).await, 1);
+    }
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn a_gone_response_cannot_retire_the_replacement_generation(pool: PgPool) {
+    struct DelayedGone {
+        entered: tokio::sync::Notify,
+        release: tokio::sync::Notify,
+    }
+    impl queue::Transport for DelayedGone {
+        fn send<'a>(&'a self, _: queue::Delivery<'a>) -> queue::Call<'a, queue::Outcome> {
+            Box::pin(async {
+                self.entered.notify_one();
+                self.release.notified().await;
+                queue::Outcome::InvalidBinding
+            })
+        }
+    }
+    setup(&pool).await;
+    let push = fixture_push(&pool).await;
+    let owner = scope(0xa1, 0x21, 0x31);
+    let old = register(
+        &pool,
+        &push,
+        &owner,
+        "old-endpoint",
+        "current",
+        T0 - Duration::seconds(1),
+    )
+    .await
+    .unwrap();
+    let event = root(event_id(), id(1), owner.recipient, id(2), id(3), 2, T0);
+    assert_eq!(
+        store::ingest_with_push(&pool, event_id_of(&event), &event, T0, Some(push.epoch()))
+            .await
+            .effect,
+        Some(Effect::Signal),
+    );
+    queue::fan_out(&pool, &push, T0).await.unwrap();
+    let claim = queue::claim(&pool, &push, T0).await.unwrap().unwrap();
+    let gone = DelayedGone {
+        entered: Default::default(),
+        release: Default::default(),
+    };
+    let send = queue::dispatch(&pool, &push, &FixtureAuthority, &gone, &claim, || T0);
+    let replace = async {
+        tokio::time::timeout(std::time::Duration::from_secs(2), gone.entered.notified())
+            .await
+            .unwrap();
+        let config = bindings::config(&pool, &push, &owner, T0).await.unwrap();
+        let new = bindings::command(
+            &pool,
+            &push,
+            &owner,
+            bindings::Command {
+                key: "new-endpoint".into(),
+                expected_revision: config.revision,
+                expected_generation: Some(old.generation),
+                action: bindings::Action::Replace(subscription("new-endpoint", "current")),
+            },
+            || T0,
+        )
+        .await
+        .unwrap();
+        gone.release.notify_one();
+        new
+    };
+    let (completed, new) = tokio::join!(send, replace);
+    assert!(!completed.unwrap());
+    assert_ne!(old.generation, new.generation);
+    assert_eq!(
+        bindings::config(&pool, &push, &owner, T0)
+            .await
+            .unwrap()
+            .binding
+            .unwrap()
+            .generation,
+        new.generation,
+    );
+    let later = T0 + Duration::seconds(1);
+    let event = root(event_id(), id(1), owner.recipient, id(2), id(4), 3, later);
+    assert_eq!(
+        store::ingest_with_push(
+            &pool,
+            event_id_of(&event),
+            &event,
+            later,
+            Some(push.epoch())
+        )
+        .await
+        .effect,
+        Some(Effect::Signal),
+    );
+    let unread = badge(&pool, owner.recipient, later).await;
+    assert!(unread > 0);
+    queue::fan_out(&pool, &push, later).await.unwrap();
+    let current = queue::claim(&pool, &push, later).await.unwrap().unwrap();
+    let gone = Fake {
+        outcome: queue::Outcome::InvalidBinding,
+        handed_off: Default::default(),
+    };
+    assert!(
+        queue::dispatch(&pool, &push, &FixtureAuthority, &gone, &current, || later)
+            .await
+            .unwrap()
+    );
+    assert!(
+        bindings::config(&pool, &push, &owner, later)
+            .await
+            .unwrap()
+            .binding
+            .is_none()
+    );
+    assert_eq!(badge(&pool, owner.recipient, later).await, unread);
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn provider_timeout_releases_the_lease_and_schedules_a_retry(pool: PgPool) {
+    struct Unresponsive;
+    impl queue::Transport for Unresponsive {
+        fn send<'a>(&'a self, _: queue::Delivery<'a>) -> queue::Call<'a, queue::Outcome> {
+            Box::pin(std::future::pending())
+        }
+    }
+    setup(&pool).await;
+    let push = fixture_push(&pool).await;
+    let owner = scope(0xa1, 0x21, 0x31);
+    register(
+        &pool,
+        &push,
+        &owner,
+        "device",
+        "current",
+        T0 - Duration::seconds(1),
+    )
+    .await
+    .unwrap();
+    let event = root(event_id(), id(1), owner.recipient, id(2), id(3), 2, T0);
+    assert_eq!(
+        store::ingest_with_push(&pool, event_id_of(&event), &event, T0, Some(push.epoch()))
+            .await
+            .effect,
+        Some(Effect::Signal),
+    );
+    queue::fan_out(&pool, &push, T0).await.unwrap();
+    let claim = queue::claim(&pool, &push, T0).await.unwrap().unwrap();
+    assert!(
+        tokio::time::timeout(
+            std::time::Duration::from_secs(6),
+            queue::dispatch(
+                &pool,
+                &push,
+                &FixtureAuthority,
+                &Unresponsive,
+                &claim,
+                || T0
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    );
+    let state: (String, bool, OffsetDateTime) =
+        sqlx::query_as("SELECT state, lease_token IS NULL, available_at FROM web_push_jobs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((state.0.as_str(), state.1), ("pending", true));
+    assert!((T0 + Duration::seconds(2)..T0 + Duration::seconds(3)).contains(&state.2));
+    assert_eq!(badge(&pool, owner.recipient, T0).await, 1);
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn registration_crossing_admission_close_rolls_back_generation_and_tag(pool: PgPool) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    setup(&pool).await;
+    let key = window(
+        "current",
+        T0 - Duration::hours(1),
+        T0 + Duration::seconds(1),
+    );
+    admit_key(&pool, &key).await;
+    let push = bindings::Push::new(fixture_epoch(), &[7; 32], key, None).unwrap();
+    let owner = scope(0xa1, 0x21, 0x31);
+    let revision = bindings::config(&pool, &push, &owner, T0)
+        .await
+        .unwrap()
+        .revision;
+    let calls = AtomicUsize::new(0);
+    let answer = bindings::command(
+        &pool,
+        &push,
+        &owner,
+        bindings::Command {
+            key: "commit-crosses-close".into(),
+            expected_revision: revision,
+            expected_generation: None,
+            action: bindings::Action::Register(subscription("crossing-close", "current")),
+        },
+        || T0 + Duration::seconds(calls.fetch_add(1, Ordering::Relaxed) as i64),
+    )
+    .await;
+    assert_eq!(answer.unwrap_err(), bindings::Refusal::Unavailable);
+    let remaining: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM web_push_bindings),
+                (SELECT count(*) FROM web_push_endpoint_tags),
+                (SELECT count(*) FROM web_push_commands)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining, (0, 0, 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn provider_outcome_migration_preserves_prior_acceptances_on_upgrade_and_backout(
+    pool: PgPool,
+) {
+    vink_notifications::persistence::MIGRATOR
+        .run_to(20261209000000, &pool)
+        .await
+        .unwrap();
+    setup(&pool).await;
+    let push = fixture_push(&pool).await;
+    let owner = scope(0xa1, 0x21, 0x31);
+    register(
+        &pool,
+        &push,
+        &owner,
+        "device",
+        "current",
+        T0 - Duration::seconds(1),
+    )
+    .await
+    .unwrap();
+    let event = root(event_id(), id(1), owner.recipient, id(2), id(3), 2, T0);
+    assert_eq!(
+        store::ingest_with_push(&pool, event_id_of(&event), &event, T0, Some(push.epoch()))
+            .await
+            .effect,
+        Some(Effect::Signal),
+    );
+    queue::fan_out(&pool, &push, T0).await.unwrap();
+    sqlx::query("UPDATE web_push_jobs SET state = 'terminal', terminal_outcome = 'accepted'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    migrate(&pool).await.unwrap();
+    let outcome = || {
+        sqlx::query_scalar::<_, String>("SELECT terminal_outcome FROM web_push_jobs")
+            .fetch_one(&pool)
+    };
+    assert_eq!(outcome().await.unwrap(), "accepted_by_provider");
+
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261209000001_web_push_provider_outcomes.down.sql"
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(outcome().await.unwrap(), "accepted");
+    assert_eq!(migrate(&pool).await.unwrap().applied, [20261209000001]);
+    assert_eq!(outcome().await.unwrap(), "accepted_by_provider");
 }

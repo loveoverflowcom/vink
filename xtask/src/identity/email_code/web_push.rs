@@ -4,6 +4,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 
 use prost::Message;
+use ring::{
+    rand::SystemRandom,
+    signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair},
+};
 use serde_json::json;
 
 use super::*;
@@ -146,10 +150,11 @@ fn provision(flow: &Flow<'_>, client: &Client) -> Result<String, String> {
         .ok_or("missing fixture principal".into())
 }
 
-fn positive_fake_delivery(
+fn synthetic_delivery(
     scratch: &crate::notifications::Scratch<'_>,
     ingest: &Path,
     owner: &str,
+    kill_file: &Path,
 ) -> Result<String, String> {
     use crate::notifications::{canonical, sha256_hex};
     let owner = sqlx::types::Uuid::try_parse(owner).map_err(|_| "invalid fixture principal")?;
@@ -190,18 +195,32 @@ fn positive_fake_delivery(
     if status != 200 || !reply.contains("applied") {
         return Err("fixture ingest refused".into());
     }
+    // The worker ticks every second. Keep the kill file present through a full tick.
+    std::thread::sleep(Duration::from_millis(1300));
+    if sql(
+        &scratch.admin_notifications,
+        "SELECT count(*) FROM web_push_jobs",
+    )? != 0
+    {
+        return Err("Web Push claimed a job while paused".into());
+    }
+    std::fs::remove_file(kill_file).map_err(|e| e.to_string())?;
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while std::time::Instant::now() < deadline {
         let accepted = sql(
             &scratch.admin_notifications,
-            "SELECT count(*) FROM web_push_jobs WHERE terminal_outcome = 'accepted'",
+            "SELECT count(*) FROM web_push_jobs WHERE terminal_outcome = 'accepted_by_provider'",
         )?;
-        if accepted == 1 {
+        let retrying = sql(
+            &scratch.admin_notifications,
+            "SELECT count(*) FROM web_push_jobs WHERE attempts > 0 AND state = 'pending'",
+        )?;
+        if accepted == 1 && retrying == 1 {
             return Ok(body);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err("fake transport did not accept the owner-visible fixture decision".into())
+    Err("synthetic transport did not record one provider acceptance and one retry".into())
 }
 
 fn backup_notifications(
@@ -260,20 +279,40 @@ impl Run<'_> {
         std::fs::set_permissions(&outbox, std::fs::Permissions::from_mode(0o700))
             .map_err(|e| e.to_string())?;
         let config_file = sockets.0.join("push.json");
+        let kill_file = sockets.0.join("pause-push");
+        std::fs::File::create(&kill_file).map_err(|e| e.to_string())?;
+        let rng = SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng)
+            .map_err(|_| "cannot generate synthetic VAPID key")?;
+        let signing_key =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
+                .map_err(|_| "invalid synthetic VAPID key")?;
         let clock = time::OffsetDateTime::now_utc();
         let at = |delta: time::Duration| {
             (clock + delta)
                 .format(&time::format_description::well_known::Rfc3339)
                 .unwrap()
         };
-        std::fs::write(&config_file, json!({
-            "environment": ENVIRONMENT,
-            "epoch": "363483e0-7834-4278-9761-a892c52b3946",
-            "activated_at": at(time::Duration::seconds(-1)),
-            "custody_key": vec![27; 32],
-            "current": {"id":"local-key","public":key(),"opens":at(time::Duration::minutes(-1)),"closes":at(time::Duration::minutes(10))},
-            "retiring": null, "authority_socket":authority, "authority_uid":uid,
-        }).to_string()).map_err(|e| e.to_string())?;
+        std::fs::write(
+            &config_file,
+            json!({
+                "environment": ENVIRONMENT,
+                "epoch": "363483e0-7834-4278-9761-a892c52b3946",
+                "activated_at": at(time::Duration::seconds(-1)),
+                "custody_key": vec![27; 32],
+                "current": {
+                    "id": "local-key",
+                    "public": signing_key.public_key().as_ref(),
+                    "private_pkcs8": pkcs8.as_ref(),
+                    "opens": at(time::Duration::minutes(-1)),
+                    "closes": at(time::Duration::minutes(10))
+                },
+                "retiring": null, "authority_socket":authority, "authority_uid":uid,
+                "kill_file":kill_file,
+            })
+            .to_string(),
+        )
+        .map_err(|e| e.to_string())?;
         std::fs::set_permissions(&config_file, std::fs::Permissions::from_mode(0o600))
             .map_err(|e| e.to_string())?;
         let text = |path: &Path| {
@@ -304,6 +343,10 @@ impl Run<'_> {
                 .env("VINK_NOTIFICATIONS_INBOX_SOCKET", &inbox)
                 .env("VINK_NOTIFICATIONS_RELAY_UID", &uid_text)
                 .env("VINK_NOTIFICATIONS_GATEWAY_UID", &uid_text)
+                .env(
+                    "RUST_LOG",
+                    "info,vink_notifications::web_push=debug,sqlx=warn",
+                )
                 .stdout(Stdio::null())
                 .stderr(std::fs::File::create(self.log(label)).map_err(|e| e.to_string())?)
                 .spawn()
@@ -416,7 +459,57 @@ impl Run<'_> {
 
         let archive = sockets.0.join("notifications-before-delivery.dump");
         backup_notifications(notifications, &archive, false)?;
-        let replay_body = positive_fake_delivery(notifications, &ingest, &principal_a)?;
+        let (code, headers, body) =
+            operation(&flow, Some((&a, &a_scope, "")), "config", config.clone())?;
+        expect_status("second device config", code, 200)?;
+        let second_installation = headers
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix(&format!(
+                    "set-cookie: {}=",
+                    INSTALLATION.to_ascii_lowercase()
+                ))
+                .and_then(|tail| tail.split(';').next())
+            })
+            .ok_or("missing second installation cookie")?;
+        let second_token = std::str::from_utf8(message(&body, 7)?).map_err(|e| e.to_string())?;
+        let retry_endpoint = "https://retry.invalid/synthetic-outage-path";
+        let mut retry_request = register(second_token, "outage-binding");
+        retry_request
+            .subscription
+            .as_mut()
+            .ok_or("missing synthetic subscription")?
+            .endpoint = retry_endpoint.into();
+        let second_headers = Some((&a, a_scope.as_str(), second_installation));
+        expect_status(
+            "register for failing synthetic provider",
+            operation(&flow, second_headers, "register", retry_request)?.0,
+            200,
+        )?;
+        let replay_body = synthetic_delivery(notifications, &ingest, &principal_a, &kill_file)?;
+        flow.call(
+            "GET",
+            "/api/v1/me/notifications/count",
+            Some(&a.cookie()),
+            None,
+        )?
+        .expect("inbox count during provider outage", 200, "")?;
+        flow.call("POST", "/api/v1/drafts", Some(&a.cookie()), None)?
+            .expect("App mutation during provider outage", 201, "work_id")?;
+        expect_status(
+            "Notifications readiness during provider outage",
+            request(&inbox, "GET", "/health/ready", &[], b"")?.0,
+            200,
+        )?;
+        let log =
+            std::fs::read_to_string(self.log("push-notifications")).map_err(|e| e.to_string())?;
+        if !log.contains("Web Push retry considered")
+            || !log.contains("queue_age_seconds")
+            || log.contains("synthetic-outage-path")
+            || log.contains("retry.invalid")
+        {
+            return Err("missing Web Push telemetry or synthetic endpoint leaked into logs".into());
+        }
 
         flow.call("DELETE", "/api/v1/auth/session", Some(&a.cookie()), None)?
             .expect("logout A", 204, "")?;
@@ -456,9 +549,9 @@ impl Run<'_> {
             &notifications.admin_notifications,
             "SELECT count(*) FROM web_push_endpoint_tags WHERE expires_at IS NOT NULL",
         )?;
-        if counts != 2 {
+        if counts != 3 {
             return Err(format!(
-                "expected two endpoint tombstones, observed {counts}"
+                "expected three endpoint tombstones, observed {counts}"
             ));
         }
         let pre_restore_token = std::str::from_utf8(message(&response.2, 7)?)
@@ -577,7 +670,7 @@ impl Run<'_> {
             }
         }
         println!(
-            "==> #938 live Gateway: Guest and Staff-only refusal, exact retry, owner-visible fake delivery, A logout, isolated B grant, logout, A again, 2 tombstones, Notifications-only restore and re-opt-in after a new epoch"
+            "==> Web Push live Gateway: guest/Staff refusal, exact retry, synthetic encryption and acceptance, paused worker, isolated provider outage with inbox/App/readiness, redacted telemetry, logout and restore fences, re-opt-in after a new epoch"
         );
         Ok(())
     }
