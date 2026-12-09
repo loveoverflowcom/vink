@@ -966,6 +966,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const { root } = await page.send('DOM.getDocument');
   const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#registration-address' });
   const { node } = await page.send('DOM.describeNode', { nodeId });
+  const errorsBeforeAutofill = page.errors.length;
   await page.send('Autofill.trigger', { fieldId: node.backendNodeId,
     address: { fields: [{ name: 'EMAIL_ADDRESS', value: 'autofill@example.test' }] } });
   await page.waitFor("document.querySelector('#registration-address:autofill')?.value === 'autofill@example.test'",
@@ -974,6 +975,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await checkAuthR31(page, check, '/toi Chrome email autofill, blurred', 'registration');
   await page.eval("document.querySelector('#registration-address').focus()");
   await checkAuthR31(page, check, '/toi Chrome email autofill, focused', 'registration');
+  check(page.errors.length === errorsBeforeAutofill, '#952 native autofill leaves keyboard handlers free of exceptions');
   await fill(page, '#registration-address', '');
   await page.key('Enter');
   await page.waitFor(`${q('#registration-address')}?.getAttribute('aria-invalid') === 'true'`, 'blank registration email shows validation');
