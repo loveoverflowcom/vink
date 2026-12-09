@@ -691,7 +691,7 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
 }
 
 fn check_frontend_manifests(root: &Path, problems: &mut Vec<String>) {
-    for manifest_rel in ["apps/vink-web/Cargo.toml", "apps/vink-admin/Cargo.toml"] {
+    for manifest_rel in ["apps/vink-web/Cargo.toml", "apps/vink-admin-web/Cargo.toml"] {
         let manifest = read(&root.join(manifest_rel)).unwrap_or_default();
         for forbidden in [
             "vink-app",
@@ -1502,14 +1502,14 @@ mod tests {
         let root = std::env::temp_dir().join(format!("vink-frontend-deps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("apps/vink-web")).unwrap();
-        std::fs::create_dir_all(root.join("apps/vink-admin")).unwrap();
+        std::fs::create_dir_all(root.join("apps/vink-admin-web")).unwrap();
         std::fs::write(
             root.join("apps/vink-web/Cargo.toml"),
             "[dependencies]\nvink-app = { path = \"../../services/vink-app\" }\nprotox = \"0.10.0\"\n",
         )
         .unwrap();
         std::fs::write(
-            root.join("apps/vink-admin/Cargo.toml"),
+            root.join("apps/vink-admin-web/Cargo.toml"),
             "[dependencies]\nvink-identity = { path = \"../../services/vink-identity\" }\ntonic = \"0.14\"\n",
         )
         .unwrap();

@@ -73,7 +73,7 @@ and rollback callers. Follow the epic for tool selection and RPC transport quali
 | --- | --- |
 | **Additive compatible** | Use dual-side fixtures to verify how existing consumers handle new optional fields and unknown enum values. |
 | **Behavioral correction** | Document the fixed bug, update affected fixtures/tests and confirm no caller relies on old behavior. |
-| **Breaking wire / semantics** | List all callers (`vink-web`, `vink-admin`, services), define rollout order (provider vs consumer), old/new compatibility, migration/down and rollback before editing. |
+| **Breaking wire / semantics** | List all callers (`vink-web`, `vink-admin-web`, services), define rollout order (provider vs consumer), old/new compatibility, migration/down and rollback before editing. |
 | **Retire duplicate / unused** | Verify zero callers across `apps/`, `services/*/tests/`, `xtask/` and contracts; test `404` or `410` per policy. |
 | **Security fix** | Fail closed immediately; never preserve compatibility aliases that permit purpose, origin or authority bypass. |
 

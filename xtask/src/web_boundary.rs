@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, path::Path};
 /// Root of the Preview app (#552): every package below it is preview-only, whatever its name.
 const PREVIEW_APP: &str = "apps/vink-preview";
 /// Root of Vink Admin (#747 Q01): the Staff surface's own app. Product never reaches it.
-const ADMIN_APP: &str = "apps/vink-admin";
+const ADMIN_APP: &str = "apps/vink-admin-web";
 
 const APPROVED_ROUTES: &[&str] = &[
     "/",
@@ -78,7 +78,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
             "Admin CSR",
             &[
                 "-p",
-                "vink-admin",
+                "vink-admin-web",
                 "-F",
                 "csr",
                 "--target",
@@ -329,8 +329,8 @@ fn browser_graph(root: &Path, label: &str, tree: &str) -> Result<(), String> {
                 owner.is_some_and(|p| p.starts_with("apps") && !p.starts_with(ADMIN_APP))
                     || matches!(package, "vink-web" | "vink-ui-preview")
             }
-            "Preview CSR" => matches!(package, "vink-web" | "vink-admin"),
-            _ => package == "vink-admin" || owner.is_some_and(|p| p.starts_with(ADMIN_APP)),
+            "Preview CSR" => matches!(package, "vink-web" | "vink-admin-web"),
+            _ => package == "vink-admin-web" || owner.is_some_and(|p| p.starts_with(ADMIN_APP)),
         };
         if service || proto_tooling || foreign_app {
             return Err(format!("{label} WASM contains forbidden dependency {line}"));
@@ -513,7 +513,7 @@ mod tests {
     #[test]
     fn wasm_consumers_refuse_each_other_and_resolved_server_dependencies() {
         let root = Path::new("/work");
-        let admin = "vink-admin v0.1 (/work/apps/vink-admin)";
+        let admin = "vink-admin-web v0.1 (/work/apps/vink-admin-web)";
         let product = "vink-web v0.1 (/work/apps/vink-web)";
         for (label, lawful, other) in [
             ("Admin CSR", admin, product),
@@ -568,7 +568,7 @@ mod tests {
         for (where_, name, extra) in [
             (
                 "fixture",
-                "vink-admin",
+                "vink-admin-web",
                 "[dependencies]\ncommon={path='../common'}\n[features]\nextra=['common/extra']",
             ),
             (
@@ -593,7 +593,7 @@ mod tests {
                 "tree",
                 "--offline",
                 "-p",
-                "vink-admin",
+                "vink-admin-web",
                 "--target",
                 "wasm32-unknown-unknown",
                 "--edges",
@@ -623,9 +623,12 @@ mod tests {
     #[test]
     fn generated_snippets_and_retired_pilot_assets_are_detected() {
         for file in [
+            "vink-admin-web_bg.wasm",
+            "vink-admin-web-manifest.json",
+            "vink-admin-web-boot.js",
+            "snippets/vink-admin-web-f00/inline0.js",
+            // Names from before #931 stay refused by the same prefix.
             "vink-admin_bg.wasm",
-            "vink-admin-manifest.json",
-            "vink-admin-boot.js",
             "expressions/pilot.js",
             "snippets/vink-web-f00/expressions/bridge.js",
             "snippets/vink-ui-preview-f00/runtime.js",

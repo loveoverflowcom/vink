@@ -21,7 +21,7 @@ Locate domain specs in [docs/domains/README.md](../../../docs/domains/README.md)
 | SQLx & migrations | `services/vink-app/src/persistence/`, `migrations/`, [`vink-store-postgres`](../../../packages/store-postgres/README.md) | Returns typed outcomes, not wire errors/DTOs; `store-postgres` has zero business SQL |
 | HTTP v1, SSR, auth | `services/vink-app/src/http/` (`auth/staff.rs`: `StaffAdmin`, `SensitiveOperation`), `contracts/http/v1/`, `src/identity/` | Provider owns schema/fixtures; async principal resolver (`principal`/`anonymous`/`unavailable`) and [Staff router isolation](../../../docs/domains/moderation/staff-router.md) |
 | Workers & services | `src/bin/vink-worker.rs`, [`vink-identity`](../../../services/vink-identity/README.md), [`vink-notifications`](../../../services/vink-notifications/README.md), [`postgres`](../../../services/postgres/README.md) | Separate DBs/roles; services never import each other or query another owner's tables |
-| Shared crates & Web | `packages/{web-auth,vink-intl,markdown-text,work-view-policy,expressions,ui-system}`, `apps/{vink-web,vink-admin}/` | Add a crate only for a concrete consumer; Web and Admin never import services or SQLx |
+| Shared crates & Web | `packages/{web-auth,vink-intl,markdown-text,work-view-policy,expressions,ui-system}`, `apps/{vink-web,vink-admin-web}/` | Add a crate only for a concrete consumer; Web and Admin never import services or SQLx |
 
 `verify quick` enforces `domain/`/`application/` import rules and Web isolation. State the rule,
 owner and prevented failure (one sentence for small fixes; `Claim | Failure | Owner | Check` for
@@ -42,7 +42,7 @@ formatters ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-
   identity/history (corrections create a new snapshot or decision, never rewrite evidence).
 - **Closed outcomes & contracts:** preserve `Conflict`, `Unavailable`, `Rejected`, `Unknown` through
   HTTP and UI; no panics on request paths. On API changes, update provider contract + positive/negative
-  fixtures first, then every affected consumer (`vink-web`, `vink-admin`); both fixture suites must
+  fixtures first, then every affected consumer (`vink-web`, `vink-admin-web`); both fixture suites must
   pass and contract docs must match mounted routes. No global Vink–Cantos package.
 - **Minimal surface:** dependencies point down (`http`, `persistence` → `application` → `domain`),
   non-external items stay `pub(crate)`, and crates/traits/dependencies require a real consumer.

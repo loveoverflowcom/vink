@@ -17,7 +17,7 @@
 
 ## Thành viên · #879
 
-Caller thật đã ghép trong [`apps/vink-admin`](../../../apps/vink-admin/src/members/mod.rs) (Protobuf v1, không giữ bản nháp Thành viên ở Preview).
+Caller thật đã ghép trong [`apps/vink-admin-web`](../../../apps/vink-admin-web/src/members/mod.rs) (Protobuf v1, không giữ bản nháp Thành viên ở Preview).
 
 | Hành động | Method và đường dẫn | Request → response | Quyền và step-up | Version, query hoặc điều kiện | Lỗi cần xử lý | Đọc lại sau ghi và gap | Nguồn và kiểm chứng |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Caller thật đã ghép trong [`apps/vink-admin`](../../../apps/vink-admin/src/
 
 ## Kiểm duyệt & AI · #880
 
-Caller thật đã ghép trong [`apps/vink-admin`](../../../apps/vink-admin/src/moderation/mod.rs) (Protobuf v1). Cấu hình chế độ Works & MOD-14 nằm ở bảng #882.
+Caller thật đã ghép trong [`apps/vink-admin-web`](../../../apps/vink-admin-web/src/moderation/mod.rs) (Protobuf v1). Cấu hình chế độ Works & MOD-14 nằm ở bảng #882.
 
 | Hành động | Method và đường dẫn | Request → response | Quyền và step-up | Version, query hoặc điều kiện | Lỗi cần xử lý | Đọc lại sau ghi và gap | Nguồn và kiểm chứng |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ Caller thật đã ghép trong [`apps/vink-admin`](../../../apps/vink-admin/src/
 
 ## Hệ thống và cấu hình Kiểm duyệt & AI · #882
 
-Caller thật trong [`apps/vink-admin/src/system`](../../../apps/vink-admin/src/system/mod.rs) (Protobuf v1). Bản nháp Preview đã gỡ.
+Caller thật trong [`apps/vink-admin-web/src/system`](../../../apps/vink-admin-web/src/system/mod.rs) (Protobuf v1). Bản nháp Preview đã gỡ.
 
 | Hành động | Method và đường dẫn | Request → response | Quyền và step-up | Version, query hoặc điều kiện | Lỗi cần xử lý | Đọc lại sau ghi và gap | Nguồn và kiểm chứng |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -86,9 +86,9 @@ Caller thật trong [`apps/vink-admin/src/system`](../../../apps/vink-admin/src/
 
 | Gap | Mã nguồn hiện hành | Phần cần chốt ở lát ghép màn |
 | --- | --- | --- |
-| A-03 · Đọc lại một thành viên | [`staff_members.rs`](../../../services/vink-app/src/http/staff_members.rs) chỉ đăng ký `GET /members` (thứ tự `ORDER BY p.id`), chưa có endpoint chi tiết theo ID. | #879 chốt CHOICE-01 không đổi `services/vink-app`: `find_member_by_id` trong `apps/vink-admin` thử hint `q` tối đa 10×100 rồi quét phân trang theo UUID tối đa 20×100 (2.000 người, cắt sớm khi vượt quá `principal_id`). Nếu danh bạ vượt ngưỡng quét, mở endpoint chi tiết sau. |
-| A-11 · Tìm kiếm và phân trang hàng chờ | [`moderation_queue.rs`](../../../services/vink-app/src/http/moderation_queue.rs) chỉ nhận `limit`/`cursor` cho Works và Appeals, có đối chứng từ chối `q`. [Handler nhận xét](../../../services/vink-app/src/http/moderation.rs) có phân trang riêng với `next_cursor`. Cursor và quyền thuộc từng luồng. | #880 chốt CHOICE-01 không đổi `services/vink-app`: `apps/vink-admin` dùng 3 tab nguồn độc lập (`Ca tác phẩm`, `Nhận xét`, `Phản đối`), mỗi nguồn giữ con trỏ phân trang riêng và tự nạp lại trang đầu khi `authority_key` đổi giữa các trang; ghép cùng ô lọc nhanh trên các mục đã tải của tab đang chọn (nêu rõ phạm vi) và ô mở trực tiếp theo UUID (`tac-pham`/`ca`/`nhan-xet`/`phan-doi`). |
+| A-03 · Đọc lại một thành viên | [`staff_members.rs`](../../../services/vink-app/src/http/staff_members.rs) chỉ đăng ký `GET /members` (thứ tự `ORDER BY p.id`), chưa có endpoint chi tiết theo ID. | #879 chốt CHOICE-01 không đổi `services/vink-app`: `find_member_by_id` trong `apps/vink-admin-web` thử hint `q` tối đa 10×100 rồi quét phân trang theo UUID tối đa 20×100 (2.000 người, cắt sớm khi vượt quá `principal_id`). Nếu danh bạ vượt ngưỡng quét, mở endpoint chi tiết sau. |
+| A-11 · Tìm kiếm và phân trang hàng chờ | [`moderation_queue.rs`](../../../services/vink-app/src/http/moderation_queue.rs) chỉ nhận `limit`/`cursor` cho Works và Appeals, có đối chứng từ chối `q`. [Handler nhận xét](../../../services/vink-app/src/http/moderation.rs) có phân trang riêng với `next_cursor`. Cursor và quyền thuộc từng luồng. | #880 chốt CHOICE-01 không đổi `services/vink-app`: `apps/vink-admin-web` dùng 3 tab nguồn độc lập (`Ca tác phẩm`, `Nhận xét`, `Phản đối`), mỗi nguồn giữ con trỏ phân trang riêng và tự nạp lại trang đầu khi `authority_key` đổi giữa các trang; ghép cùng ô lọc nhanh trên các mục đã tải của tab đang chọn (nêu rõ phạm vi) và ô mở trực tiếp theo UUID (`tac-pham`/`ca`/`nhan-xet`/`phan-doi`). |
 | A-12 · Chi tiết nhận xét sau kiểm duyệt | [`CommentPostReviewDto`](../../../services/vink-app/src/http/moderation.rs) chỉ trả `expected_version`. [Handler lịch sử](../../../services/vink-app/src/http/moderation_history.rs) trả sự kiện theo ID. Nội dung của nhận xét chờ xử lý đến từ hàng chờ, với phạm vi đọc của hàng chờ. | #880 nối `/kiem-duyet/nhan-xet/:comment_id` nạp song song `GET /history/comments/{comment_id}` và `GET /comments/{comment_id}/post-review` cho mọi deep link (và dùng cache mục vừa mở từ hàng chờ nếu có); xử lý đủ ẩn hậu kiểm, khôi phục OP-03 A (`VDR-MODERATION-COMMENT-RESTORE@r1`), từ chối khi tác giả tự gỡ (`removed`/`404`) và tự né MOD-12 (`403 moderator_recused`). |
-| A-16 · Hai luồng Phản hồi | [`reports.rs`](../../../services/vink-app/src/http/reports.rs) dùng `staff_queue::<FEEDBACK>` và `staff_queue::<ESCALATED>` qua cùng handler tổng quát. Query chỉ có `cursor`/`limit`, phân trang riêng theo ID và không có tham số loại hoặc trạng thái. | #881 chốt CHOICE-01 không đổi `services/vink-app`: `apps/vink-admin` dùng hai tab theo luồng (`Phản hồi tài khoản`, `Báo cáo chuyển lên`), mỗi tab giữ cursor riêng; bộ lọc trạng thái chỉ lọc trang đã tải và nói rõ phạm vi. Hộp chung có lọc toàn tập vẫn cần hợp đồng lọc/thứ tự từ #800. |
+| A-16 · Hai luồng Phản hồi | [`reports.rs`](../../../services/vink-app/src/http/reports.rs) dùng `staff_queue::<FEEDBACK>` và `staff_queue::<ESCALATED>` qua cùng handler tổng quát. Query chỉ có `cursor`/`limit`, phân trang riêng theo ID và không có tham số loại hoặc trạng thái. | #881 chốt CHOICE-01 không đổi `services/vink-app`: `apps/vink-admin-web` dùng hai tab theo luồng (`Phản hồi tài khoản`, `Báo cáo chuyển lên`), mỗi tab giữ cursor riêng; bộ lọc trạng thái chỉ lọc trang đã tải và nói rõ phạm vi. Hộp chung có lọc toàn tập vẫn cần hợp đồng lọc/thứ tự từ #800. |
 
 Dùng [Staff session live](../../engineering/scoped-workflows.md) và [kịch bản Chromium Publication Author](../../../apps/vink-web/e2e/publication-author-smoke.mjs) để kiểm phiên và hai thao tác automation đã có trên Admin. Kết quả của các lượt chạy gắn SHA nằm trong PR.

@@ -111,7 +111,7 @@ impl UnitOwner {
             Self::Preview => "vink-ui-preview",
             Self::WorkViews => "vink-work-view-policy",
             Self::WebAuth => "vink-web-auth",
-            Self::Admin => "vink-admin",
+            Self::Admin => "vink-admin-web",
         }
     }
 }

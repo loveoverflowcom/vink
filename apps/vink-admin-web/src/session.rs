@@ -13,7 +13,9 @@ use crate::api::proto::{self, auth, operations};
 use crate::api::{self, Failure};
 use prost::Message;
 
-/// Vink Admin's own owner scope and tab channel: never Product's `vink-session`.
+/// Vink Admin's own owner scope and tab channel: never Product's `vink-session`. These are runtime
+/// identities, independent of the `vink-admin-web` package name (#931): renaming the build never
+/// renames them.
 pub const AUTH: AuthConfig = AuthConfig {
     app_scope: AppScope::new("vink-admin"),
     channel: ChannelNamespace::new("vink-admin-session"),
