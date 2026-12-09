@@ -1,23 +1,26 @@
 # ADR: Hợp đồng API Protobuf, thương lượng nội dung HTTP và vận chuyển RPC nội bộ
 
-- **Chiều kiến trúc:** `DESIGN_PROPOSED` (`CHOICE-01` về Private RPC giữ nguyên `PROVISIONAL`; chưa `Accepted` — xem [Bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái)).
-- **Chiều triển khai (PR 01 · [#886](https://github.com/loveoverflowcom/vink/issues/886), PR 02 · [#887](https://github.com/loveoverflowcom/vink/issues/887), Epic [#884](https://github.com/loveoverflowcom/vink/issues/884)):**
-  - PR 01: Công cụ sinh mã, kiểm tra tương thích dây dẫn (`xtask proto`), danh mục 207 thao tác, lớp điều hợp HTTP server/client và cặp thao tác thí điểm Theo dõi (`product.follow.public_followers`, `product.follow.set_follow`).
-  - PR 02: Schema `.proto`, mã sinh scoped, server dual-codec (`application/protobuf` + `application/json`) và client mặc định Protobuf (rollback qua `VINK_IDENTITY_RPC_CODEC=json`, `VINK_NOTIFICATIONS_RPC_CODEC=json`) cho toàn bộ 20 RPC nghiệp vụ Identity ([hợp đồng Identity](../../services/vink-identity/contracts/rpc/v1/README.md)) và 6 RPC nghiệp vụ Notifications ([hợp đồng Notifications](../../services/vink-notifications/contracts/rpc/v1/README.md)); 4 probe `/health/*` giữ HTTP JSON tối giản. Công tắc mặc định toàn cục HTTP Product/Staff thuộc PR 07 (#892).
-- **Mốc nền trước thay đổi:** nhánh `develop` tại SHA `4e73bb193cc97848b4359ab6644cadcd26d1ef42`.
+- **Chiều kiến trúc:** `DESIGN_PROPOSED` (`CHOICE-01` về Private RPC giữ nguyên `PROVISIONAL`; chưa `Accepted`, chưa gán VDR ID — xem [Bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái)). Việc các PR triển khai đã merge không tự nâng ADR thành `Accepted`.
+- **Chiều triển khai (dẫn từ owner sinh tự động):**
+  - Toàn bộ kiểm kê operation, bề mặt và trạng thái wire hiện hành nằm tại [Danh mục Protobuf](../api/protobuf-inventory.md) (sinh tự động từ [catalog.toml](../../services/vink-app/contracts/http/v1/catalog.toml) bằng `cargo xtask api-reference`; không sửa tay).
+  - Các đợt đã triển khai trên `develop`: PR 01–06 của Epic [#884](https://github.com/loveoverflowcom/vink/issues/884) (`#886`, `#887`/`#896`, `#888`/`#897`, `#889`/`#898`, `#909`, `#911`) cùng Web Push (`#943`/`#954`) đã hoàn tất schema `.proto`, mã sinh scoped và cấu hình `protobuf_dual` / `protobuf_default` trên bốn bề mặt (`product`, `staff`, [hợp đồng Identity](../../services/vink-identity/contracts/rpc/v1/README.md), [hợp đồng Notifications](../../services/vink-notifications/contracts/rpc/v1/README.md)); các probe `/health/*` giữ HTTP text/JSON tối giản. Công tắc mặc định toàn cục HTTP Product/Staff thuộc PR 07 (`#892`).
+- **Tương thích JSON và `legacy-ssr` (giữ nguyên):**
+  - Đàm phán `Accept` / `Content-Type` song song `application/json` và `application/protobuf` (mặc định JSON khi thiếu `Accept`); công tắc rollback tức thì bằng `VINK_IDENTITY_RPC_CODEC=json`, `VINK_NOTIFICATIONS_RPC_CODEC=json` và `<meta name="vink-api-codec" content="json">`.
+  - Các route HTML SSR và feature `legacy-ssr` nằm ngoài hợp đồng Protobuf nghiệp vụ và không bị thay bởi ADR này.
+- **Mốc nền khởi điểm trước chuyển đổi:** nhánh `develop` tại SHA `4e73bb193cc97848b4359ab6644cadcd26d1ef42` (`baseline_total = 207`).
 
 ---
 
 ## 1. Bối cảnh và mục tiêu
 
-Hệ thống API của Vink gồm **207 thao tác đã kiểm kê** trên 4 bề mặt/dịch vụ: **121** Product HTTP (`/api/v1/*`), **56** Staff HTTP (`/api/v1/staff/*`), **22** Identity Private RPC và **8** Notifications Private RPC (xem [catalog.toml](../../services/vink-app/contracts/http/v1/catalog.toml) và [Danh mục Protobuf](../api/protobuf-inventory.md)).
+Hệ thống API của Vink xuất phát từ mốc nền **207 thao tác** tại `4e73bb19`; tổng số và phân bổ theo 4 bề mặt (`product`, `staff`, `identity-rpc`, `notifications-rpc`) ở thời điểm hiện tại do [catalog.toml](../../services/vink-app/contracts/http/v1/catalog.toml) và [Danh mục Protobuf](../api/protobuf-inventory.md) sở hữu.
 
 Việc chuyển dần từ JSON sang Protobuf trên các thao tác nghiệp vụ nhằm đạt 4 mục tiêu kỹ thuật có thể đo lường:
 
-1. **Một nguồn chân lý (`catalog.toml` + `.proto`)**: gắn chặt mọi `operation_id` vào bề mặt, nhà cung cấp, caller, nhóm PR, trạng thái di chuyển và ràng buộc `max_request_bytes` / `cacheable`, sinh mã dùng chung cho cả provider (`vink-app`) và consumer (`vink-web`).
+1. **Một nguồn chân lý (`catalog.toml` + `.proto`)**: gắn chặt mọi `operation_id` vào bề mặt, nhà cung cấp, caller, nhóm PR, trạng thái di chuyển và ràng buộc `max_request_bytes` / `cacheable`, sinh mã dùng chung theo đúng ranh giới giữa provider (`vink-app`, `vink-identity`, `vink-notifications`) và consumer (`vink-app`, `vink-web`, `vink-admin-web`).
 2. **Bảo toàn ngữ nghĩa domain ở tầng dây dẫn**: không đánh mất phân biệt giữa trường bỏ trống (trả `422`), trường xoá rõ ràng (`clear`), và giá trị mặc định trong proto3; bảo toàn `Origin`, phiên, `command_id`, kiểm soát phiên bản/thứ tự kỳ vọng và nguyên tắc không rò rỉ dữ liệu riêng tư qua HTTP cache hay `304 Not Modified`.
 3. **Di chuyển an toàn từng phần (zero-downtime rolling rollout)**: hỗ trợ đàm phán `Accept` / `Content-Type` song song JSON và Protobuf, `Vary: Accept`, `ETag` riêng theo biểu diễn, và công tắc rollback tức thời phía trình duyệt trước khi gửi request.
-4. **Hạn chế phình chuỗi phụ thuộc & WASM**: giữ compiler/generator nằm hoàn toàn trong `xtask`, chỉ thêm runtime `prost` gọn nhẹ vào `vink-app` và `vink-web`.
+4. **Hạn chế phình chuỗi phụ thuộc & WASM**: giữ compiler/generator nằm hoàn toàn trong `xtask`, chỉ thêm runtime `prost` gọn nhẹ vào các service và Web CSR liên quan (`vink-app`, `vink-identity`, `vink-notifications`, `vink-web`, `vink-admin-web`).
 
 ---
 
@@ -25,7 +28,7 @@ Việc chuyển dần từ JSON sang Protobuf trên các thao tác nghiệp vụ
 
 | Chủ đề | Quy ước bắt buộc | Lý do kỹ thuật & ví dụ |
 | --- | --- | --- |
-| **Package & phiên bản** | `vink.<surface>.<domain>.v1` (hiện tại `vink.product.common.v1`, `vink.product.follow.v1`) | Tách bề mặt (`product`, `staff`, `identity`, `notifications`) và cho phép nâng `v2` độc lập khi cần phá vỡ tương thích. |
+| **Package & phiên bản** | `vink.<surface>.<domain>.v1` (ví dụ `vink.product.common.v1`, `vink.product.follow.v1`, `vink.staff.*`, `vink.identity.rpc.v1`, `vink.notifications.*`; xem đầy đủ ở [Danh mục Protobuf](../api/protobuf-inventory.md)) | Tách bề mặt (`product`, `staff`, `identity`, `notifications`) và cho phép nâng `v2` độc lập khi cần phá vỡ tương thích. |
 | **Hiện diện tường minh (`optional`)** | Bắt buộc dùng từ khoá `optional` của proto3 cho các trường đầu vào bắt buộc ở cấp domain (vd `SetFollowRequest.command_id`, `expected_order`, `following`) và trường tuỳ chọn có thể vắng mặt (`count`, `next_cursor`, `avatar`). | Ngăn bẫy mặc định im lặng của proto3 (`false` / `0` / `""`): khi client gửi thiếu `following` hoặc `expected_order`, server phân biệt được `None` để trả `422 validation_failed` khớp hoàn toàn với JSON `deny_unknown_fields`. |
 | **Xoá giá trị tường minh (explicit clear)** | Không dùng giá trị rỗng mặc định hay vắng trường để suy diễn “giữ nguyên” hay “xoá”. Dùng `oneof` hoặc trường/thao tác xoá tách biệt (clear/keep). | Tránh nhầm lẫn giữa patch một phần (`None` = giữ nguyên) với lệnh xoá (`clear = true` hoặc nhánh `oneof Clear`). |
 | **Kiểu tổng (`oneof`)** | Biểu diễn tagged union (như `PublicRelationshipListResponse` với `Page` / `Alias` / `Restart`) bằng `oneof kind`. | Không cho phép tồn tại trạng thái lai nửa `page` nửa `alias`; hợp lệ một nhánh tại compile-time và decode fail-closed nếu thiếu nhánh `kind`. |
@@ -63,7 +66,7 @@ Triển khai chuẩn hóa tại [services/vink-app/src/http/wire.rs](../../servi
 ## 5. `CHOICE-01` (`PROVISIONAL`): Vận chuyển Private RPC (Identity & Notifications)
 
 > [!IMPORTANT]
-> `CHOICE-01` đang ở trạng thái **`PROVISIONAL`** cho giai đoạn PR 01–02 (#887). Sẽ được rà soát lại sau khi đo thực tế tải RPC ở PR 02.
+> `CHOICE-01` tiếp tục giữ trạng thái **`PROVISIONAL`** (đã triển khai qua PR 02 / `#896` với công tắc rollback JSON `VINK_IDENTITY_RPC_CODEC=json`, `VINK_NOTIFICATIONS_RPC_CODEC=json`, chưa phải `Accepted`). Sẽ rà soát lại khi có thay đổi topology mạng hoặc nhu cầu streaming/ghép kênh mới.
 
 - **Đề xuất:** Giữ **HTTP/1.1 + `application/protobuf` chạy trên Unix domain socket** sẵn có (kèm xác thực ngang hàng `SO_PEERCRED` / `peer_cred()` theo UID tiến trình và deadline cứng cho từng RPC), thay vì đưa **Tonic / HTTP/2 gRPC** vào stack ngay lúc này.
 - **Lý do dựa trên dữ liệu đo đạc tại `vink-app`:**
@@ -76,12 +79,12 @@ Triển khai chuẩn hóa tại [services/vink-app/src/http/wire.rs](../../servi
 
 ---
 
-## 6. Số liệu nền trước/sau và tiêu chí lên mặc định (PR 07 · #892)
+## 6. Số liệu nền lịch sử (mốc PR 01) và tiêu chí lên mặc định (PR 07 · #892)
 
-### 6.1. So sánh kích thước WASM release & cây phụ thuộc (`develop@4e73bb19` vs PR 01)
+### 6.1. Mốc đo lịch sử kích thước WASM release & cây phụ thuộc (`develop@4e73bb19` vs PR 01)
 
 > [!NOTE]
-> Nhiệm vụ nền hiệu năng Web **#801 hiện vẫn ở trạng thái `OPEN` / `NOT_RUN`** tại thời điểm lập ADR này; do đó các số liệu trình duyệt tổng thể (LCP/INP/E2E timing toàn trang) không được điền ước lượng và vẫn giữ nguyên trạng thái chưa chạy. Bảng dưới đây ghi toàn bộ số đo thực tế có thể tái hiện được bằng lệnh tại checkout hiện tại.
+> Bảng dưới đây là **mốc đo lịch sử của PR 01 (`#886`) tại `develop@4e73bb19`**, không phải kích thước bundle tại HEAD (`vink-admin` trong mốc này sau đã đổi tên thành `vink-admin-web` ở `#931`/`#935`, và các PR 02–06 đã hợp nhất sau đó). Nhiệm vụ hiệu năng Web tổng thể **#801** ở thời điểm lập ADR giữ nguyên trạng thái chưa gán ước lượng.
 
 | Hạng mục đo | Baseline `develop@4e73bb19` | Sau PR 01 (`feat/886-protobuf-toolchain-follow-pilot`) | Chênh lệch |
 | --- | --- | --- | --- |
@@ -109,7 +112,7 @@ Triển khai chuẩn hóa tại [services/vink-app/src/http/wire.rs](../../servi
 
 1. **Độ phủ 100% thao tác nghiệp vụ:** Không còn `pending_migration` trong `catalog.toml` (trừ các `non_business_*` và alias đã ghi lộ trình gỡ). Mọi thao tác đều có `.pb` golden fixture, regression vector và test `proptest`/PG parity.
 2. **Ngân sách WASM (`brotli-11`):** Toàn bộ mã `.proto` sau cả 7 PR không làm `vink_bg.wasm` (Brotli level 11) vượt ngân sách cho phép tính trên nền `4e73bb19` (giữ mức tăng tối đa từng PR hợp lý; cụ thể mọi PR không kéo `prost-reflect`/`protoc`/serde reflection vào bundle).
-3. **Tính tương thích 4 chiều (Compatibility Matrix):** Server mới phục vụ tốt client JSON cũ, client Protobuf mới làm việc với server mới, client mới nhận được JSON từ server chưa nâng cấp (rollback giữa rolling rollout), và công tắc `<meta name="vink-api-codec" content="json|protobuf">` ép được `json` trước khi gửi mà không cần build lại bundle.
+3. **Tính tương thích 4 chiều (Compatibility Matrix) và `legacy-ssr`:** Server mới phục vụ tốt client JSON cũ, client Protobuf mới làm việc với server mới, client mới nhận được JSON từ server chưa nâng cấp (rollback giữa rolling rollout), công tắc `<meta name="vink-api-codec" content="json|protobuf">` ép được `json` trước khi gửi mà không cần build lại bundle, và các đường HTML SSR / `legacy-ssr` giữ nguyên hoạt động ngoài hợp đồng Protobuf.
 4. **Hiệu năng thực tế:** Dung lượng wire nén (`br11` / `gz6`) trên các payload danh sách đọc nhiều (Feed, Discovery, Reader, Comments) giảm tối thiểu 10% so với JSON hoặc cải thiện CPU `p50` decode trên WASM/Server, không gây hồi quy thời gian tải đầu trang hay E2E ổn định.
 
 ---

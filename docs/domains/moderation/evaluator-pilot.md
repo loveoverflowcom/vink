@@ -1,17 +1,20 @@
 # Đặc tả pilot AI kiểm duyệt tác phẩm bằng bài gửi thật (Shadow / Parallel Comparison)
 
+> [!IMPORTANT]
+> **Tài liệu thiết kế chưa triển khai (`DESIGN_PROPOSED`, `NOT_IMPLEMENTED`).** Vink chưa có lượt chạy pilot AI nào trên bài gửi thật; các số liệu, ma trận và mốc nguồn dưới đây là đặc tả kiến trúc, hợp đồng dữ liệu và kế hoạch kiểm thử. Hiện trạng runtime kiểm duyệt xem tại [moderation implementation](implementation.md).
+
 **Trạng thái theo 4 chiều độc lập:**
 
 | Chiều trạng thái | Giá trị hiện tại | Ghi chú |
 | --- | --- | --- |
 | **Product decision** | `PRODUCT_CONFIRMED` cho quyền thử bằng bài gửi thật trên môi trường cô lập; đối chiếu song song là phương án kiến trúc đề xuất, còn **`OPEN` (`open_product`)** ở 3 câu hỏi chính sách dữ liệu/hạn lưu bên dưới | Chủ sản phẩm xác nhận ngày 13/11/2026 tại [#182](https://github.com/loveoverflowcom/vink/issues/182): cho phép thử bằng bài gửi duyệt thật trên `App + PostgreSQL` cô lập do chủ sản phẩm tách riêng; giữ nguyên `MOD-06..09`, `MOD-14` |
-| **Architecture decision** | `DESIGN_PROPOSED` | Proposal [`VDR-WORK-AI-MODERATION-PILOT@r2`](../../decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) đang `PENDING` (chưa có signoff `VDR-DECISION-SIGNOFF@r1`); **không** chuyển `D-07`/`D-19` sang `Accepted` |
-| **Implementation level** | `NOT_IMPLEMENTED` | Tài liệu đặc tả kiến trúc, hợp đồng dữ liệu và kế hoạch kiểm thử; runtime trên `origin/develop` hiện chỉ có `ScriptedEvaluator` local/test và `/health/ready` báo `integrations.ai_moderation = "not_implemented"` |
-| **Verification evidence** | Đối chiếu mã nguồn tại `4ff33bf4fdcfa431797c316534a1b2c4e90cf3d1`; kiểm thử pilot (`verify postgres` giả lập HTTP loopback, chạy mạng thật) là **`NOT_RUN`** | Chỉ kiểm tra tính hợp lệ tài liệu/kho quyết định (`decision validate`, `decision refs`, `verify quick`) trong lượt đặc tả này |
+| **Architecture decision** | `DESIGN_PROPOSED` | Proposal [`VDR-WORK-AI-MODERATION-PILOT@r2`](../../decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) đang `PENDING` và chưa có `current` hiệu lực (chưa có signoff `VDR-DECISION-SIGNOFF@r1`); **không** chuyển `D-07`/`D-19` sang `Accepted` |
+| **Implementation level** | `NOT_IMPLEMENTED` | Chưa có pilot runner hay bảng `work_ai_pilot_*`. Runtime hiện hành (xem [implementation.md](implementation.md)) chạy `VINK_EVALUATOR=mock` mặc định `approve` từ `#536`, `work_review_policy` (`human`/`ai`/`hybrid`) và provenance `ai_mock` từ `#798`; `ClaimedJob` vẫn không đọc `revisions.title`/`document` và `/health/ready` giữ `integrations.ai_moderation = "not_implemented"` |
+| **Verification evidence** | **`NOT_RUN`** cho pilot và mạng thật | Không có lượt chạy pilot nào đã thực thi. Các mốc `4ff33bf4` (13/11/2026) và `7d26c71` (#187) bên dưới chỉ là đối chiếu mã nguồn và kiểm tra tĩnh tài liệu/quyết định ở thời điểm lập đặc tả |
 
-**Mốc tham chiếu:**
-- **Git base SHA lịch sử:** `4ff33bf4fdcfa431797c316534a1b2c4e90cf3d1`; lượt review tích hợp lại trên `develop@7d26c71a94bc2e0fd9dcd9854b95b228ff4e38a0` sau PR #189. Mục 2 là trace tại snapshot lịch sử, không phải bằng chứng đã chạy pilot.
-- **Decision registry snapshot SHA-256:** `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107` (baseline trước proposal), `77f0920db01505fae986e7d2b99568b2976af7cb383de97f324139ca994e04cb` (snapshot lịch sử kèm r1 `PENDING`; không phải snapshot của lượt review tích hợp)
+**Mốc tham chiếu lịch sử (không phải bằng chứng chạy pilot):**
+- **Git snapshot lịch sử:** `4ff33bf4fdcfa431797c316534a1b2c4e90cf3d1` (13/11/2026) và `develop@7d26c71a94bc2e0fd9dcd9854b95b228ff4e38a0` (lượt review PR #189/#187).
+- **Decision registry snapshot SHA-256 lịch sử:** `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107` (baseline trước proposal) và `77f0920db01505fae986e7d2b99568b2976af7cb383de97f324139ca994e04cb` (snapshot lịch sử kèm r1 `PENDING`; tra hiện hành bằng `cargo xtask decision query VDR-WORK-AI-MODERATION-PILOT`).
 - **Nguồn luật và sở hữu liên quan:** [PRD](../../product/requirements.md) (`MOD-05..15`, `PUB-06`, `AUD-01/02`, `INV-01..08`), [sổ D-ID](../../architecture/decision-log.md) (`D-07`, `S-05`), [đặc tả xuất bản/kiểm duyệt/tombstone](publication-moderation.md), [moderation-core](core.md), [moderation-runtime](implementation.md), [publication-runtime](../publication/implementation.md), cùng các record hiện hành `USER-03@r1`, `USER-05@r1`, `USER-06@r1`, `USER-14@r1`, `ADM-05@r1`, `ADM-06@r1`, `O-17@r2` trong [kho quyết định](../../decisions/README.md).
 
 ---
@@ -58,9 +61,9 @@ Pilot này nhằm **đo chất lượng phân loại của AI evaluator trên v�
 
 ## 2. Truy vết mã nguồn hiện hành và phân tích `CHOICE-01` (`AC-01`)
 
-### 2.1 Đường đi thực tế tại `origin/develop@4ff33bf4`
+### 2.1 Truy vết mã nguồn lịch sử tại `4ff33bf4` (13/11/2026)
 
-Tại commit `4ff33bf4`, hệ thống đã có toàn bộ hạ tầng bản thảo, revision bất biến, snapshot metadata, publication state, queue `work_evaluation_jobs`, worker khung `EvaluationWorker` và hàng đợi ca người duyệt `moderation_cases`:
+> **Lưu ý đối chiếu:** sơ đồ dưới đây là snapshot cấu trúc tại `4ff33bf4` (13/11/2026), chưa bao gồm `work_review_policy` (`human`/`ai`/`hybrid`) hay provenance `ai_mock` (#798). Luồng runtime kiểm duyệt hiện hành do [implementation.md](implementation.md) sở hữu; tuy nhiên hai sự thật nền bên dưới đã được đối chiếu lại vẫn đúng trên HEAD.
 
 ```text
 [Tác giả - Bàn viết]
@@ -112,9 +115,9 @@ Tại commit `4ff33bf4`, hệ thống đã có toàn bộ hạ tầng bản th�
       cập nhật `publications` / `work_publications` nếu được duyệt; từ chối có thể dẫn tới `work_appeals`
 ```
 
-**Hai sự thật quan trọng từ mã nguồn hiện tại:**
+**Hai sự thật quan trọng đã đối chiếu (vẫn giữ nguyên trên HEAD):**
 1. **`ClaimedJob` hoàn toàn mù nội dung tác phẩm:** [`claim_job`](../../../services/vink-app/src/persistence/evaluation.rs) không đọc `revisions.title` hay `revisions.document` — việc tách bạch này xác nhận nguyên tắc không chuyển văn bản sang evaluator khi chưa có đường ống và kiểm soát rõ ràng.
-2. **Nhánh không có mock hiện tại rẽ ngay sang `rerouted`:** Ở [`EvaluationWorker::evaluate`](../../../services/vink-app/src/evaluation_worker.rs), khi không có kịch bản mock thì kết quả là `None` và `finish_job` chuyển job ngay sang `'rerouted'` để mở [`moderation_cases`](../../../services/vink-app/src/persistence/moderation_write.rs) với `CaseOrigin::EvaluatorUncertain`. Đường này chỉ hoạt động khi worker chính enabled, ở `VINK_EVALUATOR=manual` và có tiến độ. Từ #536, mặc định là mock `approve`, nên pilot phải đặt `manual` hoặc dừng tự động một cách tường minh. Preflight pilot ở Mục 2.3 phải xác minh đường ca người duyệt độc lập.
+2. **Nhánh không có mock hiện tại rẽ ngay sang `rerouted`:** Ở [`EvaluationWorker::evaluate`](../../../services/vink-app/src/evaluation_worker.rs), khi không có kịch bản mock thì kết quả là `None` và `finish_job` chuyển job ngay sang `'rerouted'` để mở [`moderation_cases`](../../../services/vink-app/src/persistence/moderation_write.rs) với `CaseOrigin::EvaluatorUncertain`. Đường này chỉ hoạt động khi worker chính enabled, ở `VINK_EVALUATOR=manual` và có tiến độ. Từ #536, mặc định là mock `approve` (xem chi tiết vận hành tại [implementation.md §3.1](implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)), nên pilot phải đặt `VINK_EVALUATOR=manual` hoặc admin dừng tự động (`MOD-14`) một cách tường minh. Preflight pilot ở Mục 2.3 phải xác minh đường ca người duyệt độc lập.
 
 ### 2.2 Phân tích `CHOICE-01`: Phương án A vs Phương án B
 
@@ -173,8 +176,8 @@ Receipt chỉ chứng minh hành động gửi duyệt, **không tự cấp quy�
 ### 3.3 Bảo đảm giao diện người duyệt chạy mù (`Blind UI`)
 
 Để tránh hiệu ứng neo tâm lý khiến người duyệt thiên lệch theo gợi ý của AI (làm hỏng chuẩn ground truth của đợt pilot):
-1. Trong suốt thời gian ca trên `/kiem-duyet` hoặc `/kiem-duyet/ca/{id}` còn trạng thái mở (`queued`, `claimed`, `escalated`), API [`get_case_detail`](../../../services/vink-app/src/persistence/moderation.rs) và DTO `CaseDetailDto` **không được truy vấn hay đính kèm bất kỳ dữ liệu nào từ `work_ai_pilot_jobs` / `work_ai_pilot_results`**.
-2. Trang Bàn viết (`decision_label` ở [`apps/vink-web/src/pages/publication.rs`](../../../apps/vink-web/src/pages/publication.rs)) và trang chi tiết phản đối `/kiem-duyet/phan-doi/{id}` cũng chỉ phản ánh trạng thái kiểm duyệt thật của con người.
+1. Trong suốt thời gian ca của Vink Admin ([`apps/vink-admin-web`](../../../apps/vink-admin-web/README.md): `/kiem-duyet`, `/kiem-duyet/ca/:case_id`, `/kiem-duyet/phan-doi/:appeal_id`; Product Web đã gỡ màn quản trị từ `#555`) còn trạng thái mở (`queued`, `claimed`, `escalated`), API [`get_case_detail`](../../../services/vink-app/src/persistence/moderation.rs) và DTO `CaseDetailDto` **không được truy vấn hay đính kèm bất kỳ dữ liệu nào từ `work_ai_pilot_jobs` / `work_ai_pilot_results`**.
+2. Trang Bàn viết (`decision_label` ở [`apps/vink-web/src/pages/publication.rs`](../../../apps/vink-web/src/pages/publication.rs), `/ban-viet?review={id}`) và trang chi tiết phản đối `/kiem-duyet/phan-doi/:appeal_id` cũng chỉ phản ánh trạng thái kiểm duyệt thật của con người.
 3. Kết quả đối chiếu chỉ được tổng hợp ở báo cáo nội bộ sau khi ca người duyệt đã `concluded` (hoặc tổng hợp ẩn danh cuối đợt pilot).
 
 ---
@@ -387,7 +390,7 @@ Bộ biến môi trường pilot tách biệt hoàn toàn khỏi `VINK_WORKER_EV
 | --- | --- |
 | **`cargo xtask verify quick`** (unit + contract + config) | 1. `RawEvaluatorOutput` từ chối field lạ, markdown/văn xuôi sai schema; lỗi map về `InvalidOutput`. Kết quả đúng JSON nhưng bị dẫn dụ được đo riêng và vẫn không thể ghi quyết định chính thức.<br>2. Bộ dựng payload từ `revisions`: chuẩn hóa Unicode NFC, bảo toàn ngắt dòng thơ, chỉ xuất `{ policy_version, title_nfc, body_blocks_nfc }`, chứng minh không thêm các field metadata/identity/draft ngoài allowlist; có ca tiêu đề/thân chứa PII để chứng minh không nhầm field exclusion thành ẩn danh. Parser error cố phản chiếu văn bản không được vào log.<br>3. `Config::from_lookup`: từ chối egress thật ở profile local/test hoặc khi chưa kiểm môi trường cô lập/cấp quyền; kiểm biên timeout+15000, overflow, lease còn lại, key bắt buộc theo adapter; `ALLOW_TEXT_EGRESS=false` chỉ dry-run, không gửi HTTP và không đòi key thật. |
 | **`cargo xtask verify postgres`** (tích hợp SQL + fake HTTP provider loopback `127.0.0.1`) | 1. `save_draft` (autosave) & `capture_snapshot` không tạo dòng `work_ai_pilot_jobs`, HTTP mock server nhận `0` request.<br>2. `request_public` với automation chính paused mở ca bình thường; discovery riêng tạo đúng 1 job từ receipt hợp lệ. Bảng pilot thiếu/khóa/lỗi và fake HTTP chết không rollback hoặc chặn request/ca chính thức; retry discovery không tạo trùng, legacy/draft/receipt lỗi không được nhận.<br>3. Kiểm tra body chỉ có allowlist và không join metadata định danh; nguồn bài có PII mà chưa có quyền dùng phải bị chặn trước HTTP.<br>4. Tác giả bấm `set_private` trước khi worker claim hoặc trong lúc fake provider đang ngủ chờ trả lời → kết quả bị vứt bỏ (`withdrawn`), `work_revision_moderation` và `publications` giữ nguyên.<br>5. Tác giả gửi revision mới trước khi response về → job cũ thành `superseded`, không ghi đè.<br>6. Người duyệt gọi `conclude_case` trước khi fake provider trả kết quả → quyết định chính thức giữ nguyên hoàn toàn, dòng kết quả pilot chỉ ghi `human_concluded_first = true`.<br>7. Fake provider trả `Timeout` / `503` → retry đúng tối đa `3` lượt với `pilot_attempt_id` mới rồi dừng ở `exhausted`; trả `401` → kích hoạt circuit-breaker `halted`.<br>8. Ngắt công tắc runtime `pilot_control_mode = 'paused'` dừng ngay vòng worker pilot nhưng không thay đổi `moderation_automation_state`. |
-| **`cargo xtask verify web`** (giao diện người duyệt) | Mở `/kiem-duyet` và `/kiem-duyet/ca/{id}` khi `work_ai_pilot_results` đã có dữ liệu cho ca chưa kết thúc: khẳng định HTML/hydration **không** hiển thị hay rò rỉ nhận định AI pilot (`Blind UI`). |
+| **`cargo xtask verify web` / `verify admin`** (giao diện người duyệt trên `apps/vink-admin-web`) | Mở `/kiem-duyet` và `/kiem-duyet/ca/:case_id` trên Vink Admin khi `work_ai_pilot_results` đã có dữ liệu cho ca chưa kết thúc: khẳng định HTML/hydration **không** hiển thị hay rò rỉ nhận định AI pilot (`Blind UI`). |
 
 ### 7.3 Năm tiền điều kiện bắt buộc trước khi mở pilot gọi mạng thật
 
@@ -408,6 +411,6 @@ Không được bật `VINK_AI_PILOT=enabled` và `VINK_AI_PILOT_ALLOW_TEXT_EGRE
    - *Slice Pilot Runtime:* Migration chỉ thêm `work_ai_pilot_jobs` & `work_ai_pilot_results` (hoặc schema pilot cô lập) + `PilotSettings` trong `config.rs` + HTTP adapter đóng kín (`RawEvaluatorOutput`, NFC block extractor, pre-flight/pre-record fences, circuit-breaker) + bài test tích hợp loopback theo Mục 7.2.
    - *Slice Đánh giá & Báo cáo:* Thu thập dữ liệu song song mù trên môi trường cô lập, gắn nhãn 5 tầng (`tho`, `phuong_ngu`, `loi_thoai`, `trao_phung`, `bai_mo_ho`), lập báo cáo ma trận `FAR` / `FRR` / `Uncertain` / `PilotErrorClass` để chủ sản phẩm có cơ sở thực nghiệm trước khi quyết định hướng đi tiếp theo cho `MOD-06`.
 
-### Review tích hợp PR #187
+### Ghi chú lịch sử: Review tích hợp PR #187 (`develop@7d26c71`)
 
-Lượt review trên develop `7d26c71` giữ r1 lịch sử, thêm proposal r2 `PENDING` cho các rào chắn kỹ thuật; không signoff sản phẩm. Đã sửa đường enqueue có thể rollback request chính, điều kiện human queue/no-mock, config profile/dry-run, lease/timeout và giới hạn logging/PII. Đối chiếu lại nguồn provider; chưa có gói/tài khoản nào được xác nhận đạt retention. Kết quả kiểm tài liệu/quyết định của lượt này được báo trong PR; PostgreSQL/Web/provider và pilot bài thật vẫn `NOT_RUN`.
+Lượt review lịch sử trên `develop@7d26c71` giữ r1 lịch sử, thêm proposal r2 `PENDING` cho các rào chắn kỹ thuật; không signoff sản phẩm. Đã sửa đường enqueue có thể rollback request chính, điều kiện human queue/no-mock, config profile/dry-run, lease/timeout và giới hạn logging/PII. Đối chiếu lại nguồn provider; chưa có gói/tài khoản nào được xác nhận đạt retention. Kết quả kiểm tài liệu/quyết định của lượt này được báo trong PR; PostgreSQL/Web/provider và pilot bài thật vẫn `NOT_RUN`.

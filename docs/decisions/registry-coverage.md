@@ -1,6 +1,16 @@
 # Rà soát và chuyển Decision Registry sang TOML
 
-**Lượt 16/11/2026:** đối soát 20 PR thêm 7 proposal kiến trúc `VDR-*`, đều **PENDING**, không signoff/import lại legacy. Các bảng cutover bên dưới giữ phạm vi lịch sử của lượt nhập.
+## Hiện trạng sử dụng và giới hạn công cụ
+
+- **Quyền sở hữu đặc tả:** sau `#656`, bản đồ owner nằm tại [hướng dẫn sở hữu đặc tả](../references/specification-ownership.md).
+- **Nguồn current/head hiện hành:** mọi trạng thái `current`/`head`, tổng số revision, số marker và `snapshot_sha256` tại HEAD phải tra bằng `cargo xtask decision query|validate|refs` ([quy trình](README.md)). Các con số như `113 revision` hay `75 declared references` bên dưới là **mốc snapshot của đợt cutover 10–12/11/2026**, không phải thống kê tại HEAD.
+- **Giới hạn kỹ thuật v1 còn hiệu lực:** marker VDR chỉ quét Markdown (`declared_markdown_only`, không thay thế kiểm thử Rust/SQL/Quint/JSON); đồ thị kiểm tồn tại/cycle cho `requires`, chưa có quan hệ `supersedes` liên ID (tra chéo bằng `query <REQ-ID>`). Các mục `pending_review` ngoài kho TOML hiện gồm `D-01`, Quyết định 2 của [sổ D-ID](../architecture/decision-log.md), `CHOICE-06` của `#73`, và `OPEN-R4`.
+
+---
+
+## Hồ sơ lịch sử các đợt cutover (10–16/11/2026)
+
+**Lượt 16/11/2026:** đối soát 20 PR thêm 7 proposal kiến trúc `VDR-*`, đều `PENDING`, không signoff/import lại legacy. Các bảng cutover bên dưới giữ phạm vi lịch sử của từng lượt nhập.
 
 Lát cắt của [#164](https://github.com/loveoverflowcom/vink/issues/164) khảo sát
 `develop@0c5bb275c15342607e6701f14019c07e269c2a68`. Lát cắt nhập lại tại
@@ -52,11 +62,13 @@ cho các consumer đã khai báo. Bảng kiểm kê ghi những nguồn nằm ng
 
 ## ID đã nhập
 
+> [!NOTE]
+> Bảng dưới ghi lại trạng thái **tại mốc kết thúc cutover 11–12/11/2026** để đối chiếu nguồn nhập. Nhiều ID sau đó đã có signoff mới (ví dụ `ADM-01@r3`, `O-17@r2`) hoặc proposal `PENDING` mới — luôn tra `cargo xtask decision query <ID>` cho trạng thái hiện hành.
+
 Các ID dưới đây giữ nguyên và mặc định ở `@r1`. `USER-08@r1` giữ phương thức mã email từng
 được đề xuất, với trạng thái Provisional và ngữ cảnh lịch sử. `USER-08@r2` là hướng đăng nhập
-chính được chốt trong DecisionDelta. Bảng dưới ghi trạng thái **hiện hành** sau lượt nhập §7 và các
-signoff của lượt rà soát. Mỗi dòng TOML giữ dòng nguồn và các ID liên quan.
-Requirement ID và D-ID có thể liên quan nhiều bản ghi. Chúng vẫn tra cứu chính tại owner.
+chính được chốt trong DecisionDelta. Mỗi dòng TOML giữ dòng nguồn và các ID liên quan.
+Requirement ID và D-ID có thể liên quan nhiều bản ghi; chúng vẫn tra cứu chính tại owner.
 
 | ID | Trạng thái | D-ID, requirement hoặc chủ đề để truy vết |
 | --- | --- | --- |
@@ -213,6 +225,8 @@ phẩm có thể thay bằng revision mới.
 | `O-05`: xóa bài từng công khai rồi chuyển riêng tư | Đã đóng ở DecisionDelta §7.2 (#165), nhập thành `O-05@r2`. Xóa từ trang ẩn sau khi từng công khai để lại trang thay thế và giữ bình luận. Bài chưa từng công khai không để lại gì. PUB-04 có ghi chú tại chỗ | Brief của chủ sản phẩm ngày 11/11 (ADM-07/08, PUB-07, COM-11). Core `WorkAccessPlan::AuthorHidden` và `tombstone.qnt` theo #165 |
 
 ## Còn mở hoặc cần rà tiếp
+
+> **Snapshot cutover 12/11/2026:** bảng dưới giữ danh sách rà soát tại mốc cutover 12/11/2026 (một số mục như `O-17@r2`, `O-01/02`, `USER-11@r2` đã có diễn biến mới về sau — tra `cargo xtask decision query` và [chỉ mục miền](README.md#chỉ-mục-theo-miền-tham-khảo-nhanh-tra-currenthead-bằng-cli)).
 
 | Mức | Tình huống và quyết định cần ghi | Hệ quả và bằng chứng cần thêm |
 | --- | --- | --- |
