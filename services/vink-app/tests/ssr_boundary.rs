@@ -122,7 +122,8 @@ fn reader_route_retains_async_as_the_rollback_baseline() {
 async fn reader_async_waits_for_secondary_before_committing_headers() {
     for delay_ms in [0, 200, 1000] {
         let mut work = publication();
-        work.title = "Mưa < nắng &amp; gió".into();
+        let title = r#"Mưa </script><img src=x> &amp; "gió" 👩‍💻"#;
+        work.title = title.into();
         let probe = probe(Ok(ReaderResponse::Published(work)));
         let request = router(probe.clone()).oneshot(
             Request::get(format!("/tac-pham/{WORK}"))
@@ -158,7 +159,32 @@ async fn reader_async_waits_for_secondary_before_committing_headers() {
         )
         .unwrap();
         assert!(body.contains("Phố cũ mưa giăng sợi mỏng,"));
-        assert!(body.contains("<title>Mưa &lt; nắng &amp;amp; gió — Vink</title>"));
+        let head = body.split_once("</head>").unwrap().0;
+        assert_eq!(head.matches("<title>").count(), 1);
+        assert!(!head.contains("</script><img src=x>"));
+        let schema = head
+            .split_once("type=\"application/ld+json\"")
+            .unwrap()
+            .1
+            .split_once('>')
+            .unwrap()
+            .1
+            .split_once("</script>")
+            .unwrap()
+            .0;
+        let schema: serde_json::Value =
+            serde_json::from_str(schema).unwrap_or_else(|error| panic!("{error}: {schema}"));
+        assert_eq!(schema["@type"], "CreativeWork");
+        assert_eq!(schema["name"], title);
+        assert_eq!(schema["description"], "Phố cũ mưa giăng sợi mỏng,");
+        for property in ["title", "type", "url", "description", "site_name", "image"] {
+            assert_eq!(
+                head.matches(&format!("property=\"og:{property}\"")).count(),
+                1
+            );
+        }
+        assert_eq!(head.matches("name=\"description\"").count(), 1);
+        assert_eq!(head.matches("rel=\"canonical\"").count(), 1);
         assert!(body.contains("http://vink.test/tac-pham/33333333-3333-4333-8333-333333333333"));
         assert!(body.contains("name=\"description\""));
         assert!(body.contains("Không tải được nhận xét."));
@@ -194,6 +220,14 @@ async fn reader_control_and_errors_commit_safe_status_and_metadata() {
             }),
             StatusCode::OK,
             "Nội dung đã được ẩn",
+            true,
+        ),
+        (
+            Ok(ReaderResponse::AuthorDeleted {
+                work_id: WORK.into(),
+            }),
+            StatusCode::OK,
+            "Tác phẩm đã bị xóa",
             true,
         ),
         (
@@ -247,7 +281,9 @@ async fn reader_control_and_errors_commit_safe_status_and_metadata() {
         assert!(!body.contains(PRIVATE));
         assert!(!body.contains("Phố cũ mưa giăng sợi mỏng,"));
         assert!(!body.contains("[Mẫu] Mưa trên phố cũ"));
-        assert!(!body.contains("property=\"og:title\""));
+        assert!(!body.contains("application/ld+json"));
+        assert!(!body.contains("property=\"og:"));
+        assert!(!body.contains("name=\"description\""));
         assert!(!body.contains("rel=\"canonical\""));
         if no_store {
             assert!(body.contains("content=\"noindex\""));

@@ -41,14 +41,15 @@ createServer(async (req, res) => {
     return;
   }
   if (!['GET', 'HEAD'].includes(req.method)) return fail(405, 'Read-only');
-  const asset = /^\/(?:_v\/[0-9a-f]{40}\/pkg|_h\/[0-9a-f]{64})\/(?:[a-zA-Z0-9_-]+\/)*[\w.-]+$/.test(url.pathname);
+  const favicon = url.pathname === "/pkg/brand/vpen-r1-mark-light-96.png";
+  const asset = favicon || /^\/(?:_v\/[0-9a-f]{40}\/pkg|_h\/[0-9a-f]{64})\/(?:[a-zA-Z0-9_-]+\/)*[\w.-]+$/.test(url.pathname);
   if (!asset && route !== 'document') return fail(404, 'Not found');
   const file = resolve(site, asset ? '.' + url.pathname : 'index.html');
   try {
     const info = await stat(file);
     if (!info.isFile()) return fail(404, 'Not found');
     res.writeHead(200, {'content-type': types[extname(file)] ?? 'application/octet-stream',
-      'content-length': info.size, 'cache-control': asset ? 'public, max-age=31536000, immutable' : 'no-store'});
+      'content-length': info.size, 'cache-control': favicon ? 'no-cache' : asset ? 'public, max-age=31536000, immutable' : 'no-store'});
     if (req.method === 'HEAD') res.end();
     else createReadStream(file).on('error', () => res.destroy()).pipe(res);
   } catch { fail(404, 'Not found'); }

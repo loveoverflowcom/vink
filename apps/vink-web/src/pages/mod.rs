@@ -10,6 +10,7 @@ mod endorsement;
 pub(crate) mod follow;
 pub(crate) mod handle;
 pub(crate) mod me;
+mod metadata;
 pub(crate) mod profile;
 pub(crate) mod publication;
 mod reputation;
@@ -26,8 +27,9 @@ pub(crate) use desk::{DraftResource, draft_editor_content};
 pub(crate) use discovery::ranking_content;
 
 use leptos::prelude::*;
-use leptos_meta::{Link, Meta, Title};
+use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
+use metadata::{PublicHead, StructuredData};
 
 use crate::api::{self, LoadError};
 use crate::canonical_url;
@@ -281,7 +283,7 @@ fn ReplacementView(
         <Meta name="robots" content="noindex" />
         <div id="reader" class=READER_PAGE_CLASS data-state=state>
             <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
-                <Icon name=IconName::ArrowBack /> {move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}
+                <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
             </vink_ui::Link>
             <article id="reader-paper" class="vk-reader vk-reader--replacement min-w-0 rounded-vk-xl bg-vk-surface-container-low p-[20px] [&_p]:m-0" data-testid=test_id>
                 <header id="reader-header" class="vk-reader__header mb-0 grid justify-items-start gap-vk-3">
@@ -317,10 +319,27 @@ fn PublicationContent(
     let id = publication.work_id.clone();
     let return_href = Memo::new(move |_| context.get().href(Some(&id)));
     let document = ReadingDocument::new(&publication.document);
-    let description = document.description();
+    let mut description = document.description();
+    if description.is_empty() {
+        description.clone_from(&publication.title);
+    }
     let title_in_body = document.title_in_body();
     let body = document.render(&publication.title);
     let canonical = canonical_url(&format!("/tac-pham/{}", publication.work_id));
+    let creative_work = serde_json::json!({
+        "@context": "https://schema.org", "@type": "CreativeWork",
+        "name": publication.title, "url": canonical, "description": description,
+    });
+    // Identity follows the same revalidated byline as the displayed work.
+    let schema = move || {
+        let mut work = creative_work.clone();
+        author.with(|byline| {
+            if !byline.neutral {
+                work["author"] = serde_json::json!({"@type": "Person", "name": byline.name});
+            }
+        });
+        view! { <StructuredData value=work /> }
+    };
     let discussion_work = publication.work_id.clone();
     // LVE #73: one endorsement state per shown revision; a newer revision reported by the
     // server asks READ-02 to revalidate, which then offers “Xem bản mới”.
@@ -337,16 +356,13 @@ fn PublicationContent(
     let revision = publication.revision_id.clone();
     view! {
         <Title text=format!("{} — Vink", publication.title) />
-        <Meta name="description" content=description />
-        <Meta property="og:title" content=publication.title.clone() />
-        <Meta property="og:type" content="article" />
-        <Meta property="og:url" content=canonical.clone() />
-        <Link rel="canonical" href=canonical />
+        <PublicHead title=publication.title.clone() description canonical kind="article" />
+        {schema}
         <div id="reader" class=READER_PAGE_CLASS>
         <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
-            <Icon name=IconName::ArrowBack /> {move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}
+            <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
         </vink_ui::Link>
-        <div id="reader-freshness" class="vk-reader-freshness" data-refreshing=move || refreshing.get().to_string()>
+        <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" data-refreshing=move || refreshing.get().to_string()>
             <Show when=move || cached.get() && !failed.get() && !update.get()>
                 <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">"Đang đọc bản đã tải trước đó."</p>
             </Show>
@@ -420,7 +436,7 @@ pub(crate) fn Unavailable(
         "Chưa thể tải danh sách lúc này."
     };
     view! {
-        <div data-testid="public-unavailable" role="alert">
+        <div data-nosnippet="" data-testid="public-unavailable" role="alert">
             <StatePanel heading content=PanelContent { kind: PanelKind::Error(ProblemKind::Unavailable), title: "Tạm thời chưa đọc được nội dung.".into(), message: message.into(), actions: vec![], code: None }>
                 {on_retry.map(|on_retry| view! {
                     <vink_ui::Button id="retry-public" leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal

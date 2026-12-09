@@ -113,7 +113,7 @@ pub fn EmptyState(
         })
     };
     view! {
-        <div class=class id=id>
+        <div class=class id=id data-nosnippet="">
             {decoration}
             <div class="vk-empty-state__text" role=if alert { Some("alert") } else { announce.then_some("status") } aria-atomic=(announce || alert).then_some("true")>
                 {title.map(|title| view! { <vink_ui::Heading class:vk-empty-state__title=true
@@ -140,7 +140,7 @@ pub(crate) fn ReadFailure(
     use vink_ui::{Button, ButtonVariant, HeadingLevel, IconName};
     if inline {
         return view! {
-            <div class="vk-read-failure vk-read-failure-inline">
+            <div data-nosnippet="" class="vk-read-failure vk-read-failure-inline">
                 <p role="alert">{message}</p>
                 {if write_retry {
                     view! { <Button variant=ButtonVariant::Text state on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()

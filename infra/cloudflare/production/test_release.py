@@ -52,12 +52,18 @@ class Packages(unittest.TestCase):
             root = Path(tmp)
             for rev in (A, B):
                 site = root / rev
-                package(site / "_v", rev)
-                (site / "index.html").write_text(f'<script src="/_v/{rev}/pkg/vink.js"></script>')
+                favicon = "brand/vpen-r1-mark-light-96.png"
+                package(site / "_v", rev, [favicon])
+                (site / "index.html").write_text(f'<link rel="icon" href="/pkg/{favicon}"><script src="/_v/{rev}/pkg/vink.js"></script>')
             for current, previous in ((B, A), (A, B)):
                 output = root / ("pages-" + current)
                 art.stage_spa(root / current, [root / previous], output)
                 self.assertEqual((output / "index.html").read_bytes(), (root / current / "index.html").read_bytes())
+                worker = (output / "_worker.js").read_text().split("const releases = ", 1)[1]
+                index, _ = json.JSONDecoder().raw_decode(worker)
+                alias = index[f"/pkg/{favicon}"]
+                self.assertEqual(alias["type"], "image/png")
+                self.assertEqual(alias["path"], f"/_v/{current}/pkg/{favicon}")
                 for rev in (current, previous):
                     self.assertEqual((output / "_v" / rev / "pkg/vink-editor.js").read_bytes(),
                                      (root / rev / "_v" / rev / "pkg/vink-editor.js").read_bytes())

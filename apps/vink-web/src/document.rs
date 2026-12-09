@@ -190,6 +190,23 @@ enum ReadingBody<'a> {
     Markdown(markdown::Markdown),
 }
 
+fn excerpt(line: &str) -> String {
+    let mut output = String::new();
+    let mut remaining = 160;
+    for word in line.split_whitespace() {
+        let length = word.chars().take(remaining + 1).count() + usize::from(!output.is_empty());
+        if length > remaining {
+            break;
+        }
+        if !output.is_empty() {
+            output.push(' ');
+        }
+        output.push_str(word);
+        remaining -= length;
+    }
+    output
+}
+
 fn first_default_line(source: &str) -> Option<&str> {
     source
         .lines()
@@ -406,9 +423,9 @@ impl<'a> ReadingDocument<'a> {
 
     pub(crate) fn description(&self) -> String {
         match &self.body {
-            ReadingBody::Default(source) => first_default_line(source)
-                .map(str::to_owned)
-                .unwrap_or_default(),
+            ReadingBody::Default(source) => {
+                first_default_line(source).map(excerpt).unwrap_or_default()
+            }
             ReadingBody::Markdown(markdown) => markdown.description(),
         }
     }
@@ -432,6 +449,19 @@ impl<'a> ReadingDocument<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snippet_ends_on_a_whole_word_and_preserves_vietnamese_and_emoji() {
+        let word = "Việt👩‍👩‍👧‍👦";
+        let prefix = "ơ".repeat(157);
+        assert_eq!(excerpt(&format!("{prefix} {word}")), prefix);
+        assert_eq!(excerpt(&format!("  {word}   mưa")), format!("{word} mưa"));
+        assert!(
+            ReadingDocument::new(&markdown_document("# Chỉ có tên"))
+                .description()
+                .is_empty()
+        );
+    }
 
     #[cfg(feature = "ssr")]
     #[test]

@@ -128,6 +128,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
                 {api::reputation_reads_enabled().then(|| view! { <meta name="vink-reputation-reads" content="enabled" /> })}
                 {api::following_feed_enabled().then(|| view! { <meta name="vink-following-feed" content="enabled" /> })}
+                <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/vpen-r1-mark-light-96.png" />
                 <link id="vink-favicon" rel="icon" type="image/svg+xml" href=asset_url("/pkg/brand/vpen-r1-favicon.svg") />
                 <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/vpen-r1-manifest-light.webmanifest") />
                 <script inner_html=appearance::BOOTSTRAP></script>

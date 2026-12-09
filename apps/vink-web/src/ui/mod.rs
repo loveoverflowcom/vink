@@ -15,7 +15,7 @@ pub(crate) fn PendingRead(
 ) -> impl IntoView {
     let gate = use_loading_gate(Signal::stored(true), Clock::Browser);
     view! {
-        <span class="vk-pending-read" role="status">
+        <span data-nosnippet="" class="vk-pending-read" role="status">
             <span class="vk-ui-visually-hidden">{label}</span>
             <Show when=move || gate.visible.get()>
                 <LoadingIndicator size />

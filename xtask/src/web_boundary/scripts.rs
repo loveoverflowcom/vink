@@ -135,6 +135,9 @@ fn inline(path: &str, source: &str) -> Result<(), String> {
             vec!["<scriptinner_html=rail_bootstrap(context.get_untracked())>"],
             0,
         ),
+        "apps/vink-web/src/pages/metadata.rs" => {
+            (vec!["<Scripttype_=\"application/ld+json\"/>"], 0)
+        }
         "apps/vink-web/index.html" => (
             vec!["<script>{{APPEARANCE}}</script>", "<scripttype=\"module\">"],
             0,
