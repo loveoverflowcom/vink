@@ -1,0 +1,8 @@
+# Mở theo đường dẫn khi cần kiểm tra hoặc cập nhật các tệp dưới đây.
+# Lockfile ghi phiên bản dependency đã phân giải.
+**/Cargo.lock
+**/package-lock.json
+# Mã Protobuf do cargo xtask proto generate sinh từ hợp đồng.
+**/proto/generated/
+# Snapshot wire dùng để kiểm tra tương thích hợp đồng.
+**/proto/wire-baseline.json

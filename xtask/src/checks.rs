@@ -9,6 +9,7 @@ use std::{
 
 mod instructions;
 mod markdown;
+mod search_scope;
 #[cfg(test)]
 use markdown::{broken, check_markdown_links};
 use saphyr::{LoadableYamlNode, MarkedYaml};
@@ -38,8 +39,10 @@ pub fn run(root: &Path) -> Result<(), String> {
     if let Err(error) = crate::web_boundary::check(root) {
         problems.push(error);
     }
-    secrets(root, &mut problems);
-    hygiene(root, &mut problems);
+    let files = tracked_files(root)?;
+    search_scope::check(root, &files, &mut problems)?;
+    secrets(root, &files, &mut problems);
+    hygiene(root, &files, &mut problems);
     safety(root, &mut problems);
     finish("repository", problems)
 }
@@ -373,22 +376,29 @@ fn skill_frontmatter(name: &str, text: &str) -> Vec<String> {
     problems
 }
 
-/// Tracked files carry no private key and no PostgreSQL URL with a real-looking password. Allowed
-/// passwords are the documented throwaway values (`*-only`), short test placeholders and
-/// templates. A lint, not a scanner: it cannot recognise every secret.
-fn secrets(root: &Path, problems: &mut Vec<String>) {
+fn tracked_files(root: &Path) -> Result<Vec<String>, String> {
     let listed = std::process::Command::new("git")
         .args(["ls-files", "-z"])
         .current_dir(root)
-        .output();
-    let Some(listed) = listed.ok().filter(|out| out.status.success()) else {
-        problems.push("secrets: cannot list tracked files with git".into());
-        return;
-    };
-    for name in String::from_utf8_lossy(&listed.stdout).split('\0') {
-        if name.is_empty() {
-            continue;
-        }
+        .output()
+        .map_err(|e| format!("git ls-files: {e}"))?;
+    if !listed.status.success() {
+        return Err(format!(
+            "git ls-files: {}",
+            String::from_utf8_lossy(&listed.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&listed.stdout)
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Tracked files carry no private key and no PostgreSQL URL with a real-looking password. Allowed
+/// passwords are the documented throwaway values (`*-only`), short test placeholders and
+/// templates. A lint, not a scanner: it cannot recognise every secret.
+fn secrets(root: &Path, files: &[String], problems: &mut Vec<String>) {
+    for name in files {
         let file = Path::new(name);
         let base = file
             .file_name()
@@ -473,18 +483,9 @@ const HEAVY_OWNERS: [(&str, &str); 6] = [
 ];
 
 /// Keep generated evidence, archives and oversized files out of Git.
-fn hygiene(root: &Path, problems: &mut Vec<String>) {
-    let listed = std::process::Command::new("git")
-        .args(["ls-files", "-z"])
-        .current_dir(root)
-        .output();
-    let Some(listed) = listed.ok().filter(|out| out.status.success()) else {
-        problems.push("hygiene: cannot list tracked files with git".into());
-        return;
-    };
-    let files: Vec<(String, u64)> = String::from_utf8_lossy(&listed.stdout)
-        .split('\0')
-        .filter(|name| !name.is_empty())
+fn hygiene(root: &Path, paths: &[String], problems: &mut Vec<String>) {
+    let files: Vec<(String, u64)> = paths
+        .iter()
         // A tracked path deleted in the working tree is about to leave the index.
         .filter_map(|name| {
             std::fs::symlink_metadata(root.join(name))
