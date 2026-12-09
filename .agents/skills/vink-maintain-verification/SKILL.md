@@ -34,7 +34,9 @@ description: Maintain Vink's feature map and verification guidance against curre
   kiện nghiệm thu để làm test xanh.
 - Đối chiếu số test được chọn với số đã chạy. Giữ trạng thái [runner báo](../vink-engineering/references/verification.md#results)
   và ghi nguyên nhân riêng, kể cả zero selection, timeout hoặc thiếu công cụ. Plan, cache hit,
-  bằng chứng sai target và bằng chứng hết hiệu lực chưa xác nhận kết quả ở đầu vào hiện tại.
+  bằng chứng sai target và bằng chứng hết hiệu lực chưa xác nhận kết quả ở đầu vào hiện tại; với
+  hiệu năng Web, tra [bản đồ baseline Web](../../../docs/engineering/web-performance-baseline.md#bản-đồ-baseline-theo-target-profile-và-sha)
+  để không gộp phép đo khác target, profile, fixture hoặc SHA.
   Khi tái dùng, đối chiếu [đầu vào và provenance](../vink-engineering/references/verification.md#evidence-handoff-and-provenance)
   với điều cần chứng minh.
 

@@ -1,9 +1,32 @@
 # Web Performance #234 — baseline Khám phá → Reader → Back
 
-**Hiện trạng:** Scenario `perf-baseline` trong catalog `xtask` và harness CDP hiện hữu, chạy
-opt-in với App/PostgreSQL scratch thật. Baseline release của khách đã chạy 10 cold + 10 warm.
-Lượt debug `997d97d` là lịch sử, khác cả profile và phiên khách, không dùng
-làm mốc để tuyên bố tăng tốc. Đây là kiểm thử lab, không phải RUM hay SLA.
+**Hiện trạng và quy tắc đọc (`ce753ba4`):** đây là trang tổng hợp phương pháp đo lab, các ngưỡng kiểm tự động hiện hành và bằng chứng lịch sử theo từng target/profile/fixture/SHA. **Không gộp các phép đo khác điều kiện thành một "baseline HEAD" chung** và không dùng kết quả `PASS` tại SHA cũ để tuyên bố `PASS` ở `HEAD`.
+
+### Ngân sách và harness hiện hành
+
+- **Ba ceiling kiểm tự động cho CSR standalone split** trong [`xtask/src/web_split_budget.rs`](../../xtask/src/web_split_budget.rs) (đơn vị byte Brotli q11; đây là ngưỡng admission đang thực thi, không phải số đo mới tại `HEAD`):
+  - WASM lõi (`vink_bg.wasm`): **1.180.000 B**
+  - Khởi động (`vink_bg.wasm` + JS entry + loader + snippets): **1.240.000 B**
+  - Toàn bộ WASM (`all WASM` gồm lõi + các module đóng gói theo hành trình): **2.200.000 B**
+- **Các harness/lane hiện hữu:**
+  - `perf-baseline` ([`web-perf-baseline.mjs`](../../apps/vink-web/e2e/web-perf-baseline.mjs), xuất `interpretation_owner = 'docs/engineering/web-performance-baseline.md'`): opt-in với App/PostgreSQL scratch thật (`10 cold + 10 warm`, bài 1 dòng). Lượt debug `997d97d` là lịch sử, khác profile và phiên khách, không dùng làm mốc so tốc độ.
+  - `standalone` ([`web-split-performance.mjs`](../../apps/vink-web/e2e/web-split-performance.mjs)): đối chứng Monolith vs Split với gate p50/p95 (`baseline × 1,10 + 100 ms` và `× 1,15 + 100 ms`).
+  - `reader_long_document_budget` ([`document_budget.rs`](../../services/vink-app/tests/postgres/document_budget.rs) + [`document-budget.mjs`](../../apps/vink-web/e2e/document-budget.mjs)): lane opt-in cho Reader nhiều đoạn (`#274`).
+
+## Bản đồ baseline theo target, profile và SHA
+
+| Lát / Mục | Target · Chế độ | Profile · Môi trường | Fixture / Corpus | SHA / Ngày | Trạng thái & cách dùng |
+| --- | --- | --- | --- | --- | --- |
+| [#234 Khám phá → Reader → Back](#kết-quả-release-ngày-18112026) | `SSR + hydrate` | `release` + `wasm-release`, Chrome CDP `10 cold + 10 warm` | `web-perf-journey.sql` (200 work, 1.000 comment) + corpus 200k đoạn | SHA chính xác của lượt release 18/11/2026: `UNKNOWN` trong tài liệu này (lượt debug `997d97d` là lịch sử) | Baseline lab lịch sử; giữ làm ngữ cảnh `perf-baseline`, không gán `PASS` ở `HEAD` |
+| [#473 Reload / mở lại / Back / SPA](#tải-lại-và-mở-lại-trên-production-473) | `SSR + hydrate` (live) | `release` live, mobile n=10 | [Fixture `web-reload-473`](https://github.com/loveoverflowcom/vink/tree/85ef64f8e492a90b8e0fb1fac3d1b3e99885670d/docs/development/evidence/web-reload-473) | `e9872556` · 24/11/2026 | Đối chiếu production lịch sử; khác môi trường mạng/CPU với lab |
+| [#901 / #902 / #903 Phân bố WASM & spike](#phân-bố-wasm-theo-route-901) | `CSR standalone` & `Hydrate legacy` | `wasm-release`, Chrome 158 `390×844` `4×` CPU (n=5), Binaryen 133 | Seed `[Mẫu] Mưa trên phố cũ` | `57283516` (`#901`) · lịch sử | Spike scratch lịch sử (macro `#[lazy_route]` sinh `unsafe` và lỗi chunk); không đưa vào Product |
+| [#905 / #909 Ngân sách WASM standalone](#ngân-sách-wasm-cho-standalone-905) | `CSR standalone` (Monolith vs Split) | `wasm-release`, Apple M4 macOS, Chrome `390×844` `4×` CPU (n=20) | Loopback PG scratch + `web-split-performance.mjs` | `7a7b67db` (`#909`) | Ngưỡng admission `1.180.000 / 1.240.000 / 2.200.000 B` đang thực thi; số đo `7a7b67db` là mốc hồi quy CSR lịch sử |
+| [#490 / #687 Khởi tạo WASM khi mở lại](#khởi-tạo-wasm-khi-mở-lại-490) | `SSR + hydrate` | `release` (`wasm-bindgen` vs Binaryen `-Oz`/`-O2`/DFE), `390×844` `4×` CPU | Chrome mở `/` theo profile (n=6 Linux, n=4 Mac M4) | `512f1f85` (29/11/2026) & `676ec902` ([PR #674](https://github.com/loveoverflowcom/vink/pull/674)) | Lab lịch sử; giữ cấu hình phát hành hiện hành chờ đo Android thật |
+| [#492 Bàn viết sau hydration](#bàn-viết-sau-hydration-492) | `SSR + hydrate` | `release`, Chrome 158 Linux, CDP 180 ms RTT, n=10 | Loopback `VINK_DEV_PRINCIPAL` | `9050a219` (trước) vs `+ #492` · 29/11/2026 | Đối chứng A/B lịch sử chọn `CHOICE-01 A` (phiên kèm tài khoản) |
+| [#618 Nhận xét Markdown](#nhận-xét-markdown-618) | `SSR + hydrate` | `release` (cấu hình máy chi tiết: `UNKNOWN` trong tài liệu này) | Corpus 4.000 Unicode scalar / 200 dòng | `UNKNOWN` trong tài liệu này (xem hồ sơ `#618`) | Bản tóm tắt phạm vi đo; không chứa số đo độc lập trong tệp này |
+| [#274 Reader nhiều đoạn](#reader-nhiều-đoạn-274) | `SSR + hydrate` & SPA | `release` + `wasm-release`, Apple M4 macOS 26.5.2, Chrome 158 | Corpus thường + stress 200k ký tự (`tiny_blocks-200000`, …) | `532354ee` (baseline) vs A1 vs A2 | Mốc đối chứng hiện dùng cho `Candidate A2` (`DefaultDocumentHtml` + `.vk-doc-chunk`) |
+
+Đây là kiểm thử lab và đối chiếu kỹ thuật, không phải RUM hay SLA.
 
 ## Phương pháp
 
@@ -45,6 +68,8 @@ tiếp theo [local-resource-budget](local-resource-budget.md). Runtime cần `VI
 đến PostgreSQL scratch thật; đích output là `target/verify-web/<run-id>/`, không có deployed collector.
 
 ## Kết quả release ngày 18/11/2026
+
+> **Mốc lịch sử (SHA `UNKNOWN` trong tài liệu này):** kết quả lab dưới đây thuộc lượt release ngày 18/11/2026 trên `perf-baseline`, không phải phép đo tại `HEAD`.
 
 Năm AC đã được kiểm trên corpus ngắn và corpus 200.000 đoạn. Median click → article khi Reader chưa cache là 43,05 ms ở bài ngắn và 1.240,55 ms ở bài dài trong phép giữ discussion bằng CDP. Phần release hiện đo trực tiếp số owner và timer của READ-02. Chi phí thân hai observer trên lượt cold bài ngắn có median 0,85 ms.
 
@@ -366,6 +391,8 @@ App đã đăng nhập. Các tham số tùy chọn là `--latency 180`, `--runs 
 Chưa đo phiên production, Identity thật, edge và thiết bị thật.
 
 ## Nhận xét Markdown (#618)
+
+> **Provenance:** SHA, cấu hình máy và bảng số đo trước/sau của lượt `#618` là `UNKNOWN` trong tệp này; đối chiếu hồ sơ PR/issue `#618` khi cần sử dụng làm mốc so sánh.
 
 Corpus Reader gồm 4.000 Unicode scalar tiếng Việt và emoji trong 200 dòng. Đo textarea SSR, thời gian từ nhấn Định dạng đến Comment view, input/caret trên trang tác phẩm và kích thước asset thực từ release. Xem hồ sơ cùng máy trước và sau.
 
