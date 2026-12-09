@@ -1841,6 +1841,15 @@ impl From<&SavedWorkTags> for SavedDraftTagsResponse {
 
 #[cfg(test)]
 mod tests {
+
+    mod web_push_contract {
+        use crate::http::proto::{common_pb as common, notifications_pb as pb};
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/contracts/http/v1/tests/web_push.rs"
+        ));
+    }
+
     #[test]
     fn staff_automation_fixtures_match_provider_types() {
         use super::{AutomationStateDto, SetAutomationModeReq};

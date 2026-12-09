@@ -79,6 +79,21 @@ title = "Hợp đồng dùng chung cho Web và mobile"
 source_note = "P-14A, UX-01, UX-04"
 statement = "Triển khai Web trước nhưng hợp đồng API, định danh đích nghiệp vụ, phân trang, lỗi, phiên bản và retry phải độc lập Leptos/DOM/HTML-only để CMP/mobile tái sử dụng. Tách biệt đường đọc Thấm công khai cho khách với đường inbox/ghi cần phiên thật. Giai đoạn Design/Web bảo đảm polling 30–60 giây cho count nhẹ, giảm/dừng khi ẩn/offline, backoff/resume, thao tác phím/chạm, trả focus và cỡ chữ 100%–200%."
 
+[[section]]
+kind = "requirement"
+title = "Đề xuất kênh Web Push (#937)"
+context = "web-push.md"
+
+[[section.requirement]]
+id = "NOTIF-11"
+brief_status = "open"
+title = "Opt-in Web Push, nội dung màn khóa và mở hộp thư"
+source_note = "#305, #936, #937"
+design_proposal = "Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Phạm vi loại sự kiện, nội dung và click chờ chủ sản phẩm xác nhận."
+implementation_scope = "Hợp đồng Product/Notifications và fixture ở #937. Runtime binding, provider và Web nằm ở các lát tiếp theo."
+acceptance = "Xem xét loại tín hiệu, quyền opt-in theo thiết bị và nội dung generic ở #937. Kiểm quyền đăng ký, thu hồi và mở hộp thư trước khi bật."
+verification_needed = "Fixture authority, tương thích wire và lifecycle ở #937. Bằng chứng tích hợp cần PostgreSQL, browser, fake transport và lần phát hành được cấp quyền."
+
 [[decision_reading]]
 revision = "VDR-NOTIFICATIONS@r1"
 payload_sha256 = "c38b3940b1a34b98dc02727dd314be7f10fb7c80b856cb141fb0fa24ae6830dd"

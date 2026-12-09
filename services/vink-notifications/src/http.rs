@@ -698,6 +698,15 @@ async fn ready(State(state): State<NotificationState>) -> Response {
 
 #[cfg(test)]
 mod tests {
+
+    mod web_push_contract {
+        use crate::proto::{common_pb as common, inbox_pb as pb};
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/contracts/rpc/v1/tests/web_push.rs"
+        ));
+    }
+
     use super::*;
     use axum::body::Body;
     use http_body_util::BodyExt;

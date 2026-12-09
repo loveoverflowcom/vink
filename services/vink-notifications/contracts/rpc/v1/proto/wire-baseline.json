@@ -495,6 +495,286 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "WebPushAuthority": {
+          "fields": {
+            "1": {
+              "name": "environment",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "installation_ref",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session_fence_ref",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushBinding": {
+          "fields": {
+            "1": {
+              "name": "generation",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "state",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushBindingState",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushCommand": {
+          "fields": {
+            "1": {
+              "name": "contract_version",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "command_key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "authority",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushAuthority",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "expected_installation_revision",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "expected_binding_generation",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushConfig": {
+          "fields": {
+            "1": {
+              "name": "contract_version",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "capability",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushCapability",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "vapid_key",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushVapidKey",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "installation_revision",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "binding",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushBinding",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushConfigRequest": {
+          "fields": {
+            "1": {
+              "name": "contract_version",
+              "wire_type": "Uint32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authority",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushAuthority",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushRegisterRequest": {
+          "fields": {
+            "1": {
+              "name": "command",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushCommand",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "subscription",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushSubscription",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushRevokeRequest": {
+          "fields": {
+            "1": {
+              "name": "command",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushCommand",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushSubscription": {
+          "fields": {
+            "1": {
+              "name": "endpoint",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "p256dh",
+              "wire_type": "Bytes",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "auth",
+              "wire_type": "Bytes",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "vapid_key_version",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushUpdateRequest": {
+          "fields": {
+            "1": {
+              "name": "command",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushCommand",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "subscription",
+              "wire_type": ".vink.notifications.inbox.v1.WebPushSubscription",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushVapidKey": {
+          "fields": {
+            "1": {
+              "name": "version",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "public_key",
+              "wire_type": "Bytes",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "WorkCommentEndorsementTarget": {
           "fields": {
             "1": {
@@ -649,6 +929,25 @@
             "0": "REPLY_CONTEXT_KIND_UNSPECIFIED",
             "1": "REPLY_CONTEXT_KIND_ROOT",
             "2": "REPLY_CONTEXT_KIND_REPLY"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushBindingState": {
+          "values": {
+            "0": "WEB_PUSH_BINDING_STATE_UNSPECIFIED",
+            "1": "WEB_PUSH_BINDING_STATE_ACTIVE",
+            "2": "WEB_PUSH_BINDING_STATE_REVOKED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WebPushCapability": {
+          "values": {
+            "0": "WEB_PUSH_CAPABILITY_UNSPECIFIED",
+            "1": "WEB_PUSH_CAPABILITY_DISABLED",
+            "2": "WEB_PUSH_CAPABILITY_AVAILABLE",
+            "3": "WEB_PUSH_CAPABILITY_RECOVERING"
           },
           "reserved_numbers": [],
           "reserved_names": []

@@ -217,3 +217,74 @@ message EndorserList {
   repeated Endorser items = 4;
   optional string next_cursor = 5;
 }
+
+// Web Push V1 is contract-only until the Gateway and Notifications runtime is supplied.
+enum WebPushCapability {
+  WEB_PUSH_CAPABILITY_UNSPECIFIED = 0;
+  WEB_PUSH_CAPABILITY_DISABLED = 1;
+  WEB_PUSH_CAPABILITY_AVAILABLE = 2;
+  WEB_PUSH_CAPABILITY_RECOVERING = 3;
+}
+
+enum WebPushBindingState {
+  WEB_PUSH_BINDING_STATE_UNSPECIFIED = 0;
+  WEB_PUSH_BINDING_STATE_ACTIVE = 1;
+  WEB_PUSH_BINDING_STATE_REVOKED = 2;
+}
+
+message WebPushVapidKey {
+  string version = 1;
+  bytes public_key = 2;
+}
+
+message WebPushBinding {
+  string generation = 1;
+  WebPushBindingState state = 2;
+  optional string expires_at_rfc3339 = 3;
+}
+
+message WebPushConfigRequest {
+  uint32 contract_version = 1;
+}
+
+// Scoped to the Product session and installation represented by the browser cookies.
+message WebPushConfig {
+  uint32 contract_version = 1;
+  WebPushCapability capability = 2;
+  string environment = 3;
+  optional WebPushVapidKey vapid_key = 4;
+  string service_worker_path = 5;
+  string service_worker_scope = 6;
+  optional string installation_scope = 7;
+  optional WebPushBinding binding = 8;
+}
+
+message WebPushCommand {
+  uint32 contract_version = 1;
+  string command_key = 2;
+  string installation_scope = 3;
+  optional string expected_binding_generation = 4;
+}
+
+message WebPushSubscription {
+  string endpoint = 1;
+  bytes p256dh = 2;
+  bytes auth = 3;
+  optional string expires_at_rfc3339 = 4;
+  string vapid_key_version = 5;
+  string service_worker_scope = 6;
+}
+
+message WebPushRegisterRequest {
+  WebPushCommand command = 1;
+  WebPushSubscription subscription = 2;
+}
+
+message WebPushUpdateRequest {
+  WebPushCommand command = 1;
+  WebPushSubscription subscription = 2;
+}
+
+message WebPushRevokeRequest {
+  WebPushCommand command = 1;
+}

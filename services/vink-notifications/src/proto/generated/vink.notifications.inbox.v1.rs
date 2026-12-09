@@ -204,6 +204,99 @@ pub struct MarkAllReadResponse {
     #[prost(uint64, tag = "2")]
     pub groups_marked: u64,
 }
+/// Only the authenticated inbox socket may accept this Gateway-resolved authority.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushAuthority {
+    #[prost(string, tag = "1")]
+    pub environment: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub installation_ref: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub session_fence_ref: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushConfigRequest {
+    #[prost(uint32, tag = "1")]
+    pub contract_version: u32,
+    #[prost(message, optional, tag = "2")]
+    pub authority: ::core::option::Option<WebPushAuthority>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushVapidKey {
+    #[prost(string, tag = "1")]
+    pub version: ::prost::alloc::string::String,
+    #[prost(bytes = "vec", tag = "2")]
+    pub public_key: ::prost::alloc::vec::Vec<u8>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushBinding {
+    #[prost(string, tag = "1")]
+    pub generation: ::prost::alloc::string::String,
+    #[prost(enumeration = "WebPushBindingState", tag = "2")]
+    pub state: i32,
+    #[prost(string, optional, tag = "3")]
+    pub expires_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushConfig {
+    #[prost(uint32, tag = "1")]
+    pub contract_version: u32,
+    #[prost(enumeration = "WebPushCapability", tag = "2")]
+    pub capability: i32,
+    #[prost(message, optional, tag = "3")]
+    pub vapid_key: ::core::option::Option<WebPushVapidKey>,
+    #[prost(string, tag = "4")]
+    pub installation_revision: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "5")]
+    pub binding: ::core::option::Option<WebPushBinding>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushCommand {
+    #[prost(uint32, tag = "1")]
+    pub contract_version: u32,
+    #[prost(string, tag = "2")]
+    pub command_key: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub authority: ::core::option::Option<WebPushAuthority>,
+    #[prost(string, tag = "4")]
+    pub expected_installation_revision: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "5")]
+    pub expected_binding_generation: ::core::option::Option<
+        ::prost::alloc::string::String,
+    >,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushSubscription {
+    #[prost(string, tag = "1")]
+    pub endpoint: ::prost::alloc::string::String,
+    #[prost(bytes = "vec", tag = "2")]
+    pub p256dh: ::prost::alloc::vec::Vec<u8>,
+    #[prost(bytes = "vec", tag = "3")]
+    pub auth: ::prost::alloc::vec::Vec<u8>,
+    #[prost(string, optional, tag = "4")]
+    pub expires_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, tag = "5")]
+    pub vapid_key_version: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushRegisterRequest {
+    #[prost(message, optional, tag = "1")]
+    pub command: ::core::option::Option<WebPushCommand>,
+    #[prost(message, optional, tag = "2")]
+    pub subscription: ::core::option::Option<WebPushSubscription>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushUpdateRequest {
+    #[prost(message, optional, tag = "1")]
+    pub command: ::core::option::Option<WebPushCommand>,
+    #[prost(message, optional, tag = "2")]
+    pub subscription: ::core::option::Option<WebPushSubscription>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushRevokeRequest {
+    #[prost(message, optional, tag = "1")]
+    pub command: ::core::option::Option<WebPushCommand>,
+}
 /// Reply context kind in a comment reply notification target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
@@ -230,6 +323,67 @@ impl ReplyContextKind {
             "REPLY_CONTEXT_KIND_UNSPECIFIED" => Some(Self::Unspecified),
             "REPLY_CONTEXT_KIND_ROOT" => Some(Self::Root),
             "REPLY_CONTEXT_KIND_REPLY" => Some(Self::Reply),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum WebPushCapability {
+    Unspecified = 0,
+    Disabled = 1,
+    Available = 2,
+    Recovering = 3,
+}
+impl WebPushCapability {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "WEB_PUSH_CAPABILITY_UNSPECIFIED",
+            Self::Disabled => "WEB_PUSH_CAPABILITY_DISABLED",
+            Self::Available => "WEB_PUSH_CAPABILITY_AVAILABLE",
+            Self::Recovering => "WEB_PUSH_CAPABILITY_RECOVERING",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "WEB_PUSH_CAPABILITY_UNSPECIFIED" => Some(Self::Unspecified),
+            "WEB_PUSH_CAPABILITY_DISABLED" => Some(Self::Disabled),
+            "WEB_PUSH_CAPABILITY_AVAILABLE" => Some(Self::Available),
+            "WEB_PUSH_CAPABILITY_RECOVERING" => Some(Self::Recovering),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum WebPushBindingState {
+    Unspecified = 0,
+    Active = 1,
+    Revoked = 2,
+}
+impl WebPushBindingState {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "WEB_PUSH_BINDING_STATE_UNSPECIFIED",
+            Self::Active => "WEB_PUSH_BINDING_STATE_ACTIVE",
+            Self::Revoked => "WEB_PUSH_BINDING_STATE_REVOKED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "WEB_PUSH_BINDING_STATE_UNSPECIFIED" => Some(Self::Unspecified),
+            "WEB_PUSH_BINDING_STATE_ACTIVE" => Some(Self::Active),
+            "WEB_PUSH_BINDING_STATE_REVOKED" => Some(Self::Revoked),
             _ => None,
         }
     }

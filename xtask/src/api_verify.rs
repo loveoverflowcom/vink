@@ -213,6 +213,7 @@ impl ApiDomain {
                     Some("http::contract::tests::notifications_examples_match_fixture"),
                 ),
                 (U::App, Some("http::notifications::tests::")),
+                (U::App, Some("http::contract::tests::web_push_contract::")),
                 (U::App, Some("notification_inbox::tests::")),
                 (U::App, Some("notification_transport::tests::")),
                 (U::Web, Some("notifications::")),

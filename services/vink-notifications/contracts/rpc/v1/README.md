@@ -110,3 +110,30 @@ Invalidation bình luận không đụng nhóm Ưng: Gateway lọc theo quyền 
 | Câu trả lời lệnh ACK | 7 ngày | Cửa sổ idempotency của `command_key` |
 | `max_staleness_seconds` (`P-04B`) | 60 | Hạn trễ count Gateway được phục vụ |
 | Recovery horizon | 30 ngày | Bằng replay horizon của App; runbook và RPO theo loại sự cố ở [§7.3](../../../../../docs/domains/notifications/implementation.md#73-retention-sự-kiện-muộn-và-phục-hồi) |
+
+## Web Push V1
+
+Đặc tả #937 · [Authority và recovery](../../../../../docs/domains/notifications/web-push.md) ·
+[Fixtures](fixtures/web-push.contract.json). Cả bốn route dành cho inbox socket của Gateway ở lát runtime
+và mang `contract_only` trong catalog. Schema `inbox.proto`; `application/protobuf`,
+`Cache-Control: no-store`, body tối đa 4 KiB. Xác thực Unix peer trước khi đọc body.
+
+| Đường dẫn dưới `/v1/inboxes/{recipient}/push/` | Request → Response |
+| --- | --- |
+| `POST config` | `WebPushConfigRequest` → `WebPushConfig` |
+| `POST register` | `WebPushRegisterRequest` → `WebPushBinding` |
+| `PUT update` | `WebPushUpdateRequest` → `WebPushBinding` |
+| `POST revoke` | `WebPushRevokeRequest` → `WebPushBinding` |
+
+Gateway giải recipient từ Product principal và gửi môi trường, installation ref và session fence ref
+đã xác thực. Session fence ref mờ, chỉ dùng tra trạng thái authority và không dùng để đăng nhập.
+Notifications xét scope trước khi đọc hoặc ghi. Config trả installation revision làm fence CAS
+cho command; update/revoke còn phải kèm binding generation. Exact retry kiểm epoch và authority
+hiện tại, đồng thời kiểm generation đã commit vẫn là kết quả mới nhất trước khi trả receipt.
+Gateway giữ quan hệ giữa token scope Product và revision của RPC.
+
+Dùng common RPC `ErrorEnvelope`. Code cho version, scope, generation, quota, subscription,
+payload và idempotency theo [Product contract](../../../../vink-app/contracts/http/v1/notifications.md#web-push-v1).
+Sai peer hoặc fence không dùng được trả `401 caller_unauthenticated`; sai socket/route trả
+`404 unknown_route`; cổng recovery đóng trả `503 recovering` cho lệnh ghi. Config có thể báo
+`RECOVERING` mà không cấp key/grant. Code lạ được coi là refusal chung.

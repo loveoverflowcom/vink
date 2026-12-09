@@ -219,6 +219,42 @@ Unix socket; UID caller được cấu hình; no-store.
 - Điều kiện mount: `inbox_socket`
 - Fixture: [mark_all_read.request.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/mark_all_read.request.json), [mark_all_read.response.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/mark_all_read.response.json), [error.caller_unauthenticated.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.invalid_request.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.invalid_request.json), [error.recovering.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.recovering.json), [error.invalid_snapshot.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.invalid_snapshot.json), [error.deadline_exceeded.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.deadline_exceeded.json), [error.unknown_route.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.unknown_route.json), [error.dependency_unavailable.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.dependency_unavailable.json), [error.idempotency_key_reused.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.idempotency_key_reused.json)
 
+## Notifications · `POST /v1/inboxes/{recipient}/push/config`
+
+Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+
+- `notifications-rpc.notifications.push_config` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- Bộ lọc test: `http::tests::web_push_contract::`
+- Route dự thảo, chưa mount (`contract_only`).
+- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
+
+## Notifications · `POST /v1/inboxes/{recipient}/push/register`
+
+Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+
+- `notifications-rpc.notifications.push_register` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- Bộ lọc test: `http::tests::web_push_contract::`
+- Route dự thảo, chưa mount (`contract_only`).
+- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
+
+## Notifications · `POST /v1/inboxes/{recipient}/push/revoke`
+
+Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+
+- `notifications-rpc.notifications.push_revoke` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- Bộ lọc test: `http::tests::web_push_contract::`
+- Route dự thảo, chưa mount (`contract_only`).
+- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
+
+## Notifications · `PUT /v1/inboxes/{recipient}/push/update`
+
+Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+
+- `notifications-rpc.notifications.push_update` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- Bộ lọc test: `http::tests::web_push_contract::`
+- Route dự thảo, chưa mount (`contract_only`).
+- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
+
 ## Notifications · `POST /v1/inboxes/{recipient}/read`
 
 Unix socket; UID caller được cấu hình; no-store.

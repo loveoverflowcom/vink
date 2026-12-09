@@ -118,7 +118,7 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                     "/api/v1/"
                 },
                 "services/vink-app/src/http/",
-                &["always", "taxonomy_playground"][..],
+                &["always", "taxonomy_playground", "contract_only"][..],
                 "vink-app",
             ),
             "staff" => (
@@ -147,7 +147,7 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                 if op.domain == "health" {
                     &["always"][..]
                 } else {
-                    &["inbox_socket", "ingest_socket"][..]
+                    &["inbox_socket", "ingest_socket", "contract_only"][..]
                 },
                 "vink-notifications",
             ),
@@ -178,6 +178,13 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
             return Err(format!(
                 "{id}: invalid surface or route {} {}",
                 op.method, op.path
+            ));
+        }
+        if op.mount.as_deref() == Some("contract_only")
+            && (op.domain != "notifications" || op.wire_status != "protobuf_default")
+        {
+            return Err(format!(
+                "{id}: contract_only requires a Notifications Protobuf contract"
             ));
         }
         if !op.owner.starts_with(owner_prefix)
@@ -437,7 +444,11 @@ fn surface_page(catalog: &Catalog, surface: &str, label: &str) -> String {
         .unwrap();
         writeln!(out, "- Bộ lọc test: `{}`", op.test_selector).unwrap();
         if let Some(mount) = &op.mount {
-            writeln!(out, "- Điều kiện mount: `{mount}`").unwrap();
+            if mount == "contract_only" {
+                out.push_str("- Route dự thảo, chưa mount (`contract_only`).\n");
+            } else {
+                writeln!(out, "- Điều kiện mount: `{mount}`").unwrap();
+            }
         }
         let contract = contract_dir(&op.surface);
         let links: Vec<_> = op

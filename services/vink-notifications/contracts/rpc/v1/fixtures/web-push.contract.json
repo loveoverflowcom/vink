@@ -1,0 +1,426 @@
+{
+  "contract_version": 1,
+  "wire_format": "application/protobuf",
+  "cases": [
+    {
+      "id": "active",
+      "input": {},
+      "status": 200
+    },
+    {
+      "id": "cross_owner",
+      "input": {
+        "owner": "foreign"
+      },
+      "status": 404,
+      "code": "push_binding_not_found"
+    },
+    {
+      "id": "unknown_owner",
+      "input": {
+        "owner": "unknown"
+      },
+      "status": 404,
+      "code": "push_binding_not_found"
+    },
+    {
+      "id": "large_body",
+      "input": {
+        "body_bytes": 4097
+      },
+      "status": 413,
+      "code": "payload_too_large"
+    },
+    {
+      "id": "quota",
+      "input": {
+        "active_installations": 8
+      },
+      "status": 429,
+      "code": "push_quota_exceeded"
+    },
+    {
+      "id": "old_key",
+      "input": {
+        "key_version": "retired"
+      },
+      "status": 409,
+      "code": "push_vapid_version_mismatch"
+    },
+    {
+      "id": "future_version",
+      "input": {
+        "version": 2
+      },
+      "status": 422,
+      "code": "push_unsupported_version"
+    },
+    {
+      "id": "missing_version",
+      "input": {
+        "version": 0
+      },
+      "status": 422,
+      "code": "push_unsupported_version"
+    },
+    {
+      "id": "late_generation",
+      "input": {
+        "generation": "stale"
+      },
+      "status": 409,
+      "code": "push_binding_changed"
+    },
+    {
+      "id": "duplicate",
+      "input": {
+        "duplicate": "exact",
+        "active_installations": 8
+      },
+      "status": 200
+    },
+    {
+      "id": "duplicate_mismatch",
+      "input": {
+        "duplicate": "changed"
+      },
+      "status": 422,
+      "code": "idempotency_key_reused"
+    },
+    {
+      "id": "old_endpoint",
+      "input": {
+        "endpoint": "retired"
+      },
+      "status": 409,
+      "code": "push_subscription_conflict"
+    },
+    {
+      "id": "relay_socket",
+      "input": {
+        "socket": "ingest"
+      },
+      "status": 404,
+      "code": "unknown_route"
+    },
+    {
+      "id": "unknown_peer",
+      "input": {
+        "peer": "unknown"
+      },
+      "status": 401,
+      "code": "caller_unauthenticated"
+    },
+    {
+      "id": "invalid_fence",
+      "input": {
+        "session": "revoked"
+      },
+      "status": 401,
+      "code": "caller_unauthenticated"
+    },
+    {
+      "id": "old_epoch",
+      "input": {
+        "revision": "stale_epoch"
+      },
+      "status": 409,
+      "code": "push_binding_changed"
+    },
+    {
+      "id": "wrong_environment",
+      "input": {
+        "environment": "foreign"
+      },
+      "status": 422,
+      "code": "push_scope_mismatch"
+    },
+    {
+      "id": "late_duplicate_after_revoke",
+      "input": {
+        "duplicate": "exact",
+        "session": "revoked"
+      },
+      "status": 401,
+      "code": "caller_unauthenticated"
+    },
+    {
+      "id": "recovering",
+      "input": {
+        "capability": "recovering"
+      },
+      "status": 503,
+      "code": "recovering"
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "multi_recipient_one_stale",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        },
+        {
+          "recipient": "b",
+          "signal": false,
+          "version": 5
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a2"
+        },
+        {
+          "owner": "b",
+          "generation": "b1"
+        }
+      ],
+      "options": {},
+      "deliveries": [
+        "a:7:a2"
+      ]
+    },
+    {
+      "id": "multiple_recipient_and_devices",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        },
+        {
+          "recipient": "b",
+          "signal": true,
+          "version": 5
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1"
+        },
+        {
+          "owner": "a",
+          "generation": "a2"
+        },
+        {
+          "owner": "b",
+          "generation": "b1"
+        }
+      ],
+      "options": {},
+      "deliveries": [
+        "a:7:a1",
+        "a:7:a2",
+        "b:5:b1"
+      ]
+    },
+    {
+      "id": "late_opt_in_watermark",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1",
+          "activation_seq": 8
+        }
+      ],
+      "options": {},
+      "deliveries": []
+    },
+    {
+      "id": "late_relay_after_opt_in",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1",
+          "activation_time": 101
+        }
+      ],
+      "options": {},
+      "deliveries": []
+    },
+    {
+      "id": "revoked",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1",
+          "active": false
+        }
+      ],
+      "options": {},
+      "deliveries": []
+    },
+    {
+      "id": "a_b_a",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1",
+          "active": false
+        },
+        {
+          "owner": "b",
+          "generation": "b1",
+          "active": false
+        },
+        {
+          "owner": "a",
+          "generation": "a2",
+          "activation_seq": 9
+        }
+      ],
+      "options": {},
+      "deliveries": []
+    },
+    {
+      "id": "replayed",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1"
+        }
+      ],
+      "options": {
+        "replayed": true
+      },
+      "deliveries": []
+    },
+    {
+      "id": "duplicate",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1"
+        }
+      ],
+      "options": {
+        "duplicate": true
+      },
+      "deliveries": []
+    },
+    {
+      "id": "restored_old_generation",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1"
+        }
+      ],
+      "options": {
+        "epoch": 2
+      },
+      "deliveries": []
+    },
+    {
+      "id": "authority_unavailable",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1",
+          "authority": false
+        }
+      ],
+      "options": {},
+      "deliveries": []
+    },
+    {
+      "id": "expired_intent",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1"
+        }
+      ],
+      "options": {
+        "now": 400
+      },
+      "deliveries": []
+    },
+    {
+      "id": "expired_binding",
+      "changes": [
+        {
+          "recipient": "a",
+          "signal": true,
+          "version": 7
+        }
+      ],
+      "bindings": [
+        {
+          "owner": "a",
+          "generation": "a1",
+          "expires_at": 101
+        }
+      ],
+      "options": {},
+      "deliveries": []
+    }
+  ]
+}
