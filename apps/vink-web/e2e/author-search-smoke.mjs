@@ -1039,6 +1039,17 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   await page.eval(`${q(row(currentAuthor))}.focus()`);
   await enter(page);
   await page.waitFor(`location.pathname === '/@${currentAuthor}' && ${q('#author-profile-heading')}`, 'profile in history');
+  check(await page.eval(`(() => {
+    const avatar = document.querySelector('.vk-author-seal .vk-ui-avatar[data-tone="neutral"]');
+    if (!avatar) return false;
+    const css = getComputedStyle(avatar);
+    const matches = (paint, token) => {
+      const expected = css.getPropertyValue(token).trim();
+      return expected !== '' && css.getPropertyValue(paint).trim() === expected;
+    };
+    return matches('--vk-ui-avatar-bg', '--vk-avatar-neutral')
+      && matches('--vk-ui-avatar-fg', '--vk-on-avatar-neutral');
+  })()`), 'the Product author seal keeps the neutral avatar palette');
   await page.goto(base + queryUrl('khong co but danh nay'));
   await page.waitFor(q('#author-search-empty'), 'second search document is ready');
   await backThroughUnhydratedProfile(page, base, '/@' + currentAuthor, '#author-profile-heading', rapidQuery);
