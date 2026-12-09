@@ -290,11 +290,9 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   const dismissed = "document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'";
   await group('feedback', "location.pathname === '/phan-hoi' && " + q(row));
   await staff.click(row);
-  await staff.waitFor(q('#fb-action-dismissed'), 'feedback detail from the list');
-  await staff.click('#fb-action-dismissed');
-  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-dialog')?.open)", 'feedback resolution dialog');
+  await staff.waitFor(q('#fb-resolve-reason') + ' && ' + q('#fb-action-dismissed'), 'inline feedback conclusion from the list');
   await setInput(staff, '#fb-resolve-reason', reason);
-  await measure(staff, '#fb-resolve-confirm', dismissed,
+  await measure(staff, '#fb-action-dismissed', dismissed,
     'feedback-resolution', feedbackPath + '/resolve', samples);
   const report = await call(staff2, feedbackPath);
   check(report.status === 200 && report.body.status === 'dismissed' && report.body.version === 2 &&

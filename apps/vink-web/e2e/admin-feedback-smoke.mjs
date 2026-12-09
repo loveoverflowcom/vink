@@ -21,8 +21,13 @@ async function captureFeedback(page, scene, check, target = '#admin-page-title')
       for (const scale of [100, 200]) {
         await page.eval("document.documentElement.style.fontSize = '" + scale + "%'");
         await frame(page);
-        check(await page.eval('document.documentElement.scrollWidth <= innerWidth && innerWidth === ' + width),
-          '#928 ' + scene + ': no horizontal overflow at ' + width + 'px/' + scale + '% root text');
+        const geometry = await page.eval(`(() => {
+          const root = document.documentElement;
+          const main = document.getElementById('main');
+          return innerWidth === ${width} && parseFloat(getComputedStyle(root).fontSize) === ${16 * scale / 100}
+            && root.scrollWidth <= root.clientWidth + 1 && main.scrollWidth <= main.clientWidth + 1;
+        })()`);
+        check(geometry, '#928 ' + scene + ': no horizontal overflow at ' + width + 'px/' + scale + '% root text');
       }
       await page.eval("document.documentElement.style.removeProperty('font-size')");
       if (![390, 1440].includes(width)) continue;
@@ -405,8 +410,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const escalatedConflictUrl = origin + '/phan-hoi/bao-cao/' + escalatedConflictId;
   await staff.goto(escalatedConflictUrl);
   await staff2.goto(escalatedConflictUrl);
-  await staff.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'staff1 sees f2 open');
-  await staff2.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'staff2 sees f2 open');
+  await staff.waitFor("document.querySelector('#fb-resolve-related')?.value === " + JSON.stringify(String(decisionVersion)),
+    'a cold read prefills the related decision from the exact object history');
+  await staff2.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'second Staff sees the escalated report open');
   await setInput(staff2, '#fb-resolve-reason', 'Đã chuyển nhóm kỹ thuật.');
   await staff2.click('#fb-action-dismissed');
   await staff2.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'", 'staff2 dismisses f2');
@@ -514,6 +520,39 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     '#928 AC-04: Other readback shows the winning conclusion without replaying the write');
   } finally {
     await lostConflict.close();
+  }
+
+  // Hold the real GET of an open report, leave via the inbox, then reopen the same ID
+  // after a second Staff session closes it. The first answer must stay discarded.
+  const lateId = 'bbbbbbbb-0000-4000-8000-000000000004';
+  const lateRow = '#fb-item-' + lateId;
+  const latePath = feedbackPath + '/' + lateId;
+  await staff.goto(origin + '/phan-hoi');
+  await staff.waitFor("Boolean(document.querySelector(" + JSON.stringify(lateRow) + "))", 'late-response fixture is in the live inbox');
+  await staff.click(lateRow);
+  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'report is open before the held read');
+  const lateWire = new Wire(staff);
+  await lateWire.enable(['*' + latePath]);
+  try {
+    lateWire.holdResponse = { method: 'GET', suffix: latePath };
+    await staff.click('#fb-reload-detail');
+    await lateWire.heldAnswer();
+    await staff.click('#fb-back');
+    await staff.waitFor("location.pathname === '/phan-hoi'", 'leave the report while its old GET is outstanding');
+    await staff2.goto(origin + '/phan-hoi/tai-khoan/' + lateId);
+    await staff2.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'second Staff reads the same report');
+    await setInput(staff2, '#fb-resolve-reason', 'Kết luận có hiệu lực sau khi mở lại.');
+    await staff2.click('#fb-action-dismissed');
+    await staff2.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'", 'second Staff commits the current conclusion');
+    await staff.click(lateRow);
+    const current = "document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('Kết luận có hiệu lực sau khi mở lại.') && !document.querySelector('#fb-resolve-reason')";
+    await staff.waitFor(current, 'reopened report reads the current conclusion');
+    await lateWire.releaseAnswer();
+    await frame(staff);
+    check(await staff.eval(current) && lateWire.count('GET', latePath) === 2,
+      '#928 AC-04: an old read completing after leave and reopen cannot replace the current report or reopen its form');
+  } finally {
+    await lateWire.close();
   }
 
   // ---- AC-03: 404 and lost seat remove data the session may no longer read -------------------
