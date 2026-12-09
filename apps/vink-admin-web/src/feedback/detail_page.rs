@@ -7,6 +7,7 @@
 //! copying the unsent draft. `report_decision_mismatch` keeps the form editable to pick another
 //! decision, and `404`/session loss drops all private report data.
 
+use leptos::html;
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
@@ -55,12 +56,11 @@ fn focus_element(id: &'static str) {
 
 fn copy_draft_to_clipboard(
     text: String,
-    copied: RwSignal<bool>,
+    note: NodeRef<html::P>,
     copy_status: RwSignal<Option<&'static str>>,
 ) {
     #[cfg(target_arch = "wasm32")]
     {
-        use wasm_bindgen::JsCast;
         let promise = web_sys::window()
             .map(|window| window.navigator().clipboard())
             .filter(|clipboard| !clipboard.is_undefined() && !clipboard.is_null())
@@ -70,14 +70,18 @@ fn copy_draft_to_clipboard(
                 Some(promise) => wasm_bindgen_futures::JsFuture::from(promise).await.is_ok(),
                 None => false,
             };
+            let Some(node) = note
+                .try_get_untracked()
+                .flatten()
+                .filter(|node| node.is_connected())
+            else {
+                return;
+            };
             if ok {
-                let _ = copied.try_set(true);
                 let _ = copy_status.try_set(Some("Đã sao chép ghi chú vào bộ nhớ tạm."));
                 return;
             }
-            let selected = document()
-                .get_element_by_id("fb-draft-note")
-                .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+            let selected = Some(node)
                 .zip(web_sys::window().and_then(|w| w.get_selection().ok().flatten()))
                 .is_some_and(|(node, selection)| {
                     let _ = node.focus();
@@ -91,7 +95,7 @@ fn copy_draft_to_clipboard(
         });
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = (text, copied, copy_status);
+    let _ = (text, note, copy_status);
 }
 
 /// Candidate decisions for an escalated content report, read from the object's history.
@@ -145,7 +149,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
 
     // Draft preserved separately after 409/lost-ACK readback when another conclusion closed the report.
     let unsent_draft = RwSignal::new(None::<String>);
-    let copied = RwSignal::new(false);
     let copy_status = RwSignal::new(None::<&'static str>);
 
     let clear_private_inputs = move || {
@@ -155,11 +158,12 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         related_err.set(None);
         resolve_err.set(None);
         unsent_draft.set(None);
-        copied.set(false);
         copy_status.set(None);
     };
 
     let load_candidates = move |report: api::StaffReportSummary| {
+        let seq = candidate_seq.get_value() + 1;
+        candidate_seq.set_value(seq);
         if lane != ReportLane::Escalated || !is_open(&report.status) {
             candidates.set(Candidates::Idle);
             return;
@@ -167,8 +171,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         let Some(scope) = session.scope() else {
             return;
         };
-        let seq = candidate_seq.get_value() + 1;
-        candidate_seq.set_value(seq);
+        let id = report.report_id.clone();
         candidates.set(Candidates::Loading);
         leptos::task::spawn_local(async move {
             let reply = match (&report.comment_id, &report.work_id) {
@@ -182,6 +185,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             if candidates.is_disposed()
                 || session.scope().as_ref() != Some(&scope)
                 || candidate_seq.get_value() != seq
+                || report_id.with_untracked(|current| current != &id)
             {
                 return;
             }
@@ -205,6 +209,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let forget = move |id: &str| {
+        candidate_seq.update_value(|seq| *seq += 1);
         detail.set(None);
         candidates.set(Candidates::Idle);
         unsettled.set_value(None);
@@ -227,21 +232,27 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         };
         let seq = read_seq.get_value() + 1;
         read_seq.set_value(seq);
-        loading.set(true);
-        load_error.set(None);
-        if clear_notice {
+        let reading_back = stale.get_untracked();
+        if clear_notice
+            || reading_back
+            || notice.with_untracked(|n| n.as_ref().is_some_and(|n| n.reconcile))
+        {
             notice.set(None);
         }
+        loading.set(true);
+        load_error.set(None);
         leptos::task::spawn_local(async move {
             let reply = api::get_staff_report(lane, &id).await;
             if loading.is_disposed()
                 || session.scope().as_ref() != Some(&scope)
                 || read_seq.get_value() != seq
+                || report_id.with_untracked(|current| current != &id)
             {
                 return;
             }
             loading.set(false);
             match reply {
+                Ok(d) if d.report.report_id != id => forget(&id),
                 Ok(d) => {
                     let report_open = is_open(&d.report.status);
                     let mut reconciled_outcome = None;
@@ -279,26 +290,36 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                         let candidate = saved.as_deref().or(Some(fallback.as_str()));
                         draft_after_reconcile(candidate, reconciled_outcome.as_ref(), report_open)
                     });
-                    unsent_draft.set(preserved.clone());
-                    if matches!(reconciled_outcome, Some(Reconciled::Ours)) {
+                    if !report_open {
                         reason.set(String::new());
+                        reason_err.set(None);
                         related.set(String::new());
+                        related_err.set(None);
+                        resolve_err.set(None);
                     }
-                    if preserved.is_none() {
-                        copied.set(false);
+                    if unsent_draft.get_untracked() != preserved {
                         copy_status.set(None);
                     }
+                    unsent_draft.set(preserved);
                     store.replace(lane, &d.report);
                     load_candidates(d.report.clone());
                     detail.set(Some(d));
                     stale.set(false);
                     uncertain_ack.set(false);
+                    if reading_back {
+                        let target = if report_open {
+                            "fb-resolve-reason"
+                        } else {
+                            "fb-resolution"
+                        };
+                        focus_element(target);
+                    }
                 }
                 Err(err) if err.ends_session() => {
                     clear_private_inputs();
                     session.refused(&err);
                 }
-                Err(Failure::NotFound) => forget(&id),
+                Err(Failure::NotFound | Failure::Forbidden) => forget(&id),
                 Err(err) => {
                     if detail.with_untracked(Option::is_none) {
                         load_error.set(Some(err.message()));
@@ -316,6 +337,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
 
     Effect::new(move |_| {
         let id = report_id.get();
+        read_seq.update_value(|seq| *seq += 1);
+        candidate_seq.update_value(|seq| *seq += 1);
+        loading.set(false);
         detail.set(None);
         stale.set(false);
         uncertain_ack.set(false);
@@ -329,7 +353,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         load(id, true);
     });
 
-    let reload = move || load(report_id.get_untracked(), false);
+    let reload = move || {
+        if !loading.get_untracked() && !in_flight.with_untracked(InFlightGuard::busy) {
+            load(report_id.get_untracked(), false);
+        }
+    };
 
     let go_back = move || {
         if !browser_back() {
@@ -338,15 +366,25 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let submit = move |disposition: StaffReportDisposition| {
-        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+        if loading.get_untracked()
+            || stale.get_untracked()
+            || in_flight.with_untracked(InFlightGuard::busy)
+        {
             return;
         }
         let Some(current) = detail.get_untracked() else {
             return;
         };
+        if !is_open(&current.report.status)
+            || report_id.with_untracked(|id| id != &current.report.report_id)
+            || reported_by_viewer(&current, session.principal().as_deref())
+        {
+            return;
+        }
         let raw_reason = reason.get_untracked();
         if let Some(msg) = decision_reason_error(&raw_reason) {
             reason_err.set(Some(msg.into()));
+            focus_element("fb-resolve-reason");
             return;
         }
         let related_decision_version = if needs_related_decision(lane, disposition) {
@@ -354,6 +392,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 Ok(version) => Some(version),
                 Err(msg) => {
                     related_err.set(Some(msg.into()));
+                    focus_element("fb-resolve-related");
                     return;
                 }
             }
@@ -378,12 +417,13 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         };
         leptos::task::spawn_local(async move {
             let reply = api::resolve_staff_report(lane, &id, &command).await;
-            if in_flight.is_disposed() || session.scope().as_ref() != Some(&scope) {
+            if in_flight.is_disposed()
+                || session.scope().as_ref() != Some(&scope)
+                || report_id.with_untracked(|current| current != &id)
+                || in_flight.try_update(|guard| guard.finish(&ticket)) != Some(true)
+            {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
             active_disposition.set(None);
             match reply {
                 Ok(resolution) => {
@@ -397,6 +437,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             d.report.version = resolution.version;
                         }
                     });
+                    candidate_seq.update_value(|seq| *seq += 1);
                     candidates.set(Candidates::Idle);
                     notice.set(Some(ActionNotice {
                         tone: Tone::Success,
@@ -415,43 +456,25 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     session.refused(&err);
                 }
                 Err(err @ (Failure::ReportDecisionMismatch | Failure::Invalid)) => {
-                    resolve_err.set(Some(err.message()));
                     if err == Failure::ReportDecisionMismatch {
                         related_err.set(Some(err.message()));
                         load_candidates(current.report.clone());
+                        focus_element("fb-resolve-related");
+                    } else {
+                        resolve_err.set(Some(err.message()));
+                        focus_element("fb-resolve-error");
                     }
                 }
-                Err(Failure::NotFound) => forget(&id),
+                Err(Failure::NotFound | Failure::Forbidden) => forget(&id),
                 Err(err) if err.write_outcome_uncertain() => {
-                    let trimmed = command.reason.clone();
-                    unsent_draft.set((!trimmed.is_empty()).then_some(trimmed));
-                    copied.set(false);
-                    copy_status.set(None);
                     uncertain_ack.set(true);
                     stale.set(true);
                     unsettled.set_value(Some(command));
-                    notice.set(Some(ActionNotice {
-                        tone: Tone::Warning,
-                        message: "Chưa rõ kết luận đã được ghi hay chưa. Bấm “Đọc lại báo cáo” để đối chiếu với hồ sơ trên máy chủ trước khi làm gì tiếp.".into(),
-                        reconcile: true,
-                    }));
-                    focus_element("fb-outcome");
+                    focus_element("fb-stale-notice");
                 }
-                Err(err @ (Failure::Conflict | Failure::ReportClosed)) => {
-                    let trimmed = command.reason.clone();
-                    unsent_draft.set((!trimmed.is_empty()).then_some(trimmed));
-                    copied.set(false);
-                    copy_status.set(None);
+                Err(Failure::Conflict | Failure::ReportClosed) => {
                     uncertain_ack.set(false);
                     stale.set(true);
-                    notice.set(Some(ActionNotice {
-                        tone: Tone::Warning,
-                        message: format!(
-                            "{} Bấm “Đọc lại báo cáo” để cập nhật; kết luận của bạn chưa được ghi.",
-                            err.message()
-                        ),
-                        reconcile: true,
-                    }));
                     focus_element("fb-stale-notice");
                 }
                 Err(err) => {
@@ -467,7 +490,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
-    let locked = Signal::derive(move || busy.get() || stale.get());
+    let locked = Signal::derive(move || busy.get() || stale.get() || loading.get());
     let field_mode = Signal::derive(move || {
         if locked.get() {
             FieldMode::Disabled
@@ -486,6 +509,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 }
             } else if stale.get() {
                 ActionState::disabled("Cần đọc lại báo cáo trước khi thao tác tiếp")
+            } else if loading.get() {
+                ActionState::disabled("Đang đọc hồ sơ")
             } else {
                 ActionState::Enabled
             }
@@ -517,6 +542,10 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     state=Signal::derive(move || {
                         if loading.get() {
                             ActionState::pending("Đang đọc")
+                        } else if stale.get() {
+                            ActionState::disabled("Dùng nút đọc lại ở thông báo")
+                        } else if busy.get() {
+                            ActionState::disabled("Đang ghi kết luận")
                         } else {
                             ActionState::Enabled
                         }
@@ -582,34 +611,34 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             </p>
                         </header>
 
-                        <div id="fb-stale-notice" class="vk-admin-focus-anchor" tabindex="-1">
-                            {move || stale.get().then(|| {
-                                let has_draft = unsent_draft.with(|d| d.as_ref().is_some_and(|s| !s.trim().is_empty()))
-                                    || reason.with(|s| !s.trim().is_empty());
-                                let (banner_title, banner_body) = conflict_banner_copy(uncertain_ack.get(), has_draft);
-                                view! {
-                                    <div class="vk-admin-conflict-banner" role="alert">
-                                        <div class="vk-admin-conflict-banner__body">
-                                            <b class="vk-admin-conflict-banner__title">{banner_title}</b>
-                                            <span class="vk-admin-conflict-banner__desc">{banner_body}</span>
-                                        </div>
-                                        <Button
-                                            id="fb-stale-reload"
-                                            variant=ButtonVariant::Tonal
-                                            leading=IconName::Refresh
-                                            state=Signal::derive(move || {
-                                                if loading.get() {
-                                                    ActionState::pending("Đang đọc lại…")
-                                                } else {
-                                                    ActionState::Enabled
-                                                }
-                                            })
-                                            on_press=move |_| reload()
-                                        >"Đọc lại báo cáo"</Button>
+                        {move || stale.get().then(|| {
+                            let has_draft = reason.with(|text| !text.trim().is_empty());
+                            let (banner_title, banner_body) = conflict_banner_copy(uncertain_ack.get(), has_draft);
+                            view! {
+                                <div id="fb-stale-notice" class="vk-admin-conflict-banner vk-admin-focus-anchor" tabindex="-1">
+                                    <div class="vk-admin-conflict-banner__body" role="alert">
+                                        <b class="vk-admin-conflict-banner__title">{banner_title}</b>
+                                        <span class="vk-admin-conflict-banner__desc">{banner_body}</span>
+                                        {move || notice.get().map(|notice| view! {
+                                            <span class="vk-admin-conflict-banner__desc">{notice.message}</span>
+                                        })}
                                     </div>
-                                }
-                            })}
-                        </div>
+                                    <Button
+                                        id="fb-stale-reload"
+                                        variant=ButtonVariant::Tonal
+                                        leading=IconName::Refresh
+                                        state=Signal::derive(move || {
+                                            if loading.get() {
+                                                ActionState::pending("Đang đọc lại…")
+                                            } else {
+                                                ActionState::Enabled
+                                            }
+                                        })
+                                        on_press=move |_| reload()
+                                    >"Đọc lại báo cáo"</Button>
+                                </div>
+                            }
+                        })}
 
                         <div class="vk-admin-detail-grid">
                             <div class="vk-admin-detail-area--evidence">
@@ -690,7 +719,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                         <Stack gap=Space::S4>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-actions-title">"Kết luận"</Heading>
                                             <div id="fb-outcome" class="vk-admin-focus-anchor" tabindex="-1" role="status" aria-live="polite">
-                                                <ActionNoticeView id="fb-notice" notice=notice on_reconcile=Callback::new(move |_| reload()) />
+                                                <Show when=move || !stale.get()>
+                                                    <ActionNoticeView id="fb-notice" notice=notice on_reconcile=Callback::new(move |_| reload()) />
+                                                </Show>
                                             </div>
                                             {if recused {
                                                 view! {
@@ -701,9 +732,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                             } else if open {
                                                 view! {
                                                     <div class="vk-admin-decision__form">
-                                                        <div id="fb-resolve-error">
-                                                            {move || resolve_err.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
-                                                        </div>
+                                                        {move || resolve_err.get().map(|message| view! {
+                                                            <div id="fb-resolve-error" class="vk-admin-focus-anchor" tabindex="-1">
+                                                                <InlineNotice tone=Tone::Error message />
+                                                            </div>
+                                                        })}
                                                         <TextArea
                                                             id="fb-resolve-reason"
                                                             label="Lý do xử lý"
@@ -719,6 +752,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                 if reason_err.get_untracked().is_some() {
                                                                     reason_err.set(None);
                                                                 }
+                                                                resolve_err.set(None);
                                                             }
                                                         />
                                                         <p id="fb-resolve-rule" class="vk-admin-char-count">
@@ -810,7 +844,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                 let result_tone = if report.status == "actioned" { "ok" } else { "neutral" };
                                                 view! {
                                                     <Stack gap=Space::S3>
-                                                        <div id="fb-resolution" class="vk-admin-result-card" data-tone=result_tone>
+                                                        <div id="fb-resolution" class="vk-admin-result-card vk-admin-focus-anchor" data-tone=result_tone tabindex="-1">
                                                             {match closing {
                                                                 Some(event) => view! {
                                                                     <b class="vk-admin-result-card__title">
@@ -838,23 +872,24 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                             }}
                                                         </div>
 
-                                                        {move || unsent_draft.get().map(|draft_text| view! {
+                                                        {move || unsent_draft.get().map(|draft_text| {
+                                                            let note = NodeRef::<html::P>::new();
+                                                            view! {
                                                             <div id="fb-unsent-draft" class="vk-admin-draft-card">
                                                                 <span class="vk-admin-draft-card__label">"Ghi chú nháp của bạn (chưa ghi)"</span>
-                                                                <p id="fb-draft-note" class="vk-admin-draft-card__text">{draft_text.clone()}</p>
+                                                                <p id="fb-draft-note" class="vk-admin-draft-card__text vk-admin-focus-anchor" tabindex="-1" node_ref=note>{draft_text.clone()}</p>
                                                                 <div class="vk-admin-actions">
                                                                     <Button
                                                                         id="fb-copy-draft"
                                                                         variant=ButtonVariant::Tonal
-                                                                        on_press=move |_| copy_draft_to_clipboard(draft_text.clone(), copied, copy_status)
-                                                                    >
-                                                                        {move || if copied.get() { "Đã sao chép" } else { "Sao chép ghi chú" }}
-                                                                    </Button>
+                                                                        on_press=move |_| copy_draft_to_clipboard(draft_text.clone(), note, copy_status)
+                                                                    >"Sao chép ghi chú"</Button>
                                                                 </div>
                                                                 {move || copy_status.get().map(|msg| view! {
                                                                     <p class="vk-admin-summary" role="status">{msg}</p>
                                                                 })}
                                                             </div>
+                                                            }
                                                         })}
                                                     </Stack>
                                                 }.into_any()

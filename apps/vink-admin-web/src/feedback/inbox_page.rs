@@ -150,8 +150,33 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                                         id=format!("fb-tab-{}", tab.key())
                                         class="vk-admin-tab"
                                         aria-selected=flag
+                                        aria-controls="fb-panel"
+                                        tabindex=move || if selected.get() { 0 } else { -1 }
                                         data-selected=flag
                                         on:click=move |_| store.select_tab(tab)
+                                        on:keydown=move |event| {
+                                            let next = match event.key().as_str() {
+                                                "ArrowLeft" | "ArrowRight" => match tab {
+                                                    InboxTab::Feedback => InboxTab::Escalated,
+                                                    InboxTab::Escalated => InboxTab::Feedback,
+                                                },
+                                                "Home" => InboxTab::Feedback,
+                                                "End" => InboxTab::Escalated,
+                                                _ => return,
+                                            };
+                                            event.prevent_default();
+                                            store.select_tab(next);
+                                            #[cfg(target_arch = "wasm32")]
+                                            {
+                                                use wasm_bindgen::JsCast;
+                                                if let Some(button) = document()
+                                                    .get_element_by_id(&format!("fb-tab-{}", next.key()))
+                                                    .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+                                                {
+                                                    let _ = button.focus();
+                                                }
+                                            }
+                                        }
                                     >
                                         {tab.label()}
                                     </button>
@@ -168,6 +193,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                     >"Đọc lại hộp"</Button>
                 </div>
 
+                <div id="fb-panel" role="tabpanel" aria-labelledby=move || format!("fb-tab-{}", active_tab.get().key())>
                 <div id="fb-status-filters" class="vk-admin-chips" role="group" aria-label="Trạng thái">
                     {StatusFilter::ALL
                         .into_iter()
@@ -182,7 +208,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                         .collect_view()}
                 </div>
                 <p id="fb-filter-scope" class="vk-admin-summary">
-                    "Hai luồng của App chỉ nhận con trỏ và giới hạn, không lọc theo trạng thái; ô trạng thái chỉ lọc các mục đã tải ở tab đang chọn."
+                    "Bộ lọc trạng thái chỉ áp dụng cho các mục đã tải trong tab này."
                 </p>
 
                 <p id="fb-summary" class="vk-admin-summary" role="status" aria-live="polite">
@@ -271,6 +297,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                             </Show>
                         </div>
                     </ContentRegion>
+                </div>
                 </div>
             </section>
         </section>

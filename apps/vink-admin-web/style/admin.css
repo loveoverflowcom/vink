@@ -1464,3 +1464,26 @@ body {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* The tabpanel keeps its filter and rows together during tab changes. */
+#fb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+#fb-tabs .vk-admin-tab {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+#fb-stale-reload,
+.vk-admin-decision__actions .vk-ui-button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+#fb-outcome:empty {
+  display: none;
+}
