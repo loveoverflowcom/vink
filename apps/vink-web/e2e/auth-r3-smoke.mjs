@@ -124,7 +124,7 @@ function inspectAuth(mode, contrast) {
       return { height: box(input).height, focused,
         underline: el.parentElement.classList.contains('vk-ui-field--underline') &&
           style.backgroundColor === clear && (autofill ? paint.backgroundClip === 'text' : paint.backgroundColor === clear) &&
-          [style, paint].every(s => s.borderWidth === '0px' && s.outlineWidth === '0px' &&
+          [style, paint].every(s => s.borderWidth === '0px' && (s.outlineStyle === 'none' || s.outlineWidth === '0px') &&
             s.borderRadius === '0px' && s.backgroundImage === 'none') && style.boxShadow === 'none' &&
           sameColumn(input),
         lineWidth: Number(line?.[2]), lineContrast: line ? contrast(line[1], host) : 0,
