@@ -6,12 +6,12 @@ use vink_ui::catalog::fixture;
 use vink_ui::identity_vectors::{BROKEN_WEBP_BASE64, PEOPLE, SAMPLE_WEBP_BASE64};
 use vink_ui::{
     ActionState, ActionSurface, Align, AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind,
-    AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, Container, Direction,
-    Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin, Heading,
-    HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
-    LinkTarget, LinkVariant, Measure, Person, RadioGroup, RadioVariant, Radius, SearchField,
-    SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone, Switch, Text,
-    TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope,
+    AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, CompactStepper,
+    Container, Direction, Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin,
+    Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
+    LinkTarget, LinkVariant, Measure, OtpField, Person, RadioGroup, RadioVariant, Radius,
+    SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone, Switch,
+    Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope,
     TypeRole,
 };
 
@@ -56,6 +56,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "action.link" => action_link(scenario == "long-label"),
         "action.filter-chip" => action_filter_chip(scenario),
         "field.text-field" => field_text(scenario),
+        "field.verification-code" => verification_code(scenario),
         "field.text-area" => field_area(scenario),
         "field.search-field" => field_search(scenario),
         "field.checkbox" => field_checkbox(scenario),
@@ -512,6 +513,25 @@ fn text_logger(
             }
         ));
     }
+}
+
+fn verification_code(scenario: &str) -> AnyView {
+    let on_second = scenario != "password";
+    let error = (scenario == "invalid").then(|| "Mã không đúng.".to_string());
+    view! {
+        <Container>
+            <Stack gap=Space::S4>
+                <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
+                    second="Mã email" on_second=Signal::stored(on_second) />
+                {on_second.then(|| view! {
+                    <OtpField id="preview-verification-code" label="Mã email"
+                        input_ref=NodeRef::new() error=Signal::stored(error)
+                        on_input=|_: TextInput| log("field.verification-code → Nhập mã mẫu") />
+                })}
+            </Stack>
+        </Container>
+    }
+    .into_any()
 }
 
 fn field_text(scenario: &str) -> AnyView {

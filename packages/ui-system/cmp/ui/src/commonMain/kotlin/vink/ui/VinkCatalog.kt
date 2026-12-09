@@ -6,7 +6,7 @@
 package vink.ui
 
 object VinkCatalog {
-    const val VERSION: String = "0.9.0"
+    const val VERSION: String = "0.10.0"
     val statuses: List<String> = listOf("implemented-unverified", "unsupported", "verified")
     val families: List<Pair<String, String>> = listOf("foundation" to "Nền tảng", "text" to "Chữ", "layout" to "Bố cục", "action" to "Hành động", "field" to "Nhập và chọn", "identity" to "Danh tính và hình ảnh", "state" to "Trạng thái và phản hồi", "navigation" to "Điều hướng và khung", "composition" to "Kết hợp", "screen" to "Màn Vink — Mẫu")
 
@@ -163,6 +163,15 @@ object VinkCatalog {
             scenarios = listOf(Scenario("default", "Mặc định"), Scenario("invalid", "Lỗi"), Scenario("read-only", "Chỉ đọc"), Scenario("disabled", "Không khả dụng"), Scenario("long-label", "Nhãn dài và giá trị 0"), Scenario("external-label", "Nhãn ngoài"), Scenario("underline", "Gạch chân")),
             leptos = "implemented-unverified",
             cmp = "implemented-unverified",
+        ),
+        CatalogEntry(
+            id = "field.verification-code",
+            family = "field",
+            label = "Tiến trình và mã xác thực",
+            summary = "Mẫu D0 gồm chỉ báo hai bước và một ô nhập mã native với sáu vạch. Dữ liệu mẫu tại chỗ.",
+            scenarios = listOf(Scenario("default", "Bước mã email"), Scenario("password", "Bước mật khẩu"), Scenario("invalid", "Mã email không đúng")),
+            leptos = "implemented-unverified",
+            cmp = "unsupported",
         ),
         CatalogEntry(
             id = "field.text-area",

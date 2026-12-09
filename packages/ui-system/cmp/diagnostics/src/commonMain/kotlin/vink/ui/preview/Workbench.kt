@@ -91,7 +91,7 @@ import vink.ui.contrast
 val REGISTERED = listOf("foundation.color-roles", "foundation.typography", "foundation.shape-spacing", "foundation.motion") + listOf(
     "text.text", "text.heading", "layout.surface", "layout.container", "layout.stack", "layout.grid", "layout.divider",
     "action.button", "action.icon-button", "action.link", "action.filter-chip", "action.toggle-action",
-    "field.text-field", "field.text-area", "field.search-field", "field.checkbox", "field.radio", "field.switch", "field.select", "field.form",
+    "field.text-field", "field.verification-code", "field.text-area", "field.search-field", "field.checkbox", "field.radio", "field.switch", "field.select", "field.form",
     "identity.icon", "identity.avatar", "identity.avatar-group", "identity.author-byline", "identity.image-frame",
     "state.loading", "state.progress", "state.empty", "state.error", "state.notice", "state.status", "state.dialog", "state.playground",
     "navigation.rail", "navigation.bottom-bar", "navigation.top-bar", "navigation.scaffold", "navigation.overlay", "navigation.adapter",

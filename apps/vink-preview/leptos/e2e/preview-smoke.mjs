@@ -1963,6 +1963,60 @@ async function underlineFields(page) {
   await page.viewport(1440);
 }
 
+async function verificationCodeFields(page) {
+  const entry = 'field.verification-code';
+  await page.viewport(320);
+  await page.choose('scale', '200%');
+  await page.open(entry, 'password');
+  check(await page.eval(`(() => {
+    const stepper = document.querySelector('#specimen-scope .vk-ui-compact-stepper');
+    const current = stepper.querySelectorAll('[aria-current="step"]');
+    const marker = current[0]?.firstElementChild;
+    return stepper.getAttribute('aria-label') === 'Tiến trình xác thực' && current.length === 1 &&
+      current[0].lastElementChild.textContent === 'Mật khẩu' && marker.getAttribute('aria-hidden') === 'true' &&
+      getComputedStyle(marker).fontWeight === '600';
+  })()`), 'password step is current and its decorative number keeps weight 600');
+
+  await page.open(entry);
+  await page.click('#preview-verification-code');
+  await page.send('Input.insertText', { text: '123456' });
+  check(await page.eval(`(() => {
+    const scope = document.getElementById('specimen-scope');
+    const input = document.getElementById('preview-verification-code');
+    const current = scope.querySelectorAll('.vk-ui-compact-stepper [aria-current="step"]');
+    const previous = scope.querySelector('.vk-ui-compact-stepper [data-complete="true"]');
+    const cells = [...scope.querySelectorAll('.vk-ui-otp__indicators > span')].map(cell => cell.getBoundingClientRect());
+    return current.length === 1 && current[0].lastElementChild.textContent === 'Mã email' &&
+      previous?.lastElementChild.textContent === 'Mật khẩu' && scope.querySelectorAll('input').length === 1 &&
+      input.inputMode === 'numeric' && input.autocomplete === 'one-time-code' &&
+      input === document.activeElement && input.value === '123456' && input.selectionStart === 6 &&
+      getComputedStyle(input).fontFamily.includes('monospace') && cells.length === 6 &&
+      cells[0].width > 0 && cells.every(cell => Math.abs(cell.width - cells[0].width) < 1) &&
+      document.documentElement.scrollWidth <= innerWidth;
+  })()`), 'code step keeps a single native input and six equal positions at 320px and 200% text');
+  await page.eval('document.getElementById("specimen-scope").scrollIntoView({block: "center"})');
+  await page.capture('field.verification-code--filled--light--320--text200', { fullPage: false });
+
+  await page.viewport(390);
+  await page.choose('theme', 'Tối');
+  await page.open(entry, 'invalid');
+  check(await page.eval(`(() => {
+    const input = document.getElementById('preview-verification-code');
+    const error = document.getElementById(input.id + '-error');
+    const cells = [...input.parentElement.querySelectorAll('.vk-ui-otp__indicators > span')];
+    return input.getAttribute('aria-invalid') === 'true' &&
+      input.getAttribute('aria-describedby')?.split(' ').includes(error?.id) &&
+      error.textContent === 'Mã không đúng.' && cells.length === 6 &&
+      cells.every(cell => getComputedStyle(cell).borderBottomColor === getComputedStyle(error).color);
+  })()`), 'invalid code associates the error and paints all six indicators with the error color');
+  await page.eval('document.getElementById("specimen-scope").scrollIntoView({block: "center"})');
+  await page.capture('field.verification-code--invalid--dark--390--text200', { fullPage: false });
+
+  await page.choose('theme', 'Sáng');
+  await page.choose('scale', '100%');
+  await page.viewport(1440);
+}
+
 async function reflow(page) {
   // One navigation per scenario and scale, then every width: Chrome throttles rapid hash changes.
   for (const scale of ['100%', '200%']) {
@@ -2387,7 +2441,8 @@ try {
   const version = await cdp.send('Browser.getVersion');
   const literaryOnly = args['literary-only'] === '1';
   const reputationOnly = args['reputation-only'] === '1';
-  const fullSuite = !literaryOnly && !reputationOnly &&
+  const verificationOnly = args['verification-code-only'] === '1';
+  const fullSuite = !literaryOnly && !reputationOnly && !verificationOnly &&
     args['overlays-only'] !== '1' && args['actions-only'] !== '1' && args['selects-only'] !== '1';
   if (fullSuite) {
     await mediaHydration(page);
@@ -2398,7 +2453,8 @@ try {
   // The debug WASM can be large after the separate hydration fixture. Give bootstrap its own
   // bounded wait; interaction assertions retain the shorter default timeout.
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
-  if (reputationOnly) await discoveryReputation(page);
+  if (verificationOnly) await verificationCodeFields(page);
+  else if (reputationOnly) await discoveryReputation(page);
   else if (literaryOnly) await literarySpecimens(page);
   else if (args['selects-only'] === '1') { await selectChevron(page); await formatSelect(page); }
   else if (args['actions-only'] === '1') { await actionSurfaces(page); await toggles(page); }
@@ -2421,6 +2477,7 @@ try {
     await compactVietnameseWords(page);
     await search(page);
     await underlineFields(page);
+    await verificationCodeFields(page);
     await screenPatterns(page);
     await reflow(page);
     await captures(page);
