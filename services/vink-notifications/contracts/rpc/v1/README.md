@@ -122,8 +122,7 @@ khi xét push. Kết luận dùng chung hợp đồng ingest hiện có.
 [Fixture intent](fixtures/web-push.decision-intents.json) · [SSOT](../../../../../docs/domains/notifications/web-push.md#allowlist-v1).
 
 Đặc tả #937 · [Authority và recovery](../../../../../docs/domains/notifications/web-push.md) ·
-[Fixtures](fixtures/web-push.contract.json). Cả bốn route dành cho inbox socket của Gateway ở lát runtime
-và mang `contract_only` trong catalog. Schema `inbox.proto`; `application/protobuf`,
+[Fixtures](fixtures/web-push.contract.json). Cả bốn route dành cho inbox socket của Gateway ở lát runtime #938. Mặc định khả năng đăng ký tắt. Schema `inbox.proto`; `application/protobuf`,
 `Cache-Control: no-store`, body tối đa 4 KiB. Xác thực Unix peer trước khi đọc body.
 
 | Đường dẫn dưới `/v1/inboxes/{recipient}/push/` | Request → Response |
@@ -139,6 +138,10 @@ Notifications xét scope trước khi đọc hoặc ghi. Config trả installati
 cho command; update/revoke còn phải kèm binding generation. Exact retry kiểm epoch và authority
 hiện tại, đồng thời kiểm generation đã commit vẫn là kết quả mới nhất trước khi trả receipt.
 Gateway giữ quan hệ giữa token scope Product và revision của RPC.
+
+`POST /v1/push/deny-session` nhận tham chiếu Product không dùng đăng nhập từ peer App
+trên inbox socket. Nó ghi deny fence của phiên và thu hồi các binding liên quan trong cùng
+giao dịch. Worker kiểm lại phiên qua App và Identity ngay trước gửi.
 
 Dùng common RPC `ErrorEnvelope`. Code cho version, scope, generation, quota, subscription,
 payload và idempotency theo [Product contract](../../../../vink-app/contracts/http/v1/notifications.md#web-push-v1).

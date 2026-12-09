@@ -355,3 +355,12 @@ message AccountDeletionStatusResponse {
 message AccountDeletionPendingResponse {
   repeated AccountDeletionReceipt receipts = 1;
 }
+
+// The App can inspect a live Product session without handling its browser credential.
+message ProductSessionReferenceRequest {
+  string reference = 1;
+}
+
+message ProductSessionReferenceResponse {
+  optional string subject = 1;
+}

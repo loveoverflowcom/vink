@@ -445,6 +445,17 @@ pub struct AccountDeletionPendingResponse {
     #[prost(message, repeated, tag = "1")]
     pub receipts: ::prost::alloc::vec::Vec<AccountDeletionReceipt>,
 }
+/// The App can inspect a live Product session without handling its browser credential.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ProductSessionReferenceRequest {
+    #[prost(string, tag = "1")]
+    pub reference: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ProductSessionReferenceResponse {
+    #[prost(string, optional, tag = "1")]
+    pub subject: ::core::option::Option<::prost::alloc::string::String>,
+}
 /// Purpose for which an Identity session is issued or verified (#744).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]

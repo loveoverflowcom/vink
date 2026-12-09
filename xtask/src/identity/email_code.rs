@@ -9,6 +9,8 @@
 //! authentication: no real provider (Resend), TLS, DNS or mailbox is involved, and no browser
 //! runs here (cookies are sent by this client exactly as the App set them).
 
+mod web_push;
+
 use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;

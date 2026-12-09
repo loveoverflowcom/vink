@@ -326,6 +326,7 @@ impl IdentityResolver for IdentityService {
                     subject,
                     authenticated_at,
                     expires_at,
+                    ..
                 }) => match (
                     SubjectKey::new(&authority, &subject),
                     authenticated_at,

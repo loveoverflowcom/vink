@@ -214,3 +214,13 @@ message WebPushUpdateRequest {
 message WebPushRevokeRequest {
   WebPushCommand command = 1;
 }
+
+message WebPushDenySessionRequest {
+  string environment = 1;
+  string session_reference = 2;
+  int64 session_expiry_unix = 3;
+}
+
+message WebPushDenySessionResponse {
+  bool recorded = 1;
+}

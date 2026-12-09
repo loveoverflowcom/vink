@@ -141,6 +141,8 @@ pub struct AppState {
     pub leptos: LeptosOptions,
     /// The Notification Service inbox (#348); `None` answers `503 dependency_unavailable`.
     pub notifications: Option<Arc<dyn crate::notification_inbox::NotificationInbox>>,
+    pub(crate) push_socket: Option<crate::notification_inbox::SocketInbox>,
+    pub(crate) push_environment: Option<Arc<str>>,
     /// Last verified badge counts, served as `stale` within their bound when a dependency fails.
     pub badges: Arc<notifications::BadgeCache>,
     /// Server key for HMAC work-view dedupe digests (`VINK_WORK_VIEW_DIGEST_KEY`); `None` in
@@ -193,6 +195,8 @@ impl AppState {
             #[cfg(feature = "legacy-ssr")]
             leptos,
             notifications: None,
+            push_socket: None,
+            push_environment: None,
             badges: Arc::default(),
             work_view_digest_key: None,
             work_view_limiter: Arc::default(),
@@ -255,6 +259,17 @@ impl AppState {
 
     pub fn with_directory(mut self, directory: Arc<dyn PrincipalDirectory>) -> Self {
         self.directory = directory;
+        self
+    }
+
+    /// Enable the private local Web Push fixture for this App instance.
+    pub fn with_local_push(
+        mut self,
+        environment: String,
+        transport: crate::notification_inbox::InboxTransport,
+    ) -> Self {
+        self.push_environment = Some(Arc::from(environment));
+        self.push_socket = Some(crate::notification_inbox::SocketInbox::new(transport));
         self
     }
 
@@ -403,6 +418,8 @@ fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
     };
     tracing::debug_span!("request", method = %request.method(), path)
 }
+
+pub use notifications::push_authority::start_push_authority;
 
 pub fn api_router(state: AppState) -> Router {
     routes(&state)

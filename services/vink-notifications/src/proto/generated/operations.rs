@@ -72,6 +72,76 @@ pub const NOTIFICATIONS_RPC_NOTIFICATIONS_MARK_ALL_READ: OperationMeta = Operati
     cacheable: false,
 };
 
+pub const NOTIFICATIONS_RPC_NOTIFICATIONS_PUSH_CONFIG: OperationMeta = OperationMeta {
+    operation_id: "notifications-rpc.notifications.push_config",
+    domain: "notifications",
+    surface: "notifications-rpc",
+    method: "POST",
+    path_template: "/v1/inboxes/{recipient}/push/config",
+    proto_schema: "vink/notifications/inbox/v1/inbox.proto",
+    proto_request: Some("vink.notifications.inbox.v1.WebPushConfigRequest"),
+    proto_response: "vink.notifications.inbox.v1.WebPushConfig",
+    proto_error: "vink.notifications.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const NOTIFICATIONS_RPC_NOTIFICATIONS_PUSH_DENY_SESSION: OperationMeta = OperationMeta {
+    operation_id: "notifications-rpc.notifications.push_deny_session",
+    domain: "notifications",
+    surface: "notifications-rpc",
+    method: "POST",
+    path_template: "/v1/push/deny-session",
+    proto_schema: "vink/notifications/inbox/v1/inbox.proto",
+    proto_request: Some("vink.notifications.inbox.v1.WebPushDenySessionRequest"),
+    proto_response: "vink.notifications.inbox.v1.WebPushDenySessionResponse",
+    proto_error: "vink.notifications.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const NOTIFICATIONS_RPC_NOTIFICATIONS_PUSH_REGISTER: OperationMeta = OperationMeta {
+    operation_id: "notifications-rpc.notifications.push_register",
+    domain: "notifications",
+    surface: "notifications-rpc",
+    method: "POST",
+    path_template: "/v1/inboxes/{recipient}/push/register",
+    proto_schema: "vink/notifications/inbox/v1/inbox.proto",
+    proto_request: Some("vink.notifications.inbox.v1.WebPushRegisterRequest"),
+    proto_response: "vink.notifications.inbox.v1.WebPushBinding",
+    proto_error: "vink.notifications.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const NOTIFICATIONS_RPC_NOTIFICATIONS_PUSH_REVOKE: OperationMeta = OperationMeta {
+    operation_id: "notifications-rpc.notifications.push_revoke",
+    domain: "notifications",
+    surface: "notifications-rpc",
+    method: "POST",
+    path_template: "/v1/inboxes/{recipient}/push/revoke",
+    proto_schema: "vink/notifications/inbox/v1/inbox.proto",
+    proto_request: Some("vink.notifications.inbox.v1.WebPushRevokeRequest"),
+    proto_response: "vink.notifications.inbox.v1.WebPushBinding",
+    proto_error: "vink.notifications.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const NOTIFICATIONS_RPC_NOTIFICATIONS_PUSH_UPDATE: OperationMeta = OperationMeta {
+    operation_id: "notifications-rpc.notifications.push_update",
+    domain: "notifications",
+    surface: "notifications-rpc",
+    method: "PUT",
+    path_template: "/v1/inboxes/{recipient}/push/update",
+    proto_schema: "vink/notifications/inbox/v1/inbox.proto",
+    proto_request: Some("vink.notifications.inbox.v1.WebPushUpdateRequest"),
+    proto_response: "vink.notifications.inbox.v1.WebPushBinding",
+    proto_error: "vink.notifications.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
 pub const NOTIFICATIONS_RPC_NOTIFICATIONS_READ: OperationMeta = OperationMeta {
     operation_id: "notifications-rpc.notifications.read",
     domain: "notifications",

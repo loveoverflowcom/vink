@@ -1677,12 +1677,31 @@ async fn file_appeal(app: &Router, revision: &str) -> Value {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: PgPool) {
     let app = app(&pool).await;
+    vink_app::persistence::notification::set_activation(&pool, true, "#732 reverse test")
+        .await
+        .unwrap();
     let first = first_publication::exact_time(&pool, dev_seed::SAMPLE_WORK).await;
     let revision = reject_for_appeal(&pool, &app).await;
     let (a, b) = tokio::join!(file_appeal(&app, &revision), file_appeal(&app, &revision));
     assert_eq!(a["appeal"]["id"], b["appeal"]["id"]);
     assert_ne!(a["replayed"], b["replayed"]);
     assert_eq!(a["appeal"]["notice"], "not_sent");
+    let events = || async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT envelope FROM notification_events WHERE event_type = 'work.moderation.decided'
+             AND envelope::jsonb->'target'->>'revision_id' = $1
+             ORDER BY (envelope::jsonb->>'source_order')::bigint",
+        )
+        .bind(&revision)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(
+        events().await.len(),
+        1,
+        "filing and duplicate receipt are silent"
+    );
     let golden: Value = serde_json::from_str(include_str!(
         "../../contracts/http/v1/fixtures/appeal.open.json"
     ))
@@ -1822,6 +1841,14 @@ async fn work_appeal_deduplicates_and_only_admin_concludes_with_history(pool: Pg
     assert!(latest["reason_code"].is_null());
     assert_eq!((row.0, row.1.as_str()), (3, "admin"));
     assert!(row.2.is_some());
+    let decisions = events().await;
+    assert_eq!(decisions.len(), 2);
+    let reversed: Value = serde_json::from_str(&decisions[1]).unwrap();
+    assert_eq!(reversed["event_type"], "work.moderation.decided");
+    assert_eq!(reversed["semantic_kind"], "approved");
+    assert_eq!(reversed["source_order"], 3);
+    assert_eq!(reversed["target"]["decision_version"], 3);
+    assert_eq!(reversed["recipients"], json!([dev_seed::SAMPLE_AUTHOR]));
     let (status, _, body) = call(
         &app,
         "POST",

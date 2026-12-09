@@ -129,6 +129,23 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
     run.no_secrets_in_logs()
 }
 
+pub(crate) fn verify_live_push(
+    identity: &Scratch<'_>,
+    notifications: &crate::notifications::Scratch<'_>,
+) -> Result<(), String> {
+    let dir = lifecycle::run_directory(identity.root, "verify-api-notifications-web-push")?;
+    let sockets = lifecycle::SocketDir::new()?;
+    let run = Run {
+        scratch: identity,
+        dir,
+        socket: sockets.0.join("identity.sock"),
+        serve_api: true,
+    };
+    run.prepare()?;
+    run.web_push_live(notifications)?;
+    run.no_secrets_in_logs()
+}
+
 struct Run<'a> {
     scratch: &'a Scratch<'a>,
     dir: PathBuf,

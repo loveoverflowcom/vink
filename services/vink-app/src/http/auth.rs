@@ -674,11 +674,15 @@ async fn establish_session(
     if clear_challenge {
         headers.append(header::SET_COOKIE, clear(CHALLENGE_COOKIE));
     }
-    if let Some(previous) = previous.filter(|previous| *previous != session.credential)
-        && client.revoke(&previous).await.is_err()
-    {
-        // The browser no longer holds it; it expires on its own.
-        tracing::warn!("could not revoke the session replaced by a new sign-in");
+    if let Some(previous) = previous.filter(|previous| *previous != session.credential) {
+        deny_local_push(state, client, &previous).await;
+        if client.revoke(&previous).await.is_err() {
+            if state.push_environment.is_some() {
+                revoke().await;
+                return Err(ApiError::DependencyUnavailable);
+            }
+            tracing::warn!("could not revoke the session replaced by a new sign-in");
+        }
     }
     Ok(response)
 }
@@ -765,6 +769,24 @@ async fn account(
     })
 }
 
+async fn deny_local_push(state: &AppState, client: &IdentityClient, credential: &str) {
+    let (Some(socket), Some(environment)) = (&state.push_socket, &state.push_environment) else {
+        return;
+    };
+    if let Ok(Verification::Authenticated {
+        session_id: Some(id),
+        expires_at: Some(expiry),
+        ..
+    }) = client.verify(credential).await
+        && socket
+            .deny_push_session(environment, id, expiry)
+            .await
+            .is_err()
+    {
+        tracing::warn!("Web Push retirement unavailable; send authority will use Identity");
+    }
+}
+
 /// `DELETE /auth/session`: logout. Succeeds only when Identity revoked the session (or there was
 /// nothing to revoke); during an outage the cookie stays so the person can retry, and the session
 /// cannot authorize anything meanwhile because it cannot be verified.
@@ -775,6 +797,7 @@ async fn sign_out(
     let (parts, _) = request.into_parts();
     if let (Some(credential), Some(client)) = (presented_credential(&parts), state.sign_in.as_ref())
     {
+        deny_local_push(&state, client, credential).await;
         match client.revoke(credential).await {
             Ok(_) | Err(CallError::NoAuthority) => {}
             Err(error) => return Err(unavailable(error)),

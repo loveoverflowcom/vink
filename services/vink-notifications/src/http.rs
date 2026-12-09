@@ -36,6 +36,9 @@ use crate::proto::{
 use crate::rollup::MAX_STALENESS_SECONDS;
 use crate::server::Peer;
 use crate::store::{self, Command, InboxError};
+use crate::web_push::{Epoch, bindings::Push};
+
+mod web_push;
 
 pub mod wire;
 
@@ -72,6 +75,8 @@ pub struct NotificationState {
     scope: Scope,
     clock: Clock,
     deadline: Duration,
+    push_epoch: Option<Arc<Epoch>>,
+    push: Option<Arc<Push>>,
 }
 
 impl NotificationState {
@@ -82,6 +87,8 @@ impl NotificationState {
             scope,
             clock: Arc::new(OffsetDateTime::now_utc),
             deadline: DEADLINE,
+            push_epoch: None,
+            push: None,
         }
     }
 
@@ -93,6 +100,16 @@ impl NotificationState {
 
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
+        self
+    }
+
+    pub fn with_push_epoch(mut self, epoch: Arc<Epoch>) -> Self {
+        self.push_epoch = Some(epoch);
+        self
+    }
+
+    pub fn with_push(mut self, push: Arc<Push>) -> Self {
+        self.push = Some(push);
         self
     }
 
@@ -155,7 +172,8 @@ pub fn router(state: NotificationState) -> Router {
             .route("/v1/inboxes/{recipient}/groups", get(groups))
             .route("/v1/inboxes/{recipient}/seen", post(seen))
             .route("/v1/inboxes/{recipient}/read", post(read))
-            .route("/v1/inboxes/{recipient}/mark-all-read", post(mark_all_read)),
+            .route("/v1/inboxes/{recipient}/mark-all-read", post(mark_all_read))
+            .merge(web_push::routes()),
     }
     .layer(middleware::from_fn_with_state(state.clone(), deadline))
     .layer(middleware::from_fn_with_state(
@@ -301,7 +319,18 @@ async fn ingest(
     let mut applied = 0usize;
     let mut signals = 0usize;
     for item in &request.events {
-        let ingested = store::ingest(&state.pool, item.event_id, &item.envelope, state.now()).await;
+        let ingested = store::ingest_with_push(
+            &state.pool,
+            item.event_id,
+            &item.envelope,
+            state.now(),
+            state
+                .push
+                .as_deref()
+                .map(Push::epoch)
+                .or(state.push_epoch.as_deref()),
+        )
+        .await;
         if ingested.status == store::IngestStatus::Applied {
             applied += 1;
         }

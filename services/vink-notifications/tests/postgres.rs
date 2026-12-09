@@ -32,6 +32,8 @@ mod recovery;
 mod retention;
 #[path = "postgres/ung.rs"]
 mod ung;
+#[path = "postgres/web_push.rs"]
+mod web_push;
 
 pub const CALLER: u32 = 501;
 pub const T0: OffsetDateTime = datetime!(2026-11-21 00:00 UTC);
@@ -351,7 +353,12 @@ async fn serve_is_not_ready_until_migrated_and_migrating_twice_is_a_no_op(pool: 
     let first = migrate(&pool).await.unwrap();
     assert_eq!(
         first.applied,
-        vec![20261128000000, 20261129000000, 20261202000000]
+        vec![
+            20261128000000,
+            20261129000000,
+            20261202000000,
+            20261209000000
+        ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Current);
@@ -365,7 +372,7 @@ async fn serve_is_not_ready_until_migrated_and_migrating_twice_is_a_no_op(pool: 
 }
 
 #[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
-async fn the_service_owns_only_inbox_tables(pool: PgPool) {
+async fn the_service_owns_only_notification_tables(pool: PgPool) {
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' ORDER BY 1",
     )
@@ -386,7 +393,17 @@ async fn the_service_owns_only_inbox_tables(pool: PgPool) {
             "recovery_changes",
             "recovery_state",
             "tham_marks",
-            "ung_marks"
+            "ung_marks",
+            "web_push_bindings",
+            "web_push_commands",
+            "web_push_decisions",
+            "web_push_endpoint_tags",
+            "web_push_epoch",
+            "web_push_installations",
+            "web_push_intents",
+            "web_push_jobs",
+            "web_push_key_windows",
+            "web_push_revoked_sessions",
         ]
     );
 }

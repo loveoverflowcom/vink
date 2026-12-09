@@ -751,7 +751,7 @@ giai đoạn Design/Web sau khi hợp đồng và API BE sẵn sàng:
 ## Web Push V1
 
 Đặc tả #937 · [Owner và threat model](../../../../../docs/domains/notifications/web-push.md) ·
-[Fixture](fixtures/web-push.contract.json). Catalog `contract_only` giữ route dự thảo và schema.
+[Fixture](fixtures/web-push.contract.json). #938 mount route cho fixture local. Khả năng đăng ký mặc định tắt.
 
 Kết luận giữ nguyên và đảo của #732 dùng cùng `work.moderation.decided` do Publication/Moderation
 phát cho bản ghi `(work_id, revision_id, decision_version)` mới. Gateway chỉ chiếu nhãn kết luận

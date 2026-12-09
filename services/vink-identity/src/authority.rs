@@ -186,6 +186,16 @@ impl Authority {
         }
     }
 
+    pub(crate) async fn product_session_subject(
+        &self,
+        reference: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, AuthorityError> {
+        Ok(self
+            .native(Method::Sessions)?
+            .product_session_subject(reference)
+            .await?)
+    }
+
     // --- Sessions ---
 
     /// Logout. `true` only when the credential names an active session of this purpose.
