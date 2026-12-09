@@ -146,6 +146,21 @@ pub fn kind_label(kind: &str) -> String {
     }
 }
 
+/// Compact pill tone and label for R2 07/08 list rows and detail headers.
+pub fn row_kind_pill(report: &StaffReportSummary) -> (&'static str, String) {
+    match report.kind.as_str() {
+        "content_work" => ("warn", "Tác phẩm".into()),
+        "content_comment" => ("mod-group", "Nhận xét".into()),
+        "account_privacy_tech" => match report.reason.as_str() {
+            "account" => ("info", "Tài khoản".into()),
+            "privacy" => ("mod-group", "Quyền riêng tư".into()),
+            "technical" => ("neutral", "Kỹ thuật".into()),
+            _ => ("info", "Phản hồi".into()),
+        },
+        other => ("neutral", kind_label(other)),
+    }
+}
+
 pub fn reason_label(reason: &str) -> String {
     match reason {
         "account" => "Tài khoản".into(),
@@ -330,6 +345,47 @@ pub fn parse_related(raw: &str) -> Result<i64, &'static str> {
         Ok(version) if version > 0 => Ok(version),
         _ => Err("Nhập phiên bản quyết định là số nguyên dương (ví dụ 3)."),
     }
+}
+
+/// R2 09/14: pre-readback conflict/unknown-ACK banner copy shown while resolution controls stay locked.
+pub fn conflict_banner_copy(uncertain: bool, has_draft: bool) -> (&'static str, String) {
+    let draft_prefix = if has_draft {
+        "Có ghi chú nháp · "
+    } else {
+        ""
+    };
+    if uncertain {
+        (
+            "Chưa rõ kết luận đã được ghi hay chưa",
+            format!(
+                "{draft_prefix}kết luận của bạn chưa được xác nhận. Bấm “Đọc lại báo cáo” để đối chiếu với máy chủ trước khi thao tác tiếp."
+            ),
+        )
+    } else {
+        (
+            "Hồ sơ vừa thay đổi bởi một kết luận khác",
+            format!(
+                "{draft_prefix}kết luận của bạn chưa được ghi. Bấm “Đọc lại báo cáo” để xem trạng thái hiện hành."
+            ),
+        )
+    }
+}
+
+/// Keeps a non-empty unsent draft in a separate copyable card only when the server closed the
+/// report via another conclusion (never when our lost-ACK command actually committed, nor while
+/// the editable form is still open).
+pub fn draft_after_reconcile(
+    unsent_draft: Option<&str>,
+    reconciled: Option<&Reconciled>,
+    report_is_open: bool,
+) -> Option<String> {
+    if report_is_open || matches!(reconciled, Some(Reconciled::Ours)) {
+        return None;
+    }
+    unsent_draft
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// The inbox summary line for the active tab.
@@ -583,5 +639,41 @@ mod tests {
             vec![event(2, "escalated", "m"), event(3, "dismissed", "admin-b")],
         );
         assert_eq!(reconcile(&other, &command, Some("me")), Reconciled::Other);
+    }
+
+    #[test]
+    fn row_kind_pills_and_conflict_recovery_copy_follow_r2_rules() {
+        let work = summary_of("content_work", "escalated", 2);
+        assert_eq!(row_kind_pill(&work), ("warn", "Tác phẩm".to_string()));
+        let comment = summary_of("content_comment", "escalated", 2);
+        assert_eq!(
+            row_kind_pill(&comment),
+            ("mod-group", "Nhận xét".to_string())
+        );
+
+        let mut privacy = summary_of("account_privacy_tech", "open", 1);
+        privacy.reason = "privacy".into();
+        assert_eq!(
+            row_kind_pill(&privacy),
+            ("mod-group", "Quyền riêng tư".to_string())
+        );
+
+        let (title, body) = conflict_banner_copy(false, true);
+        assert!(title.contains("kết luận khác"));
+        assert!(body.contains("Có ghi chú nháp"));
+        assert!(body.contains("Đọc lại báo cáo"));
+
+        assert_eq!(
+            draft_after_reconcile(Some("  Nháp chưa ghi  "), Some(&Reconciled::Other), false),
+            Some("Nháp chưa ghi".to_string())
+        );
+        assert_eq!(
+            draft_after_reconcile(Some("  Nháp  "), Some(&Reconciled::Ours), false),
+            None
+        );
+        assert_eq!(
+            draft_after_reconcile(Some("  Nháp  "), Some(&Reconciled::NotWritten), true),
+            None
+        );
     }
 }

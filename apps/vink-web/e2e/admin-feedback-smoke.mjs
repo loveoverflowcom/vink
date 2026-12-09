@@ -9,7 +9,7 @@ import { setInput, staffSignInFull, submitPublicWork } from './admin-moderation-
 const frame = (page) => page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await frame(page);
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
@@ -21,12 +21,6 @@ async function checkNoOverflow(page, label, check) {
 const summaryReady = (tab) =>
   `document.querySelector('#fb-tab-${tab}')?.getAttribute('aria-selected') === 'true' && ` +
   "/^(Không có|Đã tải)/.test(document.querySelector('#fb-summary')?.textContent.trim() ?? '')";
-
-async function openDialog(page, button) {
-  await page.click(button);
-  await page.waitFor("Boolean(document.querySelector('#fb-resolve-dialog')?.open)", `${button} opens the resolve dialog`);
-  await frame(page);
-}
 
 async function report(page, body) {
   const res = await post(page, '/api/v1/reports', body);
@@ -157,19 +151,17 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   );
   check(true, '#881 AC-01: Back keeps lane, page and focus');
 
-  // ---- AC-02: related decision must be a recorded action; mismatch keeps the dialog open -----
+  // ---- AC-02: related decision must be a recorded action; mismatch keeps the inline form editable -----
   await staff.click(`#fb-item-${workReport}`);
   await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.count === '0'", 'no recorded decision yet');
-  await openDialog(staff, '#fb-action-actioned');
   await setInput(staff, '#fb-resolve-reason', 'Đã gỡ bản công khai vi phạm.');
   await setInput(staff, '#fb-resolve-related', '99');
-  await staff.click('#fb-resolve-confirm');
+  await staff.click('#fb-action-actioned');
   await staff.waitFor(
-    "Boolean(document.querySelector('#fb-resolve-dialog')?.open) && document.querySelector('#fb-resolve-error')?.textContent.includes('không khớp')",
-    'report_decision_mismatch keeps the dialog open with the reason',
+    "document.querySelector('#fb-resolve-error')?.textContent.includes('không khớp') && document.querySelector('#fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'",
+    'report_decision_mismatch keeps the inline form editable with the reason',
   );
   check(true, '#881 AC-03: report_decision_mismatch lets the Admin pick another decision');
-  await staff.click('#fb-resolve-cancel');
 
   const postReview = await call(staff, `/api/v1/staff/moderation/works/${workId}/post-review`);
   assert.equal(postReview.status, 200, 'post-review readable');
@@ -183,13 +175,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
 
   await staff.click('#fb-reload-detail');
   await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.count === '1'", 'the withdrawal is offered as the related decision');
-  await openDialog(staff, '#fb-action-actioned');
-  check(
-    await staff.eval(`document.querySelector('#fb-resolve-related')?.value === '${decisionVersion}'`),
-    '#881 AC-02: the recorded withdrawal is preselected as the related decision',
-  );
+  await setInput(staff, '#fb-resolve-related', String(decisionVersion));
   await setInput(staff, '#fb-resolve-reason', 'Đã gỡ bản công khai vi phạm.');
-  await staff.click('#fb-resolve-confirm');
+  await staff.click('#fb-action-actioned');
   await staff.waitFor(
     `document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && document.querySelector('#fb-resolution')?.textContent.includes('v${decisionVersion}')`,
     'escalated report actioned with the related decision',
@@ -206,21 +194,24 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   await staff.waitFor("Boolean(document.querySelector('#fb-recused')) && !document.querySelector('#fb-action-actioned')", 'own feedback is recused');
   check(true, '#881 AC-02: an Admin cannot resolve feedback they filed');
 
-  // ---- AC-03: two sessions on one report record one resolution -------------------------------
+  // ---- AC-03 & #928 AC-04: two sessions on one report lock on 409, read back, and keep unsent draft ----
   await staff.goto(origin + `/phan-hoi/tai-khoan/${f2}`);
   await staff2.goto(origin + `/phan-hoi/tai-khoan/${f2}`);
   await staff.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'staff1 sees f2 open');
   await staff2.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'staff2 sees f2 open');
-  await openDialog(staff2, '#fb-action-dismissed');
   await setInput(staff2, '#fb-resolve-reason', 'Đã chuyển nhóm kỹ thuật.');
-  await staff2.click('#fb-resolve-confirm');
+  await staff2.click('#fb-action-dismissed');
   await staff2.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'", 'staff2 dismisses f2');
-  await openDialog(staff, '#fb-action-actioned');
   await setInput(staff, '#fb-resolve-reason', 'Đã sửa lỗi tải trang.');
-  await staff.click('#fb-resolve-confirm');
+  await staff.click('#fb-action-actioned');
   await staff.waitFor(
-    `document.querySelector('#fb-notice')?.textContent.includes('chưa được ghi') && document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('${principalAdmin2}')`,
-    'staff1 gets report_version_stale and the refreshed record shows Admin Hai',
+    "Boolean(document.querySelector('#fb-stale-reload')) && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'",
+    'staff1 gets 409 stale lock with explicit Đọc lại báo cáo before readback',
+  );
+  await staff.click('#fb-stale-reload');
+  await staff.waitFor(
+    `document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('${principalAdmin2}') && document.querySelector('#fb-draft-note')?.textContent.includes('Đã sửa lỗi tải trang.')`,
+    'staff1 reads back Admin Hai conclusion and preserves unsent draft separately',
   );
   const f2Detail = await call(staff, `/api/v1/staff/feedback/${f2}`);
   check(
@@ -235,9 +226,8 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const resolvePath = `/api/v1/staff/feedback/${f1}/resolve`;
   await resolveWire.enable(['*' + resolvePath]);
   resolveWire.drop = { method: 'POST', suffix: resolvePath };
-  await openDialog(staff, '#fb-action-actioned');
   await setInput(staff, '#fb-resolve-reason', 'Đã ẩn email khỏi hồ sơ công khai.');
-  await staff.click('#fb-resolve-confirm');
+  await staff.click('#fb-action-actioned');
   await staff.waitFor("document.querySelector('#fb-notice')?.textContent.includes('Chưa rõ')", 'lost answer is reported as unknown');
   check(
     await staff.eval("document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'"),
@@ -245,9 +235,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   );
   check(resolveWire.dropped === 1 && resolveWire.count('POST', resolvePath) === 1, '#881 AC-04: one confirmation sent one resolve request');
   await resolveWire.close();
-  await staff.eval("[...document.querySelectorAll('#fb-notice button')].find(b => b.textContent.includes('Đọc lại'))?.click()");
+  await staff.click('#fb-stale-reload');
   await staff.waitFor(
-    "document.querySelector('#fb-notice')?.textContent.includes('kết luận của bạn đã được ghi') && document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned'",
+    "document.querySelector('#fb-notice')?.textContent.includes('kết luận của bạn đã được ghi') && document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && !document.querySelector('#fb-unsent-draft')",
     'reading again proves the lost resolution was recorded',
   );
   check(true, '#881 AC-04: a lost acknowledgement is settled from the server record');

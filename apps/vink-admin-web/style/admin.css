@@ -1354,3 +1354,113 @@ body {
   font-weight: 600;
   color: var(--vk-on-surface);
 }
+
+/* R2 08/09/14 feedback conclusion actions, pre-readback conflict banner and copyable draft. */
+.vk-admin-decision__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-2);
+}
+
+.vk-admin-decision__actions .vk-ui-action,
+.vk-admin-decision__actions .vk-ui-button {
+  inline-size: 100%;
+  justify-content: center;
+}
+
+.vk-admin-conflict-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-3) var(--vk-space-4);
+  padding: var(--vk-space-4) var(--vk-space-6);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-warning-container);
+  color: var(--vk-on-warning-container);
+}
+
+.vk-admin-conflict-banner__body {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-1);
+}
+
+.vk-admin-conflict-banner__title {
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  font-weight: 600;
+}
+
+.vk-admin-conflict-banner__desc {
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+}
+
+.vk-admin-conflict-banner .vk-ui-button {
+  background-color: var(--vk-warning);
+  color: var(--vk-on-warning);
+}
+
+.vk-admin-result-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-2);
+  padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container);
+  color: var(--vk-on-surface);
+}
+
+.vk-admin-result-card[data-tone="ok"] {
+  background: var(--vk-success-container);
+  color: var(--vk-on-success-container);
+}
+
+.vk-admin-result-card__title {
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  font-weight: 600;
+}
+
+.vk-admin-result-card__meta {
+  margin: 0;
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-result-card__note {
+  margin: 0;
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-2);
+  padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+}
+
+.vk-admin-draft-card__label {
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  font-weight: 600;
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-admin-draft-card__text {
+  margin: 0;
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
