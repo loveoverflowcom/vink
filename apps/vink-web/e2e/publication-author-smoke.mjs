@@ -389,7 +389,8 @@ async function adminAuthLayout(page, check, step) {
   for (const theme of ['light', 'dark']) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     for (const scale of [100, 150, 200]) {
-      for (const width of [320, 390, 834, 1440]) {
+      const widths = scale === 100 ? [320, 390, 599, 600, 834, 1440] : [320, 390, 834, 1440];
+      for (const width of widths) {
         const height = width < 800 ? 844 : 900;
         await page.viewport(width, height);
         await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
@@ -404,27 +405,39 @@ async function adminAuthLayout(page, check, step) {
             return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.height >= 44 &&
               (node.tagName !== 'BUTTON' || node.scrollWidth <= node.clientWidth + 1);
           });
+          const stack = form.querySelector('form > .vk-ui-stack');
+          const gap = parseFloat(getComputedStyle(stack).rowGap);
+          const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
           return {
             fits: document.documentElement.scrollWidth <= innerWidth && fits,
+            formGap: Math.abs(gap - rootSize * 1.25) < 0.5,
             phase: current?.textContent.trim().endsWith(${JSON.stringify(step === 'password' ? 'Mật khẩu' : 'Mã email')}),
             borderless: getComputedStyle(panel).borderTopWidth === '0px',
           };
         })()`);
         if (!layout.fits || !layout.phase || !layout.borderless) failures.push(`${width}/${theme}/${scale}`);
+        if (!layout.formGap) failures.push(`${width}/${theme}/${scale}/form gap`);
+        if (scale === 100 && [390, 599, 600, 1440].includes(width)) {
+          const geometry = await page.eval(`(() => {
+            const panel = document.querySelector('.vk-admin-auth-panel');
+            const rect = panel.getBoundingClientRect();
+            const css = getComputedStyle(panel);
+            const mobile = innerWidth < 600;
+            const expectedWidth = mobile ? innerWidth - 40 : 440;
+            const expectedTop = mobile ? 48 : Math.min(innerHeight * 0.2, 180);
+            const matchesSurface = mobile ? css.backgroundColor === 'rgba(0, 0, 0, 0)'
+              : css.borderTopLeftRadius === '16px';
+            return matchesSurface && Math.abs(rect.width - expectedWidth) < 1 &&
+              Math.abs(rect.top + scrollY - expectedTop) < 1;
+          })()`);
+          if (!geometry) failures.push(`${width}/${theme}/artboard geometry`);
+        }
         if (scale === 100 && [390, 1440].includes(width)) {
           await page.waitFor(`(() => {
             const wordmark = document.querySelector('.vk-admin-auth-brand img');
             return wordmark?.naturalHeight > 0 &&
               new URL(wordmark.currentSrc).pathname === '/vink-admin-web-brand-${theme}.svg';
           })()`, `D0 wordmark loads on the Admin origin in ${theme}`);
-          const geometry = await page.eval(`(() => {
-            const panel = document.querySelector('.vk-admin-auth-panel');
-            const rect = panel.getBoundingClientRect();
-            const expected = innerWidth === 1440 ? [440, 180] : [350, 48];
-            return Math.abs(rect.width - expected[0]) < 1 &&
-              Math.abs(rect.top + scrollY - expected[1]) < 1;
-          })()`);
-          if (!geometry) failures.push(`${width}/${theme}/artboard geometry`);
           const contrast = await page.eval(`(async () => {
             const ratio = (${createContrastMeasure.toString()})();
             const panel = document.querySelector('.vk-admin-auth-panel');
@@ -465,7 +478,7 @@ async function adminAuthLayout(page, check, step) {
   await page.send('Emulation.setEmulatedMedia', { features: [] });
   await page.eval(`document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
   await page.viewport(390, 844);
-  check(failures.length === 0, `Admin D0 ${step} fits 320/390/834/1440, 100/150/200% and light/dark (${failures.join(', ') || 'all'})`);
+  check(failures.length === 0, `Admin D0 ${step} fits 320/390/834/1440 at 100/150/200%, plus the 599/600 breakpoint, in light/dark (${failures.join(', ') || 'all'})`);
 }
 
 const ADMIN = "document.querySelector('#admin-session')";
