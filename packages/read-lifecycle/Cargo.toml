@@ -1,0 +1,15 @@
+[package]
+name = "vink-read-lifecycle"
+version = "0.1.0"
+description = "Read ticket ownership shared by Product Web and Vink Admin: which answer may still commit"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Dependency-free on purpose (#933): no renderer, DOM, transport, DTO or app policy.
+# `cargo xtask verify static repo` rejects any normal dependency.
+[dependencies]

@@ -70,8 +70,8 @@ impl List {
         let valid = page.items.len() <= 20
             && page.items.iter().all(|row| row.generation() > 0)
             && self
-                .reads
-                .accept_page(ticket, &mut self.chain, ids, page.next_cursor);
+                .chain
+                .accept_page(&self.reads, ticket, ids, page.next_cursor);
         if valid {
             self.rows.extend(page.items);
         }

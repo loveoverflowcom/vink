@@ -68,9 +68,9 @@ impl Shell {
             }
             "page" => {
                 if self.tickets.get(&c.ticket).is_some_and(|t| {
-                    self.owner.accept_page(
+                    self.chain.accept_page(
+                        &self.owner,
                         t,
-                        &mut self.chain,
                         c.rows.iter().map(u64::to_string),
                         cursor(c.next),
                     )
@@ -112,7 +112,7 @@ impl Shell {
         }
     }
     fn state(&self) -> Value {
-        let flight = self.owner.flight.as_ref().map_or(0, |t| {
+        let flight = self.owner.flight().map_or(0, |t| {
             *self
                 .tickets
                 .iter()
@@ -132,8 +132,8 @@ impl Shell {
             })
             .collect();
         json!({
-            "owner": {"scope": self.owner.scope, "generation": self.owner.generation,
-                "flight": flight, "disposed": self.owner.disposed},
+            "owner": {"scope": self.owner.scope(), "generation": self.owner.generation(),
+                "flight": flight, "disposed": self.owner.is_disposed()},
             "chain": {"ids": self.chain.ids.iter().map(|s| s.parse::<u64>().unwrap()).collect::<Vec<_>>(),
                 "cursors": self.chain.cursors.iter().map(|s| s.parse::<u64>().unwrap()).collect::<Vec<_>>(),
                 "next": numeric(&self.chain.next_cursor), "pages": self.chain.pages,

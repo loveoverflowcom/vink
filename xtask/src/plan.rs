@@ -36,10 +36,11 @@ pub enum UnitOwner {
     Preview,
     WorkViews,
     WebAuth,
+    ReadLifecycle,
     Admin,
 }
 impl UnitOwner {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::App,
         Self::Identity,
         Self::Store,
@@ -54,6 +55,7 @@ impl UnitOwner {
         Self::Preview,
         Self::WorkViews,
         Self::WebAuth,
+        Self::ReadLifecycle,
         Self::Admin,
     ];
 
@@ -73,6 +75,7 @@ impl UnitOwner {
             Self::Preview => "preview",
             Self::WorkViews => "work-views",
             Self::WebAuth => "web-auth",
+            Self::ReadLifecycle => "read-lifecycle",
             Self::Admin => "admin",
         }
     }
@@ -111,6 +114,7 @@ impl UnitOwner {
             Self::Preview => "vink-ui-preview",
             Self::WorkViews => "vink-work-view-policy",
             Self::WebAuth => "vink-web-auth",
+            Self::ReadLifecycle => "vink-read-lifecycle",
             Self::Admin => "vink-admin-web",
         }
     }

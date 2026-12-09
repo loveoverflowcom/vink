@@ -126,9 +126,9 @@ impl OwnState {
         if !self.accepts(ticket)
             || page.work_id != self.scope.work_id
             || append != (ticket.intent == Intent::Append)
-            || !self.reads.accept_page(
+            || !self.chain.accept_page(
+                &self.reads,
                 ticket,
-                &mut self.chain,
                 page.comments.iter().map(|c| c.comment_id.clone()),
                 page.next_cursor.clone(),
             )

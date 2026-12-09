@@ -27,7 +27,7 @@ autosave/conflict/leave-guard, `ReadOwner` replay or capture/AX nuances.
   uncertain outcome. Late ACK for v7 never marks newly typed edit 8 saved. Conflict/timeout keeps
   typing while reconciling or retrying safely; two tabs never silently overwrite each other. A local
   recovery copy is not server persistence (scope to account, handle shared-device cleanup).
-- **Read ownership:** `ReadOwner`/`ReadTicket`/`PageChain` (`src/read_lifecycle.rs`) fences A→B→A
+- **Read ownership:** `ReadOwner`/`ReadTicket` ([`vink-read-lifecycle`](../../../../packages/read-lifecycle/src/lib.rs), shared with Vink Admin) and `PageChain` (`src/read_lifecycle.rs`) fence A→B→A
   switches, invalidation, disposal/remount and refresh-superseding-append. `change_scope` updates
   the owner only—adapters must clear private DTOs/chains on session/permission change.
   `cargo xtask verify discussion` replays production code against Quint traces/negative controls

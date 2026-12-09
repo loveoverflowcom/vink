@@ -1322,6 +1322,18 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
             "headless auth dependency boundary",
             path,
         ),
+        U::ReadLifecycle => {
+            sel.add(
+                "verify static repo",
+                "dependency-free read lifecycle boundary",
+                path,
+            );
+            sel.add(
+                "verify discussion",
+                "formal: Web read-lifecycle replay drives this ReadOwner",
+                path,
+            );
+        }
         U::Preview => sel.add("verify preview", "Leptos preview browser checks", path),
         U::Xtask => xtask_lanes(sel, local, path),
         U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews => {}

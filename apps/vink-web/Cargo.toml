@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 vink-markdown-text = { path = "../../packages/markdown-text" }
 vink-work-view-policy = { path = "../../packages/work-view-policy" }
+# Read ticket owner shared with Vink Admin (#933); the page chain stays in this crate.
+vink-read-lifecycle = { path = "../../packages/read-lifecycle" }
 serde_json.workspace = true
 vink-intl = { path = "../../packages/vink-intl" }
 # Headless session owner, auth lane, auth errors and (browser) auth client + tab signal (#733).

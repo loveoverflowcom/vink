@@ -3847,6 +3847,7 @@ dependencies = [
  "serde",
  "serde_json",
  "vink-patterns",
+ "vink-read-lifecycle",
  "vink-ui",
  "vink-web-auth",
  "wasm-bindgen",
@@ -3984,6 +3985,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "vink-read-lifecycle"
+version = "0.1.0"
+
+[[package]]
 name = "vink-store-postgres"
 version = "0.1.0"
 dependencies = [
@@ -4046,6 +4051,7 @@ dependencies = [
  "vink-intl",
  "vink-markdown-text",
  "vink-patterns",
+ "vink-read-lifecycle",
  "vink-ui",
  "vink-web-auth",
  "vink-work-view-policy",

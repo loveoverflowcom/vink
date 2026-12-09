@@ -1,7 +1,9 @@
 //! Pure state machines for `/thanh-vien`, `/thanh-vien/:principal_id`, and
-//! `/thanh-vien/:principal_id/ghe-cuoi`: read epochs, in-flight write gate, reauth replay
-//! validity, and the multi-step last-seat challenge lifecycle.
+//! `/thanh-vien/:principal_id/ghe-cuoi`: the list read (fenced by the `ReadOwner` shared with
+//! Product Web, #933), in-flight write gate, reauth replay validity, and the multi-step
+//! last-seat challenge lifecycle.
 
+use vink_read_lifecycle::{Intent, ReadOwner};
 use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
 
 use crate::api::{self, Failure};
@@ -9,18 +11,13 @@ use crate::api::{self, Failure};
 /// Maximum `GrantNote` length accepted by the App (`services/vink-app`).
 pub const MAX_REASON: usize = 200;
 
-/// Read ticket tying an HTTP response to the exact read sequence that requested it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadTicket {
-    seq: u64,
-    pub q: String,
-    pub cursor: Option<String>,
-}
+/// Read ticket of the member list: the shared owner's ticket, scoped by the trimmed query.
+pub type ReadTicket = vink_read_lifecycle::ReadTicket<String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadOutcome {
     Applied,
-    /// Stale epoch or no active read; response must be ignored.
+    /// Superseded or no active read; response must be ignored.
     Stale,
 }
 
@@ -37,23 +34,39 @@ pub fn problem_kind(failure: &Failure) -> ProblemKind {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+/// `/thanh-vien` list. The shared owner decides which answer may commit: one read at a time, a
+/// search always supersedes the previous one (same query included). Staff keeps its own append
+/// (rows already shown are skipped), error projection and refusal: lost authority drops rows.
+#[derive(Clone, Debug)]
 pub struct ListState {
     pub input: String,
-    q: String,
+    reads: ReadOwner<String>,
     items: Vec<api::Member>,
     next_cursor: Option<String>,
-    next_seq: u64,
-    reading_seq: Option<u64>,
     loaded: bool,
     failed: Option<ProblemKind>,
     pub scroll_y: f64,
     pub focus: Option<String>,
 }
 
+impl Default for ListState {
+    fn default() -> Self {
+        Self {
+            input: String::new(),
+            reads: ReadOwner::new(String::new()),
+            items: Vec::new(),
+            next_cursor: None,
+            loaded: false,
+            failed: None,
+            scroll_y: 0.0,
+            focus: None,
+        }
+    }
+}
+
 impl ListState {
     pub fn q(&self) -> &str {
-        self.q.trim()
+        self.reads.scope()
     }
 
     pub fn items(&self) -> &[api::Member] {
@@ -65,7 +78,7 @@ impl ListState {
     }
 
     pub fn reading(&self) -> bool {
-        self.reading_seq.is_some()
+        self.reads.in_flight_intent().is_some()
     }
 
     pub fn failed(&self) -> Option<ProblemKind> {
@@ -76,39 +89,27 @@ impl ListState {
         self.loaded
     }
 
-    pub fn begin_search(&mut self, q: &str) -> ReadTicket {
-        self.next_seq += 1;
-        let seq = self.next_seq;
-        self.q = q.trim().into();
+    pub fn begin_search(&mut self, q: &str) -> Option<ReadTicket> {
+        self.reads.change_scope(q.trim().into());
         self.input = q.into();
         self.items.clear();
         self.next_cursor = None;
         self.loaded = false;
         self.failed = None;
-        self.reading_seq = Some(seq);
         self.scroll_y = 0.0;
         self.focus = None;
-        ReadTicket {
-            seq,
-            q: self.q.clone(),
-            cursor: None,
-        }
+        self.reads.begin(Intent::Initial, None)
     }
 
     pub fn begin_more(&mut self) -> Option<ReadTicket> {
-        if self.reading() || !self.loaded {
+        if !self.loaded {
             return None;
         }
-        let cursor = self.next_cursor.clone()?;
-        self.next_seq += 1;
-        let seq = self.next_seq;
-        self.reading_seq = Some(seq);
+        let ticket = self
+            .reads
+            .begin(Intent::Append, Some(self.next_cursor.clone()?))?;
         self.failed = None;
-        Some(ReadTicket {
-            seq,
-            q: self.q.clone(),
-            cursor: Some(cursor),
-        })
+        Some(ticket)
     }
 
     pub fn retry(&mut self) -> Option<ReadTicket> {
@@ -118,8 +119,8 @@ impl ListState {
         if self.loaded {
             self.begin_more()
         } else {
-            let q = self.q.clone();
-            Some(self.begin_search(&q))
+            let q = self.q().to_owned();
+            self.begin_search(&q)
         }
     }
 
@@ -128,10 +129,9 @@ impl ListState {
         ticket: &ReadTicket,
         result: Result<api::MemberPage, Failure>,
     ) -> ReadOutcome {
-        if self.reading_seq != Some(ticket.seq) {
+        if !self.reads.finish(ticket) {
             return ReadOutcome::Stale;
         }
-        self.reading_seq = None;
         match result {
             Ok(page) => {
                 self.failed = None;
@@ -147,7 +147,17 @@ impl ListState {
                 }
                 self.next_cursor = page.next_cursor;
             }
-            Err(failure) => self.failed = Some(problem_kind(&failure)),
+            Err(failure) => {
+                let kind = problem_kind(&failure);
+                // Lost authority keeps none of the rows it loaded. No older answer can bring
+                // them back: finishing this flight already superseded every earlier ticket.
+                if matches!(kind, ProblemKind::Forbidden | ProblemKind::SessionExpired) {
+                    self.items.clear();
+                    self.next_cursor = None;
+                    self.loaded = false;
+                }
+                self.failed = Some(kind);
+            }
         }
         ReadOutcome::Applied
     }
@@ -166,7 +176,7 @@ impl ListState {
         let content = if !self.loaded && self.items.is_empty() {
             Content::Absent
         } else if self.items.is_empty() {
-            Content::Empty(if self.q.is_empty() {
+            Content::Empty(if self.q().is_empty() {
                 EmptyKind::FirstUse
             } else {
                 EmptyKind::NoResults
@@ -552,7 +562,7 @@ mod tests {
     #[test]
     fn list_state_drops_stale_replies_and_preserves_rows_on_load_more_error() {
         let mut list = ListState::default();
-        let t1 = list.begin_search("");
+        let t1 = list.begin_search("").unwrap();
         let page1 = api::MemberPage {
             items: vec![sample_member("1"), sample_member("2")],
             next_cursor: Some("c1".into()),
@@ -578,7 +588,7 @@ mod tests {
         };
         assert_eq!(list.complete(&t1, Ok(late_from_t1)), ReadOutcome::Stale);
 
-        let t2 = list.begin_search("tuyết");
+        let t2 = list.begin_search("tuyết").unwrap();
         assert!(!list.has_more() && list.items().is_empty());
         assert_eq!(
             list.complete(
@@ -602,6 +612,78 @@ mod tests {
         );
         assert_eq!(list.items().len(), 1);
         assert_eq!(list.items()[0].principal_id, "4");
+    }
+
+    fn page(ids: &[&str], next: Option<&str>) -> Result<api::MemberPage, Failure> {
+        Ok(api::MemberPage {
+            items: ids.iter().map(|id| sample_member(id)).collect(),
+            next_cursor: next.map(Into::into),
+        })
+    }
+
+    #[test]
+    fn list_state_fences_query_aba_and_same_query_resubmit() {
+        let mut list = ListState::default();
+        let a = list.begin_search(" an ").unwrap();
+        assert_eq!(a.scope, "an");
+        let b = list.begin_search("bình").unwrap();
+        let a_again = list.begin_search("an").unwrap();
+        assert_eq!(list.complete(&a, page(&["a1"], None)), ReadOutcome::Stale);
+        assert_eq!(list.complete(&b, page(&["b1"], None)), ReadOutcome::Stale);
+        assert!(list.reading(), "the current search is still in flight");
+        // Submitting the same query while it loads starts over; the earlier answer is dropped.
+        let resubmit = list.begin_search("an").unwrap();
+        assert_eq!(
+            list.complete(&a_again, page(&["a2"], None)),
+            ReadOutcome::Stale
+        );
+        assert_eq!(
+            list.complete(&resubmit, page(&["a3"], Some("c1"))),
+            ReadOutcome::Applied
+        );
+        assert_eq!(list.items()[0].principal_id, "a3");
+        assert_eq!(list.q(), "an");
+        assert!(
+            list.retry()
+                .is_some_and(|t| t.cursor.as_deref() == Some("c1"))
+        );
+    }
+
+    #[test]
+    fn lost_authority_drops_rows_and_late_answers_cannot_restore_them() {
+        let mut list = ListState::default();
+        let head = list.begin_search("").unwrap();
+        list.complete(&head, page(&["1", "2"], Some("c1")));
+        let more = list.begin_more().unwrap();
+        // A reply to the earlier search, delayed past the refusal of the current read.
+        let late = head.clone();
+        assert_eq!(
+            list.complete(&more, Err(Failure::Forbidden)),
+            ReadOutcome::Applied
+        );
+        assert!(list.items().is_empty() && !list.has_more() && !list.loaded());
+        assert_eq!(list.failed(), Some(ProblemKind::Forbidden));
+        assert_eq!(
+            list.complete(&late, page(&["1"], Some("c1"))),
+            ReadOutcome::Stale
+        );
+        assert_eq!(list.complete(&more, page(&["3"], None)), ReadOutcome::Stale);
+        assert!(list.items().is_empty());
+        assert_eq!(list.region().content, Content::Absent);
+
+        let mut expired = ListState::default();
+        let head = expired.begin_search("").unwrap();
+        expired.complete(&head, page(&["1"], None));
+        let again = expired.begin_search("").unwrap();
+        expired.complete(&again, Err(Failure::Unauthenticated));
+        assert!(expired.items().is_empty());
+        // A transient failure is not a refusal: loaded rows stay.
+        let mut offline = ListState::default();
+        let head = offline.begin_search("").unwrap();
+        offline.complete(&head, page(&["1"], Some("c1")));
+        let more = offline.begin_more().unwrap();
+        offline.complete(&more, Err(Failure::Network));
+        assert_eq!(offline.items().len(), 1);
     }
 
     #[test]

@@ -132,7 +132,7 @@ pub(super) fn enhance(
         if let Some(ticket) = owner.begin(Intent::Initial, None) {
             results.with_untracked(|state| {
                 let handles = state.rows.iter().map(|row| row.author.handle.clone());
-                owner.accept_page(&ticket, &mut chain, handles, state.next.clone());
+                chain.accept_page(&owner, &ticket, handles, state.next.clone());
             });
             owner.finish(&ticket);
         }
@@ -170,9 +170,9 @@ pub(super) fn enhance(
                         let more = rows(page.authors, cursor);
                         let accepted = paging
                             .try_update(|(owner, chain)| {
-                                owner.accept_page(
+                                chain.accept_page(
+                                    owner,
                                     &ticket,
-                                    chain,
                                     more.iter().map(|row| row.author.handle.clone()),
                                     page.next_cursor.clone(),
                                 )

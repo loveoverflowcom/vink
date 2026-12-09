@@ -29,6 +29,8 @@ wasm-bindgen.workspace = true
 # Headless session owner, tab signal and refusal classes (#733); Staff keeps its own transport.
 vink-web-auth = { path = "../../packages/web-auth", features = ["browser"] }
 vink-ui = { path = "../../packages/ui-system/leptos" }
+# Read ticket owner shared with Product Web (#933); Staff keeps its own page, error and seat policy.
+vink-read-lifecycle = { path = "../../packages/read-lifecycle" }
 # Device-local timestamps (Intl adapter shared with Product).
 vink-patterns = { path = "../../packages/ui-system/patterns/leptos" }
 gloo-net = { version = "0.7.0", default-features = false, features = ["http", "json"] }
