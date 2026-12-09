@@ -239,6 +239,10 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   await setInput(staff, '#fb-resolve-reason', 'Đã ẩn email khỏi hồ sơ công khai.');
   await staff.click('#fb-resolve-confirm');
   await staff.waitFor("document.querySelector('#fb-notice')?.textContent.includes('Chưa rõ')", 'lost answer is reported as unknown');
+  check(
+    await staff.eval("document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'"),
+    '#877 AC-04: lost acknowledgement locks resolution buttons until read-back',
+  );
   check(resolveWire.dropped === 1 && resolveWire.count('POST', resolvePath) === 1, '#881 AC-04: one confirmation sent one resolve request');
   await resolveWire.close();
   await staff.eval("[...document.querySelectorAll('#fb-notice button')].find(b => b.textContent.includes('Đọc lại'))?.click()");

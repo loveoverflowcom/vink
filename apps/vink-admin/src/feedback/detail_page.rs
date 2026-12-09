@@ -346,6 +346,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 Err(Failure::NotFound) => forget(&id),
                 Err(err) if err.write_outcome_uncertain() => {
                     dialog.set(None);
+                    stale.set(true);
                     unsettled.set_value(Some(command));
                     notice.set(Some(ActionNotice {
                         tone: Tone::Warning,
@@ -392,7 +393,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         }
     });
 
-    let back_label = "← Hộp phản hồi";
+    let back_label = "Hộp phản hồi";
     view! {
         <section id="feedback-detail-page" class="vk-admin-page" aria-labelledby="admin-page-title" data-fb-lane=match lane {
             ReportLane::Feedback => "feedback",
