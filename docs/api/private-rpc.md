@@ -226,7 +226,7 @@ Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-s
 - `notifications-rpc.notifications.push_config` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
 - Bộ lọc test: `http::tests::web_push_contract::`
 - Route dự thảo, chưa mount (`contract_only`).
-- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
+- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json), [web-push.key-lifecycle.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.key-lifecycle.json)
 
 ## Notifications · `POST /v1/inboxes/{recipient}/push/register`
 

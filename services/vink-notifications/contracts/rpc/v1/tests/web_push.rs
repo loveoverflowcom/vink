@@ -382,3 +382,133 @@ fn appeal_and_ordinary_decisions_share_one_push_intent_identity() {
         );
     }
 }
+
+#[derive(Deserialize)]
+struct KeyWindow {
+    version: String,
+    opens_day: u32,
+    closes_day: u32,
+}
+
+impl KeyWindow {
+    fn admits_at(&self, day: u32) -> bool {
+        self.opens_day <= day && day < self.closes_day && self.closes_day - self.opens_day <= 28
+    }
+}
+
+#[derive(Deserialize)]
+struct KeyAttempt {
+    posted_key: String,
+    provider_restricted_key: Option<String>,
+    tombstone_until_day: Option<u32>,
+    explicit_opt_in: bool,
+}
+
+#[derive(Deserialize)]
+struct ExistingBinding {
+    pinned_key: String,
+    provider_restricted_key: String,
+}
+
+#[derive(Deserialize)]
+struct KeyScenario {
+    id: String,
+    now_day: u32,
+    admission_key: Option<KeyWindow>,
+    provider_qualified: Option<bool>,
+    authority_ready: Option<bool>,
+    attempt: KeyAttempt,
+    other_binding: ExistingBinding,
+    expected: KeyOutcome,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct KeyOutcome {
+    admission: String,
+    binding_key: Option<String>,
+    target_delivery: Delivery,
+    other_delivery: Delivery,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Delivery {
+    Skipped,
+    Delivered,
+    Refused,
+}
+
+// The fixture supplies the provider-side subscription restriction independently of the request.
+// This model never infers that restriction from a client field or tries a second signing key.
+fn fake_restricted_delivery(pinned_key: &str, provider_key: Option<&str>) -> Delivery {
+    if provider_key == Some(pinned_key) {
+        Delivery::Delivered
+    } else {
+        Delivery::Refused
+    }
+}
+
+fn modeled_admission(scenario: &KeyScenario) -> Result<&str, &'static str> {
+    let eligible_key = scenario
+        .admission_key
+        .as_ref()
+        .filter(|key| key.admits_at(scenario.now_day))
+        .ok_or("unavailable")?;
+    if !scenario.attempt.explicit_opt_in {
+        return Err("opt_in_required");
+    }
+    if scenario.attempt.posted_key != eligible_key.version {
+        return Err("key_version_mismatch");
+    }
+    if scenario
+        .attempt
+        .tombstone_until_day
+        .is_some_and(|until| scenario.now_day < until)
+    {
+        return Err("subscription_conflict");
+    }
+    Ok(&eligible_key.version)
+}
+
+fn modeled_key_lifecycle(scenario: &KeyScenario) -> KeyOutcome {
+    let ready =
+        scenario.provider_qualified.unwrap_or(true) && scenario.authority_ready.unwrap_or(true);
+    let admitted = if ready {
+        modeled_admission(scenario)
+    } else {
+        Err("unavailable")
+    };
+    KeyOutcome {
+        admission: admitted
+            .as_ref()
+            .map(|_| "accepted")
+            .unwrap_or_else(|code| *code)
+            .into(),
+        binding_key: admitted.ok().map(str::to_owned),
+        target_delivery: admitted.ok().map_or(Delivery::Skipped, |key| {
+            fake_restricted_delivery(key, scenario.attempt.provider_restricted_key.as_deref())
+        }),
+        other_delivery: if ready {
+            fake_restricted_delivery(
+                &scenario.other_binding.pinned_key,
+                Some(&scenario.other_binding.provider_restricted_key),
+            )
+        } else {
+            Delivery::Skipped
+        },
+    }
+}
+
+#[test]
+fn retention_expiry_and_key_rollover_isolate_binding_recovery() {
+    let scenarios: Vec<KeyScenario> =
+        serde_json::from_str(include_str!("../fixtures/web-push.key-lifecycle.json")).unwrap();
+    for scenario in scenarios {
+        assert_eq!(
+            modeled_key_lifecycle(&scenario),
+            scenario.expected,
+            "{}",
+            scenario.id
+        );
+    }
+}

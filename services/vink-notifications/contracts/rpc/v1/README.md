@@ -145,3 +145,13 @@ payload và idempotency theo [Product contract](../../../../vink-app/contracts/h
 Sai peer hoặc fence không dùng được trả `401 caller_unauthenticated`; sai socket/route trả
 `404 unknown_route`; cổng recovery đóng trả `503 recovering` cho lệnh ghi. Config có thể báo
 `RECOVERING` mà không cấp key/grant. Code lạ được coi là refusal chung.
+
+### Cửa sổ nhận đăng ký và key đã ghim
+
+Config chỉ trả key đang nhận đăng ký. Lệnh tạo hoặc thay subscription đối chiếu installation
+revision, generation, authority và key nhận đăng ký ở thời điểm commit. Key cũ chỉ còn quyền
+ký cho binding hợp lệ đã ghim, không dùng làm dự phòng. Hạn admission và cấu hình nguồn không
+được quay lùi khi phục hồi DB Notifications. Khi chưa có key kế tiếp, chặn đăng ký mới và thay
+subscription của môi trường đó, giữ quyền gửi đã cấp cho binding khác. Lỗi đã quy được cho
+endpoint chỉ ảnh hưởng đúng binding generation. Không mở route riêng và không đổi Protobuf.
+[Fixture key lifecycle](fixtures/web-push.key-lifecycle.json) · [Điều kiện đủ tư cách của provider](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint--đề-xuất-kiến-trúc-r3).

@@ -1,0 +1,11 @@
+version = 1
+id = "VDR-NOTIFICATIONS-WEB-PUSH"
+revision = 2
+sha256 = "94b29934f1601214311711e33c379d800edaf73a040bfc10774186a652162faa"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-09"
+source = """
+Mạnh, ChatGPT, 2026-12-09, tin Sentinel_5231e9f987548191984bd44eb2f38661: “Bạn chọn đi, chấp nhận 1 số ít trường hợp fail - closed, hoặc ưu tiên tính clean code, đơn giản trước, đừng làm luồng phức tạp bây giờ:” Mạnh nêu phạm vi lựa chọn: “Nếu chưa đọc kỹ phạm vi khóa và cơ chế phục hồi trong bản hợp đồng, hãy chọn Chỉ duyệt bản sản phẩm r2 để chốt xong phần nghiệp vụ và chỉ giữ lại đúng hợp đồng để kiểm tra thêm.”
+Hai bản chính xác được trình trong tin Sentinel_d337e9f8b02c819193e28b094bbe7270. Theo quyền được giao, Dot chọn duyệt riêng VDR-NOTIFICATIONS-WEB-PUSH@r2, SHA-256 94b29934f1601214311711e33c379d800edaf73a040bfc10774186a652162faa. Dot công bố lựa chọn trong tin Sentinel_f00d598e01a081918966f9b60e73ea82: “Mình chọn duyệt bản sản phẩm r2 trước.”
+Quyết định chỉ áp dụng cho phạm vi sản phẩm Web Push V1 của revision này. Contract kiến trúc r2 vẫn chờ duyệt. Signoff không cấp quyền bật push hoặc phát hành.
+"""

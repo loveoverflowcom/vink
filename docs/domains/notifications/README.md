@@ -27,9 +27,10 @@ Các yêu cầu dưới đây ghi lựa chọn trong brief sản phẩm. Bảng 
 | [Badge và vị trí chuông Thông báo R4](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-DESIGN.r1.toml) · `VDR-NOTIFICATIONS-DESIGN@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đích Thông báo trong thanh điều hướng mobile Web](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-MOBILE-NAV.r1.toml) · `VDR-NOTIFICATIONS-MOBILE-NAV@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Phạm vi đề xuất của Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r1.toml) · `VDR-NOTIFICATIONS-WEB-PUSH@r1` | Sản phẩm | PENDING | Lịch sử |
-| [Web Push V1 gồm cả hai kết luận yêu cầu xem xét lại (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r2.toml) · `VDR-NOTIFICATIONS-WEB-PUSH@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Web Push V1 gồm cả hai kết luận yêu cầu xem xét lại (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r2.toml) · `VDR-NOTIFICATIONS-WEB-PUSH@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r2.toml) | Hiệu lực · mới nhất |
 | [Authority, binding và intent cho Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r1.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Authority, binding và định danh quyết định Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r2.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Authority, binding và định danh quyết định Web Push V1 (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r2.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2` | Kiến trúc | PENDING | Lịch sử |
+| [Giới hạn lưu tag và tách khóa đăng ký Web Push khỏi khóa gửi (#937)](../../../docs/decisions/proposals/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r3.toml) · `VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 16. Thông báo cộng đồng và danh sách Thấm công khai (Notifications v1)
 
@@ -130,7 +131,7 @@ Triển khai Web trước nhưng hợp đồng API, định danh đích nghiệp
 - **Mốc truy vết trong nguồn** — P-14A, UX-01, UX-04
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
-## Đề xuất kênh Web Push (#937)
+## Kênh Web Push V1 (#937)
 
 [Bối cảnh, ngoại lệ và nguồn của mục này](web-push.md)
 
@@ -138,13 +139,15 @@ Triển khai Web trước nhưng hợp đồng API, định danh đích nghiệp
 
 ### NOTIF-11 · Opt-in Web Push, nội dung màn khóa và mở hộp thư
 
-**VDR-NOTIFICATIONS-WEB-PUSH@r2 · PENDING** — Mạnh chọn đưa cả kết luận giữ nguyên và đảo của #732 vào Web Push V1; tiếp nhận hồ sơ chỉ có biên nhận. Revision còn chờ signoff.
+**VDR-NOTIFICATIONS-WEB-PUSH@r2 · PRODUCT_CONFIRMED** — Mạnh chọn đưa cả kết luận giữ nguyên và đảo của #732 vào Web Push V1; tiếp nhận hồ sơ chỉ có biên nhận. Product r2 đã có signoff theo đúng revision và digest.
 
-**VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2 · PENDING** — Cùng một quyết định đã commit dùng chung định danh nghĩa vụ push; giải pháp retention có hạn còn chờ duyệt.
+**VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r2 · PENDING** — Cùng một quyết định đã commit dùng chung định danh nghĩa vụ push; quy tắc khóa chung của r2 còn chờ duyệt. R3 đề xuất cửa sổ nhận đăng ký riêng và vẫn PENDING.
+
+**VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r3 · PENDING** — Giới hạn 30 ngày giữ tag, tách cửa sổ đăng ký khỏi quyền gửi của binding hợp lệ và nêu điều kiện fail-closed theo provider. Kiến trúc r3 còn PENDING.
 
 - **Nghiệm thu** — Xem xét loại tín hiệu, quyền opt-in theo thiết bị và nội dung generic ở #937. Kiểm quyền đăng ký, thu hồi và mở hộp thư trước khi bật. Mỗi kết luận giữ nguyên hoặc đảo hợp lệ tạo một nghĩa vụ trong cùng pipeline, không phát khi nộp hoặc tự đóng hồ sơ; quyết định độc lập giữ khả năng tạo tín hiệu riêng.
-- **Đề xuất UX và dữ liệu** — Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Allowlist gồm cả kết luận giữ nguyên và đảo của #732. Tiếp nhận hồ sơ chỉ có biên nhận. Hai cách biểu diễn của cùng quyết định dùng chung một nghĩa vụ push. Web Push còn chờ signoff đúng revision/digest.
+- **Đề xuất UX và dữ liệu** — Push OS giữ DEFERRED. Đề xuất một công tắc theo thiết bị, allowlist riêng của các tín hiệu inbox đã được duyệt, nội dung “Bạn có thông báo mới” và click /thong-bao theo quyền phiên hiện hành. Allowlist gồm cả kết luận giữ nguyên và đảo của #732. Tiếp nhận hồ sơ chỉ có biên nhận. Hai cách biểu diễn của cùng quyết định dùng chung một nghĩa vụ push. Product r2 đã được xác nhận. Kiến trúc về retention và khóa nhận đăng ký chờ duyệt. Web Push chưa bật.
 - **Phạm vi lát triển khai gốc** — Hợp đồng Product/Notifications và fixture ở #937. Runtime binding, provider và Web nằm ở các lát tiếp theo.
 - **Bằng chứng cần có** — Fixture authority, tương thích wire và lifecycle ở #937. Bằng chứng tích hợp cần PostgreSQL, browser, fake transport và lần phát hành được cấp quyền.
-- **Mốc truy vết trong nguồn** — #305, #732, #936, #937; lựa chọn chủ sản phẩm ngày 09/12/2026, chờ signoff đúng revision/digest
-- **Trạng thái trong brief** — OPEN
+- **Mốc truy vết trong nguồn** — #305, #732, #936, #937 và signoff Product r2 theo ủy quyền của Mạnh ngày 09/12/2026
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED

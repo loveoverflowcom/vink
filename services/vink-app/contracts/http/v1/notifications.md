@@ -768,6 +768,16 @@ Product API trả `Cache-Control: no-store` và dùng `application/protobuf` v1 
 | `PUT update` | `WebPushUpdateRequest` → `WebPushBinding` | Cùng owner, installation và phiên; đúng generation. Rotation cần endpoint mới. |
 | `POST revoke` | `WebPushRevokeRequest` → `WebPushBinding` | Cùng owner, installation và đúng generation. Có thể tắt khi khả năng gửi disabled. |
 
+### VAPID key dùng để đăng ký hoặc thay subscription
+
+`vapid_key` trong config là key đang nhận đăng ký mới tại môi trường đó. Gateway đối chiếu
+version tại lúc commit. Nếu version đã đóng cửa sổ, trả `push_vapid_version_mismatch`; khi thiếu
+key kế tiếp hợp lệ, trả `push_unavailable` cho lệnh tạo/thay subscription. Tắt push và đọc trạng
+thái binding vẫn theo authority hiện hành. Binding còn hiệu lực có thể đang gửi với key đã ghim
+từ cửa sổ trước. Việc xem config hay chuyển cửa sổ không tự tạo subscription hoặc thay key của
+binding. Khi thiết bị cần đăng ký lại, thao tác người dùng lấy config hiện tại và tạo subscription
+mới. Nếu vẫn bị từ chối, kết thúc lượt đăng ký và giữ inbox. [Phục hồi và giới hạn lưu](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint--đề-xuất-kiến-trúc-r3).
+
 Mọi route yêu cầu đúng một Origin Product, một `X-Vink-Notification-Scope` và phiên browser Product
 đang đủ điều kiện qua cookie host-only. Product bearer, Staff-only và credential mơ hồ bị từ chối. Scope installation mờ sống tối đa 5 phút và ràng buộc owner, installation,
 session, môi trường, epoch và revision. Config chỉ trả binding được phép đọc, VAPID public key P-256
