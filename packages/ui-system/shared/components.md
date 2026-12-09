@@ -47,6 +47,9 @@ Key của Đăng nhập giữ ý nghĩa riêng. Xem [LayoutSpec](../../../docs/d
   `size.hit-target` đã công bố). CMP luôn ≥48dp (Material `minimumInteractiveComponentSize`).
   Avatar/icon trang trí nhỏ hơn target được; không phóng mọi glyph thành 48.
 - **CSS có scope:** class `vk-ui-*`, không selector tag toàn cục, không chạm CodeMirror hay `vk-*` của app.
+- **Không `style=` inline:** Vink Admin chạy CSP `style-src 'self'`, trình duyệt bỏ thuộc tính
+  `style`. Giá trị layout và tông đi qua `data-*` (`data-padding`, `data-radius`, `data-gap`,
+  `data-align`, `data-wrap`, `data-min`, `data-tone`) và `vink-ui.css` ánh xạ về token.
 
 ## LayoutSpec (anatomy, ID vùng ổn định)
 

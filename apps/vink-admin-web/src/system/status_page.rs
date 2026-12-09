@@ -23,7 +23,7 @@ pub fn SystemPage() -> impl IntoView {
             <PageHeader title="Hệ thống" summary=GROUPS[3].summary />
             <SessionCard />
             <StatusCard />
-            <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Lg label="Nhật ký">
+            <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Nhật ký">
                 <Stack gap=vink_ui::Space::S2>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Nhật ký"</Heading>
                     <Text role=TypeRole::Body tone=TextTone::Muted>
@@ -46,7 +46,7 @@ fn SessionCard() -> impl IntoView {
     let failure = RwSignal::new(None::<String>);
     let renewed = RwSignal::new(false);
     view! {
-        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Lg label="Phiên quản trị">
+        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Phiên quản trị">
             <Stack gap=vink_ui::Space::S4>
                 <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Phiên quản trị"</Heading>
                 {move || renewed.get().then(|| view! {
@@ -148,7 +148,7 @@ fn StatusCard() -> impl IntoView {
     load();
 
     view! {
-        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Lg label="Trạng thái vận hành">
+        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Trạng thái vận hành">
             <div id="system-status">
             <Stack gap=vink_ui::Space::S4>
                 <div class="vk-admin-backbar">

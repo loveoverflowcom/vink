@@ -195,6 +195,19 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await checkNoOverflow(staff, '/thanh-vien', check);
   await captureMembersR2(staff, 'danh-sach', '#members-list');
 
+  // The Admin CSP (`style-src 'self'`) drops inline style attributes: UI System primitives must
+  // carry layout and tone as data attributes that `vink-ui.css` resolves.
+  check(await staff.eval("document.querySelectorAll('[style]').length === 0"),
+    'Admin CSP: no element relies on an inline style attribute');
+  const avatarTone = await staff.eval(`(() => {
+    const avatar = document.querySelector('#members-list .vk-ui-avatar:not([data-tone="neutral"])');
+    if (!avatar) return null;
+    const css = getComputedStyle(avatar);
+    const want = css.getPropertyValue('--vk-avatar-' + avatar.dataset.tone).trim();
+    return want !== '' && css.getPropertyValue('--vk-ui-avatar-bg').trim() === want;
+  })()`);
+  check(avatarTone === true, 'Admin CSP: member Avatar takes its identity tone from data-tone');
+
   // Check 4 navigation destinations and pill search bar presence (R2 00/01/12/15).
   const navCount = await staff.eval("document.querySelectorAll('#admin-rail .vk-ui-nav-item').length");
   check(navCount === 4, '#926 AC-01: shell renders all 4 Admin destinations in rail');
@@ -220,6 +233,15 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await staff.click('#' + targetRowId);
     await staff.waitFor(`location.pathname === '/thanh-vien/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
       'member profile opens from list row');
+    const card = await staff.eval(`(() => {
+      const surface = document.querySelector('#profile-moderator > .vk-ui-surface');
+      const stack = surface?.querySelector(':scope > .vk-ui-stack');
+      if (!surface || !stack) return null;
+      const s = getComputedStyle(surface);
+      return [s.paddingTop, s.borderTopLeftRadius, getComputedStyle(stack).rowGap].join(' ');
+    })()`);
+    check(card === '24px 12px 16px',
+      `Admin CSP: profile card keeps Surface padding/radius and Stack gap (got ${card})`);
     const getsBeforeBack = navWire.count('GET', '/api/v1/staff/members');
     await staff.click('#profile-back-btn');
     await staff.waitFor("location.pathname === '/thanh-vien' && Boolean(document.querySelector('#members-list'))",

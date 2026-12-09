@@ -212,7 +212,7 @@ fn focus_target_or_main(id: &str) {
 fn Centered(children: Children) -> impl IntoView {
     view! {
         <main id="main" class="vk-admin-centered" tabindex="-1">
-            <Surface tone=SurfaceTone::Container padding=vink_ui::Space::S8 radius=vink_ui::Radius::Xl>
+            <Surface tone=SurfaceTone::Container padding=vink_ui::Space::S8 radius=vink_ui::Radius::Md>
                 <Stack gap=vink_ui::Space::S6>
                     <p class="vk-admin-brand">"Vink Admin"</p>
                     {children()}

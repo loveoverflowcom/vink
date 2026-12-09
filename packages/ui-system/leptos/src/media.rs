@@ -185,10 +185,8 @@ pub fn Avatar(
 ) -> impl IntoView {
     let letters = initials(name.as_deref());
     let tone = tone(identity_key.as_deref());
+    // `vink-ui.css` maps `data-tone` to the palette; no inline style (Admin CSP drops it).
     let palette = tone.map_or("neutral".to_string(), |t| t.to_string());
-    let style = format!(
-        "--vk-ui-avatar-bg: var(--vk-avatar-{palette}); --vk-ui-avatar-fg: var(--vk-on-avatar-{palette});"
-    );
     let label = (!decorative).then(|| {
         name.clone()
             .filter(|n| !n.trim().is_empty())
@@ -199,7 +197,6 @@ pub fn Avatar(
     view! {
         <span
             class=format!("vk-ui-avatar vk-ui-avatar--{}", size.id())
-            style=style
             data-tone=palette
             data-kind=match kind {
                 AvatarKind::Author => "author",
@@ -539,17 +536,31 @@ mod tests {
         for needle in [
             ">AN<",
             "data-tone=\"1\"",
-            "var(--vk-avatar-1)",
             "role=\"img\"",
             "aria-label=\"An Nhiên\"",
             "vk-ui-avatar--feed",
         ] {
             assert!(html.contains(needle), "{needle} in {html}");
         }
+        assert!(!html.contains("style="), "CSP-safe, no inline style: {html}");
         let html = render(|| view! { <Avatar decorative=true /> }.into_any());
         assert!(html.contains("data-tone=\"neutral\""), "{html}");
         assert!(html.contains("data-icon=\"person\""), "{html}");
         assert!(!html.contains("role=\"img\""), "{html}");
+    }
+
+    #[test]
+    fn every_avatar_tone_has_a_stylesheet_rule() {
+        let css = include_str!("../style/vink-ui.css");
+        let tones = std::iter::once("neutral".to_string())
+            .chain((1..=crate::identity::TONES).map(|t| t.to_string()));
+        for tone in tones {
+            let rule = format!(
+                ".vk-ui-avatar[data-tone=\"{tone}\"] {{ --vk-ui-avatar-bg: var(--vk-avatar-{tone}); \
+                 --vk-ui-avatar-fg: var(--vk-on-avatar-{tone}); }}"
+            );
+            assert!(css.contains(&rule), "missing {rule}");
+        }
     }
 
     #[test]

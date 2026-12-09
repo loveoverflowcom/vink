@@ -5,6 +5,11 @@ Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giớ
 Token source hiện hành 0.8.0, catalog 0.9.0, API admission map 0.5.0. Package nội bộ chưa phát
 hành registry.
 
+CSP Admin: `Surface`, `Stack`, `Grid` và `Avatar` (Leptos) không còn render `style=` inline; giá trị
+đi qua `data-*` và rule trong `vink-ui.css`. Props giữ nguyên; `Space`, `Radius`, `Align`, `GridMin`
+thêm `id()` (giá trị thuộc tính), `var()`/`css()` giữ nguyên. CSS app muốn đổi biến `--vk-ui-*` của
+primitive giờ cạnh tranh theo specificity thay vì luôn thua `style=`.
+
 TAG-PR-05 (#99) thêm entry `composition.tag-selector` (catalog 0.7.0, 9 kịch bản giống nhau ở hai
 gallery) và composition `TagSelector`/`TagChip` trong `vink-patterns` (Leptos `src/tags.rs`, CMP
 `Tags.kt`; admission map 0.3.0). Chỉ ghép primitive hiện có (`FilterChip`, `SearchField`, `Button`,

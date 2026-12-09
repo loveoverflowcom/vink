@@ -261,7 +261,7 @@ pub fn AutomationPanel() -> impl IntoView {
     });
 
     view! {
-        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Lg label="Tự động duyệt">
+        <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Tự động duyệt">
             <div id="mod-automation">
             <Stack gap=vink_ui::Space::S4>
                 <div class="vk-admin-backbar">

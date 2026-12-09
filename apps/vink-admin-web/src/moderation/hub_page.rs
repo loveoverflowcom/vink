@@ -522,7 +522,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                 </div>
             </section>
 
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Mở trực tiếp theo mã">
+            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Mở trực tiếp theo mã">
                 <section id="mod-lookup-section" aria-labelledby="mod-lookup-title">
                     <Stack gap=Space::S3>
                         <Heading level=HeadingLevel::H2 role=TypeRole::Title id="mod-lookup-title">

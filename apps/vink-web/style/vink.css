@@ -2757,11 +2757,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   margin: 0 0 var(--vk-space-2);
 }
 .vk-author-seal { display: inline-flex; flex: none; }
-.vk-author-seal > .vk-ui-avatar {
-  --vk-ui-avatar-size: 64px;
-  --vk-ui-avatar-bg: var(--vk-primary-container);
-  --vk-ui-avatar-fg: var(--vk-on-primary-container);
-}
+.vk-author-seal > .vk-ui-avatar { --vk-ui-avatar-size: 64px; }
 :is(.vk-author-public, .vk-rel-page--results) {
   --vk-profile-gutter: clamp(16px, 4.4vw, 68px);
   max-inline-size: calc(var(--vk-measure) + 2 * var(--vk-profile-gutter));
