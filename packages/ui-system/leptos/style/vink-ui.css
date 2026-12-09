@@ -2615,7 +2615,7 @@ a.vk-ui-byline__identity:focus-visible {
   border: 1px solid var(--vk-field-outline);
   border-radius: var(--vk-radius-full);
   box-sizing: border-box;
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
 }
 
 .vk-ui-compact-stepper :is([aria-current], [data-complete]) > .vk-ui-compact-stepper__mark {
@@ -2640,7 +2640,7 @@ a.vk-ui-byline__identity:focus-visible {
   max-inline-size: none;
   border-block-end: 0;
   padding-inline-start: max(0px, calc((var(--vk-otp-cell) - 1ch) / 2));
-  font-family: monospace;
+  font-family: var(--vk-type-code-font);
   font-size: var(--vk-type-title-size);
   letter-spacing: calc(var(--vk-otp-stride) - 1ch);
   min-block-size: max(48px, 2lh);

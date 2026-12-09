@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "statuses": {
     "implemented-unverified": "Source registered in this renderer's preview; no runtime, accessibility or design acceptance is claimed.",
     "verified": "Runtime evidence for the named scenarios is recorded in the evidence document.",
@@ -455,6 +455,33 @@
       "status": {
         "leptos": "implemented-unverified",
         "cmp": "implemented-unverified"
+      }
+    },
+    {
+      "id": "field.verification-code",
+      "family": "field",
+      "label": "Tiến trình và mã xác thực",
+      "summary": "Mẫu D0 gồm chỉ báo hai bước và một ô nhập mã native với sáu vạch. Dữ liệu mẫu tại chỗ.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Bước mã email"
+        },
+        {
+          "id": "password",
+          "label": "Bước mật khẩu"
+        },
+        {
+          "id": "invalid",
+          "label": "Mã email không đúng"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "CompactStepper và OtpField thuộc recipe xác thực Staff Web #951. CMP chưa có component tương ứng."
       }
     },
     {

@@ -5,7 +5,7 @@
 
 use crate::values::{CatalogEntry, Scenario};
 
-pub const CATALOG_VERSION: &str = "0.9.0";
+pub const CATALOG_VERSION: &str = "0.10.0";
 pub const STATUSES: &[&str] = &["implemented-unverified", "unsupported", "verified"];
 pub const FAMILIES: &[(&str, &str)] = &[("foundation", "Nền tảng"), ("text", "Chữ"), ("layout", "Bố cục"), ("action", "Hành động"), ("field", "Nhập và chọn"), ("identity", "Danh tính và hình ảnh"), ("state", "Trạng thái và phản hồi"), ("navigation", "Điều hướng và khung"), ("composition", "Kết hợp"), ("screen", "Màn Vink — Mẫu")];
 
@@ -383,6 +383,28 @@ pub const ENTRIES: &[CatalogEntry] = &[
         ],
         leptos: "implemented-unverified",
         cmp: "implemented-unverified",
+    },
+    CatalogEntry {
+        id: "field.verification-code",
+        family: "field",
+        label: "Tiến trình và mã xác thực",
+        summary: "Mẫu D0 gồm chỉ báo hai bước và một ô nhập mã native với sáu vạch. Dữ liệu mẫu tại chỗ.",
+        scenarios: &[
+            Scenario {
+                id: "default",
+                label: "Bước mã email",
+            },
+            Scenario {
+                id: "password",
+                label: "Bước mật khẩu",
+            },
+            Scenario {
+                id: "invalid",
+                label: "Mã email không đúng",
+            },
+        ],
+        leptos: "implemented-unverified",
+        cmp: "unsupported",
     },
     CatalogEntry {
         id: "field.text-area",

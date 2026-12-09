@@ -137,6 +137,18 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/field.rs",
+      "symbol": "OtpField",
+      "entry": "field.verification-code"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/stepper.rs",
+      "symbol": "CompactStepper",
+      "entry": "field.verification-code"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "TextArea",
       "entry": "field.text-area"
     },
