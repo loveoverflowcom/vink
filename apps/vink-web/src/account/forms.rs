@@ -643,7 +643,7 @@ fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
         )
     };
     view! {
-        <div class="vk-auth-account-switch mt-vk-1 flex min-w-0 flex-wrap items-center justify-center gap-x-vk-1 gap-y-0 text-center text-vk-label text-vk-on-surface-variant">
+        <div class="vk-auth-account-switch mt-vk-3 flex min-w-0 flex-wrap items-center justify-center gap-x-vk-1 gap-y-0 text-center text-vk-label text-vk-on-surface-variant">
             <span>{prompt}</span>
             <Button id variant=ButtonVariant::Text leading
                 attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"

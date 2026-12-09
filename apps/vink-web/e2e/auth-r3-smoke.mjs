@@ -92,9 +92,10 @@ function inspectAuth(mode, contrast) {
       contrast: contrast(getComputedStyle(account).color, host),
       promptContrast: contrast(getComputedStyle(accountRow.firstElementChild).color, host),
       fits: accountRow.scrollWidth <= accountRow.clientWidth + 1 && account.scrollWidth <= account.clientWidth + 1,
-      spacing: Math.abs(gap(buttons.at(-1), accountRow) - unit) <= 1,
+      spacing: Math.abs(gap(buttons.at(-1), accountRow) - 1.5 * unit) <= 1,
     } : null,
-    heading: centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
+    heading: Math.abs(gap(lead ?? heading, form) - 2 * unit) <= 1 &&
+      getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
       (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center'),
     columnWidth: bounds.width,
     brandHeight: box(logo).height,

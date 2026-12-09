@@ -31,7 +31,7 @@ Screen #page-account — giữ trang Tôi, Giao diện và điều hướng
 ```
 
 **Hierarchy/sizing.** Giữ cột Auth R6 tối đa 24rem ở cả Tài khoản và Reader. Dùng khoảng cách
-`space-6` giữa tiêu đề và nội dung, với nút chính rộng bằng trường và cao ít nhất 48 px.
+`space-8` giữa tiêu đề và form, với nút chính rộng bằng trường và cao ít nhất 48 px.
 Trường `Underline` giữ nhãn độc lập với placeholder và nút hiện mật khẩu. Lỗi định dạng hoặc
 mã bị từ chối hiện một lần tại trường, liên kết qua `aria-describedby` và có thông báo live riêng.
 Lỗi ở cấp form vẫn hiển thị cạnh các thao tác. Recovery dùng lại Button và text action hiện có.
