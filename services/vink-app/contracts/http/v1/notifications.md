@@ -776,7 +776,7 @@ key kế tiếp hợp lệ, trả `push_unavailable` cho lệnh tạo/thay subsc
 thái binding vẫn theo authority hiện hành. Binding còn hiệu lực có thể đang gửi với key đã ghim
 từ cửa sổ trước. Việc xem config hay chuyển cửa sổ không tự tạo subscription hoặc thay key của
 binding. Khi thiết bị cần đăng ký lại, thao tác người dùng lấy config hiện tại và tạo subscription
-mới. Nếu vẫn bị từ chối, kết thúc lượt đăng ký và giữ inbox. [Phục hồi và giới hạn lưu](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint--đề-xuất-kiến-trúc-r3).
+mới. Nếu vẫn bị từ chối, kết thúc lượt đăng ký và giữ inbox. [Phục hồi và giới hạn lưu](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint-và-cửa-sổ-khóa).
 
 Mọi route yêu cầu đúng một Origin Product, một `X-Vink-Notification-Scope` và phiên browser Product
 đang đủ điều kiện qua cookie host-only. Product bearer, Staff-only và credential mơ hồ bị từ chối. Scope installation mờ sống tối đa 5 phút và ràng buộc owner, installation,

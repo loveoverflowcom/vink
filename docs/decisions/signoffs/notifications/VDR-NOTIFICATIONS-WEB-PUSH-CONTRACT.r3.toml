@@ -1,0 +1,10 @@
+version = 1
+id = "VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT"
+revision = 3
+sha256 = "7e6f8326725d2e03a61c51833b82e06873cba1c7428bcd26bf798e4b070cdce4"
+status = "ACCEPTED"
+decided_on = "2026-12-09"
+source = """
+Mạnh, ChatGPT, 2026-12-09, tin Sentinel_15eddc21a0bc81918f390e8bb6fc5891: “Chọn **Duyệt Hợp đồng r3**.”
+Lời duyệt trả lời bản VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT@r3 đã trình trong tin Sentinel_30a3b165c7888191b96947b65b461f3d, SHA-256 7e6f8326725d2e03a61c51833b82e06873cba1c7428bcd26bf798e4b070cdce4. Chỉ ghi ACCEPTED cho revision và payload này. Hướng dẫn về một key_id mỗi subscription, tối đa hai cặp khóa đang dùng và cấp qua cấu hình được ghi ở bàn giao triển khai. Signoff không thay đổi phạm vi phát hành hoặc bật push.
+"""

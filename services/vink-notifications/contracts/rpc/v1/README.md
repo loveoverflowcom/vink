@@ -154,4 +154,4 @@ ký cho binding hợp lệ đã ghim, không dùng làm dự phòng. Hạn admis
 được quay lùi khi phục hồi DB Notifications. Khi chưa có key kế tiếp, chặn đăng ký mới và thay
 subscription của môi trường đó, giữ quyền gửi đã cấp cho binding khác. Lỗi đã quy được cho
 endpoint chỉ ảnh hưởng đúng binding generation. Không mở route riêng và không đổi Protobuf.
-[Fixture key lifecycle](fixtures/web-push.key-lifecycle.json) · [Điều kiện đủ tư cách của provider](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint--đề-xuất-kiến-trúc-r3).
+[Fixture key lifecycle](fixtures/web-push.key-lifecycle.json) · [Điều kiện đủ tư cách của provider](../../../../../docs/domains/notifications/web-push.md#giới-hạn-giữ-tag-endpoint-và-cửa-sổ-khóa).

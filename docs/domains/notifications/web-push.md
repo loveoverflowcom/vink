@@ -1,10 +1,10 @@
-# Web Push V1 · đề xuất #937
+# Web Push V1 · hợp đồng #937
 
 [Delta của #305](https://github.com/loveoverflowcom/vink/issues/305) · [Epic #936](https://github.com/loveoverflowcom/vink/issues/936) · [Product HTTP](../../../services/vink-app/contracts/http/v1/notifications.md#web-push-v1) · [Notifications RPC](../../../services/vink-notifications/contracts/rpc/v1/README.md#web-push-v1)
 
 ## Phạm vi và quyền duyệt
 
-Tại base `develop@c066e890`, `VDR-NOTIFICATIONS@r3` và `VDR-NOTIFICATIONS-CONTRACT@r3` là hai proposal #732 về kết luận yêu cầu xem xét lại. Registry trả `current = null` và `PENDING` cho cả hai. Phạm vi inbox của brief #305 và hiện trạng triển khai có nguồn riêng. Product Web Push r2 có signoff riêng theo ủy quyền của Mạnh. Proposal kiến trúc r3 chờ duyệt theo [quy trình signoff](../../decisions/README.md#ghi-signoff-của-chủ-sản-phẩm).
+Tại base `develop@c066e890`, `VDR-NOTIFICATIONS@r3` và `VDR-NOTIFICATIONS-CONTRACT@r3` là hai proposal #732 về kết luận yêu cầu xem xét lại. Registry trả `current = null` và `PENDING` cho cả hai. Phạm vi inbox của brief #305 và hiện trạng triển khai có nguồn riêng. [Product r2](../../decisions/signoffs/notifications/VDR-NOTIFICATIONS-WEB-PUSH.r2.toml) có signoff theo ủy quyền của Mạnh. [Contract r3](../../decisions/signoffs/notifications/VDR-NOTIFICATIONS-WEB-PUSH-CONTRACT.r3.toml) có signoff theo lời duyệt trực tiếp ngày 09/12/2026.
 
 | Yêu cầu #305 | Delta đề xuất cho kênh Web Push |
 | --- | --- |
@@ -13,7 +13,7 @@ Tại base `develop@c066e890`, `VDR-NOTIFICATIONS@r3` và `VDR-NOTIFICATIONS-CON
 | NOTIF-07–08 | Màn khóa đề xuất một câu “Bạn có thông báo mới”. Đích cố định `/thong-bao` trên Product origin. Gateway áp dụng quyền của phiên hiện tại, bao gồm khi trình duyệt đổi tài khoản hoặc mở khi offline rồi kết nối lại. Đường đọc Thấm công khai giữ quyền guest hiện hành. |
 | NOTIF-09–10 | Tuổi inbox giữ theo #305. Push có mốc activation, thời hạn ngắn riêng và cổng phục hồi. Hợp đồng Product Protobuf tách khỏi DOM, private RPC tách khỏi Product và Staff wire. |
 
-Product r2 đã được xác nhận. Kiến trúc r3 còn `PENDING` và tính năng Web Push chưa được bật. #937 cung cấp wire, catalog và fixture tổng hợp. Router hiện tại từ chối vì chưa mount; fixture tạo được phản hồi thành công của hợp đồng tương lai. Phạm vi triển khai và bằng chứng runtime do các lát sau sở hữu.
+Product r2 là `PRODUCT_CONFIRMED` và Contract r3 là `ACCEPTED` trong registry. Web Push chưa được bật. #937 cung cấp wire, catalog và fixture tổng hợp. Router hiện tại từ chối vì chưa mount; fixture tạo được phản hồi thành công của hợp đồng tương lai. Phạm vi triển khai và bằng chứng runtime do các lát sau sở hữu.
 
 ## Allowlist V1
 
@@ -82,7 +82,7 @@ vấn đề delivery và tuân thời hạn. Recovery không backfill sau đổi
 | Egress | Lát transport thực thi allowlist provider theo môi trường, HTTPS có chứng thư hợp lệ, chặn redirect và kiểm đích mạng tại connect; fail closed nếu DNS/route hoặc cấu hình không xác minh được. PR này chỉ dùng địa chỉ .invalid giả, không gửi request. |
 | Màn khóa và click | Payload V1 chỉ có `{"v":1}` (copy nằm trong Product), không title/tên tác giả, actor count, loại sự kiện, trích đoạn, ID, reason hoặc URL từ dữ liệu. Service Worker chỉ mở `/thong-bao` cố định trên cùng origin. `accepted_by_provider`, OS đã hiển thị, click/open và Seen/Read là các kết quả độc lập; contract này không ghi nhận OS đã hiện. |
 
-### Giới hạn giữ tag endpoint · đề xuất kiến trúc r3
+### Giới hạn giữ tag endpoint và cửa sổ khóa
 
 Khi thu hồi, đóng grant cùng generation và xóa endpoint, vật liệu mã hóa và liên kết chủ ở kho
 phục vụ hiện hành. Giữ tag HMAC theo môi trường tối đa **30 ngày kể từ lúc thu hồi**, độc lập với
@@ -92,7 +92,7 @@ tại và giữ hạn gốc. Bản sao lưu không được dùng để khôi ph
 | Phương án | An toàn và tác động |
 | --- | --- |
 | Chờ xác nhận hết hiệu lực rồi ngừng gửi bằng khóa chung như r2 | Có thể giữ an toàn khi provider chưa xác nhận endpoint chết. Một endpoint mồ côi có thể làm nhiều binding cùng khóa mất gửi hoặc phải opt-in lại. Thời điểm mở lại phụ thuộc vào thao tác vận hành và bằng chứng toàn phạm vi. |
-| Đóng nhận đăng ký theo lịch, giữ quyền gửi cho binding cũ còn hợp lệ | Chọn cho r3. Mỗi môi trường có một key nhận đăng ký mới hoặc thay subscription tại một thời điểm. Những key cũ chỉ còn gửi đúng binding đã ghim. Một endpoint mồ côi không quyết định trạng thái key chung. |
+| Đóng nhận đăng ký theo lịch, giữ quyền gửi cho binding cũ còn hợp lệ | Phương án đã duyệt ở r3. Mỗi môi trường có một key nhận đăng ký mới hoặc thay subscription tại một thời điểm. Những key cũ chỉ còn gửi đúng binding đã ghim. Một endpoint mồ côi không quyết định trạng thái key chung. |
 | Đợi hết hạn browser hoặc gửi challenge riêng theo endpoint | Browser có thể không công bố hạn. Challenge cần luồng chứng minh quyền sở hữu endpoint và xử lý giao/hiển thị riêng. V1 giữ gate provider cho phương án cửa sổ khóa. [Push API](https://www.w3.org/TR/push-api/#dom-pushsubscription-expirationtime). |
 
 **Trước khi xóa tag.** Từ chối dùng lại endpoint đang có grant khác hoặc đang được bảo vệ bởi tag.
@@ -122,12 +122,19 @@ rồi gửi một lệnh mới. Nếu browser chưa thể tạo subscription m�
 lượt đăng ký và giữ hộp thư hoạt động. Cookie mới, việc bật/tắt và kết quả hủy từ browser không
 chứng minh provider đã vô hiệu hóa địa chỉ.
 
-**Phục hồi vận hành.** Chuyển sang key mới tại hạn đã định ngay cả khi mọi endpoint đều khỏe.
-Nếu chưa có key kế tiếp hợp lệ, chỉ dừng đăng ký mới hoặc thay subscription cho môi trường bị
-thiếu key. Vận hành cung cấp key đã đủ điều kiện để mở lại admission. Gửi cho các binding cũ đủ
-quyền tiếp tục bằng key đã ghim đến khi grant hết hạn hoặc thu hồi. Không gia hạn grant để giữ key
-cũ. Thiếu hoặc lỗi key dùng cho gửi chỉ chặn binding cần đúng key đó. Gỡ key cũ khi hết binding
-hợp lệ theo chính sách key hiện hành.
+**Bàn giao vận hành V1.** Cấp key mới qua cấu hình do vận hành quản lý, không tự xoay khóa. Mỗi
+subscription ghim đúng một `key_id`. Runtime giữ tối đa hai cặp khóa trong một môi trường, gồm
+khóa hiện hành và tối đa một khóa đang chờ rút. Khi cửa sổ khóa hiện hành đóng, chỉ chuyển sang
+key kế tiếp nếu sau chuyển vẫn giữ đủ khóa cho mọi binding hợp lệ trong giới hạn hai cặp. Rút
+khóa cũ sau khi mọi binding liên quan đã thay subscription, hết hiệu lực hoặc có xác nhận đủ
+căn cứ để ngừng gửi an toàn, gồm cả công việc giao hàng còn có thể dùng khóa đó.
+
+Nếu đến hạn 28 ngày mà khóa đang chờ rút vẫn cần thiết và chưa thể nhận key mới trong giới hạn
+hai cặp, để cửa sổ đăng ký đóng. Môi trường tạm dừng đăng ký mới hoặc thay subscription đến khi
+vận hành có thể đưa key kế tiếp vào an toàn. Các binding đã cấp còn hợp lệ tiếp tục gửi bằng key
+đã ghim. Không nạp khóa thứ ba hoặc gia hạn cửa sổ để tránh khoảng dừng. Trước rollout, cần diễn
+tập cả ca rút key an toàn và ca cả hai key vẫn cần ở mốc 28 ngày, với dấu hiệu vận hành phân biệt
+admission đang đóng và gửi vẫn hoạt động.
 
 Fixture mô hình kiểm cửa sổ, purge, lỗi cục bộ, nhận lại và binding khác giữ khả năng gửi. #938
 cần chứng minh CAS khi chuyển cửa sổ, atomicity khi thu hồi, xóa tag đúng hạn và restore không mở
