@@ -500,6 +500,111 @@ async fn concurrent_workers_fence_reclaim_and_never_fan_out_to_late_opt_in(pool:
     assert_eq!(intents(&pool).await, vec![(a.recipient, 1)]);
 }
 
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn claim_collapses_pending_signals_per_generation_and_keeps_a_live_lease(pool: PgPool) {
+    let app = ingest_socket(&pool, setup(&pool).await);
+    let push = fixture_push(&pool).await;
+    let first = scope(0xa1, 0x21, 0x31);
+    let second = scope(0xa1, 0x22, 0x31);
+    for (device, name) in [(&first, "first"), (&second, "second")] {
+        register(
+            &pool,
+            &push,
+            device,
+            name,
+            "current",
+            T0 - Duration::seconds(1),
+        )
+        .await
+        .unwrap();
+    }
+    let work = id(2);
+    let event = root(event_id(), id(1), first.recipient, work, id(3), 2, T0);
+    assert_eq!(deliver(&app, &event).await, "applied");
+    assert_eq!(queue::fan_out(&pool, &push, T0).await.unwrap(), 1);
+    let in_flight = queue::claim(&pool, &push, T0).await.unwrap().unwrap();
+
+    for comment in [id(4), id(5)] {
+        let event = root(event_id(), id(1), first.recipient, work, comment, 2, T0);
+        assert_eq!(deliver(&app, &event).await, "applied");
+    }
+    assert_eq!(queue::fan_out(&pool, &push, T0).await.unwrap(), 2);
+    let (left, right) = tokio::join!(
+        queue::claim(&pool, &push, T0),
+        queue::claim(&pool, &push, T0)
+    );
+    let fake = Fake {
+        outcome: queue::Outcome::AcceptedByProvider,
+        handed_off: Default::default(),
+    };
+    for claim in [left.unwrap().unwrap(), right.unwrap().unwrap(), in_flight] {
+        assert!(
+            queue::dispatch(&pool, &push, &FixtureAuthority, &fake, &claim, || T0)
+                .await
+                .unwrap()
+        );
+    }
+    assert!(queue::claim(&pool, &push, T0).await.unwrap().is_none());
+    assert_eq!(intents(&pool).await, vec![(first.recipient, 3)]);
+    assert_eq!(badge(&pool, first.recipient, T0).await, 1);
+    let outcomes: Vec<(i64, String, i64)> = sqlx::query_as(
+        "SELECT i.signal_version, j.terminal_outcome, count(*)
+         FROM web_push_jobs j JOIN web_push_intents i ON i.id = j.intent_id
+         GROUP BY i.signal_version, j.terminal_outcome ORDER BY i.signal_version, j.terminal_outcome",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outcomes,
+        [
+            (1, "accepted_by_provider".into(), 1),
+            (1, "discarded".into(), 1),
+            (2, "discarded".into(), 2),
+            (3, "accepted_by_provider".into(), 2),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+async fn unapplied_key_material_cannot_claim_a_pinned_job(pool: PgPool) {
+    let app = ingest_socket(&pool, setup(&pool).await);
+    let push = fixture_push(&pool).await;
+    let owner = scope(0xa1, 0x21, 0x31);
+    register(
+        &pool,
+        &push,
+        &owner,
+        "pinned",
+        "current",
+        T0 - Duration::seconds(1),
+    )
+    .await
+    .unwrap();
+    let event = root(event_id(), id(1), owner.recipient, id(2), id(3), 2, T0);
+    assert_eq!(deliver(&app, &event).await, "applied");
+    assert_eq!(queue::fan_out(&pool, &push, T0).await.unwrap(), 1);
+    let different = bindings::Push::new(
+        fixture_epoch(),
+        &[7; 32],
+        window("current", T0 - Duration::hours(1), T0 + Duration::hours(1)),
+        None,
+    )
+    .unwrap();
+    assert!(queue::claim(&pool, &different, T0).await.unwrap().is_none());
+    let claim = queue::claim(&pool, &push, T0).await.unwrap().unwrap();
+    let fake = Fake {
+        outcome: queue::Outcome::AcceptedByProvider,
+        handed_off: Default::default(),
+    };
+    assert!(
+        queue::dispatch(&pool, &push, &FixtureAuthority, &fake, &claim, || T0)
+            .await
+            .unwrap()
+    );
+    assert_eq!(fake.handed_off.into_inner().unwrap().len(), 1);
+}
+
 fn event_id_of(event: &str) -> Uuid {
     let value: Value = serde_json::from_str(event).unwrap();
     Uuid::try_parse(value["event_id"].as_str().unwrap()).unwrap()

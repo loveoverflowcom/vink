@@ -60,19 +60,43 @@ pub async fn claim(
 ) -> Result<Option<Claim>, Refusal> {
     let mut tx = pool.begin().await?;
     fence(&mut tx, &push.epoch).await?;
-    let available_keys: Vec<&str> = std::iter::once(push.current.id.as_str())
-        .chain(push.retiring.as_ref().map(|slot| slot.id.as_str()))
-        .collect();
+    // A running worker can have an unapplied configuration. Match the provisioned
+    // signing key material as well as the ID, independently of admission time.
+    // A superseded pending job cannot be claimed while the newest is pending.
+    // Lock the newest and discard the older pending jobs in the same statement.
     let claim = sqlx::query_as(
-        "WITH next AS (
-            SELECT j.intent_id, j.binding_generation
+        "WITH usable_keys AS (
+            SELECT key_id FROM web_push_key_windows
+            WHERE environment = $1 AND (key_id, public_key) IN (($7, $8), ($9, $10))
+        ), next AS (
+            SELECT j.intent_id, j.binding_generation, j.state, i.recipient,
+                   i.group_id, i.signal_version
             FROM web_push_jobs j JOIN web_push_intents i ON i.id = j.intent_id
             JOIN web_push_bindings b ON b.generation = j.binding_generation
+            JOIN usable_keys k ON k.key_id = b.key_id
             WHERE i.environment = $1 AND i.epoch = $2 AND j.expires_at > $3
-              AND b.key_id = ANY($7) AND j.attempts < $4 AND ((j.state = 'pending' AND j.available_at <= $3)
-                                  OR (j.state = 'leased' AND j.lease_until <= $3))
+              AND j.attempts < $4 AND (
+                  (j.state = 'pending' AND j.available_at <= $3 AND NOT EXISTS (
+                    SELECT FROM web_push_intents newer
+                    JOIN web_push_jobs candidate ON candidate.intent_id = newer.id
+                    WHERE newer.environment = i.environment AND newer.epoch = i.epoch
+                      AND newer.recipient = i.recipient AND newer.group_id = i.group_id
+                      AND newer.signal_version > i.signal_version
+                      AND candidate.binding_generation = j.binding_generation
+                      AND candidate.state = 'pending' AND candidate.expires_at > $3
+                  )) OR (j.state = 'leased' AND j.lease_until <= $3)
+              )
             ORDER BY j.available_at, j.intent_id, j.binding_generation
             LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+        ), collapsed AS (
+            UPDATE web_push_jobs older
+            SET state = 'terminal', terminal_outcome = 'discarded'
+            FROM next JOIN web_push_intents previous
+                ON previous.environment = $1 AND previous.epoch = $2
+                AND previous.recipient = next.recipient AND previous.group_id = next.group_id
+                AND previous.signal_version < next.signal_version
+            WHERE next.state = 'pending' AND older.state = 'pending'
+              AND older.intent_id = previous.id AND older.binding_generation = next.binding_generation
         )
         UPDATE web_push_jobs j
         SET state = 'leased', attempts = j.attempts + 1, lease_token = $5, lease_until = $6
@@ -82,7 +106,10 @@ pub async fn claim(
     .bind(&push.epoch.environment).bind(push.epoch.id).bind(now).bind(MAX_ATTEMPTS)
     .bind(Uuid::now_v7())
     .bind(now + LEASE)
-    .bind(&available_keys)
+    .bind(&push.current.id)
+    .bind(&push.current.public)
+    .bind(push.retiring.as_ref().map(|slot| slot.id.as_str()))
+    .bind(push.retiring.as_ref().map(|slot| slot.public.as_slice()))
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
