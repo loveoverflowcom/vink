@@ -542,12 +542,25 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await first.viewport(390, 844);
   await first.goto(origin + '/thanh-vien');
   await adminState(first, 'anonymous');
+  for (const [path, expected] of [['/', 200], ['/kiem-duyet', 200], ['/vink-admin-web.css', 200],
+    ['/missing.js', 404], ['/api/v1/staff/auth/session', 200]]) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await fetch(origin + path, {method});
+      check(response.status === expected && response.headers.get('x-robots-tag')?.includes('noindex'),
+        method + ' Admin noindex ' + path);
+      if (method === 'GET' && response.headers.get('content-type')?.startsWith('text/html')) {
+        const doc = await response.text();
+        check(await first.eval(`new DOMParser().parseFromString(${JSON.stringify(doc)}, 'text/html')
+          .head.querySelector('meta[name="robots"]')?.content.includes('noindex')`), 'Admin HTML noindex ' + path);
+      }
+    }
+  }
   const headers = await first.eval(`fetch('/kiem-duyet').then(r => ({
     csp: r.headers.get('content-security-policy'), type: r.headers.get('content-type'),
-    frame: r.headers.get('x-frame-options') }))`);
+    frame: r.headers.get('x-frame-options'), robots: r.headers.get('x-robots-tag') }))`);
   check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") &&
     headers.csp.includes("style-src 'self'") && !headers.csp.includes('unsafe-inline') &&
-    headers.type.startsWith('text/html') && headers.frame === 'DENY',
+    headers.type.startsWith('text/html') && headers.frame === 'DENY' && headers.robots?.includes('noindex'),
     'Vink Admin routes fall back to its own HTML with a strict script and style policy');
   check(await first.eval(String.raw`!performance.getEntriesByType('resource').some(entry =>
       /\/pkg\/|vink_bg\.wasm|vink-editor|vink\.css/.test(new URL(entry.name).pathname))`),

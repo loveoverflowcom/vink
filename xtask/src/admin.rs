@@ -155,6 +155,15 @@ fn inventory(stage: &Path) -> Result<BTreeMap<String, String>, String> {
             if data.is_empty() {
                 return Err(format!("empty Vink Admin asset {name}"));
             }
+            if name == "index.html"
+                && !String::from_utf8_lossy(&data)
+                    .split_once("</head>")
+                    .is_some_and(|(head, _)| {
+                        head.contains(r#"<meta name="robots" content="noindex, nofollow">"#)
+                    })
+            {
+                return Err("missing Admin robots noindex meta in index.html head".into());
+            }
             out.insert(name, checks::sha256_hex(&data));
         }
         Ok(())
@@ -188,6 +197,12 @@ mod tests {
         }
         fs::write(dir.join("fonts/be-vietnam-pro-400.woff2"), b"f").unwrap();
         fs::write(dir.join("snippets/vink-patterns-x/inline0.js"), b"s").unwrap();
+        assert!(inventory(&dir).unwrap_err().contains("robots noindex"));
+        fs::write(
+            dir.join("index.html"),
+            include_str!("../../apps/vink-admin-web/index.html"),
+        )
+        .unwrap();
         let assets = inventory(&dir).unwrap();
         assert_eq!(assets.len(), ROOT_FILES.len() + 2);
         fs::write(dir.join("vink.css"), b"product").unwrap();

@@ -120,12 +120,14 @@ fn ReaderScope(id: String) -> impl IntoView {
                         }
                         Err(LoadError::NotFound) => {
                             status.set(404);
-                            view! { <NotFoundContent return_href=return_href.get_untracked() /> }.into_any()
+                            view! { <Meta name="robots" content="noindex" />
+                                <NotFoundContent return_href=return_href.get_untracked() /> }.into_any()
                         }
                         Err(_) => {
                             status.set(503);
                             view! {
                                 <Title text="Chưa tải được tác phẩm — Vink" />
+                                <Meta name="robots" content="noindex" />
                                 <Unavailable return_href=return_href.get_untracked() heading=HeadingLevel::H1
                                     on_retry=Some(Callback::new(move |()| reader.refetch())) />
                             }.into_any()
@@ -209,8 +211,12 @@ fn ReaderLoaded(initial: crate::contract::ReaderResponse, return_href: String) -
                 view! { <ReplacementView work_id author_name deleted return_href=return_href.clone() /> }
                     .into_any()
             }
-            3 => view! { <NotFoundContent return_href=return_href.clone() /> }.into_any(),
-            _ => view! { <Unavailable return_href=return_href.clone() /> }.into_any(),
+            3 => view! { <Meta name="robots" content="noindex" />
+            <NotFoundContent return_href=return_href.clone() /> }
+            .into_any(),
+            _ => view! { <Meta name="robots" content="noindex" />
+            <Unavailable return_href=return_href.clone() /> }
+            .into_any(),
         }
     }
 }
@@ -331,14 +337,24 @@ fn PublicationContent(
         "name": publication.title, "url": canonical, "description": description,
     });
     // Identity follows the same revalidated byline as the displayed work.
-    let schema = move || {
+    let share_title = publication.title.clone();
+    let metadata = move || {
+        if cached.get() || failed.get() || update.get() {
+            // The reading buffer can stay on screen while authority is unavailable or
+            // a newer revision awaits the reader. Only advertise a verified revision.
+            return view! { <Title text="Tác phẩm — Vink" /><Meta name="robots" content="noindex" /> }.into_any();
+        }
         let mut work = creative_work.clone();
         author.with(|byline| {
             if !byline.neutral {
                 work["author"] = serde_json::json!({"@type": "Person", "name": byline.name});
             }
         });
-        view! { <StructuredData value=work /> }
+        view! {
+            <Title text=format!("{} — Vink", share_title) />
+            <PublicHead title=share_title.clone() description=description.clone() canonical=canonical.clone() kind="article" />
+            <StructuredData value=work />
+        }.into_any()
     };
     let discussion_work = publication.work_id.clone();
     // LVE #73: one endorsement state per shown revision; a newer revision reported by the
@@ -355,9 +371,7 @@ fn PublicationContent(
     let endorsement_search = leptos_router::hooks::use_location().search;
     let revision = publication.revision_id.clone();
     view! {
-        <Title text=format!("{} — Vink", publication.title) />
-        <PublicHead title=publication.title.clone() description canonical kind="article" />
-        {schema}
+        {metadata}
         <div id="reader" class=READER_PAGE_CLASS>
         <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
             <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
@@ -699,5 +713,5 @@ fn restore_explore_position(
 #[component]
 pub fn NotFound() -> impl IntoView {
     ResponseStatus::capture().set(404);
-    view! { <NotFoundContent /> }
+    view! { <Meta name="robots" content="noindex" /><NotFoundContent /> }
 }
