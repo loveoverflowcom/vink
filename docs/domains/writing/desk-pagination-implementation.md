@@ -50,7 +50,7 @@ không full-text search, không đưa nháp vào public cache.
 
 ## Consumer Web
 
-[DeskIndex](../../../apps/vink-web/src/pages/desk.rs) tách input đang gõ khỏi query đã submit;
+[DeskWorks](../../../apps/vink-web/src/pages/desk/works.rs) tách input đang gõ khỏi query đã submit;
 scope gồm session-generation/query/sort/limit. Ticket cũ bị bỏ cả A→B→A. Mọi request đi qua
 transport `no-store`; chỉ summary nằm trong memory của route, không SSR/public cache/storage.
 Delta [#213](https://github.com/loveoverflowcom/vink/issues/213): head và append mỗi intent chỉ một GET
@@ -64,8 +64,9 @@ không khớp. Không fork asset/CSS/pipeline. Giữ result status, create owner
 privacy và error/stale panels; PageChain vẫn từ chối empty page có continuation. Xem
 [LayoutSpec](desk-empty-state.md). Không đổi lifecycle/Quint/API/SQL.
 
-[DraftPages](../../../apps/vink-web/src/draft_list/paging.rs) là adapter DTO cho `accept_page`,
-không sở hữu transport hoặc coordinator khác. Tối đa 10 trang × 24 mục trong một phần;
+[AuthorWorkPages](../../../apps/vink-web/src/author_works/paging.rs) là adapter DTO cho `accept_page`,
+không sở hữu transport hoặc coordinator khác; [`AuthorWorkReads`](../../../apps/vink-web/src/author_works/read_state.rs)
+giữ trạng thái đọc, lỗi refresh/append và quyền của scope trong cùng một commit. Tối đa 10 trang × 24 mục trong một phần;
 “Xem phần tiếp theo” chỉ thay phần cũ sau khi trang kế tiếp được chấp nhận. Cursor/data cùng
 commit, failed page không tiến cursor; duplicate/loop/oversize yêu cầu tải lại. Refresh hợp lệ
 thay toàn chain và bỏ tail, giữ input node/selection; anchor theo work ID được giữ nếu còn

@@ -64,7 +64,8 @@ dẫn rút gọn `src/...` dưới đây tính từ `apps/vink-web/`.
 | Shell và điều hướng | [shell.rs](../../../../apps/vink-web/src/shell.rs) dùng primitive [vink-ui navigation](../../../../packages/ui-system/leptos/src/navigation.rs) |
 | Giao diện `/toi` | [appearance.rs](../../../../apps/vink-web/src/appearance.rs) giữ bootstrap và preference, [me.rs](../../../../apps/vink-web/src/pages/me.rs) giữ điểm chỉnh |
 | Home/reader/not found | `apps/vink-web/src/pages/mod.rs` |
-| Bàn viết | `apps/vink-web/src/pages/desk.rs` |
+| Bàn viết | `apps/vink-web/src/pages/desk.rs`; danh sách và adapter focus/IME ở `pages/desk/works.rs` |
+| Danh sách tác phẩm của tác giả (paging, trạng thái đọc) | `apps/vink-web/src/author_works.rs` |
 | Pure save state, leave intent | `apps/vink-web/src/desk_state.rs` |
 | Document/source text/render/export | `apps/vink-web/src/document.rs`, `apps/vink-web/src/document/markdown.rs` |
 | CodeMirror bridge; runtime | `apps/vink-web/src/editor.rs`; `apps/vink-web/editor/` |

@@ -30,7 +30,7 @@ hoặc snapshot mới nhất, hoặc chưa đặt tên; thời điểm lấy dra
 Không có draft thì không có `draft_version`/link sửa. API `/drafts` cũ giữ semantics/fixtures.
 Cùng `DraftSearch` chuẩn hóa query, sort, owner-bound cursor, limit 1..100, `limit+1`;
 namespace cursor riêng ngăn dùng nhầm cursor `/drafts` sang corpus tác phẩm và ngược lại;
-Web dùng lại `DraftPages`/`ReadOwner`, 24/page, 240/part, không cache/coordinator thứ hai.
+Web dùng lại `AuthorWorkPages`/`ReadOwner`, 24/page, 240/part, không cache/coordinator thứ hai.
 
 CHOICE-02 B: tối đa hai SELECT (aggregate chỉ khi có public anchor) trong cùng transaction `REPEATABLE READ, READ ONLY`:
 
