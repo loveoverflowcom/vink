@@ -9,7 +9,7 @@ import { join, normalize, extname } from 'node:path';
 const [site, port, apiPort] = process.argv.slice(2);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.json': 'application/json',
+  '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
 };
 const security = {

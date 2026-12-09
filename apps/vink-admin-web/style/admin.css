@@ -33,6 +33,11 @@ body {
   text-align: center;
 }
 
+.vk-admin-centered[data-sign-in] {
+  align-items: start;
+  padding-block-start: clamp(var(--vk-space-6), 20dvh, 180px);
+}
+
 .vk-admin-auth-panel {
   box-sizing: border-box;
   inline-size: min(100%, 26rem);
@@ -41,10 +46,40 @@ body {
   background: var(--vk-surface-container-low);
 }
 
+.vk-admin-centered[data-sign-in] .vk-admin-auth-panel {
+  inline-size: min(100%, 27.5rem);
+  padding: 2.5rem;
+  border-radius: var(--vk-radius-lg);
+  background: light-dark(var(--vk-surface), var(--vk-surface-container-low));
+}
+
+.vk-admin-auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  line-height: 1;
+}
+
+.vk-admin-auth-brand img {
+  display: block;
+  block-size: 1.75rem;
+  inline-size: auto;
+}
+
+.vk-admin-auth-brand > span {
+  padding: var(--vk-space-1) 0.625rem;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .vk-admin-auth-panel h1.vk-ui-heading {
   font-family: var(--vk-font-ui);
-  font-size: var(--vk-type-title-size);
-  font-weight: var(--vk-type-title-weight);
+  font-size: 1.5rem;
+  font-weight: 600;
   line-height: var(--vk-type-title-line-height);
   overflow-wrap: break-word;
 }
@@ -64,6 +99,15 @@ body {
 }
 
 .vk-admin-sign-in > .vk-ui-compact-stepper { margin-block-end: var(--vk-space-2); }
+
+.vk-admin-auth-heading {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.vk-admin-auth-heading:empty { display: none; }
+.vk-admin-sign-in .vk-ui-field__required { display: none; }
+.vk-admin-sign-in form > .vk-ui-stack { gap: 1.25rem; }
 .vk-admin-sign-in form { min-inline-size: 0; text-align: start; }
 
 .vk-admin-auth-expiry {
@@ -97,6 +141,11 @@ body {
 @media (max-width: 30rem), (max-height: 36rem) {
   .vk-admin-centered { align-items: start; }
   .vk-admin-auth-panel { padding-inline: 0; background: transparent; }
+  .vk-admin-centered[data-sign-in] { padding: 3rem 1.25rem 2rem; }
+  .vk-admin-centered[data-sign-in] .vk-admin-auth-panel {
+    padding: 0;
+    background: transparent;
+  }
 }
 
 .vk-admin-main {

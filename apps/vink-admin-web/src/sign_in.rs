@@ -345,12 +345,14 @@ pub fn TwoStepSignIn(
             on:compositionend=move |_| composing.set(false)>
             <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
                 second="Mã email" on_second />
-            {(!dialog).then(|| view! { <Heading level=HeadingLevel::H1>{title}</Heading> })}
+            <div class="vk-admin-auth-heading">
+                {(!dialog).then(|| view! { <Heading level=HeadingLevel::H1>{title}</Heading> })}
+                {expires_label}
+            </div>
             {expired.then(|| view! {
                 <InlineNotice tone=Tone::Warning
                     message="Phiên quản trị đã kết thúc. Hãy đăng nhập lại." />
             })}
-            {expires_label}
             {move || error.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
             <Show when=move || on_second.get() fallback=move || {
                 view! {
@@ -361,7 +363,7 @@ pub fn TwoStepSignIn(
                         <Stack gap=Space::S4>
                             <TextField id=format!("{id}-username") label="Tên đăng nhập"
                                 variant=FieldVariant::Underline input_ref=username.0 value=last_name
-                                name="username" autocomplete="username" required=true mode leading=IconName::Person
+                                name="username" autocomplete="username" required=true mode leading=IconName::PersonOutline
                                 error=Signal::derive(move || missing_name.get().then_some("Nhập tên đăng nhập."))
                                 on_input=move |input: TextInput| {
                                     if !input.composing {
@@ -372,7 +374,7 @@ pub fn TwoStepSignIn(
                             <TextField id=format!("{id}-password") label="Mật khẩu"
                                 variant=FieldVariant::Underline input_ref=password.0
                                 kind=TextKind::Password reveal_password=true value=Signal::stored(String::new())
-                                name="password" autocomplete="current-password" required=true mode leading=IconName::Lock
+                                name="password" autocomplete="current-password" required=true mode leading=IconName::LockOutline
                                 error=Signal::derive(move || missing_password.get().then_some("Nhập mật khẩu."))
                                 on_input=move |input: TextInput| {
                                     if !input.composing {
@@ -383,7 +385,7 @@ pub fn TwoStepSignIn(
                             <div class="vk-admin-auth-actions">
                                 {cancel()}
                                 <Button id=format!("{id}-submit") kind=ButtonKind::Submit state=state
-                                    variant=ButtonVariant::Filled leading=IconName::Key pending_in_leading=true>
+                                    variant=ButtonVariant::Filled>
                                     {move || if pending.get() { "Đang gửi…" } else { "Tiếp tục" }}
                                 </Button>
                             </div>

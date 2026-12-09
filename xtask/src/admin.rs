@@ -16,6 +16,8 @@ const ROOT_FILES: &[&str] = &[
     "vink-admin-web.js",
     "vink-admin-web_bg.wasm",
     "vink-admin-web.css",
+    "vink-admin-web-brand-light.svg",
+    "vink-admin-web-brand-dark.svg",
 ];
 /// Directories whose files are inventoried individually: bindgen snippets (the Intl adapter of
 /// the shared timestamp pattern) and the UI System fonts that `vink-admin-web.css` references.
@@ -80,6 +82,15 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
             stage.join(name),
         )
         .map_err(|e| format!("copy {name}: {e}"))?;
+    }
+    // The D0 artboards use the provenance-pinned Vink wordmark from the brand catalog.
+    for theme in ["light", "dark"] {
+        fs::copy(
+            root.join("apps/vink-web/assets/brand")
+                .join(format!("vpen-r1-lockup-{theme}.svg")),
+            stage.join(format!("vink-admin-web-brand-{theme}.svg")),
+        )
+        .map_err(|e| format!("copy Admin wordmark ({theme}): {e}"))?;
     }
     let fonts = stage.join("fonts");
     fs::create_dir_all(&fonts).map_err(|e| e.to_string())?;

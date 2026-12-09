@@ -412,6 +412,19 @@ async function adminAuthLayout(page, check, step) {
         })()`);
         if (!layout.fits || !layout.phase || !layout.borderless) failures.push(`${width}/${theme}/${scale}`);
         if (scale === 100 && [390, 1440].includes(width)) {
+          await page.waitFor(`(() => {
+            const wordmark = document.querySelector('.vk-admin-auth-brand img');
+            return wordmark?.naturalHeight > 0 &&
+              new URL(wordmark.currentSrc).pathname === '/vink-admin-web-brand-${theme}.svg';
+          })()`, `D0 wordmark loads on the Admin origin in ${theme}`);
+          const geometry = await page.eval(`(() => {
+            const panel = document.querySelector('.vk-admin-auth-panel');
+            const rect = panel.getBoundingClientRect();
+            const expected = innerWidth === 1440 ? [440, 180] : [350, 48];
+            return Math.abs(rect.width - expected[0]) < 1 &&
+              Math.abs(rect.top + scrollY - expected[1]) < 1;
+          })()`);
+          if (!geometry) failures.push(`${width}/${theme}/artboard geometry`);
           const contrast = await page.eval(`(async () => {
             const ratio = (${createContrastMeasure.toString()})();
             const panel = document.querySelector('.vk-admin-auth-panel');

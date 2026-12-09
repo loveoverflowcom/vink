@@ -208,12 +208,18 @@ fn focus_target_or_main(id: &str) {
 }
 
 #[component]
-fn Centered(children: Children) -> impl IntoView {
+fn Centered(#[prop(optional)] sign_in: bool, children: Children) -> impl IntoView {
     view! {
-        <main id="main" class="vk-admin-centered" tabindex="-1">
+        <main id="main" class="vk-admin-centered" data-sign-in=sign_in.then_some("true") tabindex="-1">
             <div class="vk-admin-auth-panel">
                 <Stack gap=vink_ui::Space::S6>
-                    <p class="vk-admin-brand">"Vink Admin"</p>
+                    <div class="vk-admin-auth-brand">
+                        <picture>
+                            <source media="(prefers-color-scheme: dark)" srcset="/vink-admin-web-brand-dark.svg" />
+                            <img src="/vink-admin-web-brand-light.svg" alt="Vink" />
+                        </picture>
+                        <span>"Admin"</span>
+                    </div>
                     {children()}
                 </Stack>
             </div>
@@ -236,7 +242,7 @@ fn Checking() -> impl IntoView {
 #[component]
 fn SignInPage(#[prop(optional)] expired: bool) -> impl IntoView {
     view! {
-        <Centered>
+        <Centered sign_in=true>
             <TwoStepSignIn id="staff-sign-in" expired on_signed_in=|_| {} />
         </Centered>
     }

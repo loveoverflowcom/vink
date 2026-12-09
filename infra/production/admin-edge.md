@@ -22,7 +22,7 @@ Access là lớp thêm ở edge. App **không đọc** header hay JWT của Acce
 
 `cargo xtask build admin --release` dựng gói của package `vink-admin-web` tại `target/admin/site`:
 `index.html`, `vink-admin-web-boot.js`, `vink-admin-web.js`, `vink-admin-web_bg.wasm`,
-`vink-admin-web.css`, `snippets/`, `fonts/` và `vink-admin-web-manifest.json` (SHA-256 từng file,
+`vink-admin-web.css`, `vink-admin-web-brand-{light,dark}.svg`, `snippets/`, `fonts/` và `vink-admin-web-manifest.json` (SHA-256 từng file,
 profile, phiên bản wasm-bindgen). Manifest không phục vụ công khai. Packager Pages của Product từ
 chối mọi file `vink-admin*`. Tên build theo package; host `admin.vink.forum`, thư mục phát hành
 `/opt/vink-admin` và định danh phiên Staff giữ vòng đời riêng.
