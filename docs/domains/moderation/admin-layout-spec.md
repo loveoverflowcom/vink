@@ -5,14 +5,14 @@ Trạng thái thiết kế `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. Phạm vi
 quyết định sản phẩm. Quyết định áp dụng: `ADM-01@r3` (`PRODUCT_CONFIRMED`), `VDR-MODERATION-COMMENT-RESTORE@r1` (`PRODUCT_CONFIRMED`: OP-03 A — Admin được khôi phục nhận xét ẩn do hậu kiểm, không khôi phục nhận xét tác giả tự gỡ), `USER-05@r1` (`PRODUCT_CONFIRMED`; `USER-05@r2` đang `PENDING`), `ADM-04@r1` (`r3` đang `PENDING`), `O-15@r2` (`r3` đang `PENDING`), `MOD-06..15` và Q06–Q14 của #747. Trường hoặc phản hồi suy từ mô tả mà chưa có nguồn
 trong hợp đồng được liệt kê ở [Giả định và khoảng trống](#giả-định-và-khoảng-trống).
 
-Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](../../../apps/vink-admin/src/lib.rs), [các nhóm hiện có](../../../apps/vink-admin/src/pages.rs), [AutomationPanel và Hệ thống](../../../apps/vink-admin/src/system/mod.rs),
-[xác thực lại](../../../apps/vink-admin/src/reauth.rs), [API client Staff](../../../apps/vink-admin/src/api.rs), [Staff HTTP](../../api/staff.md),
+Nguồn đã đối chiếu ở `develop@1efef0b`: [Admin shell](https://github.com/loveoverflowcom/vink/blob/1efef0bfe904b9d2774d686d93af0a7110090e79/apps/vink-admin/src/lib.rs), [các nhóm hiện có](https://github.com/loveoverflowcom/vink/blob/1efef0bfe904b9d2774d686d93af0a7110090e79/apps/vink-admin/src/pages.rs), [AutomationPanel và Hệ thống](https://github.com/loveoverflowcom/vink/blob/1efef0bfe904b9d2774d686d93af0a7110090e79/apps/vink-admin/src/system/mod.rs),
+[xác thực lại](https://github.com/loveoverflowcom/vink/blob/1efef0bfe904b9d2774d686d93af0a7110090e79/apps/vink-admin/src/reauth.rs), [API client Staff](https://github.com/loveoverflowcom/vink/blob/1efef0bfe904b9d2774d686d93af0a7110090e79/apps/vink-admin/src/api.rs), [Staff HTTP](../../api/staff.md),
 [xử lý thành viên và ghế](../../../services/vink-app/src/http/staff_members.rs), [kiểm duyệt & tự động](../../../services/vink-app/src/http/moderation.rs), [lịch sử & sửa sai](../../../services/vink-app/src/http/moderation_history.rs), [phản đối](../../../services/vink-app/src/http/appeals.rs), [báo cáo & phản hồi](../../../services/vink-app/src/http/reports.rs) (đối chiếu thêm ở `develop@5c5c22f`), [đặc tả cộng đồng V1](community-moderation-v1.md), fixture HTTP trong [`services/vink-app/contracts/http/v1/fixtures/`](../../../services/vink-app/contracts/http/v1/fixtures/),
 [ranh giới Web/Preview](../../engineering/web-preview-boundary.md), [UI System](../../../packages/ui-system/README.md).
 
 ## Bản nháp Preview đã gỡ
 
-Bốn nhóm đã có màn thật trong [`apps/vink-admin`](../../../apps/vink-admin/README.md):
+Bốn nhóm đã có màn thật trong [`apps/vink-admin-web`](../../../apps/vink-admin-web/README.md):
 Thành viên (#879), Kiểm duyệt & AI (#880), Phản hồi (#881), cấu hình Works/MOD-14,
 Hệ thống và Nhật ký (#882). #882 gỡ phần còn lại của bản nháp Preview Leptos (`#admin/*`,
 `apps/vink-preview/leptos/src/admin/`, `.vkp-adm*`, `e2e/admin-{moderation,audit}.mjs` và cơ chế
@@ -236,7 +236,7 @@ Hai luồng Staff khác nhau cùng đổ về một hộp: phản hồi tài kho
 (`GET /staff/moderation/reports`). Màn gửi báo cáo ở Product Web và hàng chờ Product Moderator thuộc phạm vi riêng.
 Bản nháp giữ phương án **B** (danh sách mở trang chi tiết riêng) như PR 1–2.
 
-Ghép thật ở #881 (`apps/vink-admin`, `/phan-hoi`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01, A-16). LayoutSpec vẫn ở `DESIGN_PROPOSED`, chưa có xác nhận của chủ sản phẩm cho màn này.
+Ghép thật ở #881 (`apps/vink-admin-web`, `/phan-hoi`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01, A-16). LayoutSpec vẫn ở `DESIGN_PROPOSED`, chưa có xác nhận của chủ sản phẩm cho màn này.
 
 ```text
 LayoutSpec: Vink Admin · Phản hồi r1 — bộ lọc loại/trạng thái → hộp tiếp nhận → trang chi tiết riêng → xử lý (selected theo #832/#835; chủ sản phẩm chưa duyệt)
@@ -490,10 +490,10 @@ hiện là mẫu riêng của Admin.
   `packages/ui-system/shared/preview-catalog.json` hay CMP/Kotlin vì Vink Admin chỉ có Web.
 - **Vòng đời bản nháp — phần riêng cần gỡ khi UI thật thay từng màn:**
   - *Dùng chung (ĐÃ GỠ SAU #882):* shell, lịch sử, `FixtureControls`, `ReauthDialog`, `.vkp-adm*` và mục `DRAFTS` của gallery.
-  - *Thành viên (PR 1 · ĐÃ GỠ SAU #879):* UI thật đã ghép vào [`apps/vink-admin`](../../../apps/vink-admin/src/members/mod.rs); phần nháp Thành viên (`{members,profile,last_seat,flow,list}.rs`, dữ liệu thành viên/ghế ở `fixture.rs`/`backend.rs`, các kịch bản Thành viên và `e2e/admin-draft.mjs`) đã được gỡ khỏi Preview. `MembersMovedPage` gỡ cùng shell Preview ở #882.
-  - *Kiểm duyệt & AI (PR 2 · ĐÃ GỠ SAU #880/#882):* hàng chờ, ca, hậu kiểm, lịch sử và phản đối thay ở #880; cấu hình Works/MOD-14 (`moderation`, `moderation-paused`, `admin/{moderation,mod_*}.rs`, `e2e/admin-moderation.mjs`) thay bằng [`AutomationPanel`](../../../apps/vink-admin/src/system/automation.rs) ở #882.
-  - *Phản hồi (PR 3 · ĐÃ GỠ SAU #881):* UI thật đã ghép vào [`apps/vink-admin`](../../../apps/vink-admin/src/feedback/mod.rs). Đã gỡ `admin/{feedback,fb_host,fb_model,fb_backend,fb_fixture}.rs`, các kịch bản `feedback-*`, `Route::FeedbackDetail`, nhánh `Op::Fb`/`Reply::Fb` và trường `feedback` trong `admin/backend.rs`, các trường `fb_*` trong `admin/host.rs`, các lớp `.vkp-adm-*` chỉ màn này dùng trong `style/preview.css`, `e2e/admin-feedback.mjs` và lời gọi trong `preview-smoke.mjs`. Kịch bản `feedback` và `FeedbackMovedPage` gỡ nốt ở #882.
-  - *Hệ thống và Nhật ký (PR 4 · ĐÃ GỠ SAU #882):* `system`, `audit`, `admin/{audit,audit_fixture,audit_host,groups}.rs`, `.vkp-adm-audit-*` và `e2e/admin-audit.mjs` thay bằng [`apps/vink-admin/src/system`](../../../apps/vink-admin/src/system/mod.rs).
+  - *Thành viên (PR 1 · ĐÃ GỠ SAU #879):* UI thật đã ghép vào [`apps/vink-admin-web`](../../../apps/vink-admin-web/src/members/mod.rs); phần nháp Thành viên (`{members,profile,last_seat,flow,list}.rs`, dữ liệu thành viên/ghế ở `fixture.rs`/`backend.rs`, các kịch bản Thành viên và `e2e/admin-draft.mjs`) đã được gỡ khỏi Preview. `MembersMovedPage` gỡ cùng shell Preview ở #882.
+  - *Kiểm duyệt & AI (PR 2 · ĐÃ GỠ SAU #880/#882):* hàng chờ, ca, hậu kiểm, lịch sử và phản đối thay ở #880; cấu hình Works/MOD-14 (`moderation`, `moderation-paused`, `admin/{moderation,mod_*}.rs`, `e2e/admin-moderation.mjs`) thay bằng [`AutomationPanel`](../../../apps/vink-admin-web/src/system/automation.rs) ở #882.
+  - *Phản hồi (PR 3 · ĐÃ GỠ SAU #881):* UI thật đã ghép vào [`apps/vink-admin-web`](../../../apps/vink-admin-web/src/feedback/mod.rs). Đã gỡ `admin/{feedback,fb_host,fb_model,fb_backend,fb_fixture}.rs`, các kịch bản `feedback-*`, `Route::FeedbackDetail`, nhánh `Op::Fb`/`Reply::Fb` và trường `feedback` trong `admin/backend.rs`, các trường `fb_*` trong `admin/host.rs`, các lớp `.vkp-adm-*` chỉ màn này dùng trong `style/preview.css`, `e2e/admin-feedback.mjs` và lời gọi trong `preview-smoke.mjs`. Kịch bản `feedback` và `FeedbackMovedPage` gỡ nốt ở #882.
+  - *Hệ thống và Nhật ký (PR 4 · ĐÃ GỠ SAU #882):* `system`, `audit`, `admin/{audit,audit_fixture,audit_host,groups}.rs`, `.vkp-adm-audit-*` và `e2e/admin-audit.mjs` thay bằng [`apps/vink-admin-web/src/system`](../../../apps/vink-admin-web/src/system/mod.rs).
 
 
 ## Giả định và khoảng trống
@@ -510,14 +510,14 @@ hiện là mẫu riêng của Admin.
 | A-08 | Mật khẩu bất kỳ không rỗng và mã email `042 917` là thông tin giả của fixture | Đã gỡ cùng bản nháp (#882) |
 | A-10 | Chỉ người giữ ghế duy nhất (chính người đang xem) có thể thu hồi ghế cuối: máy chủ trả `not_last_seat` nếu đích khác người đang xem | Theo `start_last_seat` |
 | A-11 | Hợp đồng hàng chờ `/staff/moderation/works/queue/page` và `/appeals/page` hiện có `limit`/`cursor` và chưa có tham số tìm kiếm `q` hay hàng chờ gộp Works + Comments + Appeals từ một endpoint; bản nháp gộp lọc loại và tìm kiếm trên client để chủ sản phẩm thử hành trình trước khi redesign | Cần xác nhận khi ghép API hoặc giữ nhiều tab riêng |
-| A-12 | API nhận xét Staff hiện có `GET /staff/moderation/comments` (pending), `POST …/decisions`, `GET …/post-review`, `POST …/hide`, `POST …/restore`, `GET …/history/comments/{id}`; chưa có endpoint đọc riêng một nhận xét đã ẩn/đã duyệt theo `comment_id` như `works/cases/{id}` hay `appeals/{id}` | Cần rà hoặc bổ sung khi ghép `apps/vink-admin` |
+| A-12 | API nhận xét Staff hiện có `GET /staff/moderation/comments` (pending), `POST …/decisions`, `GET …/post-review`, `POST …/hide`, `POST …/restore`, `GET …/history/comments/{id}`; chưa có endpoint đọc riêng một nhận xét đã ẩn/đã duyệt theo `comment_id` như `works/cases/{id}` hay `appeals/{id}` | Cần rà hoặc bổ sung khi ghép `apps/vink-admin-web` |
 | A-13 | `USER-05@r2` (Works AI/Human/Hybrid), `ADM-04@r3` và `O-15@r3` vẫn ở trạng thái `PENDING` chờ signoff dù code API #798/#799/#840/#843 đã có trên `develop`; riêng `VDR-MODERATION-COMMENT-RESTORE@r1` (OP-03 A) đã `PRODUCT_CONFIRMED` | Theo kho quyết định `develop@1efef0b` |
-| A-14 | Nút mô phỏng `Mô phỏng bài mới vào luồng`, `Mô phỏng AI lỗi` và chuyển `evaluator_readiness` trong `#mod-automation` là công cụ thử nghiệm của Preview để kiểm chứng `AC-03` khi tắt Worker/PostgreSQL, không thuộc UI thật `apps/vink-admin` | Đã gỡ cùng bản nháp (#882); Admin thật hiện readiness và định tuyến do App báo |
+| A-14 | Nút mô phỏng `Mô phỏng bài mới vào luồng`, `Mô phỏng AI lỗi` và chuyển `evaluator_readiness` trong `#mod-automation` là công cụ thử nghiệm của Preview để kiểm chứng `AC-03` khi tắt Worker/PostgreSQL, không thuộc UI thật `apps/vink-admin-web` | Đã gỡ cùng bản nháp (#882); Admin thật hiện readiness và định tuyến do App báo |
 | A-15 | Bộ đếm/lỗi lý do trong Preview dùng đúng ngưỡng 1–240 ký tự một dòng cho các lệnh Staff Works/Automation/Appeal/Correction (`DecisionReason`) và 1–500 ký tự (cho phép xuống dòng) cho quyết định/ẩn/khôi phục nhận xét (`ModerationReason`) của App | Theo `services/vink-app` |
 | A-16 | Bản nháp r1 gộp hai luồng `GET /staff/feedback` và `GET /staff/moderation/reports` thành một danh sách và lọc loại/trạng thái trên client. Máy chủ chỉ nhận `cursor`/`limit` (1–50, mặc định 20), trả mọi trạng thái theo `report_id` giảm dần và không có tham số loại hay trạng thái | #881 chọn CHOICE-01 hai tab theo luồng, mỗi tab một cursor; lọc trạng thái chỉ trên trang đã tải. Hộp gộp cần hợp đồng lọc/thứ tự từ #800 |
 | A-17 | `reason` trong một mục `staff.history[]` được coi là có thể vắng (mục cũ); UI hiện “người thực hiện không ghi lý do” thay vì lỗi. Fixture hợp đồng luôn có `reason` | #881 giữ cách hiện này; nhãn loại, lý do, trạng thái hoặc kết luận chưa biết hiện giá trị thô |
 | A-18 | Hợp đồng chỉ trả `actor_id` và `reporter_id`; tên “Moderator mẫu”, “Admin khác (mẫu)” trong lịch sử là nhãn của fixture | #881 hiện mã đầy đủ (`actor=`, `grant=`) cho tới khi có nguồn tên hiển thị Staff |
 | A-19 | Chi tiết không trả các phiên bản quyết định đã ghi trên đối tượng | #881 đọc lịch sử Works/nhận xét của đối tượng để gợi ý quyết định (vẫn cho nhập tay), liên kết sang `/kiem-duyet/tac-pham` hoặc `/kiem-duyet/nhan-xet`; App kiểm lại ở commit (`report_decision_mismatch`). Luồng chuyển lên đã lọc tự né ở máy chủ; luồng phản hồi khóa kết luận khi người gửi là chính Admin |
-| A-20 | Nút “[Mẫu] Giả lập Admin khác vừa xử lý (409)” và các kịch bản `feedback-empty`, `feedback-error`, `feedback-session-expired`, `feedback-permission-lost` là công cụ thử của Preview để kiểm `AC-03` khi tắt App/Identity/PostgreSQL, không thuộc UI thật `apps/vink-admin` | Đã gỡ cùng bản nháp (#882) |
+| A-20 | Nút “[Mẫu] Giả lập Admin khác vừa xử lý (409)” và các kịch bản `feedback-empty`, `feedback-error`, `feedback-session-expired`, `feedback-permission-lost` là công cụ thử của Preview để kiểm `AC-03` khi tắt App/Identity/PostgreSQL, không thuộc UI thật `apps/vink-admin-web` | Đã gỡ cùng bản nháp (#882) |
 
 `REAL_API=NOT_RUN`, `REAL_BROWSER_IME=NOT_RUN` (xem kết quả kiểm trong PR).

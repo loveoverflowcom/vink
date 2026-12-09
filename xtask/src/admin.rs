@@ -12,13 +12,13 @@ pub const SITE: &str = "target/admin/site";
 /// Entry, bootstrap, bindgen output and stylesheet at the root of the package.
 const ROOT_FILES: &[&str] = &[
     "index.html",
-    "vink-admin-boot.js",
-    "vink-admin.js",
-    "vink-admin_bg.wasm",
-    "vink-admin.css",
+    "vink-admin-web-boot.js",
+    "vink-admin-web.js",
+    "vink-admin-web_bg.wasm",
+    "vink-admin-web.css",
 ];
 /// Directories whose files are inventoried individually: bindgen snippets (the Intl adapter of
-/// the shared timestamp pattern) and the UI System fonts that `vink-admin.css` references.
+/// the shared timestamp pattern) and the UI System fonts that `vink-admin-web.css` references.
 const DIRS: &[&str] = &["snippets", "fonts"];
 
 pub fn build(root: &Path, release: bool) -> Result<(), String> {
@@ -30,7 +30,7 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
         "build",
         "--locked",
         "-p",
-        "vink-admin",
+        "vink-admin-web",
         "--lib",
         "--features",
         "csr",
@@ -52,14 +52,14 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
         .join("target")
         .join(target)
         .join(if release { profile } else { "debug" })
-        .join("vink_admin.wasm");
+        .join("vink_admin_web.wasm");
     let mut bind = Command::new("wasm-bindgen");
     bind.args([
         "--target",
         "web",
         "--no-typescript",
         "--out-name",
-        "vink-admin",
+        "vink-admin-web",
         "--out-dir",
     ])
     .arg(&stage)
@@ -71,12 +71,15 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
     tailwind::compile(
         root,
         &root.join(tailwind::ADMIN_ENTRY),
-        &stage.join("vink-admin.css"),
+        &stage.join("vink-admin-web.css"),
         release,
     )?;
-    for name in ["index.html", "vink-admin-boot.js"] {
-        fs::copy(root.join("apps/vink-admin").join(name), stage.join(name))
-            .map_err(|e| format!("copy {name}: {e}"))?;
+    for name in ["index.html", "vink-admin-web-boot.js"] {
+        fs::copy(
+            root.join("apps/vink-admin-web").join(name),
+            stage.join(name),
+        )
+        .map_err(|e| format!("copy {name}: {e}"))?;
     }
     let fonts = stage.join("fonts");
     fs::create_dir_all(&fonts).map_err(|e| e.to_string())?;
@@ -90,10 +93,13 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
         }
     }
 
-    let receipt = serde_json::json!({"app":"vink-admin","profile":profile,"target":target,
+    let receipt = serde_json::json!({"app":"vink-admin-web","profile":profile,"target":target,
         "wasm_bindgen":bindgen,"assets":inventory(&stage)?});
-    fs::write(stage.join("vink-admin-manifest.json"), receipt.to_string())
-        .map_err(|e| e.to_string())?;
+    fs::write(
+        stage.join("vink-admin-web-manifest.json"),
+        receipt.to_string(),
+    )
+    .map_err(|e| e.to_string())?;
     if output.exists() {
         let backup = output.with_file_name("previous");
         web_assets::require_local_path(root, &backup)?;
@@ -161,7 +167,8 @@ mod tests {
 
     #[test]
     fn the_inventory_accepts_only_declared_files() {
-        let dir = std::env::temp_dir().join(format!("vink-admin-inventory-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("vink-admin-web-inventory-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("fonts")).unwrap();
         fs::create_dir_all(dir.join("snippets/vink-patterns-x")).unwrap();
@@ -175,7 +182,7 @@ mod tests {
         fs::write(dir.join("vink.css"), b"product").unwrap();
         assert!(inventory(&dir).unwrap_err().contains("unexpected"));
         fs::remove_file(dir.join("vink.css")).unwrap();
-        fs::write(dir.join("vink-admin.css"), b"").unwrap();
+        fs::write(dir.join("vink-admin-web.css"), b"").unwrap();
         assert!(inventory(&dir).unwrap_err().contains("empty"));
         fs::remove_dir_all(&dir).unwrap();
     }

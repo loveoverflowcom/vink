@@ -4,6 +4,12 @@
 Q01/Q13/Q14). Leptos CSR, chạy trên cửa Staff của App (`/api/v1/staff/*`). Moderator cộng đồng
 làm việc trên Vink Web, không ở đây.
 
+Tên build: thư mục `apps/vink-admin-web`, Cargo package `vink-admin-web`, gói
+`vink-admin-web.{js,css}`, `vink-admin-web_bg.wasm`, `vink-admin-web-boot.js` và
+`vink-admin-web-manifest.json` (#931). Định danh runtime giữ vòng đời riêng: tên sản phẩm
+Vink Admin, host `admin.vink.forum`, `/api/v1/staff/*`, scope `vink-admin`, kênh tab
+`vink-admin-session` và lệnh `cargo xtask build|verify admin`.
+
 ## Ai quyết định
 
 | Câu hỏi | Owner |
@@ -40,7 +46,7 @@ trạng thái khóa hành động cho đến khi đọc lại được trạng t
 
 [Ma trận hành động và đối soát cho bốn nhóm](../../docs/domains/moderation/admin-staff-contract.md) ·
 [Danh mục endpoint, schema, fixture và selector Staff](../../docs/api/staff.md).
-Nhóm Thành viên & ghế Admin (#879), Kiểm duyệt & AI — hàng chờ, ca tác phẩm, hậu kiểm, lịch sử & phản đối (#880), Phản hồi (#881), chế độ duyệt Works/MOD-14, Hệ thống và Nhật ký (#882) đã ghép caller thật trong `apps/vink-admin`. Bản nháp Preview Admin đã gỡ hết.
+Nhóm Thành viên & ghế Admin (#879), Kiểm duyệt & AI — hàng chờ, ca tác phẩm, hậu kiểm, lịch sử & phản đối (#880), Phản hồi (#881), chế độ duyệt Works/MOD-14, Hệ thống và Nhật ký (#882) đã ghép caller thật trong `apps/vink-admin-web`. Bản nháp Preview Admin đã gỡ hết.
 
 Phụ thuộc thường: `vink-ui`, `vink-patterns`, `vink-web-auth` (browser), Leptos, router, gloo-net.
 Không phụ thuộc `apps/vink-web`, `apps/vink-preview`, editor hay crate dịch vụ; guard
@@ -52,8 +58,8 @@ Không phụ thuộc `apps/vink-web`, `apps/vink-preview`, editor hay crate dị
 cargo xtask build admin            # target/admin/site
 cargo xtask build admin --release  # bỏ name section, wasm-release
 cargo xtask verify admin           # dựng gói và kiểm inventory
-cargo test -p vink-admin
-cargo clippy -p vink-admin --features csr --target wasm32-unknown-unknown -- -D warnings
+cargo test -p vink-admin-web
+cargo clippy -p vink-admin-web --features csr --target wasm32-unknown-unknown -- -D warnings
 cargo xtask verify web --scenario publication --capture checks
 ```
 

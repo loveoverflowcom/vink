@@ -68,8 +68,9 @@ def validate(spec):
 
 
 def is_preview_asset(name):
-    # Outputs of the Preview app (apps/vink-preview, #552) and of Vink Admin (apps/vink-admin,
-    # #747) never ship with the product package.
+    # Outputs of the Preview app (apps/vink-preview, #552) and of Vink Admin (apps/vink-admin-web,
+    # #747, #931) never ship with the product package. The `vink-admin` prefix also refuses the
+    # artifact names used before #931.
     parts = name.split("/")
     return any(part in {"expressions", "preview", "fixtures"} or part.startswith(
         ("vink-admin", "vink_admin", "vink-ui-preview-", "vink_ui_preview", "vink-preview", "expression_hydration")) for part in parts)

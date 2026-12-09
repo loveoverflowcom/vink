@@ -2,7 +2,7 @@
 
 Phiên Staff đã có tại Identity và App, cấu hình mặc định đóng. [Router nghiệp vụ #745](../moderation/staff-router.md)
 dùng hợp đồng này. [#747](https://github.com/loveoverflowcom/vink/issues/747) đã chốt tên Vink Admin,
-phiên và các gate sản phẩm. Ứng dụng [Vink Admin](../../../apps/vink-admin/README.md) thay consumer
+phiên và các gate sản phẩm. Ứng dụng [Vink Admin](../../../apps/vink-admin-web/README.md) thay consumer
 kiểm thử của #746, đăng nhập hai yếu tố, phiên 8 giờ và xác thực lại thao tác nhạy cảm (mục 3).
 Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục 7.
 
@@ -179,7 +179,7 @@ Staff kể cả nếu một bản sao lưu còn chứa dòng Staff (miền băm 
 
 ## 7. Gate trước production (Q14)
 
-Q01/Q13/Q14 chốt Vink Admin tại `https://admin.vink.forum` (app đích `apps/vink-admin`).
+Q01/Q13/Q14 chốt Vink Admin tại `https://admin.vink.forum` (app đích `apps/vink-admin-web`).
 Bốn nhóm chức năng là Thành viên · Kiểm duyệt & AI · Phản hồi · Hệ thống (gồm Nhật ký).
 Cloudflare Access bảo vệ cửa vào; App vẫn xác minh riêng Staff Session và ghế. Phiên Staff
 có TTL ngắn hơn Product, yêu cầu MFA và xác thực lại thao tác nhạy cảm.
@@ -211,7 +211,7 @@ Tại baseline không có `VINK_STAFF_ORIGIN` thì không mount Staff; productio
 - Dùng `StaffAdmin` cho route quản trị nền tảng; giữ `require_admin` tại commit của từng lệnh.
 - Không dùng phiên Product cho route Staff, không thêm fallback sang Bearer.
 - Business client Staff và DTO hồ sơ/avatar Product (#748) ở ngoài `vink-web-auth` (#733);
-  client Staff nằm trong `apps/vink-admin/src/api.rs`.
+  client Staff nằm trong `apps/vink-admin-web/src/api.rs`.
 
 ## 9. Bằng chứng
 

@@ -24,7 +24,7 @@ specific to that module. When the change adds an authority boundary (a credentia
 privileged caller), start from the refused case as in the
 [caller-first contract example](../vink-architect/references/caller-first-contract.md).
 For HTTP or private RPC changes, follow [API contracts](../vink-engineering/references/api-contracts.md)
-to keep surface isolation, provider/consumer fixtures (`apps/vink-web`, `apps/vink-admin`) and
+to keep surface isolation, provider/consumer fixtures (`apps/vink-web`, `apps/vink-admin-web`) and
 refusal cases synchronized before UI work.
 
 Resolve decisions the task depends on in the [registry](../../../docs/decisions/README.md) and the

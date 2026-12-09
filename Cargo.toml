@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "apps/vink-admin",
+    "apps/vink-admin-web",
     "apps/vink-preview/leptos",
     "apps/vink-web",
     "packages/expressions",

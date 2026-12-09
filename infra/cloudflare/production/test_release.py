@@ -135,9 +135,9 @@ class Packages(unittest.TestCase):
 
     def test_preview_app_outputs_are_never_product_assets(self):
         for name in ("vink-preview.css", "snippets/vink-ui-preview-ab12/runtime.js", "vink_ui_preview_bg.wasm",
-                     "fixtures/sample.webp", "expression_hydration.js", "vink-admin.js",
-                     "vink-admin_bg.wasm", "vink-admin-boot.js", "vink-admin-manifest.json",
-                     "snippets/vink-admin-ab12/inline0.js"):
+                     "fixtures/sample.webp", "expression_hydration.js", "vink-admin-web.js",
+                     "vink-admin-web_bg.wasm", "vink-admin-web-boot.js", "vink-admin-web-manifest.json",
+                     "snippets/vink-admin-web-ab12/inline0.js", "vink-admin_bg.wasm"):
             with self.subTest(asset=name):
                 self.assertTrue(art.is_preview_asset(name))
         for name in ("vink.css", "vink_bg.wasm", "snippets/vink-web-ab12/editor/bridge.js"):

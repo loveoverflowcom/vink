@@ -68,7 +68,7 @@ class LaneSelection(unittest.TestCase):
     def test_admin_verify_runs_on_web_lane(self):
         self.assertEqual(
             self.selected(plan(
-                "apps/vink-admin/src/lib.rs",
+                "apps/vink-admin-web/src/lib.rs",
                 "verify unit admin",
                 "verify admin",
             )),

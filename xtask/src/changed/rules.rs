@@ -463,7 +463,7 @@ pub fn discussion_sources() -> Vec<String> {
 }
 
 pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]) {
-    if path.starts_with("apps/vink-admin/") || path.starts_with("xtask/fixtures/admin-host/") {
+    if path.starts_with("apps/vink-admin-web/") || path.starts_with("xtask/fixtures/admin-host/") {
         sel.owner(path, "Vink Admin");
         sel.add("verify admin", "Vink Admin package", path);
         sel.add("verify static repo", "resolved WASM dependency guard", path);

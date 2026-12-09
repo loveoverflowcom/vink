@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 const CATALOG_FILE: &str = "services/vink-app/contracts/http/v1/catalog.toml";
 const APP_GENERATED_DIR: &str = "services/vink-app/src/http/proto/generated";
-const ADMIN_GENERATED_DIR: &str = "apps/vink-admin/src/api/proto/generated";
+const ADMIN_GENERATED_DIR: &str = "apps/vink-admin-web/src/api/proto/generated";
 const WEB_GENERATED_DIR: &str = "apps/vink-web/src/contract/proto/generated";
 const IDENTITY_GENERATED_DIR: &str = "services/vink-identity/src/proto/generated";
 const APP_IDENTITY_GENERATED_DIR: &str = "services/vink-app/src/identity/proto/generated";
@@ -285,7 +285,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     for (label, dir, expected) in [
         ("vink-app", root.join(APP_GENERATED_DIR), &outputs.app),
         ("vink-web", root.join(WEB_GENERATED_DIR), &outputs.web),
-        ("vink-admin", root.join(ADMIN_GENERATED_DIR), &outputs.admin),
+        (
+            "vink-admin-web",
+            root.join(ADMIN_GENERATED_DIR),
+            &outputs.admin,
+        ),
         (
             "vink-identity",
             root.join(IDENTITY_GENERATED_DIR),
@@ -546,7 +550,7 @@ fn render_scoped_outputs(
         .iter()
         .copied()
         .filter(|op| {
-            op.surface == "staff" && op.callers.iter().any(|caller| caller == "vink-admin")
+            op.surface == "staff" && op.callers.iter().any(|caller| caller == "vink-admin-web")
         })
         .collect();
     let mut admin_packages: BTreeSet<_> = admin_ops

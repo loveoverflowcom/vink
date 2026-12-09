@@ -17,7 +17,7 @@ pub const WEB_ENTRY: &str = "packages/ui-system/leptos/tailwind/web.css";
 pub const PREVIEW_ENTRY: &str = "packages/ui-system/leptos/tailwind/preview.css";
 pub const ADMIN_ENTRY: &str = "packages/ui-system/leptos/tailwind/admin.css";
 pub const ADMIN_SOURCE_ROOTS: &[&str] = &[
-    "apps/vink-admin/src",
+    "apps/vink-admin-web/src",
     "packages/ui-system/leptos/src",
     "packages/ui-system/patterns/leptos/src",
 ];

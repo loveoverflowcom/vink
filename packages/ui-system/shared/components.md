@@ -401,7 +401,7 @@ và `RefreshAction.tonal` trong #244; không đồng nhất adoption Button vớ
 
 ## Underline Field System (R1-PR1 · #920)
 
-Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố định phía trên và vạch đáy trung tính/tím theo hướng sản phẩm ngày 08/12/2026 (`NO_APPROVED_REFERENCE` — mockup chat chỉ là mốc định hướng, không phải pixel golden), làm nền tảng dùng lại giữa `vink-ui`, Preview và `apps/vink-admin`.
+Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố định phía trên và vạch đáy trung tính/tím theo hướng sản phẩm ngày 08/12/2026 (`NO_APPROVED_REFERENCE` — mockup chat chỉ là mốc định hướng, không phải pixel golden), làm nền tảng dùng lại giữa `vink-ui`, Preview và `apps/vink-admin-web`.
 
 ### Inventory và phạm vi (PR 1/2)
 
@@ -411,7 +411,7 @@ Mục tiêu: bổ sung biến thể `Underline` nền trong suốt, nhãn cố �
 | `SearchField` (`vink-ui/src/field.rs`) | Thêm `SearchVariant::Underline` (opt-in) | CHOICE-02 A: inline search trong form/bảng; giữ `SearchVariant::Bar` tonal cho global search dock; nối `clear_available`/`clear_id`/`on_clear` cho search field |
 | `Select` (`vink-ui/src/field.rs`) | Thêm `SelectVariant::Underline` (opt-in) | CHOICE-02 A: giữ native `<select>`, chevron 18px ở cạnh phải (reserve 26px, gap 8px) |
 | `FilterChip` (`vink-ui/src/action.rs`) | Giữ nguyên | Chip lọc (`aria-pressed` + ✓) giữ nguyên vai trò chip và wrap nhiều dòng |
-| `apps/vink-admin` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (`TwoStepSignIn` nhận `field_variant` opt-in; giữ `AuthTonal` ở `SignInPage`) |
+| `apps/vink-admin-web` | Migrate các dialog, tìm kiếm nội tuyến, bộ lọc và tra cứu | `members/{profile_page,list_page,last_seat_page}.rs`, `moderation/{shared,hub_page,work_case_page}.rs`, `feedback/detail_page.rs`, `system/{automation,audit_page}.rs`, `reauth.rs` (`TwoStepSignIn` nhận `field_variant` opt-in; giữ `AuthTonal` ở `SignInPage`) |
 | `apps/vink-preview/leptos` | Thêm scenario `underline` | `field.text-field`, `field.text-area`, `field.search-field`, `field.select` |
 | Editor chính & Composer (`apps/vink-web/src/editor.rs`, `desk.rs`, `discussion/compact.rs`) | Excluded | Bảo vệ CodeMirror, tiêu đề tác phẩm và comment composer theo quyết định đã chốt |
 | Product Web & Product Auth #848 (`apps/vink-web`) | Đã cập nhật trong PR2 `#921` (ngoại lệ Auth #848 giữ nguyên) | Xem bảng Adoption Product Web (R1-PR2 · #921) bên dưới |

@@ -20,10 +20,12 @@ Access là lớp thêm ở edge. App **không đọc** header hay JWT của Acce
 
 ## Gói ứng dụng
 
-`cargo xtask build admin --release` dựng `target/admin/site`: `index.html`, `vink-admin-boot.js`,
-`vink-admin.js`, `vink-admin_bg.wasm`, `vink-admin.css`, `snippets/`, `fonts/` và
-`vink-admin-manifest.json` (SHA-256 từng file, profile, phiên bản wasm-bindgen). Manifest không phục
-vụ công khai. Packager Pages của Product từ chối mọi file `vink-admin*`.
+`cargo xtask build admin --release` dựng gói của package `vink-admin-web` tại `target/admin/site`:
+`index.html`, `vink-admin-web-boot.js`, `vink-admin-web.js`, `vink-admin-web_bg.wasm`,
+`vink-admin-web.css`, `snippets/`, `fonts/` và `vink-admin-web-manifest.json` (SHA-256 từng file,
+profile, phiên bản wasm-bindgen). Manifest không phục vụ công khai. Packager Pages của Product từ
+chối mọi file `vink-admin*`. Tên build theo package; host `admin.vink.forum`, thư mục phát hành
+`/opt/vink-admin` và định danh phiên Staff giữ vòng đời riêng.
 
 Host phục vụ:
 
@@ -44,7 +46,7 @@ Host phục vụ:
   Cache-Control: no-store
   ```
 
-  `index.html` không có script inline; bootstrap là `vink-admin-boot.js`. Host kiểm thử loopback
+  `index.html` không có script inline; bootstrap là `vink-admin-web-boot.js`. Host kiểm thử loopback
   [`xtask/fixtures/admin-host/serve.mjs`](../../xtask/fixtures/admin-host/serve.mjs) dùng cùng
   quy tắc và được chạy trong `cargo xtask verify web --scenario publication`.
 
@@ -88,7 +90,7 @@ admin.vink.forum {
 				header_up -X-Real-IP
 			}
 		}
-		handle /vink-admin-manifest.json {
+		handle /vink-admin-web-manifest.json {
 			respond 404
 		}
 		handle {

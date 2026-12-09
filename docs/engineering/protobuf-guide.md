@@ -41,7 +41,7 @@ Trên macOS phát triển, mọi lệnh `cargo` / `xtask` nặng cần đi qua l
 | Allowlist 207 op nền | [protobuf-baseline-allowlist.toml](../../services/vink-app/contracts/http/v1/protobuf-baseline-allowlist.toml) | Khoá danh sách thao tác được phép tạm mang `pending_migration` trong PR 01–06. Thao tác mới không có trong file này **bắt buộc** khai báo đầy đủ schema Protobuf hoặc lý do non-business hợp lệ. |
 | Baseline wire tags | [wire-baseline.json](../../services/vink-app/contracts/http/v1/proto/wire-baseline.json) (+ bản riêng ở `vink-identity`, `vink-notifications`) | Ảnh chụp descriptor độc lập theo từng provider để `xtask proto breaking` chặn xoá trường chưa `reserved`, đổi tag, đổi kiểu không tương thích, hoặc tái sử dụng số/tên đã bỏ. |
 | Mã sinh Provider & RPC | `services/{vink-app,vink-identity,vink-notifications}/src/**/proto/generated/` | Target scoped cho App Web (`app`, `web`), Identity (`identity`, `app-identity`) và Notifications (`notifications`, `app-relay`, `app-inbox`). Tuyệt đối không sửa tay. |
-| Guard đồ thị & biên Web | `xtask/src/web_boundary.rs` & `xtask/src/protobuf.rs` | Cấm `vink-web` / `vink-admin` kéo trực tiếp `vink-app`, `vink-identity`, `vink-notifications` hoặc compiler (`protox`, `prost-build`, `tonic`); cô lập `app-relay` vs `app-inbox`. |
+| Guard đồ thị & biên Web | `xtask/src/web_boundary.rs` & `xtask/src/protobuf.rs` | Cấm `vink-web` / `vink-admin-web` kéo trực tiếp `vink-app`, `vink-identity`, `vink-notifications` hoặc compiler (`protox`, `prost-build`, `tonic`); cô lập `app-relay` vs `app-inbox`. |
 
 ---
 

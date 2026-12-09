@@ -1,6 +1,6 @@
 # vink-web-auth
 
-Cơ chế phiên headless cho một surface Web của Vink (#733). Product Web và [Vink Admin](../../apps/vink-admin/src/session.rs) dùng owner, scope và kênh tab riêng. Server vẫn là nơi duy nhất quyết định danh
+Cơ chế phiên headless cho một surface Web của Vink (#733). Product Web và [Vink Admin](../../apps/vink-admin-web/src/session.rs) dùng owner, scope và kênh tab riêng. Server vẫn là nơi duy nhất quyết định danh
 tính, năng lực và quyền; gói này không lưu credential trong trình duyệt.
 
 ## Ranh giới

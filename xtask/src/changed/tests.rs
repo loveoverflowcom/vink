@@ -27,7 +27,7 @@ fn select(paths: &[&str]) -> (rules::Selection, Vec<String>) {
 
 #[test]
 fn fixture_entry_selects_its_own_build_and_session_integration() {
-    let (selection, commands) = select(&["apps/vink-admin/index.html"]);
+    let (selection, commands) = select(&["apps/vink-admin-web/index.html"]);
     assert!(selection.fallback.is_empty());
     assert!(commands.contains(&"verify admin".to_string()));
     assert!(

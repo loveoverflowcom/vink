@@ -1,5 +1,5 @@
 [package]
-name = "vink-admin"
+name = "vink-admin-web"
 version = "0.1.0"
 description = "Vink Admin (admin.vink.forum): platform administration on the Staff entrance, CSR only"
 edition.workspace = true
