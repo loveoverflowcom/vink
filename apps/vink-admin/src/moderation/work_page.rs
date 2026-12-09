@@ -55,6 +55,8 @@ pub fn WorkPage() -> impl IntoView {
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
+    // A read is applied only if it is still the latest one for this page (ABA-safe).
+    let read_seq = StoredValue::new(0_u64);
 
     let dialog_spec = RwSignal::new(None::<ReasonDialogSpec>);
     let dialog_op = StoredValue::new(None::<WorkDialogOp>);
@@ -66,6 +68,8 @@ pub fn WorkPage() -> impl IntoView {
         let Some(scope) = store.session.scope() else {
             return;
         };
+        let seq = read_seq.get_value() + 1;
+        read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
         if clear_notice {
@@ -74,7 +78,10 @@ pub fn WorkPage() -> impl IntoView {
         leptos::task::spawn_local(async move {
             let (hist_reply, pr_reply) =
                 futures_join(api::get_work_history(&wid), api::get_work_post_review(&wid)).await;
-            if loading.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
+            if loading.is_disposed()
+                || store.session.scope().as_ref() != Some(&scope)
+                || read_seq.get_value() != seq
+            {
                 return;
             }
             if let Err(ref err) = hist_reply
@@ -137,6 +144,7 @@ pub fn WorkPage() -> impl IntoView {
             store.session.refused(&err);
         }
         Err(err) if err.write_outcome_uncertain() => {
+            stale.set(true);
             action_notice.set(Some(ActionNotice {
                     tone: Tone::Warning,
                     message: "Chưa rõ thao tác trên tác phẩm đã lưu hay chưa. Bấm “Đọc lại” để kiểm tra lịch sử và con trỏ.".into(),

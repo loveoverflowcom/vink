@@ -39,6 +39,8 @@ pub fn WorkCasePage() -> impl IntoView {
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
     let in_flight = RwSignal::new(InFlightGuard::default());
+    // A read is applied only if it is still the latest one for this page (ABA-safe).
+    let read_seq = StoredValue::new(0_u64);
 
     let note_input = RwSignal::new(String::new());
     let note_error = RwSignal::new(None::<String>);
@@ -53,6 +55,8 @@ pub fn WorkCasePage() -> impl IntoView {
         let Some(scope) = store.session.scope() else {
             return;
         };
+        let seq = read_seq.get_value() + 1;
+        read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
         if clear_notice {
@@ -60,7 +64,10 @@ pub fn WorkCasePage() -> impl IntoView {
         }
         leptos::task::spawn_local(async move {
             let reply = api::get_work_case(&cid).await;
-            if loading.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
+            if loading.is_disposed()
+                || store.session.scope().as_ref() != Some(&scope)
+                || read_seq.get_value() != seq
+            {
                 return;
             }
             if let Err(ref err) = reply
@@ -78,6 +85,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     let hist_reply = api::get_work_history(&work_id).await;
                     if !history.is_disposed()
                         && store.session.scope().as_ref() == Some(&scope)
+                        && read_seq.get_value() == seq
                         && let Ok(h) = hist_reply
                     {
                         history.set(Some(h));
@@ -95,6 +103,7 @@ pub fn WorkCasePage() -> impl IntoView {
                         let hist_reply = api::get_work_history(&existing_work_id).await;
                         if !history.is_disposed()
                             && store.session.scope().as_ref() == Some(&scope)
+                            && read_seq.get_value() == seq
                             && let Ok(h) = hist_reply
                         {
                             history.set(Some(h));
@@ -147,6 +156,7 @@ pub fn WorkCasePage() -> impl IntoView {
                 store.session.refused(&err);
             }
             Err(err) if err.write_outcome_uncertain() => {
+                stale.set(true);
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Warning,
                     message: "Chưa rõ lệnh trên ca đã lưu hay chưa. Bấm “Đọc lại” để đối chiếu trạng thái máy chủ.".into(),
