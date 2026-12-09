@@ -92,6 +92,13 @@ stores or reducers on simple controls:
 | Scenarios & evidence policy | [Web scenarios](../../../docs/engineering/scoped-workflows.md#scenario-web-và-setup) · [Verification guide](../vink-engineering/references/verification.md#select-evidence-by-the-claim) |
 
 For a second browser app, follow [Vink Admin](../../../docs/engineering/web-preview-boundary.md#vink-admin-và-cách-ly-build).
+For changes overlapping [the two-app refactor](https://github.com/loveoverflowcom/vink/issues/930),
+resolve the app path from the current workspace manifest. The Admin Web directory and Cargo package
+move from `vink-admin` to `vink-admin-web` in #931. Staff session scope, tab channel and origin
+have independent runtime identities. Use `author_works` for the author's list (a work can lack a
+draft) and `draft` for draft operations. Keep each app's DTOs, authority projection and interaction
+policy with its caller. Extract matching read mechanics under `packages/` when Product and Staff
+both consume them and their stale-response tests agree on the shared behavior.
 Start with a Product member refused at the Staff entrance. Define the app's projection,
 scope/channel, client paths, HTML and CSS roots locally. Build its own WASM and inspect its
 manifest, then exercise outstanding session reads across logout with two real browser origins.
