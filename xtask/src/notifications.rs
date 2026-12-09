@@ -1253,6 +1253,13 @@ impl Run<'_> {
             .join("services/vink-notifications/migrations-rollback");
         let (ok, stderr) = self.psql_file(
             s.copy_database,
+            &rollback.join("20261209000001_web_push_provider_outcomes.down.sql"),
+        )?;
+        if !ok {
+            return Err(format!("Web Push provider outcome backout: {stderr}"));
+        }
+        let (ok, stderr) = self.psql_file(
+            s.copy_database,
             &rollback.join("20261209000000_web_push_intents.down.sql"),
         )?;
         if !ok {

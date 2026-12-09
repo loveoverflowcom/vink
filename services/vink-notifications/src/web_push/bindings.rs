@@ -8,10 +8,9 @@ use ring::{
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
-use url::Url;
 use uuid::Uuid;
 
-use super::Epoch;
+use super::{Epoch, transport::EndpointPolicy};
 
 const MAX_DEVICES: i64 = 8;
 const TAG_HORIZON: Duration = Duration::days(30);
@@ -38,6 +37,7 @@ pub struct Push {
     pub(super) epoch: Epoch,
     seal: LessSafeKey,
     tags: hmac::Key,
+    pub(super) endpoint_policy: EndpointPolicy,
     pub(super) current: KeyWindow,
     pub(super) retiring: Option<KeyWindow>,
 }
@@ -64,6 +64,7 @@ impl Push {
         let tag_key = hmac::sign(&root, b"vink:web-push:v1:tags");
         Some(Self {
             epoch,
+            endpoint_policy: EndpointPolicy::Fixture,
             seal: LessSafeKey::new(UnboundKey::new(&aead::AES_256_GCM, seal_key.as_ref()).ok()?),
             tags: hmac::Key::new(hmac::HMAC_SHA256, tag_key.as_ref()),
             current,
@@ -193,21 +194,11 @@ pub struct Subscription {
 }
 
 impl Subscription {
-    fn validate(&mut self, now: OffsetDateTime) -> Result<(), Refusal> {
-        let valid_endpoint = || {
-            let url = Url::parse(&self.endpoint).ok()?;
-            (self.endpoint.len() <= 2048
-                && url.scheme() == "https"
-                && url
-                    .host_str()
-                    .is_some_and(|host| host.ends_with(".invalid"))
-                && url.username().is_empty()
-                && url.password().is_none()
-                && url.fragment().is_none()
-                && url.port().is_none())
-            .then(|| url.to_string())
-        };
-        self.endpoint = valid_endpoint().ok_or(Refusal::SubscriptionConflict)?;
+    fn validate(&mut self, now: OffsetDateTime, policy: EndpointPolicy) -> Result<(), Refusal> {
+        self.endpoint = policy
+            .endpoint(&self.endpoint)
+            .ok_or(Refusal::SubscriptionConflict)?
+            .into();
         if !valid_point(&self.p256dh)
             || self.auth.len() != 16
             || self.expires_at.is_some_and(|expiry| expiry <= now)
@@ -465,8 +456,9 @@ pub async fn command(
     push: &Push,
     scope: &Scope,
     mut command: Command,
-    now: OffsetDateTime,
+    clock: impl Fn() -> OffsetDateTime,
 ) -> Result<Binding, Refusal> {
+    let now = clock();
     check_scope(scope, now)?;
     if command.key.is_empty()
         || command.key.len() > 128
@@ -482,7 +474,7 @@ pub async fn command(
     };
     let payload = match &mut command.action {
         Action::Register(subscription) | Action::Replace(subscription) => {
-            subscription.validate(now)?;
+            subscription.validate(now, push.endpoint_policy)?;
             serde_json::to_vec(subscription).map_err(|_| Refusal::Unavailable)?
         }
         Action::Revoke => Vec::new(),
@@ -627,6 +619,15 @@ pub async fn command(
     .bind(now + COMMAND_HORIZON)
     .execute(&mut *tx)
     .await?;
+    if result.active {
+        // A lock wait or the transaction work itself can cross the admission boundary.
+        // Roll back the new generation, endpoint tag and command receipt together.
+        let commit_at = clock();
+        check_scope(scope, commit_at)?;
+        if push.admission(&mut tx, commit_at).await?.is_none() {
+            return Err(Refusal::Unavailable);
+        }
+    }
     tx.commit().await?;
     Ok(result)
 }

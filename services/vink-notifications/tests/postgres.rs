@@ -357,7 +357,8 @@ async fn serve_is_not_ready_until_migrated_and_migrating_twice_is_a_no_op(pool: 
             20261128000000,
             20261129000000,
             20261202000000,
-            20261209000000
+            20261209000000,
+            20261209000001
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
