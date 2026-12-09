@@ -14,6 +14,23 @@ pub const MAX_REASON: usize = 200;
 /// Read ticket of the member list: the shared owner's ticket, scoped by the trimmed query.
 pub type ReadTicket = vink_read_lifecycle::ReadTicket<String>;
 
+/// Profile and last-seat reads answer for one principal under one Staff session. The shared
+/// `ReadOwner` (#933) lets only the newest read for that pair commit: a reload after a write,
+/// another principal or a new session generation fences every earlier answer.
+pub type SubjectReads = ReadOwner<(String, String)>;
+pub type SubjectTicket = vink_read_lifecycle::ReadTicket<(String, String)>;
+
+/// Start a head read for `principal_id` in `session_scope`, superseding any earlier one.
+/// `None` only once the owner is disposed.
+pub fn begin_subject_read(
+    reads: &mut SubjectReads,
+    session_scope: &str,
+    principal_id: &str,
+) -> Option<SubjectTicket> {
+    reads.change_scope((session_scope.to_owned(), principal_id.to_owned()));
+    reads.begin(Intent::Refresh, None)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadOutcome {
     Applied,
@@ -200,6 +217,7 @@ impl ListState {
         match (self.reading(), self.loaded, self.items.len()) {
             (true, false, _) => "Đang tải thành viên…".into(),
             (true, true, n) => format!("Đang tải thêm · đã tải {n} thành viên"),
+            (false, true, 0) if self.q().is_empty() => "Chưa có thành viên nào".into(),
             (false, true, 0) => "Không có thành viên khớp".into(),
             (false, true, n) if self.has_more() => format!("Đã tải {n} thành viên · còn nữa"),
             (false, true, n) => format!("Đã tải {n} thành viên · hết danh sách"),
@@ -762,5 +780,62 @@ mod tests {
             rfc3339_after_days(1_796_356_800, 30),
             "2027-01-03T04:00:00Z"
         );
+    }
+
+    #[test]
+    fn list_summary_distinguishes_empty_directory_from_empty_search() {
+        let mut list = ListState::default();
+        let t1 = list.begin_search("").unwrap();
+        assert_eq!(list.summary(), "Đang tải thành viên…");
+        assert_eq!(
+            list.complete(
+                &t1,
+                Ok(api::MemberPage {
+                    items: Vec::new(),
+                    next_cursor: None
+                })
+            ),
+            ReadOutcome::Applied
+        );
+        assert_eq!(list.summary(), "Chưa có thành viên nào");
+
+        let t2 = list.begin_search("khong-co").unwrap();
+        assert_eq!(
+            list.complete(
+                &t2,
+                Ok(api::MemberPage {
+                    items: Vec::new(),
+                    next_cursor: None
+                })
+            ),
+            ReadOutcome::Applied
+        );
+        assert_eq!(list.summary(), "Không có thành viên khớp");
+    }
+
+    #[test]
+    fn subject_reads_commit_only_the_newest_read_for_principal_and_session() {
+        let mut reads = SubjectReads::new(Default::default());
+        let a1 = begin_subject_read(&mut reads, "admin/1", "a").unwrap();
+        let a2 = begin_subject_read(&mut reads, "admin/1", "a").unwrap();
+        assert!(
+            !reads.accepts(&a1),
+            "a reload after a write supersedes the earlier read"
+        );
+        assert!(reads.accepts(&a2));
+        let b = begin_subject_read(&mut reads, "admin/1", "b").unwrap();
+        assert!(
+            !reads.accepts(&a2),
+            "another principal fences the old answer"
+        );
+        let a3 = begin_subject_read(&mut reads, "admin/2", "a").unwrap();
+        assert!(
+            !reads.accepts(&b) && !reads.accepts(&a1),
+            "A -> B -> A after step-up stays fenced"
+        );
+        assert!(reads.finish(&a3));
+        assert!(!reads.accepts(&a3), "a finished read cannot commit twice");
+        reads.dispose();
+        assert!(begin_subject_read(&mut reads, "admin/2", "a").is_none());
     }
 }

@@ -28,6 +28,7 @@ pub struct MembersStore {
     pub profile_cache: RwSignal<Option<api::Member>>,
     pub flow: RwSignal<FlowOwner>,
     pub return_restore: RwSignal<bool>,
+    pub can_history_back: RwSignal<bool>,
 }
 
 impl MembersStore {
@@ -40,6 +41,7 @@ impl MembersStore {
             profile_cache: RwSignal::new(None),
             flow: RwSignal::new(FlowOwner::default()),
             return_restore: RwSignal::new(false),
+            can_history_back: RwSignal::new(false),
         };
         provide_context(store);
         store
@@ -140,6 +142,11 @@ impl MembersStore {
         });
         self.profile_cache.set(Some(member.clone()));
         self.return_restore.set(true);
+        self.can_history_back.set(true);
+    }
+
+    pub fn mark_entered_subpage(self) {
+        self.can_history_back.set(false);
     }
 
     pub fn consume_return_restore(self) -> Option<(f64, Option<String>)> {
@@ -147,6 +154,7 @@ impl MembersStore {
             return None;
         }
         self.return_restore.set(false);
+        self.can_history_back.set(false);
         let ctx = self
             .list
             .with_untracked(|list| (list.scroll_y, list.focus.clone()));
@@ -155,6 +163,7 @@ impl MembersStore {
 
     pub fn clear_return_restore(self) {
         self.return_restore.set(false);
+        self.can_history_back.set(false);
     }
 
     pub fn close_last_seat_flow(self) {

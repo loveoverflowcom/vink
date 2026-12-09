@@ -142,12 +142,42 @@ async function adminSignInFull(page, account, ctx) {
   await page.click('#staff-sign-in-code-submit');
 }
 
+// R2 #914 artboards 01/02/03/12: the same real state at phone, rail and wide widths, light and
+// dark, for side-by-side review against the design. PNGs are written only with --capture full.
+async function captureMembersR2(page, scene, target) {
+  try {
+    for (const [width, themes] of [[390, ['light', 'dark']], [834, ['light']], [1440, ['light', 'dark']]]) {
+      await page.viewport(width, 900);
+      await page.eval('window.scrollTo(0, 0)');
+      for (const theme of themes) {
+        await page.send('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-color-scheme', value: theme }],
+        });
+        // A theme switch runs colour transitions: shoot the settled state, not a blend.
+        await page.eval('Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))');
+        await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+        await page.capture(`admin-926-${scene}-${width}x900-${theme}`, {
+          scenario: '#926-admin-members-r2',
+          state: scene,
+          requestedScene: { width, height: 900, scale: 100, theme: 'system' },
+          emulatedColorScheme: theme,
+          target,
+          boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+        });
+      }
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+  }
+}
+
 async function checkNoOverflow(page, label, check) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.viewport(width, 844);
     await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
     const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
-    check(fits, `#879 ${label} fits without horizontal overflow at ${width}px`);
+    check(fits, `#926 ${label} fits without horizontal overflow at ${width}px`);
   }
   await page.viewport(1440, 900);
 }
@@ -163,6 +193,13 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
     'members first page loaded with cursor continuation');
   await checkNoOverflow(staff, '/thanh-vien', check);
+  await captureMembersR2(staff, 'danh-sach', '#members-list');
+
+  // Check 4 navigation destinations and pill search bar presence (R2 00/01/12/15).
+  const navCount = await staff.eval("document.querySelectorAll('#admin-rail .vk-ui-nav-item').length");
+  check(navCount === 4, '#926 AC-01: shell renders all 4 Admin destinations in rail');
+  const hasSearchPill = await staff.eval("Boolean(document.querySelector('#members-search .vk-ui-search__shell'))");
+  check(hasSearchPill, '#926 AC-02: member search renders filled pill bar');
 
   // Load page 2, scroll down, open a lower row, and test Back restores pages + scroll + focus.
   await staff.click('#members-load-more');
@@ -360,9 +397,11 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.goto(origin + `/thanh-vien/${principalAdmin}`);
   await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
     'viewer sole seat shows Thao tác ghế cuối');
+  await captureMembersR2(staff, 'ho-so', '#profile-heading');
   await staff.click('#action-last-seat');
   await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}/ghe-cuoi' && Boolean(document.querySelector('#last-seat-step1-next'))`,
     'last-seat Step 1 renders');
+  await captureMembersR2(staff, 'ghe-cuoi', '#last-seat-heading');
 
   await setInput(staff, '#last-seat-reason', 'verify #879 last seat self revoke');
   await setCheckbox(staff, '#last-seat-confirm', true);

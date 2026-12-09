@@ -12,7 +12,9 @@ use vink_ui::{
 };
 
 use super::MembersStore;
-use super::state::{Blocked, FlowOwner, Step, code_digits};
+use super::state::{
+    Blocked, FlowOwner, MAX_REASON, Step, SubjectReads, begin_subject_read, code_digits,
+};
 use crate::api::{self, Failure, MemberLookup};
 use crate::reauth::Reauth;
 use crate::session::Answer;
@@ -38,9 +40,12 @@ pub fn LastSeatPage() -> impl IntoView {
     let code = RwSignal::new(String::new());
     let code_err = RwSignal::new(None::<String>);
     let target_display = RwSignal::new(None::<String>);
+    let reads = StoredValue::new(SubjectReads::new(Default::default()));
 
     Effect::new(move |_| {
         let pid = principal_id.get();
+        // Every run fences the previous load, including one that ends early below.
+        reads.update_value(SubjectReads::invalidate);
         loading.set(true);
         stale_basis.set(false);
         uncertain.set(false);
@@ -49,6 +54,7 @@ pub fn LastSeatPage() -> impl IntoView {
         confirm_err.set(None);
         credentials_err.set(None);
         code_err.set(None);
+        username.set(String::new());
         password.set(String::new());
         code.set(String::new());
         store.flow.update(FlowOwner::close);
@@ -61,13 +67,24 @@ pub fn LastSeatPage() -> impl IntoView {
         let Some(scope) = store.session.scope() else {
             return;
         };
+        let Some(ticket) = reads
+            .try_update_value(|r| begin_subject_read(r, &scope, &pid))
+            .flatten()
+        else {
+            return;
+        };
+        // A page left during an await answers `false` instead of touching disposed signals.
+        let current = move || {
+            reads
+                .try_with_value(|r| r.accepts(&ticket))
+                .unwrap_or(false)
+                && store.session.scope().as_deref() == Some(ticket.scope.0.as_str())
+                && principal_id.try_get_untracked().as_deref() == Some(ticket.scope.1.as_str())
+        };
         let hint = store.hint_for(&pid);
         leptos::task::spawn_local(async move {
             let seats_res = api::list_admin_seats().await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-            {
+            if !current() {
                 return;
             }
             let seats = match seats_res {
@@ -86,10 +103,7 @@ pub fn LastSeatPage() -> impl IntoView {
             store.seats.set(Some(seats.clone()));
 
             let member_res = api::find_member_by_id(&pid, hint.as_deref()).await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-            {
+            if !current() {
                 return;
             }
             if let Ok(MemberLookup::Found(member)) = member_res {
@@ -182,6 +196,7 @@ pub fn LastSeatPage() -> impl IntoView {
         move |()| {
             let pid = principal_id.get_untracked();
             store.flow.update(FlowOwner::close);
+            username.set(String::new());
             password.set(String::new());
             code.set(String::new());
             if !pid.is_empty() {
@@ -284,6 +299,7 @@ pub fn LastSeatPage() -> impl IntoView {
                     }
                 }
                 Err(Failure::Reauthenticate) => {
+                    password.set(String::new());
                     store.flow.update(|o| {
                         if let Some(f) = o.for_target(&id) {
                             f.refused(ticket);
@@ -452,6 +468,7 @@ pub fn LastSeatPage() -> impl IntoView {
                             Ok(Answer::Ineligible | Answer::Anonymous) => {}
                             Ok(Answer::Active { .. }) => {
                                 if !loading.is_disposed() {
+                                    stale_basis.set(true);
                                     notice.set(Some((
                                         Tone::Warning,
                                         "Đã gửi lệnh thu hồi nhưng phiên vẫn báo còn hiệu lực; hãy đọc lại danh sách ghế."
@@ -476,7 +493,31 @@ pub fn LastSeatPage() -> impl IntoView {
                     });
                     code_err.set(Some(Failure::CodeRejected.message()));
                 }
-                Err(Failure::Reauthenticate | Failure::ChallengeClosed) => {
+                Err(Failure::Reauthenticate) => {
+                    code.set(String::new());
+                    store.flow.update(|o| {
+                        if let Some(f) = o.for_target(&id) {
+                            f.refused(ticket);
+                        }
+                    });
+                    let id_retry = id.clone();
+                    reauth.request(Some(Callback::new(move |_| {
+                        let Some(new_scope) = store.session.scope() else {
+                            return;
+                        };
+                        store.flow.update(|o| {
+                            if let Some(f) = o.for_target(&id_retry) {
+                                f.restart_challenge(new_scope);
+                            }
+                        });
+                        notice.set(Some((
+                            Tone::Info,
+                            "Đã xác thực lại cửa sổ 5 phút. Xác thực mật khẩu để cấp challenge ghế cuối cho phiên mới."
+                                .into(),
+                        )));
+                    })));
+                }
+                Err(Failure::ChallengeClosed) => {
                     let fresh_scope = store.session.scope().unwrap_or(scope);
                     store.flow.update(|o| {
                         if let Some(f) = o.for_target(&id) {
@@ -486,7 +527,7 @@ pub fn LastSeatPage() -> impl IntoView {
                     code.set(String::new());
                     notice.set(Some((
                         Tone::Warning,
-                        "Challenge ghế cuối hoặc cửa sổ 5 phút đã hết hạn; challenge cũ không thể dùng để hoàn tất. Xác thực lại từ bước mật khẩu."
+                        "Challenge ghế cuối đã hết hạn hoặc đã được dùng; challenge cũ không thể dùng để hoàn tất. Xác thực lại từ bước mật khẩu."
                             .into(),
                     )));
                 }
@@ -549,7 +590,8 @@ pub fn LastSeatPage() -> impl IntoView {
             <header class="vk-admin-page__header">
                 <div id="last-seat-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">
-                        {move || format!("Thu hồi ghế Admin cuối cùng của {}", target_name.get())}
+                        // Only the sole seat holder reaches this page for their own seat (R2 03).
+                        "Thu hồi ghế Admin cuối cùng của bạn"
                     </Heading>
                 </div>
                 <Text role=TypeRole::Body tone=TextTone::Muted>
@@ -558,7 +600,7 @@ pub fn LastSeatPage() -> impl IntoView {
             </header>
 
             <ol id="last-seat-steps" class="vk-admin-steps" aria-label="Các bước thu hồi ghế cuối">
-                {[(1usize, "1. Hậu quả và lý do"), (2, "2. Mật khẩu"), (3, "3. Mã email")]
+                {[(1usize, "Hậu quả và lý do"), (2, "Mật khẩu"), (3, "Mã email")]
                     .into_iter()
                     .map(|(n, label)| {
                         let is_current = move || current_step.get().number() == n;
@@ -577,7 +619,11 @@ pub fn LastSeatPage() -> impl IntoView {
                                     }
                                 }
                             >
-                                {label}
+                                <span class="vk-admin-step__number" aria-hidden="true">{n}</span>
+                                <span class="vk-admin-step__label">
+                                    <span class="vk-ui-visually-hidden">{format!("Bước {n}: ")}</span>
+                                    {label}
+                                </span>
                             </li>
                         }
                     })
@@ -618,7 +664,7 @@ pub fn LastSeatPage() -> impl IntoView {
             </Show>
 
             <Show
-                when=move || !loading.get() && !stale_basis.get()
+                when=move || !loading.get() && !stale_basis.get() && !uncertain.get()
                 fallback=move || view! {
                     <Show when=move || loading.get()>
                         <div class="vk-admin-loading" role="status">
@@ -628,17 +674,18 @@ pub fn LastSeatPage() -> impl IntoView {
                     </Show>
                 }
             >
+                <div class="vk-admin-last-seat-layout">
                 <div id="last-seat-panel">
                     {move || match current_step.get() {
                         Step::Consequence => {
                             view! {
-                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                     <Stack gap=Space::S4>
                                         <Heading level=HeadingLevel::H2 role=TypeRole::Title>
                                             "Bước 1 · Xác nhận hậu quả và nhập lý do"
                                         </Heading>
                                         <InlineNotice
-                                            tone=Tone::Warning
+                                            tone=Tone::Error
                                             title="Hậu quả khi thu hồi ghế Admin cuối cùng"
                                             message=format!(
                                                 "Tài khoản {} đang giữ ghế Admin duy nhất trên Vink. Sau khi thu hồi, hệ thống sẽ còn 0 ghế Admin và bạn sẽ mất quyền Staff ngay lập tức.",
@@ -680,6 +727,9 @@ pub fn LastSeatPage() -> impl IntoView {
                                                 }
                                             }
                                         />
+                                        <p class="vk-admin-char-count" aria-live="off">
+                                            {move || format!("{}/{MAX_REASON} ký tự", reason_value.get().trim().chars().count())}
+                                        </p>
 
                                         <Checkbox
                                             id="last-seat-confirm"
@@ -702,7 +752,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                         <div class="vk-admin-actions">
                                             <Button
                                                 id="last-seat-step1-next"
-                                                variant=ButtonVariant::Danger
+                                                variant=ButtonVariant::Tonal
                                                 on_press=move |_| {
                                                     let id = principal_id.get_untracked();
                                                     let mut res = Ok(());
@@ -743,14 +793,12 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
 
                         Step::Credentials => view! {
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
                                         "Bước 2 · Nhập mật khẩu để cấp challenge riêng"
                                     </Heading>
                                     <dl class="vk-admin-facts">
-                                        <dt>"Đích thu hồi"</dt>
-                                        <dd>{move || target_name.get()}</dd>
                                         <dt>"Lý do"</dt>
                                         <dd>{move || reason_value.get()}</dd>
                                         <dt>"Hậu quả"</dt>
@@ -805,7 +853,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                                 <Button
                                                     id="last-seat-password-submit"
                                                     kind=ButtonKind::Submit
-                                                    variant=ButtonVariant::Danger
+                                                    variant=ButtonVariant::Filled
                                                     state=action_state
                                                 >"Gửi mã email"</Button>
                                                 <Button
@@ -820,6 +868,9 @@ pub fn LastSeatPage() -> impl IntoView {
                                                     })
                                                     on_press=move |_| {
                                                         let id = principal_id.get_untracked();
+                                                        username.set(String::new());
+                                                        password.set(String::new());
+                                                        credentials_err.set(None);
                                                         store.flow.update(|o| {
                                                             if let Some(f) = o.for_target(&id) {
                                                                 f.step = Step::Consequence;
@@ -836,14 +887,12 @@ pub fn LastSeatPage() -> impl IntoView {
                         .into_any(),
 
                         Step::Code => view! {
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>
                                         "Bước 3 · Nhập mã email để hoàn tất thu hồi ghế cuối"
                                     </Heading>
                                     <dl class="vk-admin-facts">
-                                        <dt>"Đích thu hồi"</dt>
-                                        <dd>{move || target_name.get()}</dd>
                                         <dt>"Lý do"</dt>
                                         <dd>{move || reason_value.get()}</dd>
                                         <dt>"Hậu quả"</dt>
@@ -919,6 +968,22 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                         .into_any(),
                     }}
+                </div>
+                <aside id="last-seat-binding" class="vk-admin-binding" aria-labelledby="last-seat-binding-title">
+                    <Heading level=HeadingLevel::H2 role=TypeRole::Label id="last-seat-binding-title">
+                        "Thao tác gắn với"
+                    </Heading>
+                    <dl class="vk-admin-binding__facts">
+                        <dt>"Người thực hiện"</dt>
+                        <dd>{move || target_name.get()}</dd>
+                        <dt>"Ghế bị thu hồi"</dt>
+                        <dd>{move || format!("Ghế Admin của {}", target_name.get())}</dd>
+                        <dt>"Mã định danh"</dt>
+                        <dd><code class="vk-admin-code">{move || principal_id.get()}</code></dd>
+                        <dt>"Ghế hiện hành"</dt>
+                        <dd>"1 ghế Admin (duy nhất)"</dd>
+                    </dl>
+                </aside>
                 </div>
             </Show>
         </section>

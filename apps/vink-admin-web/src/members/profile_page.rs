@@ -5,15 +5,17 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionPhase, ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole,
-    DismissPolicy, DismissReason, FieldVariant, Heading, HeadingLevel, IconName, InlineNotice,
-    LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Select, SelectVariant, Space, Stack,
-    StatusBadge, Surface, SurfaceTone, Text, TextArea, TextInput, TextTone, Tone, TypeRole,
+    ActionPhase, ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ChoiceOption,
+    Dialog, DialogRole, DismissPolicy, DismissReason, FieldVariant, Heading, HeadingLevel, Icon,
+    IconName, InlineNotice, LoadingIndicator, Radius, RecoveryAction, RecoveryIntent, Select,
+    SelectVariant, Space, Stack, StatusBadge, Surface, SurfaceTone, Text, TextArea, TextInput,
+    TextTone, Tone, TypeRole,
 };
 
 use super::state::{
-    Action, InFlight, ModerationStatus, WriteTicket, intent_still_valid, moderation_status,
-    now_unix_seconds, reason_error, rfc3339_after_days,
+    Action, InFlight, MAX_REASON, ModerationStatus, SubjectReads, SubjectTicket, WriteTicket,
+    begin_subject_read, intent_still_valid, moderation_status, now_unix_seconds, reason_error,
+    rfc3339_after_days,
 };
 use super::{MembersStore, browser_back};
 use crate::api::{self, Failure, MemberLookup};
@@ -167,12 +169,26 @@ pub fn ProfilePage() -> impl IntoView {
     let reason_err = RwSignal::new(None::<String>);
     let dialog_err = RwSignal::new(None::<String>);
     let pending_replay = StoredValue::new(None::<PendingWrite>);
+    let reads = StoredValue::new(SubjectReads::new(Default::default()));
+    // Only the newest read for this page's principal and Staff session may commit; a page
+    // left during an await answers `false` instead of touching disposed signals.
+    let read_current = move |ticket: &SubjectTicket| {
+        reads.try_with_value(|r| r.accepts(ticket)).unwrap_or(false)
+            && store.session.scope().as_deref() == Some(ticket.scope.0.as_str())
+            && principal_id.try_get_untracked().as_deref() == Some(ticket.scope.1.as_str())
+    };
 
     let reload_profile = move |pid: String| {
-        if pid.is_empty() {
+        if pid.is_empty() || profile.is_disposed() {
             return;
         }
         let Some(scope) = store.session.scope() else {
+            return;
+        };
+        let Some(ticket) = reads
+            .try_update_value(|r| begin_subject_read(r, &scope, &pid))
+            .flatten()
+        else {
             return;
         };
         let hint = store.hint_for(&pid);
@@ -181,10 +197,7 @@ pub fn ProfilePage() -> impl IntoView {
         lookup_note.set(None);
         leptos::task::spawn_local(async move {
             let member_res = api::find_member_by_id(&pid, hint.as_deref()).await;
-            if profile.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-            {
+            if !read_current(&ticket) {
                 return;
             }
             match member_res {
@@ -215,12 +228,12 @@ pub fn ProfilePage() -> impl IntoView {
             }
 
             let seats_res = api::list_admin_seats().await;
-            if profile.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || principal_id.get_untracked() != pid
-            {
+            if !read_current(&ticket) {
                 return;
             }
+            reads.update_value(|r| {
+                r.finish(&ticket);
+            });
             match seats_res {
                 Ok(seats) => store.seats.set(Some(seats)),
                 Err(err) if err.ends_session() => {
@@ -235,6 +248,7 @@ pub fn ProfilePage() -> impl IntoView {
 
     Effect::new(move |_| {
         let pid = principal_id.get();
+        pending_replay.set_value(None);
         dialog_action.set(None);
         dialog_err.set(None);
         reason_err.set(None);
@@ -486,7 +500,28 @@ pub fn ProfilePage() -> impl IntoView {
                                 if replay.action == Action::RemoveSeat
                                     && viewer_id.as_deref() == Some(replay.target_id.as_str())
                                 {
-                                    let _ = store.session.confirm_session_after_seat_change(false).await;
+                                    match store.session.confirm_session_after_seat_change(false).await
+                                    {
+                                        // Still Staff after dropping the own seat: read the
+                                        // profile again only if this page still shows it.
+                                        Ok(Answer::Active { .. }) => {
+                                            if !profile.is_disposed()
+                                                && principal_id.get_untracked() == replay.target_id
+                                            {
+                                                reload_profile(replay.target_id);
+                                            }
+                                        }
+                                        Ok(Answer::Ineligible | Answer::Anonymous) => {}
+                                        Err(err) => {
+                                            if !profile.is_disposed() {
+                                                replay_notice.set(Some(CardNotice {
+                                                    tone: Tone::Warning,
+                                                    message: err.message(),
+                                                    reconcile: true,
+                                                }));
+                                            }
+                                        }
+                                    }
                                     return;
                                 }
                                 let after_member =
@@ -712,7 +747,7 @@ pub fn ProfilePage() -> impl IntoView {
     });
 
     let go_back_to_list = move |_| {
-        if store.return_restore.get_untracked() && browser_back() {
+        if store.can_history_back.get_untracked() && browser_back() {
             return;
         }
         navigate.with_value(|nav| nav("/thanh-vien", Default::default()));
@@ -805,7 +840,17 @@ pub fn ProfilePage() -> impl IntoView {
                     let last_seat_pid = member_id.clone();
 
                     view! {
-                        <header class="vk-admin-page__header">
+                        <header class="vk-admin-profile-head">
+                            <span class="vk-admin-profile-head__avatar">
+                                <Avatar
+                                    name=name.clone()
+                                    identity_key=member_id.clone()
+                                    size=AvatarSize::Reader
+                                    kind=AvatarKind::Account
+                                    decorative=true
+                                />
+                            </span>
+                            <div class="vk-admin-profile-head__text">
                             <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
                                 <Heading level=HeadingLevel::H1 id="admin-page-title">
                                     {name.clone()}
@@ -820,6 +865,7 @@ pub fn ProfilePage() -> impl IntoView {
                                 <dt>"Mã định danh"</dt>
                                 <dd><code class="vk-admin-code">{member_id}</code></dd>
                             </dl>
+                            </div>
                         </header>
 
                         {is_deleted.then(|| view! {
@@ -829,17 +875,23 @@ pub fn ProfilePage() -> impl IntoView {
                             />
                         })}
 
+                        <div class="vk-admin-profile-grid">
                         <section id="profile-moderator" aria-labelledby="profile-moderator-title">
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-moderator-title">
-                                        "Quyền Moderator toàn Vink"
-                                    </Heading>
+                                    <div class="vk-admin-card-title">
+                                        <span class="vk-admin-card-icon" data-kind="mod" aria-hidden="true">
+                                            <Icon name=IconName::VerifiedUserOutline />
+                                        </span>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-moderator-title">
+                                            "Quyền Moderator toàn Vink"
+                                        </Heading>
+                                    </div>
                                     <Text role=TypeRole::Body tone=TextTone::Muted>
                                         "Một bổ nhiệm toàn Vink cho cả Tác phẩm (Works) và Nhận xét (Comments) trên vink.forum (ADM-01@r3). Độc lập hoàn toàn với ghế Admin."
                                     </Text>
 
-                                    <div class="vk-admin-fact-line" id="moderator-status">
+                                    <div class="vk-admin-fact-line vk-admin-status-box" id="moderator-status">
                                         {match moderation {
                                             ModerationStatus::Appointed { expires_at: None } => view! {
                                                 <StatusBadge
@@ -887,23 +939,35 @@ pub fn ProfilePage() -> impl IntoView {
                                         }}
                                     </div>
 
-                                    {(!group_ids.is_empty()).then(|| {
-                                        let group_ids = group_ids.clone();
-                                        view! {
-                                            <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                {move || {
-                                                    let names: Vec<String> = group_ids
-                                                        .iter()
-                                                        .map(|gid| store.group_name(gid))
-                                                        .collect();
-                                                    format!(
-                                                        "Thuộc nhóm kiểm duyệt: {}. Thu hồi bổ nhiệm trực tiếp không gỡ thành viên khỏi nhóm.",
-                                                        names.join(", ")
-                                                    )
-                                                }}
-                                            </Text>
-                                        }
-                                    })}
+                                    <div id="moderator-groups" class="vk-admin-groups-box">
+                                        <Text role=TypeRole::Label>"Nhóm kiểm duyệt (chỉ đọc)"</Text>
+                                        {if group_ids.is_empty() {
+                                            view! {
+                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                    "Không thuộc nhóm kiểm duyệt nào. Quyền qua nhóm chỉ đọc tại đây."
+                                                </Text>
+                                            }
+                                            .into_any()
+                                        } else {
+                                            let group_ids = group_ids.clone();
+                                            view! {
+                                                <ul class="vk-admin-chips" aria-label="Nhóm kiểm duyệt thuộc về">
+                                                    {move || group_ids.iter().map(|gid| {
+                                                        let label = store.group_name(gid);
+                                                        view! {
+                                                            <li>
+                                                                <span class="vk-admin-pill" data-kind="mod-group">{label}</span>
+                                                            </li>
+                                                        }
+                                                    }).collect_view()}
+                                                </ul>
+                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                    "Thu hồi bổ nhiệm trực tiếp không gỡ thành viên khỏi nhóm."
+                                                </Text>
+                                            }
+                                            .into_any()
+                                        }}
+                                    </div>
 
                                     {move || busy_mod.get().then(|| view! {
                                         <StatusBadge
@@ -941,7 +1005,7 @@ pub fn ProfilePage() -> impl IntoView {
                                             view! {
                                                 <Button
                                                     id="action-appoint"
-                                                    variant=ButtonVariant::Filled
+                                                    variant=ButtonVariant::Tonal
                                                     has_popup="dialog"
                                                     accessible_label=Signal::stored(format!("Bổ nhiệm Moderator cho {name_appoint}"))
                                                     state=Signal::derive(move || {
@@ -996,16 +1060,21 @@ pub fn ProfilePage() -> impl IntoView {
                         </section>
 
                         <section id="profile-seat" aria-labelledby="profile-seat-title">
-                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                 <Stack gap=Space::S4>
-                                    <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-seat-title">
-                                        "Ghế Admin"
-                                    </Heading>
+                                    <div class="vk-admin-card-title">
+                                        <span class="vk-admin-card-icon" data-kind="seat" aria-hidden="true">
+                                            <Icon name=IconName::LockOutline />
+                                        </span>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title id="profile-seat-title">
+                                            "Ghế Admin"
+                                        </Heading>
+                                    </div>
                                     <Text role=TypeRole::Body tone=TextTone::Muted>
                                         "Ghế Admin cấp quyền đăng nhập và thao tác trên Vink Admin; độc lập với quyền Moderator. Mọi thay đổi ghế yêu cầu xác thực trong 5 phút gần nhất."
                                     </Text>
 
-                                    <div class="vk-admin-status-row" id="seat-status">
+                                    <div class="vk-admin-status-row vk-admin-status-box" id="seat-status">
                                         <StatusBadge
                                             phase=Signal::stored(if has_seat {
                                                 ActionPhase::Confirmed
@@ -1065,7 +1134,7 @@ pub fn ProfilePage() -> impl IntoView {
                                                 view! {
                                                     <Button
                                                         id="action-add-seat"
-                                                        variant=ButtonVariant::Filled
+                                                        variant=ButtonVariant::Tonal
                                                         has_popup="dialog"
                                                         accessible_label=Signal::stored(label_add)
                                                         state=Signal::derive(move || {
@@ -1129,6 +1198,7 @@ pub fn ProfilePage() -> impl IntoView {
                                 </Stack>
                             </Surface>
                         </section>
+                        </div>
                     }
                     .into_any()
                 }
@@ -1211,6 +1281,9 @@ pub fn ProfilePage() -> impl IntoView {
                             }
                         }
                     />
+                    <p class="vk-admin-char-count" aria-live="off">
+                        {move || format!("{}/{MAX_REASON} ký tự", reason.get().trim().chars().count())}
+                    </p>
                 </Stack>
             </Dialog>
         </section>
