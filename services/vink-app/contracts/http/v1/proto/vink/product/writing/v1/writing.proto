@@ -86,6 +86,9 @@ message PublicationSummary {
   bool has_review_context = 9;
   optional bool has_draft_changes = 10;
   optional CurrentPublicSummary current_public = 11;
+  // Explicit presence of `has_review_context` (#958). New providers emit both tag 9 (for legacy
+  // readers) and tag 12; new consumers prefer tag 12 and fall back conservatively on tag 9.
+  optional bool review_context_present = 12;
 }
 
 // One row of `GET /api/v1/author/works`.

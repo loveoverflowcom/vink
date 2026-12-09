@@ -174,7 +174,11 @@ impl TryFrom<writing_pb::PublicationSummary> for PublicationSummary {
             latest_revision_id: pb.latest_revision_id,
             latest_moderation: pb.latest_moderation.map(token).transpose()?,
             review_withdrawn: pb.review_withdrawn,
-            has_review_context: Some(pb.has_review_context),
+            has_review_context: match pb.review_context_present {
+                Some(explicit) => Some(explicit),
+                None if pb.has_review_context => Some(true),
+                None => None,
+            },
             has_draft_changes: pb.has_draft_changes,
             current_public: pb.current_public.map(|current| CurrentPublicSummary {
                 revision_id: current.revision_id,

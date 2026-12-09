@@ -134,6 +134,197 @@ fn author_works_keep_every_summary_field() {
 }
 
 #[test]
+fn author_works_review_context_presence_across_codecs_and_legacy_bytes() {
+    use crate::contract::author_works::AuthorWorkList;
+
+    let decode_pb = |raw: &[u8]| -> AuthorWorkList {
+        decode_response::<AuthorWorkList, writing_pb::AuthorWorkList>(
+            WireCodec::Protobuf,
+            200,
+            Some(MEDIA_TYPE_PROTOBUF),
+            raw,
+        )
+        .unwrap_or_else(|e| panic!("AuthorWorkList decode failed: {e:?}"))
+    };
+    let review_ctx = |list: &AuthorWorkList, idx: usize| {
+        list.works[idx]
+            .publication
+            .as_ref()
+            .unwrap()
+            .has_review_context
+    };
+
+    // 1. Current JSON/PB twins distinguish confirmed true, confirmed false, and JSON-omitted None.
+    let views_pb = decode_pb(&bytes("author.works.views.pb"));
+    let views_json: AuthorWorkList = json("author.works.views.json");
+    assert_eq!(views_pb, views_json);
+    assert_eq!(review_ctx(&views_pb, 0), Some(true));
+    assert!(views_pb.works[0].shows_review_action());
+    assert_eq!(review_ctx(&views_pb, 4), Some(false));
+    assert!(!views_pb.works[4].shows_review_action());
+
+    let mut omitted_json_val: serde_json::Value = json("author.works.views.json");
+    omitted_json_val["works"][4]["publication"]
+        .as_object_mut()
+        .unwrap()
+        .remove("has_review_context");
+    let omitted_json: AuthorWorkList = serde_json::from_value(omitted_json_val).unwrap();
+    assert_eq!(review_ctx(&omitted_json, 4), None);
+    assert!(omitted_json.works[4].shows_review_action());
+
+    // 2. Pinned legacy Protobuf bytes (develop@328aa093079a81b0690f534e964043ac94ebe251,
+    //    before additive tag 12): legacy `true` stays `Some(true)`, while legacy `false`/absent
+    //    cannot be told apart and falls back conservatively to `None` (keeping review reachable).
+    let legacy_pb = decode_pb(&bytes("author.works.views.legacy.pb"));
+    assert_eq!(review_ctx(&legacy_pb, 0), Some(true));
+    assert!(legacy_pb.works[0].shows_review_action());
+    assert_eq!(review_ctx(&legacy_pb, 4), None);
+    assert!(legacy_pb.works[4].shows_review_action());
+
+    // 3. Explicit `review_context_present = Some(false)` vs absent on the wire.
+    let base_pb =
+        writing_pb::AuthorWorkList::decode(bytes("author.works.views.pb").as_slice()).unwrap();
+    let draft_card = base_pb.works[4].clone();
+    let draft_pub = draft_card.publication.as_ref().unwrap();
+    assert!(!draft_pub.has_review_context);
+    assert_eq!(draft_pub.review_context_present, Some(false));
+
+    let mut absent_pub = draft_pub.clone();
+    absent_pub.review_context_present = None;
+    let explicit_bytes = draft_pub.encode_to_vec();
+    let absent_bytes = absent_pub.encode_to_vec();
+    assert_ne!(explicit_bytes, absent_bytes);
+    // Tag 12, wire type 0 (varint) => (12 << 3) | 0 = 0x60; value false => 0x00.
+    assert!(explicit_bytes.ends_with(&[0x60, 0x00]));
+
+    let wrap_pub = |pub_msg: writing_pb::PublicationSummary| -> Vec<u8> {
+        let mut card = draft_card.clone();
+        card.publication = Some(pub_msg);
+        writing_pb::AuthorWorkList {
+            works: vec![card],
+            next_cursor: None,
+        }
+        .encode_to_vec()
+    };
+
+    let explicit_decoded = decode_pb(&wrap_pub(draft_pub.clone()));
+    assert_eq!(review_ctx(&explicit_decoded, 0), Some(false));
+    assert!(!explicit_decoded.works[0].shows_review_action());
+
+    let absent_decoded = decode_pb(&wrap_pub(absent_pub));
+    assert_eq!(review_ctx(&absent_decoded, 0), None);
+    assert!(absent_decoded.works[0].shows_review_action());
+
+    // 4. Deterministic precedence when tag 12 and tag 9 disagree + unknown trailing field tolerance.
+    let prefer_explicit_false = decode_pb(&wrap_pub(writing_pb::PublicationSummary {
+        has_review_context: true,
+        review_context_present: Some(false),
+        ..draft_pub.clone()
+    }));
+    assert_eq!(review_ctx(&prefer_explicit_false, 0), Some(false));
+    assert!(!prefer_explicit_false.works[0].shows_review_action());
+
+    let prefer_explicit_true = decode_pb(&wrap_pub(writing_pb::PublicationSummary {
+        has_review_context: false,
+        review_context_present: Some(true),
+        ..draft_pub.clone()
+    }));
+    assert_eq!(review_ctx(&prefer_explicit_true, 0), Some(true));
+    assert!(prefer_explicit_true.works[0].shows_review_action());
+
+    // Append unknown field tag 99, wire type 0 (varint) = (99 << 3) | 0 = 792 -> [0x98, 0x06, 0x01]
+    // to `PublicationSummary` (field 5 on AuthorWorkCard, field 1 on AuthorWorkList).
+    let mut pub_with_unknown = explicit_bytes;
+    pub_with_unknown.extend_from_slice(&[0x98, 0x06, 0x01]);
+    let mut card_with_unknown = draft_card.clone();
+    card_with_unknown.publication = None;
+    let mut card_bytes = card_with_unknown.encode_to_vec();
+    card_bytes.push((5 << 3) | 2);
+    prost::encode_length_delimiter(pub_with_unknown.len(), &mut card_bytes).unwrap();
+    card_bytes.extend_from_slice(&pub_with_unknown);
+    let mut list_bytes = Vec::new();
+    list_bytes.push((1 << 3) | 2);
+    prost::encode_length_delimiter(card_bytes.len(), &mut list_bytes).unwrap();
+    list_bytes.extend_from_slice(&card_bytes);
+    let with_unknown = decode_pb(&list_bytes);
+    assert_eq!(review_ctx(&with_unknown, 0), Some(false));
+    assert!(!with_unknown.works[0].shows_review_action());
+
+    // 5. Old decoder compatibility and expected lossy new -> old -> new roundtrip.
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    struct LegacyPublicationSummary {
+        #[prost(string, tag = "1")]
+        audience: String,
+        #[prost(string, tag = "2")]
+        lifecycle: String,
+        #[prost(int64, tag = "3")]
+        generation: i64,
+        #[prost(string, optional, tag = "4")]
+        intent_revision_id: Option<String>,
+        #[prost(string, optional, tag = "5")]
+        intent_moderation: Option<String>,
+        #[prost(string, optional, tag = "6")]
+        latest_revision_id: Option<String>,
+        #[prost(string, optional, tag = "7")]
+        latest_moderation: Option<String>,
+        #[prost(bool, tag = "8")]
+        review_withdrawn: bool,
+        #[prost(bool, tag = "9")]
+        has_review_context: bool,
+        #[prost(bool, optional, tag = "10")]
+        has_draft_changes: Option<bool>,
+        #[prost(message, optional, tag = "11")]
+        current_public: Option<writing_pb::CurrentPublicSummary>,
+    }
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    struct LegacyAuthorWorkCard {
+        #[prost(string, tag = "1")]
+        work_id: String,
+        #[prost(string, tag = "2")]
+        title: String,
+        #[prost(int64, optional, tag = "3")]
+        draft_version: Option<i64>,
+        #[prost(string, tag = "4")]
+        updated_at_rfc3339: String,
+        #[prost(message, optional, tag = "5")]
+        publication: Option<LegacyPublicationSummary>,
+        #[prost(message, optional, tag = "6")]
+        views: Option<writing_pb::WorkViews>,
+    }
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    struct LegacyAuthorWorkList {
+        #[prost(message, repeated, tag = "1")]
+        works: Vec<LegacyAuthorWorkCard>,
+        #[prost(string, optional, tag = "2")]
+        next_cursor: Option<String>,
+    }
+
+    let old_decoded = LegacyAuthorWorkList::decode(bytes("author.works.views.pb").as_slice())
+        .expect("old decoder ignores additive tag 12");
+    assert!(
+        old_decoded.works[0]
+            .publication
+            .as_ref()
+            .unwrap()
+            .has_review_context
+    );
+    assert!(
+        !old_decoded.works[4]
+            .publication
+            .as_ref()
+            .unwrap()
+            .has_review_context
+    );
+
+    // Re-encoding through the old client strips tag 12; the new decoder treats legacy `false`
+    // conservatively as `None` (does not claim full 3-state parity across an old hop).
+    let roundtripped = decode_pb(&old_decoded.encode_to_vec());
+    assert_eq!(review_ctx(&roundtripped, 0), Some(true));
+    assert_eq!(review_ctx(&roundtripped, 4), None);
+    assert!(roundtripped.works[4].shows_review_action());
+}
+
+#[test]
 fn tag_reads_writes_and_refusals_match_the_provider() {
     use crate::contract::{
         DraftTags, SaveDraftTagsRequest, SavedDraftTags, StoredTags, TagList, TagResolution,

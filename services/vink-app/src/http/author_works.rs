@@ -147,6 +147,10 @@ mod tests {
             }],
         };
         let list = AuthorWorkList::from(page);
+        let pb = crate::http::wire::ToProto::to_proto(&list);
+        let pb_pub = pb.works[0].publication.as_ref().unwrap();
+        assert!(pb_pub.has_review_context);
+        assert_eq!(pb_pub.review_context_present, Some(true));
         crate::http::proto_fixtures::assert_pb("author.works.page.pb", &list);
         let actual = serde_json::to_value(list).unwrap();
         let expected: serde_json::Value = serde_json::from_str(include_str!(
@@ -294,6 +298,13 @@ mod tests {
             ),
         ] {
             let list = AuthorWorkList::from(page);
+            let pb_list = crate::http::wire::ToProto::to_proto(&list);
+            for (dto_work, pb_work) in list.works.iter().zip(&pb_list.works) {
+                let dto_ctx = dto_work.publication.as_ref().unwrap().has_review_context;
+                let pb_pub = pb_work.publication.as_ref().unwrap();
+                assert_eq!(pb_pub.has_review_context, dto_ctx);
+                assert_eq!(pb_pub.review_context_present, Some(dto_ctx));
+            }
             crate::http::proto_fixtures::assert_pb(pb, &list);
             let actual = serde_json::to_value(list).unwrap();
             let expected: serde_json::Value = serde_json::from_str(fixture).unwrap();
