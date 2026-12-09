@@ -29,7 +29,9 @@ use tokio::net::UnixStream;
 use uuid::Uuid;
 
 mod proto;
-use proto::{common_pb, inbox_pb};
+use proto::common_pb;
+pub(crate) use proto::inbox_pb;
+pub(crate) mod web_push;
 
 pub use crate::config::RpcCodec;
 use crate::config::parse_rpc_codec;

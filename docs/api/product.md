@@ -631,38 +631,34 @@ Phiên Product; ghi qua Origin Product; no-store.
 
 ## `POST /api/v1/me/notifications/push/config`
 
-Dự thảo #937, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
+Runtime fixture #938, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
 
-- `product.notifications.push_config` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- `product.notifications.push_config` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications/web_push.rs)
 - Bộ lọc test: `http::contract::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
 - Fixture: [web-push.contract.json](../../services/vink-app/contracts/http/v1/fixtures/web-push.contract.json)
 
 ## `POST /api/v1/me/notifications/push/register`
 
-Dự thảo #937, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
+Runtime fixture #938, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
 
-- `product.notifications.push_register` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- `product.notifications.push_register` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications/web_push.rs)
 - Bộ lọc test: `http::contract::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
 - Fixture: [web-push.contract.json](../../services/vink-app/contracts/http/v1/fixtures/web-push.contract.json)
 
 ## `POST /api/v1/me/notifications/push/revoke`
 
-Dự thảo #937, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
+Runtime fixture #938, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
 
-- `product.notifications.push_revoke` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- `product.notifications.push_revoke` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications/web_push.rs)
 - Bộ lọc test: `http::contract::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
 - Fixture: [web-push.contract.json](../../services/vink-app/contracts/http/v1/fixtures/web-push.contract.json)
 
 ## `PUT /api/v1/me/notifications/push/update`
 
-Dự thảo #937, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
+Runtime fixture #938, chỉ phiên browser Product, Origin và scope cùng phiên; no-store.
 
-- `product.notifications.push_update` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications.rs)
+- `product.notifications.push_update` · notifications · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/notifications/web_push.rs)
 - Bộ lọc test: `http::contract::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
 - Fixture: [web-push.contract.json](../../services/vink-app/contracts/http/v1/fixtures/web-push.contract.json)
 
 ## `POST /api/v1/me/notifications/read`

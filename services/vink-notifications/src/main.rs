@@ -30,6 +30,7 @@ enum Maintenance {
     Status,
     /// Closes (`true`) or opens the recovery gate, with the operator's note.
     Recovery(bool, String),
+    ActivatePushFixture,
 }
 
 /// Longest operator note, as the audit table allows.
@@ -39,6 +40,7 @@ fn parse_maintenance(args: &[String]) -> Result<Maintenance, String> {
     match (args.first().map(String::as_str), args.len()) {
         (Some("purge"), 1) => Ok(Maintenance::Purge),
         (Some("status"), 1) => Ok(Maintenance::Status),
+        (Some("activate-push-fixture"), 1) => Ok(Maintenance::ActivatePushFixture),
         (Some("recovery"), n) if n >= 3 => {
             let recovering = match args[1].as_str() {
                 "begin" => true,
@@ -184,6 +186,15 @@ async fn maintenance(config: &OperatorConfig, task: Maintenance) -> Result<(), F
                 );
             })
             .map_err(|error| Failure::Runtime(format!("status failed: {}", store::error_class(&error)))),
+        Maintenance::ActivatePushFixture => {
+            let fixture = vink_notifications::web_push::runtime::Fixture::from_env(&config.database_url)
+                .map_err(|error| Failure::Usage(error.into()))?
+                .ok_or_else(|| Failure::Usage("VINK_WEB_PUSH_FAKE_CONFIG is not set".into()))?;
+            fixture.activate(&pool).await
+                .map_err(|_| Failure::Runtime("Web Push fixture activation refused".into()))?;
+            println!("Web Push fixture epoch activated");
+            Ok(())
+        }
         Maintenance::Recovery(recovering, note) => store::set_recovery(&pool, recovering, &note)
             .await
             .map(|change| match change {
@@ -230,6 +241,8 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             "VINK_NOTIFICATIONS_DATABASE_URL is not usable: {error}"
         ))
     })?;
+    let fixture = vink_notifications::web_push::runtime::Fixture::from_env(&config.database_url)
+        .map_err(|error| Failure::Usage(error.into()))?;
     let (ingest_listener, ingest_bound) = bind("ingest", &config.ingest.path)?;
     let (inbox_listener, inbox_bound) = match bind("inbox", &config.inbox.path) {
         Ok(bound) => bound,
@@ -277,29 +290,40 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             }
         }
     };
+    let enable = |state: NotificationState| {
+        if let Some(fixture) = &fixture {
+            state.with_push(fixture.push.clone())
+        } else {
+            state
+        }
+    };
     let ingest = server::serve(
         ingest_listener,
         ingest_bound,
-        router(NotificationState::new(
+        router(enable(NotificationState::new(
             pool.clone(),
             Scope::Ingest,
             config.ingest.caller_uid,
-        )),
+        ))),
         when_stopped(stopped.clone()),
     );
     let inbox = server::serve(
         inbox_listener,
         inbox_bound,
-        router(NotificationState::new(
+        router(enable(NotificationState::new(
             pool.clone(),
             Scope::Inbox,
             config.inbox.caller_uid,
-        )),
+        ))),
         when_stopped(stopped.clone()),
     );
+    let worker = fixture.map(|fixture| tokio::spawn(fixture.run(pool.clone(), stopped)));
     tokio::join!(ingest, inbox);
     let _ = stop.send(true);
     let _ = purger.await;
+    if let Some(worker) = worker {
+        let _ = worker.await;
+    }
     pool.close().await;
     tracing::info!("vink-notifications stopped");
     Ok(())

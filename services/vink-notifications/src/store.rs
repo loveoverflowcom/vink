@@ -25,6 +25,7 @@ use crate::rollup::{
     self, COMMAND_HORIZON, Counting, GroupKey, MARK_HORIZON, Mark, RECEIPT_HORIZON, ReadRefusal,
     Snapshot, ThamStep,
 };
+use crate::web_push::{self, Epoch};
 
 /// What the service answers for one event (contract §1.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +80,17 @@ pub struct Ingested {
 
 /// Parses, verifies and applies one envelope sent for `event_id`.
 pub async fn ingest(pool: &PgPool, event_id: Uuid, text: &str, now: OffsetDateTime) -> Ingested {
+    ingest_with_push(pool, event_id, text, now, None).await
+}
+
+/// The same ingest transaction with externally provisioned Web Push.
+pub async fn ingest_with_push(
+    pool: &PgPool,
+    event_id: Uuid,
+    text: &str,
+    now: OffsetDateTime,
+    push_epoch: Option<&Epoch>,
+) -> Ingested {
     let event = match envelope::parse(text, event_id) {
         Ok(event) => event,
         Err(invalid) => {
@@ -89,7 +101,7 @@ pub async fn ingest(pool: &PgPool, event_id: Uuid, text: &str, now: OffsetDateTi
             };
         }
     };
-    match apply(pool, &event, now).await {
+    match apply(pool, &event, now, push_epoch).await {
         Ok(ingested) => ingested,
         Err(error) => {
             tracing::warn!(
@@ -122,7 +134,12 @@ pub fn error_class(error: &sqlx::Error) -> &'static str {
     }
 }
 
-async fn apply(pool: &PgPool, event: &Event, now: OffsetDateTime) -> Result<Ingested, sqlx::Error> {
+async fn apply(
+    pool: &PgPool,
+    event: &Event,
+    now: OffsetDateTime,
+    push_epoch: Option<&Epoch>,
+) -> Result<Ingested, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let inserted = sqlx::query(
         "INSERT INTO ingestion_receipts
@@ -157,17 +174,29 @@ async fn apply(pool: &PgPool, event: &Event, now: OffsetDateTime) -> Result<Inge
             effect: None,
         });
     }
+    let epoch = web_push::admit(&mut tx, push_epoch, event, now).await?;
     let effect = match event.event_type {
         EventType::CommentRootApproved | EventType::CommentReplyApproved => {
-            approval(&mut tx, event, now).await?
+            approval(&mut tx, event, now, epoch).await?
         }
         EventType::WorkThamChanged | EventType::CommentUngChanged => {
             endorsement(&mut tx, event, now).await?
         }
         EventType::WorkModerationDecided | EventType::CommentModerationAdverse => {
-            decision(&mut tx, event, now).await?
+            decision(&mut tx, event, now, epoch).await?
         }
-        EventType::Invalidation => invalidation(&mut tx, event, now).await?,
+        EventType::Invalidation => {
+            if let Target::InvalidPrincipal { principal } = event.target {
+                web_push::bindings::invalidate_recipient(
+                    &mut tx,
+                    principal,
+                    event.source_order,
+                    now,
+                )
+                .await?;
+            }
+            invalidation(&mut tx, event, now).await?
+        }
         // Refused by the parser; never stored.
         EventType::AdminNoticeReserved => Effect::Noted,
     };
@@ -407,6 +436,7 @@ async fn approval(
     tx: &mut Tx<'_>,
     event: &Event,
     now: OffsetDateTime,
+    epoch: Option<&Epoch>,
 ) -> Result<Effect, sqlx::Error> {
     let (Some(key), Some((actor, comment))) =
         (rollup::group_key(event), rollup::contribution(event))
@@ -456,6 +486,7 @@ async fn approval(
         };
         upsert_member(tx, group_id, actor, comment, event.source_order, seq).await?;
         refresh_members(tx, group_id, seq).await?;
+        web_push::record_signal(tx, epoch, event, recipient, group_id, seq).await?;
         effect = Effect::Signal;
     }
     Ok(effect)
@@ -654,6 +685,7 @@ async fn decision(
     tx: &mut Tx<'_>,
     event: &Event,
     now: OffsetDateTime,
+    epoch: Option<&Epoch>,
 ) -> Result<Effect, sqlx::Error> {
     let Some(key) = rollup::group_key(event) else {
         return Ok(Effect::Noted);
@@ -666,12 +698,14 @@ async fn decision(
     for recipient in recipients {
         let group = open_group(tx, recipient, &key, now).await?;
         let seq = next_seq(tx, recipient, now).await?;
-        match group {
-            Some(group) => signal_group(tx, group, event, seq, 1, now).await?,
-            None => {
-                create_group(tx, recipient, &key, event, seq, now).await?;
+        let group_id = match group {
+            Some(group) => {
+                signal_group(tx, group, event, seq, 1, now).await?;
+                group.group_id
             }
-        }
+            None => create_group(tx, recipient, &key, event, seq, now).await?,
+        };
+        web_push::record_signal(tx, epoch, event, recipient, group_id, seq).await?;
     }
     Ok(Effect::Signal)
 }
@@ -1240,6 +1274,12 @@ pub struct Purged {
     pub ung_marks: u64,
     pub fences: u64,
     pub commands: u64,
+    pub push_bindings: u64,
+    pub push_commands: u64,
+    pub push_tags: u64,
+    pub push_intents: u64,
+    pub push_decisions: u64,
+    pub push_revoked_sessions: u64,
 }
 
 /// Deletes expired rows in batches of `batch` per statement, at most `max_batches` per table.
@@ -1253,6 +1293,13 @@ pub async fn purge(
     max_batches: u32,
 ) -> Result<Purged, sqlx::Error> {
     let mut purged = Purged::default();
+    for _ in 0..max_batches {
+        let retired = web_push::bindings::purge_expired(pool, now, batch).await?;
+        purged.push_bindings += retired;
+        if retired < u64::try_from(batch).unwrap_or(0) {
+            break;
+        }
+    }
     for (table, counter) in [
         ("notification_groups", &mut purged.groups),
         ("ingestion_receipts", &mut purged.receipts),
@@ -1260,6 +1307,14 @@ pub async fn purge(
         ("ung_marks", &mut purged.ung_marks),
         ("comment_fences", &mut purged.fences),
         ("inbox_commands", &mut purged.commands),
+        ("web_push_commands", &mut purged.push_commands),
+        ("web_push_endpoint_tags", &mut purged.push_tags),
+        ("web_push_intents", &mut purged.push_intents),
+        ("web_push_decisions", &mut purged.push_decisions),
+        (
+            "web_push_revoked_sessions",
+            &mut purged.push_revoked_sessions,
+        ),
     ] {
         for _ in 0..max_batches {
             // `table` is one of the constant names above, never input.

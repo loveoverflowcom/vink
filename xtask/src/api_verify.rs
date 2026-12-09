@@ -351,22 +351,25 @@ pub enum ApiLiveScenario {
     StaffSession,
     PasswordCutover,
     NotificationsGateway,
+    NotificationsWebPush,
 }
 
 impl ApiLiveScenario {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::All,
         Self::IdentityRpc,
         Self::StaffSession,
         Self::PasswordCutover,
         Self::NotificationsGateway,
+        Self::NotificationsWebPush,
     ];
 
-    pub const CONCRETE: [Self; 4] = [
+    pub const CONCRETE: [Self; 5] = [
         Self::IdentityRpc,
         Self::StaffSession,
         Self::PasswordCutover,
         Self::NotificationsGateway,
+        Self::NotificationsWebPush,
     ];
 
     pub fn name(self) -> &'static str {
@@ -376,6 +379,7 @@ impl ApiLiveScenario {
             Self::StaffSession => "staff-session",
             Self::PasswordCutover => "password-cutover",
             Self::NotificationsGateway => "notifications-gateway",
+            Self::NotificationsWebPush => "notifications-web-push",
         }
     }
 
@@ -412,6 +416,9 @@ impl ApiLiveScenario {
             Self::PasswordCutover => {
                 "real vink-app serve-api + vink-identity: retired enrollment routes (404), protected registration and no-store"
             }
+            Self::NotificationsWebPush => {
+                "real Product sign-in and Web Push Gateway with native Identity, PostgreSQL and a local fake worker"
+            }
             Self::NotificationsGateway => {
                 "real vink-app serve-api + vink-worker + vink-notifications: Unix sockets, relay, Gateway badge/list/Seen/Read and recovery gate"
             }
@@ -425,7 +432,11 @@ impl ApiLiveScenario {
     pub fn needs_identity(self) -> bool {
         matches!(
             self,
-            Self::All | Self::IdentityRpc | Self::StaffSession | Self::PasswordCutover
+            Self::All
+                | Self::IdentityRpc
+                | Self::StaffSession
+                | Self::PasswordCutover
+                | Self::NotificationsWebPush
         )
     }
 
@@ -434,7 +445,10 @@ impl ApiLiveScenario {
     }
 
     pub fn needs_notifications(self) -> bool {
-        matches!(self, Self::All | Self::NotificationsGateway)
+        matches!(
+            self,
+            Self::All | Self::NotificationsGateway | Self::NotificationsWebPush
+        )
     }
 }
 
@@ -687,6 +701,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                     ApiLiveScenario::NotificationsGateway => {
                         "vink-app (serve-api) + vink-worker + vink-notifications".into()
                     }
+                    ApiLiveScenario::NotificationsWebPush => "vink-app (serve-api) + vink-identity + vink-notifications".into(),
                     ApiLiveScenario::All => unreachable!(),
                 },
                 command: format!(
@@ -1493,6 +1508,9 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
             | ApiLiveScenario::PasswordCutover => identity::verify_live(&id_scratch, item.name()),
             ApiLiveScenario::NotificationsGateway => {
                 notifications::verify_live_gateway(&notif_scratch)
+            }
+            ApiLiveScenario::NotificationsWebPush => {
+                identity::verify_live_push(&id_scratch, &notif_scratch)
             }
             ApiLiveScenario::All => unreachable!(),
         };

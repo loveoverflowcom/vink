@@ -1094,6 +1094,62 @@ pub const PRODUCT_NOTIFICATIONS_MARK_ALL_READ: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_NOTIFICATIONS_PUSH_CONFIG: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.push_config",
+    domain: "notifications",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/notifications/push/config",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.WebPushConfigRequest"),
+    proto_response: "vink.product.notifications.v1.WebPushConfig",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_PUSH_REGISTER: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.push_register",
+    domain: "notifications",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/notifications/push/register",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.WebPushRegisterRequest"),
+    proto_response: "vink.product.notifications.v1.WebPushBinding",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_PUSH_REVOKE: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.push_revoke",
+    domain: "notifications",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/notifications/push/revoke",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.WebPushRevokeRequest"),
+    proto_response: "vink.product.notifications.v1.WebPushBinding",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
+pub const PRODUCT_NOTIFICATIONS_PUSH_UPDATE: OperationMeta = OperationMeta {
+    operation_id: "product.notifications.push_update",
+    domain: "notifications",
+    surface: "product",
+    method: "PUT",
+    path_template: "/api/v1/me/notifications/push/update",
+    proto_schema: "vink/product/notifications/v1/notifications.proto",
+    proto_request: Some("vink.product.notifications.v1.WebPushUpdateRequest"),
+    proto_response: "vink.product.notifications.v1.WebPushBinding",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(4096),
+    cacheable: false,
+};
+
 pub const PRODUCT_NOTIFICATIONS_READ: OperationMeta = OperationMeta {
     operation_id: "product.notifications.read",
     domain: "notifications",

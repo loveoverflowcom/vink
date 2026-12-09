@@ -144,6 +144,10 @@ pub fn router(state: IdentityState) -> Router {
         .route("/identity/v1/sign-in/complete", post(sign_in_complete))
         .route("/identity/v1/sessions/revoke", post(revoke_session))
         .route(
+            "/identity/v1/sessions/product-reference",
+            post(product_session_reference),
+        )
+        .route(
             "/identity/v1/email-change/challenges",
             post(email_change_challenge),
         )
@@ -438,6 +442,44 @@ async fn sign_in_complete(
             format,
             &answer,
             rpc_pb::SignInResponse::from,
+        ))
+    })
+    .await
+}
+
+async fn product_session_reference(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        reference: String,
+    }
+    wire::respond(&headers, async |format| {
+        let request = wire::read_body::<Request, rpc_pb::ProductSessionReferenceRequest, _>(
+            &headers,
+            body,
+            |message| {
+                Ok(Request {
+                    reference: message.reference,
+                })
+            },
+        )
+        .await?;
+        let reference = uuid::Uuid::try_parse(&request.reference)
+            .map_err(|_| ContractError::MalformedRequest)?;
+        let subject = state
+            .inner
+            .authority
+            .product_session_subject(reference)
+            .await?
+            .map(|subject| subject.to_string());
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &json!({"subject": subject}),
+            |_| rpc_pb::ProductSessionReferenceResponse { subject },
         ))
     })
     .await

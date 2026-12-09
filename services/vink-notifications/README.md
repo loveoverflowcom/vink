@@ -31,6 +31,32 @@ UID, phạm vi được tách bằng việc chỉ mount socket ingest vào conta
 container app. Header, body hay địa chỉ không bao giờ là bằng chứng caller. Phía App kiểm ngược
 UID của tiến trình phục vụ socket (`VINK_NOTIFICATIONS_SERVER_UID`) trước khi gửi.
 
+## Fixture Web Push local (#938)
+
+Notifications chỉ bật fixture khi có `VINK_WEB_PUSH_FAKE_CONFIG` và dùng PostgreSQL loopback.
+Tệp cấu hình nằm ngoài DB và backup DB. Tệp JSON chứa `environment` bắt đầu bằng `local-`,
+`epoch` UUID, `activated_at` RFC 3339, `custody_key` 32 byte của fixture, cấu hình `current`
+và `retiring` (có thể null), cùng `authority_socket` và `authority_uid`. Mỗi slot mang `id`,
+`public` P-256 dạng byte, `opens` và `closes` RFC 3339. Fixture nhận endpoint HTTPS dưới
+`.invalid` và ghi kết quả cục bộ. App cần profile `local`, HTTP loopback và cấu hình
+`VINK_WEB_PUSH_FAKE_ENVIRONMENT`, `VINK_WEB_PUSH_AUTHORITY_SOCKET` và
+`VINK_WEB_PUSH_AUTHORITY_CALLER_UID` cùng Unix socket inbox hiện có.
+
+1. Chuẩn bị epoch, khóa và socket với quyền riêng của fixture. Áp migration qua credential migrator.
+2. Chạy `vink-notifications maintenance activate-push-fixture` với cấu hình epoch đã chọn.
+   `serve` kiểm epoch khi xử lý lệnh, ingest, claim và gửi.
+3. Khi khôi phục riêng Notifications DB, dừng xử lý push và đóng recovery gate trước khi serve DB
+   đã khôi phục. Replay inbox trong gate đã đóng. Sau đối soát và `maintenance recovery end`, cấp
+   epoch khác và thời điểm kích hoạt mới ngoài snapshot, chạy lại activation rồi mới dùng đăng ký mới.
+4. Kiểm `./tools/local-budget run -- cargo xtask verify postgres notifications`,
+   `./tools/local-budget run -- cargo xtask verify api contract` và
+   `./tools/local-budget run -- cargo xtask verify api live --scenario notifications-web-push`.
+   Các test dùng PostgreSQL scratch và fake transport.
+
+Thu hồi xóa binding và job liên quan trong một giao dịch. Tag HMAC tách khỏi binding và hết hạn
+sau tối đa 30 ngày kể từ thu hồi. Mỗi intent và binding generation tạo tối đa một job. Lease hết
+hạn có thể cho phép cùng job gửi lần nữa khi mất ACK.
+
 ## Lệnh
 
 `vink-notifications [serve|migrate|maintenance purge|maintenance status|maintenance recovery begin|end <ghi chú>]`; mã thoát 0 thành công,

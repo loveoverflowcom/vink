@@ -297,6 +297,20 @@ pub struct WebPushRevokeRequest {
     #[prost(message, optional, tag = "1")]
     pub command: ::core::option::Option<WebPushCommand>,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushDenySessionRequest {
+    #[prost(string, tag = "1")]
+    pub environment: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub session_reference: ::prost::alloc::string::String,
+    #[prost(int64, tag = "3")]
+    pub session_expiry_unix: i64,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WebPushDenySessionResponse {
+    #[prost(bool, tag = "1")]
+    pub recorded: bool,
+}
 /// Reply context kind in a comment reply notification target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]

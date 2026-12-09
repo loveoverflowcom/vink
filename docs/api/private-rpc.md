@@ -138,6 +138,14 @@ Unix socket; UID caller được cấu hình; no-store.
 - Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
 - Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json), [password.sign_in.authenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.authenticated.json), [password.sign_in.rejected.invalid_credentials.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.rejected.invalid_credentials.json), [password.sign_in.request.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.request.json), [password.sign_in.request.staff.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.request.staff.json), [password.sign_in.second_factor.staff.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.second_factor.staff.json)
 
+## Identity · `POST /identity/v1/sessions/product-reference`
+
+Chỉ peer App đã xác thực qua Unix socket; tham chiếu không đăng nhập; no-store.
+
+- `identity-rpc.identity.product_session_reference` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http.rs)
+- Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
+- Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json)
+
 ## Identity · `POST /identity/v1/sessions/revoke`
 
 Unix socket; UID caller được cấu hình; no-store.
@@ -221,38 +229,38 @@ Unix socket; UID caller được cấu hình; no-store.
 
 ## Notifications · `POST /v1/inboxes/{recipient}/push/config`
 
-Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+Runtime fixture #938, chỉ Gateway trên inbox socket; authority từ Product; no-store.
 
-- `notifications-rpc.notifications.push_config` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- `notifications-rpc.notifications.push_config` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http/web_push.rs)
 - Bộ lọc test: `http::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
+- Điều kiện mount: `inbox_socket`
 - Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json), [web-push.key-lifecycle.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.key-lifecycle.json)
 
 ## Notifications · `POST /v1/inboxes/{recipient}/push/register`
 
-Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+Runtime fixture #938, chỉ Gateway trên inbox socket; authority từ Product; no-store.
 
-- `notifications-rpc.notifications.push_register` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- `notifications-rpc.notifications.push_register` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http/web_push.rs)
 - Bộ lọc test: `http::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
+- Điều kiện mount: `inbox_socket`
 - Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
 
 ## Notifications · `POST /v1/inboxes/{recipient}/push/revoke`
 
-Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+Runtime fixture #938, chỉ Gateway trên inbox socket; authority từ Product; no-store.
 
-- `notifications-rpc.notifications.push_revoke` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- `notifications-rpc.notifications.push_revoke` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http/web_push.rs)
 - Bộ lọc test: `http::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
+- Điều kiện mount: `inbox_socket`
 - Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
 
 ## Notifications · `PUT /v1/inboxes/{recipient}/push/update`
 
-Dự thảo #937, chỉ Gateway trên inbox socket; authority từ Product; no-store.
+Runtime fixture #938, chỉ Gateway trên inbox socket; authority từ Product; no-store.
 
-- `notifications-rpc.notifications.push_update` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http.rs)
+- `notifications-rpc.notifications.push_update` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http/web_push.rs)
 - Bộ lọc test: `http::tests::web_push_contract::`
-- Route dự thảo, chưa mount (`contract_only`).
+- Điều kiện mount: `inbox_socket`
 - Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
 
 ## Notifications · `POST /v1/inboxes/{recipient}/read`
@@ -281,5 +289,14 @@ Unix socket; UID caller được cấu hình; no-store.
 - Bộ lọc test: `http::tests::protobuf_dual_negotiation_and_routes_fail_closed`
 - Điều kiện mount: `ingest_socket`
 - Fixture: [ingest.request.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/ingest.request.json), [ingest.response.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/ingest.response.json), [web-push.decision-intents.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.decision-intents.json), [error.caller_unauthenticated.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.invalid_request.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.invalid_request.json), [error.deadline_exceeded.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.deadline_exceeded.json), [error.unknown_route.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.unknown_route.json), [error.dependency_unavailable.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.dependency_unavailable.json), [error.batch_too_large.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/error.batch_too_large.json)
+
+## Notifications · `POST /v1/push/deny-session`
+
+Peer App xác thực trên inbox socket; chỉ tham chiếu phiên Product; no-store.
+
+- `notifications-rpc.notifications.push_deny_session` · notifications · DOCUMENT · [mã nguồn](../../services/vink-notifications/src/http/web_push.rs)
+- Bộ lọc test: `http::tests::catalog_matches_router`
+- Điều kiện mount: `inbox_socket`
+- Fixture: [web-push.contract.json](../../services/vink-notifications/contracts/rpc/v1/fixtures/web-push.contract.json)
 
 [Hợp đồng Identity](../../services/vink-identity/contracts/rpc/v1/README.md) · [Hợp đồng Notifications](../../services/vink-notifications/contracts/rpc/v1/README.md)

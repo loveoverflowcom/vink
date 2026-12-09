@@ -32,6 +32,9 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
+pub(super) mod push_authority;
+mod web_push;
+
 use super::conditional::{self, PUBLIC_ERROR_CACHE_CONTROL};
 use super::contract::AuthorProjection;
 use super::proto::{common_pb, notifications_pb as pb};
@@ -94,7 +97,7 @@ pub(super) fn routes() -> Router<AppState> {
             header::CACHE_CONTROL,
             HeaderValue::from_static(PUBLIC_ERROR_CACHE_CONTROL),
         ));
-    private.merge(public)
+    private.merge(public).merge(web_push::routes())
 }
 
 // ---------------------------------------------------------------------------------------------

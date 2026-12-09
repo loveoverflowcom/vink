@@ -611,6 +611,21 @@ impl AccountStore {
         }))
     }
 
+    /// Resolve a non-login Product session reference for the authenticated App process.
+    pub(crate) async fn product_session_subject(
+        &self,
+        reference: Uuid,
+    ) -> Result<Option<Uuid>, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT s.account_id FROM sessions s JOIN accounts a ON a.id = s.account_id
+             WHERE s.id = $1 AND s.purpose = 'product' AND s.revoked_at IS NULL
+               AND s.expires_at > clock_timestamp() AND a.disabled_at IS NULL",
+        )
+        .bind(reference)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     /// Logout of a Product session.
     pub async fn revoke(&self, credential: &str) -> Result<bool, StoreError> {
         self.revoke_for(credential, SessionPurpose::Product).await

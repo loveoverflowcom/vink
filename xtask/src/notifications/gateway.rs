@@ -95,26 +95,37 @@ fn exchange_raw(
     headers: &[(&str, &str)],
     body: Option<&str>,
 ) -> Result<(u16, String, Vec<u8>), String> {
+    let body = body.unwrap_or("");
+    let mut headers = headers.to_vec();
+    if !body.is_empty() {
+        headers.push(("Content-Type", "application/json"));
+    }
+    exchange_bytes(port, method, path, &headers, body.as_bytes())
+}
+
+pub(crate) fn exchange_bytes(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<(u16, String, Vec<u8>), String> {
     let mut stream =
         std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     stream
         .set_read_timeout(Some(Duration::from_secs(15)))
         .map_err(|e| e.to_string())?;
-    let body = body.unwrap_or("");
     let mut head = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n",
         body.len()
     );
-    if !body.is_empty() {
-        head.push_str("Content-Type: application/json\r\n");
-    }
     for (name, value) in headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
     head.push_str("\r\n");
     stream
         .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(body.as_bytes()))
+        .and_then(|()| stream.write_all(body))
         .map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
@@ -174,7 +185,7 @@ fn fields(bytes: &[u8]) -> Result<Vec<(u64, Field<'_>)>, String> {
     Ok(out)
 }
 
-fn message(bytes: &[u8], number: u64) -> Result<&[u8], String> {
+pub(crate) fn message(bytes: &[u8], number: u64) -> Result<&[u8], String> {
     fields(bytes)?
         .into_iter()
         .find_map(|(n, f)| match f {
@@ -184,7 +195,7 @@ fn message(bytes: &[u8], number: u64) -> Result<&[u8], String> {
         .ok_or_else(|| format!("field {number} missing in {bytes:?}"))
 }
 
-fn int(bytes: &[u8], number: u64) -> Result<i64, String> {
+pub(crate) fn int(bytes: &[u8], number: u64) -> Result<i64, String> {
     Ok(fields(bytes)?
         .into_iter()
         .find_map(|(n, f)| match f {

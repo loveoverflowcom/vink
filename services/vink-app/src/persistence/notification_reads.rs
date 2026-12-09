@@ -188,6 +188,25 @@ fn attribution(row: &sqlx::postgres::PgRow) -> Result<AuthorAttribution, sqlx::E
 pub const UNAVAILABLE_LABEL: &str = "Người đọc Vink";
 
 impl PgStore {
+    /// Active standing revision used to fence grants even after a suspension is lifted.
+    pub async fn notification_push_standing(
+        &self,
+        principal: PrincipalId,
+    ) -> Result<Option<i64>, StoreError> {
+        sqlx::query_scalar(
+            "SELECT (SELECT count(*) + count(lifted_at)
+                     FROM principal_suspensions WHERE principal_id = $1)
+             FROM principals WHERE id = $1
+               AND NOT EXISTS (SELECT FROM principal_suspensions
+                               WHERE principal_id = $1 AND lifted_at IS NULL)
+               AND NOT EXISTS (SELECT FROM account_deletions WHERE principal_id = $1)",
+        )
+        .bind(principal.as_uuid())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(classify)
+    }
+
     /// Everything the candidates of one inbox batch need, in one snapshot: works (owner, readable
     /// revision, epoch, title), comments (visibility and, only when public on a readable work,
     /// body), owner-only revision titles of decisions, and public identities of actors.

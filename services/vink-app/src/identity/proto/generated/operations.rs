@@ -226,6 +226,20 @@ pub const IDENTITY_RPC_IDENTITY_PASSWORD_SIGN_IN: OperationMeta = OperationMeta 
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_PRODUCT_SESSION_REFERENCE: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.product_session_reference",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/sessions/product-reference",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.ProductSessionReferenceRequest"),
+    proto_response: "vink.identity.rpc.v1.ProductSessionReferenceResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_SESSIONS_REVOKE: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.sessions_revoke",
     domain: "identity",

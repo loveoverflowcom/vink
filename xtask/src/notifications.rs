@@ -19,7 +19,7 @@ use crate::identity::{request, sql};
 use crate::lifecycle::{self, Guard};
 use crate::process::Report;
 
-mod gateway;
+pub(crate) mod gateway;
 
 /// Scratch credentials and databases prepared by the provisioning checks.
 pub struct Scratch<'a> {
@@ -125,7 +125,7 @@ struct Run<'a> {
 }
 
 /// Canonical JSON of the notification contract: keys sorted at every level, compact.
-fn canonical(value: &Value) -> String {
+pub(crate) fn canonical(value: &Value) -> String {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
@@ -144,7 +144,7 @@ fn canonical(value: &Value) -> String {
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -1251,6 +1251,13 @@ impl Run<'_> {
         let rollback = s
             .root
             .join("services/vink-notifications/migrations-rollback");
+        let (ok, stderr) = self.psql_file(
+            s.copy_database,
+            &rollback.join("20261209000000_web_push_intents.down.sql"),
+        )?;
+        if !ok {
+            return Err(format!("Web Push backout: {stderr}"));
+        }
         let (ok, stderr) = self.psql_file(
             s.copy_database,
             &rollback.join("20261202000000_comment_ung.down.sql"),

@@ -153,7 +153,7 @@ async fn a_restore_without_receipts_replays_within_the_horizon_without_reviving_
     let recent = root(event_id(), id(2), owner, id(0xab), id(0x32), 2, day175);
     applied(&pool, &recent, day175).await;
     // Restore to a backup taken before both: the database lost every row of the inbox.
-    sqlx::query("TRUNCATE inboxes, ingestion_receipts, notification_groups, group_members, tham_marks, comment_fences, inbox_commands")
+    sqlx::query("TRUNCATE inboxes, ingestion_receipts, notification_groups, group_members, tham_marks, comment_fences, inbox_commands, web_push_intents, web_push_jobs")
         .execute(&pool)
         .await
         .unwrap();

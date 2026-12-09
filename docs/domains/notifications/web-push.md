@@ -13,7 +13,7 @@ Tại base `develop@c066e890`, `VDR-NOTIFICATIONS@r3` và `VDR-NOTIFICATIONS-CON
 | NOTIF-07–08 | Màn khóa đề xuất một câu “Bạn có thông báo mới”. Đích cố định `/thong-bao` trên Product origin. Gateway áp dụng quyền của phiên hiện tại, bao gồm khi trình duyệt đổi tài khoản hoặc mở khi offline rồi kết nối lại. Đường đọc Thấm công khai giữ quyền guest hiện hành. |
 | NOTIF-09–10 | Tuổi inbox giữ theo #305. Push có mốc activation, thời hạn ngắn riêng và cổng phục hồi. Hợp đồng Product Protobuf tách khỏi DOM, private RPC tách khỏi Product và Staff wire. |
 
-Product r2 là `PRODUCT_CONFIRMED` và Contract r3 là `ACCEPTED` trong registry. Web Push chưa được bật. #937 cung cấp wire, catalog và fixture tổng hợp. Router hiện tại từ chối vì chưa mount; fixture tạo được phản hồi thành công của hợp đồng tương lai. Phạm vi triển khai và bằng chứng runtime do các lát sau sở hữu.
+Product r2 là `PRODUCT_CONFIRMED` và Contract r3 là `ACCEPTED` trong registry. Web Push chưa được bật production. #937 cung cấp wire, catalog và fixture tổng hợp. #938 mount route và cung cấp fixture runtime local qua App, Identity và Notifications. [Cách chạy fixture](../../../services/vink-notifications/README.md#fixture-web-push-local-938).
 
 ## Allowlist V1
 

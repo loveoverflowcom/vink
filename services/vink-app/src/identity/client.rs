@@ -102,6 +102,8 @@ pub enum Verification {
         authenticated_at: Option<OffsetDateTime>,
         /// The session's absolute expiry, when Identity states it.
         expires_at: Option<OffsetDateTime>,
+        /// Opaque reference for checking a Product session without its credential.
+        session_id: Option<Uuid>,
     },
     Rejected,
 }
@@ -306,6 +308,8 @@ enum WireVerification {
 #[derive(Debug, Deserialize)]
 struct WireSessionFacts {
     #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
     purpose: Option<String>,
     #[serde(default)]
     expires_at: Option<String>,
@@ -492,6 +496,38 @@ impl IdentityClient {
             StatusCode::OK => decode_verification(purpose, media, &bytes),
             status => Err(error_for(status, media, &bytes)),
         }
+    }
+
+    /// Checks current Product authority by its non-login reference, without a browser credential.
+    pub(crate) async fn product_session_subject(
+        &self,
+        reference: Uuid,
+    ) -> Result<Option<Uuid>, CallError> {
+        let socket = self.clone().with_codec(RpcCodec::Protobuf);
+        let body = rpc_pb::ProductSessionReferenceRequest {
+            reference: reference.to_string(),
+        }
+        .encode_to_vec();
+        let (status, media, bytes) = socket
+            .call(
+                Method::POST,
+                "/identity/v1/sessions/product-reference",
+                body,
+            )
+            .await?;
+        if status != StatusCode::OK {
+            return Err(error_for(status, media, &bytes));
+        }
+        let malformed = || CallError::Unavailable(Failure::MalformedResponse);
+        if media != Some(RpcCodec::Protobuf) {
+            return Err(malformed());
+        }
+        let answer =
+            rpc_pb::ProductSessionReferenceResponse::decode(bytes).map_err(|_| malformed())?;
+        answer
+            .subject
+            .map(|value| Uuid::try_parse(&value).map_err(|_| malformed()))
+            .transpose()
     }
 
     /// `POST /identity/v1/sign-in/challenges`. Identity sends the code; the answer never says
@@ -1105,6 +1141,10 @@ fn decode_verification(
                     authority: subject.authority,
                     subject: subject.id,
                     authenticated_at: rfc3339(&authenticated_at),
+                    session_id: session
+                        .as_ref()
+                        .and_then(|facts| facts.id.as_deref())
+                        .and_then(|id| Uuid::try_parse(id).ok()),
                     expires_at: session
                         .as_ref()
                         .and_then(|facts| facts.expires_at.as_deref())
@@ -1131,6 +1171,10 @@ fn decode_verification(
                         authority: subject.authority,
                         subject: subject.id,
                         authenticated_at: rfc3339(&auth.authenticated_at_rfc3339),
+                        session_id: auth
+                            .session
+                            .as_ref()
+                            .and_then(|facts| Uuid::try_parse(&facts.id).ok()),
                         expires_at: auth
                             .session
                             .as_ref()
