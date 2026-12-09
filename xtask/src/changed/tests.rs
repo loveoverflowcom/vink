@@ -695,6 +695,9 @@ fn narrow_inputs_select_exactly_their_owner() {
             "services/vink-app/contracts/http/v1/catalog.toml",
             &["verify static api"][..],
         ),
+        ("apps/vink-admin-web/AGENTS.md", &["verify static docs"]),
+        ("apps/vink-admin-web/CLAUDE.md", &["verify static docs"]),
+        ("apps/vink-admin-web/GEMINI.md", &["verify static docs"]),
         (
             "docs/engineering/feature-map.md",
             &["verify static docs"][..],
