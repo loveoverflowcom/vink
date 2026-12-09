@@ -263,7 +263,5 @@ Khi mở cài đặt, Web đọc `GET /api/v1/auth/email` theo principal và epo
 
 ## Đặt lại mật khẩu (#181, phần còn lại của #329)
 
-[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md)
-đề xuất entry “Quên mật khẩu?” riêng, hiện chưa có. O-11@r1 OPEN, O-11@r2 PENDING: chưa chốt cách xử lý phiên sau reset; duyệt hình Auth R2
-không là signoff. O-12@r2 vẫn PRODUCT_CONFIRMED và D-05 vẫn PROVISIONAL. Không có reset runtime,
-CMP/native auth, đổi email đã gắn, mở cổng production hoặc deploy trong lát này.
+[Đặc tả Web → App → Identity](password-recovery.md) và [LayoutSpec](password-recovery-design.md) sở hữu luồng riêng. Source đã có fixture và ba thao tác reset `/api/v1/auth/password/reset/{challenges,complete,status}`; Web dùng form Auth R5. App/Identity mặc định đóng các thao tác, không suy production mở hay có quyền deploy. Tài khoản chỉ dùng mã email không nhận mật khẩu đầu tiên qua reset (#703). O-11@r1 OPEN; [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) PENDING cho chính sách phiên sau reset. O-12@r2 PRODUCT_CONFIRMED, D-05 PROVISIONAL. Tra [Accounts](README.md) cho current/head. [Đặc tả trước khi có runtime reset](https://github.com/loveoverflowcom/vink/blob/c066e8904cd51babb615e21ea0570edee37617aa/docs/domains/accounts/web-authentication.md#L264-L270).
+

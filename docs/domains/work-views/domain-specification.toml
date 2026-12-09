@@ -143,9 +143,9 @@ limitations = "Kỳ vọng khoảng 1 phút, không SLA. Retry cùng UUIDv7 tron
 
 [[implementation]]
 requirement_id = "VIEW-11"
-implemented_scope = "`core` + PostgreSQL + `vink-worker` (#341); xóa theo tài khoản tác giả: `persistence-api` (#550)"
-issue_ownership = "#341, #550 (xóa tài khoản), PR có route xóa tác phẩm (`OQ-2`)"
-limitations = "Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (chu kỳ dọn mỗi giờ). `erase_work` chạy trong giao dịch fence xóa tài khoản (§13). Route xóa tác phẩm: `CONDITIONAL_DEFERRED`."
+implemented_scope = "`core` + PostgreSQL + `vink-worker` (#341); xóa theo tài khoản và tác phẩm: `persistence-api` (#550, #691)"
+issue_ownership = "#341, #550 (xóa tài khoản), #691 (xóa tác phẩm)"
+limitations = "Ba loại dữ liệu; cửa sổ và receipt xóa sau 24 giờ (chu kỳ dọn mỗi giờ). Writer retirement dùng chung gọi `erase_work` trong transaction (#550/#691); có test rollback/xóa tổng trong `tests/postgres/author_delete.rs`. Đối chiếu source, không chạy lại test trong lượt này."
 
 [[implementation]]
 requirement_id = "VIEW-12"

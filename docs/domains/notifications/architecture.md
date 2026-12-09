@@ -8,10 +8,9 @@ sở hữu yêu cầu sản phẩm `NOTIF-01..10`. Tài liệu này sở hữu r
 inbox, chi tiết quyết định và danh sách người **Thấm** công khai.
 [Hợp đồng sự kiện & Gateway v1](../../../services/vink-app/contracts/http/v1/notifications.md) sở hữu
 ngữ nghĩa envelope, receipt/ACK, snapshot/version, cursor, lỗi và ví dụ JSON độc lập Web.
-[Bảng truy vết & bàn giao](implementation.md) ghi ánh xạ đầy đủ `N1–N8`, `K1–K6`,
-`P-01..P-14`, `Epic AC-01..19` và đường sang `#346`, `#347`, `#348` cùng đợt Design/Web.
+[Bảng truy vết & bàn giao](implementation.md) ghi ánh xạ và các lát triển khai. Bảng dưới là snapshot lịch sử, không phải hiện trạng HEAD. Tra [README miền](README.md) cho current/head và [registry](implementation.md) §6–12 cho App, service Notifications, Gateway, Ưng và Web.
 
-| Chiều trạng thái | Ghi nhận hiện tại |
+| Chiều trạng thái | Ghi nhận tại mốc đặc tả #345–#346 (lịch sử) |
 | --- | --- |
 | Quyết định sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R1–R3 (`N1–N8`, `P-01..P-14` / `NOTIF-01..10`). Proposal [VDR-NOTIFICATIONS@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS.r1.toml) đang `PENDING` chờ signoff theo `VDR-DECISION-SIGNOFF@r1`. |
 | Quyết định kiến trúc | `DESIGN_PROPOSED` (`ARCHITECTURE_DIRECTION_CONFIRMED` cho `K1–K6` từ lời chủ sản phẩm, chưa phải ADR/TOML `ACCEPTED`). Proposal [VDR-NOTIFICATIONS-CONTRACT@r1](../../decisions/proposals/notifications/VDR-NOTIFICATIONS-CONTRACT.r1.toml) và [LVE-PR-02-03-CHOICE-12@r2](../../decisions/proposals/endorsement/LVE-PR-02-03-CHOICE-12.r2.toml) đang `PENDING`; `LVE-PR-02-03-CHOICE-12@r1` (`DESIGN_PROPOSED`) vẫn là revision hiện hành. `T-01..T-08` là `TECHNICAL_OPEN` giao `#346`–`#348`. |
