@@ -429,8 +429,8 @@ async function adminAuthLayout(page, check, step) {
             const ratio = (${createContrastMeasure.toString()})();
             const panel = document.querySelector('.vk-admin-auth-panel');
             const surface = getComputedStyle(panel).backgroundColor;
-            const background = surface === 'rgba(0, 0, 0, 0)'
-              ? getComputedStyle(panel.closest('.vk-admin')).backgroundColor : surface;
+            const canvas = getComputedStyle(panel.closest('main')).backgroundColor;
+            const background = surface === 'rgba(0, 0, 0, 0)' ? canvas : surface;
             await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished));
             const dark = ratio(background, 'white') > ratio(background, 'black');
             return dark === ${theme === 'dark'} && [...panel.querySelectorAll('.vk-ui-field--underline')].every(field => {

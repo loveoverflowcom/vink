@@ -141,7 +141,10 @@ body {
 @media (max-width: 30rem), (max-height: 36rem) {
   .vk-admin-centered { align-items: start; }
   .vk-admin-auth-panel { padding-inline: 0; background: transparent; }
-  .vk-admin-centered[data-sign-in] { padding: 3rem 1.25rem 2rem; }
+  .vk-admin-centered[data-sign-in] {
+    padding: 3rem 1.25rem 2rem;
+    background: light-dark(var(--vk-surface), var(--vk-surface-container-low));
+  }
   .vk-admin-centered[data-sign-in] .vk-admin-auth-panel {
     padding: 0;
     background: transparent;
