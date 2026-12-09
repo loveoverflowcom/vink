@@ -56,9 +56,9 @@ struct Register {
 }
 
 fn key() -> Vec<u8> {
-    GENERATOR
-        .as_bytes()
-        .chunks_exact(2)
+    let (pairs, _) = GENERATOR.as_bytes().as_chunks::<2>();
+    pairs
+        .iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
         .collect()
 }
