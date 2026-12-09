@@ -26,6 +26,15 @@ fn select(paths: &[&str]) -> (rules::Selection, Vec<String>) {
 }
 
 #[test]
+fn search_scope_configs_select_only_repository_checks() {
+    for path in [".ignore", ".geminiignore", ".claude/settings.json"] {
+        let (selection, commands) = select(&[path]);
+        assert!(selection.fallback.is_empty(), "{path}");
+        assert_eq!(commands, ["verify static repo"], "{path}");
+    }
+}
+
+#[test]
 fn fixture_entry_selects_its_own_build_and_session_integration() {
     let (selection, commands) = select(&["apps/vink-admin-web/index.html"]);
     assert!(selection.fallback.is_empty());

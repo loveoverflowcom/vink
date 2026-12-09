@@ -485,6 +485,11 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
         );
         return;
     }
+    if matches!(path, ".ignore" | ".geminiignore" | ".claude/settings.json") {
+        sel.owner(path, "agent search scope");
+        sel.add("verify static repo", "agent search and edit rules", path);
+        return;
+    }
     let mut claimed = false;
     if crate::checks::retired_documentation_root(path) {
         sel.owner(path, "docs");
