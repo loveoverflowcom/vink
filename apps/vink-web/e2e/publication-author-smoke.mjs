@@ -387,12 +387,12 @@ async function adminAuthLayout(page, check, step) {
   await page.send('Page.bringToFront');
   const failures = [];
   for (const theme of ['light', 'dark']) {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     for (const scale of [100, 150, 200]) {
       for (const width of [320, 390, 834, 1440]) {
         const height = width < 800 ? 844 : 900;
         await page.viewport(width, height);
-        await page.eval(`document.documentElement.dataset.theme = '${theme}';
-          document.documentElement.style.fontSize = '${scale}%'`);
+        await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
         const layout = await page.eval(`(() => {
           const form = document.querySelector('.vk-admin-sign-in');
           const panel = document.querySelector('.vk-admin-auth-panel');
@@ -412,21 +412,29 @@ async function adminAuthLayout(page, check, step) {
         })()`);
         if (!layout.fits || !layout.phase || !layout.borderless) failures.push(`${width}/${theme}/${scale}`);
         if (scale === 100 && [390, 1440].includes(width)) {
-          const contrast = await page.eval(`(() => {
+          const contrast = await page.eval(`(async () => {
             const ratio = (${createContrastMeasure.toString()})();
             const panel = document.querySelector('.vk-admin-auth-panel');
             const surface = getComputedStyle(panel).backgroundColor;
             const background = surface === 'rgba(0, 0, 0, 0)'
               ? getComputedStyle(panel.closest('.vk-admin')).backgroundColor : surface;
-            return [...panel.querySelectorAll('.vk-ui-field--underline')].every(field => {
+            await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished));
+            const dark = ratio(background, 'white') > ratio(background, 'black');
+            return dark === ${theme === 'dark'} && [...panel.querySelectorAll('.vk-ui-field--underline')].every(field => {
               const input = field.querySelector('input');
               const label = getComputedStyle(field.querySelector('label'));
               const css = getComputedStyle(input);
-              const underline = field.querySelector('.vk-ui-otp__indicators span');
-              const edge = underline ? getComputedStyle(underline).borderBottomColor
+              const positions = [...field.querySelectorAll('.vk-ui-otp__indicators > span')];
+              const segmented = positions.length > 0;
+              const edge = segmented ? getComputedStyle(positions[0]).borderBottomColor
                 : css.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0];
               const icon = input.parentElement.querySelector(':scope > .vk-ui-icon');
-              return edge && ratio(edge, background) >= 3 &&
+              const rects = positions.map(node => node.getBoundingClientRect());
+              const segments = !segmented || (rects.length === 6 && css.boxShadow === 'none' &&
+                css.borderBottomWidth === '0px' && rects.every(({width, height, left}, index) =>
+                  height >= 1 && Math.abs(width - rects[0].width) <= 1 &&
+                  (index === 0 || left > rects[index - 1].right)));
+              return segments && edge && ratio(edge, background) >= 3 &&
                 ratio(label.color, background) >= 4.5 && ratio(css.color, background) >= 4.5 &&
                 (!icon || ratio(getComputedStyle(icon).color, background) >= 3);
             });
@@ -441,8 +449,8 @@ async function adminAuthLayout(page, check, step) {
       }
     }
   }
-  await page.eval(`document.documentElement.removeAttribute('data-theme');
-    document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
+  await page.send('Emulation.setEmulatedMedia', { features: [] });
+  await page.eval(`document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
   await page.viewport(390, 844);
   check(failures.length === 0, `Admin D0 ${step} fits 320/390/834/1440, 100/150/200% and light/dark (${failures.join(', ') || 'all'})`);
 }

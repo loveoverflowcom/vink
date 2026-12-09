@@ -2648,6 +2648,13 @@ a.vk-ui-byline__identity:focus-visible {
   direction: ltr;
 }
 
+/* OTP paints its state on six separate indicators. Suppress the regular field's single line
+ * even in read-only, error and forced-colors states. */
+.vk-ui-field.vk-ui-field--underline[data-otp] .vk-ui-input:is(:focus, :disabled, [readonly], [aria-invalid="true"]) {
+  box-shadow: none;
+  border-block-end: 0;
+}
+
 .vk-ui-otp__indicators {
   position: absolute;
   inset-inline: 0;
