@@ -131,12 +131,17 @@ async fn mounted(router: &Router, paths: BTreeSet<String>) -> Mounts {
     mounts
 }
 
+/// Static API checks run this module for catalog edits. Reading the file at run time, never
+/// with `include_str!`, keeps a catalog-only change out of the App compilation and runtime
+/// lanes in verify changed.
+fn catalog() -> Catalog {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/http/v1/catalog.toml");
+    toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
 #[tokio::test]
 async fn catalog_matches_api_router() {
-    // Static API checks run this probe for catalog edits. Reading the file here keeps
-    // a catalog-only change out of the App compilation and runtime lanes in verify changed.
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/http/v1/catalog.toml");
-    let catalog: Catalog = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let catalog = catalog();
     let mut candidates = candidate_paths();
     candidates.extend(
         catalog
@@ -180,8 +185,7 @@ async fn catalog_matches_api_router() {
 #[tokio::test]
 async fn every_mounted_staff_operation_negotiates_origin_refusals_with_no_store() {
     use prost::Message;
-    let catalog: Catalog =
-        toml::from_str(include_str!("../../contracts/http/v1/catalog.toml")).unwrap();
+    let catalog = catalog();
     let router = router_for(true, false, false);
     for operation in catalog.operation.iter().filter(|op| op.surface == "staff") {
         let url = operation
