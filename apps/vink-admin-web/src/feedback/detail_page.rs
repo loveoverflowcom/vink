@@ -20,9 +20,9 @@ use vink_ui::{
 use super::FeedbackStore;
 use super::state::{
     DecisionCandidate, InboxTab, Reconciled, closing_event, conflict_banner_copy,
-    decision_candidates, disposition_label, draft_after_reconcile, escalation, is_open, kind_label,
-    needs_related_decision, parse_related, reason_label, reconcile, reported_by_viewer,
-    row_kind_pill, short_id, status_kind, status_label,
+    decision_candidates, disposition_label, draft_after_reconcile, escalation, is_open,
+    item_dom_id, kind_label, needs_related_decision, parse_related, reason_label, reconcile,
+    reported_by_viewer, row_kind_pill, short_id, status_kind, status_label,
 };
 use crate::api::{
     self, Failure, ReportLane, ResolveStaffReport, StaffReportDetail, StaffReportDisposition,
@@ -360,7 +360,17 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let go_back = move || {
-        if !browser_back() {
+        let tab = InboxTab::from_lane(lane);
+        let row = item_dom_id(&report_id.get_untracked());
+        let opened_from_inbox = store.return_restore.get_untracked()
+            && store
+                .queue(tab)
+                .with_untracked(|queue| queue.focus.as_deref() == Some(row.as_str()));
+        if !opened_from_inbox || !browser_back() {
+            if !opened_from_inbox {
+                store.clear_return_restore();
+            }
+            store.select_tab(tab);
             navigate.with_value(|nav| nav("/phan-hoi", Default::default()));
         }
     };
@@ -508,7 +518,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     ActionState::disabled("Đang ghi kết luận")
                 }
             } else if stale.get() {
-                ActionState::disabled("Cần đọc lại báo cáo trước khi thao tác tiếp")
+                ActionState::Disabled { reason: None }
             } else if loading.get() {
                 ActionState::disabled("Đang đọc hồ sơ")
             } else {
@@ -535,6 +545,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     leading=IconName::ArrowBack
                     on_press=move |_| go_back()
                 >{back_label}</Button>
+                <Show when=move || !stale.get()>
                 <Button
                     id="fb-reload-detail"
                     variant=ButtonVariant::Outlined
@@ -542,8 +553,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     state=Signal::derive(move || {
                         if loading.get() {
                             ActionState::pending("Đang đọc")
-                        } else if stale.get() {
-                            ActionState::disabled("Dùng nút đọc lại ở thông báo")
                         } else if busy.get() {
                             ActionState::disabled("Đang ghi kết luận")
                         } else {
@@ -552,6 +561,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     })
                     on_press=move |_| reload()
                 >{reload_label}</Button>
+                </Show>
             </div>
 
             {move || (loading.get() && detail.with(Option::is_none) && load_error.with(Option::is_none)).then(|| view! {

@@ -1487,3 +1487,19 @@ body {
 #fb-outcome:empty {
   display: none;
 }
+
+#fb-list .vk-admin-row {
+  position: relative;
+  padding-inline-end: calc(var(--vk-space-6) + var(--vk-space-4));
+}
+
+#fb-list .vk-admin-row__chevron {
+  position: absolute;
+  inset-inline-end: var(--vk-space-3);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+}
+
+#fb-facts a {
+  color: var(--vk-primary);
+}

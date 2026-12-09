@@ -3,6 +3,7 @@
 // `admin-host` and a dedicated scratch PostgreSQL (`vink_admin_feedback_scratch_web`).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { Wire, call, post, enter, enterAdmin } from './publication-author-smoke.mjs';
 import { setInput, staffSignInFull, submitPublicWork } from './admin-moderation-smoke.mjs';
 
@@ -29,8 +30,14 @@ async function captureFeedback(page, scene, check, target = '#admin-page-title')
         await page.send('Emulation.setEmulatedMedia', {
           features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }],
         });
-        await page.eval('document.querySelector(' + JSON.stringify(target) + ")?.scrollIntoView({block:'start'})");
+        if (target === '#admin-page-title') {
+          await page.eval('window.scrollTo(0, 0)');
+        } else {
+          await page.eval('document.querySelector(' + JSON.stringify(target) + ")?.scrollIntoView({block:'center'})");
+        }
         await frame(page);
+        check(await page.eval("matchMedia('(prefers-reduced-motion: reduce)').matches && getComputedStyle(document.documentElement).getPropertyValue('--vk-duration-short').trim() === '0ms'"),
+          '#928 ' + scene + ': browser applies the reduced-motion duration at ' + width + 'px');
         const context = await page.capture('admin-feedback-' + scene + '-' + width + 'x900-' + theme, {
           scenario: '#928-admin-feedback',
           state: scene,
@@ -304,6 +311,13 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   assert.deepEqual(await listIds(staff), escalatedIds, 'Back restores the appended page');
   check(Math.abs(await staff.eval('scrollY') - beforeBack) <= 2, '#928 AC-01: Back restores lane, pages, scroll and focus');
 
+  const coldStaff = await openPage(admin1Ctx);
+  await coldStaff.goto(origin + '/phan-hoi/bao-cao/' + workReport);
+  await coldStaff.waitFor("Boolean(document.querySelector('#fb-escalation'))", 'cold escalated deep link reads its detail');
+  await coldStaff.click('#fb-back');
+  await coldStaff.waitFor("location.pathname === '/phan-hoi' && " + summaryReady('escalated'),
+    'explicit Back from a cold deep link opens its source lane');
+
   // ---- AC-02: related decision must be a recorded action; mismatch keeps the inline form editable -----
   await staff.click(`#fb-item-${workReport}`);
   await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.count === '0'", 'no recorded decision yet');
@@ -344,6 +358,22 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   })()`);
   check(await staff.eval("document.getElementById('fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'"),
     '#928 AC-03: selecting the valid decision preserves the existing reason');
+
+  // The form prevents invalid requests locally. Deliver the checked-in provider error as a
+  // synthetic transport fixture to verify the component's reaction to HTTP 422.
+  workWire.hold = { method: 'POST', suffix: workResolvePath };
+  await staff.click('#fb-action-actioned');
+  const rejected = await workWire.heldRequest();
+  const validationFixture = new URL('../../../services/vink-app/contracts/http/v1/fixtures/error.validation_failed.pb', import.meta.url);
+  workWire.hold = null;
+  workWire.held = null;
+  await staff.send('Fetch.fulfillRequest', {
+    requestId: rejected, responseCode: 422,
+    responseHeaders: [{ name: 'content-type', value: 'application/protobuf' }],
+    body: readFileSync(validationFixture).toString('base64'),
+  });
+  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-error')) && document.activeElement?.id === 'fb-resolve-error' && document.querySelector('#fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'",
+    'synthetic HTTP 422 leaves the reason intact and focuses the inline error');
   workWire.hold = { method: 'POST', suffix: workResolvePath };
   await staff.click('#fb-action-actioned');
   await workWire.heldRequest();
@@ -351,13 +381,13 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     'in-flight request locks both dispositions');
   await staff.eval("document.getElementById('fb-action-actioned').click(); document.getElementById('fb-action-dismissed').click()");
   await frame(staff);
-  check(workWire.count('POST', workResolvePath) === 2, '#928 AC-03: repeat activation sends only one write after correcting the mismatch');
+  check(workWire.count('POST', workResolvePath) === 3, '#928 AC-03: repeat activation sends only one request after the two refusal cases');
   await workWire.release();
-  await workWire.close();
   await staff.waitFor(
     `document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && document.querySelector('#fb-resolution')?.textContent.includes('v${decisionVersion}')`,
     'escalated report actioned with the related decision',
   );
+  await workWire.close();
   const settledWork = await call(staff2, `/api/v1/staff/moderation/reports/${workReport}`);
   const lastWork = settledWork.body.staff.history.at(-1);
   check(
@@ -371,25 +401,27 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   check(true, '#881 AC-02: an Admin cannot resolve feedback they filed');
 
   // ---- AC-03 & #928 AC-04: two sessions on one report lock on 409, read back, and keep unsent draft ----
-  await staff.goto(origin + `/phan-hoi/tai-khoan/${f2}`);
-  await staff2.goto(origin + `/phan-hoi/tai-khoan/${f2}`);
+  const escalatedConflictId = 'cccccccc-0000-4000-8000-000000000002';
+  const escalatedConflictUrl = origin + '/phan-hoi/bao-cao/' + escalatedConflictId;
+  await staff.goto(escalatedConflictUrl);
+  await staff2.goto(escalatedConflictUrl);
   await staff.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'staff1 sees f2 open');
   await staff2.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'staff2 sees f2 open');
   await setInput(staff2, '#fb-resolve-reason', 'Đã chuyển nhóm kỹ thuật.');
   await staff2.click('#fb-action-dismissed');
   await staff2.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'", 'staff2 dismisses f2');
-  const f2Read = feedbackPath + '/' + f2;
+  const conflictPath = escalatedPath + '/' + escalatedConflictId;
   const conflictWire = new Wire(staff);
-  await conflictWire.enable(['*' + f2Read + '*']);
+  await conflictWire.enable(['*' + conflictPath + '*']);
   await setInput(staff, '#fb-resolve-reason', 'Đã sửa lỗi tải trang.');
-  await staff.click('#fb-action-actioned');
+  await staff.click('#fb-action-dismissed');
   await staff.waitFor(
     "Boolean(document.querySelector('#fb-stale-reload')) && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'",
     'staff1 gets 409 stale lock with explicit Đọc lại báo cáo before readback',
   );
-  check(conflictWire.count('GET', f2Read) === 0, '#928 AC-04: definite 409 locks before an explicit GET');
+  check(conflictWire.count('GET', conflictPath) === 0, '#928 AC-04: definite 409 locks before an explicit GET');
   await captureFeedback(staff, '09-conflict', check, '#fb-stale-notice');
-  conflictWire.failBefore = { method: 'GET', suffix: f2Read };
+  conflictWire.failBefore = { method: 'GET', suffix: conflictPath };
   await staff.click('#fb-stale-reload');
   await staff.waitFor("document.querySelectorAll('#fb-stale-notice .vk-admin-conflict-banner__desc').length === 2 && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true'",
     'failed readback keeps the lock and explains the failure');
@@ -398,7 +430,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     `document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('${principalAdmin2}') && document.querySelector('#fb-draft-note')?.textContent.includes('Đã sửa lỗi tải trang.')`,
     'staff1 reads back Admin Hai conclusion and preserves unsent draft separately',
   );
-  check(conflictWire.count('GET', f2Read) === 2 && conflictWire.count('POST', f2Read + '/resolve') === 1,
+  check(conflictWire.count('GET', conflictPath) === 2 && conflictWire.count('POST', conflictPath + '/resolve') === 1,
     '#928 AC-04: readback retries the same lane/ID without resending the conclusion');
   await conflictWire.close();
   check(await staff.eval("Boolean(document.querySelector('#fb-resolution time[datetime]'))")
@@ -415,9 +447,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   } finally {
     await staff.eval("delete navigator.clipboard.writeText");
   }
-  const f2Detail = await call(staff, `/api/v1/staff/feedback/${f2}`);
+  const closed = await call(staff, conflictPath);
   check(
-    f2Detail.body.staff.history.length === 1 && f2Detail.body.staff.history[0].actor_id === principalAdmin2,
+    closed.body.staff.history.length === 2 && closed.body.staff.history.at(-1).actor_id === principalAdmin2,
     '#881 AC-03: two sessions on one report record exactly one resolution',
   );
 
@@ -455,30 +487,74 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     && persisted.body.staff.history[0].actor_id === principalAdmin1,
   '#928 AC-04: a second Staff session confirms the lost acknowledgement corresponds to exactly one stored conclusion');
 
+  // Lose the response to a stale write after the second Staff session has already committed.
+  const concurrentId = 'bbbbbbbb-0000-4000-8000-000000000003';
+  const concurrentUrl = origin + '/phan-hoi/tai-khoan/' + concurrentId;
+  const concurrentResolve = feedbackPath + '/' + concurrentId + '/resolve';
+  await staff.goto(concurrentUrl);
+  await staff2.goto(concurrentUrl);
+  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'first Staff sees the open report');
+  await staff2.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'second Staff sees the open report');
+  await setInput(staff2, '#fb-resolve-reason', 'Đã kết thúc từ phiên thứ hai.');
+  await staff2.click('#fb-action-dismissed');
+  await staff2.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'", 'second Staff closes the report');
+  const lostConflict = new Wire(staff);
+  await lostConflict.enable(['*' + concurrentResolve]);
+  try {
+    lostConflict.drop = { method: 'POST', suffix: concurrentResolve };
+    await setInput(staff, '#fb-resolve-reason', 'Lý do chưa ghi của phiên đầu.');
+    await staff.click('#fb-action-actioned');
+    await staff.waitFor("document.querySelector('#fb-stale-notice')?.textContent.includes('Chưa rõ')",
+      'the first Staff loses the response to its write');
+    await staff.click('#fb-stale-reload');
+    await staff.waitFor("document.querySelector('#fb-notice')?.textContent.includes('một kết luận khác') && document.querySelector('#fb-draft-note')?.textContent.includes('Lý do chưa ghi của phiên đầu.')",
+      'Other readback keeps the unsent draft separate');
+    check(lostConflict.dropped === 1 && lostConflict.count('POST', concurrentResolve) === 1
+      && await staff.eval("document.querySelector('#fb-resolution')?.textContent.includes('Đã kết thúc từ phiên thứ hai.')"),
+    '#928 AC-04: Other readback shows the winning conclusion without replaying the write');
+  } finally {
+    await lostConflict.close();
+  }
+
   // ---- AC-03: 404 and lost seat remove data the session may no longer read -------------------
   await staff.goto(origin + `/phan-hoi/tai-khoan/${workReport}`);
   await staff.waitFor("Boolean(document.querySelector('#fb-read-error')) && !document.querySelector('#fb-facts')", 'wrong lane is a 404');
   check(true, '#881 AC-03: a report read through the wrong lane is 404 and shows no data');
 
-  // A real logout in a separate Staff tab disposes the private detail and in-page draft.
-  await staff.goto(origin + '/phan-hoi/tai-khoan/bbbbbbbb-0000-4000-8000-000000000001');
-  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'open account feedback before logout');
+  // Sign-out through the actual Staff endpoint in another tab leaves this document in place,
+  // so the next report read exercises the real 401 response and removes its private draft.
+  const anotherFeedback = '/phan-hoi/tai-khoan/bbbbbbbb-0000-4000-8000-000000000001';
+  await staff.goto(origin + anotherFeedback);
+  await staff.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'open feedback before the Staff session ends');
   await setInput(staff, '#fb-resolve-reason', 'Ghi chú riêng trước khi đổi phiên');
-  const staff1Other = await openPage(admin1Ctx);
-  await staff1Other.goto(origin + '/phan-hoi');
-  await staff1Other.waitFor("Boolean(document.querySelector('#staff-logout'))", 'same Staff session in another tab');
-  await staff1Other.click('#staff-logout');
-  await staff.waitFor("!document.querySelector('#fb-details') && !document.querySelector('#fb-resolve-reason') && !document.querySelector('#fb-unsent-draft')",
-    'Staff logout disposes the private detail and draft in the other tab');
+  const logout = await call(coldStaff, '/api/v1/staff/auth/session', { method: 'DELETE' });
+  assert.equal(logout.status, 204, 'Staff session actually ended');
+  const expired = new Wire(staff);
+  try {
+    await staff.click('#fb-reload-detail');
+    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'expired' && !document.querySelector('#fb-details') && !document.querySelector('#fb-resolve-reason') && !document.querySelector('#fb-unsent-draft')",
+      'Staff 401 removes the private detail and draft');
+    check(expired.responses.some(response => response.status === 401 && response.path.startsWith(feedbackPath + '/')),
+      '#928 AC-02: the report read received a real 401');
+  } finally {
+    await expired.close();
+  }
 
-  await staff2.goto(origin + '/phan-hoi/tai-khoan/' + f1);
-  await staff2.waitFor(`document.querySelector('#fb-details-body')?.textContent.includes(${JSON.stringify(secret)})`, 'staff2 reads f1');
+  await staffSignInFull(staff, admin2Account, ctx, 'different Staff principal in the same tab');
+  await staff.waitFor("document.querySelector('#fb-resolve-reason')?.value === '' && !document.querySelector('#fb-unsent-draft')",
+    'different Staff principal has a fresh form for the same report');
+  await staff.goto(origin + '/phan-hoi/tai-khoan/' + f1);
+  await staff.waitFor(`document.querySelector('#fb-details-body')?.textContent.includes(${JSON.stringify(secret)})`, 'staff2 reads f1');
   execFileSync(app, ['admin', 'remove', principalAdmin2, 'verify web #881 seat loss'], { env: process.env, stdio: 'pipe' });
-  await staff2.click('#fb-reload-detail');
-  await staff2.waitFor(
-    `document.querySelector('#admin-session')?.dataset.state === 'ineligible' && !document.body.textContent.includes(${JSON.stringify(secret)})`,
-    'seat loss ends the Staff view and drops the private words',
-  );
-  check(true, '#881 AC-03: losing the Admin seat removes report data from the screen');
+  const refused = new Wire(staff);
+  try {
+    await staff.click('#fb-reload-detail');
+    await staff.waitFor(`document.querySelector('#admin-session')?.dataset.state === 'ineligible' && !document.body.textContent.includes(${JSON.stringify(secret)})`,
+      'seat loss ends the Staff view and drops the private words');
+    check(refused.responses.some(response => response.status === 403 && response.path === feedbackPath + '/' + f1),
+      '#928 AC-02: the real report 403 removes private data after seat revocation');
+  } finally {
+    await refused.close();
+  }
   check(staff.errors.length === 0 && staff2.errors.length === 0, '#928 browser: no uncaught exceptions in either Staff page');
 }
