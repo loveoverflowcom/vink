@@ -7,6 +7,7 @@
 mod account;
 pub mod api;
 pub mod appearance;
+pub mod author_works;
 pub mod contract;
 pub mod desk_state;
 pub mod discovery;

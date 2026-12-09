@@ -1,18 +1,18 @@
 //! Bounded private-summary adapter for the shared read owner. No transport/cache/authority.
-use crate::contract::author_works::{AuthorWorkCard as DraftCard, AuthorWorkList as DraftList};
+use crate::contract::author_works::{AuthorWorkCard, AuthorWorkList};
 use crate::read_lifecycle::{Intent, PageChain, ReadOwner, ReadTicket};
 
 pub const PAGE_SIZE: usize = 24;
 pub const PAGES_PER_PART: usize = 10;
 
 #[derive(Clone, Debug, Default)]
-pub struct DraftPages {
-    pub drafts: Vec<DraftCard>,
+pub struct AuthorWorkPages {
+    pub works: Vec<AuthorWorkCard>,
     pub chain: PageChain,
     pub loaded: bool,
     pub part: usize,
 }
-impl DraftPages {
+impl AuthorWorkPages {
     pub fn next_part(&self) -> bool {
         self.chain.pages >= PAGES_PER_PART
     }
@@ -22,7 +22,7 @@ impl DraftPages {
         &mut self,
         owner: &ReadOwner<S>,
         ticket: &ReadTicket<S>,
-        page: DraftList,
+        page: AuthorWorkList,
     ) -> bool {
         let append = ticket.intent == Intent::Append;
         if page.works.len() > PAGE_SIZE
@@ -52,10 +52,10 @@ impl DraftPages {
             return false;
         }
         if !append || next_part {
-            self.drafts = page.works;
+            self.works = page.works;
             self.part = if next_part { self.part + 1 } else { 1 };
         } else {
-            self.drafts.extend(page.works);
+            self.works.extend(page.works);
         }
         self.chain = chain;
         self.loaded = true;
@@ -66,10 +66,10 @@ impl DraftPages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn page(start: usize, more: bool) -> DraftList {
-        DraftList {
+    fn page(start: usize, more: bool) -> AuthorWorkList {
+        AuthorWorkList {
             works: (start..start + PAGE_SIZE)
-                .map(|id| DraftCard {
+                .map(|id| AuthorWorkCard {
                     work_id: id.to_string(),
                     title: format!("Bản {id}"),
                     draft_version: Some(1),
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn bounded_parts_failures_and_head_refresh_commit_data_with_the_cursor() {
         let mut owner = ReadOwner::new("owner/1;q;recent;24");
-        let mut pages = DraftPages::default();
+        let mut pages = AuthorWorkPages::default();
         for n in 0..PAGES_PER_PART {
             let ticket = owner
                 .begin(
@@ -99,7 +99,7 @@ mod tests {
             assert!(pages.accept(&owner, &ticket, page(n * PAGE_SIZE, true)));
             owner.finish(&ticket);
         }
-        assert_eq!(pages.drafts.len(), 240);
+        assert_eq!(pages.works.len(), 240);
         let ticket = owner
             .begin(Intent::Append, pages.chain.next_cursor.clone())
             .unwrap();
@@ -107,11 +107,11 @@ mod tests {
         let mut invalid = page(240, true);
         invalid.next_cursor = old_cursor.clone();
         assert!(!pages.accept(&owner, &ticket, invalid));
-        assert_eq!(pages.drafts.len(), 240);
+        assert_eq!(pages.works.len(), 240);
         assert_eq!(pages.chain.next_cursor, old_cursor);
         assert!(pages.accept(&owner, &ticket, page(240, true)));
         owner.finish(&ticket);
-        assert_eq!(pages.drafts.len(), PAGE_SIZE);
+        assert_eq!(pages.works.len(), PAGE_SIZE);
         assert_eq!(pages.chain.pages, 1);
         assert_eq!(pages.part, 2);
         let late = owner
@@ -122,7 +122,7 @@ mod tests {
         assert!(pages.accept(&owner, &head, page(0, true)));
         owner.finish(&head);
         assert_eq!(pages.part, 1);
-        assert_eq!(pages.drafts[0].work_id, "0");
+        assert_eq!(pages.works[0].work_id, "0");
         assert_eq!(pages.chain.pages, 1);
     }
     #[test]
@@ -133,12 +133,12 @@ mod tests {
             owner.change_scope("B/2;q2;recent;24");
             owner.change_scope(a);
             let current = owner.begin(Intent::Initial, None).unwrap();
-            let mut pages = DraftPages::default();
+            let mut pages = AuthorWorkPages::default();
             assert!(!pages.accept(&owner, &old, page(0, true)));
             assert!(!pages.loaded);
             assert!(pages.accept(&owner, &current, page(24, false)));
             owner.finish(&current);
-            assert_eq!(pages.drafts[0].work_id, "24");
+            assert_eq!(pages.works[0].work_id, "24");
             assert_eq!(pages.chain.next_cursor, None);
         }
     }

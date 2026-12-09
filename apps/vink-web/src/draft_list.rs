@@ -1,6 +1,5 @@
-//! Presentation rules for the loaded private draft list; no authority or manuscript reads.
-
-pub mod paging;
+//! Presentation rules for private drafts and draft creation; no authority or manuscript reads.
+//! The author's work list and its paging live in `crate::author_works`.
 
 use crate::contract::{ApiError, DraftCard};
 pub use crate::search::search_key;

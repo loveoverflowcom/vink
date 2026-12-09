@@ -5,29 +5,30 @@ mở kính lúp, nhập “đường về”, chọn sắp xếp và mở một 
 họ vẫn xem được kết quả trước đó trong cùng phiên và có cách thử lại.
 
 1. **SSR.** [Session::provide](../../../apps/vink-web/src/account.rs#L78) khởi tạo phiên `Unknown`,
-   chưa có scope riêng. [DeskIndex](../../../apps/vink-web/src/pages/desk.rs#L40) render heading,
-   thông báo `noscript` và [DeskLoading](../../../apps/vink-web/src/pages/desk.rs#L131). Skeleton
+   chưa có scope riêng. [DeskIndex](../../../apps/vink-web/src/pages/desk.rs#L43) render heading,
+   thông báo `noscript` và [DeskLoading](../../../apps/vink-web/src/pages/desk.rs#L171). Skeleton
    có trong markup nhưng ẩn. HTML không serialize dữ kiện của tác giả.
-   **Sau hydrate.** `browser::watch` kiểm phiên. [DeskSession](../../../apps/vink-web/src/pages/desk.rs#L79)
+   **Sau hydrate.** `browser::watch` kiểm phiên. [DeskSession](../../../apps/vink-web/src/pages/desk.rs#L96)
    dùng `DeskAccess` cho khách, người thiếu bút danh, phiên bị khóa hoặc không kiểm tra được. Khi
    xác nhận scope riêng, `DeskIndex` mount `DeskWorks` theo scope và mới phát GET danh sách.
-2. [DeskWorks](../../../apps/vink-web/src/pages/desk.rs) giữ `query` của ô nhập, `applied`
-   của danh sách và `sort` trong scope phiên. Theo [delta #531](../../design-system/application-layout.md#51-header-tìm-và-phục-hồi),
+2. [DeskWorks](../../../apps/vink-web/src/pages/desk/works.rs#L29) giữ `query` của ô nhập, `applied`
+   của danh sách và `sort` trong scope phiên. Adapter này giữ transport, focus, IME và dock; trạng
+   thái đọc thuộc [`author_works`](../../../apps/vink-web/src/author_works.rs). Theo [delta #531](../../design-system/application-layout.md#51-header-tìm-và-phục-hồi),
    mở dock đưa focus vào `#draft-search` ở hàng riêng. Nút mở/đóng, chọn định dạng, tạo và sort
    vẫn ở vị trí cũ. Form đóng thu về hàng cao 0 và dùng `inert` để giữ node, buffer và thứ tự Tab. Submit sau composition
    mới đổi scope đọc hoặc refresh cùng scope. Nút đóng, Escape và Back giữ nguyên hai chuỗi.
    `#draft-filter` hiện cụm đã áp dụng dù người dùng đang sửa ô nhập hoặc đã thu gọn.
    “Bỏ lọc” trả danh sách về đầu với sort đang chọn. Khi form đã đóng, focus phục hồi về
    launcher, hoặc H1 nếu công cụ bị ẩn. Một thao tác lấy focus sau đó được ưu tiên.
-3. [read_list](../../../apps/vink-web/src/pages/desk.rs#L202) nhận ticket `ReadOwner` cho
+3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L109) nhận ticket `ReadOwner` cho
    scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L814) gửi GET tới
    `/api/v1/author/works`. [HTTP](../../../services/vink-app/src/http/api.rs#L401) lấy owner
    từ phiên, parse query, gọi [application](../../../services/vink-app/src/application/author_works.rs#L55)
    rồi [PostgreSQL](../../../services/vink-app/src/persistence/author_works.rs#L198). HTTP dùng
    no-store với dữ kiện riêng. Cursor là vị trí đọc chứ không cấp quyền. Đổi account hoặc scope
    làm kết quả muộn mất hiệu lực. Tìm/sắp xếp và phân trang vẫn do provider thực hiện.
-4. [DraftListView](../../../apps/vink-web/src/pages/desk.rs#L627) render danh sách đã đọc và
-   `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần.
+4. [AuthorWorkListView](../../../apps/vink-web/src/pages/desk/works.rs#L469) nhận projection chỉ đọc
+   cùng callback, render danh sách đã đọc và `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần.
    Khi tác phẩm còn hoạt động và server xác nhận audience riêng tư, hàng hiện ổ khóa cùng
    “Chỉ mình tôi” kể cả ngay lúc vừa tạo. Phiên bản nháp xác định đích mở Editor. Bản đang đăng,
    bản sửa, kiểm duyệt và các trạng thái ẩn, gỡ, xóa dùng dữ kiện riêng của chúng.
@@ -53,16 +54,17 @@ vẫn thuộc owner danh sách. [LayoutSpec R4.4](../moderation/desk-moderation-
 
 ## Failure và phục hồi
 
-- [Nhánh hoàn thành](../../../apps/vink-web/src/pages/desk.rs#L270) bỏ response sai ticket/phiên.
+- [Nhánh hoàn thành](../../../apps/vink-web/src/pages/desk/works.rs#L162) bỏ response sai ticket/phiên;
+  [`AuthorWorkReads::settle`](../../../apps/vink-web/src/author_works/read_state.rs#L104) commit trang cùng cursor.
   Refresh tạm lỗi giữa cùng phiên giữ kết quả và ô tìm, thông báo dữ liệu cũ, có `#retry-drafts`
   khi có thể thử lại. 401/403 gỡ dữ kiện riêng. First use chưa viết khác query không có kết quả.
-- [Lifecycle](../../../apps/vink-web/src/pages/desk.rs#L333) refresh khi tab hiện và `wake.due`;
+- [Lifecycle](../../../apps/vink-web/src/pages/desk/works.rs#L209) refresh khi tab hiện và `wake.due`;
   không gửi mutation vì reconnect. Phân trang cursor `Invalid` có `#restart-drafts`, lỗi append
   còn thử tải tiếp, `#first-draft-page` về phần đầu. `NotFound` có nhánh riêng trong code hiện
   tại, cần tái hiện nếu muốn mở rộng CTA restart cho ca này.
-- [CreateNotice](../../../apps/vink-web/src/pages/desk.rs#L573) giữ “Tải lại danh sách” cho POST
+- [CreateNotice](../../../apps/vink-web/src/pages/desk.rs#L223) giữ “Tải lại danh sách” cho POST
   tạo bản thảo chưa xác nhận. GET đối soát giúp mở bản tìm thấy hoặc cho phép chủ động tạo thêm,
-  không tự lặp POST và không chứng minh request ban đầu đã ghi. [Đích focus](../../../apps/vink-web/src/pages/desk.rs#L311)
+  không tự lặp POST và không chứng minh request ban đầu đã ghi. [Đích focus](../../../apps/vink-web/src/pages/desk/works.rs#L182)
   hiện gồm restart, heading khi sang phần, input/launcher khi phục hồi, hoặc khôi phục anchor
   khi refresh nền.
 
