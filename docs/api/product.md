@@ -797,6 +797,14 @@ Khách. Kiểm khả năng đọc trước ETag. Cờ author.is_moderator tùy c
 - Bộ lọc test: `public_responses_match_fixtures`
 - Fixture: [reader.hidden.json](../../services/vink-app/contracts/http/v1/fixtures/reader.hidden.json)
 
+## `GET /api/v1/works/{work_id}/revisions/{revision_id}`
+
+Chỉ tác giả của tác phẩm đang hoạt động, bản đã gửi duyệt.
+
+- `product.publication.submitted_revision` · publication · KEEP · [mã nguồn](../../services/vink-app/src/http/api.rs)
+- Bộ lọc test: `submitted_revision_matches_fixture`
+- Fixture: [publication.submitted_revision.json](../../services/vink-app/contracts/http/v1/fixtures/publication.submitted_revision.json)
+
 ## `POST /api/v1/works/{work_id}/snapshots`
 
 Tác giả đang hoạt động, kiểm phiên bản và command_key.

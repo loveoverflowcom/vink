@@ -832,6 +832,40 @@ pub(super) struct AuthorWorkReviewView {
     pub(super) appeals: Vec<AppealDto>,
 }
 
+/// `GET /api/v1/works/{work_id}/revisions/{revision_id}` (PUB-SUBMITTED-READ-01, #1001): the six
+/// fields of a revision the author submitted, nothing else (no hash, creator, snapshot id,
+/// decision, history or draft comparison). Owner-only and never cached.
+#[derive(Debug, Serialize)]
+pub(super) struct SubmittedRevisionView {
+    pub(super) work_id: String,
+    pub(super) revision_id: String,
+    pub(super) title: String,
+    pub(super) document: DocumentData,
+    /// The bound metadata snapshot's public tags, as `/publication` projects them.
+    pub(super) tags: Vec<PublicTag>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub(super) created_at: OffsetDateTime,
+}
+
+impl SubmittedRevisionView {
+    pub(super) fn new(
+        work: WorkId,
+        revision: crate::domain::ids::RevisionId,
+        content: &crate::domain::document::TitledDocument,
+        tags: &[CatalogTag],
+        created_at: OffsetDateTime,
+    ) -> Self {
+        Self {
+            work_id: work.to_string(),
+            revision_id: revision.to_string(),
+            title: content.title().as_str().to_string(),
+            document: content.document().to_data(),
+            tags: tags.iter().map(PublicTag::from).collect(),
+            created_at,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(super) struct AppealDto {
     pub(super) id: String,
@@ -3227,6 +3261,22 @@ mod tests {
                     assert!(item.get(key).is_none(), "{key}");
                 }
             }
+        }
+
+        #[test]
+        fn submitted_revision_matches_fixture() {
+            // PUB-SUBMITTED-READ-01 (#1001): the content and tag projection of `/publication`, only
+            // the six fields of a submitted revision (no author, published_at or child chips).
+            assert_twin(
+                "publication.submitted_revision.json",
+                &SubmittedRevisionView::new(
+                    work(),
+                    RevisionId::parse("44444444-4444-4444-8444-444444444444").unwrap(),
+                    &content(),
+                    &[tan_van(), ky_uc()],
+                    AT,
+                ),
+            );
         }
 
         #[test]

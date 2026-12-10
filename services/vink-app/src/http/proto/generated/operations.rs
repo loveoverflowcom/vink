@@ -1416,6 +1416,20 @@ pub const PRODUCT_PUBLICATION_STATE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_PUBLICATION_SUBMITTED_REVISION: OperationMeta = OperationMeta {
+    operation_id: "product.publication.submitted_revision",
+    domain: "publication",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/works/{work_id}/revisions/{revision_id}",
+    proto_schema: "vink/product/publication/v1/publication.proto",
+    proto_request: None,
+    proto_response: "vink.product.publication.v1.SubmittedRevision",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_REPORTS_DETAIL: OperationMeta = OperationMeta {
     operation_id: "product.reports.detail",
     domain: "reports",

@@ -2,7 +2,7 @@
 
 <!-- Sinh bằng cargo xtask api-reference. -->
 
-Danh mục gồm 217 thao tác HTTP và RPC. Các đường dẫn tương thích đang mount có mục riêng.
+Danh mục gồm 218 thao tác HTTP và RPC. Các đường dẫn tương thích đang mount có mục riêng.
 
 - [Product HTTP](product.md) — các route Product và probe sức khỏe App.
 - [Staff HTTP](staff.md) — xác thực, phiên và kiểm duyệt.

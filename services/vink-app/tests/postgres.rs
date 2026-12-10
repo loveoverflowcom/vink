@@ -161,6 +161,8 @@ mod sitemap;
 mod social_retirement;
 #[path = "postgres/staff_session.rs"]
 mod staff_session;
+#[path = "postgres/submitted_revision.rs"]
+mod submitted_revision;
 #[path = "postgres/taxonomy.rs"]
 mod taxonomy;
 #[path = "postgres/taxonomy_api.rs"]

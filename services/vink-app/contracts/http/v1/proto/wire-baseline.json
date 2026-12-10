@@ -6951,6 +6951,55 @@
           "oneofs": {},
           "reserved_numbers": [],
           "reserved_names": []
+        },
+        "SubmittedRevision": {
+          "fields": {
+            "1": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "document",
+              "wire_type": ".vink.product.writing.v1.Document",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "tags",
+              "wire_type": ".vink.product.common.v1.PublicTag",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
         }
       },
       "enums": {}

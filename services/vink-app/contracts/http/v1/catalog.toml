@@ -586,6 +586,27 @@ proto_fixtures = ["publication.review.pb"]
 cacheable = false
 
 [[operation]]
+operation_id = "product.publication.submitted_revision"
+domain = "publication"
+owner = "services/vink-app/src/http/api.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/works/{work_id}/revisions/{revision_id}"
+admission = "Chỉ tác giả của tác phẩm đang hoạt động, bản đã gửi duyệt"
+fixtures = ["publication.submitted_revision.json"]
+test_selector = "submitted_revision_matches_fixture"
+disposition = "KEEP"
+provider = "vink-app"
+callers = ["vink-web"]
+migration_pr = "PR-04"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/publication/v1/publication.proto"
+proto_response = "vink.product.publication.v1.SubmittedRevision"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["publication.submitted_revision.pb"]
+cacheable = false
+
+[[operation]]
 operation_id = "product.publication.file_appeal"
 domain = "publication"
 owner = "services/vink-app/src/http/appeals.rs"

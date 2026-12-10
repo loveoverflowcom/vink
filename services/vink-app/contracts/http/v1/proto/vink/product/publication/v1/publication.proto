@@ -173,6 +173,17 @@ message AuthorWorkReview {
   repeated Appeal appeals = 3;
 }
 
+// Answer of `GET /api/v1/works/{work_id}/revisions/{revision_id}` (PUB-SUBMITTED-READ-01, #1001):
+// the immutable content of a revision the author submitted for review. Owner-only, `no-store`.
+message SubmittedRevision {
+  string work_id = 1;
+  string revision_id = 2;
+  string title = 3;
+  vink.product.writing.v1.Document document = 4;
+  repeated vink.product.common.v1.PublicTag tags = 5;
+  string created_at_rfc3339 = 6;
+}
+
 // Request of `POST /api/v1/works/{work}/revisions/{revision}/appeals`. An absent
 // `author_reason` files without a reason (JSON omitted or `null`).
 message FileAppealRequest {

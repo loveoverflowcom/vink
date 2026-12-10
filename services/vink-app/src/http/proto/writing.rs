@@ -20,7 +20,8 @@ use crate::http::contract::{
     DraftList, DraftTags, OpenTicketView, PublicPointerView, Publication, PublishIntentView,
     ReaderResponse, RequestPublicRequest, RequestPublicResponse, SaveDraftRequest,
     SaveDraftTagsRequest, SavedDraftResponse, SavedDraftTagsResponse, SetPrivateRequest,
-    SetPrivateResponse, TagList, TagRef, TagResolutionView, TagSuggestionList, TagView,
+    SetPrivateResponse, SubmittedRevisionView, TagList, TagRef, TagResolutionView,
+    TagSuggestionList, TagView,
 };
 use crate::http::wire::{FromProto, ToProto, required};
 
@@ -519,6 +520,20 @@ impl ToProto for AuthorWorkReviewView {
             state: Some((&self.state).into()),
             decisions: self.decisions.iter().map(Into::into).collect(),
             appeals: self.appeals.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl ToProto for SubmittedRevisionView {
+    type Proto = publication_pb::SubmittedRevision;
+    fn to_proto(&self) -> Self::Proto {
+        publication_pb::SubmittedRevision {
+            work_id: self.work_id.clone(),
+            revision_id: self.revision_id.clone(),
+            title: self.title.clone(),
+            document: Some((&self.document).into()),
+            tags: self.tags.iter().map(Into::into).collect(),
+            created_at_rfc3339: rfc3339(self.created_at),
         }
     }
 }

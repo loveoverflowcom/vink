@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **217 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **218 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,19 +12,19 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 23 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 125 |
+| Surface `product` | 126 |
 | Surface `staff` | 56 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 36 |
 | Nhóm `PR-03` | 45 |
-| Nhóm `PR-04` | 33 |
+| Nhóm `PR-04` | 34 |
 | Nhóm `PR-05` | 45 |
 | Nhóm `PR-06` | 56 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 194 |
+| Trạng thái `protobuf_dual` | 195 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -143,6 +143,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.publication.set_private` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.state` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.publication.submit` | `product` | `vink-app` | `compat-web-legacy` | `PR-04` | `compat_alias_pending_retire` | Giữ JSON cho bundle Web cũ trong cửa sổ rollback (#824); bundle hiện tại dùng /publication/request-public |
+| `product.publication.submitted_revision` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/publication/v1/publication.proto |
 | `product.saved_works.list` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
 | `product.saved_works.set_delete` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
 | `product.saved_works.set_put` | `product` | `vink-app` | `vink-web` | `PR-04` | `protobuf_dual` | vink/product/saved_works/v1/saved_works.proto |
