@@ -675,9 +675,9 @@ async fn establish_session(
         headers.append(header::SET_COOKIE, clear(CHALLENGE_COOKIE));
     }
     if let Some(previous) = previous.filter(|previous| *previous != session.credential) {
-        deny_push_session(state, client, &previous).await;
+        let push_session = deny_push_session(state, client, &previous).await;
         if client.revoke(&previous).await.is_err() {
-            if state.push_environment.is_some() {
+            if push_session {
                 revoke().await;
                 return Err(ApiError::DependencyUnavailable);
             }
@@ -769,22 +769,44 @@ async fn account(
     })
 }
 
-async fn deny_push_session(state: &AppState, client: &IdentityClient, credential: &str) {
+/// Returns whether replacing this session requires the stricter Web Push logout fence.
+async fn deny_push_session(state: &AppState, client: &IdentityClient, credential: &str) -> bool {
     let (Some(socket), Some(environment)) = (&state.push_socket, &state.push_environment) else {
-        return;
+        return false;
     };
-    if let Ok(Verification::Authenticated {
+    let verification = match client.verify(credential).await {
+        Ok(verification) => verification,
+        Err(_) => return true,
+    };
+    let Verification::Authenticated {
+        authority,
+        subject,
         session_id: Some(id),
         expires_at: Some(expiry),
         ..
-    }) = client.verify(credential).await
-        && socket
-            .deny_push_session(environment, id, expiry)
-            .await
-            .is_err()
+    } = verification
+    else {
+        return false;
+    };
+    if state.push_canary.is_some() {
+        let Some(key) = SubjectKey::new(&authority, &subject) else {
+            return true;
+        };
+        let Ok(owner) = state.directory.lookup(&key).await else {
+            return true;
+        };
+        if owner.is_none_or(|owner| !state.push_admits(owner.principal)) {
+            return false;
+        }
+    }
+    if socket
+        .deny_push_session(environment, id, expiry)
+        .await
+        .is_err()
     {
         tracing::warn!("Web Push retirement unavailable; send authority will use Identity");
     }
+    true
 }
 
 /// `DELETE /auth/session`: logout. Succeeds only when Identity revoked the session (or there was
