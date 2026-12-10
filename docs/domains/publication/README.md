@@ -12,8 +12,10 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 - [Vùng công khai của Bàn viết — PUB-AUTHOR-WEB-01](author-web.md)
 - [Publication intent core — PUB-CORE-01 (#150)](core.md)
 - [Publication persistence and API runtime — PUB-RUNTIME-01 (#158)](implementation.md)
+- [LayoutSpec R8 · Kết quả kiểm duyệt và Bản đã gửi trên Web](moderation-ux-r8.md)
 - [LayoutSpec R7 · Vòng đời tác phẩm trên Web](publication-ux-r7.md)
 - [Đọc trạng thái xuất bản từ metadata — #230](state-read.md)
+- [Tác giả đọc bản đã gửi duyệt — PUB-SUBMITTED-READ-01 (#999)](submitted-revision.md)
 
 ## Quyết định theo revision
 
@@ -41,6 +43,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Xu
 | [Danh mục sự kiện thông báo cho tác giả](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L192) · `O-19@r1` | Sản phẩm | OPEN | Hiệu lực · mới nhất |
 | [Hai mức riêng tư](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L35) · `USER-02@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Tác giả xóa bài: trang thay thế + bình luận qua link cũ](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L40) · `USER-07@r1` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
+| [Kiểm duyệt R8: kết quả trước, bỏ mã bản và màn Bản đã gửi cho tác giả](../../../docs/decisions/proposals/publication/VDR-AUTHOR-REVIEW-R8.r1.toml) · `VDR-AUTHOR-REVIEW-R8@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Read-model tác giả và số liệu theo bản đang công khai](../../../docs/decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r1.toml) · `VDR-AUTHOR-WORK-FEEDBACK@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Read-model tác giả, số liệu công khai và lối vào kiểm duyệt](../../../docs/decisions/proposals/publication/VDR-AUTHOR-WORK-FEEDBACK.r2.toml) · `VDR-AUTHOR-WORK-FEEDBACK@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Giai đoạn 2 của điều kiện gửi bài duyệt](../../../docs/decisions/proposals/publication/VDR-SUBMISSION-POLICY.r1.toml) · `VDR-SUBMISSION-POLICY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |

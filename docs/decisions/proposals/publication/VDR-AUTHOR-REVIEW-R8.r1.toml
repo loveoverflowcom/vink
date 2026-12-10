@@ -1,0 +1,36 @@
+version = 1
+id = "VDR-AUTHOR-REVIEW-R8"
+revision = 1
+
+[content]
+kind = "product"
+domain = "publication"
+title = "Kiểm duyệt R8: kết quả trước, bỏ mã bản và màn Bản đã gửi cho tác giả"
+resolution = """
+Hướng sản phẩm ngày 10/12/2026 cho Epic #999 (tách XB-01, XB-02, XB-08 từ #975), áp dụng cho dialog Kiểm duyệt ở Bàn viết, trang kết quả từ Thông báo, bước Xem xét lại và màn đọc bản đã gửi của tác giả:
+- QĐ-01: Hướng A: kết quả kiểm duyệt đứng đầu (24/600, icon màu, không ô nền) → một thẻ tác phẩm + trạng thái công khai → lời nhắn (nhãn hiện “Lời nhắn kiểm duyệt”) → hàng mở rộng Lịch sử. Tiêu đề dialog “Kiểm duyệt” hạ về 14/600 màu phụ. Thay R7 CHOICE-02.
+- QĐ-02: Không hiện RevisionId thô, không đánh “Bản N” phía client. Bỏ nhãn “Thời điểm chụp bản / quyết định”; dùng “Quyết định lúc …” dưới kết quả và “Tạo lúc …” cạnh link bản.
+- QĐ-03: “Xem bản đã gửi” luôn neo WorkId + RevisionId và có cho mọi bản đã gửi duyệt. “Xem trang công khai” (Reader /tac-pham/{id}) là link phụ, chỉ khi có pointer, đặt trên dòng trạng thái công khai. Hai link không thay thế nhau. “Đang công khai bản này” chỉ khi pointer.revision_id = revision đang xem.
+- QĐ-04: Màn “Bản đã gửi” chỉ cho chủ tác phẩm, tác phẩm lifecycle Active, tài khoản chưa xóa, bản đã gửi duyệt (có dòng work_revision_moderation). Removed, AuthorDeleted, tài khoản đã xóa, bản chụp chưa gửi, người khác → 404. Đây là đúng ranh giới hiện có của /publication/review.
+- QĐ-05: Nội dung đi qua cùng projection với /publication (document {format, source} + thẻ của metadata snapshot, qua bộ chuẩn hóa restore). Web dùng lại renderer chỉ đọc của Reader, không kéo Thấm, Nhận xét, lượt xem hay logic pointer.
+- QĐ-06: API mới chỉ trả work_id, revision_id, title, document, tags, created_at. Không content_hash, created_by, metadata_snapshot_id, draft_matches, quyết định hay lịch sử. Kết quả kiểm duyệt trên banner lấy từ /publication/review tải song song.
+- QĐ-07: “Sửa bài” có trong dialog theo đúng luật của trang exact: quyết định hiện hành, server báo action_required, chưa có hồ sơ xem xét lại. Là link thật tới /ban-viet/{id} (đi qua leave guard).
+- QĐ-08: Xem xét lại là một bước thay nội dung dialog: focus vào ô lý do; ←, Hủy hoặc Esc về kết quả, giữ chữ, focus nút Xem xét lại; Esc lần nữa mới đóng. CTA “Gửi yêu cầu”, Hủy dạng text.
+- QĐ-09: Mở một quyết định cũ (WorkId + RevisionId + DecisionVersion): chip “Quyết định trước đây” cạnh kết quả, một dòng nói trạng thái hiện tại của chính bản đó, không nút hành động.
+- QĐ-10: Bốn PR tuần tự: SSOT + sửa viền focus → API đọc bản → màn Bản đã gửi → UX R8. Không migration. Chạy regression Web đầy đủ sau PR cuối.
+Giữ nguyên luật kiểm duyệt, phản đối và công khai: nút Xem xét lại chỉ hiện khi server cho phép; Gửi mới tạo POST, khóa khi IME còn tổ hợp, lý do tối đa 2.000 ký tự; receipt và lời báo hiện có; hồ sơ đã gửi không hủy được; “Đang công khai” chỉ lấy từ public pointer; lý do kết luận thay lời nhắn gốc; Escape/Back/đóng và focus theo primitive Dialog; URL chuẩn /ban-viet?review=…&revision=…&decision=…. Ngoài phạm vi: đánh số “Bản N”, đọc bản của tác phẩm Removed/AuthorDeleted, so sánh với nháp, thay đổi Admin/Staff, trang gỡ/ẩn (XB-03) và các mục khác của #975. Bố cục ở docs/domains/publication/moderation-ux-r8.md; luật đọc ở docs/domains/publication/submitted-revision.md.
+"""
+rationale = "Chủ sản phẩm giao Claude chốt QĐ-01..10 trong chat ngày 10/12/2026 sau hai review độc lập; issue #999 ghi trạng thái PRODUCT_DIRECTION_CONFIRMED theo ủy quyền, chưa phải signoff digest, và yêu cầu lát 1 (#1000) ghi vào registry dạng proposal PENDING. Proposal này không tạo signoff. Thiết kế: canvas Kiểm duyệt R8 (riêng tư); các quyết định được chép nguyên văn từ https://github.com/loveoverflowcom/vink/issues/999."
+requires = [
+    "ADM-06@r1",
+    "O-17@r2",
+    "USER-02@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "AUD-02",
+    "MOD-15",
+    "PUB-01",
+    "PUB-02",
+    "PUB-06",
+]
