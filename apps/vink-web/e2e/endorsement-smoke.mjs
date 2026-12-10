@@ -157,13 +157,15 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   for (const [width, theme, scale] of [[320, 'light', 100], [390, 'dark', 200], [834, 'light', 150], [1440, 'light', 100]]) {
     // Hold only the work summary; discussion can independently load its own public facts.
     await page.viewport(width);
-    await page.goto(args.base + '/');
+    // Full Web runs Discovery first, so its newer publications fill the first feed page.
+    // Use an actual search result for the seeded Reader rather than assuming feed order.
+    await page.goto(args.base + '/?q=' + encodeURIComponent('Mưa trên phố cũ'));
     await page.waitFor('document.documentElement.dataset.hydrated === "true"', 'explore is hydrated before client navigation');
     await page.eval('document.documentElement.dataset.theme = ' + JSON.stringify(theme) +
       '; document.documentElement.style.fontSize = ' + JSON.stringify(scale === 100 ? '' : scale + '%'));
     await observeLayoutShifts(page);
     const heldSummary = await holdAnswer(page, 'GET', '/api/v1/works/' + SAMPLE_WORK + '/endorsements', url => !url.search);
-    const readerLink = 'a[href="/tac-pham/' + SAMPLE_WORK + '"]';
+    const readerLink = '.vk-public-row__link[href^="/tac-pham/' + SAMPLE_WORK + '?"]';
     const shellAnchors = { pair: '#work-endorsement .vk-action-pair', group: '#work-endorsement', heading: '#feedback-heading', composer: '#root-composer' };
     await page.waitFor('!!document.querySelector(' + JSON.stringify(readerLink) + ')', 'sample Reader link');
     await page.click(readerLink);
