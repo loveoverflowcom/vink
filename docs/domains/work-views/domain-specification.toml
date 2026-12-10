@@ -81,6 +81,14 @@ title = "Hiển thị và giải thích số lượt"
 source_note = "UX-01..10 + D-01/D-02 + delta 07/12/2026 (#894)"
 statement = "Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trình đọc màn hình vẫn phân biệt chưa bắt đầu thống kê và số 0 đã xác nhận. `unavailable`, trạng thái lạ, thiếu hoặc sai dữ liệu số lượt xem hiện “—” với lý do trợ năng. `never_public` giữ ẩn metric theo D-03. Trong khi tải, chỉ giữ số cũ trong phạm vi phiên tác giả và WorkId còn hợp lệ. Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
 
+[[section.requirement]]
+id = "VIEW-13"
+title = "Số tổng hợp cho Staff"
+source_note = "Q03 Epic #971 · VDR-ADMIN-ANALYTICS@r1 (PENDING)"
+statement = "Staff có ghế Admin chỉ thấy lượt xem ở dạng tổng: toàn site theo ngày và theo nhóm phân loại của các tác phẩm còn công khai, tính bằng SUM bucket `work_view_days` sau mốc thống kê. Một ô bị ẩn khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả, kèm ẩn bổ sung để phép trừ từ tổng, nhóm còn lại hay chuỗi ngày không suy ra ô bị ẩn. Staff không thấy số lượt xem gắn với một bài hay một tác giả; VIEW-07 và VIEW-11 giữ nguyên. Bảng tổng hợp là bản sao gộp của Analytics, không phải counter thứ hai, và tuân theo lưu giữ của Analytics (ANL-11)."
+acceptance = "Không endpoint Staff nào trả lượt xem theo WorkId hay theo tác giả; nhóm dưới ngưỡng bị ẩn và không khôi phục được từ các ô còn lại."
+verification_needed = "Property test luật ẩn (#1027) và PostgreSQL thật cho rollup (#1028, #1031)"
+
 [[implementation]]
 requirement_id = "VIEW-01"
 implemented_scope = "Kiểm tại lúc ghi: `core` + PostgreSQL (#341). Ngưỡng 5s + điểm phát Reader + HTTP intake: PR1 (#343)"

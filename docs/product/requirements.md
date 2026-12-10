@@ -396,3 +396,13 @@ Yêu cầu và điều kiện liên quan: [Ấn (REP-01…REP-14)](../domains/re
 **Còn mở về kỹ thuật** (chọn theo bằng chứng ở từng lát): schema và lease outbox, checkpoint, nhịp snapshot
 và refill, index/cursor, số đo WAL/khóa/độ trễ. Sửa nhận xét hoãn tới COM-10/LVE-FR-04. Không có UI
 leaderboard hay lịch sử trong epic này.
+
+## 20. Thống kê quản trị (Analytics R1)
+
+[EPIC #971](https://github.com/loveoverflowcom/vink/issues/971) · Vink Admin. Quản trị viên mở **Hệ thống → Thống kê** để biết tác phẩm và chủ đề nào đang được đọc, tác phẩm nào nhận phản hồi công khai, và người tham gia cộng đồng có quay lại đóng góp hay không. Người đọc và người viết dùng Product trong cùng ngân sách mạng, mã tải và truy vấn như trước. Một đợt chạy thống kê lỗi có thể làm số liệu trễ, nhưng không cản việc đọc và viết.
+
+Q01–Q11 của epic là quyết định phạm vi theo ủy quyền ngày 09/12/2026, ghi trong [VDR-ADMIN-ANALYTICS@r1](../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) (`PENDING` tới khi chủ sản phẩm ký đúng revision). Số liệu chỉ ở dạng tổng: không xếp hạng lượt xem theo tên bài (VIEW-07), không dùng tín hiệu Lưu (SAV-02/03), không lưu text tìm kiếm.
+
+Yêu cầu và điều kiện liên quan: [Thống kê quản trị (ANL-01…ANL-12)](../domains/analytics/README.md#anl-01) · [từ điển metric](../domains/analytics/metric-dictionary.md) · [registry triển khai](../domains/analytics/implementation.md).
+
+**Ngoài R1:** nhập số Cloudflare, funnel nối nguồn với đăng ký, “ngọc ẩn”, độ sâu đọc (R2/R3 của epic).

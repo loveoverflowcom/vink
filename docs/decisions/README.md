@@ -177,6 +177,10 @@ Xem [PRD §19](../product/requirements.md#19-điểm-vink-reputation-v1), [đặ
 
 [Epic #999](https://github.com/loveoverflowcom/vink/issues/999) ghi hướng sản phẩm ngày 10/12/2026 theo ủy quyền (chưa phải signoff): [VDR-AUTHOR-REVIEW-R8@r1](proposals/publication/VDR-AUTHOR-REVIEW-R8.r1.toml) (`PENDING`). Xem [LayoutSpec R8](../domains/publication/moderation-ux-r8.md) và [luật đọc bản đã gửi](../domains/publication/submitted-revision.md).
 
+### Thống kê quản trị
+
+[Epic #971](https://github.com/loveoverflowcom/vink/issues/971) ghi phạm vi R0–R1 theo ủy quyền ngày 09/12/2026 (chưa phải signoff): [VDR-ADMIN-ANALYTICS@r1](proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) (`PENDING`). Xem [từ điển metric](../domains/analytics/metric-dictionary.md) và [registry](../domains/analytics/implementation.md).
+
 ### Kiểm duyệt cộng đồng và Vink Admin
 
 - **Mock evaluator bootstrap:** [VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r1](proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml) ([#536](https://github.com/loveoverflowcom/vink/issues/536)) và [@r2](proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r2.toml) ([#639](https://github.com/loveoverflowcom/vink/issues/639)) đang `PENDING` ([vận hành](../domains/moderation/implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)).
