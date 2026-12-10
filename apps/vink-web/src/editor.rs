@@ -57,6 +57,12 @@ pub const BODY_LABEL_ID: &str = "editor-body-label";
 pub const BODY_HINT_ID: &str = "editor-body-hint";
 pub const BODY_TITLE_ERROR_ID: &str = "editor-body-title-error";
 
+/// Hint on an empty Markdown body (#1008): Markdown has no title field, so the first H1 names
+/// the work. The editor runtime shows it as an aria-hidden overlay beside the contenteditable; it
+/// never enters the source, the saved draft, the title or the text box value, and `MissingTitle`
+/// still refuses submission without a real H1.
+pub const MARKDOWN_BODY_PLACEHOLDER: &str = "# Tên tác phẩm\n\nViết nội dung dưới dòng tiêu đề.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BodyState {
     Loading,
@@ -259,6 +265,7 @@ pub fn BodyEditor(
                                 "{BODY_HINT_ID} {BODY_TITLE_ERROR_ID} submission-body-errors"
                             ),
                             read_only: false,
+                            markdown_placeholder: Some(MARKDOWN_BODY_PLACEHOLDER),
                             on_change: Box::new(move || on_change.run(())),
                             // The desk form observes composition from title, body and tag inputs.
                             on_composition: None,
@@ -348,6 +355,8 @@ pub mod bridge {
         pub labelled_by: &'a str,
         pub described_by: &'a str,
         pub read_only: bool,
+        /// Placeholder of an empty Markdown document body; comments pass `None`.
+        pub markdown_placeholder: Option<&'a str>,
         pub on_change: Box<dyn FnMut()>,
         pub on_composition: Option<Box<dyn FnMut(bool)>>,
         pub on_outline: Option<Box<dyn FnMut(String)>>,
@@ -396,6 +405,11 @@ pub mod bridge {
                 Reflect::set(&options, &key.into(), &value.into())?;
             }
             Reflect::set(&options, &"readOnly".into(), &config.read_only.into())?;
+            if let Some(hint) = config.markdown_placeholder {
+                let placeholders = Object::new();
+                Reflect::set(&placeholders, &"markdown".into(), &hint.into())?;
+                Reflect::set(&options, &"placeholders".into(), &placeholders)?;
+            }
             Reflect::set(&options, &"onChange".into(), on_change.as_ref())?;
             if let Some(callback) = &on_outline {
                 Reflect::set(&options, &"onOutline".into(), callback.as_ref())?;

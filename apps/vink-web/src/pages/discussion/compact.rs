@@ -388,6 +388,7 @@ pub(super) fn CompactField(
                             labelled_by: &label_id.get_value(),
                             described_by: &description.get_value(),
                             read_only: false,
+                            markdown_placeholder: None,
                             on_change: Box::new({
                                 let emit_change = emit;
                                 let composition = composition.clone();

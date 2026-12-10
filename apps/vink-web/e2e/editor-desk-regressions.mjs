@@ -65,6 +65,10 @@ export async function firstDraftFormat(page, { args, check }) {
     (document.querySelector('#draft-title') !== null) === ${format === 'default'} &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
     document.querySelectorAll('.cm-editor').length === 1`), `#262 reload opens the stored ${format} editor and controls`);
+  if (format === 'markdown') await markdownPlaceholder(page, { check, id });
+  else check(await page.eval(`!document.querySelector('.vk-editor-placeholder') &&
+    document.querySelector('#draft-title').getAttribute('placeholder') === 'Chưa đặt tên'`),
+  '#1008 AC-04 Mặc định keeps “Chưa đặt tên” on the title and adds no body hint');
   const row = '#draft-row-' + id;
   const link = row + ' .vk-draft-row__link';
   const status = row + ' .vk-author-work__label';
@@ -101,11 +105,16 @@ export async function firstDraftFormat(page, { args, check }) {
   await expectPrivate('Chưa đặt tên', 1, 'created');
   await page.click(link);
   await page.waitFor(CM, 'opens the private work from its Desk row');
+  if (format === 'markdown') await markdownPlaceholderComposition(page, { check });
   if (format === 'default') await page.typeAtEnd('#draft-title', title);
-  await page.typeInBody(format === 'markdown' ? `# ${title}\n\n${body}` : body);
+  const typed = format === 'markdown' ? `# ${title}\n\n${body}` : body;
+  await page.typeInBody(typed);
   await page.click(SAVE);
   await page.waitStatus('saved');
-  check((await page.draft(id)).title === title, '#842 first explicit save persists the title');
+  const firstSave = await page.draft(id);
+  check(firstSave.title === title, '#842 first explicit save persists the title');
+  check(firstSave.document.source === typed && !PLACEHOLDER_WORDS.some(word => firstSave.document.source.includes(word)),
+    `#1008 AC-01 the saved ${format} source is exactly the typed text, never the hint`);
   await page.eval('history.back()');
   await expectPrivate(title, 2, 'saved-back');
   await page.reload();
@@ -116,6 +125,119 @@ export async function firstDraftFormat(page, { args, check }) {
     return reader.status === 404 && !deskHtml.includes('${id}') &&
       !deskHtml.includes(${JSON.stringify(body)});
   })()`), '#842 public Reader refuses the private work and Desk SSR does not embed private rows or text');
+}
+
+const PLACEHOLDER = '[data-vink-editor=document] > .vk-editor-placeholder';
+const HINT_SHOWN = `Boolean(document.querySelector('${PLACEHOLDER}')?.checkVisibility())`;
+const PLACEHOLDER_WORDS = ['Tên tác phẩm', 'Viết nội dung dưới dòng tiêu đề'];
+
+// #1008: an empty Markdown body shows how the first H1 names the work. The hint is CodeMirror's
+// aria-hidden placeholder: never source, never saved, never a title, and gone while composing.
+async function markdownPlaceholder(page, { check, id }) {
+  const fixture = await page.eval(`(() => {
+    const hint = document.querySelector('${PLACEHOLDER}');
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--vk-on-surface-variant)';
+    document.querySelector('.vk-editor-paper').append(probe);
+    const role = getComputedStyle(probe).color;
+    probe.remove();
+    const style = hint && getComputedStyle(hint);
+    return {
+      text: hint?.textContent, hidden: hint?.getAttribute('aria-hidden'), shown: ${HINT_SHOWN}, color: style?.color, role,
+      font: style?.fontFamily, reading: getComputedStyle(document.querySelector('.cm-scroller')).fontFamily,
+      outsideEditable: !${CM}.contentDOM.contains(hint), empty: ${CM}.state.doc.length === 0,
+    };
+  })()`);
+  check(fixture.text?.startsWith('# Tên tác phẩm') && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
+    fixture.font === fixture.reading && fixture.outsideEditable && fixture.empty,
+  `#1008 AC-01 an empty Markdown body shows the H1 hint in on-surface-variant reading type outside the source ${JSON.stringify(fixture)}`);
+  const stored = await page.draft(id);
+  const snapshot = await write(page, `/api/v1/works/${id}/snapshots`, 'POST', {
+    command_key: 'placeholder-missing-h1', expected_draft_version: stored.version,
+    expected_metadata_version: (await page.eval(`fetch('/api/v1/drafts/${id}/tags').then(r => r.json())`)).version,
+  });
+  check(stored.document.source === '' && stored.title === '' && snapshot.status === 422 &&
+    snapshot.body.error?.issues?.some(issue => issue.field === 'title' && issue.code === 'missing_title'),
+  '#1008 AC-01 the visible hint is not stored and MISSING_H1 still refuses the submission');
+  const { nodes } = await page.send('Accessibility.getFullAXTree');
+  const box = nodes.find(node => node.role?.value === 'textbox' && node.name?.value === 'Nội dung');
+  const reads = nodes.filter(node => !node.ignored && PLACEHOLDER_WORDS.some(word =>
+    node.name?.value?.includes(word) || node.value?.value?.includes(word)));
+  const ax = node => node && { role: node.role?.value, name: node.name?.value, value: node.value?.value,
+    description: node.description?.value, properties: node.properties?.map(p => [p.name, p.value?.value]) };
+  // An empty CodeMirror line is exposed as "\n"; anything beyond whitespace would be the hint.
+  check(Boolean(box) && !box.value?.value?.trim() && reads.length === 0,
+  `#1008 AC-03 the body keeps the accessible name “Nội dung” and the AX tree never reads the hint as text ${JSON.stringify({ box: ax(box), reads: reads.map(ax) })}`);
+  const restore = await page.eval(`({ text: document.documentElement.dataset.text, theme: document.documentElement.dataset.theme, width: innerWidth })`);
+  try {
+    for (const width of [320, 390, 1440]) for (const scale of [100, 200]) for (const theme of ['light', 'dark']) {
+      await page.viewport(width, 900);
+      await page.eval(`(() => {
+        const root = document.documentElement;
+        if (${scale} === 100) delete root.dataset.text; else root.dataset.text = '${scale}';
+        root.dataset.theme = '${theme}';
+        ${CM}.focus();
+        scrollTo(0, 0);
+        return document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      })()`);
+      const stem = `markdown-placeholder-${width}-${scale}-${theme}`;
+      const geometry = await page.eval(`(() => {
+        const view = ${CM};
+        const hint = document.querySelector('${PLACEHOLDER}').getBoundingClientRect();
+        const line = document.querySelector('.cm-content .cm-line').getBoundingClientRect();
+        const content = view.contentDOM.getBoundingClientRect();
+        const at = view.coordsAtPos(0, -1) ?? view.coordsAtPos(0);
+        const caret = at && { left: at.left, top: at.top, bottom: at.bottom };
+        const style = getComputedStyle(document.querySelector('${PLACEHOLDER}'));
+        return {
+          hint: hint.toJSON(), line: line.toJSON(), content: content.toJSON(), caret,
+          lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize),
+          lines: Math.round(hint.height / parseFloat(style.lineHeight)),
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+          focused: view.hasFocus, empty: view.state.doc.length === 0, head: view.state.selection.main.head,
+        };
+      })()`);
+      check(!geometry.overflow && geometry.hint.left >= geometry.content.left - 1 && geometry.hint.right <= geometry.content.right + 1 &&
+        Math.abs(geometry.hint.left - geometry.line.left) <= 1 && Math.abs(geometry.hint.top - geometry.line.top) <= 1 &&
+        geometry.lineHeight >= geometry.fontSize * 1.2 && geometry.lines >= 3 &&
+        geometry.focused && geometry.empty && geometry.head === 0 && geometry.caret && Math.abs(geometry.caret.left - geometry.line.left) <= 1 &&
+        geometry.caret.top >= geometry.line.top - 1 && geometry.caret.bottom <= geometry.line.bottom + 1,
+      `${stem}: #1008 AC-05 the hint wraps inside the paper with room for diacritics and the caret stays at the margin ${JSON.stringify(geometry)}`);
+      await page.eval(`document.querySelector('${PLACEHOLDER}').scrollIntoView({ block: 'center' })`);
+      await page.capture(stem, {
+        scenario: 'markdown-placeholder', requiredTargets: ['.cm-content', PLACEHOLDER], textScaleLane: 'dom-override-geometry-only',
+        boundary: 'Chrome CDP, fresh PostgreSQL fixture principal',
+      });
+    }
+  } finally {
+    await page.viewport(restore.width, 900);
+    await page.eval(`(() => {
+      const root = document.documentElement;
+      if (${JSON.stringify(restore.text ?? null)} === null) delete root.dataset.text; else root.dataset.text = ${JSON.stringify(restore.text ?? '')};
+      root.dataset.theme = ${JSON.stringify(restore.theme ?? 'light')};
+      document.activeElement?.blur();
+    })()`);
+  }
+}
+
+async function markdownPlaceholderComposition(page, { check }) {
+  await page.eval(`${CM}.focus()`);
+  await page.waitFor(`${CM}.hasFocus && ${HINT_SHOWN}`, 'empty Markdown body focused with its hint');
+  await page.send('Input.imeSetComposition', { text: 'e', selectionStart: 1, selectionEnd: 1 });
+  await page.waitFor(`${CM}.composing`, 'CDP composition active on the empty Markdown body');
+  check(await page.eval(`!${HINT_SHOWN} && ${CM}.state.doc.toString() === 'e'`),
+    '#1008 AC-02 the first composed character hides the hint');
+  await page.send('Input.imeSetComposition', { text: 'ê', selectionStart: 1, selectionEnd: 1 });
+  await page.send('Input.imeSetComposition', { text: 'ế', selectionStart: 1, selectionEnd: 1 });
+  check(await page.eval(`${CM}.composing && !${HINT_SHOWN} && ${CM}.state.doc.toString() === 'ế'`),
+    '#1008 AC-02 the composition continues uninterrupted after the hint leaves');
+  await page.send('Input.insertText', { text: 'ế' });
+  await page.waitFor(`!${CM}.composing && ${CM}.state.doc.toString() === 'ế'`, 'CDP commit of the Vietnamese syllable');
+  check(await page.eval(`${CM}.state.selection.main.head === 1 && ${CM}.hasFocus && !${HINT_SHOWN}`),
+    '#1008 AC-02 the committed syllable keeps the caret after it');
+  await page.key('Backspace');
+  await page.waitFor(`${CM}.state.doc.length === 0 && ${HINT_SHOWN}`, '#1008 AC-02 deleting every character brings the hint back');
+  check(await page.eval(`${CM}.state.selection.main.head === 0 && ${CM}.hasFocus`), '#1008 AC-02 the returning hint leaves the caret at the start');
 }
 
 async function write(page, path, method, body) {

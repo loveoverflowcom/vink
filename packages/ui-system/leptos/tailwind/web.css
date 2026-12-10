@@ -82,6 +82,26 @@
   padding: 0;
 }
 
+/* #1008: the empty Markdown hint is an aria-hidden overlay beside the contenteditable, so it is
+   never source or the text box value. It starts on the first writing line box in the writing face
+   with the supporting role colour, wraps inside the paper measure and never takes a pointer. */
+[data-vink-editor="document"] { position: relative; }
+[data-vink-editor="document"] > .vk-editor-placeholder {
+  position: absolute;
+  inset-block-start: var(--vk-writing-inset, var(--vk-space-2));
+  inset-inline: 0;
+  margin: 0;
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-font-reading);
+  font-size: var(--vk-text-reading);
+  line-height: var(--vk-leading-reading);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  user-select: none;
+}
+[data-vink-editor="document"] > .vk-editor-placeholder[hidden] { display: none; }
+
 [data-vink-editor] .cm-editor .cm-content ::selection {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
