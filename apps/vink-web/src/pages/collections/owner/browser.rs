@@ -544,6 +544,14 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
     let editing = RwSignal::new(false);
     let options = RwSignal::new(false);
     let confirm_delete = RwSignal::new(false);
+    let audience = Memo::new(move |_| {
+        detail.with(|value| {
+            value
+                .as_ref()
+                .map(|value| super::audience_line(&value.requested_audience, &value.review))
+        })
+    });
+    let pending_review = move || audience.get().is_some_and(super::AudienceLine::is_pending);
 
     Effect::new(move |_| editor.dirty.set(editing.get() && metadata_dirty.get()));
 
@@ -650,10 +658,13 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
             <Show when=move || detail.with(Option::is_some)>
                 {move || detail.with(|item| item.as_ref().and_then(|item| item.summary.description.clone()))
                     .map(|text| view! { <p class="vk-collections__description vk-collections__detail-description">{text}</p> })}
+                // #987: one status node that keeps its live region; a pending request swaps the
+                // separator for a chip instead of mounting a new element.
                 <p class="vk-collections__detail-status">
                     <span>{move || detail.with(|item| item.as_ref().map(|item| format!("{} tác phẩm", item.members.len())))}</span>
-                    <span aria-hidden="true">" · "</span>
-                    <span role="status" data-testid="collection-audience">{move || detail.with(|value| value.as_ref().map(audience_label))}</span>
+                    <span aria-hidden="true">{move || if pending_review() { "" } else { " · " }}</span>
+                    <span role="status" data-testid="collection-audience"
+                        class:vk-collections__review-chip=pending_review>{move || audience.get().map(super::AudienceLine::text)}</span>
                 </p>
             </Show>
             <WriteFeedback editor />
@@ -728,17 +739,6 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
             </Show>
         </section>
     }.into_any()
-}
-
-fn audience_label(collection: &OwnerCollection) -> &'static str {
-    match (&collection.requested_audience, &collection.review) {
-        (Audience::Private, _) => "Chỉ mình tôi",
-        (Audience::Public, Review::Idle) => "Đang ẩn. Hãy gửi tên và mô tả mới để duyệt.",
-        (Audience::Public, Review::Pending) => "Chờ kiểm duyệt tên và mô tả",
-        (Audience::Public, Review::Approved) => "Đã duyệt theo chính sách tại thời điểm xét",
-        (Audience::Public, Review::Rejected) => "Tên hoặc mô tả chưa được duyệt",
-        (Audience::Public, Review::Retryable) => "Chưa kiểm duyệt được. Có thể gửi lại.",
-    }
 }
 
 pub(super) fn action_state(locked: bool) -> ActionState {

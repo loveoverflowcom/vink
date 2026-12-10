@@ -3,7 +3,7 @@ use leptos_meta::{Meta, Title};
 use vink_ui::BackLink;
 
 use crate::account::Session;
-use crate::contract::collections::Command;
+use crate::contract::collections::{Audience, Command, Review};
 
 #[cfg(feature = "browser")]
 mod browser;
@@ -47,6 +47,49 @@ fn private_workspace(_session: Session, _scope: String) -> impl IntoView {
     view! { <DeskBack /><WorkspaceTitle /> }
 }
 
+/// What the detail header says about readers, after the member count (#987).
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AudienceLine {
+    /// Plain text after “N tác phẩm · ”.
+    Scope(&'static str),
+    /// A request still in review: a chip, so it never reads as already public.
+    Pending(&'static str),
+}
+
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+impl AudienceLine {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Scope(text) | Self::Pending(text) => text,
+        }
+    }
+
+    fn is_pending(self) -> bool {
+        matches!(self, Self::Pending(_))
+    }
+}
+
+/// Audience is the owner's intent under COL-02. Only an approved request is called
+/// “Công khai”; the other review outcomes keep the sentence that says what to do next.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn audience_line(audience: &Audience, review: &Review) -> AudienceLine {
+    match (audience, review) {
+        (Audience::Private, _) => AudienceLine::Scope("Chỉ mình tôi"),
+        (Audience::Public, Review::Approved) => AudienceLine::Scope("Công khai"),
+        (Audience::Public, Review::Pending) => AudienceLine::Pending("Chờ duyệt để công khai"),
+        (Audience::Public, Review::Idle) => {
+            AudienceLine::Scope("Đang ẩn. Hãy gửi tên và mô tả mới để duyệt.")
+        }
+        (Audience::Public, Review::Rejected) => {
+            AudienceLine::Scope("Tên hoặc mô tả chưa được duyệt")
+        }
+        (Audience::Public, Review::Retryable) => {
+            AudienceLine::Scope("Chưa kiểm duyệt được. Có thể gửi lại.")
+        }
+    }
+}
+
 /// The snackbar sentence for a write the App confirmed (#986): it names that operation. `None`
 /// as the command is a create. A confirmed request to publish shows nothing here because its
 /// pending status sits beside the collection. A receipt that changed nothing keeps one sentence.
@@ -71,6 +114,39 @@ fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static s
 mod tests {
     use super::*;
     use crate::contract::collections::Metadata;
+
+    #[test]
+    fn only_an_approved_request_reads_public() {
+        let reviews = [
+            Review::Idle,
+            Review::Pending,
+            Review::Approved,
+            Review::Rejected,
+            Review::Retryable,
+        ];
+        for review in &reviews {
+            assert_eq!(
+                audience_line(&Audience::Private, review),
+                AudienceLine::Scope("Chỉ mình tôi"),
+                "a private collection stays private whatever its last review"
+            );
+            let public = audience_line(&Audience::Public, review);
+            assert_eq!(
+                public.text() == "Công khai",
+                *review == Review::Approved,
+                "{review:?}"
+            );
+            assert_eq!(
+                public.is_pending(),
+                *review == Review::Pending,
+                "{review:?}"
+            );
+        }
+        assert_eq!(
+            audience_line(&Audience::Public, &Review::Pending),
+            AudienceLine::Pending("Chờ duyệt để công khai")
+        );
+    }
 
     #[test]
     fn each_confirmed_write_names_its_own_operation() {

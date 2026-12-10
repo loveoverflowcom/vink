@@ -717,11 +717,25 @@ export async function collections(author, { args, check, openPage }) {
   await choose(author, 'Thêm tác phẩm');
   await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker has the owner work');
   await captureCollectionRegion(author, 'picker', '#collection-picker-title');
+  check(await author.eval(`(() => {
+    const heading = document.querySelector('.vk-collections__members-heading');
+    const list = document.querySelector('.vk-collections__detail ol.vk-collections__items');
+    const picker = document.querySelector('#collection-picker-title');
+    return !!heading && !!list && !!picker
+      && heading.compareDocumentPosition(list) === Node.DOCUMENT_POSITION_FOLLOWING
+      && !!(list.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && !heading.nextElementSibling?.contains(picker);
+  })()`), '#987 no picker sits between the Tác phẩm heading and the list');
   const toggleIcon = "document.querySelector('#collection-open-picker svg')?.dataset.icon";
   check(await author.eval(`${toggleIcon} === 'close'`), 'the open picker toggle shows Close, not Add');
   await choose(author, 'Đóng danh sách tác phẩm');
   await author.waitFor(`document.activeElement?.id === 'collection-open-picker' && ${toggleIcon} === 'add'
     && !document.querySelector('#collection-picker-title')`, 'closing the picker restores focus to an Add toggle');
+  check(await author.eval(`(() => {
+    const add = document.querySelector('#collection-open-picker');
+    return add.classList.contains('vk-ui-button--tonal') && !!add.closest('.vk-collections__members-heading')
+      && add.innerText.trim() === 'Thêm tác phẩm';
+  })()`), '#987 the closed picker toggle is a tonal Thêm tác phẩm in the Tác phẩm heading row');
   await choose(author, 'Thêm tác phẩm');
   await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker reopens with the owner work');
   for (const title of [FIRST, HIDDEN, LAST]) {
@@ -732,6 +746,27 @@ export async function collections(author, { args, check, openPage }) {
   const order = async () => (await accepted(author, OWN + '/' + id)).members.map(member => member.work_id);
   check((await order()).join() === [first.id, hidden.id, last.id].join(), 'new private and public works append in the same order');
   await captureCollectionRegion(author, 'members', '#collection-members-title');
+  {
+    const hierarchy = await author.eval(`(() => {
+      const h1 = document.querySelector('#edit-collection-heading'), h2 = document.querySelector('#collection-members-title');
+      const add = document.querySelector('#collection-open-picker');
+      const size = el => parseFloat(getComputedStyle(el).fontSize);
+      const mid = el => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+      const titles = [...document.querySelectorAll('${MEMBER}')];
+      const status = document.querySelector('.vk-collections__detail-status');
+      return {h2:h2.innerText.trim(), sameRow:h2.parentElement === add.closest('.vk-collections__members-heading') && Math.abs(mid(h2) - mid(add)) <= 2,
+        tonal:add.getAttribute('aria-expanded') === 'true'
+          ? add.classList.contains('vk-ui-button--outlined') && add.querySelector('svg')?.dataset.icon === 'close'
+          : add.classList.contains('vk-ui-button--tonal') && add.querySelector('svg')?.dataset.icon === 'add',
+        steps:size(h1) > size(h2) && size(h2) > size(titles[0]) - .5,
+        regular:titles.length === 3 && titles.every(el => Number(getComputedStyle(el).fontWeight) <= 400),
+        grips:document.querySelectorAll('.vk-collections__member .vk-collections__grip').length === 3,
+        status:status.innerText.replace(/\\s+/g, ' ').trim()};
+    })()`);
+    check(hierarchy.h2 === 'Tác phẩm' && hierarchy.sameRow && hierarchy.tonal && hierarchy.steps && hierarchy.regular &&
+      hierarchy.grips && hierarchy.status === '3 tác phẩm · Chỉ mình tôi',
+      '#987 name, section title and regular member titles step down; tonal Thêm tác phẩm shares the heading row ' + JSON.stringify(hierarchy));
+  }
   await openMemberActions(author, FIRST);
   check(await author.eval(`document.getElementById('collection-move-up-${first.id}').getAttribute('aria-disabled') === 'true'`), 'first member cannot move up');
   await openMemberActions(author, LAST);
@@ -870,7 +905,16 @@ export async function collections(author, { args, check, openPage }) {
 
   await openCollectionOptions(author);
   await choose(author, 'Gửi duyệt để công khai');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'pending owner message');
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chờ duyệt để công khai'", 'pending owner message');
+  check(await author.eval(`(() => {
+    const status = document.querySelector('.vk-collections__detail-status');
+    const chip = status.querySelector('[data-testid=collection-audience]');
+    const style = getComputedStyle(chip);
+    return chip.classList.contains('vk-collections__review-chip') && chip.getAttribute('role') === 'status'
+      && /^\\d+ tác phẩm/.test(status.innerText) && !status.innerText.includes('·')
+      && !status.innerText.replace('Chờ duyệt để công khai', '').toLowerCase().includes('công khai')
+      && style.backgroundColor !== getComputedStyle(document.body).backgroundColor;
+  })()`), '#987 a request in review is a chip after the count and never reads Công khai');
   await author.capture('collections-review-pending-r4-dark', {
     scenario:'collections-review-pending', boundary:'Product Web, App, Identity, PostgreSQL; real appearance controls',
   });
@@ -1015,7 +1059,7 @@ export async function collections(author, { args, check, openPage }) {
 
   await openCollectionOptions(author);
   await choose(author, 'Gửi duyệt để công khai');
-  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'edited metadata is pending before the reviewer concludes');
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chờ duyệt để công khai'", 'edited metadata is pending before the reviewer concludes');
   check(await author.eval("!document.querySelector('.vk-ui-snackbar')"), '#986 a confirmed review request shows its pending status, not a snackbar');
   await decide(admin, reviewer, id, 'reject', check);
   await choose(author, 'Tải lại trạng thái');
