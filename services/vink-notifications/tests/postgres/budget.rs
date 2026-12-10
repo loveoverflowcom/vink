@@ -5,9 +5,11 @@
 //! Each test prints its numbers and asserts the published budget (docs/domains/notifications/implementation.md
 //! §7.7) with the measured value, so a regression fails loudly. Volumes are synthetic: IDs only.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sqlx::postgres::PgPoolOptions;
+use vink_notifications::web_push::Epoch;
 
 use super::*;
 
@@ -18,14 +20,14 @@ fn percentile(sorted: &[Duration], p: f64) -> Duration {
     sorted[index.min(sorted.len() - 1)]
 }
 
-async fn wal_lsn(pool: &PgPool) -> String {
+pub(super) async fn wal_lsn(pool: &PgPool) -> String {
     sqlx::query_scalar("SELECT pg_current_wal_lsn()::text")
         .fetch_one(pool)
         .await
         .unwrap()
 }
 
-async fn wal_bytes(pool: &PgPool, from: &str) -> i64 {
+pub(super) async fn wal_bytes(pool: &PgPool, from: &str) -> i64 {
     sqlx::query_scalar("SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), $1::pg_lsn)::bigint")
         .bind(from)
         .fetch_one(pool)
@@ -34,24 +36,30 @@ async fn wal_bytes(pool: &PgPool, from: &str) -> i64 {
 }
 
 /// Ingests `events` with [`WRITERS`] concurrent writers; returns (elapsed, sorted latencies).
-async fn drive(pool: &PgPool, events: Vec<(Uuid, String)>) -> (Duration, Vec<Duration>) {
+pub(super) async fn drive(
+    pool: &PgPool,
+    events: Vec<(Uuid, String)>,
+    epoch: Option<&Arc<Epoch>>,
+) -> (Duration, Vec<Duration>) {
     let wide = PgPoolOptions::new()
         .max_connections(WRITERS as u32 + 2)
         .connect_with((*pool.connect_options()).clone())
         .await
         .unwrap();
     let queue = std::sync::Arc::new(std::sync::Mutex::new(events));
+    let epoch = epoch.cloned();
     let started = Instant::now();
     let mut tasks = Vec::new();
     for _ in 0..WRITERS {
-        let (pool, queue) = (wide.clone(), queue.clone());
+        let (pool, queue, epoch) = (wide.clone(), queue.clone(), epoch.clone());
         tasks.push(tokio::spawn(async move {
             let mut latencies = Vec::new();
             loop {
                 let next = queue.lock().unwrap().pop();
                 let Some((event_id, text)) = next else { break };
                 let at = Instant::now();
-                let ingested = store::ingest(&pool, event_id, &text, T0).await;
+                let ingested =
+                    store::ingest_with_push(&pool, event_id, &text, T0, epoch.as_deref()).await;
                 assert_eq!(ingested.status, IngestStatus::Applied);
                 latencies.push(at.elapsed());
             }
@@ -68,7 +76,12 @@ async fn drive(pool: &PgPool, events: Vec<(Uuid, String)>) -> (Duration, Vec<Dur
     (elapsed, latencies)
 }
 
-fn report(label: &str, elapsed: Duration, latencies: &[Duration], wal: i64) -> (f64, Duration) {
+pub(super) fn report(
+    label: &str,
+    elapsed: Duration,
+    latencies: &[Duration],
+    wal: i64,
+) -> (f64, Duration) {
     let rate = latencies.len() as f64 / elapsed.as_secs_f64();
     let p99 = percentile(latencies, 0.99);
     println!(
@@ -99,7 +112,7 @@ async fn ingest_throughput_spread_and_hot_key(pool: PgPool) {
         })
         .collect();
     let before = wal_lsn(&pool).await;
-    let (elapsed, latencies) = drive(&pool, spread).await;
+    let (elapsed, latencies) = drive(&pool, spread, None).await;
     let wal = wal_bytes(&pool, &before).await;
     let (spread_rate, spread_p99) = report("spread (200 inboxes)", elapsed, &latencies, wal);
 
@@ -127,7 +140,7 @@ async fn ingest_throughput_spread_and_hot_key(pool: PgPool) {
         })
         .collect();
     let before = wal_lsn(&pool).await;
-    let (elapsed, latencies) = drive(&pool, hot).await;
+    let (elapsed, latencies) = drive(&pool, hot, None).await;
     let wal = wal_bytes(&pool, &before).await;
     let (hot_rate, hot_p99) = report("hot key (1 inbox, 1 group)", elapsed, &latencies, wal);
     let group = page(&pool, author, T0).await.groups.remove(0);

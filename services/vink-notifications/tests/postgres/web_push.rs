@@ -428,6 +428,85 @@ impl queue::Transport for Fake {
 }
 
 #[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
+#[ignore = "measurement: use a dedicated scratch PostgreSQL cluster with --ignored --nocapture"]
+async fn web_push_ingest_and_queue_budget(pool: PgPool) {
+    const SAMPLE: u8 = 100;
+    let epoch = setup(&pool).await;
+    let push = fixture_push(&pool).await;
+    for n in 1..=SAMPLE {
+        register(
+            &pool,
+            &push,
+            &scope(n, n, n),
+            &format!("budget-{n}"),
+            "current",
+            T0 - Duration::seconds(1),
+        )
+        .await
+        .unwrap();
+    }
+    let transport = Fake {
+        outcome: queue::Outcome::AcceptedByProvider,
+        handed_off: Default::default(),
+    };
+    for (offset, mode) in [(SAMPLE, None), (0, Some(&epoch))] {
+        let events = (1..=SAMPLE)
+            .map(|n| {
+                let event = event_id();
+                (
+                    event,
+                    root(event, id(250), id(n + offset), id(251), id(252), 2, T0),
+                )
+            })
+            .collect();
+        let before_wal = budget::wal_lsn(&pool).await;
+        let started = Instant::now();
+        let (elapsed, latencies) = budget::drive(&pool, events, mode).await;
+        let wal = budget::wal_bytes(&pool, &before_wal).await;
+        let label = if mode.is_some() {
+            "Web Push on"
+        } else {
+            "Web Push off"
+        };
+        budget::report(label, elapsed, &latencies, wal);
+        let clock = || T0 + Duration::try_from(started.elapsed()).unwrap();
+        let mut fanned = 0;
+        loop {
+            let count = queue::fan_out(&pool, &push, clock()).await.unwrap();
+            if count == 0 {
+                break;
+            }
+            fanned += count;
+        }
+        let mut ages = Vec::new();
+        while let Some(claim) = queue::claim(&pool, &push, clock()).await.unwrap() {
+            assert!(
+                queue::dispatch(&pool, &push, &FixtureAuthority, &transport, &claim, clock)
+                    .await
+                    .unwrap()
+            );
+            ages.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        let expected = if mode.is_some() { SAMPLE.into() } else { 0 };
+        assert_eq!(fanned, expected);
+        assert_eq!(ages.len() as u64, expected);
+        if let Some(oldest) = ages.last() {
+            println!(
+                "{label}: {} fake accepts, queue age p50 {:.1} ms, max {oldest:.1} ms",
+                ages.len(),
+                ages[ages.len() / 2]
+            );
+        } else {
+            println!("{label}: zero queue entries");
+        }
+    }
+    assert_eq!(
+        transport.handed_off.lock().unwrap().len(),
+        usize::from(SAMPLE)
+    );
+}
+
+#[sqlx::test(migrator = "vink_notifications::persistence::MIGRATOR")]
 async fn concurrent_workers_fence_reclaim_and_never_fan_out_to_late_opt_in(pool: PgPool) {
     setup(&pool).await;
     let push = fixture_push(&pool).await;

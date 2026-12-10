@@ -11,7 +11,7 @@ VINK_SPA_SIGN_IN=enabled VINK_SPA_FOLLOWING_FEED=enabled ./tools/local-budget ru
 node apps/vink-web/dev-server.mjs target/spa 8080 3000
 ```
 
-Mở `http://127.0.0.1:8080`, kể cả khi backend dừng. Frontend phát hành gồm `target/spa/index.html` và `_v/<git-sha>/pkg/`. Build cũng chép các nhóm tĩnh sang `_h/<digest>/` để host loopback phục vụ đúng URL của bản phát hành. Source archive thiếu thư mục Git cần truyền `VINK_SPA_REVISION` đủ 40 chữ số hex thường. Hai cờ `VINK_SPA_*` bật điều khiển tương ứng khi deployment đã bật backend, mặc định tắt. Backend quyết định quyền cho mỗi request.
+Mở `http://127.0.0.1:8080`, kể cả khi backend dừng. Gói frontend phát hành gồm `target/spa/index.html`, `_v/<git-sha>/pkg/` và `vink-service-worker.js`. Build cũng chép các nhóm tĩnh sang `_h/<digest>/` để host loopback phục vụ đúng URL của bản phát hành. Source archive thiếu thư mục Git cần truyền `VINK_SPA_REVISION` đủ 40 chữ số hex thường. Hai cờ `VINK_SPA_*` bật điều khiển tương ứng khi deployment đã bật backend, mặc định tắt. Backend quyết định quyền cho mỗi request.
 
 `build spa --release` mặc định tạo gói WASM theo route và kiểm ngân sách trước khi công bố index. Đặt `VINK_WASM_SPLIT=0` để dựng monolith cho khảo sát hoặc cho một revision phát hành mới. Hai biến thể khác byte nên phải ở hai site kiểm riêng. Khi quay lại revision từng phát hành, giữ gói đã lưu cùng SHA và không dựng lại biến thể khác dưới namespace đó. [Ngân sách và cách đo](web-performance-baseline.md#ngân-sách-wasm-cho-standalone-905)
 
@@ -59,7 +59,7 @@ Mỗi tệp con có tối đa 50.000 URL, truy vấn chỉ lấy khóa URL và t
 
 ## Đóng gói, phát hành và rollback FE
 
-Giữ hai thư mục artifact bất biến từ hai checkout sạch A và B. Tên phiên bản là Git SHA. Giữ cả index và toàn bộ cây `_v` của mỗi bản. Dùng lại đúng artifact đã kiểm khi rollback.
+Giữ hai thư mục artifact bất biến từ hai checkout sạch A và B. Tên phiên bản là Git SHA. Giữ index, toàn bộ cây `_v` và Service Worker (với bản có đăng ký Product). Dùng lại đúng artifact đã kiểm khi rollback.
 
 ```sh
 python3 infra/cloudflare/production/artifacts.py --spa "$BUILD_B" --retain "$BUILD_A" --out "$PAGES_B"
@@ -67,6 +67,10 @@ python3 infra/cloudflare/production/artifacts.py --spa "$BUILD_A" --retain "$BUI
 ```
 
 Mỗi lệnh tạo một thư mục mới, xác thực inventory, giới hạn file và trùng namespace. Packager cũng dựng `/_h/<digest>/` cho font, brand và ảnh empty-state, kiểm mọi tham chiếu `/_h/` trong `index.html` và `vink.css`, rồi tạo bản Brotli q11 ở `/_z/` bằng Node 22+ ([#491](../../infra/production/cloudflare-edge.md#asset-theo-nội-dung-và-tiền-nén-491)). Khi rollback, document chọn A còn tab đã mở B vẫn tải được các import của B. Có thể lặp `--retain` cho các bản trong cửa sổ tương thích. Lần chuyển từ SSR phải giữ các asset versioned của document SSR đang mở trong cửa sổ đó. Truyền `--retain "$ARCHIVES/$OLD_SHA"` cho thư mục cũ chứa `pkg` và `manifest.json` của controller. Packager đối chiếu SHA và inventory cũ trước khi nhận.
+
+`/vink-service-worker.js` lấy đúng bytes của gói active tại canonical Product origin và yêu cầu
+revalidation. Bộ giữ artifact không lấy script từ `--retain` để phục vụ URL gốc. Shell phát hành
+thiếu script đã khai báo sẽ bị từ chối khi stage. [Runbook Web Push](../../infra/production/web-push.md)
 
 Dùng `npm ci --prefix infra/cloudflare` rồi chạy `node infra/cloudflare/production/local-edge.mjs "$PAGES_B" http://127.0.0.1:3000 8080` để diễn tập local bằng workerd. Kiểm Reader hiện văn bản của `GET /api/v1/works/{id}/reader`, guest không đọc được nháp, cookie/Origin, `/health/ready`, asset A/B và hành vi API down. Xác nhận backend đang phục vụ DTO v1 mà cả hai artifact sử dụng trước mỗi promote/rollback. `serve-api` phục vụ robots và sitemap. HTML và asset của standalone do frontend cung cấp.
 

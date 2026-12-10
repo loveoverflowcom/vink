@@ -675,7 +675,7 @@ async fn establish_session(
         headers.append(header::SET_COOKIE, clear(CHALLENGE_COOKIE));
     }
     if let Some(previous) = previous.filter(|previous| *previous != session.credential) {
-        deny_local_push(state, client, &previous).await;
+        deny_push_session(state, client, &previous).await;
         if client.revoke(&previous).await.is_err() {
             if state.push_environment.is_some() {
                 revoke().await;
@@ -769,7 +769,7 @@ async fn account(
     })
 }
 
-async fn deny_local_push(state: &AppState, client: &IdentityClient, credential: &str) {
+async fn deny_push_session(state: &AppState, client: &IdentityClient, credential: &str) {
     let (Some(socket), Some(environment)) = (&state.push_socket, &state.push_environment) else {
         return;
     };
@@ -797,7 +797,7 @@ async fn sign_out(
     let (parts, _) = request.into_parts();
     if let (Some(credential), Some(client)) = (presented_credential(&parts), state.sign_in.as_ref())
     {
-        deny_local_push(&state, client, credential).await;
+        deny_push_session(&state, client, credential).await;
         match client.revoke(credential).await {
             Ok(_) | Err(CallError::NoAuthority) => {}
             Err(error) => return Err(unavailable(error)),

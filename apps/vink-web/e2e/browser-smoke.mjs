@@ -25,6 +25,7 @@ import { notifications } from './notifications-smoke.mjs';
 import { readerAuthClosed } from './reader-auth-smoke.mjs';
 import { commentFormatState, commentLifecycle, commentKeyboardViewport } from './comment-rich-smoke.mjs';
 import { accountDeletion, closedAccountAppearance, passwordAuth, standalone } from './auth-password-smoke.mjs';
+import { webPushStartup } from './web-push-release.mjs';
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { collections } from './collections-smoke.mjs';
@@ -7895,6 +7896,7 @@ try {
     await closedAccountAppearance(page, { args, check });
     await readerAuthClosed(page, { args, check });
   }
+  else if (args.phase === 'web-push-startup') await webPushStartup(page, { args, check, openPage: isolated => openPage(cdp, isolated) });
   else if (args.phase === 'standalone') {
     await standaloneDiscussionReply(cdp);
     await page.send('Page.bringToFront');

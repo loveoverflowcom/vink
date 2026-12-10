@@ -47,6 +47,48 @@ def content_asset(url):
 
 
 class Packages(unittest.TestCase):
+    def test_standalone_service_worker_follows_selected_release(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            marker = '<meta name="vink-service-worker" content="/vink-service-worker.js">'
+            for rev in (A, B):
+                site = root / rev
+                package(site / "_v", rev)
+                (site / "index.html").write_text(marker + f'<script src="/_v/{rev}/pkg/vink.js"></script>')
+                (site / art.SERVICE_WORKER).write_text(f'/* {rev} */')
+
+            for active, retained in ((B, A), (A, B)):
+                output = root / ("pages-" + active)
+                art.stage_spa(root / active, [root / retained], output)
+                script = (output / art.SERVICE_WORKER).read_bytes()
+                self.assertEqual(script, (root / active / art.SERVICE_WORKER).read_bytes())
+                index, _ = json.JSONDecoder().raw_decode((output / "_worker.js").read_text().split("const releases = ", 1)[1])
+                self.assertEqual(index["/" + art.SERVICE_WORKER], {
+                    "bytes": len(script), "sha256": art.sha(script), "revision": active, "type": "text/javascript",
+                })
+                self.assertFalse(any(p.endswith("/" + art.SERVICE_WORKER) and p != "/" + art.SERVICE_WORKER for p in index))
+
+            old = root / A
+            copy = root / "copy"
+            shutil.copytree(old, copy)
+            (copy / art.SERVICE_WORKER).write_text("different worker")
+            with self.assertRaisesRegex(ValueError, "immutable release"):
+                art.stage_spa(old, [copy], root / "bad-duplicate")
+            (old / art.SERVICE_WORKER).unlink()
+            output = root / "before-worker"
+            with self.assertRaisesRegex(ValueError, "missing or invalid Product Service Worker"):
+                art.stage_spa(old, [root / B], output)
+            self.assertFalse(output.exists())
+            entry = old / "index.html"
+            entry.write_text(entry.read_text().replace(marker, ""))
+            art.stage_spa(old, [root / B], output)
+            self.assertFalse((output / art.SERVICE_WORKER).exists())
+            self.assertNotIn(art.SERVICE_WORKER, (output / "_worker.js").read_text().split("const releases = ", 1)[1].split(";", 1)[0])
+
+            (old / art.SERVICE_WORKER).symlink_to(root / B / art.SERVICE_WORKER)
+            with self.assertRaisesRegex(ValueError, "symlink in Service Worker"):
+                art.stage_spa(old, [], root / "bad-symlink")
+
     def test_standalone_promote_rollback_and_immutable_assets(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
