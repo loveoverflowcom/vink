@@ -46,6 +46,9 @@ struct Editor {
     pending: RwSignal<Option<Intent>>,
     error: RwSignal<Option<ApiError>>,
     notice: RwSignal<Option<SnackbarMessage>>,
+    /// A modal owns the confirmation (#988): its rows show what the App confirmed, and a
+    /// snackbar would sit behind the scrim, inert to assistive technology.
+    quiet: RwSignal<bool>,
 }
 
 #[derive(Clone)]
@@ -83,6 +86,7 @@ impl Editor {
             pending: RwSignal::new(None),
             error: RwSignal::new(None),
             notice: RwSignal::new(None),
+            quiet: RwSignal::new(false),
         }
     }
 
@@ -168,7 +172,9 @@ impl Editor {
                         }
                         _ => {}
                     }
-                    self.notice.set(sentence.map(SnackbarMessage::new));
+                    if !self.quiet.get_untracked() {
+                        self.notice.set(sentence.map(SnackbarMessage::new));
+                    }
                     self.reload();
                 }
                 Err(error) => {

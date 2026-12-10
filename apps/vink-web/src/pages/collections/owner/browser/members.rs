@@ -1,13 +1,21 @@
-use leptos::prelude::*;
-use vink_ui::{Button, ButtonVariant, Icon, IconButton, IconName};
+use std::collections::HashSet;
 
+use leptos::prelude::*;
+use vink_ui::{
+    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, DismissPolicy, Icon,
+    IconButton, IconName, IconSize, SearchField, SearchVariant, TextInput,
+};
+
+use super::super::{PickState, pick_empty, pick_heading};
 use super::{Editor, ReadProblem, action_state};
 use crate::api::collections as api;
+use crate::author_works::read_state::AuthorWorkReads;
 use crate::contract::{
     ApiError,
     collections::{Command, OwnerCollection},
 };
 use crate::draft_list::display_title;
+use crate::read_lifecycle::{Intent, ReadOwner};
 
 const VISIBLE_MEMBERS: usize = 12;
 
@@ -97,32 +105,19 @@ pub(super) fn Members(
             },
         );
     });
-    let picker_open = RwSignal::new(false);
+    let add_open = RwSignal::new(false);
 
     view! {
         <section class="vk-collections__section" aria-labelledby="collection-members-title">
-            // #987: a section title with its one action on the same row; the list follows it
-            // directly, so the interim picker (Dialog in #988) opens after the list.
+            // #987: a section title with its one action on the same row; the list follows it.
             <div class="vk-collections__members-heading">
                 <h2 id="collection-members-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm"</h2>
-                {move || {
-                    // The open picker turns the action into a quieter Close: an Add glyph would
-                    // still read as "add" while it closes the list.
-                    let open = picker_open.get();
-                    view! {
-                        <Button id="collection-open-picker"
-                            variant=if open { ButtonVariant::Outlined } else { ButtonVariant::Tonal }
-                            leading=if open { IconName::Close } else { IconName::Add }
-                            expanded=picker_open state=move || action_state(locked.get())
-                            on_press=move |()| {
-                                let open = !picker_open.get_untracked();
-                                picker_open.set(open);
-                                super::super::super::super::focus_recovery(
-                                    if open { "collection-picker-title" } else { "collection-open-picker" },
-                                );
-                            }>{if open { "Đóng danh sách tác phẩm" } else { "Thêm tác phẩm" }}</Button>
-                    }
-                }}
+                <Button id=ADD_TRIGGER variant=ButtonVariant::Tonal leading=IconName::Add has_popup="dialog"
+                    state=move || action_state(locked.get())
+                    on_press=move |()| {
+                        editor.notice.set(None);
+                        add_open.set(true);
+                    }>"Thêm tác phẩm"</Button>
             </div>
             <Show when=move || size.get() == 0>
                 <crate::ui::empty_state::EmptyState compact=true icon=IconName::BookmarkBorder
@@ -149,9 +144,7 @@ pub(super) fn Members(
                     </Button>
                 </Show>
             </div>
-            <Show when=move || picker_open.get()>
-                <WorkPicker editor id detail locked />
-            </Show>
+            <AddWorks open=add_open editor id detail locked />
         </section>
     }.into_any()
 }
@@ -290,60 +283,359 @@ fn MemberRow(
     }.into_any()
 }
 
+const ADD_TRIGGER: &str = "collection-open-picker";
+const ADD_DIALOG: &str = "collection-add-works";
+const ADD_MORE: &str = "collection-add-more";
+/// One short page keeps the dialog light; “Xem thêm” continues from the same cursor.
+const PICK_PAGE: usize = 12;
+/// Typing pauses this long before the owner's works are searched; an IME composition waits for
+/// its own end.
+const SEARCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
+/// A downward swipe this long (CSS px) on the bottom sheet closes it, as the X does.
+const SWIPE_CLOSE: f64 = 72.0;
+
+/// #988 (CHOICE-E): add works from a Dialog, a bottom sheet below 760 px. Its content mounts on
+/// open, so each opening starts at “Gần đây” with no query and no earlier presses.
 #[component]
-fn WorkPicker(
+fn AddWorks(
+    open: RwSignal<bool>,
     editor: Editor,
     id: StoredValue<String>,
     detail: RwSignal<Option<OwnerCollection>>,
     locked: Signal<bool>,
-) -> AnyView {
-    let cursor = RwSignal::new(None::<String>);
-    let data = LocalResource::new(move || {
-        let principal = editor.principal.get_value();
-        let cursor = cursor.get();
-        async move { api::works(&principal, cursor.as_deref()).await }
+) -> impl IntoView {
+    let close = Callback::new(move |()| open.set(false));
+    Effect::new(move |_| editor.quiet.set(open.get()));
+    on_cleanup(move || {
+        let _ = editor.quiet.try_set(false);
     });
     view! {
-        <section class="vk-collections__section" aria-labelledby="collection-picker-title">
-            <h3 id="collection-picker-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm của tôi"</h3>
-            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" /> }>
-                {move || match data.get() {
-                    Some(Ok(page)) => {
-                        let available: Vec<_> = page.works.into_iter().filter(|work| {
-                            !detail.with(|value| value.as_ref().is_some_and(|value| {
-                                value.members.iter().any(|member| member.work_id == work.work_id)
-                            }))
-                        }).collect();
-                        view! {
-                            {available.is_empty().then(|| view! { <p>"Trang này không còn tác phẩm để thêm."</p> })}
-                            <ul class="vk-collections__items">
-                                {available.into_iter().map(|work| {
-                                    let title = display_title(&work.title).to_string();
-                                    let label = format!("Thêm · {title}");
-                                    view! { <li class="vk-collections__picker-row">
-                                        <span>{title}</span>
-                                        <Button variant=ButtonVariant::Text leading=IconName::Add
-                                            accessible_label=Signal::stored(label)
-                                            state=move || action_state(locked.get())
-                                            on_press=move |()| editor.command(id.get_value(), Command::Add { work_id: work.work_id.clone() })>
-                                            "Thêm"
-                                        </Button>
-                                    </li> }
-                                }).collect_view()}
-                            </ul>
-                            <super::super::super::Paging next=page.next_cursor continued=cursor.get().is_some()
-                                change_page=Callback::new(move |next| cursor.set(next)) />
-                        }.into_any()
+        <Dialog id=ADD_DIALOG open title="Thêm vào bộ" kind=DialogKind::Sheet focus_title=true
+            dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| close.run(())
+            header_action=move || view! { <IconButton id="collection-add-close" label="Đóng"
+                icon=IconName::Close on_press=close /> }>
+            <Show when=move || open.get()>
+                <AddWorksBody editor id detail locked close />
+            </Show>
+        </Dialog>
+    }
+}
+
+#[component]
+fn AddWorksBody(
+    editor: Editor,
+    id: StoredValue<String>,
+    detail: RwSignal<Option<OwnerCollection>>,
+    locked: Signal<bool>,
+    close: Callback<()>,
+) -> impl IntoView {
+    // The text being typed (and composed) stays apart from the searched query.
+    let query = RwSignal::new(String::new());
+    let applied = RwSignal::new(String::new());
+    let composing = RwSignal::new(false);
+    let timer: StoredValue<Option<TimeoutHandle>, LocalStorage> = StoredValue::new_local(None);
+    let list = RwSignal::new(AuthorWorkReads::new());
+    let reads = StoredValue::new(ReadOwner::new(String::new()));
+    // Works the owner pressed + for in this opening; a row checks only once the App confirms.
+    let requested = RwSignal::new(HashSet::<String>::new());
+    let focus_added = RwSignal::new(None::<String>);
+
+    let read = move |intent: Intent| {
+        let Some(Some(cursor)) = list.try_with_untracked(|s| s.request(intent)) else {
+            return;
+        };
+        let Some(Some(ticket)) = reads.try_update_value(|r| r.begin(intent, cursor)) else {
+            return;
+        };
+        list.update(|s| s.begin(intent));
+        let principal = editor.principal.get_value();
+        leptos::task::spawn_local(async move {
+            let answer = api::works(
+                &principal,
+                &ticket.scope,
+                PICK_PAGE,
+                ticket.cursor.as_deref(),
+            )
+            .await;
+            let on_more = document()
+                .active_element()
+                .is_some_and(|element| element.id() == ADD_MORE);
+            let before = list
+                .try_with_untracked(|s| s.pages.works.len())
+                .unwrap_or(0);
+            let settled = reads.try_update_value(|r| {
+                list.try_maybe_update(|s| {
+                    let settled = s.settle(r, &ticket, answer);
+                    (settled.is_some(), settled)
+                })
+                .flatten()
+            });
+            // “Xem thêm” may disappear with the last page: continue at the first new row.
+            if let Some(Some(settled)) = settled
+                && settled.loaded()
+                && on_more
+                && intent == Intent::Append
+            {
+                request_animation_frame(move || {
+                    use wasm_bindgen::JsCast;
+                    let row = document()
+                        .query_selector_all(&format!("#{ADD_DIALOG} .vk-collections__pick"))
+                        .ok()
+                        .and_then(|rows| rows.item(before as u32));
+                    if let Some(target) = row
+                        .and_then(|row| row.dyn_into::<web_sys::Element>().ok())
+                        .and_then(|row| {
+                            row.query_selector("button, [tabindex='-1']").ok().flatten()
+                        })
+                        .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                    {
+                        let _ = target.focus();
                     }
-                    Some(Err(error)) => {
-                        let restart = matches!(error, ApiError::Invalid { ref field } if field.as_deref() == Some("cursor"));
-                        view! { <ReadProblem label=if restart { "Danh sách đã thay đổi." } else { "Chưa tải được tác phẩm của bạn." }
-                            action=if restart { "Về trang đầu" } else { "Thử lại" }
-                            retry=Callback::new(move |()| if restart { cursor.set(None) } else { data.refetch() }) /> }.into_any()
-                    }
-                    None => ().into_any(),
-                }}
-            </Suspense>
-        </section>
-    }.into_any()
+                });
+            }
+        });
+    };
+    Effect::new(move |_| {
+        let scope = applied.get();
+        reads.update_value(|r| r.change_scope(scope));
+        list.update(AuthorWorkReads::change_scope);
+        read(Intent::Initial);
+    });
+
+    let cancel_timer = move || {
+        if let Some(Some(handle)) = timer.try_update_value(Option::take) {
+            handle.clear();
+        }
+    };
+    let apply = move |text: String| {
+        cancel_timer();
+        // A blank search (spaces or a lone diacritic) is the recent list, not a query.
+        let text = if crate::search::search_key(&text).is_empty() {
+            String::new()
+        } else {
+            text.trim().to_string()
+        };
+        if applied.try_get_untracked().is_some_and(|now| now != text) {
+            applied.set(text);
+        }
+    };
+    let on_input = Callback::new(move |input: TextInput| {
+        composing.set(input.composing);
+        query.set(input.value.clone());
+        cancel_timer();
+        if input.composing {
+            return;
+        }
+        let value = input.value;
+        if let Ok(handle) = set_timeout_with_handle(
+            move || {
+                if composing.try_get_untracked() == Some(false) {
+                    apply(value);
+                }
+            },
+            SEARCH_DEBOUNCE,
+        ) {
+            timer.set_value(Some(handle));
+        }
+    });
+
+    // Swipe down on the bottom sheet closes it. Touch events still end after the browser takes
+    // a pan; coordinates come from the event object, so no extra web-sys feature is needed.
+    let swipe = StoredValue::new(None::<(f64, f64)>);
+    let sheet = move || {
+        window()
+            .match_media("(max-width: 759.98px)")
+            .ok()
+            .flatten()
+            .is_some_and(|query| query.matches())
+    };
+    let dialog_at_top = move || {
+        document()
+            .get_element_by_id(ADD_DIALOG)
+            .is_some_and(|dialog| dialog.scroll_top() <= 0)
+    };
+    let touch_start = window_event_listener(leptos::ev::touchstart, move |event| {
+        use wasm_bindgen::JsCast;
+        let inside = event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            .is_some_and(|el| {
+                el.closest(&format!("#{ADD_DIALOG}"))
+                    .ok()
+                    .flatten()
+                    .is_some()
+            });
+        let point = touch_point(&event, "touches");
+        swipe.set_value(
+            (inside && sheet() && dialog_at_top())
+                .then_some(point)
+                .flatten(),
+        );
+    });
+    let touch_end = window_event_listener(leptos::ev::touchend, move |event| {
+        let Some(Some((x, y))) = swipe.try_update_value(Option::take) else {
+            return;
+        };
+        if let Some((end_x, end_y)) = touch_point(&event, "changedTouches") {
+            let (dx, dy) = (end_x - x, end_y - y);
+            if dy >= SWIPE_CLOSE && dy > 2.0 * dx.abs() && dialog_at_top() {
+                close.run(());
+            }
+        }
+    });
+    on_cleanup(move || {
+        touch_start.remove();
+        touch_end.remove();
+        if let Some(Some(handle)) = timer.try_update_value(Option::take) {
+            handle.clear();
+        }
+        reads.try_update_value(|r| r.dispose());
+    });
+
+    let more_state = move || {
+        if list.with(|s| s.appending) {
+            ActionState::Disabled { reason: None }
+        } else {
+            ActionState::Enabled
+        }
+    };
+    let rows = move || {
+        list.with(|s| {
+            s.pages
+                .works
+                .iter()
+                .map(|work| (work.work_id.clone(), display_title(&work.title)))
+                .collect::<Vec<_>>()
+        })
+    };
+    view! {
+        <SearchField id="collection-add-search" label="Tìm tác phẩm của bạn" placeholder="Tìm tác phẩm của bạn"
+            value=query variant=SearchVariant::Bar on_input
+            on_submit=Callback::new(move |text: String| if !composing.get_untracked() { apply(text) })
+            on_clear=Callback::new(move |()| { query.set(String::new()); apply(String::new()); }) />
+        <div class="vk-collections__pick-feedback" aria-live="polite" data-testid="collection-add-status">
+            <Show when=move || editor.busy.get()><p>"Đang thêm…"</p></Show>
+            {move || editor.error.get().map(|error| view! { <p role="alert">{super::error_text(error)}</p> })}
+        </div>
+        <Show when=move || editor.pending.with(Option::is_some) && !editor.busy.get()>
+            <Button id="collection-add-retry" variant=ButtonVariant::Outlined
+                on_press=move |()| editor.send()>"Thử lại thao tác"</Button>
+        </Show>
+        <h3 id="collection-add-list-label" class="vk-collections__pick-label">{move || pick_heading(&applied.get())}</h3>
+        {move || {
+            let s = list.get();
+            if s.access_error.is_some() {
+                return view! { <p role="status">"Hãy kiểm tra lại phiên đăng nhập và quyền của bạn."</p> }.into_any();
+            }
+            if s.load_error.is_some() {
+                return view! { <ReadProblem label="Chưa tải được tác phẩm của bạn."
+                    retry=Callback::new(move |()| read(Intent::Refresh)) inline=true /> }.into_any();
+            }
+            if s.opening() || (s.refreshing() && s.pages.works.is_empty()) {
+                return view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" /> }.into_any();
+            }
+            let query = applied.get_untracked();
+            (s.first_use(&query) || s.no_results(&query))
+                .then(|| view! { <p class="vk-collections__pick-empty" role="status">{pick_empty(&query)}</p> })
+                .into_any()
+        }}
+        <ul class="vk-collections__pick-list" aria-labelledby="collection-add-list-label">
+            <For each=rows key=Clone::clone
+                children=move |(work, title)| view! { <PickRow work title editor id detail locked requested focus_added /> } />
+        </ul>
+        {move || list.with(|s| s.page_error.clone()).map(|error| {
+            let restart = matches!(error, ApiError::Invalid { .. });
+            view! { <ReadProblem label=if restart { "Danh sách đã thay đổi." } else { "Chưa tải thêm được tác phẩm." }
+                action=if restart { "Về trang đầu" } else { "Thử lại" }
+                retry=Callback::new(move |()| read(if restart { Intent::Refresh } else { Intent::Append })) inline=true /> }
+        })}
+        <Show when=move || list.with(|s| s.pages.loaded && s.page_error.is_none() && s.pages.chain.next_cursor.is_some())>
+            <div class="vk-collections__pick-more">
+                <Button id=ADD_MORE variant=ButtonVariant::Text state=more_state
+                    on_press=move |()| read(Intent::Append)>"Xem thêm"</Button>
+            </div>
+        </Show>
+    }
+}
+
+/// `touches[0]` or `changedTouches[0]` of a touch event as client coordinates.
+fn touch_point(event: &web_sys::TouchEvent, list: &str) -> Option<(f64, f64)> {
+    let touches = js_sys::Reflect::get(event.as_ref(), &list.into()).ok()?;
+    let first = js_sys::Reflect::get(&touches, &0.into()).ok()?;
+    let x = js_sys::Reflect::get(&first, &"clientX".into())
+        .ok()?
+        .as_f64()?;
+    let y = js_sys::Reflect::get(&first, &"clientY".into())
+        .ok()?
+        .as_f64()?;
+    Some((x, y))
+}
+
+#[component]
+fn PickRow(
+    work: String,
+    title: String,
+    editor: Editor,
+    id: StoredValue<String>,
+    detail: RwSignal<Option<OwnerCollection>>,
+    locked: Signal<bool>,
+    requested: RwSignal<HashSet<String>>,
+    focus_added: RwSignal<Option<String>>,
+) -> impl IntoView {
+    let work = StoredValue::new(work);
+    let state_id = StoredValue::new(format!("collection-add-state-{}", work.get_value()));
+    let state = Memo::new(move |_| {
+        let member = detail.with(|value| {
+            value.as_ref().is_some_and(|value| {
+                value
+                    .members
+                    .iter()
+                    .any(|member| member.work_id == work.get_value())
+            })
+        });
+        PickState::of(
+            member,
+            requested.with(|works| works.contains(&work.get_value())),
+        )
+    });
+    // The pressed button leaves with the confirmation; its row's check keeps the focus.
+    Effect::new(move |_| {
+        if state.get() != PickState::Added
+            || focus_added.with_untracked(|focus| focus.as_ref() != Some(&work.get_value()))
+        {
+            return;
+        }
+        focus_added.set(None);
+        request_animation_frame(move || {
+            let lost = document()
+                .active_element()
+                .is_none_or(|el| matches!(el.tag_name().as_str(), "BODY" | "HTML" | "DIALOG"));
+            if lost && let Some(id) = state_id.try_get_value() {
+                crate::shell::focus_without_scroll(document().get_element_by_id(&id));
+            }
+        });
+    });
+    let label = format!("Thêm · {title}");
+    view! {
+        <li class="vk-collections__pick">
+            <span class="vk-collections__pick-title">{title}</span>
+            {move || match state.get().label() {
+                None => view! {
+                    <IconButton icon=IconName::Add surface=ActionSurface::Tonal label=Signal::stored(label.clone())
+                        id=Signal::stored(format!("collection-add-{}", work.get_value()))
+                        state=move || action_state(locked.get())
+                        on_press=move |()| {
+                            requested.update(|works| { works.insert(work.get_value()); });
+                            focus_added.set(Some(work.get_value()));
+                            editor.command(id.get_value(), Command::Add { work_id: work.get_value() });
+                        } />
+                }.into_any(),
+                Some(text) => view! {
+                    <span class="vk-collections__pick-state" id=state_id.get_value() tabindex="-1">
+                        <Icon name=IconName::Check size=IconSize::Small />{text}
+                    </span>
+                }.into_any(),
+            }}
+        </li>
+    }
 }

@@ -110,6 +110,59 @@ fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static s
     }
 }
 
+/// How one of the owner's works shows in the add dialog (#988). Only membership the App
+/// confirmed turns a row into a check; a press alone keeps the locked add button until then.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PickState {
+    Addable,
+    /// Added from this opening of the dialog.
+    Added,
+    /// Already a member when the dialog opened, or added elsewhere.
+    AlreadyIn,
+}
+
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+impl PickState {
+    fn of(member: bool, requested_here: bool) -> Self {
+        match (member, requested_here) {
+            (false, _) => Self::Addable,
+            (true, true) => Self::Added,
+            (true, false) => Self::AlreadyIn,
+        }
+    }
+
+    fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Addable => None,
+            Self::Added => Some("Đã thêm"),
+            Self::AlreadyIn => Some("Đã trong bộ"),
+        }
+    }
+}
+
+/// The list label in the add dialog: the newest works until the owner types a search. These are
+/// the owner's own works by date, never suggestions.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn pick_heading(query: &str) -> &'static str {
+    if crate::search::search_key(query).is_empty() {
+        "Gần đây"
+    } else {
+        "Kết quả"
+    }
+}
+
+/// The sentence for an empty add-dialog list, by case (#988 AC-02).
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn pick_empty(query: &str) -> String {
+    let query = query.trim();
+    if crate::search::search_key(query).is_empty() {
+        "Bạn chưa có tác phẩm nào.".into()
+    } else {
+        format!("Không có tác phẩm nào khớp “{query}”.")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +249,32 @@ mod tests {
             receipt_notice(Some(&publish), true),
             None,
             "pending review is shown beside the collection, not in a snackbar"
+        );
+    }
+
+    #[test]
+    fn add_dialog_rows_check_only_confirmed_members() {
+        assert_eq!(PickState::of(false, false), PickState::Addable);
+        assert_eq!(
+            PickState::of(false, true),
+            PickState::Addable,
+            "a press before the App confirms keeps the (locked) add button"
+        );
+        assert_eq!(PickState::of(true, true).label(), Some("Đã thêm"));
+        assert_eq!(PickState::of(true, false).label(), Some("Đã trong bộ"));
+        assert_eq!(PickState::Addable.label(), None);
+    }
+
+    #[test]
+    fn add_dialog_copy_follows_the_search() {
+        for blank in ["", "   ", "\u{301}"] {
+            assert_eq!(pick_heading(blank), "Gần đây", "{blank:?}");
+            assert_eq!(pick_empty(blank), "Bạn chưa có tác phẩm nào.");
+        }
+        assert_eq!(pick_heading("mưa"), "Kết quả");
+        assert_eq!(
+            pick_empty("  Mưa phố  "),
+            "Không có tác phẩm nào khớp “Mưa phố”."
         );
     }
 }

@@ -157,6 +157,73 @@ async function openMemberActions(page, title) {
   await page.waitFor(`(${buttonExpression(label)}).getAttribute('aria-expanded') === 'true'`, 'member actions expanded');
 }
 
+// #988 (CHOICE-E): the add dialog and its rows.
+const ADD = '#collection-add-works';
+const PICK_ROWS = `[...document.querySelectorAll('${ADD} .vk-collections__pick')]`;
+const PICK_TITLES = `${PICK_ROWS}.map(row => row.querySelector('.vk-collections__pick-title').innerText)`;
+
+async function openAddWorks(page) {
+  await choose(page, 'Thêm tác phẩm');
+  await page.waitFor(`document.querySelector('${ADD}')?.open && document.activeElement?.id === 'collection-add-works-title'`,
+    '#988 Thêm tác phẩm opens the add dialog at its title');
+}
+
+async function addDialogClosed(page, how) {
+  await page.waitFor(`!document.querySelector('${ADD}')?.open && document.activeElement?.id === 'collection-open-picker'`,
+    `#988 ${how} closes the add dialog and returns focus to Thêm tác phẩm`);
+}
+
+// Widths, themes and text sizes for the open dialog with addable rows: no sideways scroll,
+// 44px targets, AA text and 3:1 icons, a bottom sheet below 760px.
+async function verifyAddDialog(page, check) {
+  const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
+  try {
+    for (const width of [320, 390, 1280]) {
+      await page.viewport(width, 844);
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', {features:[
+          {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
+        ]});
+        for (const scale of [100, 200]) {
+          await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+          await page.waitFor(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${scale * .16}`,
+            'add dialog viewport and root text scale');
+          const m = await page.eval(`(() => {
+            const dialog = document.querySelector('${ADD}');
+            const box = dialog.getBoundingClientRect();
+            const lum = color => color.match(/[0-9.]+/g).slice(0,3).map(Number).map(n => n/255)
+              .map(n => n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4)
+              .reduce((sum, v, i) => sum + v*[.2126,.7152,.0722][i], 0);
+            const ratio = (ink, surface) => {
+              const [dark, light] = [lum(ink), lum(surface)].sort((a,b) => a-b);
+              return (light+.05)/(dark+.05);
+            };
+            const surface = getComputedStyle(dialog).backgroundColor;
+            const plus = document.querySelector('${ADD} .vk-collections__pick .vk-ui-icon-button');
+            const buttons = [...dialog.querySelectorAll('button')].filter(el => el.checkVisibility());
+            return {
+              fits: dialog.scrollWidth <= dialog.clientWidth + 1 && box.left >= -1 && box.right <= document.documentElement.clientWidth + 1,
+              targets: buttons.every(el => { const r = el.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }),
+              sheet: ${width} < 760 ? Math.abs(box.bottom - document.documentElement.clientHeight) <= 1 && box.width >= document.documentElement.clientWidth - 1 : box.bottom < document.documentElement.clientHeight - 1,
+              title: ratio(getComputedStyle(document.querySelector('${ADD} .vk-collections__pick-title')).color, surface),
+              label: ratio(getComputedStyle(document.querySelector('#collection-add-list-label')).color, surface),
+              plus: ratio(getComputedStyle(plus).color, getComputedStyle(plus).backgroundColor),
+            };
+          })()`);
+          if (!m.fits || !m.targets || !m.sheet || !(m.title >= 4.5) || !(m.label >= 4.5) || !(m.plus >= 3)) {
+            throw Error('#988 add dialog ' + JSON.stringify({width, theme, scale, m}));
+          }
+        }
+      }
+    }
+    check(true, '#988 the add dialog fits 320/390/1280 × light/dark × 100/200% with 44px targets, AA text, 3:1 add icons and a bottom sheet below 760px');
+  } finally {
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.size)}`);
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.viewport(original.width, original.height);
+  }
+}
+
 async function verifyCreateHeader(page, check) {
   const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
   const lightGeometry = new Map();
@@ -524,6 +591,24 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       await add((await draft(author, member)).id);
     }
     await open([saved.title, ...more.slice(0, 11)]);
+    // #988: twelve recent works, then “Xem thêm” continues the same list from its cursor.
+    await openAddWorks(author);
+    await author.waitFor(`${PICK_ROWS}.length === 12 && !!document.querySelector('#collection-add-more')`,
+      '#988 the first dialog page holds twelve recent works and offers Xem thêm');
+    const firstPage = await author.eval(PICK_TITLES);
+    check(firstPage.join() === [...more].reverse().join(), '#988 Gần đây starts with the newest works: ' + JSON.stringify(firstPage));
+    await choose(author, 'Xem thêm');
+    await author.waitFor(`${PICK_ROWS}.length === 15 && !document.querySelector('#collection-add-more')`, '#988 Xem thêm appends the last page');
+    const pages = await author.eval(`(() => {
+      const rows = ${PICK_ROWS};
+      return { titles: ${PICK_TITLES}, focus: rows.indexOf(document.activeElement?.closest('.vk-collections__pick')),
+        states: rows.slice(0, 12).every(row => row.querySelector('.vk-collections__pick-state')?.innerText.trim() === 'Đã trong bộ') };
+    })()`);
+    check(pages.titles.slice(0, 12).join() === firstPage.join() && new Set(pages.titles).size === 15 && pages.focus === 12 && pages.states,
+      '#988 the appended page keeps the loaded rows, focus moves to its first row and members read Đã trong bộ ' + JSON.stringify(pages));
+    await author.eval("document.querySelector('#collection-add-works-title').focus()");
+    await author.key('Escape');
+    await addDialogClosed(author, 'Escape after paging');
     await author.viewport(320, 850);
     await author.eval("document.documentElement.style.fontSize='200%'");
     // The App stores NFC titles. Exercise decomposed glyph layout on the same rendered row.
@@ -714,34 +799,126 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.activeElement?.id === 'collection-options-button' && !document.querySelector('#delete-collection')",
     'Escape closes collection options and restores focus');
 
-  await choose(author, 'Thêm tác phẩm');
-  await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker has the owner work');
-  await captureCollectionRegion(author, 'picker', '#collection-picker-title');
-  check(await author.eval(`(() => {
-    const heading = document.querySelector('.vk-collections__members-heading');
-    const list = document.querySelector('.vk-collections__detail ol.vk-collections__items');
-    const picker = document.querySelector('#collection-picker-title');
-    return !!heading && !!list && !!picker
-      && heading.compareDocumentPosition(list) === Node.DOCUMENT_POSITION_FOLLOWING
-      && !!(list.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING)
-      && !heading.nextElementSibling?.contains(picker);
-  })()`), '#987 no picker sits between the Tác phẩm heading and the list');
-  const toggleIcon = "document.querySelector('#collection-open-picker svg')?.dataset.icon";
-  check(await author.eval(`${toggleIcon} === 'close'`), 'the open picker toggle shows Close, not Add');
-  await choose(author, 'Đóng danh sách tác phẩm');
-  await author.waitFor(`document.activeElement?.id === 'collection-open-picker' && ${toggleIcon} === 'add'
-    && !document.querySelector('#collection-picker-title')`, 'closing the picker restores focus to an Add toggle');
-  check(await author.eval(`(() => {
-    const add = document.querySelector('#collection-open-picker');
-    return add.classList.contains('vk-ui-button--tonal') && !!add.closest('.vk-collections__members-heading')
-      && add.innerText.trim() === 'Thêm tác phẩm';
-  })()`), '#987 the closed picker toggle is a tonal Thêm tác phẩm in the Tác phẩm heading row');
-  await choose(author, 'Thêm tác phẩm');
-  await author.waitFor(buttonExpression('Thêm · ' + FIRST), 'picker reopens with the owner work');
-  for (const title of [FIRST, HIDDEN, LAST]) {
-    await choose(author, 'Thêm · ' + title);
-    await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(title)})`, 'member confirmed from the owner APIs');
-    await expectSnackbar(author, 'Đã thêm vào bộ', check);
+  // #988 (CHOICE-E): Thêm tác phẩm opens a Dialog with search, Gần đây and one + per work.
+  const workReads = [];
+  const recordWorks = (event) => {
+    if (event.sessionId !== author.sessionId || event.method !== 'Network.requestWillBeSent') return;
+    const url = new URL(event.params.request.url);
+    if (event.params.request.method === 'GET' && url.pathname === '/api/v1/author/works') workReads.push(url.searchParams);
+  };
+  const addPath = OWN + '/' + id + '/commands';
+  const addIntents = [];
+  const recordAdd = (event) => {
+    if (event.sessionId !== author.sessionId || event.method !== 'Network.requestWillBeSent') return;
+    const { request } = event.params;
+    if (new URL(request.url).pathname !== addPath || request.method !== 'POST') return;
+    const key = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1];
+    addIntents.push({ key, payload:requestBytes(request)?.toString('base64') });
+  };
+  author.cdp.listeners.push(recordWorks, recordAdd);
+  try {
+    check(await author.eval(`(() => { const add = document.querySelector('#collection-open-picker');
+      return add.getAttribute('aria-haspopup') === 'dialog' && !add.hasAttribute('aria-expanded'); })()`),
+      '#988 Thêm tác phẩm announces a dialog, not an inline disclosure');
+    await openAddWorks(author);
+    await author.waitFor(`${PICK_TITLES}.length === 3`, '#988 Gần đây lists the three owner works');
+    check(await author.eval(`(() => {
+      const adds = [...document.querySelectorAll('${ADD} .vk-collections__pick .vk-ui-icon-button')];
+      return document.querySelector('#collection-add-list-label')?.innerText === 'Gần đây'
+        && document.querySelector('#collection-add-close')?.getAttribute('aria-label') === 'Đóng'
+        && document.querySelector('#collection-add-search')?.labels?.[0]?.textContent === 'Tìm tác phẩm của bạn'
+        && adds.length === 3 && adds.every(b => b.dataset.surface === 'tonal')
+        && adds.map(b => b.getAttribute('aria-label')).sort().join() === ${JSON.stringify([FIRST, HIDDEN, LAST].map(t => 'Thêm · ' + t).sort().join())}
+        && !document.querySelector('#collection-picker-title');
+    })()`), '#988 the dialog has a Đóng X, a labelled search, Gần đây and one tonal + named per work');
+    check(workReads.length === 1 && workReads[0].get('sort') === 'recent' && workReads[0].get('q') === '',
+      '#988 Gần đây reads the owner works newest first without a query: ' + workReads.map(String).join(' | '));
+    await captureCollectionRegion(author, 'add-dialog', '#collection-add-works-title');
+    await verifyAddDialog(author, check);
+
+    await author.eval("document.querySelector('#collection-add-search').focus()");
+    const typed = workReads.length;
+    for (const text of ['s', 'ớ', 'm']) await author.send('Input.insertText', { text });
+    await author.waitFor(`document.querySelector('#collection-add-list-label')?.innerText === 'Kết quả' && ${PICK_TITLES}.join() === ${JSON.stringify(LAST)}`,
+      '#988 typing searches the owner works by q');
+    check(workReads.length === typed + 1 && workReads.at(-1).get('q') === 'sớm' && workReads.at(-1).get('sort') === 'recent',
+      '#988 three quick keystrokes make one debounced search: ' + workReads.slice(typed).map(String).join(' | '));
+    await choose(author, 'Xóa chữ tìm');
+    await author.waitFor(`document.querySelector('#collection-add-list-label')?.innerText === 'Gần đây' && ${PICK_TITLES}.length === 3
+      && document.activeElement?.id === 'collection-add-search'`, '#988 clearing the search returns to Gần đây with focus in the field');
+    const composed = workReads.length;
+    await author.send('Input.imeSetComposition', { text:'m', selectionStart:1, selectionEnd:1 });
+    await author.send('Input.imeSetComposition', { text:'mư', selectionStart:2, selectionEnd:2 });
+    await author.eval('new Promise(resolve => setTimeout(resolve, 700))');
+    check(workReads.length === composed && await author.eval(`document.querySelector('#collection-add-list-label')?.innerText === 'Gần đây'
+      && ${PICK_TITLES}.length === 3`), '#988 an open Vietnamese IME composition does not search');
+    await author.send('Input.insertText', { text:'mưa' });
+    await author.waitFor(`document.querySelector('${ADD} .vk-collections__pick-empty')?.innerText === 'Không có tác phẩm nào khớp “mưa”.' && ${PICK_TITLES}.length === 0`,
+      '#988 the committed composition searches once and names the miss');
+    check(workReads.length === composed + 1 && workReads.at(-1).get('q') === 'mưa'
+      && await author.eval(`document.activeElement?.id === 'collection-add-search' && document.activeElement.value === 'mưa'`),
+      '#988 the composed query keeps its text and focus');
+    await author.eval("document.querySelector('#collection-add-works-title').focus()");
+    await author.key('Escape');
+    await addDialogClosed(author, 'Escape');
+
+    await openAddWorks(author);
+    await author.waitFor(`${PICK_TITLES}.length === 3 && document.querySelector('#collection-add-search').value === ''`,
+      '#988 each opening starts again at Gần đây without the earlier query');
+    const lostAdd = await holdAnswer(author, 'POST', addPath);
+    await choose(author, 'Thêm · ' + FIRST);
+    check(await lostAdd.held() === 200, '#988 the App commits the first add before CDP drops its answer');
+    check(await author.eval(`(() => {
+      const adds = [...document.querySelectorAll('${ADD} .vk-collections__pick .vk-ui-icon-button')];
+      return adds.length === 3 && adds.every(b => b.getAttribute('aria-disabled') === 'true')
+        && document.querySelector('[data-testid=collection-add-status]')?.innerText.includes('Đang thêm');
+    })()`), '#988 a pending add locks the add button of every row');
+    await author.eval(`document.querySelector('#collection-add-${first.id}').click()`);
+    await lostAdd.finish(true);
+    await author.waitFor(`document.querySelector('${ADD}').open
+      && document.querySelector('[data-testid=collection-add-status] [role=alert]')?.innerText.startsWith('Chưa xác nhận')
+      && !!document.querySelector('#collection-add-retry')`, '#988 a lost answer keeps the dialog open and offers the same add again');
+    check(addIntents.length === 1, '#988 a press on a locked row sends nothing');
+    await author.click('#collection-add-retry');
+    await author.waitFor(`document.querySelector('#collection-add-state-${first.id}')?.innerText.trim() === 'Đã thêm'
+      && !document.querySelector('#collection-add-${first.id}')`, '#988 the confirmed add turns its row into ✓ Đã thêm');
+    await author.waitFor(`document.activeElement?.id === 'collection-add-state-${first.id}'`, '#988 focus stays on the confirmed row');
+    check(addIntents.length === 2 && Boolean(addIntents[0].key && addIntents[0].payload)
+      && addIntents[0].key === addIntents[1].key && addIntents[0].payload === addIntents[1].payload,
+      '#988 retry repeats the exact add key and payload');
+    for (const [work, title] of [[hidden, HIDDEN], [last, LAST]]) {
+      await choose(author, 'Thêm · ' + title);
+      await author.waitFor(`document.querySelector('#collection-add-state-${work.id}')?.innerText.trim() === 'Đã thêm'
+        && document.activeElement?.id === 'collection-add-state-${work.id}'`, '#988 the add of ' + title + ' is confirmed in its row');
+    }
+    check(await author.eval("!document.querySelector('.vk-ui-snackbar')"), '#988 rows confirm each add, with no snackbar behind the scrim');
+    await author.click('#collection-add-close');
+    await addDialogClosed(author, 'the X');
+    await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() === ${JSON.stringify([FIRST, HIDDEN, LAST].join())}`,
+      '#988 the list shows the three confirmed members');
+
+    await openAddWorks(author);
+    await author.waitFor(`${PICK_ROWS}.length === 3 && ${PICK_ROWS}.every(row =>
+      row.querySelector('.vk-collections__pick-state')?.innerText.trim() === 'Đã trong bộ' && !row.querySelector('button'))`,
+      '#988 members already in the collection show ✓ Đã trong bộ without a button');
+    const size = await author.eval('({width:innerWidth, height:innerHeight})');
+    await author.viewport(390, 844);
+    await author.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
+    try {
+      const start = await author.eval(`(() => { const r = document.querySelector('#collection-add-works-title').getBoundingClientRect();
+        return {x:r.x + 20, y:r.y + r.height / 2}; })()`);
+      await author.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[start] });
+      for (const dy of [30, 60, 100, 140]) {
+        await author.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x:start.x, y:start.y + dy }] });
+      }
+      await author.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+      await addDialogClosed(author, 'a downward swipe on the sheet');
+    } finally {
+      await author.send('Emulation.setTouchEmulationEnabled', { enabled:false });
+      await author.viewport(size.width, size.height);
+    }
+  } finally {
+    author.cdp.listeners = author.cdp.listeners.filter(listener => listener !== recordWorks && listener !== recordAdd);
   }
   const order = async () => (await accepted(author, OWN + '/' + id)).members.map(member => member.work_id);
   check((await order()).join() === [first.id, hidden.id, last.id].join(), 'new private and public works append in the same order');
@@ -755,9 +932,8 @@ export async function collections(author, { args, check, openPage }) {
       const titles = [...document.querySelectorAll('${MEMBER}')];
       const status = document.querySelector('.vk-collections__detail-status');
       return {h2:h2.innerText.trim(), sameRow:h2.parentElement === add.closest('.vk-collections__members-heading') && Math.abs(mid(h2) - mid(add)) <= 2,
-        tonal:add.getAttribute('aria-expanded') === 'true'
-          ? add.classList.contains('vk-ui-button--outlined') && add.querySelector('svg')?.dataset.icon === 'close'
-          : add.classList.contains('vk-ui-button--tonal') && add.querySelector('svg')?.dataset.icon === 'add',
+        tonal:add.classList.contains('vk-ui-button--tonal') && add.querySelector('svg')?.dataset.icon === 'add'
+          && add.getAttribute('aria-haspopup') === 'dialog',
         steps:size(h1) > size(h2) && size(h2) > size(titles[0]) - .5,
         regular:titles.length === 3 && titles.every(el => Number(getComputedStyle(el).fontWeight) <= 400),
         grips:document.querySelectorAll('.vk-collections__member .vk-collections__grip').length === 3,

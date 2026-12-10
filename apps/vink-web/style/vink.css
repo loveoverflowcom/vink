@@ -3989,6 +3989,74 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 
 
+/* #988 Thêm vào bộ (D4, M6): a 35rem Dialog, a bottom sheet below 760px. One search, a quiet list
+ * label, and rows that each add one work with a 44px tonal button or show a check. A fixed height
+ * keeps the frame still while results narrow. */
+#collection-add-works.vk-ui-dialog {
+  inline-size: min(35rem, calc(100% - 2 * var(--vk-overlay-margin)));
+  block-size: min(36rem, calc(100% - 2 * var(--vk-overlay-margin)));
+}
+#collection-add-works .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; }
+#collection-add-works .vk-ui-dialog__content { grid-column: 1 / -1; display: grid; gap: var(--vk-space-3); min-inline-size: 0; }
+#collection-add-works .vk-ui-dialog__actions:empty { display: none; }
+.vk-collections__pick-feedback:empty { display: none; }
+.vk-collections__pick-feedback p { margin: 0; }
+.vk-collections__pick-feedback [role="alert"] { color: var(--vk-error); }
+.vk-collections__pick-label {
+  margin: var(--vk-space-1) 0 0;
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-caption-line-height);
+  color: var(--vk-on-surface-variant);
+}
+.vk-collections__pick-empty { margin: 0; color: var(--vk-on-surface-variant); }
+.vk-collections__pick-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+.vk-collections__pick-list:empty { display: none; }
+.vk-collections__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-3);
+  min-block-size: 3.5rem;
+  min-inline-size: 0;
+  padding-inline-end: var(--vk-space-1);
+}
+.vk-collections__pick-title { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-collections__pick .vk-ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--vk-size-hit-target);
+  min-block-size: var(--vk-size-hit-target);
+  border-radius: var(--vk-radius-control-40);
+}
+.vk-collections__pick-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--vk-space-1);
+  min-block-size: var(--vk-size-hit-target);
+  padding-inline: var(--vk-space-1);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-label-weight);
+  color: var(--vk-on-surface-variant);
+  border-radius: var(--vk-radius-sm);
+}
+.vk-collections__pick-state:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); outline-offset: var(--vk-size-focus-offset); }
+.vk-collections__pick-more { display: flex; justify-content: center; }
+@media (max-width: 759.98px) {
+  #collection-add-works.vk-ui-dialog--sheet { inline-size: 100%; block-size: 85%; }
+  #collection-add-works .vk-ui-dialog__panel::before {
+    content: "";
+    grid-column: 1 / -1;
+    justify-self: center;
+    inline-size: 2rem;
+    block-size: 4px;
+    border-radius: 2px;
+    background: var(--vk-outline-variant);
+  }
+}
+
 /* Kiểm duyệt gọn R1 (#477): one verdict block, equal actions, history and reason field on demand.
  * The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
 #desk-review .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
