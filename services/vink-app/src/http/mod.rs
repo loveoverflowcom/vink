@@ -600,15 +600,14 @@ mod tests {
         assert!(!stream.contains(r#"aria-busy="true""#));
         assert!(!stream.contains(r#"data-testid="public-no-results""#));
         assert!(body.contains("value=\"Đ &amp; 100%\""), "{body}");
-        let canonical = body
-            .split("<link")
-            .filter_map(|tag| tag.split_once('>').map(|(tag, _)| tag))
-            .find(|tag| tag.contains("rel=\"canonical\""))
-            .expect("public page has a canonical link");
-        assert!(
-            canonical.contains("href=\"http://127.0.0.1:3000/\""),
-            "{canonical}"
-        );
+        // #963: an unavailable read is noindex and publishes no canonical or share metadata;
+        // those fields belong to a public projection that was actually read.
+        let (head, _) = body
+            .split_once("</head>")
+            .expect("SSR renders a document head");
+        assert!(head.contains("content=\"noindex\""), "{head}");
+        assert!(!head.contains("rel=\"canonical\""), "{head}");
+        assert!(!head.contains("property=\"og:"), "{head}");
         assert!(!body.contains("working_drafts"), "{body}");
 
         let (status, body) = get(&router, "/tac-pham/33333333-3333-4333-8333-333333333333").await;
