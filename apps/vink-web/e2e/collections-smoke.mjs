@@ -141,12 +141,54 @@ async function openCollection(page, name) {
     '#983 owner header keeps the row tone in a 40px collection mark');
 }
 
+// #990 (CHOICE-C): ⋮ Tùy chọn bộ sưu tập opens an anchored Menu on its first item, placed
+// against ⋮ inside the viewport. Returns one line per item: label, then [disabled] and [danger]
+// marks; — is the separator.
+const OPTIONS = '#collection-options';
+const OPTIONS_TRIGGER = '#collection-options-trigger';
 async function openCollectionOptions(page) {
-  const id = '#collection-options-button';
-  if (!(await page.eval(`document.querySelector('${id}')?.getAttribute('aria-expanded') === 'true'`))) {
-    await choose(page, 'Tùy chọn bộ sưu tập');
+  await page.waitFor(`document.querySelector('${OPTIONS_TRIGGER}')?.checkVisibility()`, '#990 ⋮ Tùy chọn bộ sưu tập');
+  // A viewport change closes the menu on the next frame's resize event: let it land first.
+  await page.eval('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+  if (await page.eval(`document.querySelector('${OPTIONS_TRIGGER}').getAttribute('aria-expanded') !== 'true'`)) {
+    await page.click(OPTIONS_TRIGGER);
+  }
+  await page.waitFor(`document.querySelector('${OPTIONS_TRIGGER}').getAttribute('aria-expanded') === 'true'
+    && document.querySelector('${OPTIONS}')?.hasAttribute('data-placed')
+    && document.activeElement === document.querySelector('${OPTIONS} [role=menuitem]')`,
+    '#990 Tùy chọn opens its menu on the first item');
+  const menu = await page.eval(`(() => {
+    const t = document.querySelector('${OPTIONS_TRIGGER}'), list = document.querySelector('${OPTIONS}');
+    const a = t.getBoundingClientRect(), m = list.getBoundingClientRect();
+    const nav = [...document.querySelectorAll('.vk-ui-bottom-nav')].find(el => el.checkVisibility());
+    const bottom = nav ? nav.getBoundingClientRect().top : innerHeight;
+    const touching = list.dataset.side === 'above' ? Math.abs(m.bottom + 4 - a.top) <= 1.5 : Math.abs(m.top - 4 - a.bottom) <= 1.5;
+    const items = [...list.children].map(el => el.getAttribute('role') === 'separator' ? '—'
+      : el.innerText.trim() + (el.getAttribute('aria-disabled') === 'true' ? ' [disabled]' : '')
+        + (el.dataset.tone === 'danger' ? ' [danger]' : ''));
+    return {ok:touching && m.left >= 7.5 && m.right <= document.documentElement.clientWidth - 7.5 && m.top >= 7.5
+      && m.bottom <= bottom - 7.5 && t.getAttribute('aria-haspopup') === 'menu' && t.getAttribute('aria-controls') === 'collection-options'
+      && [...list.querySelectorAll('[role=menuitem]')].every(el => el.getBoundingClientRect().height >= 44),
+      items, trigger:[a.top, a.bottom, a.right], list:[m.top, m.bottom, m.left, m.right]};
+  })()`);
+  if (!menu.ok) throw Error('#990 options menu placement ' + JSON.stringify(menu));
+  return menu.items;
+}
+
+// #990 AC-01: the items, their order, disabled state and tone for one review state.
+async function verifyOptions(page, expected, state, check, close = true) {
+  const items = await openCollectionOptions(page);
+  check(items.join(' | ') === expected.join(' | '), `#990 Tùy chọn ${state}: ${items.join(' | ')}`);
+  if (close) {
+    await page.key('Escape');
+    await page.waitFor(`document.activeElement?.id === 'collection-options-trigger'
+      && document.querySelector('${OPTIONS_TRIGGER}').getAttribute('aria-expanded') === 'false'`,
+      '#990 Escape closes Tùy chọn and returns focus to ⋮');
   }
 }
+
+const OPTION_DELETE = 'Xóa bộ sưu tập… [danger]';
+const DELETE = '#collection-delete-dialog';
 
 // #989 (CHOICE-C): the anchored menu of one member row, open on its first item and placed
 // against its ⋮, below it or flipped above, inside the viewport and above a bottom bar.
@@ -664,6 +706,109 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
   }
 }
 
+// #990 (CHOICE-D): Xóa bộ sưu tập… opens an alert Dialog that names what goes and what stays.
+// Hủy takes the focus, Escape and Hủy return it to ⋮, nothing dismisses it while the App answers,
+// and a lost answer keeps it open to retry the same intent.
+async function verifyDelete(page, { id, check }) {
+  const openDelete = async () => {
+    await openCollectionOptions(page);
+    await choose(page, 'Xóa bộ sưu tập…');
+    await page.waitFor(`document.querySelector('${DELETE}')?.open && document.activeElement?.id === 'collection-cancel-delete'`,
+      '#990 Xóa bộ sưu tập… opens the delete Dialog on Hủy');
+  };
+  const closed = how => page.waitFor(`!document.querySelector('${DELETE}')?.open && document.activeElement?.id === 'collection-options-trigger'`,
+    `#990 ${how} closes the delete Dialog and returns focus to ⋮ Tùy chọn`);
+  await verifyOptions(page, ['Gửi duyệt để công khai', '—', OPTION_DELETE], 'once private again (the App resets the review)', check);
+  await openDelete();
+  const anatomy = await page.eval(`(() => {
+    const dialog = document.querySelector('${DELETE}');
+    const actions = [...dialog.querySelectorAll('.vk-ui-dialog__actions button')];
+    return {role:dialog.getAttribute('role'), title:dialog.querySelector('.vk-ui-dialog__title').innerText,
+      scope:document.getElementById(dialog.getAttribute('aria-describedby'))?.innerText,
+      actions:actions.map(b => b.innerText.trim() + ':' + [...b.classList].find(c => c.startsWith('vk-ui-button--'))),
+      targets:actions.every(b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }),
+      quiet:!dialog.querySelector('.vk-ui-dialog__content')?.checkVisibility()};
+  })()`);
+  check(anatomy.role === 'alertdialog' && anatomy.title === `Xóa “${CANDIDATE}”?`
+    && anatomy.scope === 'Bộ và thứ tự bị xóa. 2 tác phẩm vẫn còn trên Bàn viết.'
+    && anatomy.actions.join() === 'Hủy:vk-ui-button--text,Xóa bộ:vk-ui-button--danger' && anatomy.targets && anatomy.quiet,
+    '#990 the alert Dialog asks Xóa “<tên>”?, says the order goes and the 2 works stay, then Hủy (text) and Xóa bộ (error fill): '
+    + JSON.stringify(anatomy));
+  await captureCollectionRegion(page, 'owner-delete-r4', '#collection-delete-dialog-title');
+  {
+    const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
+    try {
+      for (const width of [320, 390]) {
+        await page.viewport(width, 700);
+        for (const scale of [100, 200]) {
+          await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+          await page.waitFor(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${scale * .16}`,
+            'delete Dialog viewport and root text scale');
+          const fit = await page.eval(`(() => {
+            const dialog = document.querySelector('${DELETE}'), box = dialog.getBoundingClientRect();
+            const buttons = [...dialog.querySelectorAll('.vk-ui-dialog__actions button')].map(b => b.getBoundingClientRect());
+            return {ok:box.left >= 0 && box.right <= document.documentElement.clientWidth + 0.5 && dialog.scrollWidth <= dialog.clientWidth + 1
+              && buttons.every(r => r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.height >= 44 && r.width >= 44),
+              box:[box.left, box.right], view:document.documentElement.clientWidth};
+          })()`);
+          if (!fit.ok) throw Error('#990 delete Dialog reflow ' + JSON.stringify({ width, scale, fit }));
+        }
+      }
+      check(true, '#990 the delete Dialog fits 320 and 390 CSS px at 100% and 200% text with 44px actions');
+    } finally {
+      await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.size)}`);
+      await page.viewport(original.width, original.height);
+    }
+  }
+  await page.waitFor("document.activeElement?.id === 'collection-cancel-delete'", '#990 Hủy keeps the focus through the layout checks');
+  await page.key('Escape');
+  await closed('Escape');
+  await openDelete();
+  await choose(page, 'Hủy');
+  await closed('Hủy');
+
+  const path = OWN + '/' + id + '/commands';
+  const intents = [];
+  const record = (event) => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Network.requestWillBeSent') return;
+    const { request } = event.params;
+    if (new URL(request.url).pathname !== path || request.method !== 'POST') return;
+    const key = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1];
+    intents.push({ key, payload:requestBytes(request)?.toString('base64') });
+  };
+  page.cdp.listeners.push(record);
+  try {
+    await openDelete();
+    const lost = await holdAnswer(page, 'POST', path);
+    await page.click('#collection-confirm-delete');
+    check(await lost.held() === 200, '#990 the App commits the delete before CDP drops its answer');
+    check(await page.eval(`document.querySelector('${DELETE}').open
+      && ['#collection-cancel-delete', '#collection-confirm-delete'].every(id => document.querySelector(id).getAttribute('aria-disabled') === 'true')
+      && document.querySelector('[data-testid=collection-delete-status]')?.innerText.includes('Đang xóa')`),
+      '#990 while the App answers, Hủy and Xóa bộ are locked and the Dialog says Đang xóa…');
+    await page.key('Escape');
+    await page.eval('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    check(await page.eval(`document.querySelector('${DELETE}').open`), '#990 Escape does not dismiss the Dialog while the delete is in flight');
+    await lost.finish(true);
+    await page.waitFor(`document.querySelector('${DELETE}').open
+      && document.querySelector('[data-testid=collection-delete-status] [role=alert]')?.innerText.startsWith('Chưa xác nhận')
+      && !!document.querySelector('#collection-delete-retry')
+      && document.querySelector('#collection-confirm-delete').getAttribute('aria-disabled') === 'true'`,
+      '#990 a lost answer keeps the Dialog open with its error and Thử lại thao tác');
+    check(intents.length === 1, '#990 one delete reached the App before the retry');
+    await page.click('#collection-delete-retry');
+    await page.waitFor("!location.search && document.activeElement?.id === 'desk-collections-title' && document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')",
+      '#990 the confirmed delete returns to the refreshed index and focuses its title');
+    check(intents.length === 2 && Boolean(intents[0].key && intents[0].payload)
+      && intents[0].key === intents[1].key && intents[0].payload === intents[1].payload,
+      '#990 retry repeats the exact delete key and payload');
+    check(await page.eval(`!document.querySelector('${DELETE}') && !document.querySelector('#collection-settings')`),
+      '#990 the Dialog leaves with the detail and no inline options region remains');
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== record);
+  }
+}
+
 async function seatAdmin(principal, account, ctx) {
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principal, 'verify web #696 test-only admin'], { env:process.env, stdio:'pipe' });
   const staff = await openStaffSession(account, ctx);
@@ -800,8 +945,9 @@ export async function collections(author, { args, check, openPage }) {
   check(await author.eval(`location.pathname + location.search === ${JSON.stringify(ownerHref)}
     && [...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length === 1
     && !document.querySelector('#new-collection')?.checkVisibility()
-    && !document.querySelector('#edit-collection-name') && !document.querySelector('#delete-collection')
-    && !!(${buttonExpression('Thêm tác phẩm')})`), 'empty detail has one heading and one main action; management is closed');
+    && !document.querySelector('#edit-collection-name') && !document.querySelector('#collection-settings')
+    && !document.querySelector('${DELETE}')?.open && !!(${buttonExpression('Thêm tác phẩm')})`),
+    'empty detail has one heading and one main action; management is closed and there is no inline options region');
   await verifyEmptyDetail(author, check);
   await author.waitFor("!document.querySelector('.vk-ui-snackbar')", 'the acknowledged create message expires');
   await captureCollectionRegion(author, 'owner-empty-detail', '#edit-collection-heading');
@@ -817,12 +963,8 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'direct owner detail resolves after hydration');
   const deepLinkHtml = await documentAt(base, ownerHref);
   check(deepLinkHtml.cache === 'no-store' && !deepLinkHtml.html.includes(NAME), 'owner deep-link SSR carries no private title');
-  await openCollectionOptions(author);
-  await captureCollectionRegion(author, 'owner-options-r4', '#edit-collection-heading');
-  await author.eval("document.querySelector('#delete-collection').focus()");
-  await author.key('Escape');
-  await author.waitFor("document.activeElement?.id === 'collection-options-button' && !document.querySelector('#delete-collection')",
-    'Escape closes collection options and restores focus');
+  await captureCollectionRegion(author, 'owner-options-r4', '#edit-collection-heading', () => openCollectionOptions(author));
+  await verifyOptions(author, ['Gửi duyệt để công khai', '—', OPTION_DELETE], 'while private and never sent', check);
 
   // #988 (CHOICE-E): Thêm tác phẩm opens a Dialog with search, Gần đây and one + per work.
   const workReads = [];
@@ -1170,6 +1312,8 @@ export async function collections(author, { args, check, openPage }) {
   await openCollectionOptions(author);
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chờ duyệt để công khai'", 'pending owner message');
+  await verifyOptions(author, ['Gửi duyệt để công khai [disabled]', 'Chuyển về Chỉ mình tôi', 'Tải lại trạng thái', '—', OPTION_DELETE],
+    'while in review', check);
   check(await author.eval(`(() => {
     const status = document.querySelector('.vk-collections__detail-status');
     const chip = status.querySelector('[data-testid=collection-audience]');
@@ -1187,6 +1331,10 @@ export async function collections(author, { args, check, openPage }) {
   check((await request(adminProduct, '/api/v1/moderation/collection-metadata')).status === 404, 'the old queue path is retired');
   check((await request(author, publicApi)).status === 404, 'pending is absent even when the caller owns the collection');
   const originalBinding = await decide(admin, reviewer, id, 'approve', check);
+  await openCollectionOptions(author);
+  await choose(author, 'Tải lại trạng thái');
+  await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Công khai'", '#990 Tải lại trạng thái reads the approval');
+  await verifyOptions(author, ['Kiểm tra lại yêu cầu công khai', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE], 'once approved', check);
   await publicHeadMatrix(guest, base, {
     work: '/tac-pham/' + first.id, profile: '/@' + handle,
     collection: detailHref(id), tag: '/the/' + encodeURIComponent(formTag.slug),
@@ -1321,13 +1469,16 @@ export async function collections(author, { args, check, openPage }) {
   await assertReader(guest, base + contextHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
 
-  await openCollectionOptions(author);
+  await verifyOptions(author, ['Gửi duyệt để công khai', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE],
+    'while public is requested and the edit hid it', check, false);
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chờ duyệt để công khai'", 'edited metadata is pending before the reviewer concludes');
   check(await author.eval("!document.querySelector('.vk-ui-snackbar')"), '#986 a confirmed review request shows its pending status, not a snackbar');
   await decide(admin, reviewer, id, 'reject', check);
+  await openCollectionOptions(author);
   await choose(author, 'Tải lại trạng thái');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Tên hoặc mô tả chưa được duyệt'", 'author sees real rejection');
+  await verifyOptions(author, ['Gửi lại để duyệt', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE], 'after a rejection', check, false);
   await choose(author, 'Chuyển về Chỉ mình tôi');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'author withdrawal confirmed');
   await expectSnackbar(author, 'Đã chuyển về Chỉ mình tôi', check);
@@ -1336,11 +1487,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
   await author.waitFor(`document.activeElement?.id === 'collection-menu-${last.id}-trigger'`, '#989 removal moves focus to the ⋮ of the row now in its place');
   await expectSnackbar(author, 'Đã bỏ khỏi bộ', check);
-  await openCollectionOptions(author);
-  await choose(author, 'Xóa bộ sưu tập');
-  await author.waitFor("document.activeElement?.id === 'collection-cancel-delete'", 'delete confirmation focuses Cancel');
-  await choose(author, 'Xác nhận xóa bộ');
-  await author.waitFor("!location.search && document.activeElement?.id === 'desk-collections-title' && document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'delete returns to the refreshed index and focuses its title');
+  await verifyDelete(author, { id, check });
   await expectSnackbar(author, 'Đã xóa bộ sưu tập', check);
   check((await request(author, OWN + '/' + id)).status === 404 && (await request(author, '/api/v1/drafts/' + hidden.id)).status === 200
     && (await request(guest, '/api/v1/works/' + first.id + '/publication')).status === 200, 'deleting a collection preserves its WorkIds and publication independently');

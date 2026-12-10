@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
-use vink_ui::BackLink;
+use vink_ui::{BackLink, MenuItem};
 
 use crate::account::Session;
 use crate::contract::collections::{Audience, Command, Review};
@@ -107,6 +107,76 @@ fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static s
         Some(Command::Delete) => Some("Đã xóa bộ sưu tập"),
         Some(Command::MakePrivate) => Some("Đã chuyển về Chỉ mình tôi"),
         Some(Command::RequestPublic { .. }) => None,
+    }
+}
+
+/// What the ⋮ Tùy chọn menu of a collection asks for (#990).
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CollectionOption {
+    RequestPublic,
+    MakePrivate,
+    ReloadReview,
+    Delete,
+}
+
+/// #990 (CHOICE-C): the Tùy chọn menu for the owner's audience request and its review, in the
+/// order of the former inline region. A request in review keeps its item, disabled; deleting
+/// comes last, after a separator. `locked` (a write or read in flight, an open edit) disables
+/// every item without hiding it.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn collection_options(
+    audience: &Audience,
+    review: &Review,
+    locked: bool,
+) -> Vec<MenuItem<CollectionOption>> {
+    let in_review = matches!(review, Review::Pending);
+    let request = match review {
+        Review::Approved => "Kiểm tra lại yêu cầu công khai",
+        Review::Rejected | Review::Retryable => "Gửi lại để duyệt",
+        Review::Idle | Review::Pending => "Gửi duyệt để công khai",
+    };
+    let mut items = vec![
+        MenuItem::new("request-public", request, CollectionOption::RequestPublic)
+            .disabled(locked || in_review),
+    ];
+    if matches!(audience, Audience::Public) {
+        items.push(
+            MenuItem::new(
+                "make-private",
+                "Chuyển về Chỉ mình tôi",
+                CollectionOption::MakePrivate,
+            )
+            .disabled(locked),
+        );
+    }
+    if in_review {
+        items.push(
+            MenuItem::new(
+                "reload-review",
+                "Tải lại trạng thái",
+                CollectionOption::ReloadReview,
+            )
+            .disabled(locked),
+        );
+    }
+    items.push(
+        MenuItem::new("delete", "Xóa bộ sưu tập…", CollectionOption::Delete)
+            .danger()
+            .separated()
+            .disabled(locked),
+    );
+    items
+}
+
+/// What the delete Dialog says goes and what stays (#990 AC-02): the collection and its order
+/// go; the member works stay on Bàn viết.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn delete_scope(members: usize) -> String {
+    if members == 0 {
+        "Bộ chưa có tác phẩm nào.".into()
+    } else {
+        format!("Bộ và thứ tự bị xóa. {members} tác phẩm vẫn còn trên Bàn viết.")
     }
 }
 
@@ -289,6 +359,92 @@ mod tests {
             pick_empty("  Mưa phố  "),
             "Không có tác phẩm nào khớp “Mưa phố”."
         );
+    }
+
+    /// One line per item: label, then `disabled` and `danger` marks; `—` is the separator.
+    fn options(audience: Audience, review: Review, locked: bool) -> Vec<String> {
+        collection_options(&audience, &review, locked)
+            .into_iter()
+            .flat_map(|item| {
+                let mut line = item.label.clone();
+                if item.disabled {
+                    line.push_str(" [disabled]");
+                }
+                if item.tone == vink_ui::MenuTone::Danger {
+                    line.push_str(" [danger]");
+                }
+                item.separated
+                    .then(|| "—".to_string())
+                    .into_iter()
+                    .chain([line])
+            })
+            .collect()
+    }
+
+    #[test]
+    fn options_menu_follows_the_review_state() {
+        assert_eq!(
+            options(Audience::Private, Review::Idle, false),
+            ["Gửi duyệt để công khai", "—", "Xóa bộ sưu tập… [danger]"]
+        );
+        assert_eq!(
+            options(Audience::Public, Review::Pending, false),
+            [
+                "Gửi duyệt để công khai [disabled]",
+                "Chuyển về Chỉ mình tôi",
+                "Tải lại trạng thái",
+                "—",
+                "Xóa bộ sưu tập… [danger]",
+            ],
+            "a request in review keeps its item, disabled, and offers a re-read"
+        );
+        assert_eq!(
+            options(Audience::Public, Review::Approved, false),
+            [
+                "Kiểm tra lại yêu cầu công khai",
+                "Chuyển về Chỉ mình tôi",
+                "—",
+                "Xóa bộ sưu tập… [danger]",
+            ]
+        );
+        for review in [Review::Rejected, Review::Retryable] {
+            assert_eq!(
+                options(Audience::Private, review, false),
+                ["Gửi lại để duyệt", "—", "Xóa bộ sưu tập… [danger]"]
+            );
+        }
+        assert_eq!(
+            options(Audience::Public, Review::Idle, true),
+            [
+                "Gửi duyệt để công khai [disabled]",
+                "Chuyển về Chỉ mình tôi [disabled]",
+                "—",
+                "Xóa bộ sưu tập… [disabled] [danger]",
+            ],
+            "a write in flight or an open edit locks every item without hiding it"
+        );
+        let keys: Vec<_> = collection_options(&Audience::Public, &Review::Pending, false)
+            .into_iter()
+            .map(|item| (item.key, item.intent))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                ("request-public".into(), CollectionOption::RequestPublic),
+                ("make-private".into(), CollectionOption::MakePrivate),
+                ("reload-review".into(), CollectionOption::ReloadReview),
+                ("delete".into(), CollectionOption::Delete),
+            ]
+        );
+    }
+
+    #[test]
+    fn delete_dialog_names_what_stays() {
+        assert_eq!(
+            delete_scope(3),
+            "Bộ và thứ tự bị xóa. 3 tác phẩm vẫn còn trên Bàn viết."
+        );
+        assert_eq!(delete_scope(0), "Bộ chưa có tác phẩm nào.");
     }
 
     #[test]

@@ -4,9 +4,9 @@ use leptos_router::{
     hooks::{use_navigate, use_query_map},
 };
 use vink_ui::{
-    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock,
-    FieldMode, FieldVariant, IconButton, IconName, Snackbar, SnackbarMessage, TextArea, TextField,
-    use_snackbar_timeout,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock, Dialog,
+    DialogRole, FieldMode, FieldVariant, IconButton, IconName, Menu, Snackbar, SnackbarMessage,
+    TextArea, TextField, use_snackbar_timeout,
 };
 
 use crate::account::Session;
@@ -14,7 +14,7 @@ use crate::api::collections as api;
 use crate::api::collections::Change;
 use crate::contract::{
     ApiError,
-    collections::{Audience, Command, Metadata, OwnerCollection, Review},
+    collections::{Command, Metadata, OwnerCollection},
 };
 use crate::navigation::NavigationGuard;
 
@@ -23,7 +23,9 @@ mod members;
 use super::super::DESK_PATH;
 const DETAIL_HEADING: &str = "edit-collection-heading";
 const EDIT_BUTTON: &str = "collection-edit-button";
-const OPTIONS_BUTTON: &str = "collection-options-button";
+/// The ⋮ Tùy chọn menu; the Menu primitive names its trigger `collection-options-trigger`.
+const OPTIONS_MENU: &str = "collection-options";
+const DELETE_DIALOG: &str = "collection-delete-dialog";
 const INDEX_HEADING: &str = "desk-collections-title";
 
 fn owner_href(id: &str) -> String {
@@ -561,8 +563,7 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
         })
     });
     let editing = RwSignal::new(false);
-    let options = RwSignal::new(false);
-    let confirm_delete = RwSignal::new(false);
+    let delete_open = RwSignal::new(false);
     let audience = Memo::new(move |_| {
         detail.with(|value| {
             value
@@ -606,31 +607,57 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
         false,
     );
 
-    let close_options = Callback::new(move |()| {
-        options.set(false);
-        confirm_delete.set(false);
-        super::super::super::focus_recovery(OPTIONS_BUTTON);
+    // #990 (CHOICE-C): ⋮ Tùy chọn lists what the review state allows. The Menu owns Escape,
+    // arrows and focus; choosing an item returns focus to ⋮ before its intent runs, so the delete
+    // Dialog hands focus back there when it closes.
+    let options = Signal::derive(move || {
+        let lock = locked.get() || editing.get();
+        detail.with(|value| {
+            value
+                .as_ref()
+                .map(|value| {
+                    super::collection_options(&value.requested_audience, &value.review, lock)
+                })
+                .unwrap_or_default()
+        })
     });
-    let keydown = move |event: web_sys::KeyboardEvent| {
-        if event.key() != "Escape" || event.is_composing() || editor.locked() {
-            return;
+    let choose = Callback::new(move |option: super::CollectionOption| match option {
+        super::CollectionOption::RequestPublic => {
+            if let Some(expected_metadata_version) = metadata_version() {
+                editor.command(
+                    id.get_value(),
+                    Command::RequestPublic {
+                        expected_metadata_version,
+                    },
+                );
+            }
         }
-        if confirm_delete.get_untracked() {
-            confirm_delete.set(false);
-            super::super::super::focus_recovery("delete-collection");
-        } else if options.get_untracked() {
-            close_options.run(());
-        } else {
-            return;
+        super::CollectionOption::MakePrivate => {
+            editor.command(id.get_value(), Command::MakePrivate)
         }
-        event.prevent_default();
-        event.stop_propagation();
-    };
+        super::CollectionOption::ReloadReview => editor.reload(),
+        super::CollectionOption::Delete => {
+            editor.notice.set(None);
+            editor.error.set(None);
+            delete_open.set(true);
+        }
+    });
+    // Back closes the open delete Dialog and stays here; while the App answers it stays open.
+    if let Some(guard) = use_context::<NavigationGuard>() {
+        let registration = guard.set_overlay(move |_| {
+            let open = delete_open.try_get_untracked() == Some(true);
+            if open && editor.busy.try_get_untracked() == Some(false) {
+                let _ = delete_open.try_set(false);
+            }
+            open
+        });
+        on_cleanup(move || guard.clear_overlay(registration));
+    }
     view! {
         <section class="vk-collections__detail" aria-labelledby=DETAIL_HEADING>
             <Button id="collection-index-back" variant=ButtonVariant::Text leading=IconName::ArrowBack
                 on_press=back>"Về Bộ sưu tập"</Button>
-            <header class="vk-collections__detail-heading" on:keydown=keydown>
+            <header class="vk-collections__detail-heading">
                 <span class="vk-collections__mark">{move || detail.with(|detail| detail.as_ref().map(|value| view! {
                     <Avatar name=value.summary.name.clone() identity_key=id.get_value()
                         size=AvatarSize::Medium kind=AvatarKind::Collection decorative=true />
@@ -648,22 +675,12 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                                     editor.notice.set(None);
                                     name.set(value.summary.name);
                                     description.set(value.summary.description.unwrap_or_default());
-                                    options.set(false);
-                                    confirm_delete.set(false);
                                     editing.set(true);
                                     super::super::super::focus_recovery("edit-collection-name");
                                 }
                             } />
-                        <IconButton id=OPTIONS_BUTTON icon=IconName::MoreVert label="Tùy chọn bộ sưu tập"
-                            controls="collection-settings" expanded=options
-                            state=move || action_state(editor.locked() || editing.get())
-                            on_press=move |()| {
-                                if options.get_untracked() {
-                                    close_options.run(());
-                                } else {
-                                    options.set(true);
-                                }
-                            } />
+                        <Menu id=OPTIONS_MENU label=Signal::stored("Tùy chọn bộ sưu tập".to_string())
+                            items=options on_select=choose />
                     </div>
                 </Show>
             </header>
@@ -698,66 +715,71 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                         }) />
                 </Show>
             </div>
-            <section id="collection-settings" class="vk-collections__settings" aria-label="Tùy chọn bộ sưu tập"
-                hidden=move || !options.get() || detail.with(Option::is_none)
-                on:keydown=keydown>
-                <Show when=move || options.get() && detail.with(Option::is_some)>
-                    <div class="vk-collections__actions">
-                        <Button variant=ButtonVariant::Text state=move || action_state(
-                                locked.get() || detail.with(|value| {
-                                    value.as_ref().is_some_and(|value| value.review == Review::Pending)
-                                })
-                            )
-                            on_press=move |()| {
-                                if let Some(expected_metadata_version) = metadata_version() {
-                                    editor.command(id.get_value(), Command::RequestPublic { expected_metadata_version });
-                                }
-                            }>{move || detail.with(|value| match value.as_ref().map(|value| &value.review) {
-                                Some(Review::Approved) => "Kiểm tra lại yêu cầu công khai",
-                                Some(Review::Rejected | Review::Retryable) => "Gửi lại để duyệt",
-                                _ => "Gửi duyệt để công khai",
-                            })}</Button>
-                        <Show when=move || detail.with(|value| value.as_ref().is_some_and(|value| value.requested_audience == Audience::Public))>
-                            <Button variant=ButtonVariant::Text state=move || action_state(locked.get())
-                                on_press=move |()| editor.command(id.get_value(), Command::MakePrivate)>"Chuyển về Chỉ mình tôi"</Button>
-                        </Show>
-                        <Show when=move || detail.with(|value| value.as_ref().is_some_and(|value| value.review == Review::Pending))>
-                            <Button variant=ButtonVariant::Text state=move || action_state(locked.get())
-                                on_press=move |()| editor.reload()>"Tải lại trạng thái"</Button>
-                        </Show>
-                        <Button id="delete-collection" variant=ButtonVariant::DangerText expanded=confirm_delete
-                            state=move || action_state(locked.get()) on_press=move |()| {
-                                if confirm_delete.get_untracked() {
-                                    confirm_delete.set(false);
-                                } else {
-                                    confirm_delete.set(true);
-                                    super::super::super::focus_recovery("collection-cancel-delete");
-                                }
-                            }>
-                            "Xóa bộ sưu tập"
-                        </Button>
-                    </div>
-                    <Show when=move || confirm_delete.get()>
-                        <p id="collection-delete-help">"Xóa bộ và thứ tự của bộ. Tác phẩm của bạn vẫn còn."</p>
-                        <div class="vk-collections__actions">
-                            <Button id="collection-cancel-delete" variant=ButtonVariant::Text
-                                state=move || action_state(editor.locked()) on_press=move |()| {
-                                    confirm_delete.set(false);
-                                    super::super::super::focus_recovery("delete-collection");
-                                }>"Hủy xóa"</Button>
-                            <Button variant=ButtonVariant::Danger described_by="collection-delete-help" state=move || action_state(locked.get())
-                                on_press=move |()| editor.command(id.get_value(), Command::Delete)>"Xác nhận xóa bộ"</Button>
-                        </div>
-                    </Show>
-                </Show>
-            </section>
             <Show when=move || detail.with(Option::is_some)>
-                <div hidden=move || editing.get() || confirm_delete.get()>
+                <div hidden=move || editing.get()>
                     <members::Members detail editor id locked />
                 </div>
             </Show>
+            <DeleteCollection open=delete_open editor id detail locked />
         </section>
     }.into_any()
+}
+
+/// #990 (CHOICE-D): confirm deleting in an alert Dialog that names what goes and what stays.
+/// Hủy comes first and takes the focus. While the App answers nothing dismisses it; a lost
+/// answer keeps it open with the error and a retry of the same intent. A confirmed delete
+/// leaves the detail, so the Dialog goes with it before the snackbar speaks.
+#[component]
+fn DeleteCollection(
+    open: RwSignal<bool>,
+    editor: Editor,
+    id: StoredValue<String>,
+    detail: RwSignal<Option<OwnerCollection>>,
+    locked: Signal<bool>,
+) -> impl IntoView {
+    let close = move || {
+        if !editor.busy.get_untracked() {
+            open.set(false);
+        }
+    };
+    let title = Signal::derive(move || {
+        detail.with(|value| {
+            value.as_ref().map_or_else(
+                || "Xóa bộ sưu tập?".into(),
+                |value| format!("Xóa “{}”?", value.summary.name),
+            )
+        })
+    });
+    // A detail that stopped reading (deleted elsewhere) has no count to state.
+    let scope = Signal::derive(move || {
+        detail.with(|value| {
+            value
+                .as_ref()
+                .map(|value| super::delete_scope(value.members.len()))
+                .unwrap_or_default()
+        })
+    });
+    view! {
+        <Dialog id=DELETE_DIALOG open title role=DialogRole::AlertDialog context=scope
+            block_dismiss=Signal::derive(move || editor.busy.get())
+            on_dismiss=move |_| close()
+            actions=move || view! {
+                <Button id="collection-cancel-delete" variant=ButtonVariant::Text
+                    state=move || action_state(editor.busy.get()) on_press=move |()| close()>"Hủy"</Button>
+                <Button id="collection-confirm-delete" variant=ButtonVariant::Danger
+                    state=move || action_state(locked.get())
+                    on_press=move |()| editor.command(id.get_value(), Command::Delete)>"Xóa bộ"</Button>
+            }>
+            <div class="vk-collections__dialog-feedback" aria-live="polite" data-testid="collection-delete-status">
+                <Show when=move || editor.busy.get()><p>"Đang xóa…"</p></Show>
+                {move || editor.error.get().map(|error| view! { <p role="alert">{error_text(error)}</p> })}
+            </div>
+            <Show when=move || editor.pending.with(Option::is_some) && !editor.busy.get()>
+                <Button id="collection-delete-retry" variant=ButtonVariant::Outlined
+                    on_press=move |()| editor.send()>"Thử lại thao tác"</Button>
+            </Show>
+        </Dialog>
+    }
 }
 
 pub(super) fn action_state(locked: bool) -> ActionState {
