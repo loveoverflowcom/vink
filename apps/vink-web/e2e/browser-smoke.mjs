@@ -695,7 +695,15 @@ class Page {
     });
   }
 
-  send(method, params) {
+  async send(method, params) {
+    // Headless Chrome paints only the front tab: a screenshot of a hidden one waits for a frame
+    // that never comes (CI: "no DevTools response within 30s" after a later tab took the front).
+    // A visible tab is left exactly as it is.
+    if (method === 'Page.captureScreenshot') {
+      const { result } = await this.cdp.send('Runtime.evaluate',
+        { expression: 'document.visibilityState', returnByValue: true }, this.sessionId);
+      if (result?.value === 'hidden') await this.cdp.send('Page.bringToFront', {}, this.sessionId);
+    }
     return this.cdp.send(method, params, this.sessionId);
   }
 
