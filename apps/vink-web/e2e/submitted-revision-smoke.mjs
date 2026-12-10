@@ -137,8 +137,13 @@ export async function submittedRevision(page, { check, request, author, reviewer
       await document.fonts.ready;
       const html = document.documentElement, banner = document.querySelector('${banner}');
       const doc = document.querySelector('${content} .vk-document');
-      const small = ['#submitted-back', '#submitted-edit', '.vk-reader-tags a']
-        .map(s => document.querySelector(s)).filter(Boolean).filter(el => el.getBoundingClientRect().height < 44).map(el => el.id || el.className);
+      // A Reader tag pill keeps its 36px look and reaches 44px through its hit area (#1003 fix):
+      // probe the pill's own target 22px above and below its centre.
+      const hit = el => { const r = el.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 12), y = r.top + r.height / 2;
+        return [y - 21.9, y + 21.9].every(at => el.contains(document.elementFromPoint(x, at))); };
+      const small = ['#submitted-back', '#submitted-edit'].map(s => document.querySelector(s)).filter(Boolean)
+        .filter(el => el.getBoundingClientRect().height < 44).map(el => el.id || el.className)
+        .concat([...document.querySelectorAll('.vk-reader-tags a')].filter(el => { el.scrollIntoView({block:'center'}); return !hit(el); }).map(el => el.className));
       return { page: html.scrollWidth - html.clientWidth, banner: banner.scrollWidth - banner.clientWidth,
         doc: doc.scrollWidth - doc.clientWidth, small };
     })()`);

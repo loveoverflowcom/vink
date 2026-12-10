@@ -1028,7 +1028,7 @@ async function rest(env) {
     appealWire.drop = { method: 'POST', suffix: '/appeals' };
     appealWire.failBefore = { method: 'GET', suffix: '/publication/review' };
     await author.click('[id^="start-appeal-"]');
-    await author.waitFor(`document.querySelector('[id^="appeal-reason-"]') && document.querySelector('#desk-review-history').hidden && !document.querySelector('#desk-review-history-toggle')`, 'Xem xét lại opens the reason field and folds history');
+    await author.waitFor(`document.querySelector('#review-appeal [id^="appeal-reason-"]') && !document.querySelector('#desk-review-history').checkVisibility() && !document.querySelector('#desk-review-history-toggle').checkVisibility()`, 'Xem xét lại replaces the result and its history with the reason step');
     await author.click('[id^="file-appeal-"]');
     await author.waitFor("document.querySelector('#desk-review-retry')", 'a failed read offers contextual retry');
     await author.capture('desk-review-read-error');

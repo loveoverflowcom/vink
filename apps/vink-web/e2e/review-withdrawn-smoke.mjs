@@ -173,18 +173,33 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.goto(`${author.base}/ban-viet/${work}/kiem-duyet`, `${author.base}/ban-viet?review=${work}`);
   await page.waitFor(`location.pathname === '/ban-viet' && location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal"]')`, 'legacy URL redirects to the author appeal action in Desk');
   await page.viewport(1280, 813);
+  // QĐ-07: Sửa bài follows the server's own action_required for the current decision.
+  const liveReview = await api(author, `/api/v1/works/${work}/publication/review`);
+  const liveDecision = liveReview.body.decisions.find(d => d.revision_id === revision && d.is_current);
+  const expectEdit = Boolean(liveDecision?.action_required) && !liveReview.body.appeals.some(a => a.revision_id === revision && a.decision_version === liveDecision.decision_version);
   const reviewLayout = await page.eval(`(() => {
     const dialog=document.querySelector('#desk-review'), title=document.querySelector('#desk-review-title'), close=document.querySelector('#desk-review-close');
-    const status=document.querySelector('#desk-review-content .vk-review-status'), name=document.querySelector('#desk-review-content .vk-review__title');
-    const reason=document.querySelector('#desk-review-content .vk-review-message'), action=document.querySelector('[id^="start-appeal"]');
+    const status=document.querySelector('#desk-review-content .vk-review-status'), name=document.querySelector('#review-work-title');
+    const reason=document.querySelector('#desk-review-content .vk-review-message'), action=document.querySelector('[id^="start-appeal"]'), edit=document.querySelector('#review-edit');
     const a=title.getBoundingClientRect(), b=close.getBoundingClientRect(), s=status.getBoundingClientRect(), n=name.getBoundingClientRect(), m=reason.getBoundingClientRect(), c=action.getBoundingClientRect();
-    return {header:title.textContent.trim(), sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height, width:dialog.getBoundingClientRect().width,
-      nameBeforeStatus:n.bottom<=s.top+1, messageAfterStatus:m.top>=s.bottom-1, actionAfterMessage:c.top>=m.bottom-1, actionHeight:c.height,
-      noField:!document.querySelector('[id^="appeal-reason"]'), filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius), message:reason.querySelector('.vk-review-message__text')?.textContent.trim()};
+    const titleStyle=getComputedStyle(title), statusStyle=getComputedStyle(status);
+    return {header:title.textContent.trim(), titleSize:titleStyle.fontSize, titleWeight:titleStyle.fontWeight, statusSize:statusStyle.fontSize,
+      sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height, width:dialog.getBoundingClientRect().width,
+      statusBeforeName:s.bottom<=n.top+1, messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1, actionHeight:c.height,
+      noField:!document.querySelector('[id^="appeal-reason"]'), filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius),
+      message:reason.querySelector('.vk-review-message__text')?.textContent.trim(), label:reason.querySelector('.vk-review-message__label')?.textContent,
+      edit:edit?.getAttribute('href') ?? null, editFirst:!edit || Boolean(edit.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING),
+      submitted:document.querySelector('#review-submitted')?.getAttribute('href'), publicPage:Boolean(document.querySelector('#review-public-page')),
+      leaked:document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)})};
   })()`);
-  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 && reviewLayout.width <= 460 &&
-    reviewLayout.nameBeforeStatus && reviewLayout.messageAfterStatus && reviewLayout.actionAfterMessage && reviewLayout.actionHeight >= 44 && reviewLayout.noField && reviewLayout.filled && reviewLayout.radius >= 12 && reviewLayout.message,
-    `#477 R1 Desk dialog keeps one verdict block, a 456px frame and a filled Xem xét lại action ${JSON.stringify(reviewLayout)}`);
+  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.titleSize === '14px' && reviewLayout.titleWeight === '600' && reviewLayout.statusSize === '24px' &&
+    reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 && reviewLayout.width <= 460 &&
+    reviewLayout.statusBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage && reviewLayout.actionHeight >= 44 && reviewLayout.noField &&
+    reviewLayout.filled === !expectEdit && reviewLayout.radius >= 12 && reviewLayout.message && reviewLayout.label === 'Lời nhắn kiểm duyệt' && !reviewLayout.leaked,
+    `#1003 AC-01 R8 Desk dialog: 14/600 title, 24px result first, then the work card, message and actions in a 456px frame ${JSON.stringify(reviewLayout)}`);
+  check(reviewLayout.edit === (expectEdit ? `/ban-viet/${work}` : null) && reviewLayout.editFirst &&
+    reviewLayout.submitted === `/ban-viet/${work}/ban/${revision}` && !reviewLayout.publicPage,
+    `#1003 AC-02/03 Sửa bài matches the server's action_required (${expectEdit}); Xem bản đã gửi names the revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
   // Keep the original decision visible in a second tab while the first files the appeal.
   const stale = await openPage();
   await stale.viewport(390, 844);
@@ -197,6 +212,26 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const heldAppeal = await holdAnswer(page, 'POST', appealPath);
   await page.click('[id^="start-appeal"]');
   await page.waitFor(`document.activeElement?.id?.startsWith('appeal-reason') && document.querySelector('[id^="cancel-appeal"]')`, '#477 Xem xét lại opens and focuses the optional reason with Hủy and Gửi');
+  check(await page.eval(`(() => {
+    const step=document.querySelector('#review-appeal'), send=document.querySelector('[id^="file-appeal"]'), cancel=document.querySelector('[id^="cancel-appeal"]');
+    return Boolean(step) && !document.querySelector('#review-verdict').checkVisibility() && !document.querySelector('.vk-review__body').checkVisibility()
+      && step.querySelector('#review-appeal-title')?.tagName === 'H3' && document.querySelector('#appeal-back')?.getBoundingClientRect().width >= 44
+      && send.textContent.trim() === 'Gửi yêu cầu' && cancel.textContent.trim() === 'Hủy' && cancel.classList.contains('vk-ui-button--text')
+      && Boolean(send.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector('#desk-review-title').checkVisibility();
+  })()`), '#1003 QĐ-08 Xem xét lại replaces the dialog content with its step: back arrow, Gửi yêu cầu, then a text Hủy');
+  const draftReason = 'Lý do đang soạn, có dấu tiếng Việt.';
+  await page.typeAtEnd('textarea[id^="appeal-reason-"]', draftReason);
+  await page.key('Escape');
+  await page.waitFor(`document.querySelector('#desk-review').open && !document.querySelector('#review-appeal') && document.activeElement?.id?.startsWith('start-appeal')`,
+    '#1003 QĐ-08 Escape in the step returns to the result, keeps the dialog open and focuses Xem xét lại');
+  await page.click('[id^="start-appeal"]');
+  await page.waitFor(`document.activeElement?.id?.startsWith('appeal-reason') && document.activeElement.value === ${JSON.stringify(draftReason)}`,
+    '#1003 QĐ-08 the step reopens with the typed reason');
+  await page.click('#appeal-back');
+  await page.waitFor(`!document.querySelector('#review-appeal') && document.activeElement?.id?.startsWith('start-appeal')`, '#1003 QĐ-08 the back arrow returns to the result');
+  check(appealRequests.count() === 0, '#1003 QĐ-08 leaving the step by Escape or the back arrow sends nothing');
+  await page.click('[id^="start-appeal"]');
+  await page.waitFor(`document.activeElement?.id?.startsWith('appeal-reason')`, 'reason step reopens for the reflow matrix');
   for (const width of [320, 390, 834, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
     await page.viewport(width, 900);
     const field = await page.eval(`(async () => {
@@ -228,6 +263,16 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.click('[id^="cancel-appeal"]');
   await page.waitFor(`!document.querySelector('[id^="appeal-reason"]') && document.activeElement?.id?.startsWith('start-appeal')`, '#477 Hủy closes the field and returns focus to Xem xét lại');
   check(appealRequests.count() === 0, '#477 opening and cancelling the field sends nothing');
+  // QĐ-08: Escape on the step goes back first; only the next Escape closes the dialog.
+  await page.click('[id^="start-appeal"]');
+  await page.waitFor(`document.activeElement?.id?.startsWith('appeal-reason')`, 'reason step opens before the double Escape');
+  await page.key('Escape');
+  await page.waitFor(`document.querySelector('#desk-review').open && document.activeElement?.id?.startsWith('start-appeal')`, '#1003 QĐ-08 the first Escape only leaves the step');
+  await page.key('Escape');
+  await page.waitFor(`!document.querySelector('#desk-review').open && location.search === ''`, '#1003 QĐ-08 the second Escape closes the dialog');
+  check(appealRequests.count() === 0, '#1003 QĐ-08 the double Escape sends nothing');
+  await page.goto(`${author.base}/ban-viet?review=${work}`);
+  await page.waitFor(`document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal"]')`, 'the dialog reopens for the real appeal');
   await page.click('[id^="start-appeal"]');
   await page.waitFor(`document.querySelector('[id^="file-appeal"]')`, '#477 reason field reopens');
   await page.click('[id^="file-appeal"]');
@@ -300,11 +345,13 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     await page.send('Fetch.disable');
   }
   await page.goto(`${author.base}${historicalPath}`);
-  await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Quyết định cũ')`, 'an exact historical decision opens without looking up a Desk row');
+  await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Quyết định trước đây')`, 'an exact historical decision opens without looking up a Desk row');
   await page.waitFor(`document.activeElement?.id === 'desk-decision-back'`, 'exact decision places focus on its back link');
   check(await page.eval(`document.querySelector('#desk-review-content').innerText.includes('Cần xem lại chính sách')
     && document.querySelector('#desk-review-content').innerText.includes('Đã chấp nhận xem xét lại')
-    && !document.querySelector('[id^="file-appeal"],[id^="start-appeal"]')`), 'history renders the old reason and resolved appeal, without a new action');
+    && !document.querySelector('[id^="file-appeal"],[id^="start-appeal"],#review-edit')
+    && document.querySelector('#review-superseded')?.textContent === 'Quyết định trước đây'
+    && document.querySelector('#review-current-state')?.textContent === 'Kết quả hiện tại của bản này: Đã duyệt'`), '#1003 AC-04 the old decision keeps its reason and resolved appeal, names the revision\'s current result and offers no action');
   const historySelector = '#desk-review-history';
   const historyToggle = '#desk-review-history-toggle';
   const historyOpen = `(document.querySelector('${historySelector}') && !document.querySelector('${historySelector}').hidden)`;
@@ -325,7 +372,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const expandedAX = await historyAX(page, historyToggle);
   check(expandedAX.name?.includes('Lịch sử') && expandedAX.expanded === true,
     '#706 exact history exposes expanded state in Chrome AX');
-  check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã duyệt') && document.querySelector('${historySelector}').querySelector('[data-review-revision]')?.textContent === '${revision}' && !document.querySelector('${historySelector} :is([id^="file-appeal"],[id^="start-appeal"])')`),
+  check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã duyệt') && document.querySelector('${historySelector}').querySelector('[data-review-revision]')?.dataset.reviewRevision === '${revision}' && !document.querySelector('${historySelector}').innerText.includes('${revision}') && !document.querySelector('${historySelector} :is([id^="file-appeal"],[id^="start-appeal"])')`),
     '#706 current newer decision remains visible without an unauthorized action');
   await page.capture('review-history-expanded');
   for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {

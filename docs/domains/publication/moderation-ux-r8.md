@@ -10,8 +10,19 @@ và [quy ước ngày giờ](../../design-system/time-formatting.md). Luật đ�
 **Trạng thái.** Chủ sản phẩm giao Claude chốt QĐ-01..10 trong chat ngày 10/12/2026 sau hai review
 độc lập. Registry ghi [VDR-AUTHOR-REVIEW-R8@r1](../../decisions/proposals/publication/VDR-AUTHOR-REVIEW-R8.r1.toml)
 ở `PENDING`: đây là hướng sản phẩm theo ủy quyền, chưa phải signoff digest. Triển khai: lát 1 chỉ
-sửa viền focus của dialog. Lát 3 (#1002) triển khai `#submitted-revision`. Phần dialog, trang exact và
-bước Xem xét lại vẫn `NOT_IMPLEMENTED` tới lát 4 (#1003).
+sửa viền focus của dialog. Lát 3 (#1002) triển khai `#submitted-revision`. Lát 4 (#1003) triển khai
+`#desk-review`, `#exact-review` và `#review-appeal` trong
+[desk_review.rs](../../../apps/vink-web/src/pages/desk_review.rs): `IMPLEMENTED`. Esc ở bước Xem xét lại
+không cần hook mới trong primitive `Dialog`: bước tự tiêu thụ phím Escape, còn `on_dismiss` của Bàn
+viết hỏi bước đang mở trước khi đóng.
+
+**Bằng chứng #1003.** Unit Web `desk_review::tests` (thứ tự R8, không RevisionId trên màn, link bản,
+Sửa bài theo luật exact, quyết định cũ, bước thay nội dung) và các bước Web trong scenario `review`,
+`notifications`, `publication`, `evaluator-message` đã cập nhật theo cây vùng này. `review` và
+`notifications` chạy đạt ở máy local. `publication` và `evaluator-message` dừng ở hai lỗi có sẵn trên
+develop, ngoài Kiểm duyệt (focus sau “Gửi lại” ở Editor; tab người đọc treo sau bước #732); các bước
+R8 của chúng trước điểm dừng đều đạt. Lệnh, SHA và kết quả từng AC ghi trong PR của #1003. Ảnh đối
+chiếu D1–D5, M1–M3, P1 và regression Web đầy đủ thuộc phiên capture sau, chưa ghi kết quả.
 
 **Nguồn thiết kế.** [Canvas Kiểm duyệt R8](https://claude.ai/artifact/DBaEnxG73DByEbzEQsekkb)
 (Claude Design, riêng tư; artboard R7, D1–D5, M1–M3, P1, V1, V2). Phiên ghi tài liệu này không mở
@@ -99,7 +110,7 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 | Lời nhắn | Có / thiếu / lý do kết luận | Nhãn “Lời nhắn kiểm duyệt”. Bản từ chối thiếu lời nhắn: “Không có lời nhắn.” Lý do kết luận thay lời nhắn gốc. |
 | Hành động | `action_required`, chưa có hồ sơ, quyết định hiện hành | “Sửa bài” và “Xem xét lại” theo server. Hồ sơ đã gửi: receipt hiện có, không hủy. |
 | Xem xét lại | Đang soạn, IME tổ hợp, đang gửi, lỗi phục hồi được, đã ghi nhận | Gửi khóa khi IME còn tổ hợp và khi đang gửi; giữ chữ khi lỗi và khi quay lại; “Đã ghi nhận · Đang xem xét” sau receipt. |
-| Lịch sử | Rỗng / có mục | Không có hàng Lịch sử khi rỗng. Mỗi mục có “Xem bản này” tới đúng revision. |
+| Lịch sử | Rỗng / có mục | Không có hàng Lịch sử khi rỗng. Mỗi mục có “Xem bản này” tới đúng revision. Quyết định hiện hành của một bản khác vẫn có “Xem xét lại” khi server cho phép (giữ nghiệp vụ R7); nút mở cùng bước `#review-appeal`. |
 | Dialog | Đang tải / lỗi tạm thời / thiếu quyền hoặc sai đích | Giữ hành vi hiện hành: đang đọc, “Thử lại” chỉ gửi GET, thông báo riêng cho đích không mở được. |
 | Bản đã gửi | Đang tải / 200 / 401 / 404 / 503 | Tải nhẹ; nội dung + banner; mời đăng nhập; “Không mở được bản này”; “Thử lại” chỉ gửi GET. |
 | Bản đã gửi | `/publication/review` lỗi | Vẫn hiện nội dung; banner không có chip kết quả, có “Thử lại”. |
