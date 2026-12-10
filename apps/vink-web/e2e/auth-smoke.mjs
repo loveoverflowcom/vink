@@ -403,7 +403,10 @@ export async function authWeb(page, { args, check, openPage }) {
   check(await desk.eval(`!document.body.textContent.includes(${JSON.stringify(TITLE_A)})`), "a reload shows B's desk only");
 
   await contextualReaderAuth(other, { args, check, openPage, seen: ctx.seen });
-  // #388 on the shipped SSR/hydration path, with B's real session.
+  // #388 on the shipped SSR/hydration path, with B's real session. The isolated guest tab of
+  // contextualReaderAuth was last in front; a background tab gets no frame, so the Saved
+  // geometry capture would wait out Page.captureScreenshot (CI: no response within 30s).
+  await other.send('Page.bringToFront');
   await readerSaveSsr(other, { args, check });
 
   const discussionReader = await discussionSessionRaces(other, ctx, mailA, mailB, openPage, check);
