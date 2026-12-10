@@ -182,12 +182,16 @@ mod owner {
         .await
     }
 
+    /// The owner's works for the add dialog: newest first, narrowed by the server's `q` search.
     pub(crate) async fn works(
         principal: &str,
+        query: &str,
+        limit: usize,
         cursor: Option<&str>,
     ) -> Result<AuthorWorkList, ApiError> {
-        let path = super::super::drafts_path("", crate::draft_list::DraftSort::Title, 24, cursor)
-            .replacen("/api/v1/drafts?", "/api/v1/author/works?", 1);
+        let path =
+            super::super::drafts_path(query, crate::draft_list::DraftSort::Recent, limit, cursor)
+                .replacen("/api/v1/drafts?", "/api/v1/author/works?", 1);
         get(
             &operations::PRODUCT_DRAFTS_LIST_AUTHOR_WORKS,
             &path,
