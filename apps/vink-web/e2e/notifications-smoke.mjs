@@ -554,7 +554,8 @@ async function workDecisionGeometry(page, check, editHref) {
       if (!edit) return null;
       const css = getComputedStyle(edit);
       const text = document.createRange();
-      text.selectNodeContents(edit);
+      // Count the label's line boxes; the leading icon is not a text line (#975 XB-04).
+      text.selectNodeContents(edit.querySelector('.vk-ui-button__label') ?? edit);
       const lines = text.getClientRects().length;
       const verticalInsets = [css.paddingBlockStart, css.paddingBlockEnd,
         css.borderBlockStartWidth, css.borderBlockEndWidth].reduce((total, value) => total + parseFloat(value), 0);
@@ -574,6 +575,16 @@ async function workDecisionGeometry(page, check, editHref) {
     [834, 900, 'light', 150], [320, 440, 'dark', 200],
   ]) {
     await preferences(page, width, theme, scale, height);
+    // Chromium keeps a stale inherited font-size on the button label spans after the inline root
+    // font-size change (the parent reads 21px, the label still 14px at 150%). Rebuild the actions'
+    // styles before measuring; real text size is set before load, so this is harness-only.
+    await page.eval(`(() => {
+      const actions = document.querySelector('main .vk-review-actions');
+      const active = document.activeElement;
+      actions.style.display = 'none'; void actions.offsetHeight;
+      actions.style.display = ''; void actions.offsetHeight;
+      if (active && actions.contains(active)) active.focus({ preventScroll: true });
+    })()`);
     const closed = await measure();
     await page.click(history);
     await page.waitFor("document.querySelector('#desk-review-history:not([hidden])')",
@@ -1102,6 +1113,13 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     'AC-04 work decision uses the exact revision and eligible appeal action');
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main .vk-review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
     '#477 R1 exact decision stacks Sửa bài before Xem xét lại');
+  check(await page.eval(`(() => { const edit=document.querySelector('main a[href="/ban-viet/${work}"]');
+      const back=document.querySelector('#desk-decision-back');
+      const rows=Array.from(document.querySelectorAll('.vk-review__meta > p:not(.vk-review__old)'), row => row.getBoundingClientRect().height);
+      return getComputedStyle(edit).textDecorationLine === 'none' && Boolean(edit.querySelector('svg[data-icon]'))
+        && (!back || (back.textContent.trim() === 'Bàn viết' && back.getAttribute('aria-label') === 'Về Bàn viết'))
+        && Math.max(...rows) - Math.min(...rows) <= 2; })()`),
+    '#975 XB-04/05/06 Sửa bài has no underline and an icon, the back link names Bàn viết, metadata rows share one rhythm');
   check(await page.eval(`document.querySelector('.vk-review__meta [data-review-revision]')?.textContent === ${JSON.stringify(selectedWork.revision_id)}
     && document.querySelector('.vk-review__meta')?.innerText.includes('Thời điểm quyết định')`),
     '#894 exact decision metadata uses the notified revision ID and an explicit decision time label');

@@ -359,8 +359,8 @@
   background-color: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
+/* #975 XB-12: a static text label, not a control: no pill surface. */
 .vk-discussion-static-endorsement {
-  background: var(--vk-surface-container-high);
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-label-size);
   font-weight: var(--vk-type-label-weight);

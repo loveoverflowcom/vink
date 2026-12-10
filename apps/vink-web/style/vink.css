@@ -1379,6 +1379,17 @@ a {
 }
 .vk-publication p { margin: 0; overflow-wrap: anywhere; }
 .vk-publication__live:empty { display: none; }
+.vk-publication__status {
+  color: var(--vk-on-surface);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-label-line-height);
+}
+.vk-publication__live {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+}
 .vk-publication > .vk-editor-recovery { padding: var(--vk-space-3); }
 /* The recovery notice sits inside the region's own surface, so its padding comes on top of the
    region's. When the region is narrow for its text (rem-relative: it is reached at 200% text on a
@@ -3935,6 +3946,12 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-review__work { display: grid; gap: 2px; min-inline-size: 0; }
 .vk-review__title { margin: 0; font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); }
 .vk-review__meta { display: grid; gap: var(--vk-space-1); min-inline-size: 0; color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+/* #975 XB-06: the decision time's disclosure keeps a 44px hit area without growing its line, so
+   the metadata rows share one rhythm. Neighbouring rows are static text, never a second target. */
+.vk-review__meta [data-review-time] .vk-time-disclosure { position: relative; min-block-size: 0; }
+.vk-review__meta [data-review-time] .vk-time-disclosure::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block: calc((100% - 44px) / 2);
+}
 .vk-review__old { font-weight: var(--vk-type-label-weight); }
 .vk-review__verdict { display: grid; gap: var(--vk-space-3); padding: var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-surface-container-low); min-inline-size: 0; }
 .vk-review-status { display: flex; align-items: center; gap: var(--vk-space-3); min-inline-size: 0; font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-section-weight); }

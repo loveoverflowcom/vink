@@ -988,7 +988,7 @@ fn discussion_comment(
                     {move || {
                         if read_only.get() {
                             view! {
-                                <span class="vk-discussion-static-endorsement inline-flex items-center gap-[6px] [padding:6px_12px] rounded-vk-full" data-endorsement-readonly=endorsement_id.clone()>
+                                <span class="vk-discussion-static-endorsement inline-flex items-center gap-[6px]" data-endorsement-readonly=endorsement_id.clone()>
                                     <Icon name=IconName::HeartOutline size=IconSize::Small />
                                     <span>"Ưng"</span>
                                 </span>

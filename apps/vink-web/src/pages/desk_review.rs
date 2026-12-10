@@ -226,7 +226,7 @@ pub(super) fn ExactDeskDecision(session: Session) -> impl IntoView {
     });
     view! {
         <section class="vk-notif-page vk-notif-decision" aria-label="Kết quả kiểm duyệt">
-            <vink_ui::BackLink attr:id="desk-decision-back" href="/ban-viet" label="Kết quả kiểm duyệt" />
+            <vink_ui::BackLink attr:id="desk-decision-back" href="/ban-viet" label="Bàn viết" />
             <For each=move || session.profile_scope.get().zip(target.with(exact_target)) key=Clone::clone
                 children=move |(scope, target)| view! { <ReviewDetails target session scope /> } />
             <Show when=move || session.profile_scope.with(Option::is_none)>
@@ -1226,7 +1226,10 @@ fn revision_review(
                     view! {
                         {action_required.then(|| view! {
                             <Show when=move || !composing_main.get()>
-                                <a href=edit_href.clone() class=ButtonVariant::Filled.classes()>"Sửa bài"</a>
+                                <a href=edit_href.clone() class=ButtonVariant::Filled.classes()>
+                                    <vink_ui::Icon name=IconName::Edit size=vink_ui::IconSize::Small />
+                                    <span class="vk-ui-button__label">"Sửa bài"</span>
+                                </a>
                             </Show>
                         })}
                         {appeal_buttons(if action_required { ButtonVariant::Tonal } else { ButtonVariant::Filled })}

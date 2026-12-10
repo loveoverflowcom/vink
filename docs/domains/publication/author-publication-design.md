@@ -50,8 +50,8 @@ Screen #draft-editor — /ban-viet/{id}
   Region #work-options — Tùy chọn bài viết (bg-content, cùng mặt nền với Bàn viết)
     Region #publication — section (tabindex=-1, nền trong suốt, không border, không container riêng)
       Region #audience-choice — Switch “Công khai” (#audience-public, không nhãn Bật/Tắt)
-      Region #publication-live — một dòng role=status cho tiến trình/xác nhận (ẩn khi rỗng)
-      Text #publication-status — một dòng trạng thái ngắn gọn từ dữ kiện máy chủ
+      Text #publication-status — một dòng trạng thái ngắn gọn từ dữ kiện máy chủ (label, on-surface; đứng trước)
+      Region #publication-live — một dòng role=status cho tiến trình/xác nhận (caption, on-surface-variant; ẩn khi rỗng; #975 XB-09)
       Region #publication-recovery — thông báo mất phản hồi/xung đột/lỗi kèm hành động phục hồi (chỉ khi có sự cố)
       Region #publication-actions — đúng một hành động chính theo trạng thái (ẩn khi không có hành động)
       Link #editor-review-status — “Xem kết quả kiểm duyệt” → /ban-viet?review={id} (chỉ hiện khi cần)
