@@ -312,21 +312,48 @@ where
 
     let row = move |item: MenuItem<T>| {
         let MenuItem {
-            label,
+            key,
             icon,
             tone,
-            disabled,
             separated,
-            intent,
             ..
         } = item;
+        // Rows are keyed, so a caller's later list (an edge reached, a write pending, a new
+        // label) reaches an existing row through these reads, never through a stale copy.
+        let key = StoredValue::new(key);
+        let disabled = Signal::derive(move || {
+            items.with(|list| {
+                key.with_value(|key| {
+                    list.iter()
+                        .find(|item| &item.key == key)
+                        .is_none_or(|item| item.disabled)
+                })
+            })
+        });
+        let label = Signal::derive(move || {
+            items.with(|list| {
+                key.with_value(|key| {
+                    list.iter()
+                        .find(|item| &item.key == key)
+                        .map(|item| item.label.clone())
+                        .unwrap_or_default()
+                })
+            })
+        });
         let activate = move |event: leptos::ev::MouseEvent| {
             event.prevent_default();
-            if disabled {
+            let intent = items.with_untracked(|list| {
+                key.with_value(|key| {
+                    list.iter()
+                        .find(|item| &item.key == key && !item.disabled)
+                        .map(|item| item.intent.clone())
+                })
+            });
+            let Some(intent) = intent else {
                 return;
-            }
+            };
             close(true);
-            on_select.run(intent.clone());
+            on_select.run(intent);
         };
         view! {
             {separated.then(|| view! {
@@ -338,13 +365,13 @@ where
                 tabindex="-1"
                 class="vk-ui-menu__item"
                 data-tone=tone.id()
-                aria-disabled=disabled.then_some("true")
+                aria-disabled=move || disabled.get().then_some("true")
                 on:click=activate
             >
                 {icon.map(|name| view! {
                     <span class="vk-ui-menu__icon"><Icon name /></span>
                 })}
-                <span class="vk-ui-menu__label">{label}</span>
+                <span class="vk-ui-menu__label">{move || label.get()}</span>
             </button>
         }
     };
@@ -438,7 +465,6 @@ fn place(trigger: NodeRef<leptos::html::Button>, list: NodeRef<leptos::html::Div
         return;
     }
     let rect = trigger.get_bounding_client_rect();
-    let size = list.get_bounding_client_rect();
     // The layout viewport excludes a classic vertical scrollbar, unlike innerWidth.
     let width = document()
         .document_element()
@@ -446,6 +472,13 @@ fn place(trigger: NodeRef<leptos::html::Button>, list: NodeRef<leptos::html::Div
         .filter(|width| *width > 0.0)
         .or_else(|| window().inner_width().ok().and_then(|v| v.as_f64()))
         .unwrap_or(320.0);
+    // Large text grows the 13rem minimum past a narrow viewport, and a minimum beats a maximum
+    // in CSS: cap both by the layout viewport so the list keeps its edge margins.
+    let style = web_sys::HtmlElement::style(&list);
+    let room = (width - 2.0 * MENU_EDGE).max(0.0);
+    let _ = style.set_property("max-inline-size", &format!("min(20rem, {room}px)"));
+    let _ = style.set_property("min-inline-size", &format!("min(13rem, {room}px)"));
+    let size = list.get_bounding_client_rect();
     let height = window()
         .inner_height()
         .ok()
@@ -478,9 +511,16 @@ fn place(trigger: NodeRef<leptos::html::Button>, list: NodeRef<leptos::html::Div
         width,
         usable_bottom,
     );
-    let style = web_sys::HtmlElement::style(&list);
     let _ = style.set_property("left", &format!("{}px", placement.left));
     let _ = style.set_property("top", &format!("{}px", placement.top));
+    // A query container, transform or filter on an ancestor becomes the fixed list's containing
+    // block, which shifts it by that block's offset. Correct by where the browser put it.
+    let placed = list.get_bounding_client_rect();
+    let (dx, dy) = (placed.left() - placement.left, placed.top() - placement.top);
+    if dx.abs() > 0.5 || dy.abs() > 0.5 {
+        let _ = style.set_property("left", &format!("{}px", placement.left - dx));
+        let _ = style.set_property("top", &format!("{}px", placement.top - dy));
+    }
     let _ = list.set_attribute("data-side", if placement.above { "above" } else { "below" });
     let _ = list.set_attribute("data-placed", "");
 }

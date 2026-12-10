@@ -3968,24 +3968,43 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__grip[draggable="false"] { cursor: default; }
 /* #987: the list is the easiest part to scan, so titles stay in body weight. */
 .vk-collections__member-title { font-weight: var(--vk-type-body-weight); }
-.vk-collections__options:not([hidden]) {
-  grid-column: 1 / -1;
-  justify-self: end;
-  display: grid;
-  max-inline-size: 100%;
-  margin: var(--vk-space-1);
-  padding: var(--vk-space-1);
-  background: var(--vk-surface-container);
-  border-radius: var(--vk-radius-md);
+/* #989: a dragged row is tonal with a dashed edge and says so in its title. */
+.vk-collections__detail .vk-collections__member--dragging {
+  color: var(--vk-on-secondary-container);
+  outline: 2px dashed var(--vk-primary);
+  outline-offset: -2px;
 }
-.vk-collections__options button { min-block-size: var(--vk-size-hit-target); justify-content: start; inline-size: 100%; white-space: normal; }
-.vk-collections__options > :last-child { border-block-start: 1px solid var(--vk-outline-variant); }
+.vk-collections__drag-note {
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-label-weight);
+}
+/* #989: order news from a re-read sits on the list it describes, tonal rather than an error. */
+.vk-collections__order-notice-host:empty { display: none; }
+.vk-collections__order-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  margin-block: var(--vk-space-3) 0;
+  padding: var(--vk-space-1) var(--vk-space-1) var(--vk-space-1) var(--vk-space-3);
+  border-radius: var(--vk-radius-control-48);
+  background: var(--vk-tertiary-container);
+  color: var(--vk-on-tertiary-container);
+}
+.vk-collections__order-notice > span { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-collections__order-notice .vk-ui-icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--vk-size-hit-target);
+  min-block-size: var(--vk-size-hit-target);
+  color: inherit;
+}
 .vk-collections__picker-row { justify-content: space-between; }
 .vk-collections__detail ol.vk-collections__items { container: vk-collection-members / inline-size; }
 @container vk-collection-members (max-width: 12rem) {
   .vk-collections__member { grid-template-columns: auto 1fr; }
   .vk-collections__member-title { grid-column: 1 / -1; grid-row: 1; }
-  .vk-collections__member > .vk-ui-icon-button { justify-self: end; }
+  .vk-collections__member > .vk-ui-menu { justify-self: end; }
 }
 
 

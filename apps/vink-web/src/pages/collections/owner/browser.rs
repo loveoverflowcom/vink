@@ -49,6 +49,8 @@ struct Editor {
     /// A modal owns the confirmation (#988): its rows show what the App confirmed, and a
     /// snackbar would sit behind the scrim, inert to assistive technology.
     quiet: RwSignal<bool>,
+    /// A reorder met a newer order (#989): the re-read list is the answer, said beside it.
+    order_changed: RwSignal<bool>,
 }
 
 #[derive(Clone)]
@@ -87,6 +89,7 @@ impl Editor {
             error: RwSignal::new(None),
             notice: RwSignal::new(None),
             quiet: RwSignal::new(false),
+            order_changed: RwSignal::new(false),
         }
     }
 
@@ -142,6 +145,7 @@ impl Editor {
         self.busy.set(true);
         self.error.set(None);
         self.notice.set(None);
+        self.order_changed.set(false);
         self.guarded.set(false);
         let principal = self.principal.get_value();
         leptos::task::spawn_local(async move {
@@ -189,7 +193,15 @@ impl Editor {
                             self.reload();
                         }
                     }
-                    self.error.set(Some(error));
+                    let command = match &intent.change {
+                        Change::Create(_) => None,
+                        Change::Collection(_, command) => Some(command),
+                    };
+                    if super::order_conflict(command, &error) {
+                        self.order_changed.set(true);
+                    } else {
+                        self.error.set(Some(error));
+                    }
                 }
             }
             self.busy.set(false);
@@ -259,6 +271,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
         move |selected, _, _| {
             editor.guarded.set(false);
             editor.error.set(None);
+            editor.order_changed.set(false);
             if selected.is_some() {
                 restore_index.set(false);
                 window().scroll_to_with_x_and_y(0.0, 0.0);
