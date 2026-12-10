@@ -390,7 +390,7 @@ Cạnh phụ thuộc đi xuống: `http/staff_analytics` → `persistence/analyt
 | Qua nửa đêm Việt Nam | Lượt lúc 16:59:59Z và 17:00:00Z cùng ngày UTC | Hai ngày Việt Nam khác nhau |
 | Ngày chưa chốt | Đang ở giữa ngày D | D chỉ vào “Hôm nay · tạm tính”, không vào kỳ 7 ngày |
 | Kỳ trước bằng 0 | Kỳ trước 0, kỳ này 5 | “mới phát sinh”, không % |
-| Ngày trước mốc thu | Kỳ bắt đầu trước `counted_since` | `partial` hoặc `not_collected`, không 0 |
+| Ngày trước mốc thu | Kỳ bắt đầu trước `coverage_from` của nguồn (Lượt xem: ngày của `work_view_counting.started_at`) | `partial` hoặc `not_collected`, không 0 |
 | Mẫu bằng 0 | Không cohort nào trong kỳ | Lý do “không có cohort”, không 0% |
 | Mẫu nhỏ | 4 tác phẩm hoặc 2 tác giả trong nhóm | `suppressed` + ẩn bổ sung |
 | Vòng đời | Ẩn, rút, xóa tác phẩm; xóa tài khoản; replay job cũ | Không xuất hiện lại |
