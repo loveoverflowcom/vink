@@ -9,10 +9,10 @@ use vink_ui::{
     AvatarSize, Button, ButtonKind, ButtonVariant, Checkbox, ChoiceOption, CompactStepper,
     Container, Direction, Divider, FieldMode, FieldVariant, FilterChip, FormSummary, Grid, GridMin,
     Heading, HeadingLevel, HiddenField, Icon, IconButton, IconName, ImageFrame, ImageState, Link,
-    LinkTarget, LinkVariant, Measure, OtpField, Person, RadioGroup, RadioVariant, Radius,
-    SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone, Switch,
-    Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference, ThemeScope,
-    TypeRole,
+    LinkTarget, LinkVariant, Measure, Menu, MenuItem, OtpField, Person, RadioGroup, RadioVariant,
+    Radius, SearchField, SearchVariant, Select, SelectVariant, Space, Stack, Surface, SurfaceTone,
+    Switch, Text, TextArea, TextField, TextInput, TextKind, TextTag, TextTone, ThemePreference,
+    ThemeScope, TypeRole,
 };
 
 /// The preview's event log; absent when a specimen is rendered in a unit test.
@@ -54,6 +54,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "action.button" => action_button(scenario),
         "action.icon-button" => action_icon_button(scenario),
         "action.link" => action_link(scenario == "long-label"),
+        "action.menu" => action_menu(scenario == "options"),
         "action.filter-chip" => action_filter_chip(scenario),
         "field.text-field" => field_text(scenario),
         "field.verification-code" => verification_code(scenario),
@@ -513,6 +514,57 @@ fn text_logger(
             }
         ));
     }
+}
+
+fn action_menu(options: bool) -> AnyView {
+    let select = |intent: &'static str| log(format!("action.menu → {intent}"));
+    if options {
+        let items = vec![
+            MenuItem::new("request", "Gửi duyệt để công khai", "Gửi duyệt").disabled(true),
+            MenuItem::new(
+                "private",
+                "Chuyển về Chỉ mình tôi",
+                "Chuyển về Chỉ mình tôi",
+            ),
+            MenuItem::new("reload", "Tải lại trạng thái", "Tải lại trạng thái"),
+            MenuItem::new("delete", "Xóa bộ sưu tập…", "Xóa bộ sưu tập")
+                .danger()
+                .separated(),
+        ];
+        return view! {
+            <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
+                <Text>"Những ngã rẽ có mưa"</Text>
+                <Menu id="menu-options" label="Tùy chọn bộ sưu tập" items on_select=select />
+            </Stack>
+        }
+        .into_any();
+    }
+    let row = move |key: &'static str, title: &'static str, first: bool| {
+        let items = vec![
+            MenuItem::new("up", "Lên", "Lên")
+                .icon(IconName::ArrowUpward)
+                .disabled(first),
+            MenuItem::new("down", "Xuống", "Xuống").icon(IconName::ArrowDownward),
+            MenuItem::new("remove", "Bỏ khỏi bộ", "Bỏ khỏi bộ")
+                .icon(IconName::Close)
+                .danger()
+                .separated(),
+        ];
+        view! {
+            <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
+                <Text>{title}</Text>
+                <Menu id=format!("menu-{key}") label=format!("Thao tác · {title}") items on_select=select />
+            </Stack>
+        }
+    };
+    view! {
+        <Stack gap=Space::S2>
+            {row("first", "Ngã tư Kim Mã lúc sáu giờ chiều", true)}
+            {row("second", "Tháng Chạp", false)}
+            <Button id="menu-after" variant=ButtonVariant::Text>"Sau menu"</Button>
+        </Stack>
+    }
+    .into_any()
 }
 
 fn verification_code(scenario: &str) -> AnyView {

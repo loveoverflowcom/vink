@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "statuses": {
     "implemented-unverified": "Source registered in this renderer's preview; no runtime, accessibility or design acceptance is claimed.",
     "verified": "Runtime evidence for the named scenarios is recorded in the evidence document.",
@@ -327,6 +327,29 @@
       "status": {
         "leptos": "implemented-unverified",
         "cmp": "implemented-unverified"
+      }
+    },
+    {
+      "id": "action.menu",
+      "family": "action",
+      "label": "Menu thao tác",
+      "summary": "Nút ⋮ mở danh sách thao tác neo theo nút, có mục nguy hiểm và mục chưa dùng được; tự lật lên khi thiếu chỗ phía dưới.",
+      "scenarios": [
+        {
+          "id": "default",
+          "label": "Menu từng bài"
+        },
+        {
+          "id": "options",
+          "label": "Tùy chọn bộ sưu tập"
+        }
+      ],
+      "status": {
+        "leptos": "implemented-unverified",
+        "cmp": "unsupported"
+      },
+      "unsupported": {
+        "cmp": "Menu neo phục vụ Bộ sưu tập R4 trên Product Web (#981). CMP chưa có component tương ứng."
       }
     },
     {

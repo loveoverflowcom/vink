@@ -34,6 +34,12 @@
     },
     {
       "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/menu.rs",
+      "symbol": "Menu",
+      "entry": "action.menu"
+    },
+    {
+      "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/action.rs",
       "symbol": "Link",
       "entry": "action.link"

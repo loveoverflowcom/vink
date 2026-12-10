@@ -5,7 +5,7 @@
 
 use crate::values::{CatalogEntry, Scenario};
 
-pub const CATALOG_VERSION: &str = "0.10.0";
+pub const CATALOG_VERSION: &str = "0.11.0";
 pub const STATUSES: &[&str] = &["implemented-unverified", "unsupported", "verified"];
 pub const FAMILIES: &[(&str, &str)] = &[("foundation", "Nền tảng"), ("text", "Chữ"), ("layout", "Bố cục"), ("action", "Hành động"), ("field", "Nhập và chọn"), ("identity", "Danh tính và hình ảnh"), ("state", "Trạng thái và phản hồi"), ("navigation", "Điều hướng và khung"), ("composition", "Kết hợp"), ("screen", "Màn Vink — Mẫu")];
 
@@ -261,6 +261,24 @@ pub const ENTRIES: &[CatalogEntry] = &[
         ],
         leptos: "implemented-unverified",
         cmp: "implemented-unverified",
+    },
+    CatalogEntry {
+        id: "action.menu",
+        family: "action",
+        label: "Menu thao tác",
+        summary: "Nút ⋮ mở danh sách thao tác neo theo nút, có mục nguy hiểm và mục chưa dùng được; tự lật lên khi thiếu chỗ phía dưới.",
+        scenarios: &[
+            Scenario {
+                id: "default",
+                label: "Menu từng bài",
+            },
+            Scenario {
+                id: "options",
+                label: "Tùy chọn bộ sưu tập",
+            },
+        ],
+        leptos: "implemented-unverified",
+        cmp: "unsupported",
     },
     CatalogEntry {
         id: "action.filter-chip",

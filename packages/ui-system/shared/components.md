@@ -129,6 +129,17 @@ blocker và unsaved state không được đưa vào detail tùy chọn. Rail gi
 ngoài scroll containment. Leptos preview và Desk refresh dùng owner này; CMP chưa có
 support API/parity, không có native qualification từ Web checks.
 
+Web `Menu<T> { id, label, items: Vec<MenuItem<T>>, on_select, icon?, surface? }` (#982) là menu
+button neo vào nút ⋮: trigger `{id}-trigger` có `aria-haspopup="menu"`, `aria-expanded`,
+`aria-controls`; list `role="menu"` được đặt dưới trigger, căn mép cuối, tự lật lên khi phía dưới
+(trừ thanh điều hướng đáy đang hiện) thiếu chỗ và không tràn ngang. Enter/Space/click/ArrowDown mở
+ở mục đầu, ArrowUp mở ở mục cuối; mũi tên, Home/End di chuyển vòng; Escape đóng và trả focus về
+trigger mà không đóng Dialog cha; Tab hoặc bấm ngoài thì đóng. `MenuItem` có `key` ổn định, nhãn,
+icon tùy chọn, `danger`, `disabled` (vẫn focus được, không phát intent) và `separated`. Chọn mục
+bật thì đóng menu, trả focus về trigger rồi mới phát intent typed, nên Dialog do caller mở vẫn
+trả focus về trigger. Vị trí đi qua CSSOM và `data-side`/`data-placed`, không có `style=` (CSP Admin).
+CMP chưa có counterpart (`unsupported`).
+
 Cây floating Web: `Field → Control [Input + Label] → Help/Error`. `TextField` và
 `VinkTextField` nhận `leading` tùy chọn từ icon catalog. Icon trang trí nằm trong control,
 để lại đủ chỗ cho chữ và giữ nhãn native làm tên truy cập. Input và label dùng hai hàng
