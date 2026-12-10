@@ -1,0 +1,30 @@
+version = 1
+id = "VDR-COLLECTIONS-R4"
+revision = 1
+
+[content]
+kind = "product"
+domain = "collections"
+title = "Bộ sưu tập R4: nút tạo tonal, avatar bộ, Menu neo, Dialog xóa và Dialog thêm tác phẩm"
+resolution = """
+Hướng thiết kế của owner ngày 10/12/2026 cho Epic #981 (Bàn viết › Bộ sưu tập: danh sách, chi tiết bộ, thêm tác phẩm), chép từ mục “Quyết định owner (10/12/2026)” của issue:
+- CHOICE-A: Nút tạo tonal + dấu cộng, ẩn khi form mở. Thay CTA Outlined mà owner chọn ngày 03/12/2026 cho LayoutSpec R3.2 (#814).
+- CHOICE-B: Avatar chữ của bộ hình bán vuông, phân biệt với avatar người hình tròn.
+- CHOICE-C: Menu neo vào ⋮ cho từng bài và Tùy chọn bộ (primitive mới trong UI System).
+- CHOICE-D: Xác nhận xóa bằng Dialog.
+- CHOICE-E: Thêm tác phẩm bằng Dialog/bottom sheet có tìm kiếm và mục Gần đây; đóng bằng X, tách khỏi nút + từng hàng.
+Redesign chỉ đổi trình bày; giữ nguyên quyền đọc, vòng đời tác phẩm, thứ tự, phân trang, sửa tên/mô tả với IME, thử lại cùng intent khi mất ACK và luồng gửi duyệt của VDR-PERSONAL-COLLECTIONS. Bố cục và lời từng màn ở docs/domains/collections/web-layout-r4.md vẫn DESIGN_PROPOSED. Trang công khai, Hồ sơ và Reader theo LayoutSpec R3.2.
+"""
+rationale = "Owner duyệt hướng canvas Bộ sưu tập · Redesign R4 và CHOICE-A..E ngày 10/12/2026, ghi trong https://github.com/loveoverflowcom/vink/issues/981; mười lát #982–#991 đã merge (#993–#1017). LayoutSpec R4 ghi các lựa chọn này bằng nhãn tự đặt OWNER_CONFIRMED, không thuộc bốn chiều trạng thái; proposal này đưa chúng vào kho quyết định như mọi lựa chọn UX khác (VDR-DISCUSSION-R4, VDR-AUTHOR-REVIEW-R8). Proposal không tạo signoff."
+requires = [
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-PERSONAL-COLLECTIONS@r1",
+]
+related_ids = [
+    "COL-01",
+    "COL-02",
+    "COL-03",
+    "COL-04",
+    "COL-05",
+    "COL-06",
+]

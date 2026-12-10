@@ -1,8 +1,9 @@
 # Bộ sưu tập · LayoutSpec R4
 
 Bàn viết › Bộ sưu tập: danh sách bộ của owner, chi tiết bộ, thêm tác phẩm, Tùy chọn và
-xóa. CHOICE-A..E `OWNER_CONFIRMED` ngày 10/12/2026 trong [Epic #981](https://github.com/loveoverflowcom/vink/issues/981).
-Bố cục và lời từng màn vẫn `DESIGN_PROPOSED`. Trang công khai, Hồ sơ và Reader theo
+xóa. Owner duyệt CHOICE-A..E ngày 10/12/2026 trong [Epic #981](https://github.com/loveoverflowcom/vink/issues/981);
+kho quyết định ghi chúng ở [VDR-COLLECTIONS-R4@r1](../../decisions/proposals/collections/VDR-COLLECTIONS-R4.r1.toml)
+(`PENDING`, chưa signoff). Bố cục và lời từng màn vẫn `DESIGN_PROPOSED`. Trang công khai, Hồ sơ và Reader theo
 [LayoutSpec R3.2](web-layout-r3.md). Quyền đọc, vòng đời tác phẩm, thứ tự và lọc thành
 viên công khai theo [COL-01–06](README.md). Redesign chỉ đổi trình bày, không đổi luật.
 
