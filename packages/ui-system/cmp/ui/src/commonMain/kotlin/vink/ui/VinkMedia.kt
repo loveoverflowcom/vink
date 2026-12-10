@@ -81,6 +81,7 @@ sealed interface ImageState {
 enum class AvatarSize(val id: String, val wide: Dp, val narrow: Dp) {
     Small("sm", VinkDimens.SizeAvatarSm, VinkDimens.SizeAvatarSm),
     Medium("md", VinkDimens.SizeAvatarMd, VinkDimens.SizeAvatarMd),
+    List("list", VinkDimens.SizeAvatarList, VinkDimens.SizeAvatarList),
     Feed("feed", VinkDimens.SizeAvatarFeed, VinkDimens.SizeAvatarFeedNarrow),
     Spotlight("spotlight", VinkDimens.SizeAvatarSpotlight, VinkDimens.SizeAvatarSpotlightNarrow),
     Reader("reader", VinkDimens.SizeAvatarReader, VinkDimens.SizeAvatarReaderNarrow),
@@ -89,16 +90,18 @@ enum class AvatarSize(val id: String, val wide: Dp, val narrow: Dp) {
     fun at(narrow: Boolean): Dp = if (narrow) this.narrow else wide
 }
 
-/** Author and account avatars are different identities; one never stands in for the other. */
-enum class AvatarKind { Author, Account }
+/**
+ * Author and account avatars are different identities; one never stands in for the other. A
+ * collection is not a person: a rounded square (about 28% of the side) with a bookmark fallback.
+ */
+enum class AvatarKind { Author, Account, Collection }
 
 /**
  * A circular avatar: a ready image over the initials, the initials over a person mark. Its tone
  * comes from [identityKey] only. [decorative] hides it when a visible name sits next to it.
- * [kind] marks author vs account for callers and tests; the design amendment defines no visual
- * difference yet, so both render alike.
+ * [kind] marks author vs account for callers and tests; both render alike. [AvatarKind.Collection]
+ * takes its tone from the collection ID, so a rename keeps the colour.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun VinkAvatar(
     name: String?,
@@ -114,7 +117,9 @@ fun VinkAvatar(
     val (bg, fg) = avatarRoles(remember(identityKey) { tone(identityKey) })
     val c = LocalVink.current.colors
     val diameter = size.at(narrow)
-    val label = name?.takeIf { it.isNotBlank() } ?: "Chưa có tên hiển thị"
+    val collection = kind == AvatarKind.Collection
+    val label = name?.takeIf { it.isNotBlank() } ?: if (collection) "Bộ sưu tập chưa có tên" else "Chưa có tên hiển thị"
+    val shape = if (collection) RoundedCornerShape(28) else CircleShape
     val semantics = if (decorative) {
         Modifier.clearAndSetSemantics {}
     } else {
@@ -126,13 +131,13 @@ fun VinkAvatar(
     // Pictorial: the circle keeps its token size at any font scale, and so do the initials.
     val letterSize = with(LocalDensity.current) { (diameter * 0.4f).toSp() }
     Box(
-        modifier.then(semantics).size(diameter).clip(CircleShape).background(c[bg]),
+        modifier.then(semantics).size(diameter).clip(shape).background(c[bg]),
         contentAlignment = Alignment.Center,
     ) {
         if (letters != null) {
             Text(letters, color = c[fg], fontSize = letterSize, fontWeight = FontWeight(VinkTextRoles.Label.weight), maxLines = 1, softWrap = false)
         } else {
-            Icon(IconName.Person.vector(), null, Modifier.size(diameter * 0.6f), tint = c[fg])
+            Icon((if (collection) IconName.Bookmark else IconName.Person).vector(), null, Modifier.size(diameter * 0.6f), tint = c[fg])
         }
         if (image is ImageState.Ready) {
             Image(image.painter, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)

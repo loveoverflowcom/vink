@@ -271,7 +271,7 @@ Tên dùng chung; Leptos viết `snake_case` và component không tiền tố (`
 | `Select` | `label`, `options`, `value: String?`, `placeholder`, `help?`, `error?`, `required`; Web: `id`, `disabled`, `variant: Standard / Inset16` (geometry only); CMP: `enabled` | `on_change(String?)` | Tìm trong danh sách, chọn nhiều. Web `<select>` native, CMP menu Material |
 | `FormSummary` | `title`, `items: [(field_id, message)]` | Web: link `#field_id` rồi focus field; CMP: `onSelect(field_id)` để host focus | Tự gom lỗi |
 | `Icon` | `name: IconName`, `label: String?`, `size: IconSize` | — | Icon tự vẽ cho action đã có icon |
-| `Avatar` | `name?`, `identity_key?`, `image: ImageState`, `size: AvatarSize`, `kind: AvatarKind` (Author/Account), `decorative`; CMP: `narrow` (host chọn theo bề rộng cửa sổ) | — | Gravatar, tra email, ảnh có xác thực, suy account từ tên |
+| `Avatar` | `name?`, `identity_key?`, `image: ImageState`, `size: AvatarSize`, `kind: AvatarKind` (Author/Account/Collection), `decorative`; CMP: `narrow` (host chọn theo bề rộng cửa sổ). Collection (#983) là hình bán vuông bo 28%, chữ từ tên, tông từ collection ID (đổi tên không đổi màu), fallback bookmark; `AvatarSize::List` 36 px cho hàng, `Medium` 40 px cho đầu trang | — | Gravatar, tra email, ảnh có xác thực, suy account từ tên, ảnh bìa hay màu tùy chọn cho bộ |
 | `AvatarGroup` | `people: [Person]`, `max_visible`, `total: usize?`, `label`, `size` | — | Đếm, tải thêm |
 | `AuthorByline` | `name`, `identity_key?`, `image`, `meta: [String]`, `size`; Web: `href?` (đã xác minh); CMP: `onOpenProfile?`, `narrow` | Web: link; CMP: `onOpenProfile()` | Route profile |
 | `ImageFrame` | `image: ImageState`, `alt` (rỗng = trang trí), `ratio: AspectRatio` | — | Tải/giải mã ảnh, auth |

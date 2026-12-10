@@ -2,13 +2,17 @@
 
 Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ). API Kotlin và runtime native có phạm vi kiểm chứng riêng.
 
-Token source hiện hành 0.8.0, catalog 0.11.0, API admission map 0.5.0. Package nội bộ chưa phát
+Token source hiện hành 0.9.0, catalog 0.12.0, API admission map 0.5.0. Package nội bộ chưa phát
 hành registry.
 
 CSP Admin: `Surface`, `Stack`, `Grid` và `Avatar` (Leptos) không còn render `style=` inline; giá trị
 đi qua `data-*` và rule trong `vink-ui.css`. Props giữ nguyên; `Space`, `Radius`, `Align`, `GridMin`
 thêm `id()` (giá trị thuộc tính), `var()`/`css()` giữ nguyên. CSS app muốn đổi biến `--vk-ui-*` của
 primitive giờ cạnh tranh theo specificity thay vì luôn thua `style=`.
+
+Bộ sưu tập R4 (#983) thêm token `size.avatar-list` (36 px, token 0.9.0), `AvatarSize::List` và
+`AvatarKind::Collection` ở cả Leptos và CMP, cùng kịch bản `identity.avatar/collection` (catalog
+0.12.0). Minor: Author/Account giữ hình tròn và fallback người; caller cũ không đổi.
 
 Bộ sưu tập R4 (#982) thêm primitive Web `Menu`/`MenuItem` và entry `action.menu` (catalog 0.11.0,
 CMP `unsupported`). Chỉ thêm API; không đổi `IconButton`, `Dialog` hay caller hiện có. Caller Bộ

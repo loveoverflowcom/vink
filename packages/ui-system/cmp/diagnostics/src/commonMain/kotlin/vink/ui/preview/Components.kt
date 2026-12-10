@@ -571,6 +571,16 @@ private fun IdentityAvatar(scenario: String) {
                 Figure("Loading", "case:loading") { Avatar(0, AvatarSize.Reader, ImageState.Loading) }
             }
         }
+        "collection" -> {
+            Note("Bộ sưu tập dùng hình bán vuông, chữ từ tên, tông từ ID. Đổi tên không đổi màu; tên không sinh được chữ thì hiện bookmark; thiếu ID thì tông trung tính.")
+            VinkStack(direction = Direction.Row, gap = Space.S6, wrap = true) {
+                Figure("Hàng · 36", "case:list") { VinkAvatar("Những ngã rẽ có mưa", "col-001", size = AvatarSize.List, kind = AvatarKind.Collection) }
+                Figure("Đầu trang · 40", "case:header") { VinkAvatar("Những ngã rẽ có mưa", "col-001", size = AvatarSize.Medium, kind = AvatarKind.Collection) }
+                Figure("Đổi tên, cùng ID", "case:renamed") { VinkAvatar("Mưa tháng Chạp", "col-001", size = AvatarSize.List, kind = AvatarKind.Collection) }
+                Figure("Tên không có chữ", "case:no-letters") { VinkAvatar("🌧️", "col-002", size = AvatarSize.List, kind = AvatarKind.Collection) }
+                Figure("Thiếu ID", "case:no-id") { VinkAvatar("Tháng Chạp", null, size = AvatarSize.List, kind = AvatarKind.Collection) }
+            }
+        }
         "absent-identity" -> {
             Note("Thiếu tên → dấu người trung tính; thiếu key → tông trung tính. Không suy ra tài khoản từ tên.")
             VinkStack(direction = Direction.Row, gap = Space.S6, wrap = true) {
@@ -597,7 +607,7 @@ private fun IdentityAvatar(scenario: String) {
         }
         else -> {
             VinkStack(direction = Direction.Row, gap = Space.S6, wrap = true) {
-                listOf(AvatarSize.Small, AvatarSize.Medium, AvatarSize.Spotlight, AvatarSize.Feed, AvatarSize.Reader).forEach {
+                listOf(AvatarSize.Small, AvatarSize.List, AvatarSize.Medium, AvatarSize.Spotlight, AvatarSize.Feed, AvatarSize.Reader).forEach {
                     Figure(it.id, "size:${it.id}") { Avatar(0, it) }
                 }
             }

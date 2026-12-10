@@ -139,9 +139,11 @@ fn image(
 pub enum AvatarSize {
     /// `size.avatar-sm` (32): groups and dense lists.
     Small,
-    /// `size.avatar-md` (40): rail/account.
+    /// `size.avatar-md` (40): rail/account and the collection page header.
     #[default]
     Medium,
+    /// `size.avatar-list` (36): collection mark in list rows.
+    List,
     /// Discovery author: 32px at every viewport (TAG-PR-06 R1.2).
     Feed,
     /// Spotlight author: 40 / 38.
@@ -155,6 +157,7 @@ impl AvatarSize {
         match self {
             Self::Small => "sm",
             Self::Medium => "md",
+            Self::List => "list",
             Self::Feed => "feed",
             Self::Spotlight => "spotlight",
             Self::Reader => "reader",
@@ -163,15 +166,43 @@ impl AvatarSize {
 }
 
 /// Author and account avatars are different identities; one never stands in for the other.
+/// A collection is not a person: its mark is a rounded square (about 28% of the side) whose
+/// fallback is a bookmark, never a person glyph.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AvatarKind {
     #[default]
     Author,
     Account,
+    Collection,
 }
 
-/// A circular avatar: an allowed, loaded image over the initials, the initials over a person
-/// mark. Its tone comes from `identity_key` only. `decorative` hides it when a visible name
+impl AvatarKind {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Author => "author",
+            Self::Account => "account",
+            Self::Collection => "collection",
+        }
+    }
+
+    const fn fallback_icon(self) -> IconName {
+        match self {
+            Self::Author | Self::Account => IconName::Person,
+            Self::Collection => IconName::Bookmark,
+        }
+    }
+
+    const fn unnamed(self) -> &'static str {
+        match self {
+            Self::Author | Self::Account => "Chưa có tên hiển thị",
+            Self::Collection => "Bộ sưu tập chưa có tên",
+        }
+    }
+}
+
+/// A circular avatar (a rounded square for [`AvatarKind::Collection`]): an allowed, loaded image
+/// over the initials, the initials over a person or bookmark mark. Its tone comes from
+/// `identity_key` only (a collection passes its collection ID, so a rename keeps the colour). `decorative` hides it when a visible name
 /// sits next to it (byline), so the name is not read twice.
 #[component]
 pub fn Avatar(
@@ -190,7 +221,7 @@ pub fn Avatar(
     let label = (!decorative).then(|| {
         name.clone()
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "Chưa có tên hiển thị".into())
+            .unwrap_or_else(|| kind.unnamed().into())
     });
     let failed = RwSignal::new(None::<String>);
     let data_initials = letters.clone().unwrap_or_default();
@@ -198,10 +229,7 @@ pub fn Avatar(
         <span
             class=format!("vk-ui-avatar vk-ui-avatar--{}", size.id())
             data-tone=palette
-            data-kind=match kind {
-                AvatarKind::Author => "author",
-                AvatarKind::Account => "account",
-            }
+            data-kind=kind.id()
             data-initials=data_initials
             role=label.is_some().then_some("img")
             aria-label=label
@@ -210,7 +238,7 @@ pub fn Avatar(
             <span class="vk-ui-avatar__initials" aria-hidden="true">
                 {match letters.or(fallback_text) {
                     Some(letters) => letters.into_any(),
-                    None => view! { <Icon name=IconName::Person /> }.into_any(),
+                    None => view! { <Icon name=kind.fallback_icon() /> }.into_any(),
                 }}
             </span>
             {move || match shown(&image.get(), failed.get().as_deref()) {
@@ -550,6 +578,58 @@ mod tests {
         assert!(html.contains("data-tone=\"neutral\""), "{html}");
         assert!(html.contains("data-icon=\"person\""), "{html}");
         assert!(!html.contains("role=\"img\""), "{html}");
+    }
+
+    #[test]
+    fn collection_marks_are_squares_coloured_by_id_with_a_bookmark_fallback() {
+        let mark = |name: &'static str, key: Option<&'static str>| {
+            render(move || {
+                match key {
+                Some(key) => view! {
+                    <Avatar name=name identity_key=key
+                        size=AvatarSize::List kind=AvatarKind::Collection decorative=true />
+                }
+                .into_any(),
+                None => view! {
+                    <Avatar name=name size=AvatarSize::List kind=AvatarKind::Collection decorative=true />
+                }
+                .into_any(),
+            }
+            })
+        };
+        let tone = |html: &str| {
+            html.split("data-tone=\"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .map(str::to_string)
+        };
+        let named = mark("Những ngã rẽ có mưa", Some("col-001"));
+        for needle in [
+            ">NM<",
+            "data-kind=\"collection\"",
+            "vk-ui-avatar--list",
+            "aria-hidden=\"true\"",
+        ] {
+            assert!(named.contains(needle), "{needle} in {named}");
+        }
+        assert!(!named.contains("role=\"img\""), "decorative: {named}");
+        assert!(!named.contains("style="), "CSP-safe: {named}");
+        // A rename keeps the colour: the tone follows the collection ID only.
+        let renamed = mark("Mưa tháng Chạp", Some("col-001"));
+        assert_eq!(tone(&named), tone(&renamed));
+        assert!(renamed.contains(">MC<"), "{renamed}");
+        // No letters: a bookmark, never a person; no ID: the neutral tone.
+        let symbol = mark("🌧️", Some("col-002"));
+        assert!(symbol.contains("data-icon=\"bookmark\""), "{symbol}");
+        assert!(!symbol.contains("data-icon=\"person\""), "{symbol}");
+        let orphan = mark("Tháng Chạp", None);
+        assert_eq!(tone(&orphan).as_deref(), Some("neutral"));
+        // Named but not decorative: the collection fallback name, not a person's.
+        let html = render(|| view! { <Avatar kind=AvatarKind::Collection /> }.into_any());
+        assert!(
+            html.contains("aria-label=\"Bộ sưu tập chưa có tên\""),
+            "{html}"
+        );
     }
 
     #[test]

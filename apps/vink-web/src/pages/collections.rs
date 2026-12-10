@@ -1,9 +1,9 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_location, use_params_map, use_query_map};
+use vink_ui::{Avatar, AvatarKind, AvatarSize, IconName, Link, LinkVariant};
 #[cfg(feature = "browser")]
 use vink_ui::{Button, ButtonVariant};
-use vink_ui::{IconName, Link, LinkVariant};
 
 use crate::api::{LoadError, collections};
 use crate::contract::collections::{Listing, PublicProjection, PublicRead, ReadingContext};
@@ -187,7 +187,11 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                         <super::PublicHead title=name.clone() description canonical />
                         <section class="vk-collections vk-collections--page" aria-labelledby="collection-title">
                             <header class="vk-collections__public-heading">
-                            <h1 id="collection-title" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
+                            <div class="vk-collections__title-row">
+                                <Avatar name=name.clone() identity_key=id.clone() size=AvatarSize::Medium
+                                    kind=AvatarKind::Collection decorative=true />
+                                <h1 id="collection-title" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
+                            </div>
                             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
                             <p class="vk-muted">{count_label(count)}</p>
                             </header>
@@ -348,9 +352,13 @@ fn ListingItem(listing: Listing) -> impl IntoView {
     let summary = listing.summary;
     view! {
         <li class="vk-collections__listing">
-            <Link href=collection_href(&summary.collection_id) variant=LinkVariant::Standalone>{summary.name}</Link>
-            {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
-            <p class="vk-muted">{count_label(listing.readable_count)}</p>
+            <Avatar name=summary.name.clone() identity_key=summary.collection_id.clone()
+                size=AvatarSize::List kind=AvatarKind::Collection decorative=true />
+            <div class="vk-collections__listing-body">
+                <Link href=collection_href(&summary.collection_id) variant=LinkVariant::Standalone>{summary.name}</Link>
+                {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
+                <p class="vk-muted">{count_label(listing.readable_count)}</p>
+            </div>
         </li>
     }
 }

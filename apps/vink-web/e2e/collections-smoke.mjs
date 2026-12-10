@@ -102,8 +102,16 @@ async function openCollection(page, name) {
     el.checkVisibility() && el.innerText === ${JSON.stringify(name)})`, 'owner list link');
   const id = await page.eval(`[...document.querySelectorAll('.vk-collections__choice strong')].find(el =>
     el.checkVisibility() && el.innerText === ${JSON.stringify(name)}).closest('a').id`);
+  const tone = await page.eval(`(() => { const mark = document.querySelector('#${id} > .vk-ui-avatar');
+    return mark?.dataset.kind === 'collection' && mark.getAttribute('aria-hidden') === 'true'
+      && Math.round(mark.getBoundingClientRect().width) === 36 ? mark.dataset.tone : null; })()`);
+  if (!tone) throw new Error('#983 owner row has no decorative 36px collection mark');
   await page.click('#' + id);
   await page.waitFor(`document.querySelector('#edit-collection-heading')?.innerText === ${JSON.stringify(name)}`, 'owner detail');
+  await page.waitFor(`(() => { const mark = document.querySelector('.vk-collections__mark > .vk-ui-avatar');
+    return mark?.dataset.kind === 'collection' && mark.dataset.tone === ${JSON.stringify(tone)}
+      && mark.getAttribute('aria-hidden') === 'true' && Math.round(mark.getBoundingClientRect().width) === 40; })()`,
+    '#983 owner header keeps the row tone in a 40px collection mark');
 }
 
 async function openCollectionOptions(page) {
@@ -727,6 +735,13 @@ export async function collections(author, { args, check, openPage }) {
   await guest.viewport(1280, 900);
   await guest.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });
   check(await guest.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'public collection fits the desktop viewport');
+  check(await guest.eval(`(() => {
+    const mark = document.querySelector('.vk-collections__title-row > .vk-ui-avatar');
+    const box = mark?.getBoundingClientRect();
+    return mark?.dataset.kind === 'collection' && mark.getAttribute('aria-hidden') === 'true' && !mark.hasAttribute('role')
+      && mark.textContent.trim().length > 0 && Math.round(box.width) === 40 && getComputedStyle(mark).borderRadius !== '9999px'
+      && mark.nextElementSibling?.id === 'collection-title';
+  })()`), '#983 public header shows a decorative 40px collection mark beside the title');
   await guest.capture('collections-detail-desktop-light', { scenario:'collections-detail', boundary:'Product Web SSR/hydration, App and PostgreSQL' });
   await captureCollectionRegion(guest, 'public', '#collection-title');
   const html = await documentAt(base, detailHref(id));
@@ -735,6 +750,12 @@ export async function collections(author, { args, check, openPage }) {
   check(wire.cache === 'no-store' && wire.etag === null && wire.body.readable_count === 2 && wire.body.members.items.map(item => item.work_id).join() === [first.id,last.id].join(), 'the shared public wire projection is bounded and filtered');
   const profile = await documentAt(base, '/@' + handle);
   check(profile.status === 200 && profile.html.includes(NAME), 'the authorized collection is rendered on its author profile');
+  const listing = profile.html.slice(profile.html.indexOf('vk-collections__listing')).split('</li>')[0];
+  const mark = listing.match(/<span[^>]*class="vk-ui-avatar[^"]*"[^>]*>/)?.[0] ?? '';
+  const profileMark = mark.includes('vk-ui-avatar--list') && mark.includes('data-kind="collection"')
+    && mark.includes('aria-hidden="true"') && listing.indexOf(mark) < listing.indexOf(NAME);
+  check(profileMark, '#983 profile collection rows render a decorative 36px collection mark before the name in SSR'
+    + (profileMark ? '' : ` (${listing.slice(0, 400)})`));
   const selectedHtml = await documentAt(base, contextHref(first.id, id));
   check(selectedHtml.status === 200 && selectedHtml.cache === 'no-store' &&
     selectedHtml.html.includes('Bài 1 / 2') && selectedHtml.html.includes(contextHref(last.id,id)) &&

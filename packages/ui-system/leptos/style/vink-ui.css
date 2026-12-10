@@ -1363,6 +1363,9 @@
 }
 
 .vk-ui-avatar--sm { --vk-ui-avatar-size: var(--vk-size-avatar-sm); }
+.vk-ui-avatar--list { --vk-ui-avatar-size: var(--vk-size-avatar-list); }
+/* A collection is not a person: a rounded square, about 28% of its side. */
+.vk-ui-avatar[data-kind="collection"] { border-radius: 28%; }
 .vk-ui-avatar--feed { --vk-ui-avatar-size: var(--vk-size-avatar-feed); }
 .vk-ui-avatar--spotlight { --vk-ui-avatar-size: var(--vk-size-avatar-spotlight); }
 .vk-ui-avatar--reader { --vk-ui-avatar-size: var(--vk-size-avatar-reader); }
