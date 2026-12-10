@@ -473,11 +473,10 @@ fn place(trigger: NodeRef<leptos::html::Button>, list: NodeRef<leptos::html::Div
         .or_else(|| window().inner_width().ok().and_then(|v| v.as_f64()))
         .unwrap_or(320.0);
     // Large text grows the 13rem minimum past a narrow viewport, and a minimum beats a maximum
-    // in CSS: cap both by the layout viewport so the list keeps its edge margins.
+    // in CSS: the stylesheet caps both by this room so the list keeps its edge margins.
     let style = web_sys::HtmlElement::style(&list);
     let room = (width - 2.0 * MENU_EDGE).max(0.0);
-    let _ = style.set_property("max-inline-size", &format!("min(20rem, {room}px)"));
-    let _ = style.set_property("min-inline-size", &format!("min(13rem, {room}px)"));
+    let _ = style.set_property("--vk-ui-menu-room", &format!("{room}px"));
     let size = list.get_bounding_client_rect();
     let height = window()
         .inner_height()
@@ -537,6 +536,44 @@ mod tests {
             right: left + size,
             bottom: top + size,
         }
+    }
+
+    #[test]
+    fn stylesheet_edge_and_width_bounds_have_one_owner_each() {
+        // The fallback corner and the width cap use the placement edge; the adapter writes only
+        // the room, so the 13rem/20rem bounds are declared once, in the stylesheet.
+        let css = include_str!("../style/vink-ui.css");
+        let list = css
+            .split(".vk-ui-menu__list {")
+            .nth(1)
+            .and_then(|rest| rest.split('}').next())
+            .expect("menu list rule");
+        assert!(
+            list.contains(&format!("--vk-ui-menu-edge: {MENU_EDGE}px;")),
+            "{list}"
+        );
+        for line in [
+            "left: var(--vk-ui-menu-edge);",
+            "top: var(--vk-ui-menu-edge);",
+            "min-inline-size: min(13rem, var(--vk-ui-menu-room));",
+            "max-inline-size: min(20rem, var(--vk-ui-menu-room));",
+        ] {
+            assert!(list.contains(line), "{line} in {list}");
+        }
+        assert!(
+            !list.contains("16px") && !list.contains(" 8px;\n  top"),
+            "no second copy of the edge: {list}"
+        );
+        let source = include_str!("menu.rs");
+        let adapter = source
+            .split("fn place(")
+            .nth(1)
+            .and_then(|rest| rest.split("mod tests").next())
+            .expect("browser adapter");
+        assert!(
+            adapter.contains("\"--vk-ui-menu-room\"") && !adapter.contains("rem,"),
+            "the adapter writes the room, not the bounds"
+        );
     }
 
     #[test]
