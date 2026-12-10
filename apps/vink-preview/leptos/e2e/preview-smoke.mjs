@@ -175,6 +175,8 @@ class Page {
       ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
       ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
       Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+      Home: { key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 },
+      End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
     };
     const k = keys[name];
     await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...k });
@@ -704,6 +706,8 @@ async function components(page) {
   await page.settle();
   check(await page.eval(`!document.querySelector('#tooltip-back-tooltip')`), 'Tooltip: queued placement tolerates immediate owner disposal during navigation');
 
+  await menus(page);
+
   await page.open('action.link');
   const links = await page.eval(`(() => { const ext = document.querySelector('a[target=_blank]'); const bad = document.querySelector('[data-testid=refused-link] [data-invalid-href]'); return [ext?.rel, ext?.textContent.includes('(mở tab mới)'), bad && !bad.hasAttribute('href'), document.querySelectorAll('a[href^="javascript"]').length]; })()`);
   check(links[0] === 'noopener noreferrer' && links[1], 'Link: a new tab is announced and isolated');
@@ -1067,6 +1071,96 @@ async function components(page) {
     console.log(`  ok  resolved text contrast ≥4.5 (${theme}); lowest ${Math.min(...results.map((r) => r[1])).toFixed(2)}`);
   }
   await page.choose('theme', 'Hệ thống');
+}
+
+async function menus(page) {
+  const saved = { width: page.state.width, height: page.state.height };
+  const state = (id) => page.eval(`(() => {
+    const list = document.getElementById(${JSON.stringify(id)});
+    const trigger = document.getElementById(${JSON.stringify(id + '-trigger')});
+    const active = document.activeElement;
+    const t = trigger.getBoundingClientRect(), l = list.getBoundingClientRect();
+    return { open: !list.hidden, expanded: trigger.getAttribute('aria-expanded'), placed: list.hasAttribute('data-placed'),
+      side: list.dataset.side, focus: active === trigger ? 'trigger' : (list.contains(active) ? active.textContent.trim() : active?.id || ''),
+      trigger: { top: t.top, bottom: t.bottom, right: t.right }, list: { top: l.top, bottom: l.bottom, left: l.left, right: l.right },
+      items: [...list.querySelectorAll('[role=menuitem]')].map((i) => i.getBoundingClientRect().height),
+      vw: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth };
+  })()`);
+  await page.open('action.menu');
+  const closed = await page.eval(`(() => { const t = document.getElementById('menu-second-trigger'); const l = document.getElementById('menu-second');
+    return [t.getAttribute('aria-haspopup'), t.getAttribute('aria-expanded'), t.getAttribute('aria-controls'), l.hidden, l.getAttribute('role'), l.getAttribute('aria-labelledby')]; })()`);
+  check(JSON.stringify(closed) === JSON.stringify(['menu', 'false', 'menu-second', true, 'menu', 'menu-second-trigger']), `Menu: closed trigger advertises its menu (${closed})`);
+  await page.eval(`document.getElementById('menu-second-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.getElementById('menu-second').hasAttribute('data-placed')`, 'menu placed after Enter');
+  let s = await state('menu-second');
+  check(s.open && s.expanded === 'true' && s.focus === 'Lên', `Menu: Enter opens on the first item (${s.focus})`);
+  check(s.list.top >= s.trigger.bottom && s.side === 'below' && Math.abs(s.list.right - s.trigger.right) < 1, `Menu: anchored under the trigger, end-aligned (${s.list.top}≥${s.trigger.bottom})`);
+  check(s.items.every((h) => h >= 44), `Menu: every item is at least 44px tall (${Math.min(...s.items)})`);
+  await page.key('ArrowDown');
+  check((await state('menu-second')).focus === 'Xuống', 'Menu: ArrowDown moves to the next item');
+  await page.key('ArrowDown');
+  await page.key('ArrowDown');
+  check((await state('menu-second')).focus === 'Lên', 'Menu: ArrowDown wraps to the first item');
+  await page.key('End');
+  check((await state('menu-second')).focus === 'Bỏ khỏi bộ', 'Menu: End moves to the last item');
+  await page.key('Home');
+  check((await state('menu-second')).focus === 'Lên', 'Menu: Home moves to the first item');
+  await page.key('Escape');
+  s = await state('menu-second');
+  check(!s.open && s.expanded === 'false' && s.focus === 'trigger', 'Menu: Escape closes and returns focus to the trigger');
+  await page.key('ArrowUp');
+  await page.waitFor(`document.getElementById('menu-second').hasAttribute('data-placed')`, 'menu placed after ArrowUp');
+  check((await state('menu-second')).focus === 'Bỏ khỏi bộ', 'Menu: ArrowUp opens on the last item');
+  await page.key('Enter');
+  s = await state('menu-second');
+  check(!s.open && s.focus === 'trigger' && (await page.log()).includes('action.menu → Bỏ khỏi bộ'), 'Menu: an item emits its intent once, closes and restores trigger focus');
+
+  await page.eval(`document.getElementById('menu-first-trigger').focus()`);
+  await page.key('Space');
+  await page.waitFor(`document.getElementById('menu-first').hasAttribute('data-placed')`, 'menu placed after Space');
+  s = await state('menu-first');
+  const disabled = await page.eval(`document.activeElement.getAttribute('aria-disabled')`);
+  await page.key('Enter');
+  const after = await state('menu-first');
+  check(s.focus === 'Lên' && disabled === 'true' && after.open && !(await page.log()).includes('action.menu → Lên'), 'Menu: a disabled item stays focusable and emits nothing');
+  await page.key('Tab');
+  check(!(await state('menu-first')).open, 'Menu: Tab leaves and closes the menu');
+
+  await page.click('#menu-second-trigger');
+  await page.waitFor(`document.getElementById('menu-second').hasAttribute('data-placed')`, 'menu placed after click');
+  check((await state('menu-second')).focus === 'Lên', 'Menu: a pointer click opens on the first item');
+  // The open list covers the controls below it: press the page corner instead.
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x: 2, y: 2, button: 'left', clickCount: 1 });
+  }
+  await page.settle();
+  s = await state('menu-second');
+  check(!s.open && !(await page.log()).includes('action.menu → Lên'), 'Menu: an outside press closes without an intent');
+
+  // Too little room below: the list flips above its trigger and stays inside the viewport.
+  const bottom = await page.eval(`(() => { const t = document.getElementById('menu-second-trigger'); t.scrollIntoView({ block: 'end' }); return t.getBoundingClientRect().bottom; })()`);
+  await page.viewport(saved.width, Math.ceil(bottom) + 40);
+  await page.eval(`document.getElementById('menu-second-trigger').scrollIntoView({ block: 'end' })`);
+  await page.settle();
+  await page.eval(`document.getElementById('menu-second-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.getElementById('menu-second').hasAttribute('data-placed')`, 'menu placed near the bottom');
+  s = await state('menu-second');
+  check(s.side === 'above' && s.list.bottom <= s.trigger.top + 0.5 && s.list.top >= 0, `Menu: flips above near the bottom edge (${s.list.bottom}≤${s.trigger.top})`);
+  await page.key('Escape');
+
+  await page.viewport(320, 640);
+  await page.open('action.menu', 'options');
+  await page.eval(`document.getElementById('menu-options-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.getElementById('menu-options').hasAttribute('data-placed')`, 'options menu placed at 320px');
+  s = await state('menu-options');
+  check(s.list.left >= 0 && s.list.right <= s.vw && s.scroll <= s.vw, `Menu: no horizontal overflow at 320px (${s.list.left}–${s.list.right}/${s.vw})`);
+  const danger = await page.eval(`[...document.querySelectorAll('#menu-options [role=menuitem]')].map((i) => [i.textContent.trim(), i.dataset.tone, i.getAttribute('aria-disabled')])`);
+  check(danger[0][2] === 'true' && danger[3][1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
+  await page.key('Escape');
+  await page.viewport(saved.width, saved.height);
 }
 
 async function mediaHydration(page) {

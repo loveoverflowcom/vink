@@ -20,6 +20,7 @@ pub mod identity;
 pub mod identity_vectors;
 pub mod layout;
 pub mod media;
+pub mod menu;
 pub mod navigation;
 #[rustfmt::skip]
 pub mod navigation_vectors;
@@ -63,6 +64,7 @@ pub use media::{
     AspectRatio, AuthorByline, Avatar, AvatarGroup, AvatarKind, AvatarSize, Icon, IconSize,
     ImageFrame, ImageState, ModeratorBadge, Person,
 };
+pub use menu::{Menu, MenuItem, MenuMove, MenuPlacement, MenuRect, MenuTone, place_menu};
 pub use navigation::{
     AdaptiveScaffold, BottomNavigation, CloseReason, Closed, FocusReturn, NavContext,
     NavDestination, NavItem, NavLayout, NavUtility, NavigationRail, OverlayBusy, OverlayLayer,

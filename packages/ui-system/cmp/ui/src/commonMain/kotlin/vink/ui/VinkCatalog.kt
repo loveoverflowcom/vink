@@ -6,7 +6,7 @@
 package vink.ui
 
 object VinkCatalog {
-    const val VERSION: String = "0.10.0"
+    const val VERSION: String = "0.11.0"
     val statuses: List<String> = listOf("implemented-unverified", "unsupported", "verified")
     val families: List<Pair<String, String>> = listOf("foundation" to "Nền tảng", "text" to "Chữ", "layout" to "Bố cục", "action" to "Hành động", "field" to "Nhập và chọn", "identity" to "Danh tính và hình ảnh", "state" to "Trạng thái và phản hồi", "navigation" to "Điều hướng và khung", "composition" to "Kết hợp", "screen" to "Màn Vink — Mẫu")
 
@@ -136,6 +136,15 @@ object VinkCatalog {
             scenarios = listOf(Scenario("default", "Trong đoạn và đứng riêng"), Scenario("long-label", "Link dài xuống dòng")),
             leptos = "implemented-unverified",
             cmp = "implemented-unverified",
+        ),
+        CatalogEntry(
+            id = "action.menu",
+            family = "action",
+            label = "Menu thao tác",
+            summary = "Nút ⋮ mở danh sách thao tác neo theo nút, có mục nguy hiểm và mục chưa dùng được; tự lật lên khi thiếu chỗ phía dưới.",
+            scenarios = listOf(Scenario("default", "Menu từng bài"), Scenario("options", "Tùy chọn bộ sưu tập")),
+            leptos = "implemented-unverified",
+            cmp = "unsupported",
         ),
         CatalogEntry(
             id = "action.filter-chip",
