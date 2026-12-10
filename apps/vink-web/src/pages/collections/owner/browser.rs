@@ -5,8 +5,8 @@ use leptos_router::{
 };
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock, Dialog,
-    DialogRole, FieldMode, FieldVariant, IconButton, IconName, Menu, Snackbar, SnackbarMessage,
-    TextArea, TextField, use_snackbar_timeout,
+    DialogIconTone, DialogRole, FieldMode, FieldVariant, IconButton, IconName, Menu, Snackbar,
+    SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
 };
 
 use crate::account::Session;
@@ -761,6 +761,7 @@ fn DeleteCollection(
     });
     view! {
         <Dialog id=DELETE_DIALOG open title role=DialogRole::AlertDialog context=scope
+            icon=IconName::DeleteOutline icon_tone=DialogIconTone::Danger
             block_dismiss=Signal::derive(move || editor.busy.get())
             on_dismiss=move |_| close()
             actions=move || view! {

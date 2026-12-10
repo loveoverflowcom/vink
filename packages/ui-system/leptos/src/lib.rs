@@ -45,8 +45,8 @@ pub use action::{
     IconButton, Link, LinkTarget, LinkVariant,
 };
 pub use feedback::{
-    Banner, Clock, ContentRegion, Dialog, EdgeProgress, GateView, InlineNotice, ListEnd,
-    LoadingIndicator, MotionActivity, MotionActivityScope, Skeleton, Snackbar, StatePanel,
+    Banner, Clock, ContentRegion, Dialog, DialogIconTone, EdgeProgress, GateView, InlineNotice,
+    ListEnd, LoadingIndicator, MotionActivity, MotionActivityScope, Skeleton, Snackbar, StatePanel,
     StatusBadge, document_visibility, motion_active, provide_motion_activity, use_loading_gate,
     use_snackbar_timeout,
 };
