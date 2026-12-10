@@ -3866,10 +3866,16 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__detail-heading h1 { margin: 0; }
 .vk-collections__mark { display: flex; }
 .vk-collections__detail-tools { display: flex; }
-.vk-collections__detail-tools button {
+/* Only the two header actions: the open menu's items keep their own colour and tone. */
+.vk-collections__detail-tools > button, .vk-collections__detail-tools .vk-ui-menu__trigger {
   color: var(--vk-primary);
   min-inline-size: var(--vk-size-hit-target);
   min-block-size: var(--vk-size-hit-target);
+}
+/* #990 (M4): ⋮ Tùy chọn stays tonal while its menu is open. */
+.vk-collections__detail-tools .vk-ui-menu__trigger[aria-expanded="true"] {
+  background-color: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
 }
 .vk-collections__detail-description, .vk-collections__detail-status { margin-block: var(--vk-space-2) 0; }
 .vk-collections__detail-status {
@@ -3888,13 +3894,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
-.vk-collections__settings:not([hidden]) {
-  margin-block: var(--vk-space-3);
-  padding: var(--vk-space-2);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-surface-container-low);
-}
-.vk-collections__settings button, .vk-collections__form button,
+.vk-collections__form button,
 .vk-collections__members-heading button { white-space: normal; }
 /* #987: section title “Tác phẩm” one step below the collection name, its action on the row. */
 .vk-collections__members-heading {
@@ -4018,9 +4018,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 #collection-add-works .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; }
 #collection-add-works .vk-ui-dialog__content { grid-column: 1 / -1; display: grid; gap: var(--vk-space-3); min-inline-size: 0; }
 #collection-add-works .vk-ui-dialog__actions:empty { display: none; }
-.vk-collections__pick-feedback:empty { display: none; }
-.vk-collections__pick-feedback p { margin: 0; }
-.vk-collections__pick-feedback [role="alert"] { color: var(--vk-error); }
+.vk-collections__pick-feedback:empty, .vk-collections__dialog-feedback:empty { display: none; }
+.vk-collections__pick-feedback p, .vk-collections__dialog-feedback p { margin: 0; }
+.vk-collections__pick-feedback [role="alert"],
+.vk-collections__dialog-feedback [role="alert"] { color: var(--vk-error); }
+/* #990 (M5): the delete Dialog keeps no empty row for a write status it has not shown yet. */
+#collection-delete-dialog .vk-ui-dialog__content { display: grid; gap: var(--vk-space-3); justify-items: start; }
+#collection-delete-dialog .vk-ui-dialog__content:not(:has(p, button)) { display: none; }
 .vk-collections__pick-label {
   margin: var(--vk-space-1) 0 0;
   font-family: var(--vk-type-label-font);
