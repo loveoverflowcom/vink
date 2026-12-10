@@ -405,7 +405,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await contextualReaderAuth(other, { args, check, openPage, seen: ctx.seen });
   // #388 on the shipped SSR/hydration path, with B's real session. The isolated guest tab of
   // contextualReaderAuth was last in front; B continues the journey there, so it comes back to
-  // the front (Page.send would also do so for a screenshot of a hidden tab).
+  // the front (Page.send also does so before every screenshot).
   await other.send('Page.bringToFront');
   await readerSaveSsr(other, { args, check });
 
