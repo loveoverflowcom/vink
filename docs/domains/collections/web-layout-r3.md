@@ -2,6 +2,8 @@
 
 CTA OWNER_CONFIRMED · các quyết định mỹ thuật khác DESIGN_PROPOSED · #814 · baseline c21625a10230d29a183d67b613822150b272ef06. Source R3 gốc 1JC1SqpR0Vz6v5NpMrHQkcJC7mTiQSzlg, MD5 7f8b6989e345589fc44e0394d1a88a81. R3.1 dùng các hàng êm, tên bài là nội dung chính, bán kính theo token gần 15px, không bóng. Mẫu trong concept chỉ phục vụ bố cục.
 
+Từ 10/12/2026, Bàn viết theo [LayoutSpec R4](web-layout-r4.md): CHOICE-A thay CTA Outlined, CHOICE-C thay disclosure của CHOICE-03, và các vùng DESK-ENTRY, OWNER, DETAIL, MEMBERS, FORM, PICKER, FEEDBACK ở đây chỉ còn là mốc. R3.2 chỉ còn hiệu lực cho PUBLIC, PROFILE và READER.
+
 ## Quyết định
 - CHOICE-01. ReadFailure cho lỗi đọc với Refresh. Toàn vùng dùng Tonal, khi giữ được dữ liệu dùng thông báo inline. Cursor cũ có hành động Về trang đầu. Lỗi ghi chưa nhận ACK dùng cùng khóa và payload.
 - CHOICE-02. Với 12 bài, tên dài và một lệnh pending ở 320px/200%, list–detail hai cột cần thu gọn và chuyển focus khi đổi cột. Một cột mở chi tiết trên cùng route cho phép chọn bộ tiếp rồi thao tác ngay tại danh sách. Đổi lại, đặt tác phẩm trước form sửa và nhóm quyền đọc để giảm cuộn.
