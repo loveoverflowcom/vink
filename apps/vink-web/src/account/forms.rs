@@ -30,6 +30,14 @@ fn use_clock() -> ReadSignal<Millis> {
         ) {
             on_cleanup(move || handle.clear());
         }
+        // A reply sets its deadline (Retry-After, resend cooldown) from a fresh instant. Read the
+        // clock again then: until the next tick, the stale one would show a second more than
+        // the server asked for (29 s answered as “30 giây”, a 60 s cooldown as “2 phút”).
+        let session = Session::current();
+        Effect::new(move |_| {
+            session.auth.track();
+            set_now.set(super::browser::now());
+        });
         now
     }
     #[cfg(not(feature = "browser"))]
