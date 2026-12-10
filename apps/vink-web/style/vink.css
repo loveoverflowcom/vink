@@ -3724,6 +3724,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 0;
   min-block-size: 0;
   padding: 0;
+  /* Button's transparent 1px border would keep a border-box Gửi at 2 × 2 px. */
+  border-width: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
