@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "statuses": {
     "implemented-unverified": "Source registered in this renderer's preview; no runtime, accessibility or design acceptance is claimed.",
     "verified": "Runtime evidence for the named scenarios is recorded in the evidence document.",
@@ -712,6 +712,10 @@
         {
           "id": "long-label",
           "label": "Cùng initials, khác key"
+        },
+        {
+          "id": "collection",
+          "label": "Bộ sưu tập: hình bán vuông"
         }
       ],
       "status": {

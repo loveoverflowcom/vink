@@ -1203,6 +1203,17 @@ fn identity_avatar(scenario: &str) -> AnyView {
             </Stack>
         }
         .into_any(),
+        "collection" => view! {
+            {note("Bộ sưu tập dùng hình bán vuông, chữ từ tên, tông từ ID. Đổi tên không đổi màu; tên không sinh được chữ thì hiện bookmark; thiếu ID thì tông trung tính.")}
+            <Stack direction=Direction::Row gap=Space::S6 wrap=true align=Align::Center attr:data-testid="avatar-collections">
+                <figure class="vkp-figure" data-case="list"><Avatar name="Những ngã rẽ có mưa" identity_key="col-001" size=AvatarSize::List kind=AvatarKind::Collection /><figcaption>"Hàng · 36"</figcaption></figure>
+                <figure class="vkp-figure" data-case="header"><Avatar name="Những ngã rẽ có mưa" identity_key="col-001" size=AvatarSize::Medium kind=AvatarKind::Collection /><figcaption>"Đầu trang · 40"</figcaption></figure>
+                <figure class="vkp-figure" data-case="renamed"><Avatar name="Mưa tháng Chạp" identity_key="col-001" size=AvatarSize::List kind=AvatarKind::Collection /><figcaption>"Đổi tên, cùng ID"</figcaption></figure>
+                <figure class="vkp-figure" data-case="no-letters"><Avatar name="🌧️" identity_key="col-002" size=AvatarSize::List kind=AvatarKind::Collection /><figcaption>"Tên không có chữ"</figcaption></figure>
+                <figure class="vkp-figure" data-case="no-id"><Avatar name="Tháng Chạp" size=AvatarSize::List kind=AvatarKind::Collection /><figcaption>"Thiếu ID"</figcaption></figure>
+            </Stack>
+        }
+        .into_any(),
         "absent-identity" => view! {
             {note("Thiếu tên → dấu người trung tính; thiếu key → tông trung tính. Không suy ra tài khoản từ tên.")}
             <Stack direction=Direction::Row gap=Space::S6 wrap=true align=Align::Center>
@@ -1242,7 +1253,7 @@ fn identity_avatar(scenario: &str) -> AnyView {
         _ => view! {
             <Stack gap=Space::S4>
                 <Stack direction=Direction::Row gap=Space::S6 wrap=true align=Align::End>
-                    {[AvatarSize::Small, AvatarSize::Medium, AvatarSize::Spotlight, AvatarSize::Feed, AvatarSize::Reader]
+                    {[AvatarSize::Small, AvatarSize::List, AvatarSize::Medium, AvatarSize::Spotlight, AvatarSize::Feed, AvatarSize::Reader]
                         .into_iter()
                         .map(|size| view! {
                             <figure class="vkp-figure" data-size=size.id()>{avatar(0, size, ImageState::Absent)}<figcaption>{size.id()}</figcaption></figure>

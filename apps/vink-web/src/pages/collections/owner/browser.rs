@@ -4,8 +4,9 @@ use leptos_router::{
     hooks::{use_navigate, use_query_map},
 };
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, Clock, FieldMode, FieldVariant, IconButton,
-    IconName, Snackbar, SnackbarMessage, TextArea, TextField, use_snackbar_timeout,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, Clock,
+    FieldMode, FieldVariant, IconButton, IconName, Snackbar, SnackbarMessage, TextArea, TextField,
+    use_snackbar_timeout,
 };
 
 use crate::account::Session;
@@ -383,6 +384,8 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                                 <ul class="vk-collections__items">
                                     {page.items.into_iter().map(|item| {
                                         let id = item.collection_id;
+                                        let mark = view! { <Avatar name=item.name.clone() identity_key=id.clone()
+                                            size=AvatarSize::List kind=AvatarKind::Collection decorative=true /> };
                                         view! {
                                             <li>
                                                 <a class="vk-collections__choice" id=format!("collection-row-{id}") href=owner_href(&id)
@@ -394,8 +397,11 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                                                             }));
                                                         }
                                                     }>
-                                                    <strong>{item.name}</strong>
-                                                    {item.description.map(|text| view! { <span class="vk-collections__description">{text}</span> })}
+                                                    {mark}
+                                                    <span class="vk-collections__choice-text">
+                                                        <strong>{item.name}</strong>
+                                                        {item.description.map(|text| view! { <span class="vk-collections__description">{text}</span> })}
+                                                    </span>
                                                 </a>
                                             </li>
                                         }
@@ -574,6 +580,10 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
             <Button id="collection-index-back" variant=ButtonVariant::Text leading=IconName::ArrowBack
                 on_press=back>"Về Bộ sưu tập"</Button>
             <header class="vk-collections__detail-heading" on:keydown=keydown>
+                <span class="vk-collections__mark">{move || detail.with(|detail| detail.as_ref().map(|value| view! {
+                    <Avatar name=value.summary.name.clone() identity_key=id.get_value()
+                        size=AvatarSize::Medium kind=AvatarKind::Collection decorative=true />
+                }))}</span>
                 <h1 id=DETAIL_HEADING tabindex="-1" class="vk-ui-heading vk-ui-type-page-title">{
                     move || detail.with(|detail| detail.as_ref().map_or_else(|| "Bộ sưu tập".into(), |value| value.summary.name.clone()))
                 }</h1>
