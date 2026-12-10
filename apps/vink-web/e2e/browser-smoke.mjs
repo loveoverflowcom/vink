@@ -4609,7 +4609,7 @@ async function editorChrome(page) {
   const cleanPositions = new Map();
   const geometry = async state => {
     await page.eval(`document.activeElement?.blur()`);
-    for (const width of [1536, 1440, 1024, 834, 390, 360, 320]) {
+    for (const width of [1536, 1440, 1280, 1024, 834, 390, 360, 320]) {
       for (const scale of [100, 150, 200]) {
         for (const theme of ['light', 'dark']) {
           const height = 900;
@@ -4658,12 +4658,33 @@ async function editorChrome(page) {
               getComputedStyle(document.querySelector('#editor-body-hint')).position === 'absolute';
           })()`), `${scenario}: one uninterrupted writing sheet, flat resting chrome, complete descriptions and one live status owner`);
 
-          if ([1440, 390].includes(width) && scale <= 150) {
+          // #1007 CHOICE-01 A: a quiet docked bar keeps “Bàn viết · Chỉnh sửa tác phẩm · Quản lý”
+          // on one line and one row with the save bar; nothing reserves width for a hidden action.
+          if (state === 'clean' && scale === 100 && [1280, 1440].includes(width)) {
+            const header = await page.eval(`(() => {
+              const box = s => document.querySelector(s)?.getBoundingClientRect().toJSON();
+              const h1 = document.querySelector('#editor-heading');
+              const [back, heading, management, toolbar] = ['.vk-editor-heading__back', '#editor-heading', '#editor-work-actions-toggle', '#editor-toolbar'].map(box);
+              const lineHeight = parseFloat(getComputedStyle(h1).lineHeight);
+              const rows = [back, heading, management, toolbar];
+              return { back, heading, management, toolbar, lineHeight,
+                oneLine: heading.height <= lineHeight + 1,
+                sameRow: rows.every(Boolean) && Math.max(...rows.map(r => r.top)) < Math.min(...rows.map(r => r.bottom)),
+                ordered: Boolean(management) && back.right <= heading.left + 1 && heading.right <= management.left + 1 && management.right <= toolbar.left + 1 };
+            })()`);
+            check(header.oneLine && header.sameRow && header.ordered,
+              `${scenario}: #1007 AC-01 one-line screen heading shares the docked row with Back, Quản lý and the quiet save bar ${JSON.stringify(header)}`);
+          }
+
+          if ([1440, 1280, 390].includes(width) && scale <= 150) {
             const key = [width, scale, theme].join('/');
-            const positions = await page.eval(`['#editor-toolbar', '#editor-paper'].map(s => {
-              const box = document.querySelector(s).getBoundingClientRect();
-              return [box.left + scrollX, box.top + scrollY];
-            }).flat()`);
+            // #1007: the action cell may widen the bar leftwards beside the heading; its end edge,
+            // the details trigger and the paper keep their place.
+            const positions = await page.eval(`(() => {
+              const toolbar = document.querySelector('#editor-toolbar').getBoundingClientRect();
+              const paper = document.querySelector('#editor-paper').getBoundingClientRect();
+              return [toolbar.right + scrollX, toolbar.top + scrollY, paper.left + scrollX, paper.top + scrollY];
+            })()`);
             if (state === 'clean') cleanPositions.set(key, positions);
             const baseline = cleanPositions.get(key);
             check(positions.every((n, i) => Math.abs(n - baseline[i]) <= 1),

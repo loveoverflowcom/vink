@@ -224,6 +224,20 @@ async function titleValidation(page, { args, check }) {
   const id = await openDraft(page, args.base, check, { format: 'markdown', source });
   const bad = source.replace('Tên hợp lệ', 'ế'.repeat(201));
   await replaceSource(page, bad);
+  // #1007 AC-02: Sửa tiêu đề replacing Lưu keeps the paper where the author was writing.
+  const paperWidths = [390, 1280, 1440];
+  const restoreWidth = await page.eval('innerWidth');
+  const paperTops = async () => {
+    const tops = [];
+    for (const width of paperWidths) {
+      await page.viewport(width, 900);
+      tops.push(await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+        resolve(document.querySelector('#editor-paper').getBoundingClientRect().top + scrollY))))`));
+    }
+    await page.viewport(restoreWidth, 900);
+    return tops;
+  };
+  const beforeRecovery = await paperTops();
   await page.eval("document.querySelector('#save').focus()");
   await page.key('Enter');
   await page.waitFor("document.querySelector('#editor-body-title-error')?.checkVisibility()", '#263 visible H1 error beside the body');
@@ -234,6 +248,10 @@ async function titleValidation(page, { args, check }) {
       document.querySelector('#editor-body-title-error').textContent.includes('200')`),
   '#263 long H1 refusal preserves the typed buffer, saved source and version, with linked field guidance');
   await page.waitFor("document.activeElement?.id === 'save-recovery-jump'", 'focused save action hands focus to the title recovery action');
+  const afterRecovery = await paperTops();
+  check(afterRecovery.every((top, i) => Math.abs(top - beforeRecovery[i]) <= 1) &&
+    await page.eval("document.activeElement?.id === 'save-recovery-jump'"),
+  `#1007 AC-02 Sửa tiêu đề replaces Lưu without moving the paper at ${paperWidths.join('/')} ${JSON.stringify({ beforeRecovery, afterRecovery })}`);
   await page.key('Enter');
   await page.waitFor(`document.activeElement === ${CM}.contentDOM &&
     ${CM}.state.selection.main.head === ${bad.indexOf('\n\n', bad.indexOf('# '))}`, 'title recovery puts the caret on the first H1');

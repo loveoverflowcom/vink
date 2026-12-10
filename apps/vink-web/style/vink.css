@@ -1782,6 +1782,16 @@ a {
   #editor-outline-close { display: none; }
 }
 
+/* CHOICE-01 A (#1007): beside the screen heading the action cell reserves no width, so a quiet
+   bar leaves “Bàn viết · Chỉnh sửa tác phẩm · Quản lý” on one line. Its block reservation stays.
+   From 64rem the docked top bar is at least 45.75rem, enough for the 16rem heading basis, the
+   10rem readout and the longest save action on one row, so a Lưu, Thử lại or Sửa tiêu đề that
+   appears never wraps the bar and the paper keeps its place. Narrower containers, including
+   enlarged text, keep the reserved width and wrap the same way in every save state. */
+@container vk-editor-page (min-width: 64rem) {
+  .vk-editor-topbar .vk-save-slot__action { inline-size: auto; }
+}
+
 /* Format conversion (#262): the app owns the confirmation dialog’s reading measure. */
 #format-convert-dialog {
   inline-size: min(calc(var(--vk-measure) + 2 * var(--vk-overlay-gutter)), calc(100% - 2 * var(--vk-overlay-margin)));
