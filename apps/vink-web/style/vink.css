@@ -3594,8 +3594,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 
 /* #976: an underline field on the page, no tonal surface (#849). Aa · format · Gửi follow the
    field on the same grid without remounting the native or rich owner. While idle they are
-   clipped, not removed, so Tab, programmatic focus and assistive technology still reach them;
-   focus within, text, the rich editor, the toolbar or a reason reveals the row. */
+   clipped, not removed, so Tab, programmatic focus and assistive technology still reach them.
+   Focus within, text, the rich editor, the toolbar or a reason reveals the row. */
 .vk-discussion-composer { container: discussion-composer / inline-size; }
 .vk-feedback-composer__compact {
   position: relative;

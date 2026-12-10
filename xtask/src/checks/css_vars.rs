@@ -9,6 +9,8 @@ use std::{
 use cssparser::{ParseError, Parser, Token};
 
 const UI_CSS: &str = "packages/ui-system/leptos/style/vink-ui.css";
+/// Imported by the Web, Admin and Preview Tailwind entries, so its declarations are shared.
+const PATTERNS_CSS: &str = "packages/ui-system/patterns/leptos/patterns.css";
 const APP_STYLE_DIRS: &[&str] = &[
     "apps/vink-web/style",
     "apps/vink-admin-web/style",
@@ -19,13 +21,17 @@ pub(super) fn check(root: &Path, problems: &mut Vec<String>) -> Result<(), Strin
     let tokens = Stylesheet::read(root, Path::new(crate::ui_tokens::CSS_OUT))?;
     let ui_path = Path::new(UI_CSS);
     let ui = Stylesheet::read(root, ui_path)?;
+    let patterns_path = Path::new(PATTERNS_CSS);
+    let patterns = Stylesheet::read(root, patterns_path)?;
     let shared: BTreeSet<&str> = tokens
         .definitions
         .iter()
         .chain(&ui.definitions)
+        .chain(&patterns.definitions)
         .map(String::as_str)
         .collect();
     ui.report_missing(ui_path, &shared, problems);
+    patterns.report_missing(patterns_path, &shared, problems);
 
     for dir in APP_STYLE_DIRS {
         let dir = Path::new(dir);
@@ -145,9 +151,14 @@ mod tests {
     fn fixture(files: &[(&str, &str)]) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
         let tokens = include_str!("../../../packages/ui-system/leptos/style/tokens.css");
-        for (path, css) in [(crate::ui_tokens::CSS_OUT, tokens)]
-            .into_iter()
-            .chain(files.iter().copied())
+        // Later entries overwrite the empty shared stylesheets a test does not supply.
+        for (path, css) in [
+            (crate::ui_tokens::CSS_OUT, tokens),
+            (UI_CSS, ""),
+            (PATTERNS_CSS, ""),
+        ]
+        .into_iter()
+        .chain(files.iter().copied())
         {
             let path = dir.path().join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -195,6 +206,30 @@ mod tests {
             problems,
             [
                 "apps/vink-preview/leptos/style/preview.css:2: undefined CSS custom property `--vk-web-inset`"
+            ]
+        );
+    }
+
+    #[test]
+    fn resolves_the_discussion_rail_declared_by_shared_patterns() {
+        let problems = fixture(&[
+            (
+                PATTERNS_CSS,
+                ".vk-discussion-reply-lane { --vk-discussion-rail-x: var(--vk-space-4) }",
+            ),
+            (
+                "apps/vink-web/style/vink.css",
+                ".composer::before { inset-inline-start: var(--vk-discussion-rail-x); }",
+            ),
+            (
+                "apps/vink-admin-web/style/admin.css",
+                ".row { inset-inline-start: var(--vk-discussion-rail-y); }",
+            ),
+        ]);
+        assert_eq!(
+            problems,
+            [
+                "apps/vink-admin-web/style/admin.css:1: undefined CSS custom property `--vk-discussion-rail-y`"
             ]
         );
     }

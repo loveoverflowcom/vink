@@ -10,7 +10,9 @@ mod browser;
 #[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
 mod contract;
 mod destinations;
-#[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
+// Only `device_browser` produces some problems and reads the worker URL/scope, so a test build
+// without `browser` (workspace clippy --all-targets) keeps them; the browser lanes still check.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
 mod device;
 #[cfg(feature = "browser")]
 mod device_browser;
