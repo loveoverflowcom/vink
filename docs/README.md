@@ -44,6 +44,11 @@ khai (`NOT_IMPLEMENTED`, `core`, `persistence-api`, `worker-provider`, `web`, `c
 kiểm chứng (lệnh, SHA, ranh giới). Nhập tài liệu, qua check hay merge code không làm một đề xuất
 thành `Accepted`.
 
+Lời xác nhận hướng của chủ sản phẩm trong brief hay issue chưa phải signoff: ghi
+`PRODUCT_DIRECTION_CONFIRMED` hoặc `ARCHITECTURE_DIRECTION_CONFIRMED` kèm proposal `PENDING`
+trong [kho quyết định](decisions/README.md#đề-xuất-một-revision). Không tự đặt nhãn `*_CONFIRMED`
+khác, kể cả cho lựa chọn thiết kế của owner; `verify static docs` chặn các nhãn đó trong Markdown.
+
 ## Bản đồ theo nhóm
 
 | Nhóm | Owner |

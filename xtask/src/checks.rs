@@ -11,6 +11,7 @@ mod css_vars;
 mod instructions;
 mod markdown;
 mod search_scope;
+mod status_labels;
 #[cfg(test)]
 use markdown::{broken, check_markdown_links};
 use saphyr::{LoadableYamlNode, MarkedYaml};
@@ -67,6 +68,7 @@ fn docs_problems(root: &Path, problems: &mut Vec<String>) {
     }
     let files = markdown::files(root);
     instructions::check(root, &files, problems);
+    status_labels::check(root, &files, problems);
     markdown::links(root, &files, problems);
 }
 
