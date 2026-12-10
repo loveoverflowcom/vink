@@ -34,6 +34,12 @@ export async function readerBeforeHydration(page, { args, check }) {
     !!document.querySelector('#reader-return[href]') &&
     document.querySelector('#root-composer-send')?.getAttribute('aria-disabled')==='true' && !document.querySelector('#discussion-refresh')`),
   'complete SSR article, return link and unavailable client actions during ' + phase);
+  // #976: an idle composer clips Gửi to 1px; focus in the field reveals it through CSS alone,
+  // so the unhydrated SSR page can still be clicked like a person would after tapping the field.
+  const clickSend = async () => {
+    await page.eval("document.querySelector('#root-composer').focus()");
+    await page.click('#root-composer-send');
+  };
   try {
     await page.send('Network.setBlockedURLs', { urls: assets });
     await page.goto(args.base + PATH);
@@ -41,7 +47,7 @@ export async function readerBeforeHydration(page, { args, check }) {
     check(await page.eval(`document.querySelector('link[rel=canonical]')?.href===${JSON.stringify(args.base + PATH)} && !!document.querySelector('meta[name=description]') && !document.documentElement.outerHTML.includes('Khổ đang viết dở — chưa công khai.')`), 'unhydrated document retains canonical/description and excludes the private draft');
     check(await page.eval("document.querySelector('#root-composer-send')?.getAttribute('aria-disabled')==='true' && document.querySelector('#root-composer-send')?.type==='button'"), 'unready composer send is unavailable and has no native form submission');
     check(await page.eval("!document.querySelector('#discussion-refresh')"), 'healthy SSR has no discussion refresh control');
-    await page.click('#root-composer-send');
+    await clickSend();
     noMutation('clicks before bootstrap do not submit a mutation');
     await page.click('#reader-return');
     await page.waitFor("location.pathname==='/' && !!document.querySelector('#open-public-search')", 'native Reader return without WASM');
@@ -77,7 +83,7 @@ export async function readerBeforeHydration(page, { args, check }) {
       for (const deadline = Date.now() + 10000; held.size === 0 && Date.now() < deadline;) await sleep(10);
       check(held.size > 0 && await page.eval(`!(${READY})`), 'bootstrap is actually paused before the click (' + holdMs + 'ms)');
       check(await page.eval("!document.querySelector('#discussion-refresh')"), 'healthy discussion has no refresh control while bootstrap is held (' + holdMs + 'ms)');
-      await page.click('#root-composer-send');
+      await clickSend();
       if (holdMs === 1000) {
         await page.typeAtEnd('#root-composer', 'Mưa đầu mùa 👩‍💻');
         await page.key('ArrowLeft', 8); // Shift-select one grapheme through Chrome.
@@ -143,7 +149,7 @@ export async function readerBeforeHydration(page, { args, check }) {
       check(held.size > 0 && raw.transport.some(r => r.phase === phase && r.path === '/pkg/vink.js' &&
         r.response_status === 200 && r.finished_s != null), 'JS loads successfully while only WASM is paused');
       await assertUnavailable();
-      await page.click('#root-composer-send');
+      await clickSend();
       if (holdMs === null) {
         for (const requestId of held) {
           await page.send('Fetch.fulfillRequest', { requestId, responseCode: 503,

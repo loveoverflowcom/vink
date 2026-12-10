@@ -366,7 +366,7 @@
   font-weight: var(--vk-type-label-weight);
 }
 /* #976: avatar column | content column once the thread has room (#615 used 1024px). The rail
-   passes through the root avatar's centre; narrower threads keep #616's edge layout. */
+   passes through the root avatar's centre. Narrower threads keep #616's edge layout. */
 @container vk-discussion-thread (min-width: 20rem) {
   .vk-discussion-thread > .vk-discussion-comment > :not(.vk-discussion-byline),
   .vk-discussion-thread > .vk-discussion-shared-reason {
