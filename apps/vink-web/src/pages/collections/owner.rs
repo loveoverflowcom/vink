@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
-use vink_ui::{BackLink, MenuItem};
+use vink_ui::{BackLink, IconName, MenuItem};
 
 use crate::account::Session;
 use crate::contract::collections::{Audience, Command, Review};
@@ -138,6 +138,7 @@ fn collection_options(
     };
     let mut items = vec![
         MenuItem::new("request-public", request, CollectionOption::RequestPublic)
+            .icon(IconName::PublicOutline)
             .disabled(locked || in_review),
     ];
     if matches!(audience, Audience::Public) {
@@ -147,6 +148,7 @@ fn collection_options(
                 "Chuyển về Chỉ mình tôi",
                 CollectionOption::MakePrivate,
             )
+            .icon(IconName::LockOutline)
             .disabled(locked),
         );
     }
@@ -157,11 +159,13 @@ fn collection_options(
                 "Tải lại trạng thái",
                 CollectionOption::ReloadReview,
             )
+            .icon(IconName::Refresh)
             .disabled(locked),
         );
     }
     items.push(
         MenuItem::new("delete", "Xóa bộ sưu tập…", CollectionOption::Delete)
+            .icon(IconName::DeleteOutline)
             .danger()
             .separated()
             .disabled(locked),
@@ -434,6 +438,20 @@ mod tests {
                 ("make-private".into(), CollectionOption::MakePrivate),
                 ("reload-review".into(), CollectionOption::ReloadReview),
                 ("delete".into(), CollectionOption::Delete),
+            ]
+        );
+        // M4 (#1019): every item leads with an icon, so labels line up; delete is the trash.
+        let icons: Vec<_> = collection_options(&Audience::Public, &Review::Pending, false)
+            .into_iter()
+            .map(|item| item.icon)
+            .collect();
+        assert_eq!(
+            icons,
+            [
+                Some(IconName::PublicOutline),
+                Some(IconName::LockOutline),
+                Some(IconName::Refresh),
+                Some(IconName::DeleteOutline),
             ]
         );
     }

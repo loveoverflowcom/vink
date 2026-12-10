@@ -639,6 +639,23 @@ pub fn Snackbar(
 
 // Dialog -----------------------------------------------------------------------------------------
 
+/// The container colour of a dialog's decorative icon. `Danger` marks a destructive decision.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DialogIconTone {
+    #[default]
+    Neutral,
+    Danger,
+}
+
+impl DialogIconTone {
+    const fn attr(self) -> &'static str {
+        match self {
+            Self::Neutral => "neutral",
+            Self::Danger => "danger",
+        }
+    }
+}
+
 /// A controlled modal dialog on the native `<dialog>` with `showModal()`: the rest of the page is
 /// inert and focus stays inside. Opening focuses an `[autofocus]` element, the title when the
 /// content needs scrolling, or the first action (put the safe choice first for destructive
@@ -653,6 +670,11 @@ pub fn Dialog(
     #[prop(into)] title: Signal<String>,
     #[prop(optional, into)] context: Option<Signal<String>>,
     #[prop(optional, into)] header_action: Option<ViewFn>,
+    /// A decorative icon drawn above the title (Web only). It names nothing: the title and
+    /// context stay the dialog's accessible name and description, and focus never lands on it.
+    #[prop(optional, into)]
+    icon: Option<IconName>,
+    #[prop(optional)] icon_tone: DialogIconTone,
     #[prop(optional)] role: DialogRole,
     #[prop(optional)] focus_title: bool,
     /// A caller may pass the activation modality when a route transition separates the
@@ -788,6 +810,9 @@ pub fn Dialog(
             on:close=closed
         >
             <div class="vk-ui-dialog__panel">
+                {icon.map(|name| view! {
+                    <span class="vk-ui-dialog__icon" data-tone=icon_tone.attr() aria-hidden="true"><Icon name /></span>
+                })}
                 <h2 class="vk-ui-dialog__title" id=title_target tabindex="-1" autofocus=focus_title>{move || title.get()}</h2>
                 {header_action.map(|action| view! { <div class="vk-ui-dialog__header-action">{action.run()}</div> })}
                 {context.map(|text| view! { <p class="vk-ui-dialog__context" id=context_target>{move || text.get()}</p> })}
@@ -1258,6 +1283,24 @@ mod tests {
             "{html}"
         );
         assert!(html.contains("aria-labelledby=\"d-title\""), "{html}");
+        assert!(
+            !html.contains("vk-ui-dialog__icon"),
+            "no icon unless asked: {html}"
+        );
+        let html = render(|| {
+            view! {
+                <Dialog id="del" open=false title="Xóa bộ?" role=DialogRole::AlertDialog
+                    icon=IconName::DeleteOutline icon_tone=DialogIconTone::Danger on_dismiss=|_| {} />
+            }
+            .into_any()
+        });
+        let icon = html.find("vk-ui-dialog__icon").expect("icon tile");
+        assert!(
+            icon < html.find("vk-ui-dialog__title").expect("title")
+                && html.contains("data-tone=\"danger\"")
+                && html.contains("aria-labelledby=\"del-title\""),
+            "a decorative tile above the title; the title still names the dialog: {html}"
+        );
         let html = render(|| {
             let context = RwSignal::new("Bản nháp trên máy chủ đã đổi.".to_string());
             view! {

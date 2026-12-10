@@ -380,6 +380,13 @@
       "path": "M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
       "frame": "M0 0h24v24H0V0z"
     },
+    "delete-outline": {
+      "upstream": "src/action/delete_outline/materialicons/24px.svg",
+      "sha256": "d8a008dbf82f57c53a1edacf5b8e3302e465d94706561423dce7a60846f57735",
+      "use": "Xóa bộ sưu tập",
+      "path": "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4z",
+      "frame": "M0 0h24v24H0V0z"
+    },
     "more-vert": {
       "upstream": "src/navigation/more_vert/materialicons/24px.svg",
       "sha256": "4f59e208f5babcf58c07505356ca1f109a9e1972e839b991dff19f709a28eeba",

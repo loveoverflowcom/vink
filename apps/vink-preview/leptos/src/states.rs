@@ -7,12 +7,12 @@ use leptos::prelude::*;
 use vink_ui::catalog::fixture;
 use vink_ui::{
     ActionPhase, ActionState, Align, Announce, Banner, Button, ButtonVariant, Clock, Content,
-    ContentRegion, Dialog, DialogKind, DialogRole, Direction, DismissPolicy, DismissReason,
-    EdgeProgress, EmptyKind, FormSummary, IndicatorSize, InlineNotice, ListEnd, LoadingIndicator,
-    MotionActivityScope, PanelContent, Phase, Problem, ProblemKind, Progress, RecoveryAction,
-    RecoveryIntent, RegionState, SkeletonShape, Snackbar, SnackbarMessage, Space, Stack,
-    StatePanel, StatusBadge, Text, TextArea, TextField, TextInput, TextTone, Tone, TypeRole,
-    use_loading_gate, use_snackbar_timeout,
+    ContentRegion, Dialog, DialogIconTone, DialogKind, DialogRole, Direction, DismissPolicy,
+    DismissReason, EdgeProgress, EmptyKind, FormSummary, IconName, IndicatorSize, InlineNotice,
+    ListEnd, LoadingIndicator, MotionActivityScope, PanelContent, Phase, Problem, ProblemKind,
+    Progress, RecoveryAction, RecoveryIntent, RegionState, SkeletonShape, Snackbar,
+    SnackbarMessage, Space, Stack, StatePanel, StatusBadge, Text, TextArea, TextField, TextInput,
+    TextTone, Tone, TypeRole, use_loading_gate, use_snackbar_timeout,
 };
 
 use crate::components::log;
@@ -494,6 +494,8 @@ fn dialog(scenario: &str) -> AnyView {
                     title="Xóa bản nháp “Gửi người ở lại [Mẫu]”?"
                     context="Bản nháp và lịch sử lưu của nó sẽ bị xóa khỏi Bàn viết. Không hoàn tác được."
                     role=DialogRole::AlertDialog
+                    icon=IconName::DeleteOutline
+                    icon_tone=DialogIconTone::Danger
                     on_dismiss=dismissed
                     actions=move || view! {
                         <span data-testid="dialog-keep">

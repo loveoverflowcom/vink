@@ -166,12 +166,15 @@ async function openCollectionOptions(page) {
     const items = [...list.children].map(el => el.getAttribute('role') === 'separator' ? '—'
       : el.innerText.trim() + (el.getAttribute('aria-disabled') === 'true' ? ' [disabled]' : '')
         + (el.dataset.tone === 'danger' ? ' [danger]' : ''));
-    return {ok:touching && m.left >= 7.5 && m.right <= document.documentElement.clientWidth - 7.5 && m.top >= 7.5
+    // #1019 (M4): every item leads with an icon so labels line up; delete is the trash.
+    const icons = [...list.querySelectorAll('[role=menuitem]')].map(el => el.querySelector('.vk-ui-menu__icon svg[aria-hidden=true]')?.dataset.icon);
+    const iconed = icons.every(Boolean) && icons.at(-1) === 'delete-outline';
+    return {ok:touching && iconed && m.left >= 7.5 && m.right <= document.documentElement.clientWidth - 7.5 && m.top >= 7.5
       && m.bottom <= bottom - 7.5 && t.getAttribute('aria-haspopup') === 'menu' && t.getAttribute('aria-controls') === 'collection-options'
       && [...list.querySelectorAll('[role=menuitem]')].every(el => el.getBoundingClientRect().height >= 44),
-      items, trigger:[a.top, a.bottom, a.right], list:[m.top, m.bottom, m.left, m.right]};
+      items, icons, trigger:[a.top, a.bottom, a.right], list:[m.top, m.bottom, m.left, m.right]};
   })()`);
-  if (!menu.ok) throw Error('#990 options menu placement ' + JSON.stringify(menu));
+  if (!menu.ok) throw Error('#990/#1019 options menu placement or icons ' + JSON.stringify(menu));
   return menu.items;
 }
 
@@ -727,12 +730,22 @@ async function verifyDelete(page, { id, check }) {
       scope:document.getElementById(dialog.getAttribute('aria-describedby'))?.innerText,
       actions:actions.map(b => b.innerText.trim() + ':' + [...b.classList].find(c => c.startsWith('vk-ui-button--'))),
       targets:actions.every(b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }),
+      icon:(() => {
+        const tile = dialog.querySelector('.vk-ui-dialog__icon'), title = dialog.querySelector('.vk-ui-dialog__title');
+        if (!tile) return null;
+        const r = tile.getBoundingClientRect(), t = title.getBoundingClientRect();
+        return {glyph:tile.querySelector('svg')?.dataset.icon, tone:tile.dataset.tone, hidden:tile.getAttribute('aria-hidden'),
+          above:r.bottom <= t.top + 0.5, size:[Math.round(r.width), Math.round(r.height)],
+          paint:[getComputedStyle(tile).backgroundColor, getComputedStyle(tile).color]};
+      })(),
       quiet:!dialog.querySelector('.vk-ui-dialog__content')?.checkVisibility()};
   })()`);
   check(anatomy.role === 'alertdialog' && anatomy.title === `Xóa “${CANDIDATE}”?`
     && anatomy.scope === 'Bộ và thứ tự bị xóa. 2 tác phẩm vẫn còn trên Bàn viết.'
-    && anatomy.actions.join() === 'Hủy:vk-ui-button--text,Xóa bộ:vk-ui-button--danger' && anatomy.targets && anatomy.quiet,
-    '#990 the alert Dialog asks Xóa “<tên>”?, says the order goes and the 2 works stay, then Hủy (text) and Xóa bộ (error fill): '
+    && anatomy.actions.join() === 'Hủy:vk-ui-button--text,Xóa bộ:vk-ui-button--danger' && anatomy.targets && anatomy.quiet
+    && anatomy.icon?.glyph === 'delete-outline' && anatomy.icon.tone === 'danger' && anatomy.icon.hidden === 'true'
+    && anatomy.icon.above && anatomy.icon.size.join() === '44,44' && anatomy.icon.paint[0] !== anatomy.icon.paint[1],
+    '#990/#1019 the alert Dialog shows the decorative trash tile above Xóa “<tên>”?, says the order goes and the 2 works stay, then Hủy (text) and Xóa bộ (error fill): '
     + JSON.stringify(anatomy));
   await captureCollectionRegion(page, 'owner-delete-r4', '#collection-delete-dialog-title');
   {

@@ -1932,6 +1932,28 @@ a.vk-ui-byline__identity:focus-visible {
   padding: var(--vk-overlay-gutter);
 }
 
+/* Optional decorative icon above the title (#1019, Collections M5): a hit-target-sized tonal tile,
+   so a destructive decision reads before its title. It is aria-hidden and never focusable. */
+.vk-ui-dialog__icon {
+  display: inline-grid;
+  place-items: center;
+  justify-self: start;
+  inline-size: var(--vk-size-hit-target);
+  block-size: var(--vk-size-hit-target);
+  border-radius: var(--vk-radius-md);
+  background-color: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+
+.vk-ui-dialog__icon[data-tone="danger"] {
+  background-color: var(--vk-error-container);
+  color: var(--vk-on-error-container);
+}
+
+@media (forced-colors: active) {
+  .vk-ui-dialog__icon { border: 1px solid CanvasText; }
+}
+
 .vk-ui-dialog__title {
   margin: 0;
   font-family: var(--vk-type-title-font);
