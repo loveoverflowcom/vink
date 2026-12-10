@@ -380,19 +380,15 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
             <super::DeskBack />
             <header class="vk-collections__owner-heading">
                 <super::WorkspaceTitle />
-                <Button id="new-collection" variant=ButtonVariant::Outlined leading=IconName::Add
-                    state=move || action_state(editor.locked()) expanded=create_open
-                    on_press=move |()| {
-                        if !create_open.get_untracked() {
+                <Show when=move || !create_open.get()>
+                    <Button id="new-collection" variant=ButtonVariant::Tonal leading=IconName::Add
+                        state=move || action_state(editor.locked()) expanded=create_open
+                        on_press=move |()| {
                             editor.notice.set(None);
                             create_open.set(true);
                             super::super::super::focus_recovery("new-collection-name");
-                        } else if !create_dirty.get_untracked() {
-                            cancel_create.run(());
-                        } else {
-                            super::super::super::focus_recovery("new-collection-name");
-                        }
-                    }>"Tạo bộ sưu tập"</Button>
+                        }>"Tạo bộ"</Button>
+                </Show>
             </header>
             <Show when=move || editor.selection.with(Option::is_none)>{feedback}</Show>
             <section class="vk-collections__workspace" aria-label="Các bộ của bạn">
@@ -405,7 +401,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                 <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" /> }>
                     {move || match list.get() {
                         Some(Ok(page)) => view! {
-                            {page.items.is_empty().then(|| view! { <crate::ui::empty_state::EmptyState compact=true
+                            {(page.items.is_empty() && !create_open.get()).then(|| view! { <crate::ui::empty_state::EmptyState compact=true
                                 icon=IconName::BookmarkBorder
                                 message=if cursor.get().is_some() { "Trang này không còn bộ sưu tập." } else { "Bạn chưa có bộ sưu tập." } /> })}
                             {(!page.items.is_empty()).then(|| view! {

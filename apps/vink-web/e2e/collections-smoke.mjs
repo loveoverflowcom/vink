@@ -160,7 +160,7 @@ async function verifyCreateHeader(page, check) {
   const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
   const lightGeometry = new Map();
   const ax = await page.send('Accessibility.getFullAXTree');
-  check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo bộ sưu tập').length === 1,
+  check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo bộ').length === 1,
     'owner has one named create action in the accessibility tree');
   await page.eval("document.querySelector('.vk-collections--desk .vk-ui-back-link').focus()");
   await page.key('Tab');
@@ -205,10 +205,10 @@ async function verifyCreateHeader(page, check) {
                 title.scrollWidth <= title.clientWidth+1 && lines.length > 0 && lines.every(r =>
                   r.left >= b.left-1 && r.right <= b.right+1 && r.top >= b.top-1 && r.bottom <= b.bottom+1),
               leading:icon.dataset.icon === 'add' && icon.getBoundingClientRect().right <= lines[0].left+1,
-              outlined:btn.classList.contains('vk-ui-button--outlined'), focus:document.activeElement === btn};
+              tonal:btn.classList.contains('vk-ui-button--tonal'), focus:document.activeElement === btn};
           })()`);
           if (Math.abs(metrics.edge)>1 || metrics.gap<0 || metrics.centerDelta>1 || metrics.hit<44 ||
-              metrics.font!==16*scale/100 || !metrics.fits || !metrics.leading || !metrics.outlined || !metrics.focus) {
+              metrics.font!==16*scale/100 || !metrics.fits || !metrics.leading || !metrics.tonal || !metrics.focus) {
             throw Error('owner create header '+JSON.stringify({width,theme,scale,metrics}));
           }
           const key = width + '/' + scale;
@@ -516,7 +516,9 @@ export async function collections(author, { args, check, openPage }) {
   await initialRead.finish(true);
   await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');
   await captureCollectionRegion(author, 'read-error', '#desk-collections-title');
-  await choose(author, 'Tạo bộ sưu tập');
+  await choose(author, 'Tạo bộ');
+  await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name')",
+    '#985 opening create form hides the header button');
   await fill(author, '#new-collection-name', 'Tên đang nhập');
   const retryRead = await holdAnswer(author, 'GET', OWN);
   let retryCount = 0;
@@ -530,7 +532,9 @@ export async function collections(author, { args, check, openPage }) {
     check(await retryRead.held() === 200, 'the recovery GET reaches the real App');
     await author.eval("document.querySelector('#new-collection-name').focus()");
     await retryRead.finish(false, true);
-    await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'real read recovers to true empty');
+    await author.waitFor("!document.querySelector('main').innerText.includes('Không tải được bộ sưu tập') && !document.querySelector('main').innerText.includes('Đang tải danh sách')", 'real read recovers while create form stays open');
+    check(await author.eval("!document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')"),
+      '#985 open create form replaces the empty state');
     check(retryCount === 1 && await author.eval("document.activeElement?.id === 'new-collection-name'"),
       'two retry clicks issue one GET and its completion preserves focus in the form');
   } finally {
@@ -538,10 +542,20 @@ export async function collections(author, { args, check, openPage }) {
   }
   check(await author.eval("document.querySelector('#new-collection-name')?.value === 'Tên đang nhập'"), 'read retry retains the expanded form and its value');
   await choose(author, 'Hủy');
+  await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.') && document.activeElement?.id === 'new-collection'",
+    '#985 cancel restores the empty state and returns focus to the header create button');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
   await verifyCreateHeader(author, check);
   await author.key('Enter');
-  await author.waitFor("document.querySelector('#new-collection')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#new-collection-name')", 'keyboard opens the create form from the header');
+  await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name') && !document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')",
+    '#985 keyboard opens the create form, hides the header button and replaces the empty state');
+  check(await author.eval(`(() => {
+    const form = document.querySelector('#new-collection-name')?.form;
+    const buttons = form ? [...form.querySelectorAll('button')] : [];
+    return buttons.length === 2
+      && buttons[0].classList.contains('vk-ui-button--filled') && buttons[0].innerText.trim() === 'Tạo bộ'
+      && buttons[1].classList.contains('vk-ui-button--text') && buttons[1].innerText.trim() === 'Hủy';
+  })()`), '#985 create form has one Filled submit and one Text cancel button');
   await fill(author, '#new-collection-name', NAME);
   await fill(author, '#new-collection-description', 'Một nhóm tản văn về những buổi mưa ở phố.');
   await captureCollectionRegion(author, 'create', '#new-collection-name');
@@ -549,7 +563,13 @@ export async function collections(author, { args, check, openPage }) {
   const lost = await holdAnswer(author, 'POST', OWN);
   await choose(author, 'Tạo bộ');
   check(await lost.held() === 201, 'the actual App commits the create before the simulated lost response');
-  check(await author.eval("document.querySelector('#new-collection')?.getAttribute('aria-disabled') === 'true'"), 'create header is locked while the commit reply is pending');
+  check(await author.eval(`!document.querySelector('#new-collection')?.checkVisibility()
+    && ['#new-collection-name', '#new-collection-description'].every(selector => {
+      const field = document.querySelector(selector);
+      return field?.readOnly && !field.disabled;
+    })
+    && [...document.querySelector('#new-collection-name').form.querySelectorAll('button')].every(button => button.getAttribute('aria-disabled') === 'true')`),
+    '#985 create form inputs and actions are locked while the commit reply is pending');
   await lost.finish(true);
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'private default after idempotent retry');
@@ -571,7 +591,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('#collection-open-picker')?.getAttribute('aria-disabled') !== 'true'", 'detail is ready for actions');
   check(await author.eval(`location.pathname + location.search === ${JSON.stringify(ownerHref)}
     && [...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length === 1
-    && !document.querySelector('#new-collection').checkVisibility()
+    && !document.querySelector('#new-collection')?.checkVisibility()
     && !document.querySelector('#edit-collection-name') && !document.querySelector('#delete-collection')
     && !!(${buttonExpression('Thêm tác phẩm')})`), 'empty detail has one heading and one main action; management is closed');
   await verifyEmptyDetail(author, check);
