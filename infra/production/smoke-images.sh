@@ -42,7 +42,8 @@ cleanup() {
 }
 trap cleanup EXIT
 python3 infra/production/create-runtime-files.py "$root/runtime"
-sudo install -d -m 0700 -o 10001 -g 10001 "$root/identity" "$root/inbox" "$root/ingest"
+sudo install -d -m 0700 -o 10001 -g 10001 "$root/identity" "$root/inbox" "$root/ingest" \
+    "$root/push-authority" "$root/runtime/notifications-push"
 cat > "$root/public.env" <<SETTINGS
 VINK_PROD_POSTGRES_IMAGE=docker.io/library/postgres@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
 VINK_POSTGRES_VOLUME=$project-postgres
@@ -54,6 +55,7 @@ VINK_PROD_SECRETS_DIR=$root/runtime
 VINK_PROD_SOCKET_DIR=$root/identity
 VINK_PROD_INBOX_DIR=$root/inbox
 VINK_PROD_INGEST_DIR=$root/ingest
+VINK_PROD_PUSH_AUTHORITY_DIR=$root/push-authority
 VINK_PROD_NOTIFICATIONS_IMAGE=ghcr.io/loveoverflowcom/vink-notifications:sha-$revision
 VINK_PROD_APP_IMAGE=ghcr.io/loveoverflowcom/vink-$app_image:sha-$revision
 VINK_PROD_WORKER_IMAGE=ghcr.io/loveoverflowcom/vink-worker:sha-$revision

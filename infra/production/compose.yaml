@@ -38,9 +38,12 @@ services:
       VINK_LOG_FORMAT: json
       VINK_NOTIFICATIONS_INBOX_SOCKET: /run/vink-inbox/inbox.sock
       VINK_NOTIFICATIONS_SERVER_UID: ${VINK_PROD_UID:?}
+      VINK_WEB_PUSH_AUTHORITY_SOCKET: /run/vink-push-authority/authority.sock
+      VINK_WEB_PUSH_AUTHORITY_CALLER_UID: ${VINK_PROD_UID:?}
     volumes:
       - ${VINK_PROD_SOCKET_DIR:?}:/run/vink-identity:ro
       - ${VINK_PROD_INBOX_DIR:?}:/run/vink-inbox:ro
+      - ${VINK_PROD_PUSH_AUTHORITY_DIR:-/run/vink-prod-push-authority}:/run/vink-push-authority
     stop_grace_period: 20s
     healthcheck:
       test: [CMD, curl, --fail, --silent, http://127.0.0.1:3000/health/ready]
@@ -84,9 +87,12 @@ services:
       VINK_NOTIFICATIONS_INGEST_SOCKET: /run/vink-ingest/ingest.sock
       VINK_NOTIFICATIONS_GATEWAY_UID: ${VINK_PROD_UID:?}
       VINK_NOTIFICATIONS_RELAY_UID: ${VINK_PROD_UID:?}
+      VINK_LOG_FORMAT: json
     volumes:
       - ${VINK_PROD_INBOX_DIR:?}:/run/vink-inbox
       - ${VINK_PROD_INGEST_DIR:?}:/run/vink-ingest
+      - ${VINK_PROD_PUSH_AUTHORITY_DIR:-/run/vink-prod-push-authority}:/run/vink-push-authority:ro
+      - ${VINK_PROD_SECRETS_DIR:?}/notifications-push:/run/vink-push-config:ro
     stop_grace_period: 20s
     healthcheck:
       test: [CMD-SHELL, "curl -fsS --unix-socket /run/vink-inbox/inbox.sock http://notifications/health/ready && curl -fsS --unix-socket /run/vink-ingest/ingest.sock http://notifications/health/ready"]

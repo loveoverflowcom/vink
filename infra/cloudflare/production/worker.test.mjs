@@ -12,6 +12,53 @@ const env = { ORIGIN_KEY: 'scratch-only', ASSETS: { fetch(request) {
 const send = (serve, pathname, options = {}, bindings = env) => serve(new Request('https://vink.forum' + pathname,
   { ...options, headers: { 'cf-connecting-ip': '192.0.2.2', ...options.headers } }), bindings);
 
+test('Product Service Worker keeps one scope and revalidates across update and rollback', async () => {
+  const path = '/vink-service-worker.js';
+  const digest = body => createHash('sha256').update(body).digest('hex');
+  const deployment = body => handler({ '/': {}, ...(body && {
+    [path]: { sha256: digest(body), type: 'text/javascript', revision: rev },
+  }) }, assert.fail, assert.fail);
+  const bindings = body => ({ ASSETS: { fetch(req) {
+    const target = new URL(req.url);
+    assert.equal(target.pathname, path);
+    assert.equal(target.search, '');
+    assert.equal(req.headers.has('cookie'), false);
+    assert.equal(req.headers.has('if-none-match'), false);
+    return new Response(req.method === 'HEAD' ? null : body);
+  } } });
+  let cached;
+  for (const script of ['/* predecessor */', '/* candidate */', '/* predecessor */']) {
+    const serve = deployment(script);
+    const asset = bindings(script);
+    const options = { headers: { accept: 'text/html', cookie: 'private', 'if-none-match': cached ?? '' } };
+    const changed = await send(serve, path + '?ignored', options, asset);
+    assert.equal(changed.status, 200);
+    assert.equal(await changed.text(), script);
+    cached = `"${digest(script)}"`;
+    assert.equal(changed.headers.get('etag'), cached);
+    assert.equal(changed.headers.get('content-type'), 'text/javascript');
+    assert.equal(changed.headers.get('service-worker-allowed'), '/');
+    assert.equal(changed.headers.get('cache-control'), 'no-cache, no-transform');
+    assert.equal(changed.headers.get('cdn-cache-control'), 'no-store');
+    assert.equal(changed.headers.get('content-security-policy'), "default-src 'none'");
+    assert.equal(changed.headers.get('x-vink-asset-revision'), rev);
+    assert.equal((await send(serve, path, { method: 'HEAD' }, asset)).body, null);
+    const verified = await send(serve, path, { headers: { 'if-none-match': `W/${cached}` } }, asset);
+    assert.equal(verified.status, 304);
+    assert.equal(verified.headers.get('cdn-cache-control'), 'no-store');
+    assert.equal((await send(serve, path, { method: 'POST' }, asset)).status, 405);
+    for (const host of ['vink-production.pages.dev', 'admin.vink.forum', 'preview.vink.forum', 'vink.forum:8443']) {
+      assert.equal((await serve(new Request(`https://${host}${path}`), asset)).status, 404);
+    }
+    assert.equal((await send(serve, path + '/extra', options, asset)).status, 404);
+  }
+  assert.equal((await send(deployment(null), path, { headers: { accept: 'text/html' } })).status, 404);
+  const storageFailure = { ASSETS: { fetch: () => new Response('<html>', { headers: { 'content-type': 'text/html' } }) } };
+  const failed = await send(deployment('/* worker */'), path, {}, storageFailure);
+  assert.equal(failed.status, 502);
+  assert.equal(failed.headers.get('content-type'), 'text/plain; charset=utf-8');
+});
+
 test('inventory and retained fallback read only static bytes', async () => {
   const serve = handler(index, assert.fail, req => {
     assert.equal(new URL(req.url).host, 'r-' + 'b'.repeat(26) + '.vink-production.pages.dev');

@@ -154,7 +154,7 @@ Trước PR 4, khóa SHA, browser/OS, thiết bị, corpus và điều kiện m�
 đồng bộ trong handler của công tắc, trước mọi `await`, nên giữ user activation mà không cần JS
 bridge. Chỉ thêm feature `web-sys`; Rust giữ session, scope, command key và điều hướng.
 Service Worker là script duy nhất được thêm vào [inventory](../../engineering/web-preview-boundary.md#script-trong-product-web).
-Số byte Brotli và cold/warm boot trước/sau chưa đo; chạy `verify web --scenario perf-baseline --release` trước khi chốt ngân sách ở #941.
+Đối chứng gói CSR và cold/warm boot theo [baseline hiệu năng Web](../../engineering/web-performance-baseline.md).
 
 - **Đọc lại.** Trang `/thong-bao` đọc subscription của browser. Chỉ khi có subscription mới gọi
   `POST config` để đọc binding của phiên hiện tại, nên thiết bị chưa opt-in không gửi request push.
@@ -174,8 +174,8 @@ Số byte Brotli và cold/warm boot trước/sau chưa đo; chạy `verify web -
 - **Phân phối.** `cargo xtask build bundle` và `build spa` copy script ra gốc site, ngoài namespace
   `pkg/` theo revision. Host SSR phục vụ file qua route riêng với `Cache-Control: no-cache`, vì route
   catch-all của trang sẽ che file gốc site; host chỉ có API không phục vụ script này. Script được tải lại
-  qua `updateViaCache: 'none'` và `skipWaiting`. Inventory
-  production, header và rollback thuộc #941, cùng icon/badge của thông báo. #204 dùng lại registration này.
+  qua `updateViaCache: 'none'` và `skipWaiting`. [Inventory production, header và rollback](../../../infra/production/web-push.md)
+  dùng cùng URL và scope. #204 dùng lại registration này.
 - **Kiểm chứng.** [Unit SW](../../../apps/vink-web/e2e/service-worker.test.mjs) và
   [E2E](../../../apps/vink-web/e2e/web-push-smoke.mjs) trong `verify web --scenario notifications`.
   Phần giả lập: phản hồi Gateway và đối tượng `PushSubscription` (headless Chrome không có push service).

@@ -1,5 +1,10 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export function hasPrivateNoStore(cacheControl) {
+  // The production Worker normalizes private API responses to no-store at the edge.
+  return cacheControl === 'private, no-store' || cacheControl === 'no-store';
+}
+
 export function captureRequest(page, method, path) {
   let requests = 0;
   const listener = (event) => {

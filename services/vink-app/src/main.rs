@@ -1495,34 +1495,61 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_readiness_pool(readiness.clone())
     .with_restricted_role_required(config.profile == Profile::Production)
     .with_work_view_digest_key(config.work_view_digest_key.clone());
-    let (state, _push_authority) =
-        if let Ok(environment) = std::env::var("VINK_WEB_PUSH_FAKE_ENVIRONMENT") {
-            if config.profile != Profile::Local
-                || !config.bind.ip().is_loopback()
-                || !environment.starts_with("local-")
-            {
-                return Err(Failure::Usage(
-                    "Web Push fixture requires a loopback Local App and local- environment".into(),
-                ));
-            }
-            let socket = std::env::var_os("VINK_WEB_PUSH_AUTHORITY_SOCKET")
-                .ok_or_else(|| Failure::Usage("missing VINK_WEB_PUSH_AUTHORITY_SOCKET".into()))?;
-            let uid = std::env::var("VINK_WEB_PUSH_AUTHORITY_CALLER_UID")
-                .ok()
-                .and_then(|value| value.parse().ok())
-                .ok_or_else(|| Failure::Usage("missing Web Push authority caller uid".into()))?;
-            let transport = inbox.ok_or_else(|| {
-                Failure::Usage("Web Push fixture needs the Notifications inbox socket".into())
+    let (state, _push_authority) = if let Ok(environment) =
+        std::env::var("VINK_WEB_PUSH_FAKE_ENVIRONMENT")
+    {
+        if config.profile != Profile::Local
+            || !config.bind.ip().is_loopback()
+            || !environment.starts_with("local-")
+        {
+            return Err(Failure::Usage(
+                "Web Push fixture requires a loopback Local App and local- environment".into(),
+            ));
+        }
+        let socket = std::env::var_os("VINK_WEB_PUSH_AUTHORITY_SOCKET")
+            .ok_or_else(|| Failure::Usage("missing VINK_WEB_PUSH_AUTHORITY_SOCKET".into()))?;
+        let uid = std::env::var("VINK_WEB_PUSH_AUTHORITY_CALLER_UID")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| Failure::Usage("missing Web Push authority caller uid".into()))?;
+        let transport = inbox.ok_or_else(|| {
+            Failure::Usage("Web Push fixture needs the Notifications inbox socket".into())
+        })?;
+        let state = state.with_web_push(environment, transport, None);
+        let server = vink_app::http::start_push_authority(state.clone(), socket.into(), uid)
+            .map_err(|error| {
+                Failure::Runtime(format!("cannot start Web Push authority socket: {error}"))
             })?;
-            let state = state.with_local_push(environment, transport);
-            let server = vink_app::http::start_push_authority(state.clone(), socket.into(), uid)
-                .map_err(|error| {
-                    Failure::Runtime(format!("cannot start Web Push authority socket: {error}"))
-                })?;
-            (state, Some(server))
-        } else {
+        (state, Some(server))
+    } else if config.profile == Profile::Production
+        && let Some(canary) = std::env::var_os("VINK_WEB_PUSH_CANARY")
+    {
+        let configured = (|| {
+            let canary = canary
+                .to_str()?
+                .split(',')
+                .map(|id| uuid::Uuid::try_parse(id.trim()).map(PrincipalId::from_uuid))
+                .collect::<Result<std::collections::HashSet<_>, _>>()
+                .ok()?;
+            let socket = std::env::var_os("VINK_WEB_PUSH_AUTHORITY_SOCKET")?;
+            let uid = std::env::var("VINK_WEB_PUSH_AUTHORITY_CALLER_UID")
+                .ok()?
+                .parse()
+                .ok()?;
+            let candidate = state
+                .clone()
+                .with_web_push("production".into(), inbox?, Some(canary));
+            let server =
+                vink_app::http::start_push_authority(candidate.clone(), socket.into(), uid).ok()?;
+            Some((candidate, Some(server)))
+        })();
+        configured.unwrap_or_else(|| {
+            tracing::warn!("Web Push disabled because canary or authority socket is unavailable");
             (state, None)
-        };
+        })
+    } else {
+        (state, None)
+    };
     #[cfg(feature = "legacy-ssr")]
     if !api_only && !config.site_root.join("pkg").join("vink.js").exists() {
         tracing::warn!(

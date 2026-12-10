@@ -11,6 +11,7 @@ const productScopes = new Set(["x-vink-expected-principal", "x-vink-feed-return-
 // /_v/<sha>/pkg/ holds release-bound outputs, /_h/<group digest>/ unchanged static groups (#491)
 // and /_z/<sha256>.br the packager's Brotli q11 variants. Only inventory paths are served.
 const assetSpace = /^\/(?:pkg|_v|_h|_z)(?:\/|$)/;
+const serviceWorkerPath = "/vink-service-worker.js";
 const acceptsBrotli = header => (header || "").split(",").some(range => {
   const [coding, ...params] = range.toLowerCase().split(";").map(part => part.trim());
   return coding === "br" && !params.some(param => /^q\s*=\s*0(?:\.0*)?$/.test(param));
@@ -56,7 +57,13 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       return Response.redirect(url.href, request.url.startsWith("http:") ? 308 : 301);
     }
     const preview = url.hostname !== publicHost;
-    if (assetSpace.test(url.pathname)) {
+    const serviceWorker = url.pathname === serviceWorkerPath;
+    if (serviceWorker || url.pathname.startsWith(serviceWorkerPath + "/")) {
+      if (!serviceWorker || url.origin !== `https://${publicHost}` || !Object.hasOwn(inventory, serviceWorkerPath)) {
+        return textError(404, "Asset not found");
+      }
+    }
+    if (serviceWorker || assetSpace.test(url.pathname)) {
       if (!["GET", "HEAD"].includes(request.method)) return textError(405, "Read-only assets");
       const entry = Object.hasOwn(inventory, url.pathname) && inventory[url.pathname];
       if (!entry) {
@@ -95,11 +102,17 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
         const encoded = encodable.has(entry.type);
         const tag = '"' + entry.sha256 + '"';
         const headers = new Headers({ "Content-Type": entry.type, ETag: brotli ? "W/" + tag : tag,
-          "Cache-Control": entry.path ? "no-cache" + (brotli ? ", no-transform" : "")
+          "Cache-Control": serviceWorker ? "no-cache, no-transform"
+            : entry.path ? "no-cache" + (brotli ? ", no-transform" : "")
             : "public, max-age=31536000, immutable" + (encoded && !brotli ? "" : ", no-transform"),
-          "X-Vink-Asset-Revision": (entry.path || url.pathname).split("/")[2],
+          "X-Vink-Asset-Revision": serviceWorker ? entry.revision : (entry.path || url.pathname).split("/")[2],
           "X-Vink-Asset-Route": "inventory/r26",
           "X-Content-Type-Options": "nosniff" });
+        if (serviceWorker) {
+          headers.set("CDN-Cache-Control", "no-store");
+          headers.set("Service-Worker-Allowed", "/");
+          headers.set("Content-Security-Policy", "default-src 'none'");
+        }
         if (encoded) headers.set("Vary", "Accept-Encoding");
         if (preview) headers.set("X-Robots-Tag", "noindex, nofollow");
         // A compressed edge response carries W/"sha256"; If-None-Match uses weak comparison.
@@ -128,6 +141,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
           }
           return new Response(request.method === "HEAD" ? null : page.body, { headers: {
             "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+            "content-security-policy": "worker-src 'self'",
             ...(privateDocument(url) && { "x-robots-tag": "noindex" }),
             "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
           } });

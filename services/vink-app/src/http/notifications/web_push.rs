@@ -223,27 +223,30 @@ async fn config(State(state): State<AppState>, headers: HeaderMap, body: Input) 
         if request.contract_version != VERSION {
             return Err(UNKNOWN_VERSION);
         }
-        let answer =
-            if let (Some(transport), Some(_)) = (&state.push_socket, &state.push_environment) {
-                let request = rpc::WebPushConfigRequest {
-                    contract_version: VERSION,
-                    authority: Some(caller.authority.clone()),
-                };
-                match transport
-                    .push(caller.session.actor, rpc::Request::Config(request))
-                    .await?
-                {
-                    rpc::Answer::Config(config) if config.contract_version == VERSION => config,
-                    _ => return Err(rpc::UNAVAILABLE),
-                }
-            } else {
-                notification_inbox::inbox_pb::WebPushConfig {
-                    contract_version: VERSION,
-                    capability: pb::WebPushCapability::Disabled as i32,
-                    installation_revision: format!("{}~{}", Uuid::nil(), Uuid::nil()),
-                    ..Default::default()
-                }
+        let answer = if let Some(transport) = state
+            .push_socket
+            .as_ref()
+            .filter(|_| state.push_admits(caller.session.actor))
+        {
+            let request = rpc::WebPushConfigRequest {
+                contract_version: VERSION,
+                authority: Some(caller.authority.clone()),
             };
+            match transport
+                .push(caller.session.actor, rpc::Request::Config(request))
+                .await?
+            {
+                rpc::Answer::Config(config) if config.contract_version == VERSION => config,
+                _ => return Err(rpc::UNAVAILABLE),
+            }
+        } else {
+            notification_inbox::inbox_pb::WebPushConfig {
+                contract_version: VERSION,
+                capability: pb::WebPushCapability::Disabled as i32,
+                installation_revision: format!("{}~{}", Uuid::nil(), Uuid::nil()),
+                ..Default::default()
+            }
+        };
 
         let expires = OffsetDateTime::now_utc().unix_timestamp() + SCOPE_SECONDS;
         let capability = pb::WebPushCapability::try_from(answer.capability)
@@ -368,6 +371,9 @@ async fn registration(
     let caller = caller(state, headers, false).await?;
     let actor = caller.session.actor;
     let request = build(caller)?;
+    if !matches!(&request, rpc::Request::Revoke(_)) && !state.push_admits(actor) {
+        return Err(rpc::UNAVAILABLE);
+    }
     let transport = state
         .push_socket
         .as_ref()

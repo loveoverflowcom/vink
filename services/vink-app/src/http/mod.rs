@@ -144,6 +144,7 @@ pub struct AppState {
     pub notifications: Option<Arc<dyn crate::notification_inbox::NotificationInbox>>,
     pub(crate) push_socket: Option<crate::notification_inbox::SocketInbox>,
     pub(crate) push_environment: Option<Arc<str>>,
+    push_canary: Option<Arc<std::collections::HashSet<PrincipalId>>>,
     /// Last verified badge counts, served as `stale` within their bound when a dependency fails.
     pub badges: Arc<notifications::BadgeCache>,
     /// Server key for HMAC work-view dedupe digests (`VINK_WORK_VIEW_DIGEST_KEY`); `None` in
@@ -198,6 +199,7 @@ impl AppState {
             notifications: None,
             push_socket: None,
             push_environment: None,
+            push_canary: None,
             badges: Arc::default(),
             work_view_digest_key: None,
             work_view_limiter: Arc::default(),
@@ -263,15 +265,25 @@ impl AppState {
         self
     }
 
-    /// Enable the private local Web Push fixture for this App instance.
-    pub fn with_local_push(
+    /// Connect the private Web Push channel. Production supplies an explicit canary cohort.
+    pub fn with_web_push(
         mut self,
         environment: String,
         transport: crate::notification_inbox::InboxTransport,
+        canary: Option<std::collections::HashSet<PrincipalId>>,
     ) -> Self {
         self.push_environment = Some(Arc::from(environment));
         self.push_socket = Some(crate::notification_inbox::SocketInbox::new(transport));
+        self.push_canary = canary.map(Arc::new);
         self
+    }
+
+    fn push_admits(&self, actor: PrincipalId) -> bool {
+        self.push_environment.is_some()
+            && self
+                .push_canary
+                .as_ref()
+                .is_none_or(|canary| canary.contains(&actor))
     }
 
     pub fn with_identity_probe(mut self, client: Option<IdentityClient>) -> Self {

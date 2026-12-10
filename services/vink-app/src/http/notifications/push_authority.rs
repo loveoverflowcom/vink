@@ -55,6 +55,9 @@ async fn authorize(state: &AppState, request: Check) -> Result<u8, ()> {
         return Ok(BINDING_DENIED);
     }
     let viewer = PrincipalId::from_uuid(request.recipient);
+    if !state.push_admits(viewer) {
+        return Ok(BINDING_DENIED);
+    }
     let client = state.sign_in.as_ref().ok_or(())?;
     let Some(subject) = client
         .product_session_subject(fence.session)

@@ -31,6 +31,7 @@ FILES = re.compile(
 # xtask/src/build.rs STATIC_GROUPS: SHA-256 over sorted "<sha256>  <name>\n" lines of the group.
 CONTENT_GROUPS = ("brand", "empty", "fonts")
 CONTENT_REF = re.compile(rb"/_h/[0-9a-f]{64}/[A-Za-z0-9._/-]+")
+SERVICE_WORKER = "vink-service-worker.js"
 # Same set as worker.mjs `encodable`; smaller files are left to zone compression.
 PRECOMPRESS = {"text/javascript", "text/css", "application/wasm", "image/svg+xml",
                "application/manifest+json", "application/json", "text/plain"}
@@ -239,6 +240,16 @@ def spa_entry(site):
     return shell, revision
 
 
+def spa_service_worker(site, shell):
+    worker = site / SERVICE_WORKER
+    require(not worker.is_symlink(), "symlink in Service Worker artifact")
+    if not worker.exists() and b'<meta name="vink-service-worker"' not in shell:
+        return None  # A retained release from before the Product registration.
+    require(worker.is_file(), "missing or invalid Product Service Worker artifact")
+    require(0 < worker.stat().st_size <= MAX_FILE, "invalid Product Service Worker size")
+    return worker.read_bytes()
+
+
 def stage_spa(active, retained, output):
     """Package the selected shell and explicit rollback assets, without contacting the VPS."""
     require(not output.exists(), "staging directory exists")
@@ -249,19 +260,26 @@ def stage_spa(active, retained, output):
         if site != active and (site / "manifest.json").is_file():
             pkg, receipt = read_archive(site)
             version, entries = site.name, receipt["assets"]
+            script = None
         else:
-            _, version = spa_entry(site)
+            entry, version = spa_entry(site)
             namespace = site / "_v" / version
             require(not namespace.is_symlink() and not namespace.parent.is_symlink(), "symlink in release path")
             pkg = namespace / "pkg"
             entries = inventory(pkg)
+            script = spa_service_worker(site, entry)
         if version in packages:
-            require(entries == packages[version][1], "different bytes for immutable release")
-        packages[version] = (pkg, entries)
+            require((entries, script) == packages[version][1:], "different bytes for immutable release")
+        packages[version] = (pkg, entries, script)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         build = Path(temp) / "stage"
-        for version, (pkg, entries) in packages.items():
+        for version, (pkg, entries, _) in packages.items():
             add_release(build, index, version, pkg, entries)
+        script = packages[active_version][2]
+        if script is not None:
+            (build / SERVICE_WORKER).write_bytes(script)
+            index[f"/{SERVICE_WORKER}"] = {"sha256": sha(script), "bytes": len(script),
+                                           "type": TYPES[".js"], "revision": active_version}
         favicon = "brand/vpen-r1-mark-light-96.png"
         if f"/pkg/{favicon}".encode() in shell:
             path = f"/_v/{active_version}/pkg/{favicon}"

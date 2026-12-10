@@ -556,5 +556,12 @@ Cả hai ở 320 × 800 CSS px, chữ 200%, Dark và source 91191186c1ac5ec6f403
 | Sản phẩm | Theo [Product r2 và Contract r3](web-push.md#phạm-vi-và-quyền-duyệt). Web Push chưa bật production. |
 | Thiết kế | [LayoutSpec §10](design.md#10-công-tắc-web-push-trên-thiết-bị-940) `DESIGN_PROPOSED`, `NO_APPROVED_REFERENCE`. |
 | Triển khai | `web`: [model](../../../apps/vink-web/src/notifications/device.rs), [bridge web-sys](../../../apps/vink-web/src/notifications/device_browser.rs) và [Service Worker](../../../apps/vink-web/service-worker/vink-service-worker.js) tại `/vink-service-worker.js`, scope `/`. |
-| Bằng chứng | Unit model và SW, E2E `verify web --scenario notifications` dùng fixture Gateway và `PushSubscription` giả lập. Số đo bundle/boot, provider thật, banner OS, click thật và thiết bị thuộc #941. |
+| Bằng chứng | Unit model và SW, E2E `verify web --scenario notifications` dùng fixture Gateway và `PushSubscription` giả lập. [Đo bundle/boot](../../engineering/web-performance-baseline.md) và [rollout, rollback, qualification](../../../infra/production/web-push.md) thuộc #941. |
+
+## 14. Phát hành và phục hồi Web Push (#941)
+
+Packager standalone ghim byte của Service Worker vào inventory active và Worker edge phục vụ URL
+gốc trên Product origin. App có admission theo principal canary và socket xác minh quyền gửi.
+Notifications đọc cấu hình từ mount riêng và yêu cầu tuyến provider đã qualification. Runtime
+mặc định tắt và danh sách tuyến đủ điều kiện đang rỗng. [Runbook và ma trận thiết bị](../../../infra/production/web-push.md)
 
