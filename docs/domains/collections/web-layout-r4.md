@@ -1,42 +1,70 @@
 # Bộ sưu tập · LayoutSpec R4
 
-`DESIGN_PROPOSED` · #854 · nền `fdcc5d4b`. CTA tạo bộ kế thừa xác nhận ở
-[R3.2](web-layout-r3.md). Các ảnh review A/B là mốc nhận diện vấn đề. Hai tệp gốc chưa
-đính kèm issue và chưa xác minh SHA của bản chạy trong ảnh.
+Bàn viết › Bộ sưu tập: danh sách bộ của owner, chi tiết bộ, thêm tác phẩm, Tùy chọn và
+xóa. CHOICE-A..E `OWNER_CONFIRMED` ngày 10/12/2026 trong [Epic #981](https://github.com/loveoverflowcom/vink/issues/981).
+Bố cục và lời từng màn vẫn `DESIGN_PROPOSED`. Trang công khai, Hồ sơ và Reader theo
+[LayoutSpec R3.2](web-layout-r3.md). Quyền đọc, vòng đời tác phẩm, thứ tự và lọc thành
+viên công khai theo [COL-01–06](README.md). Redesign chỉ đổi trình bày, không đổi luật.
 
-## Phương án
+Thiết kế: [canvas Bộ sưu tập · Redesign R4](https://claude.ai/artifact/6ktW13x9ismpXgCvnM4f66)
+(Claude Design, riêng tư) · [ảnh review UX gốc](https://drive.google.com/drive/folders/1k5FsirzXc305TeoTqFp6nv_p5lBgMwsZ)
+(chụp từ dev `1d3e803c`, đối chiếu mã `673f0639`). Dữ liệu mẫu trên canvas chỉ để xem bố cục.
 
-Cùng thử với “Tuyển tập đầu đời”, “Những cánh chim trời”, 0, 1 và 12 tác phẩm,
-tên dài, 1280px/100% và 320px/200%. Danh sách và chi tiết dùng hai địa chỉ trên
-cùng route Bàn viết. Tham số bộ cho phép mở lại chi tiết, Back/Forward và giữ
-vị trí danh sách. Hai cột rút ngắn thao tác đổi bộ trên desktop nhưng lặp tên ở
-hai vùng. Đổi một cột bằng state cục bộ nhẹ hơn nhưng khi tải lại mất bộ đang xem.
+## Quyết định của owner (10/12/2026)
 
-Chọn form inline với Lưu và Hủy. Autosave làm khó phân biệt lưu metadata và gửi
-duyệt, trong khi dialog cho hai trường làm gián đoạn ngữ cảnh. Chọn disclosure
-Tùy chọn theo bộ để các hành động quyền đọc xuất hiện cùng trạng thái đang thấy.
-Xóa cần một bước xác nhận riêng. Phản hồi thành công hiện ngắn sau ACK. Lỗi và
-thao tác chưa rõ ACK ở lại cùng hành động khôi phục.
+| ID | Lựa chọn | Artboard | Thay cho |
+| --- | --- | --- | --- |
+| CHOICE-A | Nút “Tạo bộ” Tonal có dấu cộng bên phải H1, ẩn khi form tạo mở; form thay chỗ trạng thái rỗng | D1, M1, M2 | CTA Outlined của R3.2 (03/12/2026) |
+| CHOICE-B | Avatar chữ của bộ hình bán vuông (bo 28%), tông theo ID bộ, phân biệt với avatar người hình tròn | C1, D1, D2 | Không có dấu nhận diện |
+| CHOICE-C | Menu neo vào ⋮ cho từng bài và cho Tùy chọn bộ | M3, M4 | Disclosure inline trong hàng và trong trang |
+| CHOICE-D | Xác nhận xóa bộ bằng Dialog | M5 | Khối xác nhận inline trong Tùy chọn |
+| CHOICE-E | Thêm tác phẩm bằng Dialog, bottom sheet trên mobile, có tìm và “Gần đây”; đóng bằng X, tách khỏi nút + từng hàng | D4, M6 | Picker inline có pager ‹ › |
 
-## Vùng theo thứ tự đọc
+## Vùng và luồng
 
-| Vùng | Nội dung và tương tác |
-| --- | --- |
-| INDEX | Về Bàn viết, H1 Bộ sưu tập và CTA Outlined có Add bên phải H1. Hàng tên và mô tả tùy chọn, cả hàng mở chi tiết. API danh sách owner chỉ cấp hai trường này cùng ID; số tác phẩm và trạng thái lấy từ chi tiết, không đọc từng bộ để dựng danh sách. Form tạo chỉ mở theo CTA. |
-| DETAIL | Về Bộ sưu tập, H1 là tên bộ, icon Sửa và Tùy chọn. Mô tả nếu có, rồi số tác phẩm và một dòng quyền đọc/kiểm duyệt. Tên dài xuống dòng trong chiều rộng cột. |
-| MEMBERS | Tác phẩm là nội dung chính. Khi trống, icon bookmark, thông báo và nút Thêm tác phẩm. Khi có dữ liệu, nút Thêm tác phẩm ở đầu nhóm và thứ tự bên dưới. Giữ grip, disclosure, phân trang và tên theo WorkId. |
-| EDIT | Chỉ mở theo nút Sửa, giữ trường trong DOM trong lúc lưu hoặc đối soát. Lưu và Hủy, focus vào tên khi mở, trả về Sửa khi đóng. Lỗi giữ dữ liệu gõ. |
-| OPTIONS | Hành động theo trạng thái yêu cầu duyệt, rút quyền công khai, đọc lại và xóa. Escape đóng disclosure và trả focus. Trước khi xóa, xác nhận việc bỏ bộ cùng thứ tự và báo tác phẩm vẫn còn. |
-| FEEDBACK | Loading, không có bộ và không có tác phẩm dùng nội dung riêng. Lỗi đọc giữ retry. Lệnh đã gửi khóa các thao tác khác; retry chưa rõ ACK dùng cùng intent/key/payload. |
+| Vùng | Bề mặt, thứ tự đọc và hành động | State |
+| --- | --- | --- |
+| OWNER/INDEX | BackLink “Bàn viết”, H1 “Bộ sưu tập” (đích focus sau khi xóa) và “Tạo bộ” Tonal. Mỗi hàng là một link mở `?bo=<id>`: avatar bộ 36 px decorative, tên, mô tả nếu có. Back/Forward trả về đúng hàng và vị trí cuộn. Form tạo (Tên, Mô tả, “Tạo bộ” Filled, “Hủy” Text) thay chỗ trạng thái rỗng; Hủy trả focus về “Tạo bộ”. H1 giữ đúng màu mực khi đổi theme. | loading, rỗng, có bộ, lỗi đọc, cursor cũ, đang tạo |
+| DETAIL | “Về Bộ sưu tập”, rồi hàng đầu trang: avatar bộ 40 px, H1 tên bộ (focus khi mở), icon Sửa và ⋮ Tùy chọn. Mô tả nếu có. Dòng phụ “N tác phẩm · quyền đọc”: chỉ yêu cầu đã duyệt mới ghi “Công khai”; đang chờ duyệt là chip “Chờ duyệt để công khai” thay dấu “·”. | loaded, pending, lỗi đọc, không còn khả dụng |
+| EDIT | Sửa mở form tại chỗ, focus vào tên; “Lưu tên và mô tả” Filled, “Hủy” Text trả focus về Sửa. Trường chỉ đọc khi đang ghi, giữ giá trị và IME qua lỗi. Rời trang khi đang sửa thì giữ lại và nhắc lưu hoặc hủy. | dirty, validation, pending, lỗi ghi |
+| MEMBERS | H2 “Tác phẩm” cỡ tiêu đề mục, “Thêm tác phẩm” Tonal cùng hàng. Danh sách có số thứ tự, 12 bài/trang: grip kéo thả, tên chữ thường, ⋮ “Thao tác · <tên>” mở Menu: Lên, Xuống, ngăn cách, “Bỏ khỏi bộ” (danger). Hàng đang kéo tô tonal, viền nét đứt, tên thêm “· đang kéo”. Escape hoặc chọn mục trả focus về ⋮; bỏ khỏi bộ thì focus sang ⋮ của hàng thế chỗ hoặc H2. Xung đột thứ tự hiện thông báo tonal “Thứ tự đã đổi ở nơi khác. Danh sách đã cập nhật.” giữa H2 và danh sách, sau khi đọc lại thành công; Đóng trả focus về H2. | rỗng, đầu/cuối disabled, qua biên trang theo mục vừa chuyển, pending khóa mọi mục, xung đột |
+| PICKER/ADD | “Thêm tác phẩm” mở Dialog “Thêm vào bộ” 35rem, focus vào tiêu đề; dưới 760 px là bottom sheet cao 85% có tay nắm. Mỗi lần mở bắt đầu lại ở “Gần đây”. Ô “Tìm tác phẩm của bạn” tìm theo `q`, chờ 300 ms và chờ hết IME. Ô trống là “Gần đây” (`sort=recent`, tác phẩm của owner theo ngày, không phải gợi ý); có chữ là “Kết quả”. Mỗi hàng có + Tonal 44 px “Thêm · <tên>”; App xác nhận thì thành ✓ “Đã thêm” và giữ focus ở hàng; bài đã trong bộ là ✓ “Đã trong bộ”. “Xem thêm” nối trang theo cursor và focus vào hàng mới đầu tiên. Đóng bằng X, Escape, bấm ngoài hoặc vuốt sheet xuống; focus về “Thêm tác phẩm”. | Gần đây, kết quả, rỗng theo trường hợp, lỗi đọc, đang ghi khóa mọi hàng, mất ACK |
+| OPTIONS | ⋮ “Tùy chọn bộ sưu tập” mở Menu neo, nền tonal khi mở. Thứ tự: “Gửi duyệt để công khai” / “Gửi lại để duyệt” (bị từ chối hoặc chưa kiểm duyệt được) / “Kiểm tra lại yêu cầu công khai” (đã duyệt), disabled khi chờ duyệt; “Chuyển về Chỉ mình tôi” khi đã yêu cầu công khai; “Tải lại trạng thái” khi chờ duyệt; ngăn cách; “Xóa bộ sưu tập…” tone error. Đang ghi, đang đọc lại, có lỗi đọc hoặc form sửa đang mở thì mọi mục disabled nhưng vẫn hiện. “Xóa bộ sưu tập…” mở alertdialog “Xóa “<tên>”?” với câu “Bộ và thứ tự bị xóa. N tác phẩm vẫn còn trên Bàn viết.” (bộ trống: “Bộ chưa có tác phẩm nào.”), “Hủy” Text rồi “Xóa bộ” nền error. Focus đầu vào Hủy; Escape, Hủy và Back đóng và trả focus về ⋮. Xóa xong về danh sách, focus H1. | theo trạng thái duyệt, khóa, Dialog mở, đang xóa, mất ACK |
+| FEEDBACK | Snackbar cố định ở đáy cột 48rem: cách đáy 1.5rem trên desktop, 1rem trên thanh điều hướng mobile; control đang focus không bị che. Câu theo thao tác App xác nhận: Đã tạo bộ sưu tập · Đã lưu tên và mô tả · Đã đổi thứ tự · Đã thêm vào bộ · Đã bỏ khỏi bộ · Đã chuyển về Chỉ mình tôi · Đã xóa bộ sưu tập. Gửi duyệt hiện chip thay snackbar; receipt không đổi gì nói “Bộ sưu tập đã ở trạng thái yêu cầu.”. Mở form tạo, form sửa hoặc Dialog thì xóa thông báo cũ; Dialog đang mở thì không có snackbar sau scrim. Lỗi đọc dùng ReadFailure với Thử lại; cursor cũ có “Về trang đầu”. Lỗi ghi ở cạnh thao tác; chưa rõ ACK có “Thử lại thao tác” gửi lại cùng intent, khóa và payload, trong Dialog nếu lệnh xuất phát từ Dialog. Đang ghi thì Dialog không đóng ngầm. | waiting, retry, conflict, destructive confirm |
 
-Một cột, tối đa 48rem, chữ Be Vietnam Pro và màu Lavender qua token đang dùng;
-giữ khoảng cách theo nhóm, bề mặt trang không bọc card. Hàng tác phẩm yên để
-nhan đề dễ đọc. Bảo toàn thứ tự Tab, focus-visible và ngắt chữ tiếng Việt. Đo
-320/390/834/1280px, hai theme, 100/150/200%, dung sai tràn ngang 1px. Mục tiêu
-44px cho tương tác, CTA tạo 48px, tương phản 4.5:1 chữ và 3:1 focus/control.
+## Bất biến
 
-Xác minh trên Product Web và fixture App/Identity/PostgreSQL scratch. Dữ liệu
-mẫu trong bảng thiết kế chỉ dùng để xem bố cục. Quyền đọc, vòng đời tác phẩm,
-thứ tự và lọc thành viên công khai theo [COL-01–06](README.md).
+Một cột tối đa 48rem, kể cả tablet; trang không bọc card, hàng yên để nhan đề dễ đọc. Chữ
+Be Vietnam Pro, màu Lavender qua token. Mọi action ≥ 44 CSS px ở cả hai trục; mục Menu
+48 px. 320/390/834/1280 px, hai theme, chữ 100/150/200%: 0 px tràn ngang (dung sai 1 px);
+Menu không ra khỏi viewport và lật lên khi sát thanh điều hướng. Tương phản 4,5:1 cho chữ,
+3:1 cho focus-visible và control. Thứ tự nguồn phục vụ Tab, focus-visible, touch và giảm
+chuyển động; giữ IME, focus và Back. Chỉ App xác nhận mới đổi thứ tự; lệnh đang chờ khóa
+mọi mutation. Không gán mô tả, ngày hay bìa cho thành viên; danh sách owner chỉ có tên và
+mô tả.
 
-[Bản thiết kế R4 chỉnh sửa được và ảnh Light/Dark trên Drive](https://drive.google.com/file/d/1NQOIjXHWp31vjI_rTemXVS5RH9X4e46I/view).
+## Lát triển khai
+
+| Lát | Kết quả | PR · commit trên `develop` |
+| --- | --- | --- |
+| [#982](https://github.com/loveoverflowcom/vink/issues/982) | Menu neo vào ⋮ (UI System) | [#993](https://github.com/loveoverflowcom/vink/pull/993) · `fe5900bd` |
+| [#983](https://github.com/loveoverflowcom/vink/issues/983) | Avatar chữ bán vuông cho bộ (UI System) | [#994](https://github.com/loveoverflowcom/vink/pull/994) · `433b1465` |
+| [#984](https://github.com/loveoverflowcom/vink/issues/984) | Tiêu đề “Bộ sưu tập” giữ màu khi đổi theme | [#997](https://github.com/loveoverflowcom/vink/pull/997) · `39e1a8fc` |
+| [#985](https://github.com/loveoverflowcom/vink/issues/985) | Form tạo thay chỗ trạng thái rỗng, nút tạo Tonal | [#996](https://github.com/loveoverflowcom/vink/pull/996) · `719ff562` |
+| [#986](https://github.com/loveoverflowcom/vink/issues/986) | Snackbar cố định, câu theo từng thao tác | [#995](https://github.com/loveoverflowcom/vink/pull/995) · `d5dde9fd` |
+| [#987](https://github.com/loveoverflowcom/vink/issues/987) | Phân cấp lại trang chi tiết | [#998](https://github.com/loveoverflowcom/vink/pull/998) · `5ec4881f` |
+| [#988](https://github.com/loveoverflowcom/vink/issues/988) | Thêm tác phẩm bằng Dialog/bottom sheet có tìm và Gần đây | [#1004](https://github.com/loveoverflowcom/vink/pull/1004) · `0b05349f` |
+| [#989](https://github.com/loveoverflowcom/vink/issues/989) | Menu từng bài, báo xung đột thứ tự cạnh danh sách | [#1005](https://github.com/loveoverflowcom/vink/pull/1005) · `235e5c85` |
+| [#990](https://github.com/loveoverflowcom/vink/issues/990) | Menu Tùy chọn bộ, xác nhận xóa bằng Dialog | [#1016](https://github.com/loveoverflowcom/vink/pull/1016) · `a62834b1` |
+
+Smoke `cargo xtask verify web --scenario collections` kiểm các vùng trên với App, Identity
+và PostgreSQL scratch: bố cục 320/390/1280 × sáng/tối × 100/200%, focus, Menu, Dialog và
+mất ACK. Kết quả từng lần chạy nằm trong PR của lát.
+
+## Mốc trước redesign
+
+R4 đầu tiên ([#854](https://github.com/loveoverflowcom/vink/issues/854), nền `fdcc5d4b`) chọn
+danh sách và chi tiết trên cùng route Bàn viết với tham số bộ, form sửa tại chỗ, disclosure
+Tùy chọn, xác nhận xóa riêng và CTA Outlined kế thừa R3.2. Redesign #981 giữ route và form
+sửa, thay ba phần còn lại bằng CHOICE-A, C, D và E.
+[Bản thiết kế #854 và ảnh Light/Dark trên Drive](https://drive.google.com/file/d/1NQOIjXHWp31vjI_rTemXVS5RH9X4e46I/view).
