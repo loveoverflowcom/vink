@@ -91,6 +91,30 @@ chưa xác minh, lỗi khóa, mất authority hoặc inbox lệch là điều ki
    `activate-push`. Kiểm binding/job cũ bị chặn và phiên thử cần opt-in mới. Sau từng bước smoke
    `/health/ready`, inbox count/page, logout, đổi phiên và không có acceptance của epoch cũ.
 
+## Kết quả rehearsal local
+
+Source `56faf793`, PostgreSQL scratch 17.11, hai chế độ trên cùng binary. Một burst 100 nhận xét,
+8 writer, một binding cho mỗi recipient khi bật, drain sau burst qua transport tổng hợp.
+
+| Chỉ số | Push tắt | Push bật |
+| --- | ---: | ---: |
+| Ingest | 2.921 sự kiện/s | 2.546 sự kiện/s |
+| Ingest p50 / p95 / p99 | 1,9 / 9,7 / 10,7 ms | 2,2 / 11,2 / 13,5 ms |
+| WAL mỗi sự kiện | 2.286 B | 3.173 B |
+| Queue age p50 / max | Không sinh job | 107 / 150 ms, 100 lượt fake accept |
+
+Lệnh đo `cargo test --locked -p vink-notifications --test postgres web_push_ingest_and_queue_budget -- --ignored --nocapture --test-threads=1`
+dùng `DATABASE_URL` trỏ cluster scratch. `cargo xtask verify api live --scenario notifications-web-push`
+đã qua với App, Identity, Notifications thật và provider tổng hợp. Bao gồm kill switch, outage,
+inbox/readiness khi push gián đoạn, logout và đổi epoch sau restore. Dùng các test PostgreSQL
+`rotation_pauses_admission_until_a_retiring_slot_can_be_released` và
+`unapplied_key_material_cannot_claim_a_pinned_job` để kiểm cửa sổ rotation và key sai.
+
+Chrome Headless qua workerd local đã đổi A → B → A với cùng registration và URL, dùng hai script
+fixture có marker xác nhận bản active. Cả hai ETag trả 304 khi khớp bản đang phục vụ. Phép đo
+[startup Web](../../docs/engineering/web-performance-baseline.md#chi-phí-khởi-động-của-web-push-940-941)
+dùng gói release thật. TLS, egress, provider thật và hiển thị OS chờ qualification.
+
 ## Ma trận thiết bị thật
 
 Ghi OS/browser/version, SHA, môi trường, provider và kết quả từng bước. Trong ô lifecycle ghi riêng
