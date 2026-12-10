@@ -1163,6 +1163,19 @@ pub(crate) fn file_appeal_path(work_id: &str, revision_id: &str) -> String {
     )
 }
 
+/// `GET /api/v1/works/{work_id}/revisions/{revision_id}`: both IDs are one encoded segment each.
+#[cfg(any(feature = "browser", test))]
+pub(crate) fn submitted_revision_path(work_id: &str, revision_id: &str) -> String {
+    use percent_encoding::utf8_percent_encode;
+    author_work_path(
+        work_id,
+        &format!(
+            "revisions/{}",
+            utf8_percent_encode(revision_id, &DISCUSSION_ID)
+        ),
+    )
+}
+
 pub fn snapshots_path(work_id: &str) -> String {
     author_work_path(work_id, "snapshots")
 }
@@ -1199,6 +1212,20 @@ pub(crate) async fn load_author_work_review(
     product_get(
         &crate::contract::proto::operations::PRODUCT_PUBLICATION_REVIEW,
         &author_work_review_path(work_id),
+    )
+    .await
+}
+
+/// The immutable content of one revision the author submitted (PUB-SUBMITTED-READ-01). Private,
+/// `no-store` and read only in the browser: never SSR, never a public cache.
+#[cfg(feature = "browser")]
+pub(crate) async fn load_submitted_revision(
+    work_id: &str,
+    revision_id: &str,
+) -> Result<crate::contract::publication::SubmittedRevision, ApiError> {
+    product_get(
+        &crate::contract::proto::operations::PRODUCT_PUBLICATION_SUBMITTED_REVISION,
+        &submitted_revision_path(work_id, revision_id),
     )
     .await
 }
@@ -1282,6 +1309,7 @@ fn bounded(path: &str) -> bool {
         || (path.starts_with("/api/v1/works/") && path.ends_with("/delete"));
     publication_command
         || path.ends_with("/publication/review")
+        || (path.starts_with("/api/v1/works/") && path.contains("/revisions/"))
         || path.contains("/appeals")
         || path.contains("/publication/state")
         || path.contains("/discussion")
@@ -1882,6 +1910,18 @@ mod publication_path_tests {
             super::delete_work_path(WORK),
             format!("/api/v1/works/{WORK}/delete")
         );
+        assert_eq!(
+            super::submitted_revision_path(WORK, "r1"),
+            format!("/api/v1/works/{WORK}/revisions/r1")
+        );
+        // #1002: a hostile revision segment cannot add a path part, a query or a fragment.
+        for hostile in ["../x?y=1#z", "a/b", "a b", "%2e%2e", "ế?"] {
+            let path = super::submitted_revision_path(WORK, hostile);
+            let tail = path
+                .strip_prefix(&format!("/api/v1/works/{WORK}/revisions/"))
+                .expect("one revision segment");
+            assert!(!tail.contains(['/', '?', '#', ' ']), "{hostile} -> {path}");
+        }
         for hostile in ["../x?y=1#z", "a/b", "a b", "%2e%2e", "ế?"] {
             for path in [
                 super::publication_state_path(hostile),
@@ -1909,6 +1949,7 @@ mod publication_path_tests {
             super::publication_state_path(WORK),
             super::author_work_review_path(WORK),
             super::file_appeal_path(WORK, "r"),
+            super::submitted_revision_path(WORK, "r"),
             super::snapshots_path(WORK),
             super::request_public_path(WORK),
             super::set_private_path(WORK),

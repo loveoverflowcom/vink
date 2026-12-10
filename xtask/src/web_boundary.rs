@@ -20,6 +20,7 @@ const APPROVED_ROUTES: &[&str] = &[
     "/bo-suu-tap/:id",
     "/ban-viet/:id",
     "/ban-viet/:id/kiem-duyet",
+    "/ban-viet/:id/ban/:revision",
     "/toi",
     "/toi/chinh-ho-so",
     "/toi/quyen-rieng-tu",

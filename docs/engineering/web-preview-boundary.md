@@ -15,6 +15,7 @@ còn `PENDING`; việc di chuyển không đổi trạng thái đó.
 | PRODUCT | `/`, `/the/:slug`, `/tac-pham/:id` | Khám phá/Reader gọi public reads có phân trang, SSR và cache. Giữ. |
 | PRODUCT | `/ban-viet/bo-suu-tap`, `/bo-suu-tap/:id` | Quản lý bộ của phiên đã xác nhận và trang đọc bộ sưu tập dùng projection Collections. |
 | PRODUCT | `/ban-viet`, `/ban-viet/:id`, `/ban-viet/:id/kiem-duyet` | Desk tác giả, DraftSession/CodeMirror, trạng thái kiểm duyệt và redirect tương thích. Giữ Markdown Live Preview, chuyển định dạng và guard sản phẩm. |
+| PRODUCT | `/ban-viet/:id/ban/:revision` | Bản đã gửi chỉ đọc của tác giả ([PUB-SUBMITTED-READ-01](../domains/publication/submitted-revision.md), #1002). Đọc trong trình duyệt, không SSR nội dung, `noindex`, không lưu storage. Nằm trong nhóm tách `desk` của bản CSR. |
 | RETIRED | `/kiem-duyet`, `/kiem-duyet/ca/:id`, `/kiem-duyet/phan-doi/:id` | [#555](https://github.com/loveoverflowcom/vink/issues/555) gỡ các màn, link, probe quyền trên trang Tôi và CSS chỉ dùng cho staff. URL cũ về 404. Nhân sự dùng [API được phân quyền](../domains/moderation/implementation.md#7-web-kiểm-duyệt). Vink Admin đích dùng bề mặt Staff riêng. |
 | PRODUCT | `/toi`, `/toi/quyen-rieng-tu`, `/toi/chinh-ho-so`, `/toi/dia-chi` | Account/Profile sở hữu màn cài đặt, hồ sơ và link tương thích Handle/Quyền riêng tư (#488, #858). |
 | PRODUCT | `/:author` và hai danh sách `nguoi-theo-doi`, `dang-theo-doi` | Public author/follow resolver kiểm tên, quyền danh sách, alias và tombstone. Giữ. |

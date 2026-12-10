@@ -301,6 +301,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/reader-ssr-boundary.mjs", &[S::Reader], &["reader-guest-history"]),
         ("apps/vink-web/e2e/reader-startup.mjs", &[], &["reader-startup"]),
         ("apps/vink-web/e2e/review-withdrawn-smoke.mjs", &[S::Review], &[]),
+        ("apps/vink-web/e2e/submitted-revision-smoke.mjs", &[S::Review], &[]),
         ("apps/vink-web/e2e/visual-evidence.mjs",
             &[S::Reader, S::Discussion, S::Appearance, S::Desk, S::Editor, S::EditorChrome, S::EditorFormat],
             &[]),

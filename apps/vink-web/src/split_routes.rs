@@ -18,7 +18,8 @@ macro_rules! route_group {
 }
 
 route_group!(desk, load_desk, DeskPage {
-    desk: Desk => crate::pages::DeskIndex
+    desk: Desk => crate::pages::DeskIndex,
+    submitted: Submitted => crate::pages::submitted_revision::SubmittedRevisionPage
 });
 
 route_group!(collections, load_collections, CollectionsPage {

@@ -52,6 +52,7 @@ pub fn Me() -> impl IntoView {
             let next = query.with(|query| {
                 query.get_str("next").and_then(|next| {
                     super::desk_review::desk_return_href(next)
+                        .or_else(|| super::submitted_revision::submitted_return_href(next))
                         .or_else(|| crate::follow_state::safe_profile_return(next))
                 })
             });
