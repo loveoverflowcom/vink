@@ -10,8 +10,8 @@ Theo QĐ-04, QĐ-05, QĐ-06 trong [VDR-AUTHOR-REVIEW-R8@r1](../../decisions/prop
 | --- | --- |
 | Sản phẩm | Hướng đã chốt theo ủy quyền; registry `PENDING` |
 | Kiến trúc | Dùng owner fence và projection hiện có; không bảng, không migration |
-| Triển khai | `NOT_IMPLEMENTED`. API ở [#1001](https://github.com/loveoverflowcom/vink/issues/1001), màn Web ở [#1002](https://github.com/loveoverflowcom/vink/issues/1002) |
-| Bằng chứng | Chưa có; lát 2 và 3 ghi lệnh, SHA và kết quả |
+| Triển khai | API `IMPLEMENTED` ở [#1001](https://github.com/loveoverflowcom/vink/issues/1001) (`product.publication.submitted_revision`, JSON và Protobuf); màn Web `NOT_IMPLEMENTED`, ở [#1002](https://github.com/loveoverflowcom/vink/issues/1002) |
+| Bằng chứng | API: fixture hợp đồng `publication.submitted_revision` và test PostgreSQL `tests/postgres/submitted_revision.rs`; lệnh, SHA và kết quả ghi trong PR của #1001. Màn Web chưa có |
 
 ## Thuật ngữ
 

@@ -269,7 +269,7 @@ pub(super) struct CardRow {
 }
 
 /// A bound snapshot: its id and stored digest, read from the publication row's join.
-fn bound(
+pub(super) fn bound(
     id: Option<Uuid>,
     digest: Option<String>,
     work: Uuid,
@@ -286,7 +286,7 @@ fn bound(
 
 /// The digest-verified snapshots `bound`, keyed by id. A snapshot without slots is a valid empty
 /// one; a slot set that does not match its digest is corruption.
-async fn snapshots(
+pub(super) async fn snapshots(
     conn: &mut PgConnection,
     bound: &[(Uuid, String)],
 ) -> Result<HashMap<Uuid, MetadataSnapshot>, StoreError> {
@@ -319,7 +319,7 @@ async fn snapshots(
 
 /// Catalog rows that resolve every tag on `snapshots` and every override in `overrides`: merge
 /// chains and the parents of children, in one statement.
-async fn public_catalog<'a>(
+pub(super) async fn public_catalog<'a>(
     conn: &mut PgConnection,
     snapshots: impl Iterator<Item = &'a MetadataSnapshot>,
     overrides: impl Iterator<Item = &'a Vec<Override>>,

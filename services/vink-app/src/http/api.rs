@@ -20,8 +20,8 @@ use super::contract::{
     PublicReplyList, Publication, PublishIntentView, ReaderResponse, RemovedCommentResponse,
     ReplyList, RequestPublicRequest, RequestPublicResponse, SaveDraftRequest, SaveDraftTagsRequest,
     SavedDraftResponse, SavedDraftTagsResponse, SetPrivateRequest, SetPrivateResponse,
-    SubmitCommentRequest, SubmittedCommentResponse, TagList, TagListQuery, TagResolutionView,
-    TagSuggestionList, TagSuggestionQuery, WorkEndorsementRequest, WorkList,
+    SubmitCommentRequest, SubmittedCommentResponse, SubmittedRevisionView, TagList, TagListQuery,
+    TagResolutionView, TagSuggestionList, TagSuggestionQuery, WorkEndorsementRequest, WorkList,
 };
 use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{Actor, ApiError, AppState};
@@ -163,6 +163,10 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route(
             "/works/{work_id}/publication/review",
             get(get_author_work_review),
+        )
+        .route(
+            "/works/{work_id}/revisions/{revision_id}",
+            get(get_submitted_revision),
         )
         .route_layer(middleware::from_fn(super::wire::negotiate))
         // Compatibility alias of a Web bundle within the rollback window (#824): it keeps its
@@ -658,6 +662,32 @@ async fn get_author_work_review(
             .collect(),
         appeals: review.appeals.into_iter().map(AppealDto::from).collect(),
     }))
+}
+
+/// PUB-SUBMITTED-READ-01 (#1001): every refusal past authentication is the same 404, so neither
+/// the status nor the body tells a foreign work from an unsubmitted snapshot.
+async fn get_submitted_revision(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+    Path((raw_work, raw_revision)): Path<(String, String)>,
+) -> Result<Wired<SubmittedRevisionView>, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    let work = work_id(&raw_work)?;
+    let revision = RevisionId::parse(&raw_revision).ok_or(ApiError::NotFound)?;
+    let read = state
+        .vink
+        .store()
+        .author_submitted_revision(actor, work, revision)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let tags = crate::application::discovery::shown_tags(read.snapshot.as_ref(), &read.catalog)?;
+    Ok(Wired(SubmittedRevisionView::new(
+        read.work_id,
+        read.revision_id,
+        &read.content,
+        &tags,
+        read.created_at,
+    )))
 }
 
 async fn get_author_publication_state(

@@ -257,6 +257,23 @@ pub struct AuthorWorkReview {
     #[prost(message, repeated, tag = "3")]
     pub appeals: ::prost::alloc::vec::Vec<Appeal>,
 }
+/// Answer of `GET /api/v1/works/{work_id}/revisions/{revision_id}` (PUB-SUBMITTED-READ-01, #1001):
+/// the immutable content of a revision the author submitted for review. Owner-only, `no-store`.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct SubmittedRevision {
+    #[prost(string, tag = "1")]
+    pub work_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub revision_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "4")]
+    pub document: ::core::option::Option<super::super::writing::v1::Document>,
+    #[prost(message, repeated, tag = "5")]
+    pub tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
+    #[prost(string, tag = "6")]
+    pub created_at_rfc3339: ::prost::alloc::string::String,
+}
 /// Request of `POST /api/v1/works/{work}/revisions/{revision}/appeals`. An absent
 /// `author_reason` files without a reason (JSON omitted or `null`).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

@@ -560,11 +560,15 @@ async fn close_withdrawn_moderation(
     Ok(())
 }
 
-async fn read_author_state(
+/// The owner-read fence of the author's private reads (`/publication/state`, `/publication/review`,
+/// a submitted revision): the actor owns the work, the owner's account is not deleted and the
+/// work's lifecycle is active. A missing work and any other case are the same `false`, so a
+/// refusal never tells which. Read inside the caller's snapshot, with the data it guards.
+async fn owner_reads(
     conn: &mut PgConnection,
     actor: PrincipalId,
     work_id: WorkId,
-) -> Result<Option<AuthorPublicationStateFacts>, StoreError> {
+) -> Result<bool, StoreError> {
     let owner: Option<Uuid> = query_scalar(
         "SELECT owner_id FROM works WHERE id = $1
          AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = works.owner_id)
@@ -575,7 +579,15 @@ async fn read_author_state(
     .fetch_optional(&mut *conn)
     .await
     .map_err(classify)?;
-    if owner != Some(actor.as_uuid()) {
+    Ok(owner == Some(actor.as_uuid()))
+}
+
+async fn read_author_state(
+    conn: &mut PgConnection,
+    actor: PrincipalId,
+    work_id: WorkId,
+) -> Result<Option<AuthorPublicationStateFacts>, StoreError> {
+    if !owner_reads(conn, actor, work_id).await? {
         return Ok(None);
     }
 
@@ -609,6 +621,19 @@ async fn read_author_state(
     }))
 }
 
+/// One revision the author submitted for review, as stored (PUB-SUBMITTED-READ-01, #1001): the
+/// content through the same stored-content reader as `/publication`, and the bound metadata
+/// snapshot with the catalog rows that resolve it. No hash, creator, snapshot id, decision or
+/// draft comparison leaves the store.
+pub(crate) struct SubmittedRevision {
+    pub work_id: WorkId,
+    pub revision_id: RevisionId,
+    pub content: crate::domain::document::TitledDocument,
+    pub created_at: OffsetDateTime,
+    pub snapshot: Option<crate::domain::taxonomy::MetadataSnapshot>,
+    pub catalog: Vec<crate::domain::taxonomy::CatalogTag>,
+}
+
 pub(crate) struct AuthorWorkReview {
     pub state: AuthorPublicationStateFacts,
     pub decisions: Vec<VersionedWorkDecision>,
@@ -633,6 +658,68 @@ impl PgStore {
             state,
             decisions,
             appeals,
+        }))
+    }
+}
+
+impl PgStore {
+    /// A submitted revision of the actor's own active work, or `None` for every refusal (not the
+    /// owner, deleted account, inactive lifecycle, another work's revision, an unsubmitted
+    /// snapshot, no such revision). The fence, the revision and its tags come from one read-only
+    /// snapshot; nothing is written and no lock is taken.
+    pub(crate) async fn author_submitted_revision(
+        &self,
+        actor: PrincipalId,
+        work_id: WorkId,
+        revision_id: RevisionId,
+    ) -> Result<Option<SubmittedRevision>, StoreError> {
+        let mut tx = read_snapshot(self.pool()).await?;
+        if !owner_reads(&mut tx, actor, work_id).await? {
+            tx.commit().await.map_err(classify)?;
+            return Ok(None);
+        }
+        // Submitted = the revision has its moderation row (the boundary of `/publication/review`).
+        #[allow(clippy::type_complexity)]
+        let row: Option<(
+            String,
+            Json<DocumentData>,
+            OffsetDateTime,
+            Option<Uuid>,
+            Option<String>,
+        )> = query_as(
+            "SELECT r.title, r.document, r.created_at, r.metadata_snapshot_id, s.digest
+                   FROM revisions r
+                   JOIN work_revision_moderation m
+                     ON m.work_id = r.work_id AND m.revision_id = r.id
+                   LEFT JOIN work_metadata_snapshots s
+                          ON s.work_id = r.work_id AND s.id = r.metadata_snapshot_id
+                  WHERE r.work_id = $1 AND r.id = $2",
+        )
+        .bind(work_id.as_uuid())
+        .bind(revision_id.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let Some((raw_title, raw_document, created_at, snapshot_id, digest)) = row else {
+            tx.commit().await.map_err(classify)?;
+            return Ok(None);
+        };
+        let bound = super::discovery::bound(snapshot_id, digest, work_id.as_uuid())?;
+        let mut snapshots = super::discovery::snapshots(&mut tx, bound.as_slice()).await?;
+        let catalog = super::discovery::public_catalog(
+            &mut tx,
+            snapshots.values(),
+            std::iter::empty::<&Vec<crate::domain::taxonomy::Override>>(),
+        )
+        .await?;
+        tx.commit().await.map_err(classify)?;
+        Ok(Some(SubmittedRevision {
+            work_id,
+            revision_id,
+            content: super::postgres::content(raw_document, &raw_title)?,
+            created_at,
+            snapshot: snapshot_id.and_then(|id| snapshots.remove(&id)),
+            catalog,
         }))
     }
 }
