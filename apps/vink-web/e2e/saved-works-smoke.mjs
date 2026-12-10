@@ -181,7 +181,9 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')} &&
       ${says('Bạn đã đăng nhập. Bấm Lưu để lưu bài này.')}`, 'signed in from the sheet: back on Lưu, not saved, guidance line');
     let server = await readState(page);
-    check(sent.seen.length === 0 && server.status === 200 && server.body.saved === false && server.cache === 'private, no-store',
+    // The production Worker normalizes private API responses to no-store at the edge.
+    const noStore = ['private, no-store', 'no-store'].includes(server.cache);
+    check(sent.seen.length === 0 && server.status === 200 && server.body.saved === false && noStore,
       `#388 D2: signing in from the sheet sends no save; the private pair stays unsaved (${JSON.stringify(server)})`);
 
     // D11: pending holds the confirmed look until the real ACK.
