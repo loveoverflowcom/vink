@@ -148,14 +148,38 @@ async function openCollectionOptions(page) {
   }
 }
 
+// #989 (CHOICE-C): the anchored menu of one member row, open on its first item and placed
+// against its ⋮, below it or flipped above, inside the viewport and above a bottom bar.
 async function openMemberActions(page, title) {
-  const label = 'Tùy chọn · ' + title;
+  const label = 'Thao tác · ' + title;
   const trigger = await targetButton(page, label);
+  // A viewport change closes the menu on the next frame's resize event: let it land first.
+  await page.eval('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
   if (await page.eval(`document.querySelector('${trigger}').getAttribute('aria-expanded') !== 'true'`)) {
     await page.click(trigger);
   }
-  await page.waitFor(`(${buttonExpression(label)}).getAttribute('aria-expanded') === 'true'`, 'member actions expanded');
+  await page.waitFor(`(() => { const t = ${buttonExpression(label)};
+    const list = t && document.getElementById(t.getAttribute('aria-controls'));
+    return t.getAttribute('aria-expanded') === 'true' && list?.hasAttribute('data-placed') && list.contains(document.activeElement); })()`,
+    '#989 the member menu opens on its first item');
+  const placed = await page.eval(`(() => {
+    const t = ${buttonExpression(label)}, list = document.getElementById(t.getAttribute('aria-controls'));
+    const a = t.getBoundingClientRect(), m = list.getBoundingClientRect();
+    const nav = [...document.querySelectorAll('.vk-ui-bottom-nav')].find(el => el.checkVisibility());
+    const bottom = nav ? nav.getBoundingClientRect().top : innerHeight;
+    const side = list.dataset.side;
+    const touching = side === 'above' ? Math.abs(m.bottom + 4 - a.top) <= 1.5 : Math.abs(m.top - 4 - a.bottom) <= 1.5;
+    const roomBelow = bottom - a.bottom - 12;
+    return {ok:touching && m.left >= 7.5 && m.right <= document.documentElement.clientWidth - 7.5 && m.top >= 7.5
+      && m.bottom <= bottom - 7.5 && (side === 'above') === (m.height > roomBelow && a.top - 12 > roomBelow),
+      side, trigger:[a.top, a.bottom, a.right], list:[m.top, m.bottom, m.left, m.right], bottom};
+  })()`);
+  if (!placed.ok) throw Error('#989 member menu placement ' + JSON.stringify(placed));
+  return placed;
 }
+
+const memberItem = (id, label) =>
+  `[...document.querySelectorAll('#collection-menu-${id} [role=menuitem]')].find(item => item.innerText.trim() === ${JSON.stringify(label)})`;
 
 // #988 (CHOICE-E): the add dialog and its rows.
 const ADD = '#collection-add-works';
@@ -446,7 +470,7 @@ async function verifyTitleInk(page, check, state) {
   }
 }
 
-async function captureCollectionRegion(page, name, anchor) {
+async function captureCollectionRegion(page, name, anchor, prepare) {
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
   for (const width of [390, 1280]) {
     await page.viewport(width, 900);
@@ -457,6 +481,7 @@ async function captureCollectionRegion(page, name, anchor) {
       ]});
       await page.eval(`document.querySelector(${JSON.stringify(anchor)}).scrollIntoView({block:'start'});`
         + 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      if (prepare) await prepare();
       if (name === 'read-error') {
         const measurement = await page.eval(`(() => {
           const target = [...document.querySelectorAll('main button')].find(el => el.innerText.trim() === 'Thử lại');
@@ -631,9 +656,9 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       ${JSON.stringify(more[11])}`, 'thirteenth member renders from the same owner response');
     check(reads.length === 1, 'moving to the second owner page issues no title or detail GET');
     await openMemberActions(author, more[11]);
-    await choose(author, 'Lên · ' + more[11]);
+    await choose(author, 'Lên');
     await author.waitFor(`document.querySelectorAll('${MEMBER}').length === 12 && [...document.querySelectorAll('${MEMBER}')].at(-1).innerText === ${JSON.stringify(more[11])}`, 'cross-page move follows the confirmed member onto the first page');
-    await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Tùy chọn · ' + more[11])}`, 'cross-page focus returns to the same work');
+    await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Thao tác · ' + more[11])}`, 'cross-page focus returns to the same work');
   } finally {
     author.cdp.listeners = author.cdp.listeners.filter(listener => listener !== record);
   }
@@ -944,12 +969,39 @@ export async function collections(author, { args, check, openPage }) {
       '#987 name, section title and regular member titles step down; tonal Thêm tác phẩm shares the heading row ' + JSON.stringify(hierarchy));
   }
   await openMemberActions(author, FIRST);
-  check(await author.eval(`document.getElementById('collection-move-up-${first.id}').getAttribute('aria-disabled') === 'true'`), 'first member cannot move up');
+  check(await author.eval(`${memberItem(first.id, 'Lên')}.getAttribute('aria-disabled') === 'true'
+    && !${memberItem(first.id, 'Xuống')}.hasAttribute('aria-disabled')`), 'first member cannot move up');
+  await author.key('Escape');
+  await author.waitFor(`document.activeElement?.id === 'collection-menu-${first.id}-trigger' && document.getElementById('collection-menu-${first.id}').hidden`,
+    '#989 Escape closes the member menu and returns focus to its ⋮');
   await openMemberActions(author, LAST);
-  check(await author.eval(`document.getElementById('collection-move-down-${last.id}').getAttribute('aria-disabled') === 'true'`), 'last member cannot move down');
+  check(await author.eval(`${memberItem(last.id, 'Xuống')}.getAttribute('aria-disabled') === 'true'`), 'last member cannot move down');
+  check(await author.eval(`(() => {
+    const parts = [...document.querySelectorAll('#collection-menu-${last.id} > *')];
+    return parts.map(el => el.getAttribute('role') + ':' + el.innerText.trim()).join('|') === 'menuitem:Lên|menuitem:Xuống|separator:|menuitem:Bỏ khỏi bộ'
+      && parts.at(-1).dataset.tone === 'danger' && getComputedStyle(parts.at(-1)).color !== getComputedStyle(parts[0]).color;
+  })()`), '#989 the member menu lists Lên, Xuống, a separator and an error-toned Bỏ khỏi bộ');
   const ax = await author.send('Accessibility.getFullAXTree');
-  check(ax.nodes.some(node => node.role?.value === 'button' && node.name?.value === 'Lên · ' + LAST),
-    'the rendered accessibility tree names the reorder button and its work');
+  check(ax.nodes.some(node => node.role?.value === 'menu' && node.name?.value === 'Thao tác · ' + LAST)
+    && ax.nodes.some(node => node.role?.value === 'menuitem' && node.name?.value === 'Lên'),
+    'the rendered accessibility tree names the member menu by its work, and its items');
+  await author.key('Escape');
+  const dragState = await author.eval(`(() => {
+    const rows = document.querySelectorAll('.vk-collections__member:has(.vk-collections__grip)');
+    const payload = new DataTransfer();
+    const grip = rows[2].querySelector('.vk-collections__grip');
+    grip.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:payload}));
+    return new Promise(done => requestAnimationFrame(() => {
+      const style = getComputedStyle(rows[2]);
+      const state = {marked:rows[2].classList.contains('vk-collections__member--dragging'), outline:style.outlineStyle,
+        title:rows[2].querySelector('.vk-collections__member-title').innerText};
+      grip.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:payload}));
+      requestAnimationFrame(() => done({...state, after:rows[2].classList.contains('vk-collections__member--dragging')
+        || rows[2].innerText.includes('đang kéo')}));
+    }));
+  })()`);
+  check(dragState.marked && dragState.outline === 'dashed' && dragState.title === LAST + ' · đang kéo' && !dragState.after,
+    '#989 a dragged row is tonal, dashed and titled “· đang kéo” until the drag ends ' + JSON.stringify(dragState));
   await author.eval(`(() => {
     const rows = document.querySelectorAll('.vk-collections__member:has(.vk-collections__grip)');
     const payload = new DataTransfer();
@@ -958,24 +1010,27 @@ export async function collections(author, { args, check, openPage }) {
   })()`);
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][1]?.innerText === ${JSON.stringify(LAST)}`, 'browser drag events reorder through the real App');
   await openMemberActions(author, LAST);
-  await choose(author, 'Xuống · ' + LAST);
+  await choose(author, 'Xuống');
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][2]?.innerText === ${JSON.stringify(LAST)}`, 'restore order for keyboard test');
   await expectSnackbar(author, 'Đã đổi thứ tự', check);
   await choose(author, 'Sửa tên và mô tả');
   await author.waitFor("document.querySelector('#edit-collection-name') && !document.querySelector('.vk-ui-snackbar')", '#986 opening an edit clears the previous message');
   await choose(author, 'Hủy');
-  await author.waitFor("!document.querySelector('#edit-collection-name')", 'edit closed again');
-  await openMemberActions(author, LAST);
-  const up = await targetButton(author, 'Lên · ' + LAST);
-  await author.eval(`document.querySelector('${up}').focus()`);
+  // Hủy hands focus back to Sửa tên và mô tả on the next frame; wait for it before moving on.
+  await author.waitFor("!document.querySelector('#edit-collection-name') && document.activeElement?.id === 'collection-edit-button'",
+    'edit closed again and focus is back on Sửa tên và mô tả');
+  await author.eval(`document.getElementById('collection-menu-${last.id}-trigger').focus()`);
+  await author.key('Enter');
+  await author.waitFor(`document.activeElement?.getAttribute('role') === 'menuitem' && document.activeElement.innerText.trim() === 'Lên'
+    && !!document.activeElement.closest('#collection-menu-${last.id}')`, '#989 Enter on ⋮ opens the menu on Lên');
   await author.key('Enter');
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][1]?.innerText === ${JSON.stringify(LAST)}`, 'keyboard move is rendered after confirmed reorder');
-  await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Tùy chọn · ' + LAST)}`, 'keyboard reorder preserves focus on the member action');
-  await openMemberActions(author, LAST);
-  const touch = await targetButton(author, 'Xuống · ' + LAST);
+  await author.waitFor(`document.activeElement?.id === 'collection-menu-${last.id}-trigger'`, '#989 after the row moves, focus is on the ⋮ of the same work');
   await author.viewport(390, 900);
+  await openMemberActions(author, LAST);
+  const touch = await targetButton(author, 'Xuống');
   await author.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
-  const point = await author.eval(`(() => { const el = document.querySelector('${touch}'); el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  const point = await author.eval(`(() => { const r = document.querySelector('${touch}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
   await author.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[point] });
   await author.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][2]?.innerText === ${JSON.stringify(LAST)}`, 'touch move is persisted');
@@ -998,10 +1053,10 @@ export async function collections(author, { args, check, openPage }) {
   try {
     const answer = await holdAnswer(author, 'POST', commands);
     await openMemberActions(author, LAST);
-    await choose(author, 'Lên · ' + LAST);
+    await choose(author, 'Lên');
     check(await answer.held() === 200, 'the App commits a reorder before CDP drops its answer');
     check(await author.eval(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() === ${JSON.stringify([FIRST,HIDDEN,LAST].join())}`), 'local order stays committed-to-view until ACK arrives');
-    await author.eval(`document.getElementById('collection-move-up-${last.id}').click()`);
+    await author.eval(`${memberItem(last.id, 'Lên')}.click()`);
     check(intents.length === 1, 'a duplicate click while the response is held issues no second command');
     const committed = await accepted(sibling, OWN + '/' + id);
     check(committed.members.map(member => member.work_id).join() === [first.id,last.id,hidden.id].join(),
@@ -1025,16 +1080,48 @@ export async function collections(author, { args, check, openPage }) {
   await accepted(sibling, commands, {method:'POST', principal:owner, key:randomUUID(), body:{
     command:'reorder', expected_order_version:previous.order_version, work_ids:[first.id,hidden.id,last.id],
   }});
+  // #989 AC-04: the conflict re-read fails first (read failure, no notice), then succeeds.
+  const reread = await holdAnswer(author, 'GET', OWN + '/' + id);
   await openMemberActions(author, LAST);
-  await choose(author, 'Lên · ' + LAST);
-  await author.waitFor("document.querySelector('[data-testid=collection-write-status]')?.innerText.includes('đã thay đổi')", 'stale reorder gets a conflict');
-  await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() === ${JSON.stringify([FIRST,HIDDEN,LAST].join())}`, 'conflict reload presents the sibling order');
-  await captureCollectionRegion(author, 'conflict', '[data-testid=collection-write-status]');
+  await choose(author, 'Lên');
+  check(await reread.held() === 200, '#989 the stale reorder makes the editor re-read the collection');
+  await reread.finish(true);
+  await author.waitFor(`document.querySelector('main').innerText.includes('Chưa tải được bộ sưu tập.')
+    && !document.querySelector('[data-testid=collection-order-notice]')
+    && !document.querySelector('[data-testid=collection-write-status] [role=alert]')`, '#989 a failed re-read shows the read failure, not the order notice');
+  await choose(author, 'Thử lại');
+  await author.waitFor(`document.querySelector('[data-testid=collection-order-notice]')?.innerText.includes('Thứ tự đã đổi ở nơi khác. Danh sách đã cập nhật.')
+    && [...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() === ${JSON.stringify([FIRST,HIDDEN,LAST].join())}`,
+    '#989 the re-read list carries the order notice');
+  check(await author.eval(`(() => {
+    const notice = document.querySelector('[data-testid=collection-order-notice]');
+    const heading = document.querySelector('.vk-collections__members-heading');
+    const list = document.querySelector('.vk-collections__detail ol.vk-collections__items');
+    return !!(heading.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && !!(notice.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && !!notice.closest('[role=status]') && !document.querySelector('[data-testid=collection-write-status] [role=alert]');
+  })()`), '#989 the notice sits between Tác phẩm and the list, in a status region, with no error line');
+  await captureCollectionRegion(author, 'conflict', '#collection-members-title');
+  await author.click('#collection-order-notice-close');
+  await author.waitFor(`!document.querySelector('[data-testid=collection-order-notice]') && document.activeElement?.id === 'collection-members-title'`,
+    '#989 closing the notice returns focus to Tác phẩm');
   await sibling.send('Page.close');
 
   await author.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme',value:'light'}] });
   await author.eval("document.querySelector('#collection-members-title').scrollIntoView({block:'start'})");
-  await openMemberActions(author, LAST);
+  // #989 AC-01: the last row just above the bottom bar opens its menu upwards.
+  await author.viewport(390, 520);
+  const room = await author.eval(`(() => {
+    const t = document.getElementById('collection-menu-${last.id}-trigger');
+    const nav = [...document.querySelectorAll('.vk-ui-bottom-nav')].find(el => el.checkVisibility());
+    const bottom = nav ? nav.getBoundingClientRect().top : innerHeight;
+    scrollBy(0, t.getBoundingClientRect().bottom - (bottom - 16));
+    t.focus({preventScroll:true});
+    return {below:bottom - t.getBoundingClientRect().bottom, nav:!!nav};
+  })()`);
+  await author.key('Enter');
+  const bottomMenu = await openMemberActions(author, LAST);
+  check(bottomMenu.side === 'above' && room.nav, '#989 next to the bottom bar the member menu opens above its ⋮ ' + JSON.stringify({room, bottomMenu}));
   check(await author.eval(`(() => {
     const row = document.querySelector('.vk-collections__member:has([aria-expanded="true"])');
     const controls = [...row.querySelectorAll('button')];
@@ -1043,9 +1130,10 @@ export async function collections(author, { args, check, openPage }) {
       return width >= 44 && height >= 44;
     });
   })()`), 'mobile trigger, move and removal actions each have a 44px target');
-  await captureCollectionRegion(author, 'actions', '#collection-members-title');
+  await captureCollectionRegion(author, 'actions', '#collection-members-title', () => openMemberActions(author, LAST));
+  await openMemberActions(author, LAST);
   await author.key('Escape');
-  await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Tùy chọn · ' + LAST)} && document.activeElement.getAttribute('aria-expanded') === 'false'`, 'Escape closes the disclosure and returns focus');
+  await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Thao tác · ' + LAST)} && document.activeElement.getAttribute('aria-expanded') === 'false'`, 'Escape closes the menu and returns focus');
   await author.capture('collections-owner-mobile-light', { scenario:'collections-owner', boundary:'Product Web, App, Identity, PostgreSQL; CDP touch' });
 
   await author.goto(base + '/toi');
@@ -1244,8 +1332,9 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'author withdrawal confirmed');
   await expectSnackbar(author, 'Đã chuyển về Chỉ mình tôi', check);
   await openMemberActions(author, HIDDEN);
-  await choose(author, 'Bỏ khỏi bộ · ' + HIDDEN);
+  await choose(author, 'Bỏ khỏi bộ');
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
+  await author.waitFor(`document.activeElement?.id === 'collection-menu-${last.id}-trigger'`, '#989 removal moves focus to the ⋮ of the row now in its place');
   await expectSnackbar(author, 'Đã bỏ khỏi bộ', check);
   await openCollectionOptions(author);
   await choose(author, 'Xóa bộ sưu tập');

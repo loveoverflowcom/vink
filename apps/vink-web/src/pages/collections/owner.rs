@@ -110,6 +110,19 @@ fn receipt_notice(command: Option<&Command>, applied: bool) -> Option<&'static s
     }
 }
 
+/// A reorder refused because the order changed elsewhere (#989). The App kept the newer order
+/// and the editor re-reads it, so this is news about the list, not a failed save to retry.
+/// Metadata conflicts keep their error: the owner's unsaved text needs a decision.
+#[cfg_attr(not(feature = "browser"), allow(dead_code))]
+fn order_conflict(command: Option<&Command>, error: &crate::contract::ApiError) -> bool {
+    use crate::contract::ApiError;
+    matches!(command, Some(Command::Reorder { .. }))
+        && matches!(
+            error,
+            ApiError::VersionConflict { .. } | ApiError::SnapshotConflict { .. }
+        )
+}
+
 /// How one of the owner's works shows in the add dialog (#988). Only membership the App
 /// confirmed turns a row into a check; a press alone keeps the locked add button until then.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
@@ -276,5 +289,30 @@ mod tests {
             pick_empty("  Mưa phố  "),
             "Không có tác phẩm nào khớp “Mưa phố”."
         );
+    }
+
+    #[test]
+    fn only_a_reorder_conflict_becomes_order_news() {
+        use crate::contract::ApiError;
+        let reorder = Command::Reorder {
+            expected_order_version: 4,
+            work_ids: vec!["work-1".into()],
+        };
+        let version = ApiError::VersionConflict { current_version: 5 };
+        assert!(order_conflict(Some(&reorder), &version));
+        assert!(!order_conflict(Some(&reorder), &ApiError::NotFound));
+        assert!(!order_conflict(Some(&reorder), &ApiError::Network));
+        let edit = Command::Edit {
+            expected_metadata_version: 1,
+            metadata: Metadata {
+                name: "Tên".into(),
+                description: None,
+            },
+        };
+        assert!(
+            !order_conflict(Some(&edit), &version),
+            "a metadata conflict keeps its error for the unsaved text"
+        );
+        assert!(!order_conflict(None, &version));
     }
 }

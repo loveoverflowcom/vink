@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, DismissPolicy, Icon,
-    IconButton, IconName, IconSize, SearchField, SearchVariant, TextInput,
+    IconButton, IconName, IconSize, Menu, MenuItem, SearchField, SearchVariant, TextInput,
 };
 
 use super::super::{PickState, pick_empty, pick_heading};
@@ -28,8 +28,9 @@ pub(super) fn Members(
 ) -> AnyView {
     let offset = RwSignal::new(0_usize);
     let dragging = RwSignal::new(None::<String>);
-    let open_actions = RwSignal::new(None::<String>);
     let follow_move = RwSignal::new(None::<(String, i64)>);
+    // A removed row takes its menu trigger with it: focus the row now in its place.
+    let follow_remove = RwSignal::new(None::<(String, usize)>);
     let size = Memo::new(move |_| {
         detail.with(|value| value.as_ref().map_or(0, |value| value.members.len()))
     });
@@ -64,7 +65,7 @@ pub(super) fn Members(
         if next_version == version {
             return;
         }
-        let trigger = format!("collection-actions-{work}");
+        let trigger = member_trigger(&work);
         if document()
             .active_element()
             .is_some_and(|el| el.tag_name() != "BODY" && el.id() != trigger)
@@ -93,10 +94,7 @@ pub(super) fn Members(
             return;
         };
         follow_move.set(Some((source.clone(), value.order_version)));
-        open_actions.set(None);
-        crate::shell::focus_without_scroll(
-            document().get_element_by_id(&format!("collection-actions-{source}")),
-        );
+        crate::shell::focus_without_scroll(document().get_element_by_id(&member_trigger(&source)));
         editor.command(
             id.get_value(),
             Command::Reorder {
@@ -104,6 +102,61 @@ pub(super) fn Members(
                 work_ids,
             },
         );
+    });
+    Effect::new(move |_| {
+        let Some((work, index)) = follow_remove.get() else {
+            return;
+        };
+        if locked.get() {
+            return;
+        }
+        let next = detail.with(|value| {
+            value.as_ref().and_then(|value| {
+                if value.members.iter().any(|member| member.work_id == work) {
+                    return None;
+                }
+                Some(
+                    value
+                        .members
+                        .get(index)
+                        .or_else(|| index.checked_sub(1).and_then(|at| value.members.get(at)))
+                        .map(|member| member_trigger(&member.work_id)),
+                )
+            })
+        });
+        // Still a member: the removal failed or is not confirmed yet.
+        let Some(next) = next else {
+            return;
+        };
+        follow_remove.set(None);
+        request_animation_frame(move || {
+            let lost = document()
+                .active_element()
+                .is_none_or(|el| matches!(el.tag_name().as_str(), "BODY" | "HTML"));
+            if lost {
+                let target = next
+                    .and_then(|id| document().get_element_by_id(&id))
+                    .or_else(|| document().get_element_by_id("collection-members-title"));
+                crate::shell::focus_without_scroll(target);
+            }
+        });
+    });
+    let remove = Callback::new(move |work: String| {
+        if locked.get_untracked() {
+            return;
+        }
+        let index = detail.with_untracked(|value| {
+            value.as_ref().and_then(|value| {
+                value
+                    .members
+                    .iter()
+                    .position(|member| member.work_id == work)
+            })
+        });
+        if let Some(index) = index {
+            follow_remove.set(Some((work.clone(), index)));
+            editor.command(id.get_value(), Command::Remove { work_id: work });
+        }
     });
     let add_open = RwSignal::new(false);
 
@@ -119,6 +172,21 @@ pub(super) fn Members(
                         add_open.set(true);
                     }>"Thêm tác phẩm"</Button>
             </div>
+            // #989: a reorder that met a newer order says so beside the list it re-read. A
+            // failed re-read shows the read failure instead, so the notice waits for success.
+            <div class="vk-collections__order-notice-host" role="status">
+                <Show when=move || editor.order_changed.get() && !locked.get()>
+                    <div class="vk-collections__order-notice" data-testid="collection-order-notice">
+                        <Icon name=IconName::Refresh size=IconSize::Small />
+                        <span>"Thứ tự đã đổi ở nơi khác. Danh sách đã cập nhật."</span>
+                        <IconButton id="collection-order-notice-close" label="Đóng thông báo" icon=IconName::Close
+                            on_press=move |()| {
+                                editor.order_changed.set(false);
+                                crate::pages::focus_recovery("collection-members-title");
+                            } />
+                    </div>
+                </Show>
+            </div>
             <Show when=move || size.get() == 0>
                 <crate::ui::empty_state::EmptyState compact=true icon=IconName::BookmarkBorder
                     message="Bộ sưu tập chưa có tác phẩm." />
@@ -129,7 +197,7 @@ pub(super) fn Members(
                             .map(|member| member.work_id.clone()).collect::<Vec<_>>()
                     }).unwrap_or_default())
                     key=Clone::clone
-                    children=move |work| view! { <MemberRow work detail editor id locked dragging reorder open_actions /> } />
+                    children=move |work| view! { <MemberRow work detail locked dragging reorder remove /> } />
             </ol>
             <div class="vk-collections__actions">
                 <Show when=move || { size.get() > VISIBLE_MEMBERS }>
@@ -164,16 +232,27 @@ fn move_to(collection: &OwnerCollection, source: &str, target: usize) -> Option<
     Some(order)
 }
 
+/// The menu trigger of a member row; reorder and removal return focus here.
+fn member_trigger(work: &str) -> String {
+    format!("collection-menu-{work}-trigger")
+}
+
+/// What a member row's menu asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MemberAction {
+    Up,
+    Down,
+    Remove,
+}
+
 #[component]
 fn MemberRow(
     work: String,
     detail: RwSignal<Option<OwnerCollection>>,
-    editor: Editor,
-    id: StoredValue<String>,
     locked: Signal<bool>,
     dragging: RwSignal<Option<String>>,
     reorder: Callback<(String, usize)>,
-    open_actions: RwSignal<Option<String>>,
+    remove: Callback<String>,
 ) -> AnyView {
     let work = StoredValue::new(work);
     let position = Memo::new(move |_| {
@@ -209,28 +288,44 @@ fn MemberRow(
                 )
         })
     });
-    let trigger_id = StoredValue::new(format!("collection-actions-{}", work.get_value()));
-    let panel_id = format!("collection-options-{}", work.get_value());
-    let expanded =
-        Signal::derive(move || open_actions.with(|id| id.as_ref() == Some(&work.get_value())));
-    let move_by = move |delta| {
+    // #989 (CHOICE-C): Lên, Xuống, then Bỏ khỏi bộ after a separator. An item a write or the
+    // list edge forbids stays in the menu, disabled.
+    let items = Signal::derive(move || {
+        let lock = locked.get();
+        let index = position.get();
+        let first = index.is_none_or(|index| index == 0);
+        let last = index.is_none_or(|index| index + 1 >= size.get());
+        vec![
+            MenuItem::new("up", "Lên", MemberAction::Up)
+                .icon(IconName::ArrowUpward)
+                .disabled(lock || first),
+            MenuItem::new("down", "Xuống", MemberAction::Down)
+                .icon(IconName::ArrowDownward)
+                .disabled(lock || last),
+            MenuItem::new("remove", "Bỏ khỏi bộ", MemberAction::Remove)
+                .icon(IconName::Close)
+                .danger()
+                .separated()
+                .disabled(lock),
+        ]
+    });
+    let select = Callback::new(move |action: MemberAction| {
+        let delta = match action {
+            MemberAction::Up => -1,
+            MemberAction::Down => 1,
+            MemberAction::Remove => return remove.run(work.get_value()),
+        };
         if let Some(target) = position
             .get_untracked()
             .and_then(|index| index.checked_add_signed(delta))
         {
             reorder.run((work.get_value(), target));
         }
-    };
+    });
+    let is_dragging = move || dragging.with(|drag| drag.as_ref() == Some(&work.get_value()));
     view! {
         <li class="vk-collections__member"
-            on:keydown=move |event: web_sys::KeyboardEvent| {
-                if event.key() == "Escape" && expanded.get_untracked() {
-                    event.prevent_default();
-                    open_actions.set(None);
-                    crate::shell::focus_without_scroll(document().get_element_by_id(&trigger_id.get_value()));
-                }
-            }
-            class:vk-collections__member--dragging=move || dragging.with(|drag| drag.as_ref() == Some(&work.get_value()))
+            class:vk-collections__member--dragging=is_dragging
             on:dragover=move |event: web_sys::DragEvent| {
                 if !locked.get_untracked() && dragging.with_untracked(Option::is_some) {
                     event.prevent_default();
@@ -260,27 +355,15 @@ fn MemberRow(
                     }
                 }
                 on:dragend=move |_| dragging.set(None)><Icon name=IconName::DragIndicator /></span>
-            <span class="vk-collections__member-title">{move || title.get()}</span>
-            <IconButton icon=IconName::MoreVert label=Signal::derive(move || format!("Tùy chọn · {}", title.get()))
-                id=Signal::stored(trigger_id.get_value()) controls=panel_id.clone() expanded state=move || action_state(locked.get())
-                on_press=move |()| open_actions.set((!expanded.get_untracked()).then(|| work.get_value())) />
-            <div id=panel_id class="vk-collections__options" hidden=move || !expanded.get()>
-                <Button variant=ButtonVariant::Text leading=IconName::ArrowUpward
-                    id=format!("collection-move-up-{}", work.get_value())
-                    accessible_label=Signal::derive(move || format!("Lên · {}", title.get()))
-                    state=move || action_state(locked.get() || position.get().is_none_or(|index| index == 0))
-                    on_press=move |()| move_by(-1)>"Lên"</Button>
-                <Button variant=ButtonVariant::Text leading=IconName::ArrowDownward
-                    id=format!("collection-move-down-{}", work.get_value())
-                    accessible_label=Signal::derive(move || format!("Xuống · {}", title.get()))
-                    state=move || action_state(locked.get() || position.get().is_none_or(|index| index + 1 >= size.get()))
-                    on_press=move |()| move_by(1)>"Xuống"</Button>
-                <Button variant=ButtonVariant::DangerText accessible_label=Signal::derive(move || format!("Bỏ khỏi bộ · {}", title.get()))
-                    state=move || action_state(locked.get())
-                    on_press=move |()| editor.command(id.get_value(), Command::Remove { work_id: work.get_value() })>"Bỏ khỏi bộ"</Button>
-            </div>
+            <span class="vk-collections__member-title">{move || title.get()}<Show when=is_dragging>
+                <span class="vk-collections__drag-note">" · đang kéo"</span>
+            </Show></span>
+            <Menu id=format!("collection-menu-{}", work.get_value())
+                label=Signal::derive(move || format!("Thao tác · {}", title.get()))
+                items on_select=select />
         </li>
-    }.into_any()
+    }
+    .into_any()
 }
 
 const ADD_TRIGGER: &str = "collection-open-picker";
