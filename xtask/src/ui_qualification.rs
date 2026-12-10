@@ -40,7 +40,8 @@ fn components(text: &str, renderer: &str) -> BTreeSet<String> {
                 "fun "
             };
             declaration.lines().find_map(|line| {
-                let name = line.strip_prefix(prefix)?.split('(').next()?;
+                // A generic component (`Menu<T>`) is admitted by its plain name.
+                let name = line.strip_prefix(prefix)?.split(['(', '<']).next()?;
                 (name.chars().next()?.is_uppercase() && !name.contains('.'))
                     .then(|| name.to_string())
             })
@@ -959,6 +960,14 @@ mod tests {
                 "leptos"
             ),
             BTreeSet::from(["NewControl".into()])
+        );
+        assert_eq!(
+            components(
+                "#[component]\npub fn Menu<T>(\n    items: Vec<T>,\n) -> impl IntoView\nwhere\n    T: Clone,\n{}",
+                "leptos"
+            ),
+            BTreeSet::from(["Menu".into()]),
+            "a generic component is admitted by its plain name"
         );
         assert_eq!(
             components(
