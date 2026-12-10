@@ -101,19 +101,17 @@ pub(super) fn Members(
 
     view! {
         <section class="vk-collections__section" aria-labelledby="collection-members-title">
-            <h2 id="collection-members-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm trong bộ"</h2>
-            <Show when=move || size.get() == 0>
-                <crate::ui::empty_state::EmptyState compact=true icon=IconName::BookmarkBorder
-                    message="Bộ sưu tập chưa có tác phẩm." />
-            </Show>
-            <div class="vk-collections__members-add" class:vk-collections__members-add--empty=move || size.get() == 0>
+            // #987: a section title with its one action on the same row; the list follows it
+            // directly, so the interim picker (Dialog in #988) opens after the list.
+            <div class="vk-collections__members-heading">
+                <h2 id="collection-members-title" tabindex="-1" class="vk-ui-heading">"Tác phẩm"</h2>
                 {move || {
-                    // The open picker turns the main action into a quieter Close: an Add glyph
-                    // on a filled button would still read as "add" while it closes the list.
+                    // The open picker turns the action into a quieter Close: an Add glyph would
+                    // still read as "add" while it closes the list.
                     let open = picker_open.get();
                     view! {
                         <Button id="collection-open-picker"
-                            variant=if open { ButtonVariant::Outlined } else { ButtonVariant::Filled }
+                            variant=if open { ButtonVariant::Outlined } else { ButtonVariant::Tonal }
                             leading=if open { IconName::Close } else { IconName::Add }
                             expanded=picker_open state=move || action_state(locked.get())
                             on_press=move |()| {
@@ -126,8 +124,9 @@ pub(super) fn Members(
                     }
                 }}
             </div>
-            <Show when=move || picker_open.get()>
-                <WorkPicker editor id detail locked />
+            <Show when=move || size.get() == 0>
+                <crate::ui::empty_state::EmptyState compact=true icon=IconName::BookmarkBorder
+                    message="Bộ sưu tập chưa có tác phẩm." />
             </Show>
             <ol class="vk-collections__items" start=move || offset.get() + 1>
                 <For each=move || detail.with(|value| value.as_ref().map(|value| {
@@ -150,6 +149,9 @@ pub(super) fn Members(
                     </Button>
                 </Show>
             </div>
+            <Show when=move || picker_open.get()>
+                <WorkPicker editor id detail locked />
+            </Show>
         </section>
     }.into_any()
 }

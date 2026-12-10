@@ -3877,6 +3877,17 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-size: var(--vk-type-label-size);
   line-height: var(--vk-type-label-line-height);
 }
+/* #987: a request in review is a quiet chip after the count, never the word “Công khai”. */
+.vk-collections__review-chip {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  margin-inline-start: var(--vk-space-2);
+  padding: 2px var(--vk-space-2);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
 .vk-collections__settings:not([hidden]) {
   margin-block: var(--vk-space-3);
   padding: var(--vk-space-2);
@@ -3884,9 +3895,24 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   background: var(--vk-surface-container-low);
 }
 .vk-collections__settings button, .vk-collections__form button,
-.vk-collections__members-add button { white-space: normal; }
-.vk-collections__members-add { margin-block: var(--vk-space-3); }
-.vk-collections__members-add--empty { text-align: center; }
+.vk-collections__members-heading button { white-space: normal; }
+/* #987: section title “Tác phẩm” one step below the collection name, its action on the row. */
+.vk-collections__members-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  align-items: center;
+  gap: var(--vk-space-2);
+  margin-block: var(--vk-space-3);
+}
+.vk-collections__members-heading h2 {
+  margin: 0;
+  font-family: var(--vk-type-section-font);
+  font-size: var(--vk-type-section-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-section-line-height);
+  letter-spacing: var(--vk-type-section-tracking);
+}
+.vk-collections__members-heading .vk-ui-action { min-inline-size: 0; justify-self: end; }
 .vk-collections__detail .vk-collections__items:empty { display: none; }
 .vk-collections__detail .vk-ui-button { max-inline-size: 100%; }
 /* #986: one fixed place at the end of the 48rem column, whatever the page height. The host
@@ -3940,7 +3966,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: var(--vk-size-hit-target);
 }
 .vk-collections__grip[draggable="false"] { cursor: default; }
-.vk-collections__member-title { font-weight: var(--vk-type-section-weight); }
+/* #987: the list is the easiest part to scan, so titles stay in body weight. */
+.vk-collections__member-title { font-weight: var(--vk-type-body-weight); }
 .vk-collections__options:not([hidden]) {
   grid-column: 1 / -1;
   justify-self: end;
