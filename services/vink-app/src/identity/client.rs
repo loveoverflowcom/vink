@@ -1893,9 +1893,12 @@ mod tests {
                 );
         let server = tokio::spawn(async move { axum::serve(listener, app).await });
 
+        // Answered calls get the production deadline: a cold first connection on a busy CI host
+        // exceeded 120 ms (#1022). Only the stalled step below needs a short deadline.
+        const SHORT: Duration = Duration::from_millis(120);
+
         // 1. Default client uses Protobuf
-        let pb_client =
-            IdentityClient::with_timeout(sock.clone(), owner, Duration::from_millis(120));
+        let pb_client = IdentityClient::with_timeout(sock.clone(), owner, CALL_TIMEOUT);
         assert_eq!(pb_client.codec(), RpcCodec::Protobuf);
         assert_eq!(pb_client.authority().await.unwrap(), Authority::Available);
         assert!(matches!(
@@ -1919,11 +1922,7 @@ mod tests {
 
         // 3. Wrong server UID checks SO_PEERCRED BEFORE sending any request/credential
         let before_wrong_uid = requests_seen.load(Ordering::SeqCst);
-        let wrong_uid = IdentityClient::with_timeout(
-            sock.clone(),
-            owner.wrapping_add(1),
-            Duration::from_millis(120),
-        );
+        let wrong_uid = IdentityClient::with_timeout(sock.clone(), owner.wrapping_add(1), SHORT);
         assert_eq!(
             wrong_uid.verify("vink_t1_secret_never_sent").await,
             Err(CallError::Unavailable(Failure::ServerIdentity))
@@ -1949,10 +1948,12 @@ mod tests {
         assert_eq!(revoked_calls.load(Ordering::SeqCst), 1);
         missing_staff_purpose.store(false, Ordering::SeqCst);
 
-        // 6. Stalled server triggers Timeout
+        // 6. Stalled server triggers Timeout. A late deadline only delays this failure, so a
+        // short one cannot flake here.
         stall.store(true, Ordering::SeqCst);
+        let impatient = IdentityClient::with_timeout(sock.clone(), owner, SHORT);
         assert_eq!(
-            pb_client
+            impatient
                 .verify_for("vink_t1_staff_fixture", SessionPurpose::Staff)
                 .await,
             Err(CallError::Unavailable(Failure::Timeout))
