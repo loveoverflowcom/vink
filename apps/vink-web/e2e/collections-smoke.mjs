@@ -3,6 +3,7 @@ import { splitJourney } from './web-split-performance.mjs';
 // Product Web and v1 Collections across separate native sessions; local outbox and test verdicts.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
@@ -284,6 +285,100 @@ async function verifyEmptyDetail(page, check) {
   }
 }
 
+// 8-bit RGB/RGBA, non-interlaced PNG as Chrome's captureScreenshot writes it.
+function pngPixels(png) {
+  let at = 8, width = 0, height = 0, channels = 0;
+  const data = [];
+  while (at < png.length) {
+    const size = png.readUInt32BE(at), type = png.toString('ascii', at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + size);
+    if (type === 'IHDR') {
+      width = body.readUInt32BE(0); height = body.readUInt32BE(4);
+      if (body[8] !== 8 || body[12] !== 0 || ![2, 6].includes(body[9])) throw Error('unsupported PNG ' + JSON.stringify([...body]));
+      channels = body[9] === 6 ? 4 : 3;
+    } else if (type === 'IDAT') data.push(body);
+    at += 12 + size;
+  }
+  const raw = inflateSync(Buffer.concat(data)), stride = width * channels;
+  const out = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= channels ? out[y * stride + i - channels] : 0, b = y ? out[(y - 1) * stride + i] : 0;
+      const c = i >= channels && y ? out[(y - 1) * stride + i - channels] : 0;
+      const p = a + b - c, [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+      const predictor = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
+      out[y * stride + i] = (line[i] + predictor) & 255;
+    }
+  }
+  return { width, height, channels, pixels: out };
+}
+
+// #984: the review captures painted “Bộ sưu tập” in the dark theme's on-surface ink
+// (240,231,248) on the light page (239,232,246) right after a dark → light switch, while every
+// computed style was correct. Computed colour alone cannot see that, so read the painted pixels
+// of the title's text box after each switch in both directions.
+async function verifyTitleInk(page, check, state) {
+  const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  try {
+    for (const width of [320, 390, 1280]) {
+      await page.viewport(width, 900);
+      for (const theme of ['dark', 'light']) {
+        await page.send('Emulation.setEmulatedMedia', {features:[
+          {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
+        ]});
+        const box = await page.eval(`(async () => {
+          const title = document.querySelector('#desk-collections-title');
+          if (!title?.checkVisibility()) return null;
+          title.scrollIntoView({block:'center'});
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const range = document.createRange();
+          range.selectNodeContents(title);
+          const r = range.getBoundingClientRect();
+          const parse = value => value.match(/[0-9.]+/g).slice(0, 3).map(Number);
+          return {x:r.x, y:r.y, width:r.width, height:r.height, text:title.innerText.trim(),
+            ink:parse(getComputedStyle(title).color), page:parse(getComputedStyle(document.body).backgroundColor),
+            dark:matchMedia('(prefers-color-scheme: dark)').matches,
+            titles:[...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length};
+        })()`);
+        const where = `${state} ${width}px ${theme}`;
+        if (!box || box.text !== 'Bộ sưu tập' || box.titles !== 1 || box.width < 1 || box.dark !== (theme === 'dark')) {
+          throw Error('#984 title missing at ' + where + ' ' + JSON.stringify(box));
+        }
+        const { data } = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false,
+          clip:{x:box.x, y:box.y, width:box.width, height:box.height, scale:1}});
+        const { width: w, height: h, channels, pixels } = pngPixels(Buffer.from(data, 'base64'));
+        const near = (i, rgb, limit) => Math.hypot(pixels[i] - rgb[0], pixels[i + 1] - rgb[1], pixels[i + 2] - rgb[2]) <= limit;
+        let ink = 0;
+        for (let i = 0; i < w * h * channels; i += channels) if (near(i, box.ink, 40)) ink++;
+        const lum = rgb => rgb.map(n => n / 255).map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+          .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+        const [low, high] = [lum(box.ink), lum(box.page)].sort((a, b) => a - b);
+        const contrast = (high + .05) / (low + .05);
+        // Glyph strokes of a 22–28px title cover well over 3% of their text box.
+        if (contrast < 4.5 || ink < w * h * .03) {
+          const diagnosis = await page.eval(`(async () => {
+            const title = document.querySelector('#desk-collections-title');
+            const chain = () => { const out = []; for (let el = title; el; el = el.parentElement) out.push(el.tagName + ' ' + getComputedStyle(el).color); return out; };
+            const animations = () => document.getAnimations().map(a => ({kind:a.constructor.name, property:a.transitionProperty ?? a.animationName,
+              target:a.effect?.target?.tagName + '#' + (a.effect?.target?.id ?? '') + '.' + String(a.effect?.target?.className ?? '').slice(0, 40),
+              state:a.playState, time:a.currentTime})).slice(0, 12);
+            const first = {chain:chain(), animations:animations()};
+            await new Promise(done => setTimeout(done, 1000));
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return {first, later:{chain:chain(), animations:animations()}};
+          })()`);
+          throw Error('#984 title ink does not match the theme at ' + where + ' ' + JSON.stringify({...box, contrast, inkPixels:ink, area:w * h, diagnosis}));
+        }
+      }
+    }
+    check(true, `#984 Bộ sưu tập title is painted in the theme ink at 320/390/1280 × dark→light→dark (${state})`);
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.viewport(original.width, original.height);
+  }
+}
+
 async function captureCollectionRegion(page, name, anchor) {
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
   for (const width of [390, 1280]) {
@@ -545,10 +640,13 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.') && document.activeElement?.id === 'new-collection'",
     '#985 cancel restores the empty state and returns focus to the header create button');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
+  await verifyTitleInk(author, check, 'empty');
   await verifyCreateHeader(author, check);
   await author.key('Enter');
   await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name') && !document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')",
     '#985 keyboard opens the create form, hides the header button and replaces the empty state');
+  await verifyTitleInk(author, check, 'creating');
+  check(await author.eval("document.activeElement?.id === 'new-collection-name'"), '#984 title checks leave focus in the create form');
   check(await author.eval(`(() => {
     const form = document.querySelector('#new-collection-name')?.form;
     const buttons = form ? [...form.querySelectorAll('button')] : [];
@@ -599,6 +697,7 @@ export async function collections(author, { args, check, openPage }) {
   await captureCollectionRegion(author, 'owner-empty-detail', '#edit-collection-heading');
   await choose(author, 'Về Bộ sưu tập');
   await author.waitFor(`!location.search && document.activeElement?.matches('${ownerRow}')`, 'in-app Back restores the same list row');
+  await verifyTitleInk(author, check, 'with a collection');
   await author.eval('history.forward()');
   await author.waitFor(`location.search === '?bo=${id}' && document.activeElement?.id === 'edit-collection-heading'`,
     'Forward restores the detail and heading');

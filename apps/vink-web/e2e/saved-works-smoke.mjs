@@ -348,7 +348,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
 
     // Reduced motion: the shape change is immediate.
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    // Tokens drop to 0ms; the Web's global fallback pins every transition to 0.01ms.
+    // Tokens drop to 0ms and the Web's global fallback sets every transition to 0s (#984).
     const seconds = (d) => d.trim().endsWith('ms') ? parseFloat(d) / 1000 : parseFloat(d);
     const durations = (await pairFacts(page)).transition;
     const reduced = durations.split(',').every(d => seconds(d) <= 0.00001 + 1e-9);

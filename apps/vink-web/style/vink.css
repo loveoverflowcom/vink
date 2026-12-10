@@ -577,13 +577,6 @@ a {
 }
 .vk-discussion-fixture-note > .vk-ui-icon { flex-shrink: 0; }
 
-/* The global reduced-motion duration can still create a one-frame color transition. */
-@media (prefers-reduced-motion: reduce) {
-  .vk-discussion, .vk-discussion *, .vk-discussion *::before, .vk-discussion *::after {
-    transition-property: none;
-  }
-}
-
 /* R4 (#360 ảnh 07): static skeleton after 300ms delay and a distinct error card. The settled
  * empty discussion is a compact `.vk-empty-state` without a card since #558. */
 .vk-discussion-load:not([hidden]) { display: contents; }
@@ -1824,7 +1817,10 @@ a {
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
+    /* #984: zero, not 0.01ms. A tiny duration gave every element, even ones that declare no
+     * transition, an `all` transition. One created late in a theme switch held the old ink on
+     * `main` and on text inheriting from it, so the light page painted its title in dark ink. */
+    transition-duration: 0s !important;
     animation-duration: 0.01ms !important;
     /* A near-zero duration must not become a flashing infinite loop: play once at most. */
     animation-iteration-count: 1 !important;
