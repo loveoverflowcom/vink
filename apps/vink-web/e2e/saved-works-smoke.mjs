@@ -3,7 +3,7 @@
 // count replace only the count text in the DOM (`dom-override-geometry-only`).
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, readerActionAnchors } from './reader-layout.mjs';
 import { HYDRATED, fill, q } from './auth-smoke.mjs';
-import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
+import { captureRequest, hasPrivateNoStore, holdAnswer } from './auth-browser-network.mjs';
 import { checkAuthR31, checkModeSwitches } from './auth-r3-smoke.mjs';
 import { savedProfileJourney, savedProfilePrivacy } from './saved-profile-smoke.mjs';
 import { savedProfileLifecycle } from './saved-profile-lifecycle.mjs';
@@ -181,9 +181,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')} &&
       ${says('Bạn đã đăng nhập. Bấm Lưu để lưu bài này.')}`, 'signed in from the sheet: back on Lưu, not saved, guidance line');
     let server = await readState(page);
-    // The production Worker normalizes private API responses to no-store at the edge.
-    const noStore = ['private, no-store', 'no-store'].includes(server.cache);
-    check(sent.seen.length === 0 && server.status === 200 && server.body.saved === false && noStore,
+    check(sent.seen.length === 0 && server.status === 200 && server.body.saved === false && hasPrivateNoStore(server.cache),
       `#388 D2: signing in from the sheet sends no save; the private pair stays unsaved (${JSON.stringify(server)})`);
 
     // D11: pending holds the confirmed look until the real ACK.

@@ -1,5 +1,5 @@
 import { STANDING, cookies, fabricate, fill, q, signOut } from './auth-smoke.mjs';
-import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
+import { captureRequest, hasPrivateNoStore, holdAnswer } from './auth-browser-network.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
 import { tap } from './work-view-navigation.mjs';
 
@@ -59,7 +59,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   check(await matchesAXButton(page, remove, {name:'Bỏ lưu: ' + title}),
     '#389 Chrome AX identifies a separate unsave button with the readable title');
   const list = await read(page, LIST);
-  check(list.status === 200 && list.cache === 'private, no-store' && list.body.items.some(row => row.work_id === WORK)
+  check(list.status === 200 && hasPrivateNoStore(list.cache) && list.body.items.some(row => row.work_id === WORK)
     && !('total' in list.body) && await page.eval(`${q('#profile-modes [aria-current=page]')}?.textContent.trim() === 'Đã lưu'
       && document.querySelector('#saved-tail').textContent.trim()==='' && !document.querySelector('#saved-privacy-note')`),
     '#389 owner list response is no-store and has no total, and navigation marks the current page');
