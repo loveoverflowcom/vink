@@ -70,6 +70,7 @@ mod route_views {
     pub(super) use crate::pages::profile::EditProfile as edit_profile;
     pub(super) use crate::pages::profile::ProfilePrivacy as privacy;
     pub(super) use crate::pages::saved_profile::SavedProfile as saved;
+    pub(super) use crate::pages::submitted_revision::SubmittedRevisionPage as submitted;
 }
 
 // The OCI build pins SSR and hydrated views to the same public asset namespace.
@@ -214,6 +215,8 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/ban-viet") view=route_views::desk />
                     <Route path=path!("/ban-viet/:id") view=DraftEditor />
                     <Route path=path!("/ban-viet/:id/kiem-duyet") view=pages::desk_review::LegacyDeskReview />
+                    // PUB-SUBMITTED-READ-01 (#1002): private, browser-read; never SsrMode::Async.
+                    <Route path=path!("/ban-viet/:id/ban/:revision") view=route_views::submitted />
                     <Route path=path!("/thong-bao") view=route_views::inbox />
                     <Route path=path!("/thong-bao/nhan-xet/:id/:version") view=route_views::decision />
                     <Route path=path!("/tac-pham/:id/tham/:revision") view=route_views::endorsers />

@@ -10,7 +10,8 @@ và [quy ước ngày giờ](../../design-system/time-formatting.md). Luật đ�
 **Trạng thái.** Chủ sản phẩm giao Claude chốt QĐ-01..10 trong chat ngày 10/12/2026 sau hai review
 độc lập. Registry ghi [VDR-AUTHOR-REVIEW-R8@r1](../../decisions/proposals/publication/VDR-AUTHOR-REVIEW-R8.r1.toml)
 ở `PENDING`: đây là hướng sản phẩm theo ủy quyền, chưa phải signoff digest. Triển khai: lát 1 chỉ
-sửa viền focus của dialog; bố cục bên dưới là `NOT_IMPLEMENTED` tới lát 3 (#1002) và lát 4 (#1003).
+sửa viền focus của dialog. Lát 3 (#1002) triển khai `#submitted-revision`. Phần dialog, trang exact và
+bước Xem xét lại vẫn `NOT_IMPLEMENTED` tới lát 4 (#1003).
 
 **Nguồn thiết kế.** [Canvas Kiểm duyệt R8](https://claude.ai/artifact/DBaEnxG73DByEbzEQsekkb)
 (Claude Design, riêng tư; artboard R7, D1–D5, M1–M3, P1, V1, V2). Phiên ghi tài liệu này không mở
@@ -133,5 +134,5 @@ Screen #submitted-revision (/ban-viet/{WorkId}/ban/{RevisionId}, V1/V2)
 | --- | --- |
 | #1000 | `verify static docs`, render đặc tả, `decision query VDR-AUTHOR-REVIEW-R8`; unit ba nhánh modality của primitive; scenario Web review kiểm viền theo chuột, bàn phím và deep link. |
 | #1001 | Contract JSON/Protobuf và test PostgreSQL theo [PUB-SUBMITTED-READ-01](submitted-revision.md). |
-| #1002 | Màn Bản đã gửi: route, banner V1/V2, riêng tư, trạng thái; ảnh 390/1280, sáng/tối, chữ 100/200% so V1/V2. |
+| #1002 | Màn Bản đã gửi: route, banner V1/V2, riêng tư, trạng thái; ảnh 390/1280, sáng/tối, chữ 100/200% so V1/V2. Khi bản chưa đọc được `/publication/review`, banner chỉ nói “Bản này không thay đổi được.”, không suy ra công khai hay riêng tư. |
 | #1003 | Dialog, exact, Xem xét lại, quyết định cũ; ảnh so D1–D5, M1–M3, P1; regression Web đầy đủ sau lát này. |

@@ -4131,6 +4131,39 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 [aria-expanded="true"] .vk-review__chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .vk-review__chevron { transition: none; } }
 
+/* Bản đã gửi R8 (#1002, PUB-SUBMITTED-READ-01): one calm banner above the Reader's read-only paper.
+ * The work title stays the page's largest text; the banner never repeats the content. */
+#submitted-back { margin-block-end: var(--vk-space-4); }
+.vk-submitted-banner {
+  display: grid; gap: var(--vk-space-2); min-inline-size: 0; overflow-wrap: anywhere;
+  margin-block-end: var(--vk-space-8); padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-lg); background: var(--vk-surface-container-low);
+}
+.vk-submitted-banner p { margin: 0; }
+.vk-submitted-banner__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2); min-inline-size: 0; }
+.vk-submitted-banner__heading { font-family: var(--vk-font-ui); font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); }
+.vk-submitted-chip {
+  display: inline-flex; align-items: center; gap: var(--vk-space-1); max-inline-size: 100%;
+  padding: 2px var(--vk-space-2); border-radius: var(--vk-radius-sm);
+  background: var(--vk-surface-container-high); color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-section-weight);
+}
+.vk-submitted-chip > .vk-ui-icon { flex: none; }
+.vk-submitted-chip[data-tone="success"] { background: var(--vk-success-container); color: var(--vk-on-success-container); }
+.vk-submitted-chip[data-tone="error"] { background: var(--vk-error-container); color: var(--vk-on-error-container); }
+.vk-submitted-chip[data-tone="attention"] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-submitted-banner__meta { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+.vk-submitted-banner__note { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--vk-space-1); font-size: var(--vk-type-body-size); }
+.vk-submitted-banner__note > .vk-ui-link { min-block-size: var(--vk-size-hit-target); text-decoration-line: underline; }
+.vk-submitted-banner__retry { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--vk-space-2); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+.vk-submitted-banner__edit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-2) var(--vk-space-3); margin-block-start: var(--vk-space-2); min-inline-size: 0; }
+.vk-submitted-banner__edit > a { max-inline-size: 100%; }
+.vk-submitted-banner__edit > a .vk-ui-button__label { white-space: normal; overflow-wrap: anywhere; }
+.vk-submitted-state { margin-block-start: var(--vk-space-4); }
+@media (max-width: 759px) {
+  .vk-submitted-banner { margin-block-end: min(var(--vk-space-6), 24px); }
+}
+
 /* Bộ chọn ảnh đại diện r1 lấy các thành phần chung và định cỡ trong Chỉnh hồ sơ. */
 .vk-profile-avatar-hero {
   grid-template-columns: auto minmax(0, 1fr);

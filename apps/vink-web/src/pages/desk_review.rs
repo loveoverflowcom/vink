@@ -60,7 +60,7 @@ pub(crate) fn decision_review_href(work: &str, revision: &str, version: i64) -> 
     format!("/ban-viet?{}", query.finish())
 }
 
-fn canonical_id(value: &str) -> Option<String> {
+pub(super) fn canonical_id(value: &str) -> Option<String> {
     (value.len() == 36
         && value.bytes().enumerate().all(|(index, byte)| {
             if matches!(index, 8 | 13 | 18 | 23) {
@@ -386,7 +386,7 @@ async fn file(work: &str, revision: &str, request: &FileAppealRequest) -> Result
     }
 }
 
-async fn fetch_review(
+pub(super) async fn fetch_review(
     work: &str,
     still_current: impl Fn() -> bool,
 ) -> Result<AuthorWorkReview, ApiError> {
@@ -929,7 +929,7 @@ fn can_file_appeal(
         && version.is_some()
 }
 
-fn review_tone(status: crate::contract::publication::Decision) -> &'static str {
+pub(super) fn review_tone(status: crate::contract::publication::Decision) -> &'static str {
     use crate::contract::publication::Decision;
     match status {
         Decision::Approved => "success",
@@ -956,7 +956,7 @@ fn author_message<'a>(
 
 /// Result links resolve through the exact work/revision/resulting-decision binding. The
 /// original decision link remains valid, including for records predating the result projection.
-fn appeal_for_decision<'a>(
+pub(super) fn appeal_for_decision<'a>(
     review: &'a AuthorWorkReview,
     revision: &str,
     version: Option<i64>,
@@ -982,7 +982,7 @@ fn is_appeal_resolution(appeal: Option<&Appeal>, version: Option<i64>) -> bool {
     version.is_some() && appeal.is_some_and(|appeal| appeal.resulting_decision_version == version)
 }
 
-fn status_icon(status: crate::contract::publication::Decision) -> IconName {
+pub(super) fn status_icon(status: crate::contract::publication::Decision) -> IconName {
     use crate::contract::publication::Decision;
     match status {
         Decision::Approved => IconName::Check,
@@ -994,7 +994,7 @@ fn status_icon(status: crate::contract::publication::Decision) -> IconName {
 
 /// R1 short labels. An upheld appeal names the resulting decision "Giữ nguyên"; a reversed one
 /// carries the outcome the admin recorded.
-fn verdict_label(
+pub(super) fn verdict_label(
     status: crate::contract::publication::Decision,
     appeal: Option<&Appeal>,
     version: Option<i64>,
@@ -1049,7 +1049,7 @@ fn review_revision(revision: &AuthorRevision, decided: bool) -> AnyView {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ReviewPublication {
+pub(super) enum ReviewPublication {
     Current,
     Other,
     NoPointer,
@@ -1059,7 +1059,10 @@ enum ReviewPublication {
     Unknown,
 }
 
-fn review_publication(state: &AuthorPublicationState, revision_id: &str) -> ReviewPublication {
+pub(super) fn review_publication(
+    state: &AuthorPublicationState,
+    revision_id: &str,
+) -> ReviewPublication {
     match (state.lifecycle, state.audience, state.pointer.as_ref()) {
         (Lifecycle::Removed, _, _) => ReviewPublication::Removed,
         (Lifecycle::AuthorDeleted, _, _) => ReviewPublication::Deleted,

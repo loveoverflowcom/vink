@@ -22,7 +22,7 @@ use crate::contract::moderation::{
 use crate::contract::publication::{
     AuthorPublicationState, AuthorRevision, CaptureSnapshotRequest, CapturedSnapshot, OpenTicket,
     PublicPointer, PublishIntent, RequestPublicReceipt, RequestPublicRequest, SetPrivateReceipt,
-    SetPrivateRequest,
+    SetPrivateRequest, SubmittedRevision,
 };
 use crate::contract::{
     AuthorProjection, CreateDraftRequest, DocumentDto, DocumentFormatDto, Draft, DraftCard,
@@ -582,6 +582,24 @@ impl TryFrom<publication_pb::AuthorWorkReview> for AuthorWorkReview {
 
 impl WireDecode for AuthorWorkReview {
     type Proto = publication_pb::AuthorWorkReview;
+}
+
+impl TryFrom<publication_pb::SubmittedRevision> for SubmittedRevision {
+    type Error = Refusal;
+    fn try_from(pb: publication_pb::SubmittedRevision) -> Result<Self, Refusal> {
+        Ok(Self {
+            work_id: pb.work_id,
+            revision_id: pb.revision_id,
+            title: pb.title,
+            document: required(pb.document, "missing submitted document")?.try_into()?,
+            tags: pb.tags.into_iter().map(Into::into).collect(),
+            created_at: pb.created_at_rfc3339,
+        })
+    }
+}
+
+impl WireDecode for SubmittedRevision {
+    type Proto = publication_pb::SubmittedRevision;
 }
 
 impl WireEncode for FileAppealRequest {

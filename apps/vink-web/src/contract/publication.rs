@@ -99,6 +99,19 @@ pub struct OpenTicket {
     pub policy_version: i64,
 }
 
+/// `GET /api/v1/works/{work_id}/revisions/{revision_id}` (PUB-SUBMITTED-READ-01): the immutable
+/// content of one revision its author submitted for review. Owner-only and `no-store`; it carries
+/// no decision, pointer or history (QĐ-06), so the page reads the review beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubmittedRevision {
+    pub work_id: String,
+    pub revision_id: String,
+    pub title: String,
+    pub document: crate::contract::DocumentDto,
+    pub tags: Vec<crate::contract::PublicTagDto>,
+    pub created_at: String,
+}
+
 /// `POST …/snapshots`: freezes the saved draft and its saved metadata as one revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureSnapshotRequest {
@@ -201,6 +214,24 @@ mod tests {
         let private: AuthorPublicationState = round_trip("publication.state.private.json");
         assert_eq!(private.audience, Audience::Private);
         assert!(private.revisions.is_empty());
+    }
+
+    #[test]
+    fn the_submitted_revision_keeps_exactly_its_six_fields() {
+        let revision: SubmittedRevision = round_trip("publication.submitted_revision.json");
+        assert_eq!(revision.work_id, "33333333-3333-4333-8333-333333333333");
+        assert_eq!(revision.revision_id, "44444444-4444-4444-8444-444444444444");
+        assert_eq!(
+            revision.document.format,
+            crate::contract::DocumentFormatDto::Default
+        );
+        assert_eq!(revision.tags.len(), 2);
+        // A provider field this consumer does not know (a decision, a hash) is ignored, never
+        // shown: the page draws only the six fields of QĐ-06.
+        let mut extended = fixture("publication.submitted_revision.json");
+        extended["content_hash"] = "x".into();
+        let read: SubmittedRevision = serde_json::from_value(extended).unwrap();
+        assert_eq!(read, revision);
     }
 
     #[test]

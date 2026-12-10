@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { collectElementAccessibility, evaluateAccessibleElement } from './visual-evidence.mjs';
+import { submittedRevision } from './submitted-revision-smoke.mjs';
 
 const corpus = JSON.parse(readFileSync(new URL('../../../services/vink-app/tests/fixtures/title-authority/render.json', import.meta.url)));
 const poem = corpus.find(c => c.id === 'literary_markdown');
@@ -389,6 +390,10 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       firstRevision?.created_at.slice(0,10) === secondRevision?.created_at.slice(0,10) &&
       Date.parse(firstRevision.created_at) < Date.parse(secondRevision.created_at),
       '#706 two approved revisions are distinct same-day snapshots and r2 remains public');
+    await submittedRevision(page, {
+      check, request, author, reviewer, work, r1: r1.data.revision_id, r2: r2.data.revision_id,
+      poem, privateTitle, firstTag, nextTag, network,
+    });
     await page.goto(author + '/ban-viet');
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for three real revisions');
     await page.click(reviewTrigger);

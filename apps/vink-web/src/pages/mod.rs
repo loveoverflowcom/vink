@@ -16,6 +16,7 @@ pub(crate) mod publication;
 mod reputation;
 pub(crate) mod saved_profile;
 mod saved_work;
+pub(crate) mod submitted_revision;
 pub(crate) mod work_info;
 
 #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]

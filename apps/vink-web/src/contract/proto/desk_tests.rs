@@ -495,6 +495,10 @@ fn publication_commands_state_and_review_match_the_provider() {
         let _: SetPrivateReceipt = twin(&format!("{stem}.response"));
     }
     let _: SetPrivateReceipt = twin("publication.delete.response.replayed");
+    // PUB-SUBMITTED-READ-01 (#1002): the author's submitted revision reads the same in both codecs.
+    let submitted: crate::contract::publication::SubmittedRevision =
+        twin("publication.submitted_revision");
+    assert!(submitted.document.source.contains("Phố cũ"));
 
     encodes(
         "appeal.file.request.pb",
