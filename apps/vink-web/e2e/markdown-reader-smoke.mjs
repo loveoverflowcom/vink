@@ -59,6 +59,21 @@ function inspectSurface(selector, html) {
 const view = (page, selector, html = null) => page.eval(`(${inspectSurface})(${JSON.stringify(selector)}, ${JSON.stringify(html)})`);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** #1000: the review dialog title's focus ring by opening modality, read from computed style. */
+const reviewTitleFocus = page => page.eval(`(() => {
+  const dialog = document.querySelector('#desk-review[open]');
+  const title = dialog?.querySelector('.vk-ui-dialog__title');
+  if (!title) return null;
+  const rgb = color => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  const lum = color => rgb(color).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  let surface = title;
+  while (surface && getComputedStyle(surface).backgroundColor.replace(/\\s/g, '').match(/rgba\\(0,0,0,0\\)|transparent/)) surface = surface.parentElement;
+  const style = getComputedStyle(title);
+  const [low, high] = [lum(style.outlineColor), lum(getComputedStyle(surface || document.body).backgroundColor)].sort((a, b) => a - b);
+  return { modality: dialog.dataset.openModality || null, focused: document.activeElement === title,
+    outline: style.outlineStyle, width: parseFloat(style.outlineWidth) || 0, contrast: (high + 0.05) / (low + 0.05) };
+})()`);
+
 async function reviewMessageMatrix(page, check, expected, surface) {
   for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
     await page.viewport(width, 900);
@@ -287,6 +302,9 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');
+    const pointerFocus = await reviewTitleFocus(page);
+    check(pointerFocus?.modality === 'pointer' && pointerFocus.focused && pointerFocus.outline === 'none',
+      `#1000 a pointer press on the row focuses the title without a ring ${JSON.stringify(pointerFocus)}`);
     const deskHistory = '#desk-review-history';
     const historyToggle = '#desk-review-history-toggle';
     const historyOpen = `(document.querySelector('${deskHistory}') && !document.querySelector('${deskHistory}').hidden)`;
@@ -394,6 +412,27 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.eval(`document.documentElement.removeAttribute('data-theme'); document.documentElement.style.fontSize=''`);
     await page.key('Escape');
     await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#706 multi-revision history returns to its Desk row');
+    await page.key('Enter');
+    await page.waitFor(`document.activeElement?.matches('#desk-review[open] .vk-ui-dialog__title')`, '#1000 Enter on the focused row trigger opens the review');
+    const keyboardFocus = await reviewTitleFocus(page);
+    check(keyboardFocus?.modality === 'keyboard' && keyboardFocus.outline === 'solid' && keyboardFocus.width >= 2 && keyboardFocus.contrast >= 3,
+      `#1000 a keyboard press on the row keeps a >=3:1 title ring ${JSON.stringify(keyboardFocus)}`);
+    await page.key('Escape');
+    await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#1000 Escape returns focus to the row after a keyboard open');
+    await page.goto(`${author}/ban-viet?review=${work}`);
+    await page.waitFor(`document.activeElement?.matches('#desk-review[open] .vk-ui-dialog__title')`, '#1000 a direct review link opens the dialog');
+    const unknownFocus = await reviewTitleFocus(page);
+    check(unknownFocus?.modality === 'pointer' && unknownFocus.outline === 'none',
+      `#1000 a direct link (unknown modality) follows the primitive heuristic: no title ring ${JSON.stringify(unknownFocus)}`);
+    await page.key('Tab');
+    check(await page.eval(`(() => {
+      const active = document.activeElement, dialog = document.querySelector('#desk-review[open]');
+      const style = getComputedStyle(active);
+      return dialog?.contains(active) && !active.matches('.vk-ui-dialog__title') && active.matches(':focus-visible') &&
+        style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 && !dialog.dataset.openModality;
+    })()`), '#1000 the first Tab after an unknown-modality open shows the ring on the next control');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#desk-review[open]') && location.search === ''`, '#1000 Escape closes the direct-link review');
     const secondDecision = authorReview.data.decisions.find(item => item.revision_id === r2.data.revision_id && item.is_current);
     check(Number.isSafeInteger(secondDecision?.decision_version), '#706 exact r2 decision version comes from owner review');
     await page.goto(`${author}/ban-viet?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);

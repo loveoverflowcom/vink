@@ -707,14 +707,14 @@ pub fn Dialog(
             let Some(el) = node.get() else { return };
             if want && !el.open() {
                 let active = document().active_element();
-                let keyboard = open_with_pointer
-                    .and_then(|value| value.get_untracked())
-                    .map(|pointer| !pointer)
-                    .unwrap_or_else(|| {
+                let keyboard = opened_by_keyboard(
+                    open_with_pointer.and_then(|value| value.get_untracked()),
+                    || {
                         active
                             .as_ref()
                             .is_some_and(|e| e.matches(":focus-visible").unwrap_or(false))
-                    });
+                    },
+                );
                 open_modality.set(Some(if keyboard { "keyboard" } else { "pointer" }));
                 returned.set_value(
                     active.and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()),
@@ -822,6 +822,18 @@ pub fn Dialog(
             </div>
         </dialog>
     }
+}
+
+/// Whether a dialog opens as if from the keyboard. A caller's known activation wins (#1000):
+/// `Some(true)` is a pointer press, `Some(false)` a keyboard one. `None` means the trigger is
+/// unknown (deep link, reload, history), so the element that had focus decides: only a visible
+/// focus ring there carries the keyboard ring onto the title.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn opened_by_keyboard(
+    open_with_pointer: Option<bool>,
+    focus_visible: impl FnOnce() -> bool,
+) -> bool {
+    open_with_pointer.map_or_else(focus_visible, |pointer| !pointer)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1107,6 +1119,27 @@ mod tests {
             }
             .into_any()
         })
+    }
+
+    #[test]
+    fn dialog_modality_follows_a_known_trigger_and_falls_back_when_unknown() {
+        // Pointer press: no title ring, whatever had focus before.
+        assert!(!opened_by_keyboard(Some(true), || true));
+        // Keyboard press (Tab then Enter on the row): the title shows the ring.
+        assert!(opened_by_keyboard(Some(false), || false));
+        // Unknown (deep link, reload, history): the prior focus ring decides, and only then is
+        // it consulted.
+        assert!(!opened_by_keyboard(None, || false));
+        assert!(opened_by_keyboard(None, || true));
+        let mut consulted = false;
+        let _ = opened_by_keyboard(Some(true), || {
+            consulted = true;
+            true
+        });
+        assert!(
+            !consulted,
+            "a known trigger never reads the focus heuristic"
+        );
     }
 
     #[test]
