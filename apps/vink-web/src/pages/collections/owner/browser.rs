@@ -148,6 +148,13 @@ impl Editor {
             match result {
                 Ok(receipt) => {
                     self.pending.set(None);
+                    let sentence = super::receipt_notice(
+                        match &intent.change {
+                            Change::Create(_) => None,
+                            Change::Collection(_, command) => Some(command),
+                        },
+                        receipt.applied,
+                    );
                     match intent.change {
                         Change::Create(_) => {
                             self.navigate.run((Some(receipt.collection_id), false))
@@ -161,12 +168,7 @@ impl Editor {
                         }
                         _ => {}
                     }
-                    self.notice
-                        .set(Some(SnackbarMessage::new(if receipt.applied {
-                            "Đã lưu thay đổi."
-                        } else {
-                            "Bộ sưu tập đã ở trạng thái yêu cầu."
-                        })));
+                    self.notice.set(sentence.map(SnackbarMessage::new));
                     self.reload();
                 }
                 Err(error) => {
@@ -347,6 +349,31 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
     let notice = Signal::derive(move || editor.notice.get());
     let dismiss = Callback::new(move |()| editor.notice.set(None));
     use_snackbar_timeout(notice, Clock::Browser, dismiss);
+    // #986: the fixed message never hides the focused control. Once it shows, bring that control
+    // into view above it; its scroll margin in vink.css reserves the message's height.
+    Effect::watch(
+        move || editor.notice.with(Option::is_some),
+        move |shown, _, _| {
+            if *shown {
+                request_animation_frame(|| {
+                    let Some(active) = document().active_element() else {
+                        return;
+                    };
+                    if active
+                        .closest(".vk-collections--desk")
+                        .ok()
+                        .flatten()
+                        .is_some()
+                    {
+                        let options = web_sys::ScrollIntoViewOptions::new();
+                        options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+                        active.scroll_into_view_with_scroll_into_view_options(&options);
+                    }
+                });
+            }
+        },
+        false,
+    );
     let feedback = move || view! { <WriteFeedback editor /> };
     view! {
         <div hidden=move || editor.selection.with(Option::is_some)>
@@ -357,6 +384,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                     state=move || action_state(editor.locked()) expanded=create_open
                     on_press=move |()| {
                         if !create_open.get_untracked() {
+                            editor.notice.set(None);
                             create_open.set(true);
                             super::super::super::focus_recovery("new-collection-name");
                         } else if !create_dirty.get_untracked() {
@@ -594,6 +622,7 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                             state=move || action_state(locked.get() || editing.get())
                             on_press=move |()| {
                                 if let Some(value) = detail.get_untracked() {
+                                    editor.notice.set(None);
                                     name.set(value.summary.name);
                                     description.set(value.summary.description.unwrap_or_default());
                                     options.set(false);

@@ -97,6 +97,32 @@ async function choose(page, label) {
   await page.click(await targetButton(page, label));
 }
 
+// #986: the message the App just confirmed, and where it sits.
+async function snackbar(page) {
+  return page.eval(`(() => {
+    const bar = document.querySelector('.vk-collections--desk > .vk-ui-snackbar-host > .vk-ui-snackbar');
+    if (!bar) return null;
+    const box = bar.getBoundingClientRect();
+    const column = document.querySelector('.vk-collections--desk').getBoundingClientRect();
+    const nav = [...document.querySelectorAll('.vk-ui-bottom-nav')].find(el => el.checkVisibility());
+    const active = document.activeElement?.closest('.vk-collections--desk') ? document.activeElement.getBoundingClientRect() : null;
+    return { text: bar.querySelector('.vk-ui-snackbar__text')?.innerText,
+      gap: (nav ? nav.getBoundingClientRect().top : innerHeight) - box.bottom, nav: !!nav,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+      centred: Math.abs((box.left + box.right) / 2 - (column.left + column.right) / 2) < 2,
+      clear: !active || active.bottom <= box.top + 0.5 || active.top >= box.bottom - 0.5 || active.right <= box.left || active.left >= box.right };
+  })()`);
+}
+
+async function expectSnackbar(page, text, check) {
+  await page.waitFor(`document.querySelector('.vk-collections--desk .vk-ui-snackbar__text')?.innerText === ${JSON.stringify(text)}`, '#986 ' + text);
+  await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const bar = await snackbar(page);
+  const expectedGap = bar ? bar.rem * (bar.nav ? 1 : 1.5) : 0;
+  check(bar && bar.text === text && bar.centred && bar.clear && Math.abs(bar.gap - expectedGap) <= 1,
+    `#986 “${text}” sits ${bar?.nav ? '1rem above the bottom bar' : '1.5rem from the bottom'}, centred on the column, clear of focus (${JSON.stringify(bar)})`);
+}
+
 async function openCollection(page, name) {
   await page.waitFor(`[...document.querySelectorAll('.vk-collections__choice strong')].some(el =>
     el.checkVisibility() && el.innerText === ${JSON.stringify(name)})`, 'owner list link');
@@ -527,6 +553,7 @@ export async function collections(author, { args, check, openPage }) {
   await lost.finish(true);
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'private default after idempotent retry');
+  await expectSnackbar(author, 'Đã tạo bộ sưu tập', check);
   const saved = await accepted(author, OWN);
   check(saved.items.length === 1 && saved.items[0].name === NAME, 'the real receipt retry leaves one private collection');
   const id = saved.items[0].collection_id;
@@ -581,6 +608,7 @@ export async function collections(author, { args, check, openPage }) {
   for (const title of [FIRST, HIDDEN, LAST]) {
     await choose(author, 'Thêm · ' + title);
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(title)})`, 'member confirmed from the owner APIs');
+    await expectSnackbar(author, 'Đã thêm vào bộ', check);
   }
   const order = async () => (await accepted(author, OWN + '/' + id)).members.map(member => member.work_id);
   check((await order()).join() === [first.id, hidden.id, last.id].join(), 'new private and public works append in the same order');
@@ -602,6 +630,11 @@ export async function collections(author, { args, check, openPage }) {
   await openMemberActions(author, LAST);
   await choose(author, 'Xuống · ' + LAST);
   await author.waitFor(`[...document.querySelectorAll('${MEMBER}')][2]?.innerText === ${JSON.stringify(LAST)}`, 'restore order for keyboard test');
+  await expectSnackbar(author, 'Đã đổi thứ tự', check);
+  await choose(author, 'Sửa tên và mô tả');
+  await author.waitFor("document.querySelector('#edit-collection-name') && !document.querySelector('.vk-ui-snackbar')", '#986 opening an edit clears the previous message');
+  await choose(author, 'Hủy');
+  await author.waitFor("!document.querySelector('#edit-collection-name')", 'edit closed again');
   await openMemberActions(author, LAST);
   const up = await targetButton(author, 'Lên · ' + LAST);
   await author.eval(`document.querySelector('${up}').focus()`);
@@ -854,6 +887,7 @@ export async function collections(author, { args, check, openPage }) {
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Đang ẩn') && !document.querySelector('#edit-collection-name')",
     'authoritative ACK closes editing and the refreshed detail shows withdrawal');
+  await expectSnackbar(author, 'Đã lưu tên và mô tả', check);
   const withdrawn = await documentAt(base, detailHref(id));
   check(withdrawn.status === 404 && !withdrawn.html.includes(NAME) && !withdrawn.html.includes(CANDIDATE), 'edited metadata withdraws the whole public projection');
   check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{ binding:originalBinding, verdict:'approve' } })).status === 409, 'stale approval cannot restore the collection');
@@ -863,19 +897,23 @@ export async function collections(author, { args, check, openPage }) {
   await openCollectionOptions(author);
   await choose(author, 'Gửi duyệt để công khai');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText.startsWith('Chờ kiểm duyệt')", 'edited metadata is pending before the reviewer concludes');
+  check(await author.eval("!document.querySelector('.vk-ui-snackbar')"), '#986 a confirmed review request shows its pending status, not a snackbar');
   await decide(admin, reviewer, id, 'reject', check);
   await choose(author, 'Tải lại trạng thái');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Tên hoặc mô tả chưa được duyệt'", 'author sees real rejection');
   await choose(author, 'Chuyển về Chỉ mình tôi');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'author withdrawal confirmed');
+  await expectSnackbar(author, 'Đã chuyển về Chỉ mình tôi', check);
   await openMemberActions(author, HIDDEN);
   await choose(author, 'Bỏ khỏi bộ · ' + HIDDEN);
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
+  await expectSnackbar(author, 'Đã bỏ khỏi bộ', check);
   await openCollectionOptions(author);
   await choose(author, 'Xóa bộ sưu tập');
   await author.waitFor("document.activeElement?.id === 'collection-cancel-delete'", 'delete confirmation focuses Cancel');
   await choose(author, 'Xác nhận xóa bộ');
   await author.waitFor("!location.search && document.activeElement?.id === 'desk-collections-title' && document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')", 'delete returns to the refreshed index and focuses its title');
+  await expectSnackbar(author, 'Đã xóa bộ sưu tập', check);
   check((await request(author, OWN + '/' + id)).status === 404 && (await request(author, '/api/v1/drafts/' + hidden.id)).status === 200
     && (await request(guest, '/api/v1/works/' + first.id + '/publication')).status === 200, 'deleting a collection preserves its WorkIds and publication independently');
   await checkOwnerTitleBatch(author, { base, owner, work:hidden, check });

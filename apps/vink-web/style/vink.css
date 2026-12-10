@@ -3893,6 +3893,30 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-collections__members-add--empty { text-align: center; }
 .vk-collections__detail .vk-collections__items:empty { display: none; }
 .vk-collections__detail .vk-ui-button { max-inline-size: 100%; }
+/* #986: one fixed place at the end of the 48rem column, whatever the page height. The host
+ * spans the content area beside the rail, so the centred message lines up with the column. */
+.vk-collections--desk > .vk-ui-snackbar-host {
+  position: fixed;
+  z-index: 6;
+  inset-inline: var(--vk-ui-rail-width, 0px) 0;
+  inset-block-end: calc(var(--vk-space-6) + env(safe-area-inset-bottom));
+  padding-inline: var(--vk-space-4);
+}
+/* While a message shows, content and focused controls can still scroll clear of it. */
+.vk-collections--desk:has(> .vk-ui-snackbar-host > .vk-ui-snackbar) { padding-block-end: var(--vk-space-12); }
+.vk-collections--desk:has(> .vk-ui-snackbar-host > .vk-ui-snackbar) :is(a, button, input, textarea, [tabindex]) {
+  scroll-margin-block-end: calc(var(--vk-space-12) + var(--vk-space-6));
+}
+@media (width < 760px) {
+  /* Above the bottom bar, whose measured height the scaffold publishes. */
+  .vk-ui-scaffold[data-layout="auto"] .vk-collections--desk > .vk-ui-snackbar-host { inset-inline-start: 0; }
+  .vk-ui-scaffold[data-layout="auto"]:not([data-hide-bar]) .vk-collections--desk > .vk-ui-snackbar-host {
+    inset-block-end: calc(var(--vk-ui-bar-height, 5rem) + var(--vk-space-4));
+  }
+  .vk-ui-scaffold[data-layout="auto"]:not([data-hide-bar]) .vk-collections--desk:has(> .vk-ui-snackbar-host > .vk-ui-snackbar) :is(a, button, input, textarea, [tabindex]) {
+    scroll-margin-block-end: calc(var(--vk-ui-bar-height, 5rem) + var(--vk-space-12) + var(--vk-space-4));
+  }
+}
 .vk-collections--desk > .vk-ui-snackbar-host .vk-ui-snackbar { flex-wrap: nowrap; }
 .vk-collections--desk > .vk-ui-snackbar-host .vk-ui-snackbar__text {
   flex-basis: auto;
