@@ -9,7 +9,8 @@ Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issu
 | Khám phá, Đang theo dõi, tác phẩm trên hồ sơ | `first_published_at` từ projection, kể cả legacy có mốc | Ngày/tháng/năm để so các lần công khai đầu qua nhiều năm |
 | Đã lưu | `saved_at` của membership | Đã lưu + nhãn tương đối |
 | Chuông, Inbox | `updated_at` của rollup và `revision_created_at` nếu có | Tương đối cho sự kiện, ngày lịch tạo bản chụp |
-| Chi tiết/lịch sử kiểm duyệt | `revision.created_at` cho thời điểm chụp bản. `decided_at` cho thời điểm quyết định khi có. | Giờ:phút, ngày/tháng/năm, mỗi mốc có nhãn riêng |
+| Chi tiết/lịch sử kiểm duyệt ([R8](../domains/publication/moderation-ux-r8.md)) | `decided_at` dưới kết quả khi có quyết định. `revision.created_at` cạnh link bản đã gửi. | “Quyết định lúc …” và “Tạo lúc …”, giờ:phút, ngày/tháng/năm. Không dùng nhãn “Thời điểm chụp bản / quyết định”. |
+| Bản đã gửi | `revision.created_at` của bản đang đọc | “Tạo lúc …”, giờ:phút, ngày/tháng/năm |
 | Lượt xem | `counted_since` | Ngày báo cáo dd/mm/yyyy tại Asia/Ho_Chi_Minh theo VIEW-09/12 |
 | Auth | `expires_at` của challenge | Hạn giờ:phút địa phương. Timer giây điều khiển resend/hết hạn thuộc form |
 | Cache, Retry-After, retention, timeouts | Instant kỹ thuật hoặc duration | Chủ sở hữu hiện hành. Dữ kiện ngày thuần giữ nguyên ngày |
@@ -20,4 +21,4 @@ Quy ước trình bày của [#619](https://github.com/loveoverflowcom/vink/issu
 
 **Vòng đời.** Một đồng hồ tại gốc App phát nhịp phút khi tab hiển thị. Nhãn có thể chậm tối đa một nhịp khi trang đang mở. Khi tab trở lại, App đọc ngay giờ và timezone. Formatter Intl dùng locale vi-VN và được tái sử dụng theo zone. Đồng hồ chỉ cấp tín hiệu hiển thị. Inbox gắn key vào dữ kiện hàng và chèn tiêu đề nhóm riêng để đổi ngày trong khi link giữ focus và thứ tự từ server. Các trạng thái tải, xác nhận Seen/Read, cursor, cache và editor có vòng đời riêng.
 
-**Quyết định.** Đây là quy ước #619 với delta #724 về giờ chính xác theo từng hàng. DQ-05 của #410 vẫn OPEN trong hồ sơ quyết định. Mốc đầu công khai từ DQ-08 và ngày báo cáo Lượt xem có ý nghĩa riêng. Registry TOML không cần thay đổi.
+**Quyết định.** Đây là quy ước #619 với delta #724 về giờ chính xác theo từng hàng và delta #999 (R8, `VDR-AUTHOR-REVIEW-R8@r1` `PENDING`) cho nhãn giờ kiểm duyệt. DQ-05 của #410 vẫn OPEN trong hồ sơ quyết định. Mốc đầu công khai từ DQ-08 và ngày báo cáo Lượt xem có ý nghĩa riêng. Registry TOML không cần thay đổi.

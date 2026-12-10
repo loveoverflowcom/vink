@@ -6,12 +6,15 @@ gồm thay đổi Editor #869 (PR #874). Kế thừa [Lượt xem](../work-views
 [Kiểm duyệt trong Bàn viết](../moderation/desk-moderation-design.md),
 [Editor](../writing/editor-layout.md) và [Công khai tác phẩm](author-publication-design.md).
 
+Từ 10/12/2026, [LayoutSpec R8](moderation-ux-r8.md) thay CHOICE-02 và dòng “Nhận dạng và thời gian”
+(#999, `VDR-AUTHOR-REVIEW-R8@r1` `PENDING`). Các phần khác của R7 giữ hiệu lực.
+
 ## Phương án
 
 | Lựa chọn | Hướng dùng | Đánh đổi và căn cứ |
 | --- | --- | --- |
 | CHOICE-01 | Giữ phép chiếu dữ liệu ở Web và tách cách hiện trong `AuthorWorkViewsMetric` | Dữ liệu đã phân biệt bốn trạng thái. Thêm presenter thứ hai sẽ lặp định dạng và vẫn phải dựa vào phạm vi phiên của Desk. Kiểm hai trạng thái số 0, dữ liệu lỗi và chuyển phiên trên cùng fixture. |
-| CHOICE-02 | Khối kết quả tonal gọn, tiếp theo là dòng công khai, lời nhắn rồi metadata/lịch sử | Với bản mới bị từ chối trong khi bản trước vẫn công khai, vị trí và cỡ chữ phân biệt ngay hai sự thật. Bố cục phẳng với metadata trong disclosure giảm chiều cao ban đầu nhưng làm khó đối chiếu bản đang xem. Cả sheet và đích exact dùng `revision_review`. |
+| CHOICE-02 (thay bởi R8 QĐ-01) | Khối kết quả tonal gọn, tiếp theo là dòng công khai, lời nhắn rồi metadata/lịch sử | Với bản mới bị từ chối trong khi bản trước vẫn công khai, vị trí và cỡ chữ phân biệt ngay hai sự thật. Bố cục phẳng với metadata trong disclosure giảm chiều cao ban đầu nhưng làm khó đối chiếu bản đang xem. Cả sheet và đích exact dùng `revision_review`. |
 | CHOICE-03 | Heading chức năng cố định cho route có WorkId, trạng thái tại `PublicationPanel` | Luồng tạo lưu tác phẩm trước khi đi tới Editor. Mang thêm ngữ cảnh tạo qua điều hướng tạo khác biệt khi reload/Back mà không giải quyết trạng thái công khai. Kiểm mới tạo, lưu và mở lại qua cùng route. |
 
 ## Cây vùng
@@ -51,7 +54,7 @@ Screen #editor
 | Lượt xem | `NeverPublic` | Ẩn metric, giữ ngữ nghĩa hiện hành của hàng. |
 | Kiểm duyệt | Duyệt, chờ, chuyển người duyệt, từ chối, chưa gửi hoặc chưa nhận diện | Dùng nhãn kết quả hiện hành. Lời nhắn và khả năng phản đối theo đúng revision/decision và quyền đã đọc. |
 | Kiểm duyệt | Pointer trỏ bản này, trỏ bản khác, không có pointer, hoặc dữ liệu chưa rõ | Tách trạng thái công khai khỏi verdict. Chỉ gắn “Đang công khai” cho bản đã đọc có pointer trỏ đúng. Quyết định cũ có nhãn riêng và ngữ cảnh công khai hiện tại. |
-| Kiểm duyệt | Nhận dạng và thời gian | Dùng mã `RevisionId` và phân biệt bản chụp chưa gửi với bản đã gửi theo fact. Hiện “Thời điểm chụp bản” từ `created_at` và thêm “Thời điểm quyết định” từ `decided_at` khi có quyết định. Hai dòng giữ nhãn riêng trong sheet, đích exact và lịch sử. Giờ quyết định giữ thao tác mở giờ đầy đủ. Khi có cả hai, giờ chụp chỉ là dòng đọc. Hợp đồng hiện có không cấp ordinal gửi duyệt hoặc giờ gửi. |
+| Kiểm duyệt | Nhận dạng và thời gian (thay bởi R8 QĐ-02) | Dùng mã `RevisionId` và phân biệt bản chụp chưa gửi với bản đã gửi theo fact. Hiện “Thời điểm chụp bản” từ `created_at` và thêm “Thời điểm quyết định” từ `decided_at` khi có quyết định. Hai dòng giữ nhãn riêng trong sheet, đích exact và lịch sử. Giờ quyết định giữ thao tác mở giờ đầy đủ. Khi có cả hai, giờ chụp chỉ là dòng đọc. Hợp đồng hiện có không cấp ordinal gửi duyệt hoặc giờ gửi. |
 | Kiểm duyệt | Lỗi, thiếu quyền, lịch sử rỗng | Lỗi tạm thời giữ nút Thử lại, lỗi quyền/đích giữ thông báo hiện hành. Không có nút Lịch sử khi không có mục. |
 | Editor | WorkId đã có, đang tải hoặc lỗi có thể hiện trong khung Editor | “Chỉnh sửa tác phẩm” nhất quán trong heading và title. Chỉ hành động tạo bản thảo ở Bàn viết mang ngữ nghĩa tạo mới. Trạng thái công khai và lưu tiếp tục có owner riêng. |
 

@@ -303,7 +303,9 @@ pub(super) fn DeskReview(
 
     view! {
         <Dialog id="desk-review" open title="Kiểm duyệt" kind=DialogKind::Sheet focus_title=true
-            open_with_pointer=Signal::derive(move || Some(review_pointer.get().unwrap_or(false)))
+            // Only a row press knows its modality. Deep links, reloads and history stay unknown
+            // (None) so the primitive's focus-visible heuristic decides, never a keyboard ring.
+            open_with_pointer=review_pointer
             on_dismiss=move |_| close.run(())
             header_action=move || view! {
                 <IconButton id="desk-review-close" label="Đóng kiểm duyệt" icon=IconName::Close

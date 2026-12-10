@@ -5,7 +5,7 @@ Kế thừa [R4.3 §5.3](../../design-system/application-layout.md#53-thẻ-tác
 LayoutSpec kiểm duyệt R1. Drive và Canvas của issue
 chưa được xem. DQ-05 và DQ-10 vẫn `OPEN`.
 
-Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) sở hữu thứ tự kết quả, công khai, lời nhắn và metadata/lịch sử trong sheet và đích exact. Các delta bên dưới giữ bối cảnh lịch sử.
+Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) sở hữu thứ tự kết quả, công khai, lời nhắn và metadata/lịch sử trong sheet và đích exact. Từ 10/12/2026, [LayoutSpec R8](../publication/moderation-ux-r8.md) (#999) thay thứ tự đó bằng kết quả trước, bỏ mã bản và nhãn giờ kỹ thuật, thêm bước Xem xét lại, quyết định cũ và màn Bản đã gửi. Các delta bên dưới giữ bối cảnh lịch sử.
 
 ## Ý định và cây vùng
 
