@@ -47,7 +47,7 @@ test('Product Service Worker keeps one scope and revalidates across update and r
     assert.equal(verified.status, 304);
     assert.equal(verified.headers.get('cdn-cache-control'), 'no-store');
     assert.equal((await send(serve, path, { method: 'POST' }, asset)).status, 405);
-    for (const host of ['vink-production.pages.dev', 'staff.vink.forum', 'preview.vink.forum', 'vink.forum:8443']) {
+    for (const host of ['vink-production.pages.dev', 'admin.vink.forum', 'preview.vink.forum', 'vink.forum:8443']) {
       assert.equal((await serve(new Request(`https://${host}${path}`), asset)).status, 404);
     }
     assert.equal((await send(serve, path + '/extra', options, asset)).status, 404);
