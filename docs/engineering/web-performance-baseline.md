@@ -33,17 +33,18 @@
 Đối chứng ngày 10/12/2026 trên Apple M4, macOS 26.5.2, Chrome Headless 159.0.8154.59,
 Rust 1.100.1, wasm-bindgen 0.2.130 và Node 26.12.0. Cả hai gói dùng `build spa --release`,
 split CSR, cùng cờ mặc định và Brotli q11. Baseline `89dbf193` là predecessor của #940.
-Gói so sánh `4957628f` gồm #940 và các thay đổi `develop` sau đó. Chênh lệch đo cho cả khoảng này.
+Gói so sánh `0e69ab20` gồm #940, các thay đổi `develop` sau đó và gói edge #941. Chênh lệch đo
+cho cả khoảng này.
 
 | Chỉ số | Trước | Sau | Δ |
 | --- | ---: | ---: | ---: |
 | `vink.js` Brotli q11 | 13.078 B | 13.794 B | +716 B |
-| `vink_bg.wasm` Brotli q11 | 1.101.879 B | 1.101.591 B | −288 B |
-| Tổng startup JS/WASM, kể cả loader và snippets | 1.119.110 B | 1.119.592 B | +482 B |
-| Toàn bộ WASM | 2.000.617 B | 2.024.150 B | +23.533 B |
+| `vink_bg.wasm` Brotli q11 | 1.101.879 B | 1.101.202 B | −677 B |
+| Tổng startup JS/WASM, kể cả loader và snippets | 1.119.110 B | 1.119.203 B | +93 B |
+| Toàn bộ WASM | 2.000.617 B | 2.023.761 B | +23.144 B |
 | Service Worker | Chưa có | 1.928 B gốc / 801 B Brotli q11 | +801 B Brotli q11 |
-| Shell cold p50 / p95 lab | 430 / 543 ms | 428 / 511 ms | −2 / −32 ms |
-| Shell warm p50 / p95 lab | 123 / 132 ms | 118 / 138 ms | −5 / +6 ms |
+| Shell cold p50 / p95 lab | 306 / 386 ms | 303 / 330 ms | −3 / −56 ms |
+| Shell warm p50 / p95 lab | 95 / 97 ms | 96 / 100 ms | +1 / +3 ms |
 
 Chrome chạy 10 cặp cold/warm cho mỗi gói, viewport 390 × 844, CPU 4×. Cold bắt đầu trong
 context mới với HTTP cache trống, warm reload cùng context. Cả hai gọi cùng workerd loopback,
