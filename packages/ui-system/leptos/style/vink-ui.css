@@ -230,6 +230,8 @@
   font-weight: var(--vk-type-label-weight);
   line-height: var(--vk-type-label-line-height);
   text-align: center;
+  /* A native link styled as a button (`ButtonVariant::classes`) keeps the button's look. */
+  text-decoration: none;
   cursor: pointer;
   transition:
     background-color var(--vk-duration-short) var(--vk-ease-emphasized),

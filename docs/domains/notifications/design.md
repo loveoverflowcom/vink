@@ -179,7 +179,7 @@ Compare: comp-row, comp-lead, comp-anatomy
 ```text
 Screen #decision-work — vùng Kết quả kiểm duyệt của Bàn viết (#477)
   Column (≤ 768; panel bg-content bo 20, không card lồng)
-  Link #back "← Kết quả kiểm duyệt"
+  Link #back "← Bàn viết" (nhãn nói đích `/ban-viet`, #975 XB-05)
   Panel #panel
     Heading h1 nhan đề · Text #sub "Bản N · giờ quyết định" (+ "Quyết định cũ")
     Region #verdict "Kết quả kiểm duyệt" — icon + nhãn ngắn (Từ chối | Đã duyệt | Chờ duyệt | Giữ nguyên),

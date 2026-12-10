@@ -805,14 +805,16 @@ pub fn PublicationPanel(
                     }
                 />
             </div>
-            <p class="vk-publication__live" class:vk-ui-visually-hidden=move || has_issues.get() id="publication-live" role="status" aria-atomic="true" data-testid="publication-live">
-                {move || if has_issues.get() { "Bài còn thiếu thông tin để gửi duyệt." } else { live_text(phase.get()) }}
-            </p>
+            // #975 XB-09: the durable status leads; the polite live sentence follows it as a
+            // quieter caption and is still announced once.
             <Show when=move || status.with(Option::is_some)>
-                <p class=PUBLICATION_NOTE_CLASS id="publication-status" data-testid="publication-status">
+                <p class="vk-publication__status" id="publication-status" data-testid="publication-status">
                     {move || status.get().unwrap_or_default()}
                 </p>
             </Show>
+            <p class="vk-publication__live" class:vk-ui-visually-hidden=move || has_issues.get() id="publication-live" role="status" aria-atomic="true" data-testid="publication-live">
+                {move || if has_issues.get() { "Bài còn thiếu thông tin để gửi duyệt." } else { live_text(phase.get()) }}
+            </p>
             <p id="submission-summary" class="vk-ui-field__error" hidden=move || !has_issues.get() && !matches!(phase.get(), Phase::Failed(Refusal::InvalidSubmission(_)))>
                 {move || match issues.get() {
                     SubmissionIssues { title_missing: true, body_missing: true } => "Trước khi gửi duyệt, hãy bổ sung tiêu đề và nội dung.",
