@@ -83,6 +83,7 @@ Trong `/ban-viet/{id}`, mặt giấy có hai vùng tương tác ở định dạ
 | --- | --- |
 | Mặc định · Tiêu đề | Ô trống hiện “Chưa đặt tên” bằng Literata và nhãn native “Tiêu đề” nằm trong cây trợ năng. Vạch lề bắt đầu tại line box đầu tiên của textarea và cao một dòng theo leading tiêu đề. Tiêu đề dài vẫn tự xuống dòng. |
 | Mặc định / Markdown · Nội dung | Một EditorView giữ selection và caret. Vạch lề bắt đầu tại điểm đặt dòng chữ của vùng nội dung và cao một dòng văn xuôi theo leading chữ đọc. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
+| Markdown · Nội dung trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) | Runtime EditorView hiện gợi ý “# Tên tác phẩm” và một dòng gợi ý viết, bằng chữ đọc màu `on-surface-variant`, bắt đầu tại line box đầu và tự xuống dòng trong khổ giấy. Gợi ý là lớp phủ `aria-hidden` nằm ngoài vùng contenteditable. Widget placeholder của CodeMirror bị Chrome tính vào value của textbox nên không dùng. Tên truy cập vẫn là “Nội dung”, value rỗng. Gợi ý không vào source, không được lưu, không thành tiêu đề và không vượt `MISSING_H1`. Ký tự đầu, kể cả lúc soạn IME, làm gợi ý ẩn mà caret và composition giữ nguyên; xóa hết chữ thì gợi ý trở lại. Bản Mặc định giữ “Chưa đặt tên” ở tiêu đề, nội dung không có gợi ý. Câu gợi ý là đề xuất, chủ sản phẩm chốt trong PR. |
 
 Vạch dùng token focus và chỉ báo vùng đang có focus. Khoảng đệm đầu vùng xác định điểm neo và
 khoảng cách đến đỉnh viewport khi vạch bám theo vùng đang cuộn. Vạch nằm chồng cùng ô lưới với

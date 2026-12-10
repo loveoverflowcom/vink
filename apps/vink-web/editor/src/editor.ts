@@ -32,6 +32,12 @@ export interface EditorOptions {
   onChange: () => void;
   /** Called when the Markdown AST outline or active heading changes. */
   onOutline?: (json: string) => void;
+  /**
+   * Hint shown while a document body is empty, per format (#1008). It is an aria-hidden overlay
+   * beside the contenteditable, so it is never source, never saved, never a title and never part
+   * of the text box value that assistive technology reads.
+   */
+  placeholders?: Partial<Record<BodyFormat, string>>;
 }
 
 export interface EditorHandle {
@@ -43,6 +49,7 @@ export interface EditorHandle {
   dispose: () => void;
   generation: number;
   markdownCompartment: Compartment;
+  syncPlaceholder: () => void;
   syncProgrammaticSelection: () => void;
   suppressChange: boolean;
 }
@@ -75,6 +82,21 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
   let scrollFrame = 0;
   let focusFrame = 0;
   let compositionTimer = 0;
+  const placeholders = preset === 'document' ? options.placeholders ?? {} : {};
+  let hint: HTMLElement | undefined;
+  handle.syncPlaceholder = () => {
+    const text = placeholders[handle.format];
+    if (handle.destroyed || (!text && !hint)) return;
+    if (!hint) {
+      hint = document.createElement('div');
+      hint.className = 'vk-editor-placeholder';
+      hint.setAttribute('aria-hidden', 'true');
+      host.append(hint);
+    }
+    if (text && hint.textContent !== text) hint.textContent = text;
+    // compositionstart hides it before the first composed character reaches the document.
+    hint.hidden = !text || handle.view.state.doc.length > 0;
+  };
   let onChange: EditorOptions['onChange'] | undefined = options.onChange;
   let onComposition = options.onComposition;
   if (preset === 'document' && options.onOutline) {
@@ -103,6 +125,8 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     onChange = undefined;
     onComposition = undefined;
     handle.view.destroy();
+    hint?.remove();
+    hint = undefined;
     delete host.dataset[MOUNTED];
   };
 
@@ -203,6 +227,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           },
           compositionend(_event, view) {
             clearTimeout(compositionTimer);
+            handle.syncPlaceholder();
             if (handle.format === 'markdown') {
               compositionTimer = window.setTimeout(() => {
                 if (!handle.destroyed && !isComposing(handle)) {
@@ -215,6 +240,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           },
           compositionstart() {
             clearTimeout(compositionTimer);
+            if (hint) hint.hidden = true;
             cancelFocusRestore();
             onComposition?.(true);
           },
@@ -259,6 +285,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
             ensureCaretVisible();
           }
           if (update.docChanged) {
+            handle.syncPlaceholder();
             if (!handle.suppressChange) {
               onChange?.();
             }
@@ -273,6 +300,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     }),
   });
   host.dataset[MOUNTED] = preset;
+  handle.syncPlaceholder();
   try {
     if (initialFormat === 'markdown') handle.outline?.refresh();
   } catch (error) {
@@ -324,6 +352,7 @@ export function applyConvertedDocument(
   } finally {
     handle.suppressChange = false;
   }
+  handle.syncPlaceholder();
   handle.outline?.refresh();
 }
 

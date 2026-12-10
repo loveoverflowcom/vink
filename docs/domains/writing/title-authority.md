@@ -31,7 +31,9 @@ Nguồn chốt: issue #263, lời chủ sản phẩm ngày 16/11/2026:
 `Title::parse` trim, NFC, cấm ký tự điều khiển (kể cả tab) và U+2028/U+2029, giới hạn 200 Unicode
 scalar values **sau** NFC (không phải byte hay grapheme). `RevisionContent::new` đòi title khác rỗng
 cho mọi format: placeholder “Chưa đặt tên” chỉ là UI (`desk_title_key` dùng nó làm khóa sắp xếp như
-trước), không vào source, metadata hay vượt `MissingTitle`.
+trước), không vào source, metadata hay vượt `MissingTitle`. Gợi ý “# Tên tác phẩm” trên body Markdown
+trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) cũng chỉ là lớp phủ UI của
+EditorView với cùng ràng buộc.
 
 ## Triển khai
 
