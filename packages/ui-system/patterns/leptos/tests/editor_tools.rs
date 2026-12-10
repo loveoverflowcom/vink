@@ -43,6 +43,15 @@ fn one_native_details_disclosure_and_one_live_readout() {
     assert!(!html.contains(" open"), "details start closed: {html}");
     assert!(html.contains("aria-label=\"Chi tiết lưu\""), "{html}");
     assert!(html.contains("Phiên bản 2 trên máy chủ."), "{html}");
+    // #1007 AC-03: the trigger explains save state; it must not look like the ⋮ of Quản lý
+    // or a “…” overflow menu, and its icon adds nothing to the accessible name.
+    let summary = &html[html.find("<summary").unwrap()..html.find("</summary>").unwrap()];
+    assert!(summary.contains("data-icon=\"info-outline\""), "{summary}");
+    assert!(summary.contains("aria-hidden=\"true\""), "{summary}");
+    assert!(
+        !summary.contains('…') && !summary.contains("more-vert") && !summary.contains('⋮'),
+        "{summary}"
+    );
     assert!(
         !html.contains("Xem trước") && !html.contains("Thêm"),
         "no legacy tools: {html}"

@@ -26,9 +26,13 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
   từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
 - Lưu yên lặng (#593 AC-12–14, [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml)
-  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”. Readout và ô hành động giữ kích thước
-  dành sẵn nên thanh và giấy không nhảy khi nút Lưu xuất hiện; ở màn hẹp, hàng thanh lưu lúc clean
-  chỉ còn “…” (đánh đổi có chủ đích: tránh xô chữ khi đang gõ). Autosave chữ sau lần gửi đầu: 5 giây sau lần
+  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”. Readout giữ bề ngang
+  dành sẵn. Ô hành động luôn giữ chiều cao nút nên giấy không nhảy khi Lưu, Thử lại hay Sửa tiêu đề
+  xuất hiện. Khi bảng tùy chọn docked, ô này không giữ chỗ bề ngang lúc trống: thanh lưu nới về phía tên màn,
+  còn mép cuối thanh và Chi tiết lưu đứng yên ([#1007](https://github.com/loveoverflowcom/vink/issues/1007), CHOICE-01 A).
+  Ở màn hẹp, ô hành động vẫn giữ bề ngang dành sẵn; hàng thanh lưu lúc clean chỉ còn icon Chi tiết lưu
+  (đánh đổi có chủ đích: tránh xô chữ khi đang gõ). Chi tiết lưu dùng icon thông tin, khác ⋮ của Quản lý
+  và khác “…” của menu. Autosave chữ sau lần gửi đầu: 5 giây sau lần
   gõ cuối readout yên lặng nhưng nút Lưu vẫn còn; lượt gửi của timer chỉ hiện “Đang lưu” khi quá
   1,2 giây. Hết 5 giây mà timer chưa gửi được (IME đang soạn, hộp thoại rời trang, tài khoản chưa xác
   nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, không đọc lượt lưu thành công;

@@ -1766,6 +1766,10 @@ a {
   .vk-editor-topbar__heading .vk-editor-heading__back,
   .vk-editor-topbar__heading > .vk-ui-action { flex: none; }
   .vk-editor-topbar__heading #editor-heading { min-inline-size: 0; overflow-wrap: anywhere; }
+  /* CHOICE-01 A (#1007): beside the screen heading the action cell reserves no width, so a quiet
+     bar leaves “Bàn viết · Chỉnh sửa tác phẩm · Quản lý” on one line. Its block reservation
+     stays, so the paper keeps its place when Lưu, Thử lại or Sửa tiêu đề appears. */
+  .vk-editor-topbar .vk-save-slot__action { inline-size: auto; }
 
   .vk-work-options { --vk-editor-options-docked: 1; }
 

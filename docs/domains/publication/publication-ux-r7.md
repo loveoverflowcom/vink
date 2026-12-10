@@ -74,8 +74,12 @@ overlay, quyền và hành vi Đóng/Escape/Back, vị trí focus ban đầu/tr�
 đích exact và biên nhận phản đối. Không thêm tab stop cho metric. Editor giữ
 paper mounted qua việc lưu, IME, selection, route guard và quản lý tác phẩm #869.
 Khi bảng tùy chọn docked, nhóm Bàn viết/tên màn/Quản lý co giãn theo chỗ còn lại
-cạnh thanh lưu. Tên màn được xuống dòng trong nhóm để giữ Quản lý cùng hàng
-với thanh lưu ở bề rộng đủ cho các nút. Ở vùng hẹp, hai nhóm có thể xuống hàng.
+cạnh thanh lưu. Theo CHOICE-01 A của [#1007](https://github.com/loveoverflowcom/vink/issues/1007)
+(10/12/2026, `PRODUCT_DIRECTION_CONFIRMED`), ở 1280/1440 CSS px với chữ 100%, khi thanh lưu
+yên lặng tên màn nằm một dòng, cùng hàng với Bàn viết, Quản lý và thanh lưu. Ô hành động lưu
+không giữ chỗ bề ngang khi trống nhưng giữ chiều cao, nên mặt giấy không nhảy. Khi một nút lưu
+xuất hiện, tên màn có thể xuống dòng trong nhóm để giữ Quản lý cùng hàng. Ở vùng hẹp, hai nhóm
+có thể xuống hàng.
 
 So sánh ảnh scratch Before/After cùng fixture, viewport và theme theo #894. Ảnh
 người dùng trong issue là mốc quan sát dark theme, chưa rõ build, không dùng làm

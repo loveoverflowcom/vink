@@ -537,9 +537,10 @@ pub fn EditorToolbar(
             </div>
             // Native disclosure, not an ARIA menu/overlay: Enter/Space toggle, Escape leaves it
             // open. Its summary is always visible, including when a focused Save disappears after
-            // an ACK (#217), so focus has somewhere to land.
+            // an ACK (#217), so focus has somewhere to land. The info glyph keeps it apart from
+            // the ⋮ of Quản lý and from “…” (#1007): it explains, it does not open a menu.
             <details id="editor-save-details" class="vk-editor-tools [min-inline-size:0]">
-                <summary aria-label="Chi tiết lưu" title="Chi tiết lưu"><span aria-hidden="true">"…"</span></summary>
+                <summary aria-label="Chi tiết lưu" title="Chi tiết lưu"><Icon name=IconName::InfoOutline /></summary>
                 <div class="vk-editor-tools__content p-vk-3">
                     <p><strong>"Trạng thái lưu. "</strong>{move || status_detail.get()}</p>
                 </div>
