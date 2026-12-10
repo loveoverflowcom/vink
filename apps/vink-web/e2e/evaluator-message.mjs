@@ -52,21 +52,21 @@ async function stop(child) {
 }
 
 async function reviewHeadings(page, exact) {
-  // R1 (#477): no message subheading; the verdict is a named region and the message keeps a
-  // screen-reader prefix instead of a visible label.
-  const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content .vk-review__title')?.tagName,
+  // R8 (#1003 QĐ-01): the result leads as a named region, then the work card and the message
+  // under its visible “Lời nhắn kiểm duyệt” label (not a heading).
+  const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content #review-work-title')?.tagName,
     messageHeading:Boolean(document.querySelector('.vk-review-message .vk-ui-heading, .vk-review-message > h2, .vk-review-message > h4')),
-    prefix:document.querySelector('.vk-review-message .sr-only')?.textContent,
+    prefix:document.querySelector('.vk-review-message__label')?.textContent,
     verdictLarger: parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize) >
-      parseFloat(getComputedStyle(document.querySelector('.vk-review__title')).fontSize),
-    hierarchy: ['.vk-review__verdict', '.vk-review__note', '.vk-review-message', '.vk-review__meta'].every((selector, index, order) => {
+      parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize),
+    hierarchy: ['#review-verdict', '#review-work', '#review-publication', '#review-message'].every((selector, index, order) => {
       const node = document.querySelector(selector);
       return node && (index === 0 || Boolean(document.querySelector(order[index - 1]).compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
     })}))()`);
   const {nodes} = await page.send('Accessibility.getFullAXTree');
   const region = nodes.find(node => !node.ignored && node.name?.value === 'Kết quả kiểm duyệt' && ['region', 'section'].includes(node.role?.value));
   console.log(`  verdict outline ${exact ? 'exact' : 'Desk'}: ${JSON.stringify({...outline, region:region?.role?.value})}`);
-  assert.deepEqual(outline, {title:exact ? 'H1' : 'H3', messageHeading:false, prefix:'Lời nhắn kiểm duyệt: ', verdictLarger:true, hierarchy:true});
+  assert.deepEqual(outline, {title:exact ? 'H2' : 'H3', messageHeading:false, prefix:'Lời nhắn kiểm duyệt', verdictLarger:true, hierarchy:true});
   assert.ok(region, 'verdict region reaches Chrome accessibility tree');
 }
 
@@ -95,7 +95,7 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
       const box = document.querySelector('.vk-review-message');
       const text = box?.querySelector('.vk-review-message__text');
       const sheet = document.querySelector('#desk-review-content');
-      const heading = sheet?.querySelector('.vk-review__title');
+      const heading = sheet?.querySelector('#review-work-title');
       const range = document.createRange(); range.selectNodeContents(heading);
       const lines = new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
       const painted = innerWidth === ${width} && matchMedia('(prefers-color-scheme: ${theme})').matches
@@ -110,18 +110,21 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
         .map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().width)])`));
     }
     assert.deepEqual({...geometry, lines:undefined}, {painted:true, message, clipped:false, overflow:false, title, titleClipped:false, lines:undefined}, `${surface} ${width}/${theme}/${scale}`);
-    if (width === 1440 && scale === 100) assert.ok(geometry.lines <= 2, `${surface} standard title wraps to at most two lines`);
+    // R8 puts the work name in a padded card at section size (LayoutSpec R8): inside the 456px
+    // Desk dialog this long sample name takes three lines; the exact page keeps two.
+    const maxLines = surface === 'desk' ? 3 : 2;
+    if (width === 1440 && scale === 100) assert.ok(geometry.lines <= maxLines, `${surface} standard title wraps to at most ${maxLines} lines (${geometry.lines})`);
     if (width === 1280 && scale === 100) {
       await textContrast(page, theme, `r7-review-${outcome}-${surface}`, [
-        '.vk-review__title', '.vk-review-status strong', '.vk-review__note span',
-        '.vk-review-message__text', '.vk-review__meta',
+        '#review-work-title', '.vk-review-status__label', '#review-publication > span',
+        '.vk-review-message__text', '#review-revision', '.vk-review-message__label',
       ]);
     }
     if (scale !== 150) {
       await page.capture(`evaluator-${outcome}-${surface}-${width}-${theme}-${scale}`, {
         boundary: 'real-app-identity-postgresql-with-provider-fixture',
         scenario: 'publication-r7-review-reflow',
-        requiredTargets: ['.vk-review__title', '.vk-review-status', '.vk-review-message'],
+        requiredTargets: ['#review-work-title', '.vk-review-status', '.vk-review-message'],
       });
     }
   }
@@ -765,12 +768,13 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await assertEmptyHistory('unsubmitted only');
     const captured = unsentReview.body.state.revisions[0];
     assert.ok(await page.eval(`(() => {
-      const meta = document.querySelector('.vk-review__meta');
-      return meta.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(captured.revision_id)}
-        && meta.querySelector('time')?.dateTime === ${JSON.stringify(captured.created_at)}
-        && meta.innerText.includes('Mã bản chụp chưa gửi') && meta.innerText.includes('Thời điểm chụp bản')
-        && !meta.querySelector('[data-review-time=decision]');
-    })()`), '#894 unsubmitted revision keeps its actual ID and capture timestamp');
+      const card = document.querySelector('#review-work');
+      return card?.dataset.reviewRevision === ${JSON.stringify(captured.revision_id)}
+        && card.querySelector('#review-revision time')?.dateTime === ${JSON.stringify(captured.created_at)}
+        && card.querySelector('#review-revision').innerText.startsWith('Tạo lúc')
+        && !card.querySelector('#review-submitted') && !document.querySelector('#review-decided-at')
+        && !document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(captured.revision_id)});
+    })()`), '#894/#1003 an unsent snapshot keeps its ID as a key and its creation time, with no submitted link');
     // A real uncertain worker result hands this revision to a human; it is not a verdict.
     const humanWork = uuid(await newDraft(page, base, '[Mẫu] Chờ người duyệt', 'Nội dung riêng chờ người duyệt.'));
     await pickFormTag(page);
@@ -918,13 +922,14 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'Desk exposes no empty history node to AX');
       const recorded = reviewAfterCapture.body.decisions.find(item => item.revision_id === revision && item.decision_version === version);
       assert.ok(await page.eval(`(() => {
-        const meta = document.querySelector('.vk-review__meta');
-        return meta.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(revision)}
-          && meta.querySelector('[data-review-time=capture] time')?.dateTime === ${JSON.stringify(row.created_at)}
-          && meta.querySelector('[data-review-time=decision] time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
-          && meta.innerText.includes('Mã bản gửi duyệt')
-          && meta.innerText.includes('Thời điểm chụp bản') && meta.innerText.includes('Thời điểm quyết định');
-      })()`), '#894 Desk metadata refers to the recorded revision and actual decision instant');
+        const card = document.querySelector('#review-work'), decided = document.querySelector('#review-decided-at');
+        return card?.dataset.reviewRevision === ${JSON.stringify(revision)}
+          && card.querySelector('[data-review-time=capture] time')?.dateTime === ${JSON.stringify(row.created_at)}
+          && decided?.querySelector('time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
+          && decided.innerText.startsWith('Quyết định lúc')
+          && card.querySelector('#review-submitted')?.getAttribute('href')?.endsWith('/ban/' + ${JSON.stringify(revision)})
+          && !document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)});
+      })()`), '#894/#1003 Desk names the recorded revision by its link and the actual decision instant');
       await page.capture(`evaluator-${outcome}-desk`);
       if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
       await page.key('Escape');
@@ -1059,9 +1064,12 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         await page.click('#desk-review-history-toggle');
         assert.ok(await page.eval(`(() => {
           const entry = [...document.querySelectorAll('#desk-review-history .vk-review-history__entry')].find(
-            item => item.querySelector('[data-review-revision]')?.textContent === ${JSON.stringify(revision)});
-          return entry?.querySelector('.vk-review-tag')?.textContent === 'Công khai';
-        })()`), '#894 history identifies the exact revision behind the public pointer');
+            item => item.dataset.reviewRevision === ${JSON.stringify(revision)});
+          // R8 (#1003 QĐ-02/03): the RevisionId is a key, never text; the row links its own revision.
+          return entry?.querySelector('.vk-review-tag')?.textContent === 'Công khai'
+            && entry.querySelector('.vk-review-history__link a')?.getAttribute('href') === ${JSON.stringify(`/ban-viet/${work}/ban/${revision}`)}
+            && !entry.innerText.includes(${JSON.stringify(revision)});
+        })()`), '#894/#1003 history identifies the exact revision behind the public pointer and links it');
         const newerDetail = `/api/v1/me/notifications/decisions/works/${work}/revisions/${unsent}/${newerRow.decision_version}`;
         await eventually(async () => (await get(page, newerDetail)).status === 200, 'exact rejected decision is available');
         await eventually(async () => (await get(page, '/api/v1/me/notifications?limit=20')).body.items?.some(i => i.target?.revision_id === unsent), 'newer rejected notification delivered');

@@ -547,9 +547,12 @@ async function workDecisionGeometry(page, check, editHref) {
   const start = 'main [id^="start-appeal-"]';
   const cancel = 'main [id^="cancel-appeal-"]';
   const measure = () => page.eval(`(() => {
-    const edit = document.querySelector(${JSON.stringify('main .vk-review-actions a[href="' + editHref + '"]')});
-    const actions = [...document.querySelectorAll('main .vk-review-actions :is(a,button)')];
+    // The result stays mounted under [hidden] while the reason step replaces it (#1003 QĐ-08).
+    const shown = el => el?.checkVisibility() ? el : null;
+    const edit = shown(document.querySelector(${JSON.stringify('main #review-actions a[href="' + editHref + '"]')}));
+    const actions = [...document.querySelectorAll('main .vk-review-actions :is(a,button)')].filter(el => el.checkVisibility());
     const height = el => el?.getBoundingClientRect().height ?? null;
+    const box = el => { const r = shown(el)?.getBoundingClientRect(); return r ? {top:r.top, left:r.left, width:r.width} : null; };
     const intrinsicEditHeight = () => {
       if (!edit) return null;
       const css = getComputedStyle(edit);
@@ -565,8 +568,11 @@ async function workDecisionGeometry(page, check, editHref) {
       edit: height(edit),
       intrinsicEditHeight: intrinsicEditHeight(),
       controls: actions.map(el => [el.textContent.trim(), height(el)]),
-      field: height(document.querySelector('main textarea[id^="appeal-reason-"]')),
-      history: height(document.querySelector('#desk-review-history:not([hidden])')),
+      editBox: box(edit), startBox: box(document.querySelector('main #review-actions [id^="start-appeal-"]')),
+      row: box(document.querySelector('main #review-actions')),
+      toggle: height(shown(document.querySelector('${history}'))),
+      field: height(shown(document.querySelector('main textarea[id^="appeal-reason-"]'))),
+      history: height(shown(document.querySelector('#desk-review-history:not([hidden])'))),
       overflow: document.documentElement.scrollWidth - innerWidth,
     };
   })()`);
@@ -613,12 +619,25 @@ async function workDecisionGeometry(page, check, editHref) {
     const geometry = {closed, expanded, composing, restored};
     console.log(scene, JSON.stringify(geometry));
     check(closed.edit >= 44 && Math.abs(closed.edit - closed.intrinsicEditHeight) <= 1 &&
-      closed.controls.length === 3 && closed.controls.every(([, h]) => h >= 44) &&
+      closed.controls.length === 2 && closed.controls.every(([, h]) => h >= 44) && closed.toggle >= 44 &&
       expanded.history > closed.edit && Math.abs(expanded.edit - closed.edit) <= 1 &&
-      composing.edit === null && composing.field > closed.edit &&
+      composing.edit === null && composing.toggle === null && composing.field > closed.edit &&
+      composing.controls.length === 2 && composing.controls.every(([, h]) => h >= 44) &&
       Math.abs(restored.edit - closed.edit) <= 1 &&
       Object.values(geometry).every(state => state.overflow <= 1),
-    `${scene}: action sizing follows its own label; history and compose states reflow independently`);
+    `${scene}: action sizing follows its own label; history and the reason step reflow independently`);
+    // #1003 AC-05: one row of label-wide actions, the main one first; full width only when narrow.
+    const sameRow = Math.abs(closed.editBox.top - closed.startBox.top) <= 1 && closed.editBox.left < closed.startBox.left;
+    const stacked = closed.startBox.top > closed.editBox.top &&
+      [closed.editBox, closed.startBox].every(item => Math.abs(item.width - closed.row.width) <= 1);
+    if (width === 1440) {
+      check(sameRow && closed.editBox.width + closed.startBox.width < closed.row.width * 0.75,
+        `#1003 AC-05 ${scene}: Sửa bài then Xem xét lại share one row at their label width ${JSON.stringify(closed)}`);
+    } else if (width === 320 && scale === 200) {
+      check(stacked, `#1003 AC-05 ${scene}: narrow 200% text stacks the actions full width ${JSON.stringify(closed)}`);
+    } else {
+      check(sameRow || stacked, `#1003 AC-05 ${scene}: actions are either one row or a full-width stack ${JSON.stringify(closed)}`);
+    }
     await preferences(page, width, theme, scale, height);
     await page.capture(scene, {scenario: 'exact-work-decision', textScale:scale,
       requestedScene:{width,height,theme,scale}, requiredTargets:['main .vk-review-actions a',start,history],
@@ -637,6 +656,20 @@ async function workDecisionAppealRecovery(page, check, {held, calls}) {
   await page.click(start);
   await page.waitFor(`document.querySelector('${field}') === document.activeElement`, 'reason field takes focus');
   await page.typeAtEnd(field, intent);
+  check(await page.eval(`(() => {
+    const step = document.querySelector('#review-appeal'), send = document.querySelector('${send}'), back = document.querySelector('#appeal-back');
+    return Boolean(step) && step.querySelector('#review-appeal-title')?.tagName === 'H2' && send.textContent.trim() === 'Gửi yêu cầu'
+      && document.querySelector('${cancel}').classList.contains('vk-ui-button--text') && back?.getAttribute('aria-label') === 'Quay lại kết quả kiểm duyệt'
+      && !document.querySelector('main .vk-review__body').checkVisibility() && document.querySelector('main h1')?.checkVisibility();
+  })()`), '#1003 QĐ-08 the reason step replaces the result below the page heading, with Gửi yêu cầu and a text Hủy');
+  await page.key('Escape');
+  await page.waitFor(`document.querySelector('${start}') === document.activeElement && !document.querySelector('#review-appeal')`, '#1003 QĐ-08 Escape returns to the result and focuses Xem xét lại');
+  await page.click(start);
+  await page.waitFor(`document.querySelector('${field}') === document.activeElement && document.querySelector('${field}').value === ${JSON.stringify(intent)}`, '#1003 QĐ-08 Escape keeps the typed reason');
+  await page.click('#appeal-back');
+  await page.waitFor(`document.querySelector('${start}') === document.activeElement`, '#1003 QĐ-08 the back arrow returns focus to Xem xét lại');
+  await page.click(start);
+  await page.waitFor(`document.querySelector('${field}') === document.activeElement`, 'reason step reopens');
   await page.click(cancel);
   await page.waitFor(`document.querySelector('${start}') === document.activeElement`, 'cancel returns focus');
   await page.click(start);
@@ -649,7 +682,8 @@ async function workDecisionAppealRecovery(page, check, {held, calls}) {
     posts()[0].body.author_reason === intent && await page.eval(`(() => {
       const button = document.querySelector('${send}');
       return button.getAttribute('aria-busy') === 'true' && button.getBoundingClientRect().height >= 44 &&
-        document.querySelector('${field}').readOnly && !document.querySelector('main .vk-review-actions a');
+        document.querySelector('${field}').readOnly && !document.querySelector('#review-edit')?.checkVisibility() &&
+        document.querySelector('${cancel}').getAttribute('aria-disabled') === 'true' && document.querySelector('#appeal-back').getAttribute('aria-disabled') === 'true';
     })()`), '#815 exact-decision pending state keeps its own control height and intended decision');
   await page.capture('815-work-decision-appeal-pending', {
     scenario:'exact-work-decision-appeal-pending', requiredTargets:[field,send],
@@ -1106,37 +1140,54 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.send('Emulation.setTimezoneOverride',{timezoneId:'America/Los_Angeles'});
   await page.goto(`${args.base}/ban-viet?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=3`);
   await page.waitFor(`document.body.textContent.includes('Lý do riêng của tác phẩm')`, 'exact work decision');
-  check(await page.eval(`document.querySelector('h1').textContent.includes('${privateTitle}')
-      && document.querySelector('main [id^="start-appeal-"]')?.textContent.includes('Xem xét lại')
-      && !document.querySelector('main textarea[id^="appeal-reason-"]')
-      && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa bài')`),
-    'AC-04 work decision uses the exact revision and eligible appeal action');
-  check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main .vk-review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
-    '#477 R1 exact decision stacks Sửa bài before Xem xét lại');
+  check(await page.eval(`(() => {
+      const h1 = document.querySelectorAll('main h1'), name = document.querySelector('#review-work-title');
+      return h1.length === 1 && h1[0].textContent.includes('Kiểm duyệt') && h1[0].textContent.includes('Từ chối')
+        && name?.tagName === 'H2' && name.textContent.includes('${privateTitle}')
+        && document.querySelector('main [id^="start-appeal-"]')?.textContent.includes('Xem xét lại')
+        && !document.querySelector('main textarea[id^="appeal-reason-"]')
+        && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa bài');
+    })()`),
+    '#1003 AC-05 the exact h1 names Kiểm duyệt and the result; the decision keeps its revision and eligible actions');
+  check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main #review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
+    '#477 R1 exact decision keeps Sửa bài before Xem xét lại');
+  check(await page.eval(`(() => {
+      const order = ['#review-verdict', '#review-work', '#review-message', '#review-actions', '.vk-review-history'].map(s => document.querySelector('main ' + s));
+      const status = getComputedStyle(document.querySelector('main .vk-review-status')), icon = document.querySelector('main .vk-review-status > svg');
+      return order.every((node, i) => node && (i === 0 || order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
+        && parseFloat(status.fontSize) === 24 && status.fontWeight === '600'
+        && getComputedStyle(icon).backgroundColor === 'rgba(0, 0, 0, 0)' && !document.querySelector('main .vk-review-tile')
+        && document.querySelector('#review-message-label')?.textContent === 'Lời nhắn kiểm duyệt'
+        && parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) < 24;
+    })()`), '#1003 AC-01 result first at 24/600 with a bare tone icon, then the work card, message, actions and history');
   check(await page.eval(`(() => { const edit=document.querySelector('main a[href="/ban-viet/${work}"]');
-      const back=document.querySelector('#desk-decision-back');
-      const rows=Array.from(document.querySelectorAll('.vk-review__meta > p:not(.vk-review__old)'), row => row.getBoundingClientRect().height);
+      const back=document.querySelector('#desk-decision-back'), decided=document.querySelector('#review-decided-at');
       return getComputedStyle(edit).textDecorationLine === 'none' && Boolean(edit.querySelector('svg[data-icon]'))
         && (!back || (back.textContent.trim() === 'Bàn viết' && back.getAttribute('aria-label') === 'Về Bàn viết'))
-        && Math.max(...rows) - Math.min(...rows) <= 2; })()`),
-    '#975 XB-04/05/06 Sửa bài has no underline and an icon, the back link names Bàn viết, metadata rows share one rhythm');
-  check(await page.eval(`document.querySelector('.vk-review__meta [data-review-revision]')?.textContent === ${JSON.stringify(selectedWork.revision_id)}
-    && document.querySelector('.vk-review__meta')?.innerText.includes('Thời điểm quyết định')`),
-    '#894 exact decision metadata uses the notified revision ID and an explicit decision time label');
-  const workTimes = await page.eval(`Array.from(document.querySelectorAll('.vk-review__meta [data-review-time]'), row => ({
-    kind: row.dataset.reviewTime, instant: row.querySelector('time')?.dateTime,
-    label: row.textContent.trim(), interactive: Boolean(row.querySelector('button'))
-  }))`);
-  const [capturedAt, decidedAt] = workTimes;
+        && Math.abs(decided.getBoundingClientRect().height - parseFloat(getComputedStyle(decided).lineHeight)) <= 2; })()`),
+    '#975 XB-04/05/06 Sửa bài has no underline and an icon, the back link names Bàn viết, the decision time keeps one line');
+  const workTimes = await page.eval(`(() => {
+    const row = el => ({ instant: el?.querySelector('time')?.dateTime, label: el?.textContent.trim(), interactive: Boolean(el?.querySelector('button')) });
+    const text = document.querySelector('main').innerText;
+    return {
+      revision: document.querySelector('#review-work')?.dataset.reviewRevision,
+      submitted: document.querySelector('#review-submitted')?.getAttribute('href'),
+      capture: row(document.querySelector('#review-revision [data-review-time=capture]')),
+      decision: row(document.querySelector('#review-decided-at')),
+      leaked: text.includes(${JSON.stringify(selectedWork.revision_id)}),
+      publicLink: Boolean(document.querySelector('#review-public-page')),
+      oldLabels: /Thời điểm (chụp bản|quyết định)|Mã bản/.test(text),
+    };
+  })()`);
   const submittedSnapshot = review.state.revisions.find(row => row.revision_id === selectedWork.revision_id);
-  check(workTimes.length === 2 && submittedSnapshot.created_at !== review.decisions[0].decided_at
-    && capturedAt.kind === 'capture' && capturedAt.instant === submittedSnapshot.created_at
-    && capturedAt.label.includes('Thời điểm chụp bản') && !capturedAt.interactive
-    && decidedAt.kind === 'decision' && decidedAt.instant === review.decisions[0].decided_at
-    && decidedAt.label.includes('Thời điểm quyết định') && decidedAt.label.includes('02:15, 24/11/2026')
-    && decidedAt.interactive,
-    '#894 exact decision names the distinct captured and decided instants, with decision DST and disclosure');
-  const decisionTime = '.vk-review__meta [data-review-time=decision] .vk-time-disclosure';
+  check(workTimes.revision === selectedWork.revision_id && !workTimes.leaked && !workTimes.oldLabels && !workTimes.publicLink
+    && workTimes.submitted === `/ban-viet/${selectedWork.work_id}/ban/${selectedWork.revision_id}`
+    && submittedSnapshot.created_at !== review.decisions[0].decided_at
+    && workTimes.capture.instant === submittedSnapshot.created_at && workTimes.capture.label.startsWith('Tạo lúc') && !workTimes.capture.interactive
+    && workTimes.decision.instant === review.decisions[0].decided_at && workTimes.decision.label.startsWith('Quyết định lúc')
+    && workTimes.decision.label.includes('02:15, 24/11/2026') && workTimes.decision.interactive,
+    `#1003 AC-01/02 Quyết định lúc under the result, Tạo lúc beside Xem bản đã gửi, no raw RevisionId ${JSON.stringify(workTimes)}`);
+  const decisionTime = '#review-decided-at .vk-time-disclosure';
   await page.eval(`document.querySelector('${decisionTime}').focus()`);
   await page.key('Enter');
   check(await page.eval(`(() => {
@@ -1152,10 +1203,12 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await workDecisionAppealRecovery(page, check, controlled);
   await preferences(page, 1440, 'light', 100);
   await page.goto(`${args.base}/ban-viet?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=2`);
-  await page.waitFor("document.querySelector('main .vk-review__old')?.textContent === 'Quyết định cũ'",
+  await page.waitFor("document.querySelector('main #review-superseded')?.textContent === 'Quyết định trước đây'",
     'historical exact decision opens its own revision and decision');
-  check(await page.eval(`!document.querySelector('.vk-review[data-exact] > .vk-review-actions :is(a,[id^="start-appeal-"])')`),
-    '#815 the historical decision exposes no edit or appeal action for itself');
+  check(await page.eval(`!document.querySelector('main #review-actions :is(a,button)')
+      && document.querySelector('main h1').textContent.includes('Quyết định trước đây')
+      && /^Kết quả hiện tại của bản này: .+/.test(document.querySelector('#review-current-state')?.textContent ?? '')`),
+    '#1003 AC-04 the old decision carries its chip and the revision\'s current state, with no edit or appeal action');
   await screenshot('815-work-decision-historical', 1440, 100, 'light');
 
   const comment = examples.decisions.find(decision => decision.kind === 'comment_moderation_decision');

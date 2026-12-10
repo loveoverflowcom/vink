@@ -81,6 +81,15 @@ async function reviewMessageMatrix(page, check, expected, surface) {
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
     check(await page.eval(`(() => { const content=document.querySelector('#desk-review-content'); const message=content?.querySelector('.vk-review-message'); return message?.querySelector('.vk-review-message__text')?.textContent.trim() === ${JSON.stringify(expected)} && message.scrollWidth <= message.clientWidth+1 && message.scrollHeight <= message.clientHeight+1 && content.scrollWidth <= content.clientWidth+1; })()`),
       `#706 ${surface} real long message reflows without clipping ${width}/${theme}/${scale}`);
+    const fit = await page.eval(`(() => {
+      const content = document.querySelector('#desk-review-content');
+      // The decision time keeps its 44px hit area through an overlay, measured by #975 XB-06.
+      const small = [...content.querySelectorAll('a[href], button')].filter(el => el.checkVisibility() && !el.matches('.vk-time-disclosure'))
+        .filter(el => el.getBoundingClientRect().height < 44).map(el => el.id || el.textContent.trim());
+      return { small, spill: document.documentElement.scrollWidth - innerWidth };
+    })()`);
+    check(!fit.small.length && fit.spill <= 1,
+      `#1003 AC-06 ${surface} actions stay >= 44px without horizontal spill ${width}/${theme}/${scale} ${JSON.stringify(fit)}`);
     if ((width === 390 && scale === 200) || (width === 1280 && scale === 100)) {
       await page.eval(`document.querySelector('.vk-review-message').scrollIntoView({block:'start'})`);
       await page.capture(`review-long-message-${surface}-${width}-${theme}-${scale}`);
@@ -303,6 +312,29 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Một bản khác đang công khai')`, '#706 r2 pending preserves r1 public pointer');
+    const r8 = await page.eval(`(() => {
+      const content = document.querySelector('#desk-review-content'), title = getComputedStyle(document.querySelector('#desk-review-title'));
+      const order = ['#review-verdict', '#review-work', '.vk-review-history'].map(s => content.querySelector(s));
+      const status = getComputedStyle(content.querySelector('.vk-review-status'));
+      return {
+        title: [title.fontSize, title.fontWeight],
+        titleMuted: (() => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--vk-on-surface-variant)'; const muted = getComputedStyle(probe).color; probe.remove(); return title.color === muted; })(),
+        status: [status.fontSize, status.fontWeight], label: content.querySelector('.vk-review-status__label')?.textContent,
+        ordered: order.every((node, i) => node && (i === 0 || order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        decided: Boolean(content.querySelector('#review-decided-at')), tile: Boolean(content.querySelector('.vk-review-tile')),
+        submitted: content.querySelector('#review-submitted')?.getAttribute('href'),
+        publicPage: content.querySelector('#review-public-page')?.getAttribute('href'),
+        publication: content.querySelector('#review-publication')?.textContent.replace(/\s+/g, ' ').trim(),
+        edit: Boolean(content.querySelector('#review-edit')), heading: content.querySelector('#review-work-title')?.tagName,
+        leaked: content.innerText.includes(${JSON.stringify(r2.data.revision_id)}) || /Thời điểm|Mã bản/.test(content.innerText),
+      };
+    })()`);
+    check(r8.title[0] === '14px' && r8.title[1] === '600' && r8.titleMuted && r8.status[0] === '24px' && r8.status[1] === '600'
+      && r8.label === 'Chờ duyệt' && r8.ordered && !r8.decided && !r8.tile && r8.heading === 'H3' && !r8.leaked,
+      `#1003 AC-01 the dialog leads with the result; its title is a 14/600 muted label ${JSON.stringify(r8)}`);
+    check(r8.submitted === `/ban-viet/${work}/ban/${r2.data.revision_id}` && r8.publicPage === `/tac-pham/${work}`
+      && r8.publication.startsWith('Một bản khác đang công khai') && !r8.publication.includes('bản này') && !r8.edit,
+      `#1003 AC-02/03 Xem bản đã gửi names r2, the Reader link follows the r1 pointer, a pending result offers no Sửa bài ${JSON.stringify(r8)}`);
     const pointerFocus = await reviewTitleFocus(page);
     check(pointerFocus?.modality === 'pointer' && pointerFocus.focused && pointerFocus.outline === 'none',
       `#1000 a pointer press on the row focuses the title without a ring ${JSON.stringify(pointerFocus)}`);
@@ -399,13 +431,18 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('${historyToggle}')`, '#706 multi-revision Desk history');
     await page.click(historyToggle);
-    const groups = await page.eval(`[...document.querySelectorAll('${deskHistory} .vk-review-history__entry')].map(entry => entry.innerText)`);
+    const entries = await page.eval(`[...document.querySelectorAll('${deskHistory} .vk-review-history__entry')].map(entry => ({
+      text: entry.innerText, revision: entry.dataset.reviewRevision, link: entry.querySelector('.vk-review-history__link a')?.getAttribute('href'),
+    }))`);
+    const groups = entries.map(entry => entry.text);
     check(groups.length === 2 && groups[0].includes(longReason) && groups[1].includes('Duyệt đúng bản đã chụp.'),
       `#706 same-day revision groups preserve messages and newest-first order ${JSON.stringify(groups)}`);
     check(groups[0].includes('Công khai') && !groups[1].includes('Công khai') &&
-      groups[0].includes(r2.data.revision_id) && groups[1].includes(r1.data.revision_id) &&
-      groups.every(text => text.includes('Đã duyệt') && !text.includes(work) && !text.includes(privateTitle) && !text.includes(poem.title) && !/Quyết định\s+\d/.test(text)),
-      '#894 history marks the actual public revision and uses stable snapshot IDs');
+      entries[0].revision === r2.data.revision_id && entries[1].revision === r1.data.revision_id &&
+      entries[0].link === `/ban-viet/${work}/ban/${r2.data.revision_id}` && entries[1].link === `/ban-viet/${work}/ban/${r1.data.revision_id}` &&
+      groups.every(text => text.includes('Đã duyệt') && text.includes('Quyết định lúc') && text.includes('Xem bản này') &&
+        ![work, r1.data.revision_id, r2.data.revision_id, privateTitle, poem.title].some(value => text.includes(value)) && !/Quyết định\s+\d/.test(text)),
+      `#894/#1003 AC-02 history marks the actual public revision and links each row to its own revision without raw IDs ${JSON.stringify(entries)}`);
     for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
       await page.viewport(width, 900);
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
@@ -438,6 +475,17 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     })()`), '#1000 the first Tab after an unknown-modality open shows the ring on the next control');
     await page.key('Escape');
     await page.waitFor(`!document.querySelector('#desk-review[open]') && location.search === ''`, '#1000 Escape closes the direct-link review');
+    await page.goto(`${author}/ban-viet?review=${work}`);
+    await page.waitFor(`document.querySelector('#desk-review[open] #review-submitted')`, '#1003 the dialog links its submitted revision');
+    await page.click('#review-submitted');
+    await page.waitFor(`location.pathname === '/ban-viet/${work}/ban/${r3.data.revision_id}' && document.querySelector('#submitted-content')?.dataset.revision === ${JSON.stringify(r3.data.revision_id)}`,
+      '#1003 AC-02 Xem bản đã gửi opens the revision on view');
+    await page.eval('history.back()');
+    await page.waitFor(`document.querySelector('#desk-review[open] ${historyToggle}')`, '#1003 Back reopens the dialog');
+    await page.click(historyToggle);
+    await page.click(`${deskHistory} .vk-review-history__entry[data-review-revision="${r1.data.revision_id}"] .vk-review-history__link a`);
+    await page.waitFor(`location.pathname === '/ban-viet/${work}/ban/${r1.data.revision_id}' && document.querySelector('#submitted-content')?.dataset.revision === ${JSON.stringify(r1.data.revision_id)}`,
+      '#1003 AC-02 Xem bản này opens the history row\'s own revision');
     const secondDecision = authorReview.data.decisions.find(item => item.revision_id === r2.data.revision_id && item.is_current);
     check(Number.isSafeInteger(secondDecision?.decision_version), '#706 exact r2 decision version comes from owner review');
     await page.goto(`${author}/ban-viet?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);

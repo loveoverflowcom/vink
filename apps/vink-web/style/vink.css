@@ -4090,56 +4090,91 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   }
 }
 
-/* Kiểm duyệt gọn R1 (#477): one verdict block, equal actions, history and reason field on demand.
- * The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
+/* Kiểm duyệt R8 (#1003, LayoutSpec moderation-ux-r8): the result is the only large text, then one
+ * work card, the moderation message, the actions and a collapsed history row. No tonal block or icon
+ * tile. The same frame serves the Desk dialog and the exact decision page opened from Thông báo. */
 #desk-review .vk-ui-dialog__panel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-#desk-review .vk-ui-dialog__title { font-family: var(--vk-font-ui); font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-page-title-weight); }
+#desk-review .vk-ui-dialog__title {
+  font-family: var(--vk-font-ui); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-label-line-height); color: var(--vk-on-surface-variant);
+}
 #desk-review .vk-ui-dialog__content { grid-column: 1 / -1; min-inline-size: 0; }
 @media (min-width: 760px) { #desk-review.vk-ui-dialog { inline-size: min(28.5rem, calc(100% - 2 * var(--vk-overlay-margin))); } }
 #desk-review-content .vk-ui-heading { font-family: var(--vk-font-ui); }
-.vk-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-review { container: vk-review / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; overflow-wrap: anywhere; }
 .vk-review p { margin: 0; }
-.vk-review__work { display: grid; gap: 2px; min-inline-size: 0; }
-.vk-review__title { margin: 0; font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); }
-.vk-review__meta { display: grid; gap: var(--vk-space-1); min-inline-size: 0; color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
-/* #975 XB-06: the decision time's disclosure keeps a 44px hit area without growing its line, so
-   the metadata rows share one rhythm. Neighbouring rows are static text, never a second target. */
-.vk-review__meta [data-review-time] .vk-time-disclosure { position: relative; min-block-size: 0; }
-.vk-review__meta [data-review-time] .vk-time-disclosure::after {
-  content: ""; position: absolute; inset-inline: 0; inset-block: calc((100% - 44px) / 2);
+.vk-review [hidden] { display: none; }
+.vk-review__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-4); min-inline-size: 0; }
+.vk-review__verdict { display: grid; gap: var(--vk-space-1); min-inline-size: 0; }
+.vk-review__heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) var(--vk-space-2); margin: 0; min-inline-size: 0; font-family: var(--vk-font-ui); }
+.vk-review__eyebrow { flex-basis: 100%; color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-label-line-height); }
+.vk-review-status { display: inline-flex; align-items: center; gap: var(--vk-space-2); min-inline-size: 0; color: var(--vk-on-surface); font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-page-title-weight); line-height: var(--vk-type-page-title-line-height); }
+.vk-review-status > .vk-ui-icon { flex: none; inline-size: 1.25em; block-size: 1.25em; color: var(--vk-on-surface-variant); }
+.vk-review-status[data-tone="success"] > .vk-ui-icon { color: var(--vk-success); }
+.vk-review-status[data-tone="error"] > .vk-ui-icon { color: var(--vk-error); }
+.vk-review-status[data-tone="attention"] > .vk-ui-icon { color: var(--vk-tertiary); }
+.vk-review-chip {
+  display: inline-flex; align-items: center; max-inline-size: 100%; padding: 2px var(--vk-space-2);
+  border: 1px solid var(--vk-outline); border-radius: var(--vk-radius-sm);
+  color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-caption-line-height);
 }
-.vk-review__old { font-weight: var(--vk-type-label-weight); }
-.vk-review__verdict { display: grid; gap: var(--vk-space-3); padding: var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-surface-container-low); min-inline-size: 0; }
-.vk-review-status { display: flex; align-items: center; gap: var(--vk-space-3); min-inline-size: 0; font-size: var(--vk-type-page-title-size); font-weight: var(--vk-type-section-weight); }
-.vk-review-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; inline-size: 40px; block-size: 40px; border-radius: var(--vk-radius-md); background: var(--vk-surface-container); color: var(--vk-on-surface-variant); }
-.vk-review-tile[data-tone="success"] { background: var(--vk-success-container); color: var(--vk-on-success-container); }
-.vk-review-tile[data-tone="error"] { background: var(--vk-error-container); color: var(--vk-on-error-container); }
-.vk-review-tile[data-tone="attention"] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
-.vk-review-message[data-muted] { color: var(--vk-on-surface-variant); }
-.vk-review__note, .vk-review-appeal { display: flex; align-items: center; gap: var(--vk-space-2); }
-.vk-review__note { font-size: var(--vk-type-body-size); font-weight: var(--vk-type-label-weight); }
-.vk-review__note > .vk-ui-icon { flex: none; }
-.vk-review-appeal { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+.vk-review__decided { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height); }
+/* #975 XB-06: the decision time's disclosure keeps a 44px hit area without growing its line. The
+   neighbouring rows are static text or sit a full gap away, never a second target. */
+.vk-review__decided .vk-time-disclosure { position: relative; min-block-size: 0; }
+.vk-review__decided .vk-time-disclosure::after { content: ""; position: absolute; inset-inline: 0; inset-block: calc((100% - 44px) / 2); }
+.vk-review-work {
+  display: grid; gap: var(--vk-space-1); min-inline-size: 0; padding: var(--vk-space-3) var(--vk-space-4);
+  border-radius: var(--vk-radius-lg); background: var(--vk-surface-container-low);
+}
+.vk-review-work__title { margin: 0 0 var(--vk-space-1); font-family: var(--vk-font-ui); font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-section-line-height); }
+.vk-review-work__row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--vk-space-2); min-inline-size: 0; color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
+.vk-review-work__row > .vk-ui-icon { flex: none; }
+.vk-review-work__row > .vk-ui-link,
+.vk-review-history__link > .vk-ui-link { display: inline-flex; align-items: center; min-block-size: var(--vk-size-hit-target); font-weight: var(--vk-type-label-weight); }
+.vk-review__note { color: var(--vk-on-surface); }
+.vk-review-work__current { color: var(--vk-on-surface); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); }
+.vk-review-message { display: grid; gap: var(--vk-space-1); min-inline-size: 0; }
+.vk-review-message__label { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); }
+.vk-review-message__text[data-muted] { color: var(--vk-on-surface-variant); }
+.vk-review-appeal { display: flex; align-items: center; gap: var(--vk-space-2); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
 .vk-review__appeal { display: grid; gap: var(--vk-space-2); }
 .vk-review__appeal .vk-review-appeal { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
 .vk-review-field { min-inline-size: 0; }
-.vk-review-history__entries { display: grid; gap: var(--vk-space-1); margin: 0; padding: 0; list-style: none; }
-.vk-review-history__entry { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--vk-space-3); row-gap: var(--vk-space-1); padding-block: var(--vk-space-2); min-inline-size: 0; }
-.vk-review-history__entry > :not(.vk-review-tile) { grid-column: 2; }
-.vk-review-history__entry > .vk-review-tile { grid-row: 1 / span 4; inline-size: 32px; block-size: 32px; }
-.vk-review-history__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--vk-space-1) var(--vk-space-2); }
-.vk-review-history__time, .vk-review-history__sub { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
-.vk-review-tag { display: inline-flex; align-items: center; padding: 2px var(--vk-space-2); border-radius: var(--vk-radius-sm); background: var(--vk-success-container); color: var(--vk-on-success-container); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-section-weight); }
-.vk-review-history__appeal { display: grid; gap: var(--vk-space-2); }
-.vk-review-actions { --vk-ui-control-radius: var(--vk-radius-control-48); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--vk-space-3); min-inline-size: 0; }
-.vk-review-actions:empty { display: none; }
-.vk-review-actions[data-layout="stack"] { grid-auto-flow: row; }
-.vk-review-actions > *, .vk-review-actions .vk-ui-button, .vk-review-actions a { inline-size: 100%; min-inline-size: 0; }
+/* Actions are as wide as their labels, on one row, the main action first; they stack full width
+   only when the card is narrow, which a 200% text size also reaches (rem scales with it). */
+.vk-review-actions { --vk-ui-control-radius: var(--vk-radius-control-48); display: flex; flex-wrap: wrap; gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-review-actions:not(:has(a, button)) { display: none; }
+.vk-review-actions > *, .vk-review-actions .vk-ui-button, .vk-review-actions a { max-inline-size: 100%; min-inline-size: 0; }
 .vk-review-actions :is(a, button, .vk-ui-button__label) { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 759.98px) { .vk-review-actions { grid-auto-flow: row; } }
+@container vk-review (max-width: 22rem) {
+  .vk-review-actions { flex-direction: column; }
+  .vk-review-actions > *, .vk-review-actions .vk-ui-button, .vk-review-actions a { inline-size: 100%; }
+}
+.vk-review-history { display: grid; min-inline-size: 0; border-block-start: 1px solid var(--vk-outline-variant); }
+.vk-review-history > .vk-ui-action { display: grid; }
+#desk-review-history-toggle { inline-size: 100%; min-block-size: var(--vk-size-hit-target); justify-content: flex-start; padding-inline: var(--vk-space-2); }
+#desk-review-history-toggle .vk-ui-button__label { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--vk-space-2); }
+.vk-review-history__entries { display: grid; gap: var(--vk-space-1); margin: 0; padding: 0; list-style: none; }
+.vk-review-history__entry { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--vk-space-3); row-gap: 2px; padding-block: var(--vk-space-2); min-inline-size: 0; }
+.vk-review-history__entry > :not(.vk-review-history__icon) { grid-column: 2; }
+.vk-review-history__icon { grid-row: 1; display: inline-flex; align-items: center; justify-content: center; inline-size: 24px; block-size: 24px; color: var(--vk-on-surface-variant); }
+.vk-review-history__icon[data-tone="success"] { color: var(--vk-success); }
+.vk-review-history__icon[data-tone="error"] { color: var(--vk-error); }
+.vk-review-history__icon[data-tone="attention"] { color: var(--vk-tertiary); }
+.vk-review-history__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vk-space-1) var(--vk-space-2); min-block-size: 24px; }
+.vk-review-history__time { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
+.vk-review-history__link { font-size: var(--vk-type-label-size); }
+.vk-review-tag { display: inline-flex; align-items: center; padding: 2px var(--vk-space-2); border-radius: var(--vk-radius-sm); background: var(--vk-success-container); color: var(--vk-on-success-container); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-section-weight); }
+.vk-review-history__appeal { display: grid; gap: var(--vk-space-2); justify-items: start; }
 .vk-review__chevron { display: inline-flex; vertical-align: middle; transition: transform var(--vk-duration-short) var(--vk-ease-emphasized); }
 [aria-expanded="true"] .vk-review__chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .vk-review__chevron { transition: none; } }
+/* QĐ-08: the Xem xét lại step stands in for the result with its own back arrow and title. */
+.vk-review-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-review-step__heading { display: flex; align-items: center; gap: var(--vk-space-2); min-inline-size: 0; margin-inline-start: calc(-1 * var(--vk-space-2)); }
+.vk-review-step__title { margin: 0; min-inline-size: 0; font-family: var(--vk-font-ui); font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-section-line-height); }
+.vk-review-step__context { display: flex; flex-wrap: wrap; gap: 0 var(--vk-space-2); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
 
 /* Bản đã gửi R8 (#1002, PUB-SUBMITTED-READ-01): one calm banner above the Reader's read-only paper.
  * The work title stays the page's largest text; the banner never repeats the content. */
@@ -4170,6 +4205,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-submitted-banner__edit > a { max-inline-size: 100%; }
 .vk-submitted-banner__edit > a .vk-ui-button__label { white-space: normal; overflow-wrap: anywhere; }
 .vk-submitted-state { margin-block-start: var(--vk-space-4); }
+/* The Reader's 36px tag pills (#711) keep their look; here each one gets a 44px hit area that
+   reaches only half of the 8px row gap, so wrapped rows never share a target. */
+.vk-submitted-content .vk-reader-tag { position: relative; }
+.vk-submitted-content .vk-reader-tag::after { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, calc((100% - 44px) / 2)); }
 @media (max-width: 759px) {
   .vk-submitted-banner { margin-block-end: min(var(--vk-space-6), 24px); }
 }
