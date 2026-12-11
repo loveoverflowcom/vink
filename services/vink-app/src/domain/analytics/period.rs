@@ -25,6 +25,25 @@ pub fn day_start(day: Date) -> OffsetDateTime {
     day.midnight().assume_offset(DAY_OFFSET)
 }
 
+/// Days of history the read model keeps (ANL-11): a 30-day period and the 30 days it is
+/// compared with fit inside.
+pub const RETAINED_DAYS: i64 = 90;
+
+/// The oldest day kept at `now`: today and the [`RETAINED_DAYS`] − 1 days before it.
+pub fn oldest_retained(now: OffsetDateTime) -> Date {
+    let today = day_of(now);
+    today
+        .checked_sub(Duration::days(RETAINED_DAYS - 1))
+        .unwrap_or(Date::MIN)
+}
+
+/// The days a rollup recomputes at `now` for a source complete from `coverage_from`: the retained
+/// days from the day collection started to today, that day included even when it began part-way.
+/// `None` when collection starts after today.
+pub fn retained(now: OffsetDateTime, coverage_from: OffsetDateTime) -> Option<DayRange> {
+    DayRange::new(day_of(coverage_from).max(oldest_retained(now)), day_of(now))
+}
+
 /// A half-open range of instants `[start, end)`; empty when `end <= start`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
@@ -95,6 +114,23 @@ impl DayRange {
         let last = self.first.previous_day()?;
         let first = last.checked_sub(Duration::days(self.days() - 1))?;
         Some(Self { first, last })
+    }
+
+    /// The range cut into consecutive ranges of at most `days` days (at least 1), newest first.
+    pub fn chunks_newest_first(&self, days: i64) -> Vec<DayRange> {
+        let days = days.max(1);
+        let mut chunks = Vec::new();
+        let mut last = self.last;
+        loop {
+            let first = last
+                .checked_sub(Duration::days(days - 1))
+                .map_or(self.first, |first| first.max(self.first));
+            chunks.push(Self { first, last });
+            match first.previous_day() {
+                Some(previous) if previous >= self.first => last = previous,
+                _ => return chunks,
+            }
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = Date> + use<> {

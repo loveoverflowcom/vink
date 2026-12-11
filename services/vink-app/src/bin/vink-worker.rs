@@ -10,7 +10,9 @@
 //! Acknowledged Notifications v1 events (#346) are pruned after their replay horizon, and work
 //! view windows and receipts (#341) once older than 24 hours (VIEW-11). The Ấn consumer
 //! (`vink_app::reputation_worker`, #646) applies `reputation_events` once a backfill set readiness
-//! (`VINK_WORKER_REPUTATION=disabled` stops it). The
+//! (`VINK_WORKER_REPUTATION=disabled` stops it). The Staff analytics job
+//! (`vink_app::analytics_worker`, #1028) rolls site-wide views up per Vietnam day every five
+//! minutes (`VINK_WORKER_ANALYTICS=disabled` stops it); a failed pass only delays its numbers. The
 //! notification relay (`vink_app::notification_relay`, T-02 CHOICE-16 A) is a loop of this
 //! process; it starts when `VINK_NOTIFICATIONS_INGEST_SOCKET` and `VINK_NOTIFICATIONS_SERVER_UID`
 //! name the Notification Service's ingest socket (#347, T-07 CHOICE-21 A) and is supervised like
@@ -82,6 +84,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let analytics = match vink_app::analytics_worker::AnalyticsSettings::from_lookup(|key| {
+        std::env::var(key).ok()
+    }) {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("vink-worker: invalid configuration: {error}");
+            return ExitCode::from(2);
+        }
+    };
     let relay = match RelayTransport::from_lookup(|key| std::env::var(key).ok()) {
         Ok(transport) => transport,
         Err(error) => {
@@ -100,7 +111,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    tokio.block_on(run(config, outbox, evaluation, reputation, relay))
+    tokio.block_on(run(
+        config, outbox, evaluation, reputation, analytics, relay,
+    ))
 }
 
 /// What the startup probe found. `ready` is logged only when the queue tables answered.
@@ -132,6 +145,7 @@ async fn run(
     settings: OutboxSettings,
     eval_settings: vink_app::evaluation_worker::EvaluationSettings,
     reputation_settings: vink_app::reputation_worker::ReputationSettings,
+    analytics_settings: vink_app::analytics_worker::AnalyticsSettings,
     relay_transport: Option<RelayTransport>,
 ) -> ExitCode {
     // Listen for SIGINT/SIGTERM before any probe, so a signal during startup is a clean stop.
@@ -176,8 +190,13 @@ async fn run(
         consumers = vink_app::domain::discussion::outbox::Consumer::ALL
             .map(|consumer| consumer.code())
             .join(","),
-        jobs = "discussion_outbox,rate_limit_prune,outbox_retention,notification_retention,work_view_retention,work_evaluation,reputation",
+        jobs = "discussion_outbox,rate_limit_prune,outbox_retention,notification_retention,work_view_retention,work_evaluation,reputation,analytics",
         reputation = if reputation_settings.enabled {
+            "enabled"
+        } else {
+            "disabled"
+        },
+        analytics = if analytics_settings.enabled {
             "enabled"
         } else {
             "disabled"
@@ -258,6 +277,11 @@ async fn run(
             vink_app::reputation_worker::ReputationWorker::new(pool.clone(), reputation_settings);
         tokio::spawn(worker.run(stopped.clone()))
     });
+    // Disabled, the job only records that it is off and ends.
+    let mut analytics = Some(tokio::spawn(
+        vink_app::analytics_worker::AnalyticsWorker::new(pool.clone(), analytics_settings)
+            .run(stopped.clone()),
+    ));
     let mut relay = match relay_transport {
         None => None,
         Some(transport) => {
@@ -322,6 +346,13 @@ async fn run(
                 }
                 reputation = None;
             }
+            joined = async { analytics.as_mut().expect("guarded").await }, if analytics.is_some() => {
+                match joined {
+                    Ok(()) => tracing::info!("analytics job loop finished"),
+                    Err(error) => tracing::error!(panicked = error.is_panic(), "analytics job loop failed"),
+                }
+                analytics = None;
+            }
             joined = async { evaluation.as_mut().expect("guarded").await }, if evaluation.is_some() => {
                 match joined {
                     Ok(()) => tracing::info!("evaluation worker loop finished"),
@@ -356,9 +387,16 @@ async fn run(
     }
     if fenced {
         // A database restored underneath: stop every job now; open transactions roll back.
-        for task in [&outbox, &relay, &evaluation, &reputation, &taxonomy]
-            .into_iter()
-            .flatten()
+        for task in [
+            &outbox,
+            &relay,
+            &evaluation,
+            &reputation,
+            &analytics,
+            &taxonomy,
+        ]
+        .into_iter()
+        .flatten()
         {
             task.abort();
         }
@@ -404,6 +442,15 @@ async fn run(
         tracing::error!(
             panicked = error.is_panic(),
             "reputation consumer failed during drain"
+        );
+        code = ExitCode::FAILURE;
+    }
+    if let Some(task) = analytics
+        && let Err(error) = task.await
+    {
+        tracing::error!(
+            panicked = error.is_panic(),
+            "analytics job failed during drain"
         );
         code = ExitCode::FAILURE;
     }

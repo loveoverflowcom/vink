@@ -6,6 +6,7 @@
 
 mod abuse;
 mod account_deletion;
+pub mod analytics;
 mod author_discovery;
 pub use author_discovery::AUTHOR_SEARCH_SQL;
 mod author_works;
