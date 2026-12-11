@@ -14,6 +14,7 @@
 
 mod content;
 mod dto;
+mod groups;
 mod members;
 mod responses;
 mod search;
@@ -36,6 +37,7 @@ use crate::domain::analytics::compare::compare;
 use crate::domain::analytics::period::Period;
 use crate::domain::analytics::reading::{Cell, Status};
 use crate::persistence::analytics::{self, Failure};
+use content::ContentInput;
 use views::ViewsInput;
 
 /// How long a read waits for one of the analytics permits.
@@ -121,49 +123,76 @@ async fn overview(
     let now = analytics.now();
     let period = Period::resolve(period_dto.kind(), now).ok_or(ApiError::Internal)?;
     let range = views::read_range(period).ok_or(ApiError::Internal)?;
-    let input = read_views(&state, range).await;
+    let pool = state.vink.store().pool();
+    // One block at a time: a request never holds both permits.
+    let views_input = match read_block(analytics, "views", || {
+        analytics::read_views(pool, range, STATEMENT_TIMEOUT_MS)
+    })
+    .await
+    {
+        Read::Off => ViewsInput::Off,
+        Read::Failed(reason) => ViewsInput::Failed(reason),
+        Read::Done(read) => ViewsInput::Read(read),
+    };
+    let windows = content::windows(period);
+    let content_input = match read_block(analytics, "content", || {
+        analytics::read_content(pool, &windows, STATEMENT_TIMEOUT_MS)
+    })
+    .await
+    {
+        Read::Off => ContentInput::Off,
+        Read::Failed(reason) => ContentInput::Failed(reason),
+        Read::Done(read) => ContentInput::Read(read),
+    };
     Ok(Wired(overview_dto(
         period_dto,
         period,
-        &input,
+        &views_input,
+        &content_input,
         analytics.traffic_url.as_deref(),
         now,
     )))
 }
 
-/// Read the views source under one permit; a failure becomes the block's reason.
-async fn read_views(
-    state: &AppState,
-    range: crate::domain::analytics::period::DayRange,
-) -> ViewsInput {
-    let analytics = &state.staff_analytics;
+/// What one block's read obtained.
+enum Read<T> {
+    Off,
+    Failed(ReasonDto),
+    Done(T),
+}
+
+/// Read one block under one permit; a failure becomes the block's reason.
+async fn read_block<T, F>(
+    analytics: &StaffAnalytics,
+    block: &'static str,
+    read: impl FnOnce() -> F,
+) -> Read<T>
+where
+    F: std::future::Future<Output = Result<T, Failure>>,
+{
     if !analytics.serving {
-        return ViewsInput::Off;
+        return Read::Off;
     }
     let permit = tokio::time::timeout(PERMIT_WAIT, analytics.permits.clone().acquire_owned()).await;
     let Ok(Ok(_permit)) = permit else {
-        tracing::warn!(
-            block = "views",
-            reason = "read_capacity",
-            "analytics read refused"
-        );
-        return ViewsInput::Failed(ReasonDto::ReadCapacity);
+        tracing::warn!(block, reason = "read_capacity", "analytics read refused");
+        return Read::Failed(ReasonDto::ReadCapacity);
     };
-    let read = analytics::read_views(state.vink.store().pool(), range, STATEMENT_TIMEOUT_MS);
-    let (reason, label) = match tokio::time::timeout(READ_BOUND, read).await {
-        Ok(Ok(read)) => return ViewsInput::Read(read),
+    let (reason, label) = match tokio::time::timeout(READ_BOUND, read()).await {
+        Ok(Ok(read)) => return Read::Done(read),
         Ok(Err(Failure::Timeout)) | Err(_) => (ReasonDto::ReadTimeout, "read_timeout"),
         Ok(Err(_)) => (ReasonDto::ReadFailed, "read_failed"),
     };
-    tracing::warn!(block = "views", reason = label, "analytics read failed");
-    ViewsInput::Failed(reason)
+    tracing::warn!(block, reason = label, "analytics read failed");
+    Read::Failed(reason)
 }
 
-/// The response for `period`, given what the views read obtained.
+/// The response for `period`, given what the views and content reads obtained.
 fn overview_dto(
     period_dto: PeriodDto,
     period: Period,
     views_input: &ViewsInput,
+    content_input: &ContentInput,
     traffic_url: Option<&str>,
     now: OffsetDateTime,
 ) -> OverviewDto {
@@ -185,7 +214,7 @@ fn overview_dto(
         previous_first_day: previous.map(|range| day(range.first())),
         previous_last_day: previous.map(|range| day(range.last())),
         views: views::block(period, views_input, now),
-        content: content::block(compared),
+        content: content::block(period, content_input, now),
         responses: responses::block(compared),
         members: members::block(compared),
         search: search::block(),

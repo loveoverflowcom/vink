@@ -52,11 +52,30 @@ pub struct Rate {
     #[prost(int64, optional, tag = "3")]
     pub denominator: ::core::option::Option<i64>,
 }
-/// A table whose rows a later slice adds (groups, Top-K); only its state in this revision.
+/// One row of a group table: the views of the group in the period.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GroupRow {
+    #[prost(enumeration = "GroupKind", tag = "1")]
+    pub kind: i32,
+    /// The tag's catalog identity and current label, present exactly on a TAG row.
+    #[prost(string, optional, tag = "2")]
+    pub tag_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
+    /// The views in the period, with the change from the previous period (absent on a HIDDEN row).
+    #[prost(message, optional, tag = "4")]
+    pub views: ::core::option::Option<Count>,
+}
+/// A table: its state and its rows. `by_form` and `by_theme` carry `groups` while their state
+/// shows values (#1031): visible groups by views, most first; in `by_form` the rows add up to the
+/// site's views, in `by_theme` they overlap (a work may carry several themes, or none) and never
+/// add up to it. A hidden group has no row of its own. The Top tables add their rows in #1032.
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Table {
     #[prost(message, optional, tag = "1")]
     pub status: ::core::option::Option<Status>,
+    #[prost(message, repeated, tag = "2")]
+    pub groups: ::prost::alloc::vec::Vec<GroupRow>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Day {
@@ -91,9 +110,14 @@ pub struct ContentBlock {
     pub old_works_viewed: ::core::option::Option<Count>,
     #[prost(message, optional, tag = "4")]
     pub old_works_views: ::core::option::Option<Count>,
+    /// Coverage of `new_works` (#1031): public works left out because their first publication time
+    /// is not exact and may fall in the period (`unknown`, or `legacy` with a pointer time on or
+    /// after the period's first day). Not compared.
+    #[prost(message, optional, tag = "5")]
+    pub excluded_works: ::core::option::Option<Count>,
 }
 /// ANL-M-07..09.
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ResponsesBlock {
     #[prost(message, optional, tag = "1")]
     pub top_endorsed: ::core::option::Option<Table>,
@@ -279,6 +303,9 @@ pub enum Reason {
     ServingDisabled = 8,
     /// The worker runs with the source's job switched off.
     JobDisabled = 9,
+    /// The source's last complete pass did not compute this period's window (it is older than the
+    /// period); the next pass will.
+    NotComputed = 10,
 }
 impl Reason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -297,6 +324,7 @@ impl Reason {
             Self::Inconsistent => "REASON_INCONSISTENT",
             Self::ServingDisabled => "REASON_SERVING_DISABLED",
             Self::JobDisabled => "REASON_JOB_DISABLED",
+            Self::NotComputed => "REASON_NOT_COMPUTED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -312,6 +340,7 @@ impl Reason {
             "REASON_INCONSISTENT" => Some(Self::Inconsistent),
             "REASON_SERVING_DISABLED" => Some(Self::ServingDisabled),
             "REASON_JOB_DISABLED" => Some(Self::JobDisabled),
+            "REASON_NOT_COMPUTED" => Some(Self::NotComputed),
             _ => None,
         }
     }
@@ -367,6 +396,43 @@ impl Comparison {
             "COMPARISON_UNAVAILABLE" => Some(Self::Unavailable),
             "COMPARISON_CURRENT_INCOMPLETE" => Some(Self::CurrentIncomplete),
             "COMPARISON_PREVIOUS_INCOMPLETE" => Some(Self::PreviousIncomplete),
+            _ => None,
+        }
+    }
+}
+/// What a row of a group table counts (#1031).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum GroupKind {
+    Unspecified = 0,
+    /// A catalog tag: a form in `by_form`, a root theme in `by_theme`.
+    Tag = 1,
+    /// `by_form` only: the works without a form ("Chưa phân loại").
+    Unclassified = 2,
+    /// `by_form` only: the main groups the disclosure rule hides, together. Its value is the total
+    /// minus the other rows; it has no change.
+    Hidden = 3,
+}
+impl GroupKind {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "GROUP_KIND_UNSPECIFIED",
+            Self::Tag => "GROUP_KIND_TAG",
+            Self::Unclassified => "GROUP_KIND_UNCLASSIFIED",
+            Self::Hidden => "GROUP_KIND_HIDDEN",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "GROUP_KIND_UNSPECIFIED" => Some(Self::Unspecified),
+            "GROUP_KIND_TAG" => Some(Self::Tag),
+            "GROUP_KIND_UNCLASSIFIED" => Some(Self::Unclassified),
+            "GROUP_KIND_HIDDEN" => Some(Self::Hidden),
             _ => None,
         }
     }

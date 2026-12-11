@@ -425,10 +425,19 @@ Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); 
           Metrics — #analytics-views-site “Lượt xem toàn site” (lượt xem, có so sánh)
           Table #analytics-views-days — caption “Lượt xem theo ngày”, cột Ngày | Lượt xem, mỗi ngày một dòng.
             Khi không ngày nào có số: một câu thay bảng, ví dụ “Ẩn vì mẫu nhỏ ở cả 30 ngày”
-          Metrics — #analytics-views-form “Theo thể loại”, #analytics-views-theme “Theo chủ đề”
-            (bảng; lát này mới có trạng thái, chưa có hàng)
+          Table #analytics-views-form — caption “Theo thể loại”, cột Thể loại | Lượt xem (#1031). Mỗi nhóm
+            hiện được một dòng, nhiều lượt nhất trước: nhãn thể loại, “Chưa phân loại”, và một dòng cuối
+            “Các thể loại ẩn vì mẫu nhỏ” khi luật ANL-03 ẩn nhóm. Ô Lượt xem: số + đơn vị + tỷ trọng
+            trong lượt xem toàn site (các dòng cộng thành tổng), rồi dòng so sánh như ô số (dòng ẩn
+            không so). Dưới bảng một câu: phân loại theo bản đang công khai, áp cho cả lịch sử.
+          Table #analytics-views-theme — caption “Theo chủ đề”, cột Chủ đề | Lượt xem; chỉ chủ đề hiện được,
+            không có tỷ trọng. Dưới bảng một câu: một tác phẩm có thể mang nhiều chủ đề nên các dòng
+            không cộng thành tổng.
+            Khi bảng không có dòng (trạng thái không cho số, hay mọi nhóm bị ẩn): một ô số như các ô khác,
+            với nhãn trạng thái. Bảng chủ đề `observed` mà không có dòng: “Chưa tác phẩm nào có chủ đề”.
         Region #analytics-content — H2 “Nội dung” (ANL-M-04..06): tác phẩm mới, tác giả có tác phẩm mới,
-          bài cũ còn được đọc, lượt xem bài cũ
+          bài cũ còn được đọc, lượt xem bài cũ. Ô “Tác phẩm mới” thêm một dòng độ phủ khi
+          `excluded_works` có số lớn hơn 0: “Không tính N tác phẩm chưa rõ ngày công khai đầu” (#1031)
         Region #analytics-responses — H2 “Phản hồi” (ANL-M-07..09): Top Thấm hiện tại, Top nhận xét công khai,
           nhận xét gốc còn công khai, phản hồi còn công khai
         Region #analytics-members — H2 “Thành viên” (ANL-M-10..12): tài khoản mới; người đóng góp trong
@@ -449,8 +458,8 @@ Sizing: nội dung theo `.vk-admin-main` (≤ 64rem). Ô số trong khối dùng
   `repeat(auto-fit, minmax(min(100%, 14rem), 1fr))`, khoảng `--vk-space-3`. Khối là `Surface` Low, padding S6,
   radius Md, như thẻ Hệ thống. Không có chiều cao cố định.
 Responsive: khi rộng, mỗi khối xếp 2–4 ô một hàng; khi hẹp hoặc chữ 200% thì một ô một hàng. Các khối luôn
-  một cột. Bảng ngày hai cột vừa 320 px, không cuộn ngang; với chữ 200% ngày được xuống dòng, chỉ
-  ngay trước năm. Segmented đặt dưới legend khi nhóm hẹp hơn 35rem (hành vi có sẵn của UI System).
+  một cột. Bảng ngày và hai bảng nhóm có hai cột, dùng chung mẫu bảng ngày, vừa 320 px, không cuộn ngang;
+  với chữ 200% ngày được xuống dòng, chỉ ngay trước năm, còn nhãn nhóm và dòng so sánh tự xuống dòng. Segmented đặt dưới legend khi nhóm hẹp hơn 35rem (hành vi có sẵn của UI System).
 Scroll: chỉ cuộn chính; không có vùng cuộn riêng hay sticky.
 Overlays: không có.
 Themes: sáng/tối chung cấu trúc. Nền khối `--vk-surface-container-low`, nền ô `--vk-bg-content`. Trạng thái
@@ -485,7 +494,7 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 | `stale` | Số + “Số cũ, cập nhật lúc …”, kèm lý do nếu có | Chờ nguồn chạy lại |
 | `unavailable` | “Không đọc được nguồn” + lý do theo `reason` | “Đọc lại” |
 | `disabled` | “Đang tắt” + lý do (`serving_disabled`: máy chủ đang tắt phục vụ số Thống kê; `job_disabled`: job tổng hợp đang tắt) | Bật lại ở cấu hình server |
-| `not_implemented` | “Chưa có nguồn” | Lát của khối (#1031–#1035) |
+| `not_implemented` | “Chưa có nguồn” | Lát của khối (#1032–#1035) |
 | Trạng thái lạ trên wire | “Máy chủ báo trạng thái chưa hỗ trợ”, không số | — |
 | Cả lần đọc lỗi (mạng, 429, 503, 422) | InlineNotice + “Thử lại”. Nếu đang có số cùng kỳ: giữ số và ghi rõ đó là lần đọc trước | “Thử lại” |
 | Hết phiên, mất ghế | Response 401 hay `403 staff_ineligible` đưa về cổng phiên chung; shell và số bị gỡ | Đăng nhập lại |
@@ -495,7 +504,7 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 `reason` hiện bằng câu cố định: `source_timeout`, `source_lock`, `source_storage` nói lượt tổng hợp gần nhất
 quá giờ, không lấy được khóa hay không dùng được cơ sở dữ liệu; `read_timeout`, `read_failed`,
 `read_capacity` nói lần đọc này quá giờ, lỗi cơ sở dữ liệu hay hết chỗ đọc; `inconsistent` nói dữ liệu tổng
-hợp mâu thuẫn nên khối không được công bố. So sánh (`Change`) chỉ hiện khi ô có số: `delta` thành “Tăng/Giảm
+hợp mâu thuẫn nên khối không được công bố; `not_computed` nói lượt tổng hợp gần nhất chưa tính kỳ này. So sánh (`Change`) chỉ hiện khi ô có số: `delta` thành “Tăng/Giảm
 N (±x,y%) so với kỳ trước”, `new` thành “Mới phát sinh”, `unchanged` thành “Không đổi (cả hai kỳ bằng 0)”.
 Các giá trị khác nêu lý do không so sánh. Phần trăm tính từ tử/mẫu trên wire, làm tròn tới một chữ số thập
 phân (nửa đơn vị làm tròn ra xa 0) và luôn đi kèm tử/mẫu hoặc chênh lệch tuyệt đối.

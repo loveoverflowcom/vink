@@ -12,7 +12,8 @@ use vink_intl::{absolute, format_vi_count, utc_instant};
 
 use crate::api::Failure;
 use crate::api::analytics::{
-    Change, Comparison, Count, Day, Overview, Period, Rate, Reason, State, Status,
+    Change, Comparison, Count, Day, GroupKind, GroupRow, Overview, Period, Rate, Reason, State,
+    Status, Table,
 };
 
 pub fn period_label(period: Period) -> &'static str {
@@ -47,6 +48,7 @@ pub fn reason_label(reason: Reason) -> &'static str {
         Reason::Inconsistent => "Dữ liệu tổng hợp mâu thuẫn nên khối này không được công bố.",
         Reason::ServingDisabled => "Máy chủ đang tắt phục vụ số Thống kê.",
         Reason::JobDisabled => "Job tổng hợp đang tắt.",
+        Reason::NotComputed => "Lượt tổng hợp gần nhất chưa tính kỳ này.",
         Reason::Unknown => "Máy chủ báo một lý do chưa hỗ trợ.",
     }
 }
@@ -179,13 +181,66 @@ pub fn rate_sample(rate: &Rate, unit: &str) -> Option<String> {
     ))
 }
 
-/// A table of this revision has a state but no rows yet (#1031, #1032 add them).
+/// A Top table of this revision has a state but no rows yet (#1032 adds them).
 pub fn table_shown(status: &Status) -> Shown {
     if status.state.shows_value() {
         Shown::Label("Máy chủ đã có số; trang này chưa hiển thị hàng của bảng")
     } else {
         Shown::Label(state_label(status.state))
     }
+}
+
+/// A group table without rows (#1031): the state's words, or `empty` when the state shows values
+/// and no group has any.
+pub fn group_table_shown(table: &Table, empty: &'static str) -> Shown {
+    if table.status.state.shows_value() {
+        Shown::Label(empty)
+    } else {
+        Shown::Label(state_label(table.status.state))
+    }
+}
+
+/// The first cell of a group row: the tag's label, or what the row stands for.
+pub fn group_label(row: &GroupRow) -> String {
+    match row.kind {
+        GroupKind::Tag => row
+            .label
+            .clone()
+            .filter(|label| !label.trim().is_empty())
+            .unwrap_or_else(|| "Nhóm chưa có tên".to_owned()),
+        GroupKind::Unclassified => "Chưa phân loại".to_owned(),
+        GroupKind::Hidden => "Các thể loại ẩn vì mẫu nhỏ".to_owned(),
+        GroupKind::Unknown => "Nhóm máy chủ chưa hỗ trợ".to_owned(),
+    }
+}
+
+/// The views cell of a group row: the number and, for main groups, its share of the site's views
+/// (`site`, when shown). Partial and stale numbers say so, like the day cells.
+pub fn group_cell(row: &GroupRow, site: Option<i64>) -> String {
+    let shown = count_shown(&row.views, "lượt xem");
+    let share = shown
+        .value()
+        .zip(site)
+        .and_then(|(value, site)| percent(value, site));
+    let mut text = shown.text();
+    if let Some(share) = share {
+        text = format!("{text} · {share}");
+    }
+    match (shown.value(), row.views.status.state) {
+        (Some(_), State::Partial) => format!("{text} · thiếu một phần"),
+        (Some(_), State::Stale) => format!("{text} · số cũ"),
+        _ => text,
+    }
+}
+
+/// The coverage of new works (ANL-M-04): how many works the count leaves out because their first
+/// publication time is not exact. Nothing when none is left out or the number is not shown.
+pub fn coverage_line(excluded: &Count) -> Option<String> {
+    let count = excluded.shown().filter(|count| *count > 0)?;
+    Some(format!(
+        "Không tính {} tác phẩm chưa rõ ngày công khai đầu",
+        format_vi_count(count)
+    ))
 }
 
 /// The comparison line, only for a number that is shown.
@@ -678,9 +733,38 @@ mod tests {
             days_summary(&overview.views.days).as_deref(),
             Some("Ẩn vì mẫu nhỏ ở cả 7 ngày")
         );
+        // Main groups: Thơ, “Chưa phân loại” and the rest hidden for a small sample, with shares.
+        let site = overview.views.site.shown();
+        let rows: Vec<_> = overview
+            .views
+            .by_form
+            .groups
+            .iter()
+            .map(|row| (group_label(row), group_cell(row, site)))
+            .collect();
         assert_eq!(
-            table_shown(&overview.views.by_form.status),
-            Shown::Label("Chưa có nguồn")
+            rows,
+            [
+                ("Thơ".to_owned(), "353 lượt xem · 53,1%".to_owned()),
+                (
+                    "Chưa phân loại".to_owned(),
+                    "180 lượt xem · 27,1%".to_owned()
+                ),
+                (
+                    "Các thể loại ẩn vì mẫu nhỏ".to_owned(),
+                    "132 lượt xem · 19,8%".to_owned()
+                ),
+            ]
+        );
+        let theme = &overview.views.by_theme.groups;
+        assert_eq!(theme.len(), 1);
+        assert_eq!(
+            (group_label(&theme[0]), group_cell(&theme[0], None)),
+            ("Gia đình".to_owned(), "485 lượt xem".to_owned())
+        );
+        assert_eq!(
+            coverage_line(&overview.content.excluded_works).as_deref(),
+            Some("Không tính 3 tác phẩm chưa rõ ngày công khai đầu")
         );
         assert_eq!(
             rate_shown(&overview.members.return_day_7),
@@ -820,5 +904,80 @@ mod tests {
             Settle::EndsSession(Failure::Ineligible)
         );
         assert!(reader.shown().is_none(), "a lost seat removes the numbers");
+    }
+
+    fn row(kind: &str, label: Option<&str>, state: State, value: Option<i64>) -> GroupRow {
+        serde_json::from_value(serde_json::json!({
+            "kind": kind,
+            "label": label,
+            "views": { "status": { "state": state.key() }, "value": value },
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn group_rows_name_their_group_and_never_show_a_hidden_number() {
+        let tag = row("tag", Some("Tản văn"), State::Observed, Some(20));
+        assert_eq!(group_label(&tag), "Tản văn");
+        assert_eq!(group_cell(&tag, Some(80)), "20 lượt xem · 25,0%");
+        assert_eq!(group_cell(&tag, None), "20 lượt xem");
+        assert_eq!(group_cell(&tag, Some(0)), "20 lượt xem");
+        let blank = row("tag", Some("  "), State::Observed, Some(1));
+        assert_eq!(group_label(&blank), "Nhóm chưa có tên");
+        assert_eq!(
+            group_label(&row("unclassified", None, State::Observed, Some(5))),
+            "Chưa phân loại"
+        );
+        assert_eq!(
+            group_label(&row("later", None, State::Observed, Some(5))),
+            "Nhóm máy chủ chưa hỗ trợ"
+        );
+        assert_eq!(
+            group_cell(&row("tag", Some("Thơ"), State::Partial, Some(7)), Some(70)),
+            "7 lượt xem · 10,0% · thiếu một phần"
+        );
+        assert_eq!(
+            group_cell(&row("tag", Some("Thơ"), State::Stale, Some(7)), None),
+            "7 lượt xem · số cũ"
+        );
+        // A value beside a state that shows none is dropped, and so is its share.
+        let suppressed = row("tag", Some("Thơ"), State::Suppressed, Some(7));
+        assert_eq!(
+            group_cell(&suppressed, Some(70)),
+            state_label(State::Suppressed)
+        );
+    }
+
+    #[test]
+    fn a_table_without_rows_says_why() {
+        let table = |state: State| -> Table {
+            serde_json::from_value(serde_json::json!({ "status": { "state": state.key() } }))
+                .unwrap()
+        };
+        assert_eq!(
+            group_table_shown(&table(State::Observed), "Chưa có lượt xem"),
+            Shown::Label("Chưa có lượt xem")
+        );
+        assert_eq!(
+            group_table_shown(&table(State::NotImplemented), "Chưa có lượt xem"),
+            Shown::Label("Chưa có nguồn")
+        );
+        assert_eq!(
+            group_table_shown(&table(State::Suppressed), "Chưa có lượt xem"),
+            Shown::Label(state_label(State::Suppressed))
+        );
+    }
+
+    #[test]
+    fn coverage_is_said_only_when_works_are_left_out() {
+        assert_eq!(coverage_line(&count(State::Observed, Some(0), None)), None);
+        assert_eq!(
+            coverage_line(&count(State::Unavailable, Some(4), None)),
+            None
+        );
+        assert_eq!(
+            coverage_line(&count(State::Stale, Some(1234), None)).as_deref(),
+            Some("Không tính 1.234 tác phẩm chưa rõ ngày công khai đầu")
+        );
     }
 }

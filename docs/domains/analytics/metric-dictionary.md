@@ -80,7 +80,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Riêng tư / ẩn ô | Ô dưới 5 tác phẩm hoặc dưới 3 tác giả → `suppressed`; ẩn bổ sung ít nhất một ô khác khi chỉ một ô bị ẩn (tổng − các ô hiện = ô ẩn). Áp cho từng ngày của chuỗi. Thiếu nhóm độc lập thì chỉ trả mức toàn site. |
 | Độ trễ | Chung |
 | Backfill | Như ANL-M-01 |
-| Giới hạn | Nếu một tác phẩm mang nhiều tag `form`, chọn theo thứ tự hiển thị của catalog (quy tắc kỹ thuật, ghi ở #1031). |
+| Giới hạn | Snapshot metadata giữ tối đa một tag `form` (slot 0, khóa của snapshot), nên không cần chọn giữa nhiều `form`. Tag đã gộp đi theo chuỗi gộp; tag cuối đã ngừng dùng thì tác phẩm là “Chưa phân loại” ([quy tắc của #1031](implementation.md#nhóm-và-xu-hướng-nội-dung-1031)). |
 
 ### ANL-M-03 · Lượt xem theo chủ đề
 
@@ -318,7 +318,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Metric | Nhóm | Căn cứ |
 | --- | --- | --- |
 | ANL-M-01, M-04, M-05, M-06, M-07, M-08, M-09, M-11, M-12 | Làm được từ dữ liệu có sẵn | Bảng owner hiện có trong DB App; chỉ cần job và rollup `analytics_*` |
-| ANL-M-02, M-03 | Có sẵn, cần chốt quy tắc gán | Taxonomy V2 có `form`/`theme`; quy tắc chọn một `form` ghi ở #1031 |
+| ANL-M-02, M-03 | Có sẵn, cần chốt quy tắc gán | Taxonomy V2 có `form`/`theme`; quy tắc gán ghi ở [#1031](implementation.md#nhóm-và-xu-hướng-nội-dung-1031) |
 | ANL-M-10 | Cần hợp đồng mới | App không đọc DB Identity; cần RPC private số theo ngày (#1034) |
 | ANL-M-13 | Cần tín hiệu mới | Không có nguồn bền; cần bộ đếm thụ động (#1035) |
 | Traffic (ANL-09) | Không đủ quyền / chưa xác minh | Zone/dataset Cloudflare `UNKNOWN`; R1 chỉ là liên kết tùy chọn |

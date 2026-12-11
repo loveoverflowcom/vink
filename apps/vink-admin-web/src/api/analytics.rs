@@ -120,6 +120,7 @@ pub enum Reason {
     Inconsistent,
     ServingDisabled,
     JobDisabled,
+    NotComputed,
     #[serde(other)]
     Unknown,
 }
@@ -136,6 +137,7 @@ impl Reason {
             Self::Inconsistent => "inconsistent",
             Self::ServingDisabled => "serving_disabled",
             Self::JobDisabled => "job_disabled",
+            Self::NotComputed => "not_computed",
             Self::Unknown => "unknown",
         }
     }
@@ -151,6 +153,7 @@ impl Reason {
             Ok(wire::Reason::Inconsistent) => Self::Inconsistent,
             Ok(wire::Reason::ServingDisabled) => Self::ServingDisabled,
             Ok(wire::Reason::JobDisabled) => Self::JobDisabled,
+            Ok(wire::Reason::NotComputed) => Self::NotComputed,
             Ok(wire::Reason::Unspecified) | Err(_) => Self::Unknown,
         }
     }
@@ -297,17 +300,81 @@ impl Rate {
     }
 }
 
-/// A table whose rows a later slice adds (#1031, #1032); only its state in this revision.
+/// What a row of a group table counts (#1031).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupKind {
+    /// A form or a root theme of the catalog, named by its label.
+    Tag,
+    /// “Chưa phân loại”: works without a form.
+    Unclassified,
+    /// The main groups the disclosure rule hides, together.
+    Hidden,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl GroupKind {
+    fn from_wire(value: i32) -> Self {
+        match wire::GroupKind::try_from(value) {
+            Ok(wire::GroupKind::Tag) => Self::Tag,
+            Ok(wire::GroupKind::Unclassified) => Self::Unclassified,
+            Ok(wire::GroupKind::Hidden) => Self::Hidden,
+            Ok(wire::GroupKind::Unspecified) | Err(_) => Self::Unknown,
+        }
+    }
+}
+
+/// One row of a group table: the group's views in the period.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct GroupRow {
+    #[serde(default)]
+    pub kind: GroupKind,
+    /// The catalog label of a [`GroupKind::Tag`] row.
+    pub label: Option<String>,
+    #[serde(default)]
+    pub views: Count,
+}
+
+impl GroupRow {
+    /// The kind as the page's `data-kind` attribute.
+    pub fn kind_key(&self) -> &'static str {
+        match self.kind {
+            GroupKind::Tag => "tag",
+            GroupKind::Unclassified => "unclassified",
+            GroupKind::Hidden => "hidden",
+            GroupKind::Unknown => "unknown",
+        }
+    }
+
+    fn from_wire(value: wire::GroupRow) -> Self {
+        Self {
+            kind: GroupKind::from_wire(value.kind),
+            label: value.label,
+            views: Count::from_wire(value.views),
+        }
+    }
+}
+
+/// A table: its state and, for a group table that shows values, its rows (#1031). The Top tables
+/// add their rows in #1032.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Table {
     #[serde(default)]
     pub status: Status,
+    #[serde(default)]
+    pub groups: Vec<GroupRow>,
 }
 
 impl Table {
     fn from_wire(value: Option<wire::Table>) -> Self {
+        let Some(value) = value else {
+            return Self::default();
+        };
         Self {
-            status: Status::from_wire(value.and_then(|table| table.status)),
+            status: Status::from_wire(value.status),
+            groups: value.groups.into_iter().map(GroupRow::from_wire).collect(),
         }
     }
 }
@@ -337,6 +404,8 @@ pub struct ContentBlock {
     pub new_authors: Count,
     pub old_works_viewed: Count,
     pub old_works_views: Count,
+    /// Coverage of `new_works`: works left out because their first publication time is not exact.
+    pub excluded_works: Count,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -442,6 +511,7 @@ impl proto::Decode for Overview {
                 new_authors: Count::from_wire(content.new_authors),
                 old_works_viewed: Count::from_wire(content.old_works_viewed),
                 old_works_views: Count::from_wire(content.old_works_views),
+                excluded_works: Count::from_wire(content.excluded_works),
             },
             responses: ResponsesBlock {
                 top_endorsed: Table::from_wire(responses.top_endorsed),
@@ -509,13 +579,50 @@ pub(crate) mod tests {
                 .all(|day| day.views.shown().is_none()
                     && day.views.status.state == State::Suppressed)
         );
-        assert_eq!(json.content.new_works.status.state, State::NotImplemented);
+        assert_eq!(json.content.new_works.shown(), Some(12));
+        assert_eq!(json.content.excluded_works.shown(), Some(3));
+        assert_eq!(
+            json.responses.root_comments.status.state,
+            State::NotImplemented
+        );
+        let groups: Vec<_> = json
+            .views
+            .by_form
+            .groups
+            .iter()
+            .map(|row| (row.kind, row.label.as_deref(), row.views.shown()))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                (GroupKind::Tag, Some("Thơ"), Some(353)),
+                (GroupKind::Unclassified, None, Some(180)),
+                (GroupKind::Hidden, None, Some(132)),
+            ]
+        );
+        assert_eq!(json.views.by_theme.groups.len(), 1);
         assert_eq!(json.members.contributors_day.change, None);
         assert_eq!(
             json.views.site.change.as_ref().map(|c| c.comparison),
             Some(Comparison::Delta)
         );
         assert_eq!(json.traffic.https_url(), Some("https://stats.example/vink"));
+    }
+
+    #[test]
+    fn a_group_kind_from_a_newer_server_is_unknown() {
+        let row = GroupRow::from_wire(wire::GroupRow {
+            kind: 42,
+            tag_id: None,
+            label: Some("Thơ".into()),
+            views: None,
+        });
+        assert_eq!(row.kind, GroupKind::Unknown);
+        assert_eq!(row.kind_key(), "unknown");
+        assert_eq!(row.views.status.state, State::Unknown);
+        let json: GroupRow =
+            serde_json::from_value(serde_json::json!({ "kind": "later" })).unwrap();
+        assert_eq!(json.kind, GroupKind::Unknown);
     }
 
     /// ANL-INV-02: a value the wire carries beside a state that shows none never reaches the page.

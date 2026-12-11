@@ -59,6 +59,9 @@ enum Reason {
   REASON_SERVING_DISABLED = 8;
   // The worker runs with the source's job switched off.
   REASON_JOB_DISABLED = 9;
+  // The source's last complete pass did not compute this period's window (it is older than the
+  // period); the next pass will.
+  REASON_NOT_COMPUTED = 10;
 }
 
 message Status {
@@ -117,9 +120,35 @@ message Rate {
   optional int64 denominator = 3;
 }
 
-// A table whose rows a later slice adds (groups, Top-K); only its state in this revision.
+// What a row of a group table counts (#1031).
+enum GroupKind {
+  GROUP_KIND_UNSPECIFIED = 0;
+  // A catalog tag: a form in `by_form`, a root theme in `by_theme`.
+  GROUP_KIND_TAG = 1;
+  // `by_form` only: the works without a form ("Chưa phân loại").
+  GROUP_KIND_UNCLASSIFIED = 2;
+  // `by_form` only: the main groups the disclosure rule hides, together. Its value is the total
+  // minus the other rows; it has no change.
+  GROUP_KIND_HIDDEN = 3;
+}
+
+// One row of a group table: the views of the group in the period.
+message GroupRow {
+  GroupKind kind = 1;
+  // The tag's catalog identity and current label, present exactly on a TAG row.
+  optional string tag_id = 2;
+  optional string label = 3;
+  // The views in the period, with the change from the previous period (absent on a HIDDEN row).
+  Count views = 4;
+}
+
+// A table: its state and its rows. `by_form` and `by_theme` carry `groups` while their state
+// shows values (#1031): visible groups by views, most first; in `by_form` the rows add up to the
+// site's views, in `by_theme` they overlap (a work may carry several themes, or none) and never
+// add up to it. A hidden group has no row of its own. The Top tables add their rows in #1032.
 message Table {
   Status status = 1;
+  repeated GroupRow groups = 2;
 }
 
 message Day {
@@ -144,6 +173,10 @@ message ContentBlock {
   Count new_authors = 2;
   Count old_works_viewed = 3;
   Count old_works_views = 4;
+  // Coverage of `new_works` (#1031): public works left out because their first publication time
+  // is not exact and may fall in the period (`unknown`, or `legacy` with a pointer time on or
+  // after the period's first day). Not compared.
+  Count excluded_works = 5;
 }
 
 // ANL-M-07..09.

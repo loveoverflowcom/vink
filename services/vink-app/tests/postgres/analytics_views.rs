@@ -198,13 +198,23 @@ async fn views_rollup_matches_the_source(pool: PgPool) {
     pass_at(&pool, NOW).await;
     assert_eq!(rollup(&pool).await, first);
 
-    // No second counter: nothing in the read model identifies a work, an author or a reader. The
-    // only uuid is the worker's lease token; no key points at an owner table.
+    // No second counter: nothing stored in the read model identifies a work, an author or a
+    // reader. The uuids are the worker's lease token and catalog tags (#1031: a group's tag, an
+    // atom's form and themes); no key points at an owner table. `analytics_work_classes` is a
+    // view over the owner's rows and stores nothing.
     let identifiers: Vec<String> = sqlx::query_scalar(
-        "SELECT table_name || '.' || column_name FROM information_schema.columns
-          WHERE table_schema = 'public' AND table_name LIKE 'analytics\\_%'
-            AND (data_type = 'uuid' OR column_name LIKE '%\\_id' OR column_name LIKE '%digest%')
-            AND (table_name, column_name) <> ('analytics_source_state', 'lease_holder')
+        "SELECT c.table_name || '.' || c.column_name FROM information_schema.columns c
+           JOIN information_schema.tables t
+             ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+          WHERE c.table_schema = 'public' AND c.table_name LIKE 'analytics\\_%'
+            AND t.table_type = 'BASE TABLE'
+            AND (c.data_type IN ('uuid', 'ARRAY') OR c.column_name LIKE '%\\_id'
+                 OR c.column_name LIKE '%digest%')
+            AND (c.table_name, c.column_name) NOT IN (
+                ('analytics_source_state', 'lease_holder'),
+                ('analytics_view_group_days', 'tag_id'),
+                ('analytics_view_atom_days', 'form_id'),
+                ('analytics_view_atom_days', 'themes'))
          UNION ALL
          SELECT table_name || ' ' || constraint_name FROM information_schema.table_constraints
           WHERE table_schema = 'public' AND table_name LIKE 'analytics\\_%'

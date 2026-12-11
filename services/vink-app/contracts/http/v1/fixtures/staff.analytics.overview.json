@@ -131,93 +131,192 @@
     ],
     "by_form": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
-      }
+      },
+      "groups": [
+        {
+          "kind": "tag",
+          "tag_id": "a1000000-0000-4000-8000-000000000001",
+          "label": "Thơ",
+          "views": {
+            "status": {
+              "state": "observed",
+              "as_of": "2026-12-10T04:56:00Z",
+              "coverage_from": "2026-11-01T00:00:00Z",
+              "covered_from": null,
+              "covered_until": null,
+              "reason": null
+            },
+            "value": 353,
+            "change": {
+              "comparison": "delta",
+              "absolute": -4,
+              "relative_numerator": -4,
+              "relative_denominator": 357
+            }
+          }
+        },
+        {
+          "kind": "unclassified",
+          "tag_id": null,
+          "label": null,
+          "views": {
+            "status": {
+              "state": "observed",
+              "as_of": "2026-12-10T04:56:00Z",
+              "coverage_from": "2026-11-01T00:00:00Z",
+              "covered_from": null,
+              "covered_until": null,
+              "reason": null
+            },
+            "value": 180,
+            "change": {
+              "comparison": "delta",
+              "absolute": -30,
+              "relative_numerator": -30,
+              "relative_denominator": 210
+            }
+          }
+        },
+        {
+          "kind": "hidden",
+          "tag_id": null,
+          "label": null,
+          "views": {
+            "status": {
+              "state": "observed",
+              "as_of": "2026-12-10T04:56:00Z",
+              "coverage_from": "2026-11-01T00:00:00Z",
+              "covered_from": null,
+              "covered_until": null,
+              "reason": null
+            },
+            "value": 132,
+            "change": null
+          }
+        }
+      ]
     },
     "by_theme": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
-      }
+      },
+      "groups": [
+        {
+          "kind": "tag",
+          "tag_id": "a1000000-0000-4000-8000-000000000011",
+          "label": "Gia đình",
+          "views": {
+            "status": {
+              "state": "observed",
+              "as_of": "2026-12-10T04:56:00Z",
+              "coverage_from": "2026-11-01T00:00:00Z",
+              "covered_from": null,
+              "covered_until": null,
+              "reason": null
+            },
+            "value": 485,
+            "change": {
+              "comparison": "delta",
+              "absolute": -26,
+              "relative_numerator": -26,
+              "relative_denominator": 511
+            }
+          }
+        }
+      ]
     }
   },
   "content": {
     "new_works": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-09-11T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 12,
       "change": {
-        "comparison": "unavailable",
-        "absolute": null,
-        "relative_numerator": null,
-        "relative_denominator": null
+        "comparison": "delta",
+        "absolute": 2,
+        "relative_numerator": 2,
+        "relative_denominator": 10
       }
     },
     "new_authors": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-09-11T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 9,
       "change": {
-        "comparison": "unavailable",
-        "absolute": null,
-        "relative_numerator": null,
-        "relative_denominator": null
+        "comparison": "delta",
+        "absolute": 1,
+        "relative_numerator": 1,
+        "relative_denominator": 8
       }
     },
     "old_works_viewed": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 6,
       "change": {
-        "comparison": "unavailable",
-        "absolute": null,
-        "relative_numerator": null,
-        "relative_denominator": null
+        "comparison": "delta",
+        "absolute": 1,
+        "relative_numerator": 1,
+        "relative_denominator": 5
       }
     },
     "old_works_views": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 150,
       "change": {
-        "comparison": "unavailable",
-        "absolute": null,
-        "relative_numerator": null,
-        "relative_denominator": null
+        "comparison": "delta",
+        "absolute": 30,
+        "relative_numerator": 30,
+        "relative_denominator": 120
       }
+    },
+    "excluded_works": {
+      "status": {
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-09-11T17:00:00Z",
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": 3,
+      "change": null
     }
   },
   "responses": {
@@ -229,7 +328,8 @@
         "covered_from": null,
         "covered_until": null,
         "reason": null
-      }
+      },
+      "groups": []
     },
     "top_commented": {
       "status": {
@@ -239,7 +339,8 @@
         "covered_from": null,
         "covered_until": null,
         "reason": null
-      }
+      },
+      "groups": []
     },
     "root_comments": {
       "status": {

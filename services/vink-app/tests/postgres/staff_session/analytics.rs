@@ -112,9 +112,139 @@ async fn days(pool: &PgPool, rows: &[(Date, i64, i64, i64)]) {
     }
 }
 
-/// The rows behind `staff.analytics.overview.json`: 26/11..09/12 with 100 + n views, 6 works and
-/// 3 authors, except 05/12 with 4 views from 2 works of 1 author; fresh at the request clock.
+/// One fixture day split by main group, as `http::staff_analytics::tests::parts` splits it:
+/// `(form, root themes, views, works, authors)` with the #1026 catalog's tag numbers.
+type Part = (Option<u32>, &'static [u32], i64, i64, i64);
+
+fn parts(views: i64, works: i64, authors: i64) -> Vec<Part> {
+    if works == 20 && authors == 8 && views > 60 {
+        vec![
+            (Some(1), &[0x11], views - 52, 9, 5),
+            (None, &[], 30, 5, 3),
+            (Some(2), &[0x11, 0x12], 20, 5, 3),
+            (Some(3), &[0x11], 2, 1, 1),
+        ]
+    } else {
+        vec![(Some(1), &[0x11], views, works, authors)]
+    }
+}
+
+fn tag(n: u32) -> Uuid {
+    Uuid::parse_str(&crate::analytics_fixture::tag_id(n)).unwrap()
+}
+
+/// The group and atom rows the job writes beside each site row (see `parts`).
+async fn groups(pool: &PgPool, rows: &[(Date, i64, i64, i64)]) {
+    sqlx::query("DELETE FROM analytics_view_atom_days")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM analytics_view_group_days")
+        .execute(pool)
+        .await
+        .unwrap();
+    let group = async |day: Date, facet: &str, tag: Option<Uuid>, cell: (i64, i64, i64)| {
+        sqlx::query(
+            "INSERT INTO analytics_view_group_days (day, facet, tag_id, views, works, authors, computed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(day)
+        .bind(facet)
+        .bind(tag)
+        .bind(cell.0)
+        .bind(cell.1)
+        .bind(cell.2)
+        .bind(NOW)
+        .execute(pool)
+        .await
+        .unwrap();
+    };
+    for &(day, views, works, authors) in rows {
+        let mut themes: std::collections::BTreeMap<u32, (i64, i64)> = Default::default();
+        for (form, roots, v, w, a) in parts(views, works, authors) {
+            group(day, "form", form.map(tag), (v, w, a)).await;
+            sqlx::query(
+                "INSERT INTO analytics_view_atom_days (day, form_id, themes, views, works, authors, computed_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(day)
+            .bind(form.map(tag))
+            .bind(roots.iter().map(|n| tag(*n)).collect::<Vec<_>>())
+            .bind(v)
+            .bind(w)
+            .bind(a)
+            .bind(NOW)
+            .execute(pool)
+            .await
+            .unwrap();
+            for root in roots {
+                let entry = themes.entry(*root).or_default();
+                entry.0 += v;
+                entry.1 += w;
+            }
+        }
+        for (root, (v, w)) in themes {
+            let a = if root == 0x11 {
+                authors.min(w)
+            } else {
+                3.min(w)
+            };
+            group(day, "theme", Some(tag(root)), (v, w, a)).await;
+        }
+    }
+}
+
+/// The content windows of the fixture's 7-day period, the one before and today:
+/// `(last day, days, new works, their authors, old works, old views)` of 20 works read by 8
+/// authors with 700 views, 3 works left out.
+async fn windows(pool: &PgPool) {
+    sqlx::query("DELETE FROM analytics_content_windows")
+        .execute(pool)
+        .await
+        .unwrap();
+    for (last, days, new, authors, old, old_views) in [
+        (
+            time::macros::date!(2026 - 12 - 09),
+            7_i16,
+            12_i64,
+            9_i64,
+            6_i64,
+            150_i64,
+        ),
+        (time::macros::date!(2026 - 12 - 02), 7, 10, 8, 5, 120),
+        (time::macros::date!(2026 - 12 - 10), 1, 2, 2, 4, 30),
+    ] {
+        sqlx::query(
+            "INSERT INTO analytics_content_windows (last_day, days, new_works, new_authors,
+                 inexact_works, viewed_works, viewed_views, viewed_authors, old_works, old_views,
+                 old_authors, other_authors, computed_at)
+             VALUES ($1, $2, $3, $4, 3, 20, 700, 8, $5, $6, 3, 6, $7)",
+        )
+        .bind(last)
+        .bind(days)
+        .bind(new)
+        .bind(authors)
+        .bind(old)
+        .bind(old_views)
+        .bind(NOW)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// The rows behind `staff.analytics.overview.json`: 26/11..09/12 with 100 + n views, 20 works and
+/// 8 authors split into main groups and themes (`parts`), except 05/12 with 4 views from 2 works
+/// of 1 author; the content windows of `windows`; fresh at the request clock.
 async fn fixture_rows(pool: &PgPool) {
+    let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM tags WHERE id = $1")
+        .bind(tag(1))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    if catalog == 0 {
+        crate::analytics_fixture::catalog(pool).await;
+    }
     let first = time::macros::date!(2026 - 11 - 26);
     let rows: Vec<_> = (0..14)
         .map(|n| {
@@ -122,11 +252,13 @@ async fn fixture_rows(pool: &PgPool) {
             if n == 9 {
                 (day, 4, 2, 1)
             } else {
-                (day, 100 + n, 6, 3)
+                (day, 100 + n, 20, 8)
             }
         })
         .collect();
     days(pool, &rows).await;
+    groups(pool, &rows).await;
+    windows(pool).await;
     source(
         pool,
         Some(datetime!(2026-11-01 00:00 UTC)),
@@ -335,6 +467,23 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
         if hidden == 0 {
             assert_eq!(shown, current);
         }
+        // #1031: the main groups and the hidden rest add up to the site total; content is read.
+        let form = &body["views"]["by_form"];
+        assert_eq!(form["status"]["state"], "observed", "{period}: {form}");
+        let groups: i64 = form["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["views"]["value"].as_i64().unwrap())
+            .sum();
+        assert_eq!(groups, current, "{period}: {form}");
+        assert_eq!(body["views"]["by_theme"]["status"]["state"], "observed");
+        let new_works = &body["content"]["new_works"];
+        assert_eq!(
+            new_works["status"]["state"], "observed",
+            "{period}: {new_works}"
+        );
+        assert!(new_works["value"].is_i64());
     }
     // Today so far: provisional, up to the watermark.
     let (_, body) = read(&app, "?period=today", Some(ADMIN)).await;
@@ -358,7 +507,6 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
     };
     let unshipped = |body: &Value| {
         for (block, cell) in [
-            ("content", "new_works"),
             ("responses", "root_comments"),
             ("members", "new_accounts"),
             ("search", "dropped_samples"),
@@ -372,10 +520,13 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         assert_eq!(body["traffic"]["dashboard_url"], TRAFFIC);
     };
 
-    // Before the first pass: not collected, never 0.
+    // Before the first pass: not collected, never 0; the content block shares the source.
     let body = week(&app).await;
     assert_eq!(state(&body), ("not_collected".into(), None));
     unshipped(&body);
+    let new_works = &body["content"]["new_works"];
+    assert_eq!(new_works["status"]["state"], "not_collected", "{new_works}");
+    assert!(new_works["value"].is_null());
 
     // A recorded failure before any complete pass leaves nothing to show.
     source(
@@ -427,6 +578,15 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
     assert_eq!(site["status"]["state"], "partial", "{site}");
     assert_eq!(site["status"]["covered_from"], "2026-12-05T03:00:00Z");
     assert_eq!(site["change"]["comparison"], "current_incomplete");
+    // New works come from first publications, kept without a time limit: not partial. Older
+    // works still read are counted from views and follow their coverage.
+    let content = &body["content"];
+    assert_eq!(
+        content["new_works"]["status"]["state"], "observed",
+        "{content}"
+    );
+    assert_eq!(content["new_works"]["value"], 12);
+    assert_eq!(content["old_works_viewed"]["status"]["state"], "partial");
 
     // Serving switched off: disabled without reading the database, even a broken one.
     sqlx::query("ALTER TABLE analytics_view_days RENAME TO analytics_view_days_moved")
@@ -448,6 +608,12 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         ("unavailable".into(), Some("read_failed".into()))
     );
     unshipped(&body);
+    assert_eq!(
+        body["content"]["new_works"]["value"], 12,
+        "{}",
+        body["content"]
+    );
+    assert_eq!(body["views"]["by_form"]["status"]["state"], "unavailable");
     sqlx::query("ALTER TABLE analytics_view_days_moved RENAME TO analytics_view_days")
         .execute(&pool)
         .await
