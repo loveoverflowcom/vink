@@ -213,6 +213,7 @@ fn place_tooltip(
                 bar.width() > 0.0
                     && bar.height() > 0.0
                     && bar.top() > 0.0
+                    && bar.top() < height
                     && bar.bottom() >= height - 1.0
                     && bar.left() <= 0.0
                     && bar.right() >= width - 1.0
