@@ -314,9 +314,9 @@ impl AuthorWorkViews {
     }
 }
 
-const AUTHOR_WORK_LINK_CLASS: &str = "vk-draft-row__link grid items-center min-w-0 py-vk-4 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
-const AUTHOR_WORK_STATIC_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-2 min-w-0 py-vk-4 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
-const AUTHOR_WORK_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-2 min-w-0";
+const AUTHOR_WORK_LINK_CLASS: &str = "vk-draft-row__link grid items-center min-w-0 py-vk-3 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
+const AUTHOR_WORK_STATIC_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0 py-vk-3 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
+const AUTHOR_WORK_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0";
 const AUTHOR_WORK_CONTEXT_CLASS: &str = "vk-author-work__context m-0 wrap-anywhere";
 
 #[component]
@@ -410,7 +410,7 @@ pub fn AuthorWorkRow(
         view! {
             <div class=text_class>
                 <span class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>{move || work.get().title}</span>
-                <div class="vk-draft-meta vk-author-work__status flex flex-wrap items-center gap-y-vk-2 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
+                <div class="vk-draft-meta vk-author-work__status flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
                     {move || work.get().status.into_iter().map(|label| {
                         let class = format!(
                             "vk-author-work__label inline-flex items-center gap-vk-1 [max-inline-size:100%] {}",
@@ -440,7 +440,7 @@ pub fn AuthorWorkRow(
                             let public = current.public.clone();
                             let views = current.views.clone();
                             view! {
-                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:20px] mt-vk-1 mb-0 mx-0 wrap-anywhere" data-testid="author-work-metrics">
+                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:20px] m-0 wrap-anywhere" data-testid="author-work-metrics">
                                     {public.map(|p| view! {
                                         <AuthorWorkCount name="Thấm" icon=IconName::PenFlight count=p.tham />
                                         <AuthorWorkCount name="nhận xét" icon=IconName::ChatBubbleOutline count=p.comments />

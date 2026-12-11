@@ -159,7 +159,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       return parseFloat(shape.borderRadius) === 20 && shape.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
         shape.backgroundColor !== getComputedStyle(list.closest('.vk-main')).backgroundColor &&
         shape.borderTopWidth === '0px' && shape.boxShadow === 'none' &&
-        getComputedStyle(list).rowGap === '12px' && space >= 24 && space <= 32 &&
+        getComputedStyle(list).rowGap === '8px' && space >= 24 && space <= 32 &&
         getComputedStyle(tham).fontVariantNumeric==='tabular-nums' &&
         getComputedStyle(views).fontVariantNumeric==='tabular-nums' &&
         tham.title==='0 Thấm' && comments.title==='123.456.789 nhận xét' &&
@@ -170,7 +170,48 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         comments.querySelector('[data-icon=chat-bubble-outline]').getBoundingClientRect().width===20 &&
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
         labels.length===3 && labels.map(l=>l.dataset.tone).join(',')==='ok,quiet,attn';
-    })()`), '#614 Desk rows: quiet surface, 20px radius, 12px gap, 24–32px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
+    })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 24–32px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
+
+    // #1011: measure the same seven representative rows at the same viewport and font.
+    // The temporary baseline restores only the pre-R8 spacing in the live DOM; it
+    // does not replace a separate run against the original source for visual evidence.
+    await page.viewport(1440,900);
+    await page.eval(`document.documentElement.dataset.theme='light';document.documentElement.style.fontSize='100%';document.activeElement?.blur();scrollTo(0,0)`);
+    await page.eval(`document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
+    const density = await page.eval(`(() => {
+      const rows = [...document.querySelectorAll('#draft-results > [data-testid=draft-row]')];
+      const measure = () => {
+        const rects = rows.map(row => row.getBoundingClientRect());
+        return {count:rects.filter(r=>r.top>=0 && r.bottom<=innerHeight+1).length,
+          heights:rects.map(r=>Math.round(r.height)), firstTop:Math.round(rects[0].top)};
+      };
+      const after = measure(), restore = [];
+      const set = (selector, styles) => {
+        for (const el of document.querySelectorAll(selector)) {
+          restore.push([el,el.getAttribute('style')]);
+          for (const [name,value] of Object.entries(styles)) el.style.setProperty(name,value);
+        }
+      };
+      let before;
+      try {
+        set('#draft-results',{'row-gap':'var(--vk-space-3)'});
+        set('.vk-author-work > .vk-draft-row__link, .vk-author-work > .vk-draft-row__text',{'padding-block':'var(--vk-space-4)'});
+        set('.vk-author-work .vk-draft-row__text',{'gap':'var(--vk-space-2)'});
+        set('.vk-author-work__status',{'row-gap':'var(--vk-space-2)'});
+        set('.vk-author-work__metrics',{'margin-top':'var(--vk-space-1)'});
+        before=measure();
+      } finally {
+        for (const [el,style] of restore.reverse()) {
+          if (style===null) el.removeAttribute('style'); else el.setAttribute('style',style);
+        }
+      }
+      return {before,after,restored:measure()};
+    })()`);
+    console.log('#1011 same-DOM spacing comparison 1440x900 light 100%:', JSON.stringify(density));
+    check(density.after.count > density.before.count &&
+      JSON.stringify(density.after)===JSON.stringify(density.restored),
+      '#1011 more complete cards in the viewport and the candidate layout is restored');
+    await page.capture('author-works-density-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#1011-desk-card-density'});
 
     // #706: one shared, nonvisual description; no control or empty overlay.
     await page.viewport(1440);
@@ -233,6 +274,13 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         return wide;
       })()`);
       check(overflow.length === 0, `author rows reflow ${width}/${theme}/text${scale} ${JSON.stringify(overflow)}`);
+      if (width <= 390) {
+        check(await page.eval(`(() => {
+          const title=document.querySelector('#draft-row-${works[0].work_id} .vk-draft-row__title');
+          const style=getComputedStyle(title);
+          return title.textContent===${JSON.stringify(title)} && style.overflow==='visible' && style.webkitLineClamp==='none';
+        })()`), `#1011 full NFD title at rest ${width}/${theme}/text${scale}`);
+      }
       await page.capture(`author-works-${width}-${theme}-${scale}`,{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-work-views-r3-reflow'});
     }
     await page.viewport(390);await page.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='200%';document.querySelector('#draft-row-${works[5].work_id}').scrollIntoView({block:'center'})`);

@@ -180,7 +180,7 @@ Màn chờ hiện skeleton UIS-03 sau 300 ms. Lỗi ở vùng kết quả, có T
 
 ### 5.3. Thẻ tác phẩm
 
-Thẻ rời (`bg-content`, bo 20 px, khe 12 px), nhan đề Literata, nhan đề trống dùng chữ nghiêng.
+Thẻ rời (`bg-content`, bo 20 px, khe 8 px theo R8 ở §5.4), nhan đề Literata, nhan đề trống dùng chữ nghiêng.
 Ý nghĩa lượt xem được mô tả một lần cho trình đọc màn hình ở vùng danh sách theo delta #706.
 Mỗi sự thật có một nhãn ngắn kèm icon (tối đa ba; r3 bổ sung tone tonal chọn lọc cho “Đã đăng”,
 nhóm chờ duyệt bằng `secondary-container` và nhóm không được duyệt/ẩn/gỡ bằng `error-container`),
@@ -208,6 +208,29 @@ Thẻ kết thúc ở nội dung và nút “Xem kiểm duyệt” khi có ngữ
 liên kết sửa bản thảo và dùng khiên dấu kiểm nét viền. Từ 07/12/2026 ([R7](../domains/publication/publication-ux-r7.md)), chưa bắt đầu thống kê hiện mắt và “0”, chưa tải được hiện mắt và “—”. Trình đọc màn hình phân biệt cả hai với số đếm đã xác nhận. Tác giả mở bản thảo
 để xóa trong Tùy chọn bài viết. [Hợp đồng ngữ cảnh](../domains/writing/author-feedback-implementation.md#ngữ-cảnh-kiểm-duyệt-614)
 chỉ ẩn trigger khi đã xác nhận không có ngữ cảnh. Liên kết trực tiếp và sheet theo §5.3.
+
+**Delta R8 — mật độ thẻ (#1011, đề xuất triển khai).** Giữ cây vùng và thứ tự DOM:
+
+```text
+Region #draft-results — danh sách, gap token card-gap (8 px)
+  Region .vk-author-work — một thẻ nền tonal
+    Link .vk-draft-row__link (hoặc nội dung tĩnh nếu không có bản nháp)
+      Tên → trạng thái / Cập nhật → số liệu → Bản công khai (khi có)
+    Action .vk-desk-review-action — Xem kiểm duyệt (khi có ngữ cảnh)
+```
+
+Từ padding dọc `space.4` sang `space.3` (16 → 12 px ở chữ 100%); gap nội dung
+và hàng trạng thái khi wrap `space.2` → `space.1` (8 → 4 px), bỏ margin trên trùng
+với grid gap của số liệu. Khoảng cách hai thẻ `space.3` → `space.card-gap` (12 → 8 px).
+Giữ 24 px trước danh sách, góc 20 px, khoảng ngang, tên và nghĩa các trạng thái/số liệu,
+đích liên kết và nút kiểm duyệt riêng. Nút xuống hàng dùng padding cuối `space.3`;
+không giảm hit target. Ở container ≤24rem, tên tác phẩm hiện đầy đủ ngay cả khi chưa focus;
+ở thẻ rộng giữ hai dòng và mở đầy đủ khi hover/focus như #213. Không đặt chiều cao cố định.
+Đối chiếu cùng fixture có thẻ riêng tư, công khai có số liệu, và thẻ chờ duyệt có tên bản
+công khai khác tên nháp: đếm thẻ thấy trọn ở 1440×900 sáng/100%, chụp trước/sau ở hai SHA;
+kiểm tên tiếng Việt dài, nút và reflow ở 320/390, sáng/tối, 100/200%. Focus/anchor của
+#932/#933 và thứ tự Tab không đổi. Chưa có mốc ảnh duyệt riêng cho delta này.
+
 Kiểm ở 320/390/834/1440 px, Light/Dark, 100%/150% và stress 200%. Kiểm Tab, focus, bàn phím native,
 vượt ngang và giữ trạng thái khi Search Dock/sheet mở hoặc đóng.
 

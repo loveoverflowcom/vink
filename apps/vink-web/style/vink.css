@@ -945,9 +945,8 @@ a {
   min-inline-size: 0;
   max-inline-size: 100%;
   padding-inline: calc(var(--vk-space-4) + var(--vk-space-1));
-  padding-block-end: var(--vk-space-4);
+  padding-block-end: var(--vk-space-3);
 }
-.vk-author-work { container: vk-author-work / inline-size; }
 @container vk-author-work (min-width: 38rem) {
   .vk-desk-review-action {
     padding-inline: 0 calc(var(--vk-space-4) + var(--vk-space-1));

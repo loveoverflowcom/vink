@@ -564,6 +564,7 @@
 /* Work Views r3 (#514 / #410): selective tonal status badges, borderless Thấm → Nhận xét →
    Lượt xem metrics, tonal card hover without borders/shadows, no Desk Read button (D-02). */
 .vk-author-work {
+  container: vk-author-work / inline-size;
   transition: background-color var(--vk-duration-short) var(--vk-ease-emphasized);
 }
 .vk-author-work:has(> .vk-draft-row__link:hover) {
@@ -574,6 +575,11 @@
 .vk-author-work > .vk-draft-row__text > .vk-draft-row__title { display: block; overflow: visible; -webkit-line-clamp: unset; }
 .vk-author-work .vk-draft-row__link { grid-template-columns: minmax(0, 1fr); min-block-size: 48px; border-radius: inherit; }
 .vk-author-work .vk-draft-row__link:hover { background: transparent; }
+/* R8 #1011: narrow cards (including enlarged text) show the complete title at rest.
+   The generic DraftRow and wide-card focus/hover disclosure remain unchanged. */
+@container vk-author-work (max-width: 24rem) {
+  .vk-author-work .vk-draft-row__title { display: block; overflow: visible; -webkit-line-clamp: unset; }
+}
 .vk-author-work__untitled { color: var(--vk-on-surface-variant); font-style: italic; }
 .vk-author-work__label {
   font-weight: var(--vk-type-label-weight);

@@ -3742,7 +3742,7 @@ async function draftDashboard(page) {
   await page.viewport(390);
   const { nodes: deskAX } = await page.send('Accessibility.getFullAXTree');
   check(deskAX.some(node=>node.role?.value==='searchbox' && node.name?.value==='Tìm tác phẩm'), 'searchbox retains its native label');
-  check(deskAX.some(node=>node.role?.value==='link' && node.name?.value.includes(cards[0].title)) && !deskAX.some(node=>node.role?.value==='button' && node.name?.value==='Xem đủ tên bản thảo'), 'accessibility tree retains the full clamped title without resume disclosure');
+  check(deskAX.some(node=>node.role?.value==='link' && node.name?.value.includes(cards[0].title)) && !deskAX.some(node=>node.role?.value==='button' && node.name?.value==='Xem đủ tên bản thảo'), 'accessibility tree retains the full title without resume disclosure');
   await page.key('Escape');
   await page.waitFor(`document.activeElement.id==='open-draft-search' && document.querySelector('#draft-sort').getClientRects().length`,
     'Escape closes the dock and restores launcher focus');
@@ -3831,12 +3831,21 @@ async function draftDashboard(page) {
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
       const t=title.getBoundingClientRect(), m=meta.getBoundingClientRect(), r=work.getBoundingClientRect(), h=document.querySelector('#heading').getBoundingClientRect();
+      const style = getComputedStyle(title);
+      const narrow = r.width <= 24 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      // Literata can extend past the line box. Check the text against the card and metadata.
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const text = range.getBoundingClientRect();
+      const titleFits = narrow
+        ? style.webkitLineClamp === 'none' && style.overflow === 'visible' &&
+          text.top >= r.top && text.bottom <= m.top && text.left >= r.left && text.right <= r.right
+        : style.webkitLineClamp === '2' && t.height <= 2 * parseFloat(style.lineHeight) + 1;
       return !document.querySelector('#resume') && document.documentElement.scrollWidth<=innerWidth &&
-        title.textContent===${JSON.stringify(cards[0].title)} && getComputedStyle(title).webkitLineClamp==='2' &&
-        t.height<=2*parseFloat(getComputedStyle(title).lineHeight)+1 && m.top>=t.bottom-1 && m.bottom<=r.bottom &&
+        title.textContent===${JSON.stringify(cards[0].title)} && titleFits && m.top>=t.bottom-1 && m.bottom<=r.bottom &&
         !row.textContent.includes('Phiên bản') && row.getAttribute('href')===${JSON.stringify(firstHref)} && row.querySelectorAll('a,button,input').length===0 &&
         ['#drafts','.vk-draft-controls','#draft-results'].every(s=>Math.abs(document.querySelector(s).getBoundingClientRect().left-h.left)<1);
-    })()`), `#213 ${theme} ${width}/${scale}: two-line default, complete DOM title, metadata and common list/search axis`);
+    })()`), `#213/#1011 ${theme} ${width}/${scale}: full title up to 24rem, two lines above, metadata and common list/search axis`);
     await page.eval(`document.querySelector('#drafts').scrollIntoView({block:'start'})`);
     const anchors = `['#desk-title','.vk-desk-heading__privacy']
       .map(s => document.querySelector('#heading ' + s)).filter(el => el?.checkVisibility())

@@ -568,7 +568,7 @@ fn AuthorWorkListView(
                     </div>
                 }
             })}
-            <ul id="draft-results" class="vk-draft-rows grid gap-vk-3 p-0 [list-style:none] empty:hidden" aria-label="Tác phẩm đã tải" role="list">
+            <ul id="draft-results" class="vk-draft-rows grid gap-vk-card-gap p-0 [list-style:none] empty:hidden" aria-label="Tác phẩm đã tải" role="list">
                 <For each=move || works.get()
                     key=|work| work.work_id.clone()
                     children=move |work| {
