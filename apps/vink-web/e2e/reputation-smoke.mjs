@@ -618,6 +618,11 @@ export async function reputation(page, { args, check }) {
       await page.eval("document.querySelector('.vk-rep-sentinel').scrollIntoView({block:'end'})");
       await page.waitFor(rows + ' === ' + n, 'growth/month cursor rows ' + n);
     }
+    // The preceding scroll matrix ends at 320px, where each row has its own
+    // labels. Compare column edges only in the layout with shared headers.
+    await page.viewport(1440, 820);
+    await page.waitFor("document.querySelector('.vk-rep-board__header')?.checkVisibility()",
+      'growth/month shared column headers are visible');
     check(await page.eval(`(() => {
       const items = [...document.querySelectorAll('.vk-rep-board__list > li')];
       const first = items[0];
