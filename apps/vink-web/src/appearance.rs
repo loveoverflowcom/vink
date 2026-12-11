@@ -83,6 +83,69 @@ fn member_key_from_digest(digest: &str, preference: &str) -> String {
     format!("vink.ui.member.{digest}.{preference}")
 }
 
+/// #1012: the member's last choice for the Editor's “Tùy chọn bài viết” disclosure while it is
+/// docked. Only a display flag lives here, never draft data. Absent, unreadable or blocked
+/// storage means the docked default (open); a stored value never establishes authority.
+#[cfg(any(test, feature = "browser"))]
+pub(crate) mod editor_options {
+    const PREFERENCE: &str = "editor-options";
+    const COLLAPSED: &str = "collapsed";
+
+    fn key(principal: &str) -> String {
+        super::member_key_from_digest(&super::principal_digest(principal), PREFERENCE)
+    }
+
+    fn parse(value: Option<&str>) -> bool {
+        value == Some(COLLAPSED)
+    }
+
+    #[cfg(feature = "browser")]
+    pub(crate) fn collapsed(principal: &str) -> bool {
+        leptos::prelude::window()
+            .local_storage()
+            .ok()
+            .flatten()
+            .and_then(|storage| storage.get_item(&key(principal)).ok().flatten())
+            .is_some_and(|value| parse(Some(&value)))
+    }
+
+    /// Open is the default, so it removes the key instead of storing a second value.
+    #[cfg(feature = "browser")]
+    pub(crate) fn remember(principal: &str, collapsed: bool) {
+        if let Ok(Some(storage)) = leptos::prelude::window().local_storage() {
+            let key = key(principal);
+            let _ = if collapsed {
+                storage.set_item(&key, COLLAPSED)
+            } else {
+                storage.remove_item(&key)
+            };
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn flag_is_member_scoped_and_only_collapsed_collapses() {
+            assert_eq!(
+                super::key("account-a"),
+                super::super::member_key("account-a", "editor-options")
+            );
+            assert!(!super::key("account-a").contains("account-a"));
+            assert_ne!(super::key("account-a"), super::key("account-b"));
+            assert!(super::parse(Some("collapsed")));
+            for value in [
+                None,
+                Some(""),
+                Some("open"),
+                Some("true"),
+                Some("Collapsed"),
+            ] {
+                assert!(!super::parse(value), "{value:?}");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 fn member_key(principal: &str, preference: &str) -> String {
     member_key_from_digest(&principal_digest(principal), preference)

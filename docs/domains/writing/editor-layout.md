@@ -18,6 +18,14 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   #593) và giấy tối đa 48rem. Khi nội dung còn dưới 50rem
   sau rail và lề, cùng bảng Tùy chọn bài viết xuống dưới giấy và gập. Disclosure native theo
   container query, hỗ trợ Enter/Space; co màn khi focus trong bảng chuyển focus về summary.
+  Khi đủ chỗ, bảng mở trừ khi thành viên đã tự gập ở bề rộng này lần trước
+  ([#1012](https://github.com/loveoverflowcom/vink/issues/1012)): chỉ cú bấm của tác giả lên summary
+  được nhớ, dưới dạng một cờ `localStorage` theo khóa băm của thành viên, cùng chỗ với tùy chọn
+  giao diện. Mở lại bảng xóa cờ. Bảng chỉ áp trạng thái khi mount hoặc khi vượt breakpoint, không
+  đổi lúc đang gõ. Storage trống, bị chặn hoặc lỗi thì mở như mặc định. Mở bảng để báo thiếu thông
+  tin khi gửi hay khôi phục thẻ không ghi lại lựa chọn. Màn hẹp vẫn luôn gập khi mở. Gập không trả
+  chỗ: đo ở 1440 px, cột bên vẫn rộng 300 px và giấy vẫn 768 px, chỉ chiều cao bảng giảm còn 48 px.
+  Đổi bố cục khi gập là việc riêng, cần spec.
   Mục lục Markdown ở cùng cột phụ khi đủ chỗ và dùng sheet native khi hẹp.
 - Bảng Tùy chọn bài viết (#593): tiêu đề theo type role `section`, các nhóm cách bằng khoảng
   trống thay vì divider. Hai select Dạng bài và Định dạng dùng `SelectVariant::Underline` theo

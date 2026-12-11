@@ -6441,6 +6441,43 @@ async function draftTags(page, workId) {
 
   await page.waitFor("document.querySelector('#work-options').open", 'desktop options reopen on reload');
 
+  // #1012: the author's docked collapse is remembered for this member; the docked layout keeps
+  // its default when storage is unavailable, and reopening clears the flag.
+  const OPTIONS_FLAG = `Object.keys(localStorage).filter((k) => k.startsWith('vink.ui.member.') && k.endsWith('.editor-options')).map((k) => localStorage.getItem(k))`;
+  const optionsGeometry = `(() => {
+    const paper = document.querySelector('#editor-paper').getBoundingClientRect();
+    const options = document.querySelector('#work-options').getBoundingClientRect();
+    return { paperWidth: paper.width, optionsWidth: options.width, optionsHeight: options.height, gap: options.left - paper.right };
+  })()`;
+  check((await page.eval(`${OPTIONS_FLAG}.length`)) === 0, '1012: no flag before the author collapses the docked options');
+  const openGeometry = await page.eval(optionsGeometry);
+  await page.click('#work-options-toggle');
+  check(await page.eval(`!document.querySelector('#work-options').open && ${OPTIONS_FLAG}.join() === 'collapsed'`), '1012: a docked collapse stores one member-scoped display flag');
+  const collapsedGeometry = await page.eval(optionsGeometry);
+  console.log(`  ..  1012 measured at ${await page.eval('innerWidth')}px: open ${JSON.stringify(openGeometry)}; collapsed ${JSON.stringify(collapsedGeometry)}`);
+  await page.eval(`window.__vinkBeforeReload = true`);
+  await page.send('Page.reload');
+  await page.waitFor(`window.__vinkBeforeReload === undefined && ${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, '1012: editor after reload');
+  await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  check(await page.eval(`!document.querySelector('#work-options').open
+    && getComputedStyle(document.querySelector('#work-options')).getPropertyValue('--vk-editor-options-docked').trim() === '1'
+    && !document.querySelector('#work-options').contains(document.activeElement)`), '1012: reload keeps the docked options collapsed without moving focus into them');
+  await page.eval(`window.__vinkGetItem = Storage.prototype.getItem;
+    window.__vinkBlockedReads = 0;
+    Storage.prototype.getItem = function () { window.__vinkBlockedReads++; throw new DOMException('blocked', 'SecurityError'); };`);
+  await page.viewport(390, 844);
+  await page.waitFor("getComputedStyle(document.querySelector('#work-options')).getPropertyValue('--vk-editor-options-docked').trim() !== '1'", '1012: narrow layout');
+  // Let the ResizeObserver report the narrow layout before widening again.
+  await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  check(await page.eval("!document.querySelector('#work-options').open"), '1012: narrow options stay collapsed');
+  await page.viewport(1440, 900);
+  await page.waitFor("document.querySelector('#work-options').open", '1012: unreadable storage falls back to open docked options');
+  check(await page.eval(`window.__vinkBlockedReads > 0`), '1012: the fallback came from a refused storage read');
+  await page.eval(`Storage.prototype.getItem = window.__vinkGetItem; delete window.__vinkGetItem; delete window.__vinkBlockedReads;`);
+  await page.click('#work-options-toggle');
+  await page.click('#work-options-toggle');
+  check(await page.eval(`document.querySelector('#work-options').open && ${OPTIONS_FLAG}.length === 0`), '1012: reopening while docked clears the flag');
+
   // Another tab saves first: the stale save writes nothing; the author chooses.
   const mua = (await page.eval(`fetch('/api/v1/tags?facet=theme').then((r) => r.json())`)).tags.find((t) => t.label === 'Mùa');
   const other = await page.eval(`fetch('/api/v1/drafts/${workId}/tags', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expected_version: 2, form: null, themes: [${JSON.stringify(mua.tag_id)}] }) }).then((r) => r.status)`);
