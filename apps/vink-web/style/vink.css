@@ -4549,10 +4549,15 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   touch-action: manipulation;
   cursor: pointer;
 }
-/* The selected tile stays a circle: a primary ring concentric with the avatar and an even
- * 3px gap between them, so the shape does not jump when the selection moves. */
+/* Selecting morphs the circle into a softly rounded square. The ring, the even 3px gap and the
+ * artwork share one centre and concentric corners: artwork radius = ring radius - 3px border
+ * - 3px gap. */
 #avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 56px; }
-#avatar-grid .vk-ui-radio-tile[aria-checked="true"] { border-color: var(--vk-primary); }
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] {
+  border-color: var(--vk-primary);
+  border-radius: var(--vk-radius-lg);
+}
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar { border-radius: calc(var(--vk-radius-lg) - 6px); }
 /* Chrome's default tap highlight paints the square button box on touch; pressing shows a
  * round state layer instead. */
 #avatar-grid .vk-ui-radio-tile,
@@ -4561,18 +4566,18 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 #avatar-grid .vk-ui-radio-tile:active:not(:disabled) { background: var(--vk-state-pressed); }
 #avatar-grid .vk-ui-radio-tile:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); }
 #avatar-grid .vk-ui-radio-tile:disabled { cursor: default; }
-/* Sits on the ring at the lower-right, cut out from the ring by the dialog surface. */
+/* Sits on the ring's lower-right corner, cut out from the ring by the dialog surface. */
 .vk-avatar-tile__check {
   position: absolute;
-  inset-inline-end: -2px;
-  inset-block-end: -2px;
+  inset-inline-end: -4px;
+  inset-block-end: -4px;
   display: grid;
   place-items: center;
   inline-size: 22px;
   block-size: 22px;
   background: var(--vk-primary);
   color: var(--vk-on-primary);
-  border-radius: var(--vk-radius-full);
+  border-radius: var(--vk-radius-sm);
   box-shadow: 0 0 0 2px var(--vk-surface-container-high);
 }
 .vk-avatar-tile__check > .vk-ui-icon { inline-size: 16px; block-size: 16px; }

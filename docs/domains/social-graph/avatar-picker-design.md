@@ -45,7 +45,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   nghịch đảo của UI System và giải thích việc hiển thị công khai trước khi lưu.
   Footer liền mặt nền. Bỏ ảnh dùng Text Button có icon, Lưu dùng Filled Button bo tròn theo
   token chung và có icon Check. Ảnh có viền công năng 1 px dùng on-surface với độ đậm 10%
-  sáng và 12% tối. Ô được chọn giữ hình tròn: viền primary đồng tâm với avatar, khe đều 3 px, dấu chọn tròn nằm trên cung dưới phải.
+  sáng và 12% tối. Ô được chọn chuyển từ tròn sang vuông bo góc `radius-lg`: viền primary, khe đều 3 px và ảnh cùng tâm, góc ảnh đồng tâm với góc viền. Dấu chọn nằm ở góc dưới phải, tách khỏi viền bằng màu nền dialog. Chạm không hiện lớp tô vuông của trình duyệt.
 - **Interaction.** Open focus vào tiêu đề, Tab giới hạn trong modal, Hủy/Escape/Back/scrim
   bỏ preview và trả focus. Bộ chọn thêm một mục lịch sử cùng URL để Back hoạt động cả khi mở
   trực tiếp Chỉnh hồ sơ. Khi đang lưu hoặc đối soát, đóng bị giữ lại. Chọn ô bằng click,

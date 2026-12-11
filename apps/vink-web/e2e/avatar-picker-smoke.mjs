@@ -192,13 +192,19 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   check(await page.eval(`document.activeElement.value === '${SECOND}'`), 'arrow moves focus within the radio group');
   await page.key('Space');
   await page.waitFor(q(tile(SECOND)) + "?.getAttribute('aria-checked') === 'true'", 'Space previews the focused sample');
-  check(await page.eval(`(() => {
-    const tile = ${q('#avatar-grid [aria-checked="true"]')};
-    const style = getComputedStyle(tile), avatar = tile.querySelector('.vk-ui-avatar').getBoundingClientRect();
-    const box = tile.getBoundingClientRect();
-    return style.borderTopLeftRadius === '50%' && Math.abs((box.left + box.right) - (avatar.left + avatar.right)) <= 1 &&
-      Math.abs((box.top + box.bottom) - (avatar.top + avatar.bottom)) <= 1;
-  })()`), 'selected avatar tile stays a circle with a concentric ring');
+  // The shape morph runs on a short transition; wait for its end state.
+  await page.waitFor(`(() => {
+    const tile = ${q('#avatar-grid [aria-checked="true"]')}, avatar = tile?.querySelector('.vk-ui-avatar');
+    if (!avatar) return false;
+    const outer = parseFloat(getComputedStyle(tile).borderTopLeftRadius);
+    const border = parseFloat(getComputedStyle(tile).borderTopWidth);
+    const inner = parseFloat(getComputedStyle(avatar).borderTopLeftRadius);
+    const box = tile.getBoundingClientRect(), art = avatar.getBoundingClientRect();
+    const gap = art.left - box.left - border;
+    return outer > 0 && outer < box.width / 2 && Math.abs(inner - (outer - border - gap)) <= 0.5 &&
+      Math.abs((box.left + box.right) - (art.left + art.right)) <= 1 &&
+      Math.abs((box.top + box.bottom) - (art.top + art.bottom)) <= 1;
+  })()`, 'selected avatar morphs to a rounded square with a concentric ring and artwork');
   await page.click('#avatar-filters > :nth-child(3) > button');
   check(await page.eval(`(() => {
     const preview = ${q('#avatar-preview')}.textContent;
