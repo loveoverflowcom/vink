@@ -48,6 +48,32 @@ fn fixture_entry_selects_its_own_build_and_session_integration() {
 }
 
 #[test]
+fn analytics_page_its_styles_and_entry_select_the_admin_analytics_scenario() {
+    for path in [
+        "apps/vink-admin-web/src/system/analytics_page.rs",
+        "apps/vink-admin-web/src/api/analytics.rs",
+        "apps/vink-admin-web/style/admin.css",
+        "apps/vink-admin-web/src/system/status_page.rs",
+        "apps/vink-web/e2e/admin-analytics-smoke.mjs",
+    ] {
+        let (_, commands) = select(&[path]);
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.contains("--scenario admin-analytics")),
+            "{path}: {commands:?}"
+        );
+    }
+    let (_, commands) = select(&["apps/vink-admin-web/src/members/list_page.rs"]);
+    assert!(
+        !commands
+            .iter()
+            .any(|command| command.contains("admin-analytics")),
+        "{commands:?}"
+    );
+}
+
+#[test]
 fn app_proto_baseline_is_a_manual_benchmark() {
     for path in [
         "services/vink-app/tests/proto_baseline.rs",

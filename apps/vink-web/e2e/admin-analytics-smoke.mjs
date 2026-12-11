@@ -101,6 +101,8 @@ COMMIT;`;
 
 /** What the owner's source says for the days of a period, as the rollup must reproduce it. */
 function sourceDays(first, last) {
+  // Days come from the App's answer: only a Vietnam date ever reaches the SQL text.
+  for (const day of [first, last]) assert.match(String(day), /^\d{4}-\d{2}-\d{2}$/, `day ${day}`);
   const rows = sql(`SELECT d.day, sum(d.views) FROM work_view_days d
                       JOIN readable_work_publications p USING (work_id)
                      WHERE d.day BETWEEN '${first}' AND '${last}' GROUP BY d.day ORDER BY d.day;`);

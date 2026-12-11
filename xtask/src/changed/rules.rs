@@ -480,7 +480,13 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
             "real Staff and Product sessions",
             path,
         );
-        if admin_source && path.contains("analytics") {
+        // Thống kê (#1030): its page and client, the stylesheet it shares (a day table that
+        // scrolls sideways at 200% text only shows there) and its entry card on Hệ thống.
+        if admin_source
+            && (path.contains("analytics")
+                || path == "apps/vink-admin-web/style/admin.css"
+                || path == "apps/vink-admin-web/src/system/status_page.rs")
+        {
             sel.scenario(
                 Scenario::AdminAnalytics,
                 "Thống kê against real rollups and both serving settings",
