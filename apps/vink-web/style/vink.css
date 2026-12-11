@@ -262,27 +262,33 @@ a {
 #page-account-management > #account-session { margin-block-start: var(--vk-space-4); }
 #page-account-management .vk-account-settings { gap: var(--vk-space-3); --vk-account-setting-inset: var(--vk-space-4); }
 #page-account-management .vk-account-settings > h2 { padding-inline: 0; font-weight: var(--vk-type-section-weight); }
+/* A segmented list without strokes: each row is its own tonal surface, rows part by a 2px gap
+ * and the group keeps large outer corners. */
 .vk-account-settings__list {
   display: grid;
+  gap: 2px;
   min-inline-size: 0;
   overflow: hidden;
   border-radius: var(--vk-radius-lg);
-  background: var(--vk-surface-container-low);
+  --vk-account-row-surface: var(--vk-surface-container-low);
 }
 .vk-account-settings__list > .vk-account-setting-row {
   min-block-size: 56px;
   padding: var(--vk-space-3) var(--vk-account-setting-inset);
   border: 0;
-  border-radius: 0;
+  border-radius: calc(var(--vk-radius-sm) / 2);
   gap: var(--vk-space-3);
+  background: var(--vk-account-row-surface);
 }
-.vk-account-settings__list > .vk-account-setting-row + .vk-account-setting-row {
-  border-block-start: 1px solid var(--vk-outline-variant);
+.vk-account-settings__list > .vk-account-setting-link:hover {
+  background: var(--vk-account-row-surface) linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
+}
+.vk-account-settings__list > .vk-account-setting-link:active {
+  background: var(--vk-account-row-surface) linear-gradient(var(--vk-state-pressed), var(--vk-state-pressed));
 }
 .vk-account-settings__list--danger {
   margin-block-start: var(--vk-space-3);
-  background: color-mix(in srgb, var(--vk-error) 8%, var(--vk-surface-container-low));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vk-error) 28%, transparent);
+  --vk-account-row-surface: color-mix(in srgb, var(--vk-error) 8%, var(--vk-surface-container-low));
 }
 .vk-account-setting-detail {
   color: var(--vk-on-surface-variant);
@@ -302,15 +308,14 @@ a {
   gap: var(--vk-space-1);
   min-block-size: 28px;
   padding-inline: var(--vk-space-3);
-  border: 1px solid var(--vk-outline-variant);
   border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-highest);
   color: var(--vk-on-surface-variant);
   font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
   white-space: nowrap;
 }
 .vk-account-setting-badge--verified {
   padding-inline-start: var(--vk-space-2);
-  border-color: transparent;
   background: var(--vk-success-container);
   color: var(--vk-on-success-container);
 }
@@ -4465,7 +4470,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   line-height: var(--vk-type-title-line-height);
 }
 /* The chip row scrolls without a native scrollbar: a faded edge says more chips sit beyond it,
- * and on hover-capable pointers a nudge button scrolls one page of chips. Keyboard focus
+ * and a nudge button on that edge scrolls one page of chips (touch can also swipe, a mouse
+ * wheel scrolls the row). Keyboard focus
  * scrolls a chip clear of the fade through scroll-padding. A mask reads only alpha, so any
  * opaque token colour stands for "shown". */
 .vk-avatar-filters {
@@ -4506,24 +4512,20 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   inline-size: 32px;
   block-size: 32px;
   translate: 0 -50%;
-  border: 1px solid var(--vk-outline-variant);
   border-radius: var(--vk-radius-full);
-  background: var(--vk-surface-container-high);
-  color: var(--vk-on-surface-variant);
+  background: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface);
   cursor: pointer;
 }
 .vk-avatar-filters__nudge:hover {
-  background: color-mix(in srgb, var(--vk-on-surface) 8%, var(--vk-surface-container-high));
-  color: var(--vk-on-surface);
+  background: color-mix(in srgb, var(--vk-on-surface) 8%, var(--vk-surface-container-highest));
 }
 .vk-avatar-filters__nudge[data-side="before"] { inset-inline-start: 0; }
 .vk-avatar-filters__nudge[data-side="after"] { inset-inline-end: 0; }
 .vk-avatar-filters__nudge[data-side="before"] > .vk-ui-icon { rotate: 90deg; }
 .vk-avatar-filters__nudge[data-side="after"] > .vk-ui-icon { rotate: -90deg; }
-@media (hover: hover) and (pointer: fine) {
-  .vk-avatar-filters[data-before="true"] > .vk-avatar-filters__nudge[data-side="before"],
-  .vk-avatar-filters[data-after="true"] > .vk-avatar-filters__nudge[data-side="after"] { display: grid; }
-}
+.vk-avatar-filters[data-before="true"] > .vk-avatar-filters__nudge[data-side="before"],
+.vk-avatar-filters[data-after="true"] > .vk-avatar-filters__nudge[data-side="after"] { display: grid; }
 #avatar-filters > .vk-ui-action { flex: none; }
 #avatar-filters .vk-ui-chip { white-space: nowrap; }
 #avatar-filters .vk-ui-chip__check:empty { display: none; }
@@ -4547,24 +4549,27 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   touch-action: manipulation;
   cursor: pointer;
 }
-#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 60px; }
-#avatar-grid .vk-ui-radio-tile[aria-checked="true"] {
-  border-color: var(--vk-primary);
-  border-radius: 30%;
-}
-#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar { border-radius: 27%; }
+/* The selected tile stays a circle: a primary ring concentric with the avatar and an even
+ * 3px gap between them, so the shape does not jump when the selection moves. */
+#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 56px; }
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] { border-color: var(--vk-primary); }
 #avatar-grid .vk-ui-radio-tile:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); }
 #avatar-grid .vk-ui-radio-tile:disabled { cursor: default; }
+/* Sits on the ring at the lower-right, cut out from the ring by the dialog surface. */
 .vk-avatar-tile__check {
   position: absolute;
-  inset-inline-end: -4px;
-  inset-block-end: -4px;
+  inset-inline-end: -2px;
+  inset-block-end: -2px;
   display: grid;
   place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
   background: var(--vk-primary);
   color: var(--vk-on-primary);
-  border-radius: var(--vk-radius-sm);
+  border-radius: var(--vk-radius-full);
+  box-shadow: 0 0 0 2px var(--vk-surface-container-high);
 }
+.vk-avatar-tile__check > .vk-ui-icon { inline-size: 16px; block-size: 16px; }
 #avatar-grid .vk-ui-radio-tile:is(:hover, :focus-visible)::after {
   content: attr(data-label) / "";
   position: absolute;
@@ -4582,7 +4587,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   pointer-events: none;
 }
 .vk-avatar-skeleton[data-visible="false"] { visibility: hidden; }
-.vk-avatar-skeleton > span { inline-size: 60px; block-size: 60px; border-radius: 50%; background: var(--vk-surface-container-highest); }
+.vk-avatar-skeleton > span { inline-size: 56px; block-size: 56px; border-radius: 50%; background: var(--vk-surface-container-highest); }
 .vk-avatar-picker-unavailable, #avatar-conflict { display: grid; gap: var(--vk-space-2); }
 .vk-avatar-conflict__comparison, .vk-avatar-conflict__actions {
   display: flex;

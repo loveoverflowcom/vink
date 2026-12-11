@@ -749,7 +749,11 @@ async function accountManagement(page, check, email) {
       groupedSurfaces: (() => {
         const lists = [...root.querySelectorAll('.vk-account-settings__list')];
         const danger = root.querySelector('.vk-account-settings__list--danger');
-        return lists.length === 3 && lists.every(list => getComputedStyle(list).backgroundColor !== 'rgba(0, 0, 0, 0)') &&
+        const strokeless = node => ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+          getComputedStyle(node)['border' + side + 'Width'] === '0px') && getComputedStyle(node).boxShadow === 'none';
+        return lists.length === 3 && lists.every(strokeless) && rows.every(row => strokeless(row) &&
+          getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)') &&
+          [...root.querySelectorAll('.vk-account-setting-badge')].every(strokeless) &&
           rows.slice(0, 5).every(row => row.parentElement.matches('.vk-account-settings__list:not(.vk-account-settings__list--danger)')) &&
           danger?.children.length === 1 && danger.firstElementChild === deletion &&
           deletion.textContent.includes('Xóa vĩnh viễn tài khoản và dữ liệu liên quan');

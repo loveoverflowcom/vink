@@ -611,6 +611,34 @@ impl Overflow {
     }
 }
 
+/// A mouse wheel only scrolls vertically. Over the chip row it moves the row while chips remain
+/// hidden that way; at either end, and for horizontal or touchpad gestures, the browser keeps
+/// the event so the dialog still scrolls.
+fn wheel_to_strip(event: &web_sys::WheelEvent, overflow: Overflow) {
+    let (dx, dy) = (event.delta_x(), event.delta_y());
+    if dy.abs() <= dx.abs() || (dy < 0.0 && !overflow.before) || (dy > 0.0 && !overflow.after) {
+        return;
+    }
+    let Some(strip) = event
+        .current_target()
+        .and_then(|target| target.dyn_into::<web_sys::HtmlElement>().ok())
+    else {
+        return;
+    };
+    // DOM_DELTA_LINE and DOM_DELTA_PAGE come from some mice and settings.
+    let step = match event.delta_mode() {
+        1 => 40.0,
+        2 => f64::from(strip.client_width()),
+        _ => 1.0,
+    };
+    event.prevent_default();
+    // Wheel ticks arrive in bursts; instant steps keep them from queueing behind a smooth scroll.
+    let options = web_sys::ScrollToOptions::new();
+    options.set_left(dy * step);
+    options.set_behavior(web_sys::ScrollBehavior::Instant);
+    strip.scroll_by_with_scroll_to_options(&options);
+}
+
 #[component]
 fn FilterStrip(picker: Picker) -> impl IntoView {
     let strip = NodeRef::<leptos::html::Div>::new();
@@ -666,7 +694,7 @@ fn FilterStrip(picker: Picker) -> impl IntoView {
             data-before=move || overflow.with(|o| o.before).to_string()
             data-after=move || overflow.with(|o| o.after).to_string()>
             <div id="avatar-filters" node_ref=strip role="group" aria-label="Lọc theo chủ đề"
-                on:scroll=move |_| measure()>
+                on:scroll=move |_| measure() on:wheel=move |event| wheel_to_strip(&event, overflow.get_untracked())>
                 {std::iter::once(("", "Tất cả")).chain(COLLECTIONS).map(|(key, text)| view! {
                     <FilterChip label=text selected=Signal::derive(move || picker.filter.get() == key)
                         state=Signal::derive(move || button_state(picker.interaction_locked()))
