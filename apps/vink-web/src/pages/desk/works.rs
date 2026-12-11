@@ -35,6 +35,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let sort = RwSignal::new(DraftSort::Recent);
     let composing = RwSignal::new(false);
     let dock_open = RwSignal::new(false);
+    let close_if_empty = StoredValue::new(false);
     let creation = RwSignal::new(CreateState::Ready);
     let create_format = RwSignal::new(DocumentFormatDto::Default);
     let recovery_focus = RwSignal::new(false);
@@ -73,6 +74,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         }
     };
     let close_dock = Callback::new(move |()| {
+        close_if_empty.set_value(false);
         dock_open.set(false);
         focus_search_or_heading();
     });
@@ -180,7 +182,13 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         _ => {}
                     }
                     let recover = recovery_focus.try_update(std::mem::take).unwrap_or(false);
+                    let cleared = close_if_empty
+                        .try_update_value(std::mem::take)
+                        .unwrap_or(false);
                     match settled {
+                        Settled::Loaded { .. } if cleared && first_use.get_untracked() => {
+                            close_dock.run(());
+                        }
                         Settled::Failed { restart: true } if on_more => {
                             crate::pages::focus_recovery("restart-drafts")
                         }
@@ -261,6 +269,9 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         }
         query.set(String::new());
         if !applied.get_untracked().is_empty() {
+            // A miss says nothing about the full library. Keep the input available
+            // until the unfiltered read commits, unless the writer starts typing again.
+            close_if_empty.set_value(dock_open.get_untracked());
             applied.set(String::new());
         }
         focus_search_or_heading();
@@ -327,6 +338,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 </div>
                 <form id="desk-search-form" role="search" class="vk-draft-search basis-full [min-inline-size:0]"
                     inert=move || !dock_open.get()
+                    on:compositionstart=move |_| {
+                        composing.set(true);
+                        close_if_empty.set_value(false);
+                    }
                     on:keydown=move |event| {
                         if event.key() == "Escape" && !event.is_composing() && event.key_code() != 229 && !composing.get_untracked() {
                             event.prevent_default();
@@ -340,6 +355,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                             value=query variant=SearchVariant::Bar
                             help="Theo tên bản thảo; gồm cả tác phẩm đã đăng" on_clear=clear
                             on_input=move |input: vink_ui::TextInput| {
+                                close_if_empty.set_value(false);
                                 composing.set(input.composing); query.set(input.value);
                             } />
                     </div>

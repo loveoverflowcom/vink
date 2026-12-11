@@ -18,7 +18,10 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    vẫn ở vị trí cũ. Form đóng thu về hàng cao 0 và dùng `inert` để giữ node, buffer và thứ tự Tab. Submit sau composition
    mới đổi scope đọc hoặc refresh cùng scope. Nút đóng, Escape và Back giữ nguyên hai chuỗi.
    `#draft-filter` hiện cụm đã áp dụng dù người dùng đang sửa ô nhập hoặc đã thu gọn.
-   “Bỏ lọc” trả danh sách về đầu với sort đang chọn. Khi form đã đóng, focus phục hồi về
+   “Bỏ lọc” trả danh sách về đầu với sort đang chọn. Sau “Xem tất cả tác phẩm”, ô tìm
+   đang mở giữ focus nếu còn tác phẩm. Khi danh sách không lọc xác nhận thư viện trống,
+   ô tìm đóng và focus về H1, trừ khi người viết đã nhập tiếp hoặc bắt đầu tổ hợp ký tự.
+   Khi form đã đóng, focus phục hồi về
    launcher, hoặc H1 nếu công cụ bị ẩn. Một thao tác lấy focus sau đó được ưu tiên.
 3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L109) nhận ticket `ReadOwner` cho
    scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L814) gửi GET tới
