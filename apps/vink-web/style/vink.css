@@ -261,7 +261,7 @@ a {
 .vk-account-management-lead { color: var(--vk-on-surface-variant); }
 #page-account-management > #account-session { margin-block-start: var(--vk-space-4); }
 #page-account-management .vk-account-settings { gap: var(--vk-space-3); --vk-account-setting-inset: var(--vk-space-4); }
-#page-account-management .vk-account-settings > h2 { padding-inline: 0; font-weight: 600; }
+#page-account-management .vk-account-settings > h2 { padding-inline: 0; font-weight: var(--vk-type-section-weight); }
 .vk-account-settings__list {
   display: grid;
   min-inline-size: 0;
@@ -4466,7 +4466,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 /* The chip row scrolls without a native scrollbar: a faded edge says more chips sit beyond it,
  * and on hover-capable pointers a nudge button scrolls one page of chips. Keyboard focus
- * scrolls a chip clear of the fade through scroll-padding. */
+ * scrolls a chip clear of the fade through scroll-padding. A mask reads only alpha, so any
+ * opaque token colour stands for "shown". */
 .vk-avatar-filters {
   position: relative;
   min-inline-size: 0;
@@ -4488,14 +4489,14 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   #avatar-filters { scroll-behavior: smooth; }
 }
 .vk-avatar-filters[data-after="true"] > #avatar-filters {
-  mask-image: linear-gradient(to right, #000 calc(100% - var(--vk-avatar-filters-fade)), transparent);
+  mask-image: linear-gradient(to right, var(--vk-on-surface) calc(100% - var(--vk-avatar-filters-fade)), transparent);
 }
 .vk-avatar-filters[data-before="true"] > #avatar-filters {
-  mask-image: linear-gradient(to left, #000 calc(100% - var(--vk-avatar-filters-fade)), transparent);
+  mask-image: linear-gradient(to left, var(--vk-on-surface) calc(100% - var(--vk-avatar-filters-fade)), transparent);
 }
 .vk-avatar-filters[data-before="true"][data-after="true"] > #avatar-filters {
-  mask-image: linear-gradient(to right, transparent, #000 var(--vk-avatar-filters-fade),
-    #000 calc(100% - var(--vk-avatar-filters-fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, var(--vk-on-surface) var(--vk-avatar-filters-fade),
+    var(--vk-on-surface) calc(100% - var(--vk-avatar-filters-fade)), transparent);
 }
 .vk-avatar-filters__nudge {
   position: absolute;
