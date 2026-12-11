@@ -4,7 +4,7 @@ Trace gốc tại `develop@2712145b08a6a4c7a12c1d57033ecd2a5bd33b26`. Người v
 mở kính lúp, nhập “đường về”, chọn sắp xếp và mở một bản thảo. Nếu mạng rớt sau khi đã tải,
 họ vẫn xem được kết quả trước đó trong cùng phiên và có cách thử lại.
 
-1. **SSR.** [Session::provide](../../../apps/vink-web/src/account.rs#L78) khởi tạo phiên `Unknown`,
+1. **SSR.** [Session::provide](../../../apps/vink-web/src/account.rs#L92) khởi tạo phiên `Unknown`,
    chưa có scope riêng. [DeskIndex](../../../apps/vink-web/src/pages/desk.rs#L43) render heading,
    thông báo `noscript` và [DeskLoading](../../../apps/vink-web/src/pages/desk.rs#L171). Skeleton
    có trong markup nhưng ẩn. HTML không serialize dữ kiện của tác giả.
@@ -23,14 +23,14 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    ô tìm đóng và focus về H1, trừ khi người viết đã nhập tiếp hoặc bắt đầu tổ hợp ký tự.
    Khi form đã đóng, focus phục hồi về
    launcher, hoặc H1 nếu công cụ bị ẩn. Một thao tác lấy focus sau đó được ưu tiên.
-3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L109) nhận ticket `ReadOwner` cho
-   scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L814) gửi GET tới
-   `/api/v1/author/works`. [HTTP](../../../services/vink-app/src/http/api.rs#L401) lấy owner
+3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L111) nhận ticket `ReadOwner` cho
+   scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L983) gửi GET tới
+   `/api/v1/author/works`. [HTTP](../../../services/vink-app/src/http/api.rs#L397) lấy owner
    từ phiên, parse query, gọi [application](../../../services/vink-app/src/application/author_works.rs#L55)
-   rồi [PostgreSQL](../../../services/vink-app/src/persistence/author_works.rs#L198). HTTP dùng
+   rồi [PostgreSQL](../../../services/vink-app/src/persistence/author_works.rs#L205). HTTP dùng
    no-store với dữ kiện riêng. Cursor là vị trí đọc chứ không cấp quyền. Đổi account hoặc scope
    làm kết quả muộn mất hiệu lực. Tìm/sắp xếp và phân trang vẫn do provider thực hiện.
-4. [AuthorWorkListView](../../../apps/vink-web/src/pages/desk/works.rs#L469) nhận projection chỉ đọc
+4. [AuthorWorkListView](../../../apps/vink-web/src/pages/desk/works.rs#L485) nhận projection chỉ đọc
    cùng callback, render danh sách đã đọc và `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần.
    Khi tác phẩm còn hoạt động và server xác nhận audience riêng tư, hàng hiện ổ khóa cùng
    “Chỉ mình tôi” kể cả ngay lúc vừa tạo. Phiên bản nháp xác định đích mở Editor. Bản đang đăng,
@@ -57,20 +57,20 @@ vẫn thuộc owner danh sách. [LayoutSpec R4.4](../moderation/desk-moderation-
 
 ## Failure và phục hồi
 
-- [Nhánh hoàn thành](../../../apps/vink-web/src/pages/desk/works.rs#L162) bỏ response sai ticket/phiên;
+- [Nhánh hoàn thành](../../../apps/vink-web/src/pages/desk/works.rs#L164) bỏ response sai ticket/phiên;
   [`AuthorWorkReads::settle`](../../../apps/vink-web/src/author_works/read_state.rs#L104) commit trang cùng cursor.
   Refresh tạm lỗi giữa cùng phiên giữ kết quả và ô tìm, thông báo dữ liệu cũ, có `#retry-drafts`
   khi có thể thử lại. 401/403 gỡ dữ kiện riêng. First use chưa viết khác query không có kết quả.
-- [Lifecycle](../../../apps/vink-web/src/pages/desk/works.rs#L209) refresh khi tab hiện và `wake.due`;
+- [Lifecycle](../../../apps/vink-web/src/pages/desk/works.rs#L217) refresh khi tab hiện và `wake.due`;
   không gửi mutation vì reconnect. Phân trang cursor `Invalid` có `#restart-drafts`, lỗi append
   còn thử tải tiếp, `#first-draft-page` về phần đầu. `NotFound` có nhánh riêng trong code hiện
   tại, cần tái hiện nếu muốn mở rộng CTA restart cho ca này.
-- [CreateNotice](../../../apps/vink-web/src/pages/desk.rs#L223) giữ “Tải lại danh sách” cho POST
+- [CreateNotice](../../../apps/vink-web/src/pages/desk.rs#L228) giữ “Tải lại danh sách” cho POST
   tạo bản thảo chưa xác nhận. GET đối soát giúp mở bản tìm thấy hoặc cho phép chủ động tạo thêm,
-  không tự lặp POST và không chứng minh request ban đầu đã ghi. [Đích focus](../../../apps/vink-web/src/pages/desk/works.rs#L182)
-  hiện gồm restart, heading khi sang phần, input/launcher khi phục hồi, hoặc khôi phục anchor
-  khi refresh nền.
+  không tự lặp POST và không chứng minh request ban đầu đã ghi. [Đích focus](../../../apps/vink-web/src/pages/desk/works.rs#L184)
+  hiện gồm restart, heading khi sang phần, input/launcher khi phục hồi, H1 khi bỏ lọc xác nhận
+  thư viện trống, hoặc khôi phục anchor khi refresh nền.
 
-[Smoke source](../../../apps/vink-web/e2e/browser-smoke.mjs#L3490) có mở/đóng dock, UI lỗi,
+[Smoke source](../../../apps/vink-web/e2e/browser-smoke.mjs#L3694) có mở/đóng dock, UI lỗi,
 đổi scope, query riêng, giữ node và simulated composition.
 có SHA và môi trường riêng. Không chạy lại browser hoặc IME hệ điều hành trong lượt tài liệu.
