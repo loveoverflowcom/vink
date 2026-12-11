@@ -136,7 +136,7 @@ async fn views_rollup_matches_the_source(pool: PgPool) {
     load(&pool, SMALL).await;
     let report = pass_at(&pool, NOW).await;
     assert_eq!(report.days, RETAINED_DAYS);
-    assert_eq!(report.chunks, 3);
+    assert_eq!(report.chunks, 6);
     assert_eq!(report.watermark, NOW);
     assert_converged(&pool, NOW).await;
     let first = rollup(&pool).await;
@@ -569,43 +569,43 @@ async fn analytics_views_measurement(pool: PgPool) {
         corpus.name
     );
 
-    // Cold: the first pass builds every retained day from an empty table.
+    // Cold: the first pass builds every retained day from an empty table. A pass that does not
+    // complete within the job's bounds is reported; the statements are still measured below.
     let started = Instant::now();
-    let report = pass_at(&pool, NOW).await;
-    let cold = started.elapsed();
-    let mut warm = Vec::with_capacity(runs);
-    for _ in 0..runs {
-        let started = Instant::now();
-        pass_at(&pool, NOW).await;
-        warm.push(started.elapsed());
+    let cold = analytics::pass(&pool, Bounds::default(), Clock::At(NOW)).await;
+    let cold_ms = started.elapsed().as_secs_f64() * 1000.0;
+    match cold {
+        Ok(Pass::Done(report)) => {
+            let mut warm = Vec::with_capacity(runs);
+            for _ in 0..runs {
+                let started = Instant::now();
+                pass_at(&pool, NOW).await;
+                warm.push(started.elapsed().as_secs_f64() * 1000.0);
+            }
+            warm.sort_by(f64::total_cmp);
+            let p = |q: f64| warm[((warm.len() as f64 - 1.0) * q).round() as usize];
+            let (days, chunks) = (report.days, report.chunks);
+            println!("| Lượt | ngày | lô | cửa sổ | ms |\n| --- | --- | --- | --- | --- |");
+            let windows = report.windows;
+            println!("| lần đầu (bảng rỗng) | {days} | {chunks} | {windows} | {cold_ms:.1} |");
+            println!(
+                "| lặp lại p50 | {days} | {chunks} | {windows} | {:.1} |",
+                p(0.5)
+            );
+            println!(
+                "| lặp lại p95 | {days} | {chunks} | {windows} | {:.1} |",
+                p(0.95)
+            );
+            println!(
+                "\nĐộ trễ watermark: số của một lượt xem hiện ra sau tối đa một nhịp (5 phút) cộng \
+                 thời gian một lượt (p95 {:.1} ms); watermark là đồng hồ lúc lượt bắt đầu.",
+                p(0.95)
+            );
+        }
+        other => {
+            println!("Lượt đầu không xong trong giới hạn của job sau {cold_ms:.1} ms: {other:?}")
+        }
     }
-    warm.sort();
-    let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
-    let p = |q: f64| ms(warm[((warm.len() as f64 - 1.0) * q).round() as usize]);
-    println!("| Lượt | ngày | lô | ms |\n| --- | --- | --- | --- |");
-    println!(
-        "| lần đầu (bảng rỗng) | {} | {} | {:.1} |",
-        report.days,
-        report.chunks,
-        ms(cold)
-    );
-    println!(
-        "| lặp lại p50 | {} | {} | {:.1} |",
-        report.days,
-        report.chunks,
-        p(0.5)
-    );
-    println!(
-        "| lặp lại p95 | {} | {} | {:.1} |",
-        report.days,
-        report.chunks,
-        p(0.95)
-    );
-    println!(
-        "\nĐộ trễ watermark: số của một lượt xem hiện ra sau tối đa một nhịp (5 phút) cộng thời gian \
-         một lượt (p95 {:.1} ms); watermark là đồng hồ lúc lượt bắt đầu.",
-        p(0.95)
-    );
 
     let range = period::retained(NOW, NOW - Duration::days(400)).unwrap();
     for (name, chunk) in [
@@ -625,6 +625,17 @@ async fn analytics_views_measurement(pool: PgPool) {
             .replace("$1", &format!("date '{}'", chunk.first()))
             .replace("$2", &format!("date '{}'", chunk.last()));
         let mut tx = pool.begin().await.unwrap();
+        // As the job does: no JIT, and the chunk's group and atom rows go first.
+        sqlx::query("SET LOCAL jit = off")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(analytics::CLEAR_GROUPS_SQL)
+            .bind(chunk.first())
+            .bind(chunk.last())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
         let plan: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) {sql}"
         )))
@@ -639,4 +650,45 @@ async fn analytics_views_measurement(pool: PgPool) {
             plan.join("\n")
         );
     }
+
+    // #1031: every content window statement of a pass, without the bounds; the plan of the
+    // costliest one, the 30 days ending today.
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL jit = off")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    for window in analytics::windows(period::day_of(NOW)) {
+        sqlx::query("DELETE FROM analytics_content_windows WHERE last_day = $1 AND days = $2")
+            .bind(window.last())
+            .bind(window.days())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let plan: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) {}",
+            analytics::WINDOW_SQL
+        )))
+        .bind(window.last())
+        .bind(window.days())
+        .bind(window.first())
+        .bind(window.start())
+        .bind(window.old_until())
+        .bind(window.end())
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        let time = plan.iter().find(|line| line.starts_with("Execution Time"));
+        println!(
+            "\n--- cửa sổ {} ngày {}..{}: {}",
+            window.days(),
+            window.first(),
+            window.last(),
+            time.map_or("?", String::as_str)
+        );
+        if window.days() == 30 && window.last() == period::day_of(NOW) {
+            println!("{}", plan.join("\n"));
+        }
+    }
+    tx.rollback().await.unwrap();
 }

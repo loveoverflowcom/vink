@@ -249,8 +249,8 @@ Không có cột nào theo tác phẩm, tác giả hay người đọc. Product 
 
 [`persistence::analytics::pass`](../../../services/vink-app/src/persistence/analytics.rs) chạy theo CHOICE-01 A:
 1. **Nhận lease 2 phút.** Worker thứ hai thấy lease còn hạn thì bỏ lượt, không chạy chồng. Lease tự hết hạn nếu worker chết. Lượt đọc đồng hồ database làm watermark và đọc `work_view_counting.started_at` làm `coverage_from`.
-2. **Tính lại từng chunk.** Cửa sổ giữ lại (≤ 90 ngày, không trước ngày bắt đầu đếm) được tính lại, ngày mới nhất trước, mỗi chunk 30 ngày trong một transaction ngắn:
-   - `statement_timeout` 2 s, `lock_timeout` 100 ms;
+2. **Tính lại từng chunk.** Cửa sổ giữ lại (≤ 90 ngày, không trước ngày bắt đầu đếm) được tính lại, ngày mới nhất trước, mỗi chunk 15 ngày (30 ngày tới #1031) trong một transaction ngắn:
+   - `statement_timeout` 2 s, `lock_timeout` 100 ms, không JIT (#1031);
    - plan riêng cho từng chunk (`force_custom_plan`): plan chung sau năm lần prepare làm lượt `large` chậm từ 1,0 s lên 1,6 s;
    - mỗi ngày nhận giá trị tuyệt đối đọc qua `readable_work_publications` tại snapshot của câu lệnh, kể cả ngày bằng 0;
    - snapshot cũ hơn không ghi đè hàng mới hơn (`computed_at`);
@@ -445,7 +445,27 @@ owner (test `views_rollup_matches_the_source` kiểm cả bảng mới).
   một nhóm chính với tập cũ nằm dưới ngưỡng, nhưng không có số nào công bố giao đó trực tiếp, và lượt xem của tập cũ tính
   theo cửa sổ, không theo nhóm. Nếu R2 thêm “cũ theo nhóm”, giao này phải đi qua `disclose_overlapping`.
 
-**Số đo.** Xem [bảng ở Job và rollup](#job-và-rollup-lượt-xem-1028); lượt có thêm nhóm, nguyên tử và chín cửa sổ.
+**Số đo** (fixture #1026, PostgreSQL 17.11, binary debug, `analytics_views_measurement`, 20 lần lặp). Mỗi lượt gồm
+90 ngày, 6 chunk 15 ngày và 9 cửa sổ. Thời gian câu lệnh lấy từ `EXPLAIN (ANALYZE, BUFFERS)` nên cao hơn khi chạy thật:
+
+| Cỡ | Lượt đầu (ms) | Lặp lại p50 / p95 (ms) | Chunk mới nhất / cũ nhất (ms) | Cửa sổ 1 / 7 / 30 ngày (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| `small` | 521,7 | 426,1 / 499,2 | 38,7 / 35,8 | 5,9 / 7,2 / 9,2 |
+| `medium` | 1.956,6 | 1.838,5 / 1.963,7 | 227,4 / 223,2 | 39,0 / 51,5 / 63,9 |
+| `large` | 9.209,2 | 9.043,8 / 9.343,5 | 1.293,0 / 1.184,2 | 226,2 / 295,0 / 350,9 |
+
+- **Cùng máy, trước #1031.** Câu lệnh chỉ có hàng site của #1028 mất khoảng 90 ms cho 30 ngày ở `medium`, ngang bảng
+  #1028 (80 ms). Một lượt `medium` vì vậy tăng từ khoảng 0,18 s lên 1,8 s. Lượt chạy nền 5 phút một lần, giữ lease
+  2 phút; độ trễ watermark ở `large` là một nhịp cộng 9,3 s, vẫn dưới ngưỡng tươi 15 phút.
+- **JIT.** PostgreSQL bật JIT mặc định. Câu lệnh gộp vượt `jit_above_cost`, và biên dịch LLVM mất khoảng 2 s ở `medium`
+  cho một câu chạy 0,3 s. Mọi transaction của job đặt `jit = off`.
+- **Chunk 15 ngày.** Không có EXPLAIN, ở `large` câu lệnh gồm khoảng 0,35 s phân loại mọi tác phẩm đọc được, cộng khoảng
+  50 ms mỗi ngày: 30 ngày mất 1,87 s, sát `statement_timeout` 2 s; 15 ngày mất 1,11 s; 10 ngày mất 0,86 s. Chọn 15 ngày,
+  vẫn trong đề xuất “chunk ≤ 30 ngày”.
+- **Khóa nguyên tử.** Nhóm theo mảng `uuid[]` của chủ đề phải sort cả khoảng ngày ra đĩa. Câu lệnh đánh số từng lớp
+  (`dense_rank` trên vài chục nghìn tác phẩm), nhóm theo số đó rồi nối lại `form_id`/`themes`. Cách này nhanh hơn 20%
+  ở `medium`. Đếm tác giả phân biệt dùng hai tầng hash aggregate (theo tác giả trước), không dùng `count(DISTINCT)`.
+- Tăng `work_mem` lên 16–64 MB không đổi thời gian ở `medium` và `large` (dưới 5%), nên không thêm.
 
 **Test.**
 
@@ -453,7 +473,7 @@ owner (test `views_rollup_matches_the_source` kiểm cả bảng mới).
 | --- | --- |
 | `domain::analytics::tests` (unit, property) | `Window`: ngày trọn, kỳ trước, mốc 90 ngày; `disclose_overlapping`: chủ đề mà hiệu với tổng khoanh ít tác phẩm bị rút, input mâu thuẫn bị từ chối; property: không tổ hợp số công bố nào khoanh được tập dưới ngưỡng |
 | `http::staff_analytics::tests` (unit) | Nhóm chính và hàng `hidden` cộng lại đúng tổng, nhóm nhỏ ẩn cùng nhóm kế; chủ đề bị rút khi cô lập phần ẩn; nhóm ẩn ở kỳ trước không so; một nhóm bằng tổng; nhóm mâu thuẫn hay thiếu nhãn → `unavailable`; bảng theo trạng thái site, hôm nay không so; tác phẩm mới, tác phẩm cũ, độ phủ; tác phẩm cũ ẩn khi một phần nhỏ, 0 là giá trị; cửa sổ chưa tính → `not_computed`; khối độc lập |
-| `analytics_groups` (PostgreSQL) | AC-01: view phân loại khớp đường đọc công khai của App (`PublicationStore::publication` + `classify_sources`) trên corpus `small` có chủ đề con Admin; nhóm, chủ đề, nguyên tử khớp oracle Rust; nhóm chính và nguyên tử cộng đúng hàng site từng ngày. AC-04: gộp chủ đề, ngừng dùng `form`, đổi revision, rút tác phẩm → lượt sau hội tụ, nhóm cũ không còn hàng. AC-03: mọi cửa sổ khớp oracle trên `work_first_publications`, `legacy`/`unknown` không bao giờ là mới, cửa sổ chưa tính vắng. Rollback/áp lại migration trên dữ liệu có sẵn |
+| `analytics_groups` (PostgreSQL) | AC-01: view phân loại khớp phép chiếu của Khám phá (`classify_sources` trên cây catalog, đọc snapshot và override bằng SQL thường) trên corpus `small` có chủ đề con Admin; nhóm, chủ đề, nguyên tử khớp oracle Rust; nhóm chính và nguyên tử cộng đúng hàng site từng ngày. AC-04: gộp chủ đề, ngừng dùng `form`, đổi revision, rút tác phẩm → lượt sau hội tụ, nhóm cũ không còn hàng. AC-03: mọi cửa sổ khớp oracle trên `work_first_publications`, `legacy`/`unknown` không bao giờ là mới, cửa sổ chưa tính vắng. Rollback/áp lại migration trên dữ liệu có sẵn |
 | Admin `api::analytics::tests`, `system::analytics::tests` | Giải mã hàng nhóm, loại hàng lạ thành `Unknown`; nhãn, tỷ trọng, dấu số cũ/thiếu một phần; dòng độ phủ |
 | `cargo xtask verify web --scenario admin-analytics` | Bảng nhóm chính và chủ đề, dòng độ phủ khớp tổng SQL; không cuộn ngang ở 390 px và chữ 200% |
 

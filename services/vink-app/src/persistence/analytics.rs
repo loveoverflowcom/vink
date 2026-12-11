@@ -34,9 +34,10 @@ use uuid::Uuid;
 use crate::domain::analytics::period::{self, DayRange};
 use crate::domain::analytics::window::Window;
 
-/// Days recomputed by one transaction. At five times the first-year target (#1026, `large`), a
-/// 90-day rebuild took 0.69 s p50, so a third of it stays well inside the statement bound.
-pub const CHUNK_DAYS: i64 = 30;
+/// Days recomputed by one transaction. The grouped recompute (#1031) costs about 0.35 s to classify
+/// every readable work plus 50 ms a day at five times the first-year target (#1026, `large`):
+/// 1.9 s for 30 days, too close to the 2 s statement bound; 15 days take 1.1 s.
+pub const CHUNK_DAYS: i64 = 15;
 /// Expired days deleted by one pass, in each day-keyed table.
 pub const PURGE_BATCH: i64 = 500;
 /// How long a claimed lease holds before another worker may take the source over.
@@ -230,13 +231,16 @@ async fn run(pool: &PgPool, bounds: Bounds, clock: Clock, holder: Uuid) -> Resul
 
 /// A short transaction with the pass's bounds. Plans are custom: after five runs of the prepared
 /// recompute, PostgreSQL's generic plan (dates unknown) made a 90-day pass 1.6 s instead of 1.0 s
-/// at `large` (#1028 measurement), so every chunk is planned for its own dates.
+/// at `large` (#1028 measurement), so every chunk is planned for its own dates. JIT is off: the
+/// grouped recompute (#1031) costs enough for PostgreSQL to compile it with LLVM, which took about
+/// 2 s at `medium` for a statement that runs in 0.3 s without it.
 async fn begin(pool: &PgPool, bounds: Bounds) -> Result<Transaction<'static, Postgres>, Failure> {
     let failed = |error: sqlx::Error| Failure::of(&error);
     let mut tx = pool.begin().await.map_err(failed)?;
     sqlx::query(
         "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true),
-                set_config('plan_cache_mode', 'force_custom_plan', true)",
+                set_config('plan_cache_mode', 'force_custom_plan', true),
+                set_config('jit', 'off', true)",
     )
     .bind(format!("{}ms", bounds.statement_timeout_ms))
     .bind(format!("{}ms", bounds.lock_timeout_ms))
@@ -302,19 +306,37 @@ async fn recompute(
 /// The group and atom rows of a day range, removed before [`RECOMPUTE_SQL`] writes the groups the
 /// days have now: a group that lost its views (a work hidden or reclassified) leaves no row. Only
 /// the lease holder writes, and [`holds`] orders the chunks of overlapping passes.
-const CLEAR_GROUPS_SQL: &str = "
+pub const CLEAR_GROUPS_SQL: &str = "
 WITH cleared AS (DELETE FROM analytics_view_atom_days WHERE day BETWEEN $1 AND $2)
 DELETE FROM analytics_view_group_days WHERE day BETWEEN $1 AND $2";
 
 /// The rollup of one day range in one statement, hence one snapshot: every day of the range gets a
 /// site row, zeros included, and every group and atom with views gets its row. Eligible works are
 /// the owner's `readable_work_publications` (ANL-10), classified by `analytics_work_classes`.
+/// Distinct authors are counted by grouping per author first (`v` per atom, `f` per main group),
+/// so every level is a hash aggregate instead of one `count(DISTINCT)` sort of the range per table.
+/// Atoms are keyed by a number given to each distinct class of the statement (`k`), never by the
+/// theme array itself: sorting or hashing the range by `uuid[]` cost more than the rest together.
 pub const RECOMPUTE_SQL: &str = "
-WITH v AS MATERIALIZED (
-    SELECT d.day, d.views, c.owner_id, c.form_id, c.themes
+WITH c AS MATERIALIZED (
+    SELECT work_id, owner_id, form_id, themes,
+           dense_rank() OVER (ORDER BY form_id NULLS FIRST, themes) AS k
+      FROM analytics_work_classes
+),
+k AS MATERIALIZED (
+    SELECT DISTINCT k, form_id, themes FROM c
+),
+v AS MATERIALIZED (
+    SELECT d.day, c.k, c.form_id, c.owner_id,
+           sum(d.views)::bigint AS views, count(*)::bigint AS works
       FROM work_view_days d
-      JOIN analytics_work_classes c ON c.work_id = d.work_id
+      JOIN c ON c.work_id = d.work_id
      WHERE d.day BETWEEN $1 AND $2
+     GROUP BY d.day, c.k, c.form_id, c.owner_id
+),
+f AS MATERIALIZED (
+    SELECT day, form_id, owner_id, sum(views)::bigint AS views, sum(works)::bigint AS works
+      FROM v GROUP BY day, form_id, owner_id
 ),
 site AS (
     INSERT INTO analytics_view_days (day, views, works, authors, computed_at)
@@ -322,9 +344,11 @@ site AS (
            statement_timestamp()
       FROM generate_series($1::date, $2::date, interval '1 day') AS g (day)
       LEFT JOIN (
-          SELECT day, sum(views)::bigint AS views, count(*)::bigint AS works,
-                 count(DISTINCT owner_id)::bigint AS authors
-            FROM v GROUP BY day
+          SELECT day, sum(views)::bigint AS views, sum(works)::bigint AS works,
+                 count(*)::bigint AS authors
+            FROM (SELECT day, owner_id, sum(views) AS views, sum(works) AS works
+                    FROM f GROUP BY day, owner_id) AS o
+           GROUP BY day
       ) AS a ON a.day = g.day::date
     ON CONFLICT (day) DO UPDATE
        SET views = EXCLUDED.views, works = EXCLUDED.works, authors = EXCLUDED.authors,
@@ -333,21 +357,25 @@ site AS (
 ),
 forms AS (
     INSERT INTO analytics_view_group_days (day, facet, tag_id, views, works, authors, computed_at)
-    SELECT day, 'form', form_id, sum(views)::bigint, count(*)::bigint,
-           count(DISTINCT owner_id)::bigint, statement_timestamp()
-      FROM v GROUP BY day, form_id
+    SELECT day, 'form', form_id, sum(views)::bigint, sum(works)::bigint, count(*)::bigint,
+           statement_timestamp()
+      FROM f GROUP BY day, form_id
 ),
 themes AS (
     INSERT INTO analytics_view_group_days (day, facet, tag_id, views, works, authors, computed_at)
-    SELECT v.day, 'theme', t.id, sum(v.views)::bigint, count(*)::bigint,
-           count(DISTINCT v.owner_id)::bigint, statement_timestamp()
-      FROM v CROSS JOIN LATERAL unnest(v.themes) AS t (id)
-     GROUP BY v.day, t.id
+    SELECT day, 'theme', id, sum(views)::bigint, sum(works)::bigint, count(*)::bigint,
+           statement_timestamp()
+      FROM (SELECT v.day, t.id, v.owner_id, sum(v.views) AS views, sum(v.works) AS works
+              FROM v JOIN k ON k.k = v.k CROSS JOIN LATERAL unnest(k.themes) AS t (id)
+             GROUP BY v.day, t.id, v.owner_id) AS o
+     GROUP BY day, id
 )
 INSERT INTO analytics_view_atom_days (day, form_id, themes, views, works, authors, computed_at)
-SELECT day, form_id, themes, sum(views)::bigint, count(*)::bigint,
-       count(DISTINCT owner_id)::bigint, statement_timestamp()
-  FROM v GROUP BY day, form_id, themes";
+SELECT a.day, k.form_id, k.themes, a.views, a.works, a.authors, statement_timestamp()
+  FROM (SELECT day, k, sum(views)::bigint AS views, sum(works)::bigint AS works,
+               count(*)::bigint AS authors
+          FROM v GROUP BY day, k) AS a
+  JOIN k ON k.k = a.k";
 
 /// The content windows a pass on Vietnam day `today` computes: the 7- and 30-day periods a request
 /// may ask for until the next pass (ending yesterday, or today once midnight has passed), the
