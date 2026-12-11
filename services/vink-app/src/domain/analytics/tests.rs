@@ -6,8 +6,9 @@ use time::{Date, Duration, OffsetDateTime};
 
 use super::compare::{Change, NotComparable, Ratio, change, compare};
 use super::disclosure::{
-    CohortCell, Disclosure, DisclosureError, MIN_AUTHORS, MIN_COHORT, MIN_SEARCH_REQUESTS,
-    MIN_WORKS, ViewsCell, disclose_cohorts, disclose_views, search_group_visible,
+    Atom, CohortCell, Disclosure, DisclosureError, MIN_AUTHORS, MIN_COHORT, MIN_SEARCH_REQUESTS,
+    MIN_WORKS, ViewsCell, disclose_cohorts, disclose_overlapping, disclose_views,
+    search_group_visible,
 };
 use super::period::{
     DAY_OFFSET, DayRange, Period, PeriodKind, RETAINED_DAYS, Span, day_of, day_start,
@@ -15,6 +16,7 @@ use super::period::{
 };
 use super::reading::{Cell, Coverage, STALE_AFTER, Source, Status, assess};
 use super::top::{DuplicateKey, TOP_ROWS, TopUnit, rank};
+use super::window::{OLD_AFTER_DAYS, Window};
 
 fn whole(first: Date, last: Date) -> Period {
     Period::Whole(DayRange::new(first, last).unwrap())
@@ -842,6 +844,7 @@ fn the_rules_read_no_clock() {
         include_str!("compare.rs"),
         include_str!("disclosure.rs"),
         include_str!("top.rs"),
+        include_str!("window.rs"),
         include_str!("../analytics.rs"),
     ];
     for source in sources {
@@ -853,6 +856,229 @@ fn the_rules_read_no_clock() {
             "now_local",
         ] {
             assert!(!source.contains(clock), "{clock}");
+        }
+    }
+}
+
+// ---- content windows (#1031) ---------------------------------------------------------------
+
+#[test]
+fn a_window_is_the_whole_days_of_its_period() {
+    let now = datetime!(2026-12-10 05:00 UTC);
+    let week = Window::of(Period::resolve(PeriodKind::Last7Days, now).unwrap()).unwrap();
+    assert_eq!(
+        (week.first(), week.last(), week.days()),
+        (date!(2026 - 12 - 03), date!(2026 - 12 - 09), 7)
+    );
+    assert_eq!(week.start(), datetime!(2026-12-02 17:00 UTC));
+    assert_eq!(week.end(), datetime!(2026-12-09 17:00 UTC));
+    let before = week.previous().unwrap();
+    assert_eq!(
+        (before.first(), before.last()),
+        (date!(2026 - 11 - 26), date!(2026 - 12 - 02))
+    );
+    let month = Window::of(Period::resolve(PeriodKind::Last30Days, now).unwrap()).unwrap();
+    assert_eq!((month.first(), month.days()), (date!(2026 - 11 - 10), 30));
+    let today = Window::of(Period::resolve(PeriodKind::Today, now).unwrap()).unwrap();
+    assert_eq!(
+        (today.first(), today.last()),
+        (date!(2026 - 12 - 10), date!(2026 - 12 - 10))
+    );
+    // ANL-M-06: proven at least 90 days before the first day.
+    assert_eq!(
+        week.old_until(),
+        week.start() - Duration::days(OLD_AFTER_DAYS)
+    );
+    assert_eq!(OLD_AFTER_DAYS, 90);
+    for days in [0, 2, 8, 31, 90] {
+        assert_eq!(Window::new(date!(2026 - 12 - 09), days), None, "{days}");
+    }
+    assert_eq!(Window::new(Date::MIN, 7), None);
+}
+
+// ---- overlapping cells (#1031) -------------------------------------------------------------
+
+fn atom(class: u8, cells: &[u8], v: u64, works: u64, authors: u64) -> Atom<u8, u8> {
+    Atom {
+        class,
+        cells: cells.iter().copied().collect(),
+        views: views(v, works, authors),
+    }
+}
+
+#[test]
+fn a_theme_whose_difference_isolates_few_works_is_withdrawn() {
+    // Class 0 (a visible main group) of 10 works; class 1 (the hidden rest) of 6 works, one of
+    // them without theme A. Theme B is the five themed works of class 1 only.
+    let atoms = [
+        atom(0, &[0], 100, 10, 4),
+        atom(1, &[0, 1], 50, 5, 3),
+        atom(1, &[], 3, 1, 1),
+    ];
+    let total = views(153, 16, 6);
+    let cells = [(0u8, views(150, 15, 6)), (1u8, views(50, 5, 3))];
+    // Shown, A and B would give rest − B = the lone work: both go (B first: fewer views).
+    assert_eq!(
+        disclose_overlapping(total, &cells, &atoms).unwrap(),
+        BTreeSet::new()
+    );
+
+    // When the lone work also carries A, A stays and B goes (A − class 0 would be B otherwise).
+    let atoms = [
+        atom(0, &[0], 100, 10, 4),
+        atom(1, &[0, 1], 50, 5, 3),
+        atom(1, &[0], 3, 1, 1),
+    ];
+    let cells = [(0u8, views(153, 16, 6)), (1u8, views(50, 5, 3))];
+    assert_eq!(
+        disclose_overlapping(total, &cells, &atoms).unwrap(),
+        BTreeSet::from([0])
+    );
+
+    // Every atom large enough: every theme is shown, overlapping or not.
+    let atoms = [
+        atom(0, &[0], 100, 10, 4),
+        atom(1, &[0, 1], 50, 5, 3),
+        atom(1, &[1], 30, 6, 3),
+    ];
+    let total = views(180, 21, 7);
+    let cells = [(0u8, views(150, 15, 6)), (1u8, views(80, 11, 5))];
+    assert_eq!(
+        disclose_overlapping(total, &cells, &atoms).unwrap(),
+        BTreeSet::from([0, 1])
+    );
+    // A small total hides every theme.
+    assert_eq!(
+        disclose_overlapping(
+            views(4, 2, 1),
+            &[(0u8, views(4, 2, 1))],
+            &[atom(0, &[0], 4, 2, 1)]
+        )
+        .unwrap(),
+        BTreeSet::new()
+    );
+}
+
+#[test]
+fn overlapping_input_that_no_source_produces_is_refused() {
+    let total = views(150, 15, 6);
+    let atoms = [atom(0, &[0], 150, 15, 6)];
+    // A cell that its atoms do not add up to.
+    assert_eq!(
+        disclose_overlapping(total, &[(0u8, views(149, 15, 6))], &atoms),
+        Err(DisclosureError::Inconsistent)
+    );
+    // Atoms that do not add up to the total.
+    assert_eq!(
+        disclose_overlapping(views(151, 15, 6), &[(0u8, views(150, 15, 6))], &atoms),
+        Err(DisclosureError::Inconsistent)
+    );
+    // An atom naming an unknown cell, and a cell given twice.
+    assert_eq!(
+        disclose_overlapping(total, &[(1u8, views(0, 0, 0))], &atoms),
+        Err(DisclosureError::Inconsistent)
+    );
+    assert_eq!(
+        disclose_overlapping(
+            total,
+            &[(0u8, views(150, 15, 6)), (0u8, views(150, 15, 6))],
+            &atoms
+        ),
+        Err(DisclosureError::DuplicateGroup)
+    );
+}
+
+/// One work of a generated corpus: its main group, its themes, its author and its views.
+#[derive(Debug, Clone)]
+struct Work {
+    form: u8,
+    themes: BTreeSet<u8>,
+    author: u8,
+    views: u64,
+}
+
+fn corpus() -> impl Strategy<Value = Vec<Work>> {
+    prop::collection::vec(
+        (
+            0u8..4,
+            prop::collection::btree_set(0u8..4, 0..3),
+            0u8..7,
+            1u64..20,
+        )
+            .prop_map(|(form, themes, author, views)| Work {
+                form,
+                themes,
+                author,
+                views,
+            }),
+        0..40,
+    )
+}
+
+fn cell_of<'a>(works: impl Iterator<Item = &'a Work>) -> ViewsCell {
+    let mut views = 0;
+    let mut ids = 0;
+    let mut authors = BTreeSet::new();
+    for work in works {
+        views += work.views;
+        ids += 1;
+        authors.insert(work.author);
+    }
+    ViewsCell {
+        views,
+        works: ids,
+        authors: authors.len() as u64,
+    }
+}
+
+proptest! {
+    /// AC-02 for overlapping cells: from the total, the visible main groups and the shown themes,
+    /// every set of works whose views follow by adding and subtracting is a union of atoms of the
+    /// published sets; each such atom, counted exactly from the works, passes ANL-03.
+    #[test]
+    fn no_small_set_follows_from_the_published_themes(works in corpus()) {
+        let total = cell_of(works.iter());
+        let forms: Vec<(u8, ViewsCell)> = (0u8..4)
+            .map(|f| (f, cell_of(works.iter().filter(|w| w.form == f))))
+            .filter(|(_, c)| c.views > 0)
+            .collect();
+        let disclosure = disclose_views(total, &forms).unwrap();
+        let class = |form: u8| disclosure.group_visible(&form).then_some(form);
+        let themes: Vec<(u8, ViewsCell)> = (0u8..4)
+            .map(|t| (t, cell_of(works.iter().filter(|w| w.themes.contains(&t)))))
+            .filter(|(_, c)| c.views > 0)
+            .collect();
+        let mut fine: std::collections::BTreeMap<(Option<u8>, Vec<u8>), Vec<&Work>> = Default::default();
+        for work in &works {
+            fine.entry((class(work.form), work.themes.iter().copied().collect()))
+                .or_default()
+                .push(work);
+        }
+        let atoms: Vec<Atom<Option<u8>, u8>> = fine
+            .iter()
+            .map(|((class, cells), members)| Atom {
+                class: *class,
+                cells: cells.iter().copied().collect(),
+                views: cell_of(members.iter().copied()),
+            })
+            .collect();
+        let shown = disclose_overlapping(total, &themes, &atoms).unwrap();
+        if !total.passes() {
+            prop_assert!(shown.is_empty());
+        }
+        for theme in &shown {
+            prop_assert!(themes.iter().any(|(t, c)| t == theme && c.passes()));
+        }
+        if !shown.is_empty() {
+            let mut published: std::collections::BTreeMap<(Option<u8>, Vec<u8>), Vec<&Work>> =
+                Default::default();
+            for work in &works {
+                let cells: Vec<u8> = work.themes.iter().copied().filter(|t| shown.contains(t)).collect();
+                published.entry((class(work.form), cells)).or_default().push(work);
+            }
+            for members in published.values() {
+                prop_assert!(cell_of(members.iter().copied()).passes());
+            }
         }
     }
 }

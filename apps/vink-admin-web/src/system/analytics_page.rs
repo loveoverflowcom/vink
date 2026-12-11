@@ -14,8 +14,9 @@ use vink_ui::{
 };
 
 use super::analytics::{
-    Reader, Settle, Shown, change_line, count_shown, day_cell, days_summary, period_label,
-    period_line, rate_sample, rate_shown, status_notes, table_shown, vietnam_day,
+    Reader, Settle, Shown, change_line, count_shown, coverage_line, day_cell, days_summary,
+    group_cell, group_label, group_table_shown, period_label, period_line, rate_sample, rate_shown,
+    status_notes, table_shown, vietnam_day,
 };
 use crate::api::analytics::{self as wire, Count, Day, Overview, Period, Rate, Table};
 use crate::session::AdminSession;
@@ -162,6 +163,8 @@ fn Blocks(overview: Overview) -> impl IntoView {
         ..
     } = overview;
     let traffic = traffic.https_url().map(str::to_owned);
+    let site = views.site.shown();
+    let coverage = coverage_line(&content.excluded_works);
     view! {
         <div id="analytics-blocks" class="vk-admin-analytics" data-period=period.key()>
             <Block id="analytics-views" title="Lượt xem">
@@ -169,14 +172,17 @@ fn Blocks(overview: Overview) -> impl IntoView {
                     <CountTile id="analytics-views-site" name="Lượt xem toàn site" count=views.site unit="lượt xem" />
                 </dl>
                 <Days days=views.days />
-                <dl class="vk-admin-metrics">
-                    <TableTile id="analytics-views-form" name="Theo thể loại" table=views.by_form />
-                    <TableTile id="analytics-views-theme" name="Theo chủ đề" table=views.by_theme />
-                </dl>
+                <GroupTable id="analytics-views-form" name="Theo thể loại" head="Thể loại" table=views.by_form
+                    site=site empty="Chưa có nhóm nào có lượt xem"
+                    note="Phân loại theo bản đang công khai của mỗi tác phẩm, áp cho cả các ngày trước đó." />
+                <GroupTable id="analytics-views-theme" name="Theo chủ đề" head="Chủ đề" table=views.by_theme
+                    site=None empty="Chưa tác phẩm nào có chủ đề"
+                    note="Một tác phẩm có thể mang nhiều chủ đề, nên các dòng không cộng thành tổng." />
             </Block>
             <Block id="analytics-content" title="Nội dung">
                 <dl class="vk-admin-metrics">
-                    <CountTile id="analytics-content-new-works" name="Tác phẩm mới" count=content.new_works unit="tác phẩm" />
+                    <CountTile id="analytics-content-new-works" name="Tác phẩm mới" count=content.new_works unit="tác phẩm"
+                        extra=coverage />
                     <CountTile id="analytics-content-new-authors" name="Tác giả có tác phẩm mới" count=content.new_authors unit="tác giả" />
                     <CountTile id="analytics-content-old-works" name="Bài cũ còn được đọc" count=content.old_works_viewed unit="tác phẩm" />
                     <CountTile id="analytics-content-old-views" name="Lượt xem bài cũ" count=content.old_works_views unit="lượt xem" />
@@ -267,6 +273,9 @@ fn CountTile(
     name: &'static str,
     count: Count,
     unit: &'static str,
+    /// One more note line under the number (the coverage of new works).
+    #[prop(optional_no_strip)]
+    extra: Option<String>,
 ) -> impl IntoView {
     let shown = count_shown(&count, unit);
     let change = change_line(&count, unit);
@@ -276,6 +285,7 @@ fn CountTile(
             <dt class="vk-admin-metric__name">{name}</dt>
             {value_line(&shown)}
             {change.map(|line| view! { <dd class="vk-admin-metric__change">{line}</dd> })}
+            {extra.map(|line| view! { <dd class="vk-admin-metric__note" data-note="coverage">{line}</dd> })}
             {note_lines(status_notes(&count.status))}
         </div>
     }
@@ -298,7 +308,7 @@ fn RateTile(id: &'static str, name: &'static str, rate: Rate, unit: &'static str
     }
 }
 
-/// A ranked table: this revision publishes its state only; #1031 and #1032 add rows.
+/// A ranked Top table: this revision publishes its state only; #1032 adds rows.
 #[component]
 fn TableTile(id: &'static str, name: &'static str, table: Table) -> impl IntoView {
     let shown = table_shown(&table.status);
@@ -309,6 +319,65 @@ fn TableTile(id: &'static str, name: &'static str, table: Table) -> impl IntoVie
             {note_lines(status_notes(&table.status))}
         </div>
     }
+}
+
+/// A group table (#1031): a two-column table while it has rows, the state's words otherwise.
+#[component]
+fn GroupTable(
+    id: &'static str,
+    name: &'static str,
+    head: &'static str,
+    table: Table,
+    /// The site's views, for the share of each main group; `None` for themes, which overlap.
+    site: Option<i64>,
+    empty: &'static str,
+    note: &'static str,
+) -> impl IntoView {
+    if table.groups.is_empty() {
+        let shown = group_table_shown(&table, empty);
+        return view! {
+            <dl class="vk-admin-metrics">
+                <div id=id class="vk-admin-metric" data-state=table.status.state.key() data-rows="0">
+                    <dt class="vk-admin-metric__name">{name}</dt>
+                    {value_line(&shown)}
+                    {note_lines(status_notes(&table.status))}
+                </div>
+            </dl>
+        }
+        .into_any();
+    }
+    let count = table.groups.len().to_string();
+    let notes = status_notes(&table.status);
+    view! {
+        <div class="vk-admin-analytics__group">
+            <table id=id class="vk-admin-days" data-state=table.status.state.key() data-rows=count>
+                <caption>{name}</caption>
+                <thead>
+                    <tr><th scope="col">{head}</th><th scope="col">"Lượt xem"</th></tr>
+                </thead>
+                <tbody>
+                    {table.groups.into_iter().map(|row| {
+                        let label = group_label(&row);
+                        let cell = group_cell(&row, site);
+                        let change = change_line(&row.views, "lượt xem");
+                        view! {
+                            <tr data-kind=row.kind_key() data-state=row.views.status.state.key()
+                                data-value=row.views.shown().map(|v| v.to_string())>
+                                <th scope="row">{label}</th>
+                                <td>
+                                    {cell}
+                                    {change.map(|line| view! { <br /><span class="vk-admin-metric__change">{line}</span> })}
+                                </td>
+                            </tr>
+                        }
+                    }).collect_view()}
+                </tbody>
+            </table>
+            <p class="vk-admin-summary">{note}</p>
+            {notes.into_iter().map(|line| view! { <p class="vk-admin-summary">{line}</p> }).collect_view()}
+        </div>
+    }
+    .into_any()
 }
 
 /// The day series: a table while any day has a number, one sentence when none has.

@@ -64,6 +64,7 @@ pub(crate) enum ReasonDto {
     Inconsistent,
     ServingDisabled,
     JobDisabled,
+    NotComputed,
 }
 
 /// What the source reported, shared by every number of a block.
@@ -248,16 +249,44 @@ impl RateDto {
     }
 }
 
-/// A table whose rows a later slice adds; only its state in this revision.
+/// What a row of a group table counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum GroupKindDto {
+    /// A catalog tag: a form, or a root theme.
+    Tag,
+    /// The works without a form (“Chưa phân loại”).
+    Unclassified,
+    /// The main groups hidden by the disclosure rule, together.
+    Hidden,
+}
+
+/// One row of a group table (#1031): its views in the period and, for a tag, the change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct GroupRowDto {
+    pub(crate) kind: GroupKindDto,
+    pub(crate) tag_id: Option<String>,
+    pub(crate) label: Option<String>,
+    pub(crate) views: CountDto,
+}
+
+/// A table: its state and, for a group table that shows values, its rows (#1031). The Top tables
+/// add their rows in #1032.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct TableDto {
     pub(crate) status: StatusDto,
+    pub(crate) groups: Vec<GroupRowDto>,
 }
 
 impl TableDto {
     pub(crate) fn not_implemented() -> Self {
+        Self::empty(StatusDto::not_implemented())
+    }
+
+    pub(crate) fn empty(status: StatusDto) -> Self {
         Self {
-            status: StatusDto::not_implemented(),
+            status,
+            groups: Vec::new(),
         }
     }
 }
@@ -282,6 +311,7 @@ pub(crate) struct ContentBlockDto {
     pub(crate) new_authors: CountDto,
     pub(crate) old_works_viewed: CountDto,
     pub(crate) old_works_views: CountDto,
+    pub(crate) excluded_works: CountDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

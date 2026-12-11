@@ -4,7 +4,8 @@
 // lets the real worker roll it up (after one pass it made fail on a held lock) and reads the
 // page; phase `admin-analytics-off` runs an App with `VINK_STAFF_ANALYTICS=disabled` and a
 // traffic dashboard link. Numbers on the page are compared with the App's answer and with SQL
-// over the owner's `work_view_days`; states the App reports are compared word for word.
+// over the owner's `work_view_days`, metadata snapshots and first publications (#1031: group
+// tables and the content block); states the App reports are compared word for word.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -58,17 +59,42 @@ async function until(read, what, timeout = 45000) {
   }
 }
 
-/** Six public works by three authors, each read every day from the counting start (15:17 on the
- * Vietnam day ten days ago) to today. Every day then has 6 works and 3 authors: enough for
- * ANL-03, so the series is shown. The first day and the days before it make 30 days partial. */
+/** Sixteen public works by three authors, each read every day from the counting start (15:17 on
+ * the Vietnam day ten days ago) to today. Every day then has 16 works and 3 authors: enough for
+ * ANL-03, so the series is shown. The first day and the days before it make 30 days partial.
+ *
+ * #1031: works 1–5 are “Thơ 1031”, 6–10 “Tản văn 1031”, 11–15 have no form (“Chưa phân loại”)
+ * and 16 alone is “Truyện ngắn 1031”, too small to show; roots “Gia đình 1031” on 1–10 and 16,
+ * “Ký ức 1031” on 6–15. Works 1–6 were first published 200 days ago (older works), 7–8 have a
+ * legacy time two days ago (left out of new works), 9–16 were first published three days ago. */
+const TAGS = [
+  ['form-tho', 'form', 'Thơ 1031', 'thơ-1031'],
+  ['form-tan-van', 'form', 'Tản văn 1031', 'tản-văn-1031'],
+  ['form-truyen', 'form', 'Truyện ngắn 1031', 'truyện-ngắn-1031'],
+  ['theme-gia-dinh', 'theme', 'Gia đình 1031', 'gia-đình-1031'],
+  ['theme-ky-uc', 'theme', 'Ký ức 1031', 'ký-ức-1031'],
+];
 const SEED = `
 BEGIN;
 CREATE FUNCTION pg_temp.id(k text) RETURNS uuid LANGUAGE sql IMMUTABLE AS
   $$ SELECT md5('vink-1030:' || k)::uuid $$;
+${TAGS.map(([key, facet, label, slug]) => `
+INSERT INTO tags (id, facet, label, slug, status) VALUES (pg_temp.id('${key}'), '${facet}', '${label}', '${slug}', 'active');
+INSERT INTO tag_names (slug, tag_id, kind) VALUES ('${slug}', pg_temp.id('${key}'), 'canonical');
+UPDATE tag_catalog SET version = version + 1;
+INSERT INTO tag_catalog_changes (catalog_version, operation, tag_id, slug, changed, authority)
+  SELECT version, 'create', pg_temp.id('${key}'), '${slug}', true, 'operator' FROM tag_catalog;`).join('')}
 CREATE TEMP TABLE fx ON COMMIT DROP AS
   SELECT n, pg_temp.id('work' || n) AS work_id, pg_temp.id('author' || (1 + (n - 1) % 3)) AS owner_id,
-         pg_temp.id('rev' || n) AS revision_id, now() - interval '60 days' AS pub_at
-    FROM generate_series(1, 6) AS n;
+         pg_temp.id('rev' || n) AS revision_id, pg_temp.id('snap' || n) AS snapshot_id,
+         now() - CASE WHEN n <= 6 THEN interval '200 days' WHEN n <= 8 THEN interval '2 days'
+                      ELSE interval '3 days' END AS pub_at,
+         CASE WHEN n <= 5 THEN pg_temp.id('form-tho') WHEN n <= 10 THEN pg_temp.id('form-tan-van')
+              WHEN n = 16 THEN pg_temp.id('form-truyen') END AS form,
+         CASE WHEN n <= 5 OR n = 16 THEN ARRAY[pg_temp.id('theme-gia-dinh')]
+              WHEN n <= 10 THEN ARRAY[pg_temp.id('theme-gia-dinh'), pg_temp.id('theme-ky-uc')]
+              ELSE ARRAY[pg_temp.id('theme-ky-uc')] END AS themes
+    FROM generate_series(1, 16) AS n;
 INSERT INTO principals (id, display_name, created_at)
   SELECT pg_temp.id('author' || a), 'Tác giả 1030 ' || a, now() - interval '90 days'
     FROM generate_series(1, 3) AS a;
@@ -78,8 +104,14 @@ INSERT INTO works (id, owner_id, created_at) SELECT work_id, owner_id, pub_at - 
 INSERT INTO revisions (id, work_id, title, document, content_hash, created_by, created_at)
   SELECT revision_id, work_id, 'Tác phẩm 1030 số ' || n, '{"format":"default","source":"Một dòng."}'::jsonb,
          md5('h1030:' || n) || md5('i1030:' || n), owner_id, pub_at - interval '1 hour' FROM fx;
+INSERT INTO work_metadata_snapshots (id, work_id, metadata_version, digest)
+  SELECT snapshot_id, work_id, 1, work_metadata_digest(form, themes) FROM fx;
+INSERT INTO work_metadata_snapshot_tags (snapshot_id, slot, tag_id, facet)
+  SELECT snapshot_id, 0, form, 'form' FROM fx WHERE form IS NOT NULL
+  UNION ALL
+  SELECT snapshot_id, t.slot::smallint, t.id, 'theme' FROM fx, unnest(themes) WITH ORDINALITY AS t (id, slot);
 INSERT INTO publications (work_id, revision_id, generation, published_at, metadata_snapshot_id)
-  SELECT work_id, revision_id, 1, pub_at, NULL FROM fx;
+  SELECT work_id, revision_id, 1, pub_at, snapshot_id FROM fx;
 INSERT INTO work_publications (work_id, audience, lifecycle, generation, intent_revision_id,
                                intent_generation, pointer_revision_id, pointer_intent_generation,
                                review_withdrawn_revision_id, review_withdrawn_intent_generation,
@@ -87,7 +119,10 @@ INSERT INTO work_publications (work_id, audience, lifecycle, generation, intent_
   SELECT work_id, 'public', 'active', 2, revision_id, 2, revision_id, 2, NULL, NULL,
          ARRAY[revision_id], 1, pub_at FROM fx;
 INSERT INTO work_first_publications (work_id, provenance, source, first_published_at, legacy_published_at)
-  SELECT work_id, 'exact', 'pointer_insert', pub_at, NULL FROM fx;
+  SELECT work_id, CASE WHEN n IN (7, 8) THEN 'legacy' ELSE 'exact' END,
+         CASE WHEN n IN (7, 8) THEN 'existing_pointer' ELSE 'pointer_insert' END,
+         CASE WHEN n IN (7, 8) THEN NULL ELSE pub_at END, CASE WHEN n IN (7, 8) THEN pub_at END
+    FROM fx;
 ALTER TABLE works ENABLE TRIGGER initialize_first_publication;
 ALTER TABLE publications ENABLE TRIGGER record_first_publication;
 DELETE FROM work_view_counting;
@@ -110,6 +145,45 @@ function sourceDays(first, last) {
     const [day, views] = line.split('|');
     return [day, Number(views)];
   }));
+}
+
+/** #1031: the owner's views of a period by main group and by root theme, from the bound metadata
+ * snapshots (every seeded tag is active and unmerged, so no chain to follow). */
+function sourceGroups(first, last) {
+  for (const day of [first, last]) assert.match(String(day), /^\d{4}-\d{2}-\d{2}$/, `day ${day}`);
+  const parse = (rows) => new Map(rows.split('\n').filter(Boolean).map((line) => {
+    const [key, views] = line.split('|');
+    return [key, Number(views)];
+  }));
+  const views = `SELECT d.work_id, sum(d.views) AS views FROM work_view_days d
+                   JOIN readable_work_publications p USING (work_id)
+                  WHERE d.day BETWEEN '${first}' AND '${last}' GROUP BY d.work_id`;
+  const forms = parse(sql(`SELECT coalesce(t.tag_id::text, 'unclassified'), sum(v.views) FROM (${views}) v
+      JOIN publications p USING (work_id)
+      LEFT JOIN work_metadata_snapshot_tags t ON t.snapshot_id = p.metadata_snapshot_id AND t.slot = 0
+     GROUP BY 1;`));
+  const themes = parse(sql(`SELECT t.tag_id, sum(v.views) FROM (${views}) v
+      JOIN publications p USING (work_id)
+      JOIN work_metadata_snapshot_tags t ON t.snapshot_id = p.metadata_snapshot_id AND t.slot > 0
+     GROUP BY 1;`));
+  return { forms, themes };
+}
+
+/** #1031: new works, their authors and the works left out, as the owner's first publications say. */
+function sourceContent(first, last) {
+  for (const day of [first, last]) assert.match(String(day), /^\d{4}-\d{2}-\d{2}$/, `day ${day}`);
+  const start = `('${first}'::date)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'`;
+  const end = `('${last}'::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'`;
+  const [works, authors, excluded, old] = sql(`SELECT
+      count(*) FILTER (WHERE f.provenance = 'exact' AND f.first_published_at >= ${start} AND f.first_published_at < ${end}),
+      count(DISTINCT w.owner_id) FILTER (WHERE f.provenance = 'exact' AND f.first_published_at >= ${start} AND f.first_published_at < ${end}),
+      count(*) FILTER (WHERE f.provenance = 'unknown' OR (f.provenance = 'legacy' AND f.legacy_published_at >= ${start})),
+      count(*) FILTER (WHERE coalesce(f.first_published_at, f.legacy_published_at) <= ${start} - interval '90 days'
+                         AND EXISTS (SELECT 1 FROM work_view_days d WHERE d.work_id = p.work_id
+                                       AND d.day BETWEEN '${first}' AND '${last}'))
+    FROM readable_work_publications p JOIN works w ON w.id = p.work_id
+    LEFT JOIN work_first_publications f ON f.work_id = p.work_id;`).split('|').map(Number);
+  return { works, authors, excluded, old };
 }
 
 const sourceState = () => {
@@ -206,6 +280,15 @@ const dayRows = (page) => page.eval(`[...document.querySelectorAll('#analytics-v
   label: row.querySelector('th')?.textContent.trim(), cell: row.querySelector('td')?.textContent.trim(),
 }))`);
 const facts = (page) => page.eval("document.getElementById('analytics-period-facts')?.innerText.trim() ?? ''");
+/** #1031: a group table as the page draws it: its state, and its rows when it has some. */
+const groupTables = (page) => page.eval(`Object.fromEntries(['analytics-views-form', 'analytics-views-theme'].map((id) => {
+  const el = document.getElementById(id);
+  return [id, el && { state: el.dataset.state, rows: [...el.querySelectorAll('tbody tr')].map((row) => ({
+    kind: row.dataset.kind, state: row.dataset.state, value: row.dataset.value ?? null,
+    label: row.querySelector('th')?.textContent.trim(), cell: row.querySelector('td')?.textContent.trim(),
+  })) }];
+}))`);
+const coverageNote = (page) => page.eval("document.querySelector('#analytics-content-new-works [data-note=coverage]')?.textContent.trim() ?? null");
 
 /** Đọc lại, then wait for that read to settle (the facts region flips `data-reading`). */
 async function readAgain(page, period) {
@@ -276,10 +359,51 @@ function sameTiles(ui, api, label, check) {
   else if (VALUE_STATES.includes(s.status.state)) {
     if (site.value !== String(s.value) || site.value_text !== `${viCount(s.value)} lượt xem`) wrong.push(`site ${JSON.stringify(site)} ≠ ${s.value}`);
   } else if (site.value !== null || /\d/.test(site.value_text) || site.value_text !== LABELS[s.status.state]) wrong.push(`site ${JSON.stringify(site)}`);
-  for (const [id, of] of [['analytics-views-form', (o) => o.views.by_form], ['analytics-views-theme', (o) => o.views.by_theme]]) {
-    if (ui[id]?.state !== of(api).status.state) wrong.push(`${id}: ${ui[id]?.state}`);
-  }
   check(wrong.length === 0, `#1030 ${label}: every tile shows the App's state; digits only for observed/partial/stale (${wrong.join('; ') || 'ok'})`);
+}
+
+/** #1031: each group table as the App answered it: same state, the same rows in order with
+ * digits only beside a value state, and no row while the state shows no number. */
+function sameGroups(tables, api, label, check) {
+  const wrong = [];
+  for (const [id, table] of [['analytics-views-form', api.views.by_form], ['analytics-views-theme', api.views.by_theme]]) {
+    const ui = tables[id];
+    const rows = table.groups ?? [];
+    if (!ui || ui.state !== table.status.state) { wrong.push(`${id}: ${ui?.state} ≠ ${table.status.state}`); continue; }
+    if (ui.rows.length !== rows.length) { wrong.push(`${id}: ${ui.rows.length} rows ≠ ${rows.length}`); continue; }
+    rows.forEach((row, i) => {
+      const drawn = ui.rows[i];
+      const value = VALUE_STATES.includes(row.views.status.state) ? String(row.views.value) : null;
+      const name = row.kind === 'tag' ? row.label : row.kind === 'unclassified' ? 'Chưa phân loại' : 'Các thể loại ẩn vì mẫu nhỏ';
+      if (drawn.kind !== row.kind || drawn.value !== value || drawn.label !== name ||
+          (value !== null && !drawn.cell.startsWith(`${viCount(Number(value))} lượt xem`)))
+        wrong.push(`${id}[${i}]: ${JSON.stringify(drawn)}`);
+    });
+    if (!VALUE_STATES.includes(table.status.state) && rows.length) wrong.push(`${id}: rows beside ${table.status.state}`);
+  }
+  check(wrong.length === 0, `#1031 ${label}: both group tables show the App's state and rows (${wrong.join('; ') || 'ok'})`);
+}
+
+/** #1031: the rows of a period against the owner's source: each named or unclassified main group
+ * and each theme equals its SQL sum, the main groups and the hidden rest add up to the site total,
+ * and the theme table has no hidden row. */
+function groupsMatchSource(api, label, check) {
+  const { forms, themes } = sourceGroups(api.first_day, api.last_day);
+  const key = (row) => (row.kind === 'unclassified' ? 'unclassified' : row.tag_id);
+  const formRows = api.views.by_form.groups;
+  const visible = formRows.filter((row) => row.kind !== 'hidden');
+  const hidden = formRows.filter((row) => row.kind === 'hidden');
+  const site = api.views.site.value;
+  const sum = formRows.reduce((total, row) => total + row.views.value, 0);
+  const bad = [
+    ...visible.filter((row) => row.views.value !== forms.get(key(row))).map((row) => `${row.label ?? row.kind}: ${row.views.value} ≠ ${forms.get(key(row))}`),
+    ...api.views.by_theme.groups.filter((row) => row.kind !== 'tag' || row.views.value !== themes.get(row.tag_id))
+      .map((row) => `${row.label}: ${row.views.value} ≠ ${themes.get(row.tag_id)}`),
+  ];
+  const truyen = formRows.some((row) => row.label === 'Truyện ngắn 1031');
+  const restUncompared = hidden.length === 1 && (hidden[0].views.change ?? null) === null;
+  check(formRows.length > 0 && bad.length === 0 && sum === site && restUncompared && !truyen,
+  `#1031 AC-01/AC-02 ${label}: main groups equal SQL, add up to ${site} with one hidden row; the single “Truyện ngắn” work has no row (${bad.join('; ') || 'ok'})`);
 }
 
 /** The innermost elements that reach past the viewport's right edge, to name the culprit. */
@@ -405,9 +529,11 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       ui['analytics-views-site'].value_text === 'Không đọc được nguồn' &&
       ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.'),
     '#1030 AC-03: a source that failed before any pass reads “Không đọc được nguồn” with its reason');
-    check(Object.values(BLOCK_TILES).flat().every((id) => ui[id]?.state === 'not_implemented' && ui[id].value_text === 'Chưa có nguồn'),
-      '#1030 AC-03: the other blocks still render, each “Chưa có nguồn”');
+    check(['responses', 'members', 'search'].flatMap((b) => BLOCK_TILES[b]).every((id) => ui[id]?.state === 'not_implemented' && ui[id].value_text === 'Chưa có nguồn') &&
+      BLOCK_TILES.content.every((id) => ui[id]?.state === 'unavailable' && ui[id].value_text === 'Không đọc được nguồn'),
+      '#1030/#1031 AC-03: the content block shares the failed source; the blocks without a source still render, each “Chưa có nguồn”');
     sameTiles(ui, api, '7 days, source unavailable', check);
+    sameGroups(await groupTables(staff), api, '7 days, source unavailable', check);
     check(!(await staff.eval("Boolean(document.getElementById('analytics-traffic'))")) && !api.traffic?.dashboard_url,
       '#1030 AC-03: without VINK_STAFF_ANALYTICS_TRAFFIC_URL the page has no traffic region and still works');
     check(wire.responses.some((r) => r.path === OVERVIEW && r.status === 200 && r.contentType === PROTOBUF && r.cache === 'no-store'),
@@ -425,6 +551,18 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       ui['analytics-views-site'].value === String(weekTotal) && ui['analytics-views-site'].value_text === `${viCount(weekTotal)} lượt xem`,
     `#1030 AC-02: 7 days shows ${weekTotal} views, the sum of the owner’s per-day views (SQL)`);
     sameTiles(ui, api, '7 days', check);
+    sameGroups(await groupTables(staff), api, '7 days', check);
+    groupsMatchSource(api, '7 days', check);
+    const content7 = sourceContent(api.first_day, api.last_day);
+    const coverage = await coverageNote(staff);
+    check(api.content.new_works.value === content7.works && api.content.new_authors.value === content7.authors &&
+      api.content.excluded_works.value === content7.excluded && content7.works === 8 && content7.excluded === 2 &&
+      ui['analytics-content-new-works'].value === String(content7.works) &&
+      coverage === `Không tính ${content7.excluded} tác phẩm chưa rõ ngày công khai đầu`,
+    `#1031 AC-03: 7 days counts ${content7.works} new works by ${content7.authors} authors (SQL); the ${content7.excluded} legacy works are left out and said so`);
+    check(['observed', 'stale'].includes(api.content.old_works_viewed.status.state) && api.content.old_works_viewed.value === content7.old && content7.old === 6 &&
+      ui['analytics-content-old-works'].value === String(content7.old),
+    `#1031: older works still read equal SQL (${content7.old})`);
     const rows7 = await dayRows(staff);
     check(rows7.length === 7 && rows7.every((row) => week.has(row.day) && row.value === String(week.get(row.day)) &&
       row.cell.startsWith(viCount(week.get(row.day))) && row.label === vnDay(row.day)),
@@ -454,6 +592,8 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
     ui = await tiles(staff);
     sameTiles(ui, api, '30 days', check);
+    sameGroups(await groupTables(staff), api, '30 days', check);
+    groupsMatchSource(api, '30 days', check);
     const month = sourceDays(api.first_day, api.last_day);
     const monthTotal = [...month.values()].reduce((a, b) => a + b, 0);
     const status = api.views.site.status;
@@ -477,6 +617,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     api = (await call(staff, `${OVERVIEW}?period=today`)).body;
     ui = await tiles(staff);
     sameTiles(ui, api, 'today', check);
+    sameGroups(await groupTables(staff), api, 'today', check);
     const today = sourceDays(api.first_day, api.last_day).get(api.first_day);
     check(VALUE_STATES.includes(api.views.site.status.state) && api.views.site.value === today &&
       ui['analytics-views-site'].change === 'Tạm tính, không so sánh' &&
@@ -541,8 +682,9 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     // The App names a source's failure only beside a number it left old or missing; this one is fresh.
     check(api.views.site.status.state === 'partial' && !api.views.site.status.reason &&
       ui['analytics-views-site'].value === String(monthTotal) &&
-      BLOCK_TILES.content.every((id) => ui[id].state === 'not_implemented'),
+      ['responses', 'members', 'search'].flatMap((b) => BLOCK_TILES[b]).every((id) => ui[id].state === 'not_implemented'),
     '#1030 AC-03: after a failed pass the last numbers stay, still fresh so without a reason; other blocks unchanged');
+    sameGroups(await groupTables(staff), api, '30 days after a failed pass', check);
 
     // A late source: the last complete pass older than STALE_AFTER (15 min). The watermark moves
     // back, never forward, and stays within today (Vietnam) so yesterday remains whole.
@@ -553,12 +695,13 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     api = (await call(staff, `${OVERVIEW}?period=7d`)).body;
     ui = await tiles(staff);
     sameTiles(ui, api, '7 days, source late', check);
+    sameGroups(await groupTables(staff), api, '7 days, source late', check);
     const lateStatus = api.views.site.status;
     check(lateStatus.state === 'stale' && lateStatus.reason === 'source_lock' && ui['analytics-views-site'].state === 'stale' &&
       ui['analytics-views-site'].value === String(weekTotal) &&
       ui['analytics-views-site'].notes.includes(`Số cũ, cập nhật lúc ${vnTime(lateStatus.as_of)} (giờ Việt Nam)`) &&
       ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.') &&
-      BLOCK_TILES.content.every((id) => ui[id].state === 'not_implemented'),
+      ui['analytics-content-new-works'].state === 'stale' && api.views.by_form.status.state === 'stale',
     '#1030 AC-03: a late source keeps its number, says “Số cũ, cập nhật lúc …” and names the failed pass; other blocks unchanged');
     await capture(staff, 'thong-ke-7d-stale', check);
 
@@ -568,6 +711,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
     ui = await tiles(staff);
     sameTiles(ui, api, '30 days, job off', check);
+    sameGroups(await groupTables(staff), api, '30 days, job off', check);
     check(ui['analytics-views-site'].value_text === 'Đang tắt' && ui['analytics-views-site'].notes.includes('Job tổng hợp đang tắt.') &&
       (await staff.eval("document.getElementById('analytics-views-days')?.textContent.trim()")).includes('Đang tắt ở cả 30 ngày'),
     '#1030 AC-03: a job switched off reads “Đang tắt” with its reason, the 30 days in one sentence');
@@ -620,6 +764,7 @@ async function offPhase({ page, check, openPage, ctx }) {
     const api = (await call(staff, `${OVERVIEW}?period=${period}`)).body;
     const ui = await tiles(staff);
     sameTiles(ui, api, `${period}, serving off`, check);
+    sameGroups(await groupTables(staff), api, `${period}, serving off`, check);
     const days = api.views.days.length;
     check(api.views.site.status.reason === 'serving_disabled' && ui['analytics-views-site'].value_text === 'Đang tắt' &&
       ui['analytics-views-site'].notes.includes('Máy chủ đang tắt phục vụ số Thống kê.') &&

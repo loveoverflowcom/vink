@@ -5,8 +5,8 @@
 | Sản phẩm | Q01–Q11 của [Epic #971](https://github.com/loveoverflowcom/vink/issues/971) là quyết định phạm vi theo ủy quyền ngày 09/12/2026. [PRD §20](../../product/requirements.md#20-thống-kê-quản-trị-analytics-r1) giữ mục tiêu; [đặc tả](README.md) giữ ANL-01..12, ANL-M-01..13 và ANL-INV-01..04. ANL-OD-01 và ANL-OD-02 chờ chủ sản phẩm ([từ điển](metric-dictionary.md#quyết-định-còn-chờ-chủ-sản-phẩm)). |
 | Registry quyết định | [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `PENDING`. Chưa có lời duyệt chỉ đích danh revision/hash này theo [quy tắc signoff](../../decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml). |
 | Kiến trúc | `DESIGN_PROPOSED`: nguồn owner → job trong `vink-worker` → bảng `analytics_*` của App → một phép đọc Staff Protobuf → `apps/vink-admin-web` ([sơ đồ](metric-dictionary.md#bất-biến-và-ranh-giới)). CHOICE-01 `DESIGN_PROPOSED` A theo [số đo #1026](#choice-01--nguồn-lượt-xem); CHOICE-02 còn `OPEN`. |
-| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật và các khối khác `not_implemented` (#1029, [chi tiết](#staff-api-1029)); fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/he-thong/thong-ke` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
-| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
+| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật (#1029, [chi tiết](#staff-api-1029)), thêm bảng nhóm chính, chủ đề gốc và khối nội dung (#1031, bảng `analytics_view_group_days`, `analytics_view_atom_days`, `analytics_content_windows`, [chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)); phản hồi, thành viên, Search còn `not_implemented`; fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/he-thong/thong-ke` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
+| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028); nhóm và cửa sổ nội dung: `analytics_groups` (#1031). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
 
 ## Lát và trạng thái
 
@@ -18,7 +18,7 @@
 | 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`, chưa có người đọc: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
 | 5 · Staff API | [#1029](https://github.com/loveoverflowcom/vink/issues/1029) | `vink.staff.analytics.v1`, `http/staff_analytics` | `IMPLEMENTED`: overview Protobuf `no-store`, lượt xem toàn site thật, khối khác `not_implemented`; caller là trang Admin của #1030 |
 | 6 · Trang Admin | [#1030](https://github.com/loveoverflowcom/vink/issues/1030) | `apps/vink-admin-web/src/system` | `IMPLEMENTED`: `/he-thong/thong-ke`, lối vào từ Hệ thống; bố cục `DESIGN_PROPOSED` ([LayoutSpec](../moderation/admin-layout-spec.md#layoutspec--hệ-thống--thống-kê-1030)) |
-| 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | Nguồn taxonomy, first publication | `NOT_IMPLEMENTED` |
+| 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | `analytics_*` nhóm và cửa sổ, `http/staff_analytics` | `IMPLEMENTED`: lượt xem theo nhóm chính và chủ đề gốc, tác phẩm mới, tác giả có tác phẩm mới, tác phẩm cũ còn được đọc ([chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)) |
 | 8 · Top Thấm, nhận xét | [#1032](https://github.com/loveoverflowcom/vink/issues/1032) | Nguồn endorsement, discussion | `NOT_IMPLEMENTED` |
 | 9 · Người đóng góp, quay lại | [#1033](https://github.com/loveoverflowcom/vink/issues/1033) | Trung gian ≤ 35 ngày | `NOT_IMPLEMENTED` |
 | 10 · Tài khoản mới | [#1034](https://github.com/loveoverflowcom/vink/issues/1034) | RPC Identity | `NOT_IMPLEMENTED` |
@@ -249,8 +249,8 @@ Không có cột nào theo tác phẩm, tác giả hay người đọc. Product 
 
 [`persistence::analytics::pass`](../../../services/vink-app/src/persistence/analytics.rs) chạy theo CHOICE-01 A:
 1. **Nhận lease 2 phút.** Worker thứ hai thấy lease còn hạn thì bỏ lượt, không chạy chồng. Lease tự hết hạn nếu worker chết. Lượt đọc đồng hồ database làm watermark và đọc `work_view_counting.started_at` làm `coverage_from`.
-2. **Tính lại từng chunk.** Cửa sổ giữ lại (≤ 90 ngày, không trước ngày bắt đầu đếm) được tính lại, ngày mới nhất trước, mỗi chunk 30 ngày trong một transaction ngắn:
-   - `statement_timeout` 2 s, `lock_timeout` 100 ms;
+2. **Tính lại từng chunk.** Cửa sổ giữ lại (≤ 90 ngày, không trước ngày bắt đầu đếm) được tính lại, ngày mới nhất trước, mỗi chunk 15 ngày (30 ngày tới #1031) trong một transaction ngắn:
+   - `statement_timeout` 2 s, `lock_timeout` 100 ms, không JIT (#1031);
    - plan riêng cho từng chunk (`force_custom_plan`): plan chung sau năm lần prepare làm lượt `large` chậm từ 1,0 s lên 1,6 s;
    - mỗi ngày nhận giá trị tuyệt đối đọc qua `readable_work_publications` tại snapshot của câu lệnh, kể cả ngày bằng 0;
    - snapshot cũ hơn không ghi đè hàng mới hơn (`computed_at`);
@@ -317,14 +317,14 @@ Danh sách migration trong các test nâng cấp database cũ (`saved_works`, `r
 - Mỗi số là `Count`/`Rate`/`Table` với đúng một `Status` (tám trạng thái của từ điển). `value`, `numerator`, `denominator` chỉ có khi trạng thái là `observed`, `partial` hay `stale`; `Cell` của #1027 bỏ giá trị ở mọi trạng thái khác nên 0 thật và số thiếu khác nhau trên wire.
 - `Status` mang `as_of`, `coverage_from`, khoảng phủ nửa mở `[covered_from, covered_until)` của `partial` và `reason` hữu hạn. Lý do lỗi của job chỉ đi kèm số `stale`, `unavailable` hay `disabled`; số tươi hay bị ẩn không mang lý do.
 - `Change` mã hóa `compare::Change`/`NotComparable`, giữ tử/mẫu, không làm tròn. Số không so theo kỳ (người đóng góp theo cửa sổ, tỷ lệ quay lại, mẫu Search bị mất, từng ngày) không có `change`.
-- Bảng nhóm và Top chỉ có `Status` ở lát này; #1031–#1032 thêm hàng (thêm field là thay đổi không phá wire).
+- Bảng nhóm và Top chỉ có `Status` ở lát này; #1031 thêm hàng nhóm (`GroupRow`), #1032 thêm Top (thêm field là thay đổi không phá wire).
 - Traffic chỉ có `dashboard_url` tùy chọn: không có số nên không có trạng thái số; có hay vắng chính là trạng thái cấu hình. Server không gọi URL đó và không giữ token.
 
 **Khối lượt xem.** Một transaction `READ ONLY, REPEATABLE READ` với `statement_timeout` 2 s đọc `analytics_source_state` và các hàng `analytics_view_days` từ đầu kỳ so sánh tới cuối kỳ (60 ngày cho kỳ 30 ngày, trong 90 ngày giữ lại), nên hàng và watermark dùng để xét chúng cùng một snapshot. Không đọc bảng owner nào.
 - Nguồn: `disabled_at` khác NULL → `disabled` (`job_disabled`). Lỗi đã ghi mà chưa từng có watermark → `unavailable` (`source_*`). Còn lại `reading::assess` quyết định `observed`/`partial`/`stale`/`not_collected` theo `coverage_from`, watermark và `STALE_AFTER`.
 - Mỗi ngày của kỳ được xét như một kỳ riêng. Ngày nguồn nói đã phủ mà không có hàng là mâu thuẫn: cả khối `unavailable` (`inconsistent`), không công bố gì.
 - **Công bố.** Rollup chỉ có số tác phẩm/tác giả phân biệt theo ngày. Tổng kỳ được xét bằng max theo ngày, là cận dưới của số phân biệt trong kỳ (hợp không nhỏ hơn phần nào), nên chỉ có thể ẩn thừa, không lộ. Các ngày là phân hoạch của tổng và đi qua `disclose_views(total, days)`. Chuỗi ngày là tất cả hoặc không: chỉ hiện khi không ngày nào phải ẩn, ngược lại chỉ công bố tổng. Lý do: cùng một ngày thuộc cả kỳ 7 và 30 ngày tại cùng đồng hồ request; nếu mỗi kỳ tự chọn ngày ẩn bổ sung, một ngày bị ẩn cạnh ngày nhỏ ở response này có thể hiện ở response kia, và ngày nhỏ suy ra được từ tổng (test `a_small_day_stays_hidden_in_every_period_that_contains_it`). Kỳ so sánh bị ẩn khi tổng của nó không qua ANL-03, và khi đó không công bố chênh lệch.
-- **Giới hạn còn lại (chưa giải ở lát này).** Tổng của các kỳ trượt công bố vào những ngày khác nhau, và số “Hôm nay”, vẫn khác nhau đúng bằng từng ngày: ghép response theo thời gian có thể suy ra lượt xem của một ngày dưới ngưỡng. Đây là giới hạn của kỳ ANL-02 trước ANL-03 ở mức toàn site, chỉ đáng kể khi cả site có dưới 5 tác phẩm hoặc 3 tác giả được đọc trong một ngày. Cần chủ sản phẩm chọn (chấp nhận ở mức toàn site, hay ẩn cả tổng khi kỳ chứa ngày nhỏ) khi duyệt VDR-ADMIN-ANALYTICS; #1031 gặp cùng câu hỏi ở mức nhóm.
+- **Giới hạn còn lại (chưa giải ở lát này).** Tổng của các kỳ trượt công bố vào những ngày khác nhau, và số “Hôm nay”, vẫn khác nhau đúng bằng từng ngày: ghép response theo thời gian có thể suy ra lượt xem của một ngày dưới ngưỡng. Đây là giới hạn của kỳ ANL-02 trước ANL-03 ở mức toàn site, chỉ đáng kể khi cả site có dưới 5 tác phẩm hoặc 3 tác giả được đọc trong một ngày. Cần chủ sản phẩm chọn (chấp nhận ở mức toàn site, hay ẩn cả tổng khi kỳ chứa ngày nhỏ) khi duyệt VDR-ADMIN-ANALYTICS; #1031 gặp cùng câu hỏi ở mức nhóm ([phương án](#nhóm-và-xu-hướng-nội-dung-1031)).
 - Hệ quả của ANL-03: 0 lượt xem thật luôn dưới ngưỡng 5 tác phẩm/3 tác giả, nên hiện là `suppressed`, không phải `observed` 0. Wire vẫn phân biệt: `value` 0 chỉ có khi trạng thái cho hiện số (test `zero_is_a_value_and_a_missing_number_is_not`).
 
 **Giới hạn đọc và cờ server.**
@@ -376,6 +376,106 @@ qua binding sinh `vink.staff.analytics.v1` (Protobuf, JSON khi rollback codec), 
 | `api::analytics::tests` (unit Admin) | Fixture `.pb` và JSON của provider giải mã như nhau; giá trị cạnh trạng thái không cho số không bao giờ hiện; trạng thái/lý do/so sánh lạ thành `Unknown`; kỳ lạ không phải overview; chỉ liên kết https |
 | `system::analytics::tests` (unit Admin) | Giờ Việt Nam bất kể múi giờ máy; làm tròn phần trăm; mọi trạng thái không có số là chữ, 0 thật là “0 lượt xem”; câu so sánh chỉ cạnh số; ghi chú phủ nửa mở, mốc cập nhật, lý do; fixture đọc như LayoutSpec; vé đọc bỏ response muộn của kỳ hay phiên cũ |
 | `cargo xtask verify web --scenario admin-analytics` (Chrome, opt-in) | Pha `admin-analytics`: App, Identity, `vink-worker` và PostgreSQL scratch thật. Gieo 6 tác phẩm công khai của 3 tác giả, lượt xem từng ngày từ mốc đếm 10 ngày trước. Lượt đầu của worker thất bại vì khóa thật (`unavailable`, `source_lock`); lượt sau dựng rollup. So số trên trang với response và với tổng SQL trên `work_view_days`: 7 ngày `observed` với bảng 7 ngày, 30 ngày `partial` với ngày `not_collected`, hôm nay tạm tính. Response 7 ngày về sau khi đã chọn 30 ngày bị bỏ; bàn phím từ Hệ thống ở 390 px, chữ 200%; không cuộn ngang ở 320/390/834/1440 px; lượt lỗi sau đó giữ số (còn mới nên không kèm lý do); watermark quá 15 phút thì 7 ngày là `stale`, “Số cũ, cập nhật lúc …” kèm lý do `source_lock`, các khối khác không đổi; job tắt (`job_disabled`); storage rỗng; đăng xuất và mất ghế khi đang đọc không để lại số. Pha `admin-analytics-off`: `VINK_STAFF_ANALYTICS=disabled` và một URL traffic https: mọi kỳ “Đang tắt” (`serving_disabled`), liên kết mở tab mới với `rel="noopener noreferrer"` |
+
+## Nhóm và xu hướng nội dung (#1031)
+
+Migration [`20261229000000_analytics_groups.sql`](../../../services/vink-app/migrations/20261229000000_analytics_groups.sql)
+chỉ thêm (rollback: [`.down.sql`](../../../services/vink-app/migrations-rollback/20261229000000_analytics_groups.down.sql),
+dữ liệu dẫn xuất):
+- view `analytics_work_classes`: phân loại công khai của mọi tác phẩm đọc được tại snapshot của câu lệnh, như Khám phá chiếu
+  (`classify_sources`, tập AI rỗng tới #739). Chỉ job đọc; không lưu gì.
+- `analytics_view_group_days(day, facet, tag_id, views, works, authors)`: lượt xem theo nhóm chính (`facet = 'form'`,
+  `tag_id` NULL là “Chưa phân loại”) và theo chủ đề gốc (`'theme'`) của một ngày Việt Nam.
+- `analytics_view_atom_days(day, form_id, themes, …)`: “nguyên tử” của một ngày, tức các tác phẩm cùng nhóm chính và cùng
+  đúng một tập chủ đề gốc. Chỉ dùng để chống suy ngược, không hiển thị.
+- `analytics_content_windows(last_day, days, …)`: số của một cửa sổ ngày trọn (1, 7 hoặc 30 ngày), gồm tác phẩm mới, tác giả
+  có tác phẩm mới, tác phẩm bị loại vì mốc không chính xác, tác phẩm cũ còn được đọc và tổng tác phẩm được đọc.
+
+Cột uuid duy nhất là tag của catalog; không cột nào định danh tác phẩm, tác giả hay người đọc, không khóa ngoại tới bảng
+owner (test `views_rollup_matches_the_source` kiểm cả bảng mới).
+
+**Lựa chọn kỹ thuật (`open_technical` của #1031).**
+- **Một nhóm chính.** Snapshot metadata giữ `form` ở slot 0 và khóa chính `(snapshot_id, slot)` cho phép tối đa một, nên
+  không cần quy tắc chọn giữa nhiều `form`. Tag đó đi theo chuỗi gộp tới tag cuối; tag cuối phải `active` và đúng facet,
+  nếu không tác phẩm là “Chưa phân loại”. Phân loại của revision đang công khai áp cho mọi ngày (ANL-05: phân loại lại áp
+  lên cả lịch sử).
+- **Chủ đề gốc.** Các root tác giả chọn (slot 1..3) qua chuỗi gộp, hợp với root cha của các chủ đề con Admin thêm trên
+  revision (thêm trừ loại, theo identity sau gộp). Chủ đề con tính một lần dưới root của nó (ANL-M-03).
+- **Khóa và hình rollup.** Hàng site, nhóm và nguyên tử của một chunk ghi trong **một** câu lệnh (CTE ghi dữ liệu), nên
+  cùng snapshot và các nhóm chính của một ngày cộng lại đúng bằng hàng site của ngày đó. Trước câu lệnh, chunk xóa hàng
+  nhóm và nguyên tử của các ngày đó; nhóm mất hết lượt không để lại hàng. Phép đọc Staff kiểm lại tổng: nhóm không khớp
+  site (ví dụ ngay sau nâng cấp, trước lượt đầu của job mới) thì hai bảng là `unavailable` (`inconsistent`), số site giữ
+  nguyên.
+- **Số phân biệt theo cửa sổ.** Số tác phẩm/tác giả phân biệt không cộng được qua ngày, nên tác phẩm mới, tác giả có tác
+  phẩm mới và tác phẩm cũ được đọc lưu theo cửa sổ, không theo ngày. Mỗi lượt tính các cửa sổ một request có thể hỏi tới
+  lượt sau: 7 và 30 ngày kết thúc hôm qua và hôm nay (qua nửa đêm), kỳ so sánh của chúng và hôm nay tính tới lúc chạy.
+  Mỗi cửa sổ một transaction ngắn với cùng giới hạn của chunk. Cửa sổ không có hàng là `unavailable` (`not_computed`),
+  không phải 0. Cửa sổ cũ hơn lượt chạy bị dọn ở transaction cuối.
+- **Mốc của ANL-M-06.** `exact` theo `first_published_at`; `legacy` theo `legacy_published_at`, đúng đề xuất còn chờ
+  review của [từ điển](metric-dictionary.md#anl-m-06--bài-cũ-còn-được-quan-tâm). Lần công khai đầu phải ≤ đầu kỳ − 90 ngày.
+  `unknown` và tác phẩm không có hàng không bao giờ là “cũ”. Độ phủ của ANL-M-04: `unknown` cộng `legacy` có mốc con trỏ
+  từ đầu kỳ trở đi (lần công khai đầu thật có thể nằm trong kỳ). Mốc con trỏ trước kỳ thì chứng minh được là không mới.
+
+**Công bố (ANL-03).** Số kỳ của một nhóm là tổng lượt và max số tác phẩm/tác giả theo ngày (cận dưới, như tổng site).
+- *Nhóm chính* là phân hoạch của tổng site, đi qua `disclose_views`. Nhóm ẩn không có hàng. Các nhóm ẩn gộp thành một hàng
+  `hidden` bằng tổng trừ các hàng hiện; luật chỉ ẩn tập mà phần còn lại an toàn để lộ. Tổng bị ẩn thì cả hai bảng ẩn.
+- *Chủ đề* chồng nhau, nên không có tỷ trọng và không có hàng `hidden`. `disclose_overlapping` (luật thuần mới) xét lớp của
+  từng nguyên tử: nhóm chính của nó nếu nhóm đó hiện, ngược lại là “phần ẩn”. Với tập chủ đề định hiện, mỗi lớp chia theo
+  đúng tập chủ đề hiện mà tác phẩm mang. Mọi số suy ra được từ tổng, các nhóm hiện và các chủ đề hiện (bằng cộng, trừ,
+  giao) đều là tổng của các ô thô đó, và mỗi ô thô phải qua ngưỡng: tác phẩm cộng, tác giả lấy max. Còn ô thô nào dưới
+  ngưỡng thì rút chủ đề ít lượt nhất (hòa theo khóa) và xét lại. Property test kiểm rằng mọi tổ hợp số đã công bố không
+  khoanh được tập dưới ngưỡng.
+- *So sánh nhóm* chỉ khi nhóm hiện ở cả hai kỳ. Chênh lệch cùng số hiện tại cho lại số kỳ trước, nên kỳ trước được xét bằng
+  đúng luật đó; công bố ít nhóm hơn từ một phân hoạch an toàn vẫn an toàn. Hàng `hidden` không có chênh lệch.
+- *Tác phẩm mới/tác giả có tác phẩm mới* là số toàn site không định danh (từ điển ANL-M-04/05): không ẩn. Độ phủ không có
+  chênh lệch.
+- *Tác phẩm cũ còn được đọc* là một phần của tổng tác phẩm được đọc trong cửa sổ: tập cũ và phần còn lại là phân hoạch hai
+  nhóm, qua `disclose_views`; số cũ chỉ hiện khi cả hai phần qua ngưỡng. Không có tác phẩm cũ nào được đọc là giá trị 0
+  khi tổng qua ngưỡng.
+
+**Rủi ro còn lại, chờ chủ sản phẩm (không quyết ở lát này).**
+- *Kỳ trượt ở mức nhóm.* Như giới hạn toàn site của #1029: hai response của cùng một nhóm ở hai ngày liền nhau khác nhau
+  đúng bằng một ngày ra và một ngày vào. Ghép response theo thời gian có thể suy ra lượt xem một ngày của một nhóm dưới
+  ngưỡng. Ở mức nhóm, rủi ro lớn hơn vì nhóm nhỏ hơn site. Các phương án:
+  - A. Chấp nhận: số kỳ là đơn vị công bố, Staff là Admin có ghế, không xuất dữ liệu, không drill-down.
+  - B. Ẩn cả nhóm trong mọi kỳ chứa một ngày mà nhóm có lượt nhưng dưới ngưỡng; bảng thưa hơn ở site nhỏ.
+  - C. Công bố bảng nhóm chỉ cho kỳ lịch cố định (tuần, tháng) thay vì kỳ trượt; đổi ANL-02 và UX bộ chọn kỳ.
+  - D. Làm tròn hoặc thêm nhiễu cho số nhóm; đổi “số thật” của từ điển.
+- *Giao giữa bảng.* “Tác phẩm cũ còn được đọc” là phân hoạch khác của cùng tổng lượt xem. Hiện lý thuyết tồn tại giao của
+  một nhóm chính với tập cũ nằm dưới ngưỡng, nhưng không có số nào công bố giao đó trực tiếp, và lượt xem của tập cũ tính
+  theo cửa sổ, không theo nhóm. Nếu R2 thêm “cũ theo nhóm”, giao này phải đi qua `disclose_overlapping`.
+
+**Số đo** (fixture #1026, PostgreSQL 17.11, binary debug, `analytics_views_measurement`, 20 lần lặp). Mỗi lượt gồm
+90 ngày, 6 chunk 15 ngày và 9 cửa sổ. Thời gian câu lệnh lấy từ `EXPLAIN (ANALYZE, BUFFERS)` nên cao hơn khi chạy thật:
+
+| Cỡ | Lượt đầu (ms) | Lặp lại p50 / p95 (ms) | Chunk mới nhất / cũ nhất (ms) | Cửa sổ 1 / 7 / 30 ngày (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| `small` | 521,7 | 426,1 / 499,2 | 38,7 / 35,8 | 5,9 / 7,2 / 9,2 |
+| `medium` | 1.956,6 | 1.838,5 / 1.963,7 | 227,4 / 223,2 | 39,0 / 51,5 / 63,9 |
+| `large` | 9.209,2 | 9.043,8 / 9.343,5 | 1.293,0 / 1.184,2 | 226,2 / 295,0 / 350,9 |
+
+- **Cùng máy, trước #1031.** Câu lệnh chỉ có hàng site của #1028 mất khoảng 90 ms cho 30 ngày ở `medium`, ngang bảng
+  #1028 (80 ms). Một lượt `medium` vì vậy tăng từ khoảng 0,18 s lên 1,8 s. Lượt chạy nền 5 phút một lần, giữ lease
+  2 phút; độ trễ watermark ở `large` là một nhịp cộng 9,3 s, vẫn dưới ngưỡng tươi 15 phút.
+- **JIT.** PostgreSQL bật JIT mặc định. Câu lệnh gộp vượt `jit_above_cost`, và biên dịch LLVM mất khoảng 2 s ở `medium`
+  cho một câu chạy 0,3 s. Mọi transaction của job đặt `jit = off`.
+- **Chunk 15 ngày.** Không có EXPLAIN, ở `large` câu lệnh gồm khoảng 0,35 s phân loại mọi tác phẩm đọc được, cộng khoảng
+  50 ms mỗi ngày: 30 ngày mất 1,87 s, sát `statement_timeout` 2 s; 15 ngày mất 1,11 s; 10 ngày mất 0,86 s. Chọn 15 ngày,
+  vẫn trong đề xuất “chunk ≤ 30 ngày”.
+- **Khóa nguyên tử.** Nhóm theo mảng `uuid[]` của chủ đề phải sort cả khoảng ngày ra đĩa. Câu lệnh đánh số từng lớp
+  (`dense_rank` trên vài chục nghìn tác phẩm), nhóm theo số đó rồi nối lại `form_id`/`themes`. Cách này nhanh hơn 20%
+  ở `medium`. Đếm tác giả phân biệt dùng hai tầng hash aggregate (theo tác giả trước), không dùng `count(DISTINCT)`.
+- Tăng `work_mem` lên 16–64 MB không đổi thời gian ở `medium` và `large` (dưới 5%), nên không thêm.
+
+**Test.**
+
+| Test | Kiểm |
+| --- | --- |
+| `domain::analytics::tests` (unit, property) | `Window`: ngày trọn, kỳ trước, mốc 90 ngày; `disclose_overlapping`: chủ đề mà hiệu với tổng khoanh ít tác phẩm bị rút, input mâu thuẫn bị từ chối; property: không tổ hợp số công bố nào khoanh được tập dưới ngưỡng |
+| `http::staff_analytics::tests` (unit) | Nhóm chính và hàng `hidden` cộng lại đúng tổng, nhóm nhỏ ẩn cùng nhóm kế; chủ đề bị rút khi cô lập phần ẩn; nhóm ẩn ở kỳ trước không so; một nhóm bằng tổng; nhóm mâu thuẫn hay thiếu nhãn → `unavailable`; bảng theo trạng thái site, hôm nay không so; tác phẩm mới, tác phẩm cũ, độ phủ; tác phẩm cũ ẩn khi một phần nhỏ, 0 là giá trị; cửa sổ chưa tính → `not_computed`; khối độc lập |
+| `analytics_groups` (PostgreSQL) | AC-01: view phân loại khớp phép chiếu của Khám phá (`classify_sources` trên cây catalog, đọc snapshot và override bằng SQL thường) trên corpus `small` có chủ đề con Admin; nhóm, chủ đề, nguyên tử khớp oracle Rust; nhóm chính và nguyên tử cộng đúng hàng site từng ngày. AC-04: gộp chủ đề, ngừng dùng `form`, đổi revision, rút tác phẩm → lượt sau hội tụ, nhóm cũ không còn hàng. AC-03: mọi cửa sổ khớp oracle trên `work_first_publications`, `legacy`/`unknown` không bao giờ là mới, cửa sổ chưa tính vắng. Rollback/áp lại migration trên dữ liệu có sẵn |
+| Admin `api::analytics::tests`, `system::analytics::tests` | Giải mã hàng nhóm, loại hàng lạ thành `Unknown`; nhãn, tỷ trọng, dấu số cũ/thiếu một phần; dòng độ phủ |
+| `cargo xtask verify web --scenario admin-analytics` | Bảng nhóm chính và chủ đề, dòng độ phủ khớp tổng SQL; không cuộn ngang ở 390 px và chữ 200% |
 
 ## Luật thuần (#1027)
 

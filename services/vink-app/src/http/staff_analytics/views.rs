@@ -1,4 +1,4 @@
-//! ANL-M-01 site-wide views from the #1028 rollup; ANL-M-02/03 groups wait for #1031.
+//! ANL-M-01 site-wide views from the #1028 rollup, and the ANL-M-02/03 tables (#1031, `groups`).
 //!
 //! Every number goes through the #1027 rules before it leaves: [`reading::assess`] gives its
 //! status from the source's coverage and watermark, [`disclose_views`] decides what may be shown,
@@ -23,9 +23,8 @@ use std::collections::BTreeMap;
 
 use time::{Date, OffsetDateTime};
 
-use super::dto::{
-    ChangeDto, CountDto, DayDto, ReasonDto, SourceFacts, TableDto, ViewsBlockDto, day,
-};
+use super::dto::{ChangeDto, CountDto, DayDto, ReasonDto, SourceFacts, ViewsBlockDto, day};
+use super::groups::{self, Tables};
 use crate::domain::analytics::compare::compare;
 use crate::domain::analytics::disclosure::{Disclosure, ViewsCell, disclose_views};
 use crate::domain::analytics::period::{DayRange, Period};
@@ -68,7 +67,7 @@ fn day_period(period: Period, day: Date) -> Option<Period> {
     }
 }
 
-const fn source_reason(failure: Failure) -> ReasonDto {
+pub(super) const fn source_reason(failure: Failure) -> ReasonDto {
     match failure {
         Failure::Timeout => ReasonDto::SourceTimeout,
         Failure::Lock => ReasonDto::SourceLock,
@@ -78,7 +77,7 @@ const fn source_reason(failure: Failure) -> ReasonDto {
 
 /// The source as the #1027 rules see it. A job switched off wins; a failure before any
 /// complete pass leaves nothing to show; otherwise the watermark decides freshness.
-fn source_of(state: &SourceState) -> (Source, SourceFacts) {
+pub(super) fn source_of(state: &SourceState) -> (Source, SourceFacts) {
     let facts = SourceFacts {
         as_of: state.watermark,
         coverage_from: state.coverage_from,
@@ -103,10 +102,10 @@ fn source_of(state: &SourceState) -> (Source, SourceFacts) {
 
 /// A period's status, its days with their own status and row, and the total judged for
 /// disclosure. `None` when a day the source claims to cover has no row, or a sum overflows.
-struct Summed {
-    status: Status,
-    days: Vec<(Date, Status, Option<ViewsCell>)>,
-    total: ViewsCell,
+pub(super) struct Summed {
+    pub(super) status: Status,
+    pub(super) days: Vec<(Date, Status, Option<ViewsCell>)>,
+    pub(super) total: ViewsCell,
 }
 
 fn sum(
@@ -201,9 +200,12 @@ fn observed(
     if !disclosure.total_visible() {
         site = site.suppress();
     }
-    let previous = match period.previous() {
+    let previous_summed = match period.previous() {
+        Some(previous) => Some(sum(previous, source, &rows, now)?),
+        None => None,
+    };
+    let previous = match &previous_summed {
         Some(previous) => {
-            let previous = sum(previous, source, &rows, now)?;
             let cell = Cell::new(previous.status, previous.total.views);
             if previous.total.passes() {
                 cell
@@ -234,11 +236,13 @@ fn observed(
             })
         })
         .collect::<Option<Vec<_>>>()?;
+    let Tables { by_form, by_theme } =
+        groups::tables(period, &current, previous_summed.as_ref(), read, facts);
     Some(ViewsBlockDto {
         site: CountDto::new(&site, facts, Some(change))?,
         days,
-        by_form: TableDto::not_implemented(),
-        by_theme: TableDto::not_implemented(),
+        by_form,
+        by_theme,
     })
 }
 
@@ -247,6 +251,7 @@ fn uniform(period: Period, status: Status, facts: SourceFacts) -> ViewsBlockDto 
     let missing = Cell::<u64>::without_value(status);
     let count = |change| CountDto::missing(status, facts, change);
     let change = ChangeDto::new(compare(period, &missing, &missing));
+    let Tables { by_form, by_theme } = Tables::uniform(status, facts);
     ViewsBlockDto {
         site: count(change),
         days: days_of(period)
@@ -260,7 +265,7 @@ fn uniform(period: Period, status: Status, facts: SourceFacts) -> ViewsBlockDto 
                     .collect()
             })
             .unwrap_or_default(),
-        by_form: TableDto::not_implemented(),
-        by_theme: TableDto::not_implemented(),
+        by_form,
+        by_theme,
     }
 }

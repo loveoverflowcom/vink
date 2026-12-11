@@ -2,9 +2,9 @@
 
 use super::vink::staff::analytics::v1 as pb;
 use crate::http::staff_analytics::{
-    ChangeDto, ComparisonDto, ContentBlockDto, CountDto, MembersBlockDto, OverviewDto, PeriodDto,
-    RateDto, ReasonDto, ResponsesBlockDto, SearchBlockDto, StateDto, StatusDto, TableDto,
-    ViewsBlockDto,
+    ChangeDto, ComparisonDto, ContentBlockDto, CountDto, GroupKindDto, GroupRowDto,
+    MembersBlockDto, OverviewDto, PeriodDto, RateDto, ReasonDto, ResponsesBlockDto, SearchBlockDto,
+    StateDto, StatusDto, TableDto, ViewsBlockDto,
 };
 use crate::http::wire::ToProto;
 
@@ -45,6 +45,7 @@ impl From<ReasonDto> for pb::Reason {
             ReasonDto::Inconsistent => Self::Inconsistent,
             ReasonDto::ServingDisabled => Self::ServingDisabled,
             ReasonDto::JobDisabled => Self::JobDisabled,
+            ReasonDto::NotComputed => Self::NotComputed,
         }
     }
 }
@@ -100,9 +101,29 @@ fn rate(value: &RateDto) -> pb::Rate {
     }
 }
 
+impl From<GroupKindDto> for pb::GroupKind {
+    fn from(kind: GroupKindDto) -> Self {
+        match kind {
+            GroupKindDto::Tag => Self::Tag,
+            GroupKindDto::Unclassified => Self::Unclassified,
+            GroupKindDto::Hidden => Self::Hidden,
+        }
+    }
+}
+
+fn group(value: &GroupRowDto) -> pb::GroupRow {
+    pb::GroupRow {
+        kind: pb::GroupKind::from(value.kind).into(),
+        tag_id: value.tag_id.clone(),
+        label: value.label.clone(),
+        views: Some(count(&value.views)),
+    }
+}
+
 fn table(value: &TableDto) -> pb::Table {
     pb::Table {
         status: Some(status(&value.status)),
+        groups: value.groups.iter().map(group).collect(),
     }
 }
 
@@ -128,6 +149,7 @@ fn content(value: &ContentBlockDto) -> pb::ContentBlock {
         new_authors: Some(count(&value.new_authors)),
         old_works_viewed: Some(count(&value.old_works_viewed)),
         old_works_views: Some(count(&value.old_works_views)),
+        excluded_works: Some(count(&value.excluded_works)),
     }
 }
 

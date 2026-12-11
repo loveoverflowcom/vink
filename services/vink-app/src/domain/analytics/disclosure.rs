@@ -17,6 +17,20 @@
 //!
 //! The rule covers one-dimensional partitions. A caller must not publish a two-way table (group
 //! by day) or overlapping partitions of the same total without running each through it.
+//!
+//! **Overlapping cells** ([`disclose_overlapping`], ANL-M-03). Root themes overlap: a work may
+//! carry several, or none. Beside the total and a partition of it (the main groups), a theme cell
+//! could isolate a few works through a difference (a theme minus another that covers all but one
+//! of its works, the total minus a theme that covers all but one work, a theme minus a main
+//! group). Every number derivable from the published cells by adding and subtracting them is a
+//! combination of *atoms*: the works that share one class of the partition (a visible group, or
+//! the hidden rest, which the total minus the visible groups gives back) and exactly one set of
+//! the published theme cells. A set of works whose views follow from the published numbers is a
+//! union of atoms. So the theme cells are published only when every atom passes the threshold;
+//! otherwise the theme with the fewest views is withdrawn (ties by key), which merges atoms, and
+//! the check runs again. The works and authors of an atom are lower bounds (works are disjoint
+//! across atoms and add up; authors may repeat, so the largest part is taken), so the check can
+//! only hide too much.
 
 use std::collections::BTreeSet;
 
@@ -205,6 +219,103 @@ pub fn disclose_views<K: Ord + Clone>(
                 && remainder.iter().any(|cell| cell.authors >= MIN_AUTHORS)
         },
     ))
+}
+
+/// The works that fall in one `class` of a published partition and carry exactly the overlapping
+/// cells `cells`, with their views and lower bounds of their distinct works and authors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Atom<C, K> {
+    pub class: C,
+    pub cells: BTreeSet<K>,
+    pub views: ViewsCell,
+}
+
+/// ANL-03 for overlapping cells (root themes) published beside `total` and a partition of it.
+/// `atoms` partition the total's views; the class of an atom is the partition group it belongs to
+/// when that group is visible, or one shared class for the hidden rest. Returns the cells that may
+/// be shown (see the module documentation); none when the total itself is hidden.
+pub fn disclose_overlapping<C: Ord + Clone, K: Ord + Clone>(
+    total: ViewsCell,
+    cells: &[(K, ViewsCell)],
+    atoms: &[Atom<C, K>],
+) -> Result<BTreeSet<K>, DisclosureError> {
+    unique(cells)?;
+    let known: BTreeSet<&K> = cells.iter().map(|(key, _)| key).collect();
+    let cells_fit = cells.iter().all(|(_, cell)| {
+        cell.consistent() && cell.works <= total.works && cell.authors <= total.authors
+    });
+    let atoms_fit = atoms.iter().all(|atom| {
+        atom.views.consistent()
+            && atom.views.views > 0
+            && atom.cells.iter().all(|key| known.contains(key))
+    });
+    if !total.consistent() || !cells_fit || !atoms_fit {
+        return Err(DisclosureError::Inconsistent);
+    }
+    if checked_sum(atoms.iter().map(|atom| atom.views.views))? != total.views {
+        return Err(DisclosureError::Inconsistent);
+    }
+    for (key, cell) in cells {
+        let covered = checked_sum(
+            atoms
+                .iter()
+                .filter(|atom| atom.cells.contains(key))
+                .map(|atom| atom.views.views),
+        )?;
+        if covered != cell.views {
+            return Err(DisclosureError::Inconsistent);
+        }
+    }
+    if !total.passes() {
+        return Ok(BTreeSet::new());
+    }
+    let mut shown: Vec<&(K, ViewsCell)> = cells.iter().filter(|(_, cell)| cell.passes()).collect();
+    loop {
+        if shown.is_empty() || atoms_pass(atoms, &shown)? {
+            return Ok(shown.into_iter().map(|(key, _)| key.clone()).collect());
+        }
+        let smallest = shown
+            .iter()
+            .enumerate()
+            .min_by(|(_, (ka, a)), (_, (kb, b))| a.views.cmp(&b.views).then_with(|| ka.cmp(kb)))
+            .map(|(index, _)| index);
+        if let Some(index) = smallest {
+            shown.remove(index);
+        }
+    }
+}
+
+/// Whether every atom of the coarsening by the `shown` cells passes the threshold.
+fn atoms_pass<C: Ord + Clone, K: Ord + Clone>(
+    atoms: &[Atom<C, K>],
+    shown: &[&(K, ViewsCell)],
+) -> Result<bool, DisclosureError> {
+    let mut coarse: std::collections::BTreeMap<(C, Vec<&K>), ViewsCell> =
+        std::collections::BTreeMap::new();
+    for atom in atoms {
+        let keys: Vec<&K> = shown
+            .iter()
+            .map(|(key, _)| key)
+            .filter(|key| atom.cells.contains(*key))
+            .collect();
+        let cell = coarse
+            .entry((atom.class.clone(), keys))
+            .or_insert(ViewsCell {
+                views: 0,
+                works: 0,
+                authors: 0,
+            });
+        cell.views = cell
+            .views
+            .checked_add(atom.views.views)
+            .ok_or(DisclosureError::Overflow)?;
+        cell.works = cell
+            .works
+            .checked_add(atom.views.works)
+            .ok_or(DisclosureError::Overflow)?;
+        cell.authors = cell.authors.max(atom.views.authors);
+    }
+    Ok(coarse.values().all(ViewsCell::passes))
 }
 
 /// ANL-07 for a partition of return-rate samples (cohort days, or a short period inside a long

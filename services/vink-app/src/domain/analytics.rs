@@ -10,6 +10,7 @@
 //! - [`compare`]: absolute and relative change between two periods, or why there is none.
 //! - [`disclosure`]: small-sample suppression and complementary suppression of partitions.
 //! - [`top`]: ranked tables with one unit each and a stable tie-break.
+//! - [`window`]: the whole days a content number (new works, older works still read) counts.
 //!
 //! The proposal behind these rules is `VDR-ADMIN-ANALYTICS@r1` (PENDING); the thresholds and the
 //! freshness bound live in one place each and are checked against the dictionary by the tests.
@@ -19,6 +20,7 @@ pub mod disclosure;
 pub mod period;
 pub mod reading;
 pub mod top;
+pub mod window;
 
 #[cfg(test)]
 mod tests;

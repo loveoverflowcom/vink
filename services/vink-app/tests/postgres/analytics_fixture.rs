@@ -346,6 +346,17 @@ fn corpus_sql(size: Size) -> Vec<String> {
 }
 
 /// Load one size in one transaction and analyze it.
+/// The fixture's catalog alone (forms, roots and children), for tests that write rollup rows by
+/// hand and need the tags' labels.
+pub(super) async fn catalog(pool: &PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::raw_sql(AssertSqlSafe(catalog_sql()))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
 pub(super) async fn load(pool: &PgPool, size: Size) {
     let mut tx = pool.begin().await.unwrap();
     sqlx::raw_sql(AssertSqlSafe(catalog_sql()))

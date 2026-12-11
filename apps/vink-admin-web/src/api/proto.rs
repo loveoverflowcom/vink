@@ -217,16 +217,35 @@ mod tests {
         }
     }
 
-    /// #1029: the overview decodes from the provider's bytes; the page itself is #1030.
+    /// #1029: the overview decodes from the provider's bytes; the page itself is #1030, the group
+    /// rows and the content block #1031.
     #[test]
     fn receives_the_staff_analytics_overview() {
         let overview = fixture::<analytics::Overview>("staff.analytics.overview");
         assert_eq!(overview.period(), analytics::Period::Last7Days);
-        let site = overview.views.unwrap().site.unwrap();
+        let views = overview.views.unwrap();
+        let site = views.site.unwrap();
         assert_eq!(site.status.unwrap().state(), analytics::State::Observed);
         assert_eq!(site.value, Some(665));
+        let kinds: Vec<_> = views
+            .by_form
+            .unwrap()
+            .groups
+            .iter()
+            .map(|row| (row.kind(), row.views.as_ref().and_then(|c| c.value)))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (analytics::GroupKind::Tag, Some(353)),
+                (analytics::GroupKind::Unclassified, Some(180)),
+                (analytics::GroupKind::Hidden, Some(132)),
+            ]
+        );
         let content = overview.content.unwrap();
-        let unshipped = content.new_works.unwrap();
+        assert_eq!(content.new_works.unwrap().value, Some(12));
+        assert_eq!(content.excluded_works.unwrap().value, Some(3));
+        let unshipped = overview.responses.unwrap().root_comments.unwrap();
         assert_eq!(
             unshipped.status.unwrap().state(),
             analytics::State::NotImplemented
