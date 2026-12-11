@@ -449,8 +449,8 @@ Sizing: nội dung theo `.vk-admin-main` (≤ 64rem). Ô số trong khối dùng
   `repeat(auto-fit, minmax(min(100%, 14rem), 1fr))`, khoảng `--vk-space-3`. Khối là `Surface` Low, padding S6,
   radius Md, như thẻ Hệ thống. Không có chiều cao cố định.
 Responsive: khi rộng, mỗi khối xếp 2–4 ô một hàng; khi hẹp hoặc chữ 200% thì một ô một hàng. Các khối luôn
-  một cột. Bảng ngày hai cột vừa 320 px, không cuộn ngang. Segmented đặt dưới legend khi nhóm hẹp hơn 35rem
-  (hành vi có sẵn của UI System).
+  một cột. Bảng ngày hai cột vừa 320 px, không cuộn ngang; với chữ 200% ngày được xuống dòng, chỉ
+  ngay trước năm. Segmented đặt dưới legend khi nhóm hẹp hơn 35rem (hành vi có sẵn của UI System).
 Scroll: chỉ cuộn chính; không có vùng cuộn riêng hay sticky.
 Overlays: không có.
 Themes: sáng/tối chung cấu trúc. Nền khối `--vk-surface-container-low`, nền ô `--vk-bg-content`. Trạng thái

@@ -1622,9 +1622,10 @@ body {
   line-height: var(--vk-type-label-line-height);
 }
 
+/* Narrow cells: at 320 px with 200% text both columns still fit without scrolling sideways. */
 .vk-admin-days th,
 .vk-admin-days td {
-  padding: var(--vk-space-2) var(--vk-space-3);
+  padding: var(--vk-space-2);
   border-block-end: 1px solid var(--vk-outline-variant);
   text-align: start;
   overflow-wrap: anywhere;
@@ -1632,7 +1633,6 @@ body {
 
 .vk-admin-days th[scope="row"] {
   font-weight: normal;
-  white-space: nowrap;
 }
 
 .vk-admin-days td {

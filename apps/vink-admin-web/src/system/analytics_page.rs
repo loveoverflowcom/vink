@@ -56,6 +56,9 @@ pub fn AnalyticsPage() -> impl IntoView {
         .collect::<Vec<_>>();
     let selected = Signal::derive(move || Some(reader.with(|r| r.period().key().to_owned())));
     let reading = Signal::derive(move || reader.with(Reader::reading));
+    // The blocks are rebuilt only when the overview shown changes, not when a read starts or
+    // fails, so a re-read keeps the figures (and focus on the traffic link) in place.
+    let shown = Memo::new(move |_| reader.with(|r| r.shown().cloned()));
     let read_state = Signal::derive(move || {
         if reading.get() {
             ActionState::pending("Đang đọc")
@@ -140,7 +143,7 @@ pub fn AnalyticsPage() -> impl IntoView {
                 }))}
             </div>
 
-            {move || reader.with(|r| r.shown().cloned()).map(|overview| view! { <Blocks overview /> })}
+            {move || shown.get().map(|overview| view! { <Blocks overview /> })}
         </section>
     }
 }
@@ -344,10 +347,16 @@ fn Days(days: Vec<Day>) -> impl IntoView {
             <tbody>
                 {days.into_iter().map(|day| {
                     let cell = day_cell(&day);
+                    // With 200% text on a phone the date may break, but only before the year.
+                    let date = vietnam_day(&day.day);
+                    let (head, year) = match date.rfind('/') {
+                        Some(at) => (date[..=at].to_owned(), date[at + 1..].to_owned()),
+                        None => (date, String::new()),
+                    };
                     view! {
                         <tr data-day=day.day.clone() data-state=day.views.status.state.key()
                             data-value=day.views.shown().map(|v| v.to_string())>
-                            <th scope="row">{vietnam_day(&day.day)}</th>
+                            <th scope="row">{head}<wbr />{year}</th>
                             <td>{cell}</td>
                         </tr>
                     }
