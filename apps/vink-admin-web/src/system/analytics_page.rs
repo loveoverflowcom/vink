@@ -14,9 +14,10 @@ use vink_ui::{
 };
 
 use super::analytics::{
-    Reader, Settle, Shown, change_line, count_shown, coverage_line, day_cell, days_summary,
-    group_cell, group_label, group_table_shown, period_label, period_line, rate_sample, rate_shown,
-    status_notes, top_cell, top_notes, top_table_shown, top_title, vietnam_day,
+    MEMBERS_NOTES, Reader, Settle, Shown, ZERO_SAMPLE, change_line, count_shown, coverage_line,
+    day_cell, days_summary, group_cell, group_label, group_table_shown, period_label, period_line,
+    rate_sample, rate_shown_or, return_notes, status_notes, top_cell, top_notes, top_table_shown,
+    top_title, vietnam_day,
 };
 use crate::api::analytics::{self as wire, Count, Day, Overview, Period, Rate, Table};
 use crate::session::AdminSession;
@@ -204,10 +205,19 @@ fn Blocks(overview: Overview) -> impl IntoView {
                     <CountTile id="analytics-members-dau" name="Người đóng góp trong 1 ngày (DAU)" count=members.contributors_day unit="người" />
                     <CountTile id="analytics-members-wau" name="Người đóng góp trong 7 ngày (WAU)" count=members.contributors_week unit="người" />
                     <CountTile id="analytics-members-mau" name="Người đóng góp trong 30 ngày (MAU)" count=members.contributors_month unit="người" />
-                    <RateTile id="analytics-members-return-1" name="Quay lại đóng góp sau 1 ngày" rate=members.return_day_1 unit="người" />
-                    <RateTile id="analytics-members-return-7" name="Quay lại đóng góp sau 7 ngày" rate=members.return_day_7 unit="người" />
-                    <RateTile id="analytics-members-return-30" name="Quay lại đóng góp sau 30 ngày" rate=members.return_day_30 unit="người" />
+                    <RateTile id="analytics-members-return-1" name="Quay lại đóng góp sau 1 ngày"
+                        notes=return_notes(period, &members.return_day_1) rate=members.return_day_1
+                        unit="người-ngày" empty="Không có cohort trong kỳ" />
+                    <RateTile id="analytics-members-return-7" name="Quay lại đóng góp sau 7 ngày"
+                        notes=return_notes(period, &members.return_day_7) rate=members.return_day_7
+                        unit="người-ngày" empty="Không có cohort trong kỳ" />
+                    <RateTile id="analytics-members-return-30" name="Quay lại đóng góp sau 30 ngày"
+                        notes=return_notes(period, &members.return_day_30) rate=members.return_day_30
+                        unit="người-ngày" empty="Không có cohort trong kỳ" />
                 </dl>
+                {MEMBERS_NOTES.map(|note| view! {
+                    <Text role=TypeRole::Body tone=TextTone::Muted>{note}</Text>
+                })}
             </Block>
             <Block id="analytics-search" title="Tìm kiếm">
                 <dl class="vk-admin-metrics">
@@ -294,9 +304,21 @@ fn CountTile(
 }
 
 #[component]
-fn RateTile(id: &'static str, name: &'static str, rate: Rate, unit: &'static str) -> impl IntoView {
-    let shown = rate_shown(&rate);
+fn RateTile(
+    id: &'static str,
+    name: &'static str,
+    rate: Rate,
+    unit: &'static str,
+    /// The words in the number's place when the sample is 0.
+    #[prop(default = ZERO_SAMPLE)]
+    empty: &'static str,
+    /// Notes in place of the status notes (a return rate's, #1033).
+    #[prop(optional)]
+    notes: Option<Vec<String>>,
+) -> impl IntoView {
+    let shown = rate_shown_or(&rate, empty);
     let sample = rate_sample(&rate, unit);
+    let notes = notes.unwrap_or_else(|| status_notes(&rate.status));
     let (numerator, denominator) = rate.shown().unzip();
     view! {
         <div id=id class="vk-admin-metric" data-state=rate.status.state.key()
@@ -305,7 +327,7 @@ fn RateTile(id: &'static str, name: &'static str, rate: Rate, unit: &'static str
             <dt class="vk-admin-metric__name">{name}</dt>
             {value_line(&shown)}
             {sample.map(|line| view! { <dd class="vk-admin-metric__change">{line}</dd> })}
-            {note_lines(status_notes(&rate.status))}
+            {note_lines(notes)}
         </div>
     }
 }

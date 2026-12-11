@@ -156,8 +156,11 @@ pub fn count_shown(count: &Count, unit: &str) -> Shown {
     }
 }
 
-/// A rate as a percentage; its sample goes to [`rate_sample`].
-pub fn rate_shown(rate: &Rate) -> Shown {
+/// The words of a rate whose sample is 0, unless its tile names them.
+pub const ZERO_SAMPLE: &str = "Mẫu bằng 0, không có tỷ lệ";
+
+/// A rate as a percentage, or `empty` when its sample is 0; its sample goes to [`rate_sample`].
+pub fn rate_shown_or(rate: &Rate, empty: &'static str) -> Shown {
     match rate.shown() {
         Some((numerator, denominator)) => match percent(numerator, denominator) {
             Some(text) => Shown::Number {
@@ -165,10 +168,30 @@ pub fn rate_shown(rate: &Rate) -> Shown {
                 text,
                 unit: String::new(),
             },
-            None => Shown::Label("Mẫu bằng 0, không có tỷ lệ"),
+            None => Shown::Label(empty),
         },
         None => Shown::Label(label_for(rate.status.state)),
     }
+}
+
+/// What the members block counts (#1033; ANL-M-11/12, ANL-OD-02), under its tiles.
+pub const MEMBERS_NOTES: [&str; 2] = [
+    "Người đóng góp là người có tác phẩm công khai lần đầu hoặc nhận xét, phản hồi đang công khai \
+     trong ngày; đọc, Thấm, lưu bài và thao tác Staff không tính. Môi trường có dữ liệu mẫu thì số \
+     gồm cả dữ liệu mẫu.",
+    "Quay lại sau n ngày: trong những người đóng góp ngày D, bao nhiêu người đóng góp lại đúng ngày \
+     D + n, với D + n là một ngày của kỳ. Mỗi người tính một lần cho mỗi ngày D (người-ngày).",
+];
+
+/// The notes under a return rate (#1033): today has no return day that has ended, then the
+/// status notes as elsewhere.
+pub fn return_notes(period: Period, rate: &Rate) -> Vec<String> {
+    let mut notes = Vec::new();
+    if period == Period::Today && rate.status.state == State::NotCollected {
+        notes.push("Hôm nay chưa kết thúc, nên chưa có ngày quay lại nào để tính.".to_owned());
+    }
+    notes.extend(status_notes(&rate.status));
+    notes
 }
 
 /// "5 trên 40 người": the numerator and the sample behind a rate.
@@ -541,6 +564,10 @@ mod tests {
     use super::*;
     use crate::api::analytics::tests::overview;
 
+    fn rate_shown(rate: &Rate) -> Shown {
+        rate_shown_or(rate, ZERO_SAMPLE)
+    }
+
     #[test]
     fn instants_are_vietnam_time_whatever_the_device_zone() {
         assert_eq!(
@@ -808,11 +835,28 @@ mod tests {
             coverage_line(&overview.content.excluded_works).as_deref(),
             Some("Không tính 3 tác phẩm chưa rõ ngày công khai đầu")
         );
+        // #1033: D1 shown with its sample, D7 hidden for a small week, D30 cut by the kept days.
+        let members = &overview.members;
         assert_eq!(
-            rate_shown(&overview.members.return_day_7),
-            Shown::Label("Chưa có nguồn")
+            count_shown(&members.contributors_week, "người").text(),
+            "18 người"
         );
-        assert_eq!(rate_sample(&overview.members.return_day_7, "người"), None);
+        assert_eq!(rate_shown(&members.return_day_1).text(), "30,0%");
+        assert_eq!(
+            rate_sample(&members.return_day_1, "người-ngày").as_deref(),
+            Some("Tử/mẫu: 9 trên 30 người-ngày")
+        );
+        assert_eq!(
+            rate_shown(&members.return_day_7),
+            Shown::Label("Ẩn vì mẫu nhỏ")
+        );
+        assert_eq!(rate_sample(&members.return_day_7, "người-ngày"), None);
+        assert_eq!(rate_shown(&members.return_day_30).text(), "15,0%");
+        assert_eq!(
+            return_notes(Period::Last7Days, &members.return_day_30)[0],
+            "Thiếu một phần: chỉ phủ từ 00:00, 06/12/2026 đến trước 00:00, 10/12/2026 (giờ Việt Nam)"
+        );
+        assert_eq!(members.new_accounts.status.state, State::NotImplemented);
         // #1032: one Top row per table; the comments split into roots and replies.
         let commented = &overview.responses.top_commented.shown_top()[0];
         assert_eq!(
@@ -859,6 +903,35 @@ mod tests {
             top_table_shown(&empty, "Chưa tác phẩm nào có Thấm"),
             Shown::Label("Chưa tác phẩm nào có Thấm")
         );
+    }
+
+    /// #1033: a return rate of today has no ended return day; an empty sample is "no cohort".
+    #[test]
+    fn a_return_rate_says_why_it_has_no_number() {
+        let today: Rate = serde_json::from_value(serde_json::json!({
+            "status": { "state": "not_collected", "as_of": "2026-12-10T04:56:00Z" }
+        }))
+        .unwrap();
+        assert_eq!(
+            return_notes(Period::Today, &today),
+            [
+                "Hôm nay chưa kết thúc, nên chưa có ngày quay lại nào để tính.",
+                "Cập nhật lúc 11:56, 10/12/2026 (giờ Việt Nam)",
+            ]
+        );
+        assert_eq!(
+            return_notes(Period::Last7Days, &today),
+            ["Cập nhật lúc 11:56, 10/12/2026 (giờ Việt Nam)"]
+        );
+        let empty: Rate = serde_json::from_value(serde_json::json!({
+            "status": { "state": "observed" }, "numerator": 0, "denominator": 0,
+        }))
+        .unwrap();
+        assert_eq!(
+            rate_shown_or(&empty, "Không có cohort trong kỳ"),
+            Shown::Label("Không có cohort trong kỳ")
+        );
+        assert!(MEMBERS_NOTES.iter().all(|note| !note.contains("  ")));
     }
 
     #[test]

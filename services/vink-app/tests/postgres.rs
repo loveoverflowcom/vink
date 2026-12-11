@@ -66,6 +66,7 @@ const DRAFT_KEY_UNICODE_MIGRATION: i64 = 20261227000000;
 const ANALYTICS_VIEWS_MIGRATION: i64 = 20261228000000;
 const ANALYTICS_GROUPS_MIGRATION: i64 = 20261229000000;
 const ANALYTICS_RESPONSES_MIGRATION: i64 = 20261230000000;
+const ANALYTICS_CONTRIBUTORS_MIGRATION: i64 = 20261231000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -76,6 +77,8 @@ const STAFF_ORIGIN: &str = "http://localhost:3001";
 mod abuse;
 #[path = "postgres/account_deletion.rs"]
 mod account_deletion;
+#[path = "postgres/analytics_contributors.rs"]
+mod analytics_contributors;
 #[path = "postgres/analytics_fixture.rs"]
 mod analytics_fixture;
 #[path = "postgres/analytics_groups.rs"]

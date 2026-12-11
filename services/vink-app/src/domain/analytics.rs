@@ -8,6 +8,7 @@
 //! - [`reading`]: the single status of a published number (observed, partial, stale, not
 //!   collected, suppressed, unavailable, disabled, not implemented) and the value it may carry.
 //! - [`compare`]: absolute and relative change between two periods, or why there is none.
+//! - [`contributors`]: the cohorts behind a return rate and the days kept per person (#1033).
 //! - [`disclosure`]: small-sample suppression and complementary suppression of partitions.
 //! - [`top`]: ranked tables with one unit each and a stable tie-break.
 //! - [`window`]: the whole days a content number (new works, older works still read) counts.
@@ -16,6 +17,7 @@
 //! freshness bound live in one place each and are checked against the dictionary by the tests.
 
 pub mod compare;
+pub mod contributors;
 pub mod disclosure;
 pub mod period;
 pub mod reading;

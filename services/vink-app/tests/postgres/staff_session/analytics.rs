@@ -285,10 +285,87 @@ async fn responses_rows(pool: &PgPool) {
     .unwrap();
 }
 
+/// The contributor aggregates of the contract fixture (#1033): DAU/WAU/MAU ending 09/12 and today,
+/// and the cohort samples of the periods ending 09/12 (as `http::staff_analytics::tests`).
+async fn contributors_rows(pool: &PgPool) {
+    use vink_app::domain::analytics::contributors::{Partition, oldest_kept};
+    for table in [
+        "analytics_contributor_windows",
+        "analytics_contributor_returns",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    let yesterday = time::macros::date!(2026 - 12 - 09);
+    let today = time::macros::date!(2026 - 12 - 10);
+    for (last, days, contributors) in [
+        (yesterday, 1, 6),
+        (yesterday, 7, 18),
+        (yesterday, 30, 40),
+        (today, 1, 3),
+        (today, 7, 17),
+        (today, 30, 41),
+    ] {
+        sqlx::query(
+            "INSERT INTO analytics_contributor_windows (last_day, days, contributors, computed_at)
+             VALUES ($1, $2::int2, $3, $4)",
+        )
+        .bind(last)
+        .bind(days)
+        .bind(contributors as i64)
+        .bind(NOW)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    let oldest = oldest_kept(today).unwrap();
+    let parts = |lag| Partition::of(yesterday, oldest, lag);
+    let (d1, d7, d30) = (parts(1), parts(7), parts(30));
+    for (range, people, size, returned) in [
+        (d1.week, 12, 30, 9),
+        (d1.rest, 25, 80, 20),
+        (d1.month, 30, 110, 29),
+        (d7.week, 8, 20, 3),
+        (d7.rest, 20, 60, 10),
+        (d7.month, 24, 80, 13),
+        (d30.month, 15, 40, 6),
+    ] {
+        let range = range.unwrap();
+        sqlx::query(
+            "INSERT INTO analytics_contributor_returns
+                 (first_day, last_day, lag, people, size, returned, computed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(range.first())
+        .bind(range.last())
+        .bind(range.lag())
+        .bind(people as i64)
+        .bind(size as i64)
+        .bind(returned as i64)
+        .bind(NOW)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "UPDATE analytics_source_state
+            SET coverage_from = $1, watermark = $2, failure = NULL, failed_at = NULL,
+                disabled_at = NULL
+          WHERE source = 'contributors'",
+    )
+    .bind(vink_app::domain::analytics::period::day_start(oldest))
+    .bind(NOW - time::Duration::minutes(4))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// The rows behind `staff.analytics.overview.json`: 26/11..09/12 with 100 + n views, 20 works and
 /// 8 authors split into main groups and themes (`parts`), except 05/12 with 4 views from 2 works
-/// of 1 author; the content windows of `windows`; the responses of `responses_rows`; fresh at the
-/// request clock.
+/// of 1 author; the content windows of `windows`; the responses of `responses_rows`; the
+/// contributors of `contributors_rows`; fresh at the request clock.
 async fn fixture_rows(pool: &PgPool) {
     let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM tags WHERE id = $1")
         .bind(tag(1))
@@ -313,6 +390,7 @@ async fn fixture_rows(pool: &PgPool) {
     groups(pool, &rows).await;
     windows(pool).await;
     responses_rows(pool).await;
+    contributors_rows(pool).await;
     source(
         pool,
         Some(datetime!(2026-11-01 00:00 UTC)),
@@ -480,6 +558,10 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
         rollup::responses::pass(&pool, Bounds::default(), Clock::At(NOW)).await,
         Ok(Pass::Done(_))
     ));
+    assert!(matches!(
+        rollup::contributors::pass(&pool, Bounds::default(), Clock::At(NOW)).await,
+        Ok(Pass::Done(_))
+    ));
     let app = analytics_app(&pool, at_now().at(NOW + time::Duration::minutes(1)));
     for (period, first, last, previous_first) in [
         ("7d", "2026-12-03", "2026-12-09", "2026-11-26"),
@@ -578,6 +660,33 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
         .unwrap();
         assert_eq!(responses["root_comments"]["value"], roots, "{period}");
         assert_eq!(responses["replies"]["value"], replies, "{period}");
+        // #1033: the contributor windows ending on the period's last day, as stored.
+        let members = &body["members"];
+        for (cell, days) in [
+            ("contributors_day", 1i16),
+            ("contributors_week", 7),
+            ("contributors_month", 30),
+        ] {
+            let stored: i64 = sqlx::query_scalar(
+                "SELECT contributors FROM analytics_contributor_windows
+                  WHERE last_day = $1::date AND days = $2",
+            )
+            .bind(last)
+            .bind(days)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                members[cell]["status"]["state"], "observed",
+                "{period}: {cell}"
+            );
+            assert_eq!(members[cell]["value"], stored, "{period}: {cell}");
+        }
+        let d1 = &members["return_day_1"];
+        assert!(
+            ["observed", "suppressed"].contains(&d1["status"]["state"].as_str().unwrap()),
+            "{period}: {d1}"
+        );
     }
     // Today so far: provisional, up to the watermark.
     let (_, body) = read(&app, "?period=today", Some(ADMIN)).await;
@@ -614,10 +723,12 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
     let body = week(&app).await;
     assert_eq!(state(&body), ("not_collected".into(), None));
     unshipped(&body);
-    // #1032: the responses source has its own state.
+    // #1032/#1033: the responses and contributors sources have their own states.
     for cell in [
         &body["responses"]["top_endorsed"],
         &body["responses"]["root_comments"],
+        &body["members"]["contributors_week"],
+        &body["members"]["return_day_1"],
     ] {
         assert_eq!(cell["status"]["state"], "not_collected", "{cell}");
     }

@@ -242,6 +242,39 @@ pub(crate) struct RateDto {
 }
 
 impl RateDto {
+    /// A published rate, `numerator` of `denominator`, kept only if `status` shows a value; `None`
+    /// when a part does not fit `int64`.
+    pub(crate) fn new(
+        status: Status,
+        facts: SourceFacts,
+        numerator: u64,
+        denominator: u64,
+    ) -> Option<Self> {
+        let cell = Cell::new(status, (numerator, denominator));
+        let (numerator, denominator) = match cell.value() {
+            Some(&(numerator, denominator)) => (
+                Some(i64::try_from(numerator).ok()?),
+                Some(i64::try_from(denominator).ok()?),
+            ),
+            None => (None, None),
+        };
+        Some(Self {
+            status: StatusDto::new(cell.status(), facts),
+            numerator,
+            denominator,
+        })
+    }
+
+    /// A rate without a value; a status that would show one becomes unavailable.
+    pub(crate) fn missing(status: Status, facts: SourceFacts) -> Self {
+        let cell = Cell::<u64>::without_value(status);
+        Self {
+            status: StatusDto::new(cell.status(), facts),
+            numerator: None,
+            denominator: None,
+        }
+    }
+
     pub(crate) fn not_implemented() -> Self {
         Self {
             status: StatusDto::not_implemented(),
