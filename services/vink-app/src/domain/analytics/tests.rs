@@ -9,7 +9,10 @@ use super::disclosure::{
     CohortCell, Disclosure, DisclosureError, MIN_AUTHORS, MIN_COHORT, MIN_SEARCH_REQUESTS,
     MIN_WORKS, ViewsCell, disclose_cohorts, disclose_views, search_group_visible,
 };
-use super::period::{DAY_OFFSET, DayRange, Period, PeriodKind, Span, day_of, day_start};
+use super::period::{
+    DAY_OFFSET, DayRange, Period, PeriodKind, RETAINED_DAYS, Span, day_of, day_start,
+    oldest_retained, retained,
+};
 use super::reading::{Cell, Coverage, STALE_AFTER, Source, Status, assess};
 use super::top::{DuplicateKey, TOP_ROWS, TopUnit, rank};
 
@@ -124,6 +127,59 @@ fn the_ends_of_the_calendar_resolve_to_nothing_instead_of_overflowing() {
 }
 
 // ---- statuses ------------------------------------------------------------------------------
+
+#[test]
+fn the_rollup_keeps_90_days_from_the_day_collection_started() {
+    let now = datetime!(2026-12-10 05:00 UTC);
+    assert_eq!(oldest_retained(now), date!(2026 - 09 - 12));
+    let long_ago = retained(now, datetime!(2026-01-01 00:00 UTC)).unwrap();
+    assert_eq!(
+        (long_ago.first(), long_ago.last()),
+        (date!(2026 - 09 - 12), date!(2026 - 12 - 10))
+    );
+    assert_eq!(long_ago.days(), RETAINED_DAYS);
+    // Collection began part-way through 08/12 (Vietnam): that day is recomputed too.
+    let recent = retained(now, datetime!(2026-12-08 08:17 UTC)).unwrap();
+    assert_eq!(
+        (recent.first(), recent.last()),
+        (date!(2026 - 12 - 08), date!(2026 - 12 - 10))
+    );
+    // 23:30 on 10/12 in Vietnam is still 10/12 there; a start after today gives nothing.
+    assert_eq!(
+        retained(now, datetime!(2026-12-10 16:30 UTC)).map(|r| r.days()),
+        Some(1)
+    );
+    assert_eq!(retained(now, datetime!(2026-12-10 17:00 UTC)), None);
+}
+
+#[test]
+fn chunks_cover_the_range_newest_first_without_gaps() {
+    let range = DayRange::new(date!(2026 - 09 - 12), date!(2026 - 12 - 10)).unwrap();
+    let chunks = range.chunks_newest_first(30);
+    assert_eq!(chunks.len(), 3);
+    assert_eq!(chunks[0].last(), range.last());
+    assert_eq!(chunks[2].first(), range.first());
+    for pair in chunks.windows(2) {
+        assert_eq!(pair[1].last().next_day(), Some(pair[0].first()));
+    }
+    assert!(chunks.iter().all(|c| c.days() <= 30));
+    let short = DayRange::new(date!(2026 - 12 - 09), date!(2026 - 12 - 10)).unwrap();
+    assert_eq!(short.chunks_newest_first(30), vec![short]);
+    assert_eq!(
+        short.chunks_newest_first(0).len(),
+        2,
+        "a chunk is at least one day"
+    );
+    let at_start = DayRange::new(Date::MIN, Date::MIN.next_day().unwrap()).unwrap();
+    assert_eq!(at_start.chunks_newest_first(1).len(), 2);
+}
+
+#[test]
+fn retention_matches_the_dictionary() {
+    let dictionary = include_str!("../../../../../docs/domains/analytics/metric-dictionary.md");
+    let retention = format!("Rollup ≤ {RETAINED_DAYS} ngày");
+    assert!(dictionary.contains(&retention), "{retention}");
+}
 
 #[test]
 fn a_fresh_complete_period_is_observed_even_when_zero() {

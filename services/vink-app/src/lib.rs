@@ -5,6 +5,7 @@
 //! `PublicReads` seam. Both binaries (`vink-app`, `vink-worker`) share `config` and `runtime`.
 
 pub mod account_deletion;
+pub mod analytics_worker;
 pub mod application;
 pub mod config;
 pub mod dev_seed;

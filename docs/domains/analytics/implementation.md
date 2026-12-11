@@ -5,8 +5,8 @@
 | Sản phẩm | Q01–Q11 của [Epic #971](https://github.com/loveoverflowcom/vink/issues/971) là quyết định phạm vi theo ủy quyền ngày 09/12/2026. [PRD §20](../../product/requirements.md#20-thống-kê-quản-trị-analytics-r1) giữ mục tiêu; [đặc tả](README.md) giữ ANL-01..12, ANL-M-01..13 và ANL-INV-01..04. ANL-OD-01 và ANL-OD-02 chờ chủ sản phẩm ([từ điển](metric-dictionary.md#quyết-định-còn-chờ-chủ-sản-phẩm)). |
 | Registry quyết định | [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `PENDING`. Chưa có lời duyệt chỉ đích danh revision/hash này theo [quy tắc signoff](../../decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml). |
 | Kiến trúc | `DESIGN_PROPOSED`: nguồn owner → job trong `vink-worker` → bảng `analytics_*` của App → một phép đọc Staff Protobuf → `apps/vink-admin-web` ([sơ đồ](metric-dictionary.md#bất-biến-và-ranh-giới)). CHOICE-01 `DESIGN_PROPOSED` A theo [số đo #1026](#choice-01--nguồn-lượt-xem); CHOICE-02 còn `OPEN`. |
-| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027), chưa có caller production; fixture và phép đo của #1026 chỉ ở lane test PostgreSQL. Chưa có migration, job, endpoint hay UI Analytics. |
-| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Chưa có test PostgreSQL hay browser cho chức năng Analytics. |
+| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); fixture và phép đo của #1026 chỉ ở lane test PostgreSQL. Chưa có phép đọc Staff (#1029) nên rollup chưa có người đọc; chưa có endpoint hay UI Analytics. |
+| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028). Chưa có test browser cho Analytics. |
 
 ## Lát và trạng thái
 
@@ -15,7 +15,7 @@
 | 1 · Từ điển, SSOT | [#1025](https://github.com/loveoverflowcom/vink/issues/1025) | `docs/domains/analytics` | Tài liệu, merge qua [#1037](https://github.com/loveoverflowcom/vink/pull/1037) |
 | 2 · Fixture, EXPLAIN, baseline, CHOICE-01 | [#1026](https://github.com/loveoverflowcom/vink/issues/1026) | Lane test PostgreSQL của App | `IMPLEMENTED` ở lane test: fixture ba cỡ, EXPLAIN, chi phí ghi, baseline Product, CHOICE-01 |
 | 3 · Luật thuần | [#1027](https://github.com/loveoverflowcom/vink/issues/1027) | `services/vink-app/src/domain/analytics` | `IMPLEMENTED`, chưa có caller: kỳ, trạng thái, so sánh, ẩn ô, Top-K |
-| 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `NOT_IMPLEMENTED` |
+| 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`, chưa có người đọc: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
 | 5 · Staff API | [#1029](https://github.com/loveoverflowcom/vink/issues/1029) | `vink.staff.analytics.v1`, `http/staff_analytics` | `NOT_IMPLEMENTED` |
 | 6 · Trang Admin | [#1030](https://github.com/loveoverflowcom/vink/issues/1030) | `apps/vink-admin-web/src/system` | `NOT_IMPLEMENTED` |
 | 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | Nguồn taxonomy, first publication | `NOT_IMPLEMENTED` |
@@ -238,6 +238,73 @@ Theo [decision reading ANL-12](README.md), cách đo và mọi ngưỡng bổ su
 | SQL Product | 0 câu thêm mỗi lần đọc, ghi hay tìm (ANL-12) | Chưa đo ở base (`NOT_RUN`): cần bộ đếm SQL theo request ở #1036 |
 | Độ trễ Product | Tăng p95 dưới 1 ms (ANL-12) | Harness 10 mẫu không phân giải được 1 ms: ghi "chưa kết luận", trừ khi có phép đo nhiều mẫu hơn |
 | Job | Mỗi statement dưới `statement_timeout` 2 s ở `large`; chunk ≤ 30 ngày | `EXPLAIN` và thời gian lượt chạy của #1028 |
+
+## Job và rollup lượt xem (#1028)
+
+Migration [`20261228000000_analytics_views.sql`](../../../services/vink-app/migrations/20261228000000_analytics_views.sql) thêm hai bảng do migrator App sở hữu:
+- `analytics_source_state`: một hàng cho mỗi nguồn, gồm `coverage_from`, `watermark`, loại lỗi hữu hạn (`timeout`, `lock`, `storage`), `disabled_at` và lease.
+- `analytics_view_days`: một hàng cho mỗi ngày Việt Nam, gồm lượt xem, số tác phẩm và số tác giả đóng góp (input của luật công bố #1027, không hiển thị trực tiếp), cùng `computed_at`.
+
+Không có cột nào theo tác phẩm, tác giả hay người đọc. Product không đọc hai bảng này. Rollback: [`migrations-rollback/20261228000000_analytics_views.down.sql`](../../../services/vink-app/migrations-rollback/20261228000000_analytics_views.down.sql), chỉ là dữ liệu dẫn xuất; lượt chạy sau của worker mới dựng lại từ nguồn.
+
+[`persistence::analytics::pass`](../../../services/vink-app/src/persistence/analytics.rs) chạy theo CHOICE-01 A:
+1. **Nhận lease 2 phút.** Worker thứ hai thấy lease còn hạn thì bỏ lượt, không chạy chồng. Lease tự hết hạn nếu worker chết. Lượt đọc đồng hồ database làm watermark và đọc `work_view_counting.started_at` làm `coverage_from`.
+2. **Tính lại từng chunk.** Cửa sổ giữ lại (≤ 90 ngày, không trước ngày bắt đầu đếm) được tính lại, ngày mới nhất trước, mỗi chunk 30 ngày trong một transaction ngắn:
+   - `statement_timeout` 2 s, `lock_timeout` 100 ms;
+   - plan riêng cho từng chunk (`force_custom_plan`): plan chung sau năm lần prepare làm lượt `large` chậm từ 1,0 s lên 1,6 s;
+   - mỗi ngày nhận giá trị tuyệt đối đọc qua `readable_work_publications` tại snapshot của câu lệnh, kể cả ngày bằng 0;
+   - snapshot cũ hơn không ghi đè hàng mới hơn (`computed_at`);
+   - giữa các chunk, worker nhường luồng.
+3. **Transaction cuối:**
+   - xóa tối đa 500 hàng của các ngày quá 90 ngày;
+   - ghi `coverage_from`;
+   - đẩy `watermark` lên thời điểm bắt đầu lượt;
+   - xóa lỗi và trả lease.
+
+Lượt lỗi rollback transaction đang mở, giữ watermark cũ và ghi loại lỗi, không ghi thông điệp. Log chỉ có số đếm, thời gian và loại lỗi; không có ID, nội dung hay SQL.
+
+**Khác chữ của issue.** Issue yêu cầu bucket, checkpoint và độ phủ trong cùng transaction. Ở đây checkpoint của từng ngày (`computed_at`) ghi cùng transaction với bucket của nó, còn watermark của nguồn chỉ tiến sau khi mọi chunk đã commit. Hệ quả:
+- một chunk rollback không để lại checkpoint;
+- một ngày đã commit luôn là giá trị trọn vẹn tại snapshot của nó;
+- watermark là cận dưới cho cả khối.
+
+Cách này giữ mỗi transaction dưới nửa giây ở `large`, thay vì một transaction 1 s cho cả 90 ngày.
+
+**Vận hành.**
+- `VINK_WORKER_ANALYTICS=enabled|disabled`, mặc định `enabled`, giống `VINK_WORKER_REPUTATION`.
+- Nhịp 5 phút. Lượt lỗi thử lại sau 30 s, gấp đôi mỗi lần, tối đa bằng nhịp.
+- `disabled` chỉ ghi `disabled_at` rồi kết thúc job, nên Product và các job khác chạy như cũ.
+- Job lỗi hay panic không làm supervisor thoát. Hàng rào khôi phục và tín hiệu dừng hủy job như các job khác.
+- `jobs=` trong log khởi động có `analytics`.
+
+**Số đo** (fixture #1026, cùng máy và PostgreSQL 17.12, binary debug; thời gian chủ yếu nằm ở PostgreSQL). Mỗi lượt gồm 90 ngày, 3 chunk, 20 lần lặp:
+
+| Cỡ | Lượt đầu, bảng rỗng (ms) | Lặp lại p50 / p95 (ms) | Chunk mới nhất / cũ nhất, `EXPLAIN ANALYZE` (ms) |
+| --- | ---: | ---: | ---: |
+| `small` | 79,9 | 27,1 / 32,6 | 6,6 / 12,3 |
+| `medium` | 200,7 | 181,2 / 194,9 | 80,3 / 68,7 |
+| `large` | 1.142,1 | 1.071,8 / 1.102,0 | 463,7 / 427,2 |
+
+- Ở `large`, mỗi chunk sort ra đĩa khoảng 11–13 MB với `work_mem` 4 MB. Tăng `work_mem` lên 32 MB trong transaction chỉ bớt khoảng 5%, ngang nhiễu, nên không thêm.
+- Độ trễ watermark tối đa là một nhịp (5 phút) cộng thời gian một lượt, dưới ngưỡng tươi 15 phút của [từ điển](metric-dictionary.md).
+
+```sh
+VINK_ANALYTICS_SIZE=large cargo test -p vink-app --test postgres \
+    analytics_views_measurement -- --ignored --nocapture
+```
+
+**Test** ([`analytics_views.rs`](../../../services/vink-app/tests/postgres/analytics_views.rs), oracle tính bằng Rust từ hàng nguồn):
+
+| Test | Kiểm |
+| --- | --- |
+| `views_rollup_matches_the_source` | Tổng theo ngày khớp nguồn qua hai kỳ, sau retry, sau đổi revision (không reset lượt xem), khi rút rồi công khai lại. Không có cột định danh hay khóa ngoại tới bảng owner |
+| `a_day_without_views_is_zero_and_before_counting_is_absent` | Trước khi đếm: không hàng nào. Ngày đã tính mà không có lượt: hàng 0 |
+| `overlapping_failed_and_restarted_passes_converge` | Hai lượt chồng nhau, lease hết hạn, lỗi khóa ở chunk cũ nhất sau khi chunk mới đã commit, restart, dữ liệu đến muộn, dựng lại; snapshot cũ không ghi đè hàng mới |
+| `hidden_withdrawn_or_deleted_works_leave_the_rollup` | Rút, admin gỡ, xóa tác phẩm rồi chạy lại: số không quay lại |
+| `retention_switch_and_failure_isolation` | Dọn quá 90 ngày đúng biên; `disabled`; vòng lặp gặp lỗi khóa vẫn chạy, ghi `lock` và dừng sạch |
+| `the_migration_rolls_back_and_reapplies_over_populated_data` | Rollback trên database có dữ liệu giữ hàng owner; áp lại rồi lượt sau dựng lại đúng |
+
+Danh sách migration trong các test nâng cấp database cũ (`saved_works`, `reputation_statistics`, `first_publication`, `canonical_document`) có thêm migration này.
 
 ## Luật thuần (#1027)
 
