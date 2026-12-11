@@ -4549,15 +4549,16 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   touch-action: manipulation;
   cursor: pointer;
 }
-/* Selecting morphs the circle into a softly rounded square. The ring, the even 3px gap and the
- * artwork share one centre and concentric corners: artwork radius = ring radius - 3px border
- * - 3px gap. */
-#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 56px; }
+/* Selecting morphs the circle into a softly rounded square. The artwork fills the ring's inner
+ * edge with no gap, so its corner radius is the ring's radius minus the 3px border. */
+#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 62px; }
 #avatar-grid .vk-ui-radio-tile[aria-checked="true"] {
   border-color: var(--vk-primary);
   border-radius: var(--vk-radius-lg);
 }
-#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar { border-radius: calc(var(--vk-radius-lg) - 6px); }
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar { border-radius: calc(var(--vk-radius-lg) - 3px); }
+/* The ring already edges the artwork; the avatar's own hairline would draw a second line. */
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar::after { box-shadow: none; }
 /* Chrome's default tap highlight paints the square button box on touch; pressing shows a
  * round state layer instead. */
 #avatar-grid .vk-ui-radio-tile,
@@ -4598,7 +4599,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   pointer-events: none;
 }
 .vk-avatar-skeleton[data-visible="false"] { visibility: hidden; }
-.vk-avatar-skeleton > span { inline-size: 56px; block-size: 56px; border-radius: 50%; background: var(--vk-surface-container-highest); }
+.vk-avatar-skeleton > span { inline-size: 62px; block-size: 62px; border-radius: 50%; background: var(--vk-surface-container-highest); }
 .vk-avatar-picker-unavailable, #avatar-conflict { display: grid; gap: var(--vk-space-2); }
 .vk-avatar-conflict__comparison, .vk-avatar-conflict__actions {
   display: flex;

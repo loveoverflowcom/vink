@@ -201,10 +201,10 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
     const inner = parseFloat(getComputedStyle(avatar).borderTopLeftRadius);
     const box = tile.getBoundingClientRect(), art = avatar.getBoundingClientRect();
     const gap = art.left - box.left - border;
-    return outer > 0 && outer < box.width / 2 && Math.abs(inner - (outer - border - gap)) <= 0.5 &&
+    return outer > 0 && outer < box.width / 2 && Math.abs(gap) <= 0.5 && Math.abs(inner - (outer - border)) <= 0.5 &&
       Math.abs((box.left + box.right) - (art.left + art.right)) <= 1 &&
       Math.abs((box.top + box.bottom) - (art.top + art.bottom)) <= 1;
-  })()`, 'selected avatar morphs to a rounded square with a concentric ring and artwork');
+  })()`, 'selected avatar morphs to a rounded square; the ring hugs the artwork with matching corners');
   await page.click('#avatar-filters > :nth-child(3) > button');
   check(await page.eval(`(() => {
     const preview = ${q('#avatar-preview')}.textContent;
