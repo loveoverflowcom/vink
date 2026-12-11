@@ -192,6 +192,19 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   check(await page.eval(`document.activeElement.value === '${SECOND}'`), 'arrow moves focus within the radio group');
   await page.key('Space');
   await page.waitFor(q(tile(SECOND)) + "?.getAttribute('aria-checked') === 'true'", 'Space previews the focused sample');
+  // The shape morph runs on a short transition; wait for its end state.
+  await page.waitFor(`(() => {
+    const tile = ${q('#avatar-grid [aria-checked="true"]')}, avatar = tile?.querySelector('.vk-ui-avatar');
+    if (!avatar) return false;
+    const outer = parseFloat(getComputedStyle(tile).borderTopLeftRadius);
+    const border = parseFloat(getComputedStyle(tile).borderTopWidth);
+    const inner = parseFloat(getComputedStyle(avatar).borderTopLeftRadius);
+    const box = tile.getBoundingClientRect(), art = avatar.getBoundingClientRect();
+    const gap = art.left - box.left - border;
+    return outer > 0 && outer < box.width / 2 && Math.abs(gap) <= 0.5 && Math.abs(inner - (outer - border)) <= 0.5 &&
+      Math.abs((box.left + box.right) - (art.left + art.right)) <= 1 &&
+      Math.abs((box.top + box.bottom) - (art.top + art.bottom)) <= 1;
+  })()`, 'selected avatar morphs to a rounded square; the ring hugs the artwork with matching corners');
   await page.click('#avatar-filters > :nth-child(3) > button');
   check(await page.eval(`(() => {
     const preview = ${q('#avatar-preview')}.textContent;
@@ -212,6 +225,32 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.key('Tab');
   await page.waitFor(`document.activeElement === ${q('#avatar-filters > :last-child button')} &&
     ${q('#avatar-filters')}.scrollLeft > 0`, 'Tab reaches the last filter and scrolls it into view');
+  const strip = await page.eval(`(async () => {
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const row = ${q('#avatar-filters')}, host = row.parentElement;
+    const nudge = side => host.querySelector('.vk-avatar-filters__nudge[data-side="' + side + '"]');
+    const shown = side => getComputedStyle(nudge(side)).display !== 'none';
+    const native = getComputedStyle(row).scrollbarWidth === 'none' && row.offsetHeight === row.clientHeight;
+    row.style.scrollBehavior = 'auto';
+    row.scrollLeft = 0; await frame();
+    const start = {before: shown('before'), after: shown('after'), fade: getComputedStyle(row).maskImage !== 'none',
+      hidden: nudge('after').getAttribute('aria-hidden') === 'true' && nudge('after').tabIndex < 0};
+    nudge('after').click(); await frame();
+    const nudged = row.scrollLeft > 0 && shown('before');
+    row.scrollLeft = 0; await frame();
+    const wheel = new WheelEvent('wheel', {deltaY: 120, bubbles: true, cancelable: true});
+    row.dispatchEvent(wheel); await frame();
+    const wheeled = wheel.defaultPrevented && row.scrollLeft > 0;
+    row.scrollLeft = row.scrollWidth; await frame();
+    const end = new WheelEvent('wheel', {deltaY: 120, bubbles: true, cancelable: true});
+    row.dispatchEvent(end); await frame();
+    const released = !end.defaultPrevented && !shown('after') && shown('before');
+    row.style.scrollBehavior = ''; row.scrollLeft = 0;
+    return {native, ...start, nudged, wheeled, released};
+  })()`);
+  check(strip.native && !strip.before && strip.after && strip.fade && strip.hidden && strip.nudged &&
+    strip.wheeled && strip.released,
+    `chip row has no native scrollbar; fade, edge nudge and wheel scroll it, the end returns the wheel (${JSON.stringify(strip)})`);
   const viewport = await page.eval('({width:innerWidth,height:innerHeight})');
   await page.viewport(390, 844);
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:1});

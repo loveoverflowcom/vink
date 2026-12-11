@@ -249,7 +249,89 @@ a {
 .vk-account-link .vk-ui-icon { flex: none; }
 #page-account:has(.vk-account-settings),
 #page-account-management { max-inline-size: var(--vk-measure); }
-#page-account-management .vk-account-session { gap: var(--vk-space-6); justify-items: stretch; }
+#page-account-management .vk-account-session { gap: var(--vk-space-8); justify-items: stretch; }
+/* A3 keeps Back, the H1 and every group on one left axis: the Back icon sits on the content edge
+ * (its 48px target overhangs to the left) and the groups carry their inset inside the surface. */
+#page-account-management > :first-child > .vk-ui-back-link { margin-inline-start: calc(-1 * var(--vk-space-2)); }
+@media (max-width: 759px) {
+  #page-account-management > :first-child > .vk-ui-back-link:not([data-full-label]) {
+    margin-inline-start: calc((var(--vk-size-icon) - 48px) / 2);
+  }
+}
+.vk-account-management-lead { color: var(--vk-on-surface-variant); }
+#page-account-management > #account-session { margin-block-start: var(--vk-space-4); }
+#page-account-management .vk-account-settings { gap: var(--vk-space-3); --vk-account-setting-inset: var(--vk-space-4); }
+#page-account-management .vk-account-settings > h2 { padding-inline: 0; font-weight: var(--vk-type-section-weight); }
+/* A segmented list without strokes: each row is its own tonal surface, rows part by a 2px gap
+ * and the group keeps large outer corners. */
+.vk-account-settings__list {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: var(--vk-radius-lg);
+  --vk-account-row-surface: var(--vk-surface-container-low);
+}
+.vk-account-settings__list > .vk-account-setting-row {
+  min-block-size: 56px;
+  padding: var(--vk-space-3) var(--vk-account-setting-inset);
+  border: 0;
+  border-radius: calc(var(--vk-radius-sm) / 2);
+  gap: var(--vk-space-3);
+  background: var(--vk-account-row-surface);
+}
+.vk-account-settings__list > .vk-account-setting-link:hover {
+  background: var(--vk-account-row-surface) linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
+}
+.vk-account-settings__list > .vk-account-setting-link:active {
+  background: var(--vk-account-row-surface) linear-gradient(var(--vk-state-pressed), var(--vk-state-pressed));
+}
+.vk-account-settings__list--danger {
+  margin-block-start: var(--vk-space-3);
+  --vk-account-row-surface: color-mix(in srgb, var(--vk-error) 8%, var(--vk-surface-container-low));
+}
+.vk-account-setting-detail {
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+}
+#account-email > .vk-account-setting-label {
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+}
+#account-email .vk-account-setting-value {
+  color: var(--vk-on-surface);
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
+}
+.vk-account-setting-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-1);
+  min-block-size: 28px;
+  padding-inline: var(--vk-space-3);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+  white-space: nowrap;
+}
+.vk-account-setting-badge--verified {
+  padding-inline-start: var(--vk-space-2);
+  background: var(--vk-success-container);
+  color: var(--vk-on-success-container);
+}
+.vk-account-setting-row .vk-account-setting-badge--verified .vk-ui-icon { color: inherit; }
+/* With little room or large text a status moves under its label instead of squeezing it. */
+@container vk-account-settings (max-width: 26rem) {
+  .vk-account-setting-row:has(> .vk-account-setting-badge) { flex-wrap: wrap; row-gap: var(--vk-space-1); }
+  .vk-account-setting-row:has(> .vk-account-setting-badge) > .vk-account-setting-label {
+    flex-basis: calc(100% - var(--vk-size-icon) - var(--vk-space-3));
+  }
+  .vk-account-setting-row > .vk-account-setting-badge {
+    max-inline-size: calc(100% - var(--vk-size-icon) - var(--vk-space-3));
+    margin-inline-start: calc(var(--vk-size-icon) + var(--vk-space-3));
+    white-space: normal;
+  }
+}
 .vk-account-settings {
   container: vk-account-settings / inline-size;
   --vk-account-setting-inset: calc(var(--vk-space-3) + 1px);
@@ -4396,17 +4478,63 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-weight: var(--vk-type-title-weight);
   line-height: var(--vk-type-title-line-height);
 }
+/* The chip row scrolls without a native scrollbar: a faded edge says more chips sit beyond it,
+ * and a nudge button on that edge scrolls one page of chips (touch can also swipe, a mouse
+ * wheel scrolls the row). Keyboard focus
+ * scrolls a chip clear of the fade through scroll-padding. A mask reads only alpha, so any
+ * opaque token colour stands for "shown". */
+.vk-avatar-filters {
+  position: relative;
+  min-inline-size: 0;
+  --vk-avatar-filters-fade: 48px;
+}
 #avatar-filters {
   display: flex;
   align-items: center;
   gap: var(--vk-space-2);
   overflow: auto hidden;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--vk-outline) transparent;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--vk-avatar-filters-fade);
   padding: 5px;
   margin-inline: -5px;
 }
+#avatar-filters::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #avatar-filters { scroll-behavior: smooth; }
+}
+.vk-avatar-filters[data-after="true"] > #avatar-filters {
+  mask-image: linear-gradient(to right, var(--vk-on-surface) calc(100% - var(--vk-avatar-filters-fade)), transparent);
+}
+.vk-avatar-filters[data-before="true"] > #avatar-filters {
+  mask-image: linear-gradient(to left, var(--vk-on-surface) calc(100% - var(--vk-avatar-filters-fade)), transparent);
+}
+.vk-avatar-filters[data-before="true"][data-after="true"] > #avatar-filters {
+  mask-image: linear-gradient(to right, transparent, var(--vk-on-surface) var(--vk-avatar-filters-fade),
+    var(--vk-on-surface) calc(100% - var(--vk-avatar-filters-fade)), transparent);
+}
+.vk-avatar-filters__nudge {
+  position: absolute;
+  inset-block-start: 50%;
+  display: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  translate: 0 -50%;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface);
+  cursor: pointer;
+}
+.vk-avatar-filters__nudge:hover {
+  background: color-mix(in srgb, var(--vk-on-surface) 8%, var(--vk-surface-container-highest));
+}
+.vk-avatar-filters__nudge[data-side="before"] { inset-inline-start: 0; }
+.vk-avatar-filters__nudge[data-side="after"] { inset-inline-end: 0; }
+.vk-avatar-filters__nudge[data-side="before"] > .vk-ui-icon { rotate: 90deg; }
+.vk-avatar-filters__nudge[data-side="after"] > .vk-ui-icon { rotate: -90deg; }
+.vk-avatar-filters[data-before="true"] > .vk-avatar-filters__nudge[data-side="before"],
+.vk-avatar-filters[data-after="true"] > .vk-avatar-filters__nudge[data-side="after"] { display: grid; }
 #avatar-filters > .vk-ui-action { flex: none; }
 #avatar-filters .vk-ui-chip { white-space: nowrap; }
 #avatar-filters .vk-ui-chip__check:empty { display: none; }
@@ -4430,24 +4558,39 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   touch-action: manipulation;
   cursor: pointer;
 }
-#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 60px; }
+/* Selecting morphs the circle into a softly rounded square. The artwork fills the ring's inner
+ * edge with no gap, so its corner radius is the ring's radius minus the 3px border. */
+#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 62px; }
 #avatar-grid .vk-ui-radio-tile[aria-checked="true"] {
   border-color: var(--vk-primary);
-  border-radius: 30%;
+  border-radius: var(--vk-radius-lg);
 }
-#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar { border-radius: 27%; }
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar { border-radius: calc(var(--vk-radius-lg) - 3px); }
+/* The ring already edges the artwork; the avatar's own hairline would draw a second line. */
+#avatar-grid .vk-ui-radio-tile[aria-checked="true"] > .vk-ui-avatar::after { box-shadow: none; }
+/* Chrome's default tap highlight paints the square button box on touch; pressing shows a
+ * round state layer instead. */
+#avatar-grid .vk-ui-radio-tile,
+#avatar-filters .vk-ui-chip,
+.vk-avatar-filters__nudge { -webkit-tap-highlight-color: transparent; }
+#avatar-grid .vk-ui-radio-tile:active:not(:disabled) { background: var(--vk-state-pressed); }
 #avatar-grid .vk-ui-radio-tile:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); }
 #avatar-grid .vk-ui-radio-tile:disabled { cursor: default; }
+/* Sits on the ring's lower-right corner, cut out from the ring by the dialog surface. */
 .vk-avatar-tile__check {
   position: absolute;
   inset-inline-end: -4px;
   inset-block-end: -4px;
   display: grid;
   place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
   background: var(--vk-primary);
   color: var(--vk-on-primary);
   border-radius: var(--vk-radius-sm);
+  box-shadow: 0 0 0 2px var(--vk-surface-container-high);
 }
+.vk-avatar-tile__check > .vk-ui-icon { inline-size: 16px; block-size: 16px; }
 #avatar-grid .vk-ui-radio-tile:is(:hover, :focus-visible)::after {
   content: attr(data-label) / "";
   position: absolute;
@@ -4465,7 +4608,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   pointer-events: none;
 }
 .vk-avatar-skeleton[data-visible="false"] { visibility: hidden; }
-.vk-avatar-skeleton > span { inline-size: 60px; block-size: 60px; border-radius: 50%; background: var(--vk-surface-container-highest); }
+.vk-avatar-skeleton > span { inline-size: 62px; block-size: 62px; border-radius: 50%; background: var(--vk-surface-container-highest); }
 .vk-avatar-picker-unavailable, #avatar-conflict { display: grid; gap: var(--vk-space-2); }
 .vk-avatar-conflict__comparison, .vk-avatar-conflict__actions {
   display: flex;

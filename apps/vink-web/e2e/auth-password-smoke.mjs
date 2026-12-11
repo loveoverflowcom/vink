@@ -743,16 +743,35 @@ async function accountManagement(page, base, check, email) {
       groups: [...root.querySelectorAll('h2')].map(h => h.textContent.trim()).join('|') === 'Đăng nhập và bảo mật|Dữ liệu tài khoản',
       rows: rows.every(Boolean),
       honest: placeholders.every(row => row.dataset.supported === 'false' &&
-        row.textContent.includes('Chưa hỗ trợ') && !row.querySelector('a, button, input, [tabindex]') &&
+        row.textContent.includes('Sắp ra mắt') && !row.querySelector('a, button, input, [tabindex]') &&
         !row.matches('a, button, [tabindex]')),
       emailReadOnly: !root.querySelector('#account-email a, #account-email input, #account-email button'),
+      emailVerifiedWorded: root.querySelector('#account-email .vk-account-setting-badge')?.textContent.trim() === 'Đã xác minh',
       deletion: deletion.matches('a[href="/toi?quan-ly=xoa"]') &&
         color(getComputedStyle(deletion).color) === error &&
         !root.querySelector('#delete-account-form, #open-account-deletion'),
       onlyErrorRow: [...root.querySelectorAll('a, button')].filter(node =>
         color(getComputedStyle(node).color) === error).length === 1,
-      noDangerCard: rows.every(row => getComputedStyle(row).backgroundColor === 'rgba(0, 0, 0, 0)' &&
-        getComputedStyle(row).borderTopColor === 'rgba(0, 0, 0, 0)'),
+      groupedSurfaces: (() => {
+        const lists = [...root.querySelectorAll('.vk-account-settings__list')];
+        const danger = root.querySelector('.vk-account-settings__list--danger');
+        const strokeless = node => ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+          getComputedStyle(node)['border' + side + 'Width'] === '0px') && getComputedStyle(node).boxShadow === 'none';
+        return lists.length === 3 && lists.every(strokeless) && rows.every(row => strokeless(row) &&
+          getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)') &&
+          [...root.querySelectorAll('.vk-account-setting-badge')].every(strokeless) &&
+          rows.slice(0, 5).every(row => row.parentElement.matches('.vk-account-settings__list:not(.vk-account-settings__list--danger)')) &&
+          danger?.children.length === 1 && danger.firstElementChild === deletion &&
+          deletion.textContent.includes('Xóa vĩnh viễn tài khoản và dữ liệu liên quan');
+      })(),
+      oneAxis: (() => {
+        const backIcon = root.querySelector('#account-management-back svg').getBoundingClientRect().left;
+        const textLeft = node => { const range = document.createRange(); range.selectNodeContents(node);
+          return range.getBoundingClientRect().left; };
+        const lefts = [root.querySelector('h1'), ...root.querySelectorAll('h2')].map(textLeft)
+          .concat([...root.querySelectorAll('.vk-account-settings__list')].map(node => node.getBoundingClientRect().left));
+        return lefts.every(left => Math.abs(left - backIcon) <= 3);
+      })(),
       icons24: rows.every(row => { const icon = row.querySelector('svg').getBoundingClientRect(); return icon.width === 24 && icon.height === 24; }),
     };
   })()`);
@@ -763,13 +782,14 @@ async function accountManagement(page, base, check, email) {
     const fit = await page.eval(`(() => {
       const root = document.querySelector('#page-account-management');
       const edge = root.getBoundingClientRect();
-      return [...root.querySelectorAll('.vk-account-setting-row')].every(row => {
+      const overflowing = [...root.querySelectorAll('.vk-account-setting-row')].filter(row => {
         const rect = row.getBoundingClientRect();
-        return rect.height >= 48 && rect.left >= edge.left - 1 && rect.right <= edge.right + 1 &&
-          row.scrollWidth <= row.clientWidth + 1;
-      }) && document.documentElement.scrollWidth <= innerWidth + 1;
+        return !(rect.height >= 48 && rect.left >= edge.left - 1 && rect.right <= edge.right + 1 &&
+          row.scrollWidth <= row.clientWidth + 1);
+      }).map(row => row.id || row.className);
+      return {ok: overflowing.length === 0 && document.documentElement.scrollWidth <= innerWidth + 1, overflowing};
     })()`);
-    check(fit, `#718 management rows fit without overflow at ${width}px/${scale}%`);
+    check(fit.ok, `#718 management rows fit without overflow at ${width}px/${scale}% (${JSON.stringify(fit.overflowing)})`);
     for (const theme of ['light', 'dark']) {
       await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
       await page.capture(`account-management-${width}-${theme}-${scale}`, { textScale: scale,

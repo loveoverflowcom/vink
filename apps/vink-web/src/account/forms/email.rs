@@ -151,13 +151,18 @@ pub(in crate::account) fn EmailSettings() -> impl IntoView {
                 <span class="vk-account-email-value block">
                 {move || match value.get() {
                     None => view! { <crate::ui::PendingRead label="Đang tải email đăng nhập…" size=vink_ui::IndicatorSize::Small /> }.into_any(),
-                    Some(Ok(email)) => view! { <span class="vk-account-setting-value block wrap-anywhere">{email}</span><span class="vk-ui-visually-hidden">"Đã xác minh"</span> }.into_any(),
+                    Some(Ok(email)) => view! { <span class="vk-account-setting-value block wrap-anywhere">{email}</span> }.into_any(),
                     Some(Err(_)) => view! { <span role="status">"Chưa tải được email."</span>
                         <Button leading=vink_ui::IconName::Refresh variant=ButtonVariant::Text on_press=move |_| retry.update(|value| *value += 1)>"Thử lại"</Button> }.into_any(),
                 }}
                 </span>
             </span>
-            {move || matches!(value.get(), Some(Ok(_))).then(|| view! { <Icon name=IconName::VerifiedUser size=vink_ui::IconSize::Small /> })}
+            // A worded status, so the row's end does not repeat Xác thực hai bước's shield icon.
+            {move || matches!(value.get(), Some(Ok(_))).then(|| view! {
+                <span class="vk-account-setting-badge vk-account-setting-badge--verified flex-none">
+                    <Icon name=IconName::Check size=vink_ui::IconSize::Small />"Đã xác minh"
+                </span>
+            })}
         </div>
     }
 }

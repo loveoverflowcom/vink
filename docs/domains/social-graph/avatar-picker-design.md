@@ -22,7 +22,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   #avatar-picker-scroll — cuộn riêng
     #avatar-conflict — hiện bản hiện hành và bản chọn, hai hướng xử lý
     #avatar-preview — Avatar 64, tên, chủ đề, Đang dùng hoặc Chưa lưu, Bỏ ảnh
-    #avatar-filters — Tất cả và các chip chủ đề, một hàng cuộn ngang
+    #avatar-filters — Tất cả và các chip chủ đề, một hàng cuộn ngang không thanh cuộn, mép mờ và nút ‹ ›
     #avatar-grid — danh sách ô radio, skeleton hoặc lỗi + Thử lại
   #avatar-picker-actions — phản hồi lỗi khi cần, Hủy và Lưu
 ```
@@ -32,7 +32,12 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   FilterChip dùng kiểu chip Khám phá.
   RadioTile quản lý role, checked và tabindex, còn nội dung ô và lưới thuộc Chỉnh hồ sơ.
 - **Responsive.** Từ 760 px, overlay căn giữa. Dưới 760 px, sheet sát đáy. Chip luôn cuộn
-  ngang một hàng và focus đưa chip vào khung nhìn. Cạnh avatar preview dành cho tên và trạng
+  ngang một hàng và focus đưa chip vào khung nhìn, cách mép mờ. Hàng chip ẩn thanh cuộn của
+  trình duyệt. Mép còn chip khuất mờ dần vào nền và có nút tròn ‹ hoặc › cuộn thêm khoảng ba phần
+  tư khung; hết chip ở phía nào thì nút phía đó ẩn. Con lăn chuột cuộn hàng chip khi còn chip
+  khuất theo hướng lăn, tới đầu hàng thì trả cuộn cho dialog. Cảm ứng và touchpad vuốt trực
+  tiếp. Nút chỉ phục vụ con trỏ: không nhận focus, không vào cây trợ năng vì bàn phím và trình
+  đọc màn hình đã đi qua từng chip. Cạnh avatar preview dành cho tên và trạng
   thái. Khi hẹp, Bỏ ảnh xuống dưới phần chữ. Lưới dùng ô 68 px với khoảng cách 8–12 px, co cột
   theo chiều rộng. Hủy và Lưu nằm ngoài vùng cuộn. Ở 320 px và chữ 200%, nhãn hai nút
   nằm trọn một dòng và nút Lưu có thêm chiều ngang cho icon.
@@ -40,7 +45,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   nghịch đảo của UI System và giải thích việc hiển thị công khai trước khi lưu.
   Footer liền mặt nền. Bỏ ảnh dùng Text Button có icon, Lưu dùng Filled Button bo tròn theo
   token chung và có icon Check. Ảnh có viền công năng 1 px dùng on-surface với độ đậm 10%
-  sáng và 12% tối. Ô được chọn có viền primary và dấu chọn.
+  sáng và 12% tối. Ô được chọn chuyển từ tròn sang vuông bo góc `radius-lg`: viền primary ôm sát ảnh, không khe; góc ảnh bằng góc viền trừ độ dày viền. Dấu chọn nằm ở góc dưới phải, tách khỏi viền bằng màu nền dialog. Chạm không hiện lớp tô vuông của trình duyệt.
 - **Interaction.** Open focus vào tiêu đề, Tab giới hạn trong modal, Hủy/Escape/Back/scrim
   bỏ preview và trả focus. Bộ chọn thêm một mục lịch sử cùng URL để Back hoạt động cả khi mở
   trực tiếp Chỉnh hồ sơ. Khi đang lưu hoặc đối soát, đóng bị giữ lại. Chọn ô bằng click,
