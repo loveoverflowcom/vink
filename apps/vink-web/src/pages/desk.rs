@@ -2386,6 +2386,17 @@ fn failure_detail(failure: Failure) -> String {
     )
 }
 
+fn failure_short_label(failure: Failure) -> &'static str {
+    match failure {
+        Failure::Offline => "Mất kết nối",
+        Failure::Network | Failure::Unexpected => "Chưa rõ đã lưu",
+        Failure::Unavailable => "Máy chủ lỗi",
+        Failure::Unauthenticated => "Phiên hết hạn",
+        Failure::Forbidden | Failure::NotFound | Failure::Invalid => "Bị từ chối",
+        Failure::InvalidTitle => "Tiêu đề cần sửa",
+    }
+}
+
 pub(crate) fn failure_reason(failure: Failure) -> &'static str {
     match failure {
         Failure::Offline => "Trình duyệt báo mất kết nối.",
@@ -2686,11 +2697,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
                 SaveStatus::Unsaved => save,
                 _ => retry,
             };
-            let label = if *reason == Failure::Offline {
-                "Mất kết nối"
-            } else {
-                "Chưa lưu được"
-            };
+            let label = failure_short_label(*reason);
             let problem = if crate::tag_state::uncertain(*reason) {
                 "uncertain"
             } else {
@@ -2708,18 +2715,18 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             } else {
                 recover("Kiểm tra thẻ", RecoveryTarget::TagRefused)
             };
-            ("Chưa lưu được", "failed", Some("refused"), action)
+            ("Thẻ bị từ chối", "failed", Some("refused"), action)
         }
-        (_, None) if matches!(facts.tags_read, TagLoad::Failed(_)) => {
+        (_, None) if let TagLoad::Failed(reason) = facts.tags_read => {
             let action = if text_dirty {
                 save
             } else {
                 recover("Kiểm tra tải thẻ", RecoveryTarget::TagLoad)
             };
-            let label = if facts.tags_read == TagLoad::Failed(Failure::Offline) {
-                "Mất kết nối"
-            } else {
-                "Chưa lưu được"
+            // A failed read never implies an unconfirmed write.
+            let label = match reason {
+                Failure::Network | Failure::Unexpected | Failure::InvalidTitle => "Lỗi tải thẻ",
+                other => failure_short_label(other),
             };
             (label, "failed", Some("partial"), action)
         }
@@ -2884,11 +2891,11 @@ mod editor_presentation_tests {
         );
         assert_eq!(
             slot_view(text, Some(&TagStatus::Failed(Failure::Network))).status_text,
-            "Chưa lưu được"
+            "Chưa rõ đã lưu"
         );
         assert_eq!(
             slot_view(text, Some(&TagStatus::Failed(Failure::Unauthenticated))).status_text,
-            "Chưa lưu được"
+            "Phiên hết hạn"
         );
         // Text conflict keeps conflict priority while still naming dirty tags truthfully.
         let conflict = SaveStatus::Conflict { server_version: 9 };
@@ -2948,7 +2955,12 @@ mod editor_presentation_tests {
                 target: RecoveryTarget::TagLoad,
             }
         );
-        assert_eq!(tag_load_failed.status_text, "Chưa lưu được");
+        assert_eq!(tag_load_failed.status_text, "Máy chủ lỗi");
+        let tag_load_network_failed = project_save_slot(&SaveSlotFacts {
+            tags_read: TagLoad::Failed(Failure::Network),
+            ..facts(SaveStatus::Saved { version: 5 }, None)
+        });
+        assert_eq!(tag_load_network_failed.status_text, "Lỗi tải thẻ");
 
         // Text dirty + tags saved vs tags dirty + text saved vs both dirty.
         let text_only = project_save_slot(&facts(SaveStatus::Unsaved, Some(saved_tags.clone())));
@@ -2987,6 +2999,7 @@ mod editor_presentation_tests {
                 target: RecoveryTarget::TagRefused,
             }
         );
+        assert_eq!(refused_clean_text.status_text, "Thẻ bị từ chối");
         assert_eq!(refused_clean_text.problem_kind, Some("refused"));
 
         // Refused tags with dirty text offers saving text only.
@@ -3224,7 +3237,7 @@ mod editor_presentation_tests {
             (
                 SaveStatus::Failed(Failure::Network),
                 saved_tags.clone(),
-                "Chưa lưu được",
+                "Chưa rõ đã lưu",
             ),
             (
                 SaveStatus::Failed(Failure::Offline),
@@ -3239,7 +3252,7 @@ mod editor_presentation_tests {
             (
                 SaveStatus::Unsaved,
                 Some(TagStatus::Failed(Failure::Network)),
-                "Chưa lưu được",
+                "Chưa rõ đã lưu",
             ),
             (
                 SaveStatus::Unsaved,
@@ -3284,15 +3297,52 @@ mod editor_presentation_tests {
     #[test]
     fn unknown_rejected_and_conflict_have_distinct_truthful_recovery_copy() {
         let saved_tags = TagStatus::Saved { version: 1 };
-        assert_eq!(
-            slot_view(SaveStatus::Failed(Failure::Offline), Some(&saved_tags)).status_text,
-            "Mất kết nối"
-        );
-        for failure in [Failure::Network, Failure::Unavailable, Failure::Unexpected] {
+        let expected_labels = [
+            (Failure::Offline, "Mất kết nối"),
+            (Failure::Network, "Chưa rõ đã lưu"),
+            (Failure::Unexpected, "Chưa rõ đã lưu"),
+            (Failure::Unavailable, "Máy chủ lỗi"),
+            (Failure::Unauthenticated, "Phiên hết hạn"),
+            (Failure::Forbidden, "Bị từ chối"),
+            (Failure::NotFound, "Bị từ chối"),
+            (Failure::Invalid, "Bị từ chối"),
+            (Failure::InvalidTitle, "Tiêu đề cần sửa"),
+        ];
+        for (failure, expected_label) in expected_labels {
+            let view = slot_view(SaveStatus::Failed(failure), Some(&saved_tags));
+            assert_eq!(view.status_text, expected_label, "{failure:?}");
+            assert_eq!(view.status_token, "failed", "{failure:?}");
             assert_eq!(
-                slot_view(SaveStatus::Failed(failure), Some(&saved_tags)).status_text,
-                "Chưa lưu được"
+                view.problem_kind,
+                Some(if crate::tag_state::uncertain(failure) {
+                    "uncertain"
+                } else {
+                    "rejected"
+                }),
+                "{failure:?}"
             );
+            let expected_action = if failure == Failure::InvalidTitle {
+                SaveSlotAction::Recover {
+                    label: "Sửa tiêu đề",
+                    target: RecoveryTarget::Title,
+                }
+            } else {
+                SaveSlotAction::Retry {
+                    label: "Thử lưu lại",
+                    pending: false,
+                    icon: DraftActionIcon::Save,
+                }
+            };
+            assert_eq!(view.action, expected_action, "{failure:?}");
+            let message = leave_message(
+                None,
+                SaveStatus::Failed(failure),
+                Some(&saved_tags),
+                (true, false),
+            );
+            assert!(message.starts_with("Chưa lưu được."), "{failure:?}");
+        }
+        for failure in [Failure::Network, Failure::Unavailable, Failure::Unexpected] {
             assert!(failure_detail(failure).contains("Máy chủ chưa xác nhận."));
         }
         for failure in [
@@ -3300,11 +3350,8 @@ mod editor_presentation_tests {
             Failure::Forbidden,
             Failure::NotFound,
             Failure::Invalid,
+            Failure::InvalidTitle,
         ] {
-            assert_eq!(
-                slot_view(SaveStatus::Failed(failure), Some(&saved_tags)).status_text,
-                "Chưa lưu được"
-            );
             assert!(failure_detail(failure).starts_with(failure_reason(failure)));
             assert!(!failure_detail(failure).contains("Máy chủ chưa xác nhận."));
         }

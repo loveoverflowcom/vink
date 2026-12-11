@@ -1,0 +1,39 @@
+version = 1
+id = "VDR-EDITOR-SAVE-PROJECTION"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "ba31b75200637d21cc12519b3bc000a2d1383f6ff0c2b125716a70c332980651"
+
+[content]
+kind = "architecture"
+domain = "editor"
+title = "Projection lưu thống nhất chữ và thẻ, thành công yên lặng, lỗi nêu rõ loại sự cố"
+resolution = """
+Giữ r1 và r2: một save-slot tổng hợp chữ/thẻ và TagLoad; thành công yên lặng khi chữ và thẻ cùng được máy chủ xác nhận; autosave sau ACK đầu tiên giữ nhịp 1,5 s với cửa sổ yên lặng 5 s / 1,2 s; recovery ngoài disclosure; chuyển focus khi nút đang focus bị gỡ; không thêm lưu cục bộ hoặc offline.
+Thay nhãn lỗi chung “Chưa lưu được” của readout thanh lưu bằng bộ nhãn ngắn tiếng Việt theo loại sự cố (CHOICE-03 đề xuất, chờ chủ sản phẩm chốt):
+- Offline → “Mất kết nối”
+- Network, Unexpected → “Chưa rõ đã lưu”
+- Unavailable → “Máy chủ lỗi”
+- Unauthenticated → “Phiên hết hạn”
+- Forbidden, NotFound, Invalid → “Bị từ chối”
+- InvalidTitle → “Tiêu đề cần sửa”
+- TagStatus::Refused → “Thẻ bị từ chối”
+- TagLoad::Failed → “Mất kết nối” / “Máy chủ lỗi” / “Phiên hết hạn” / “Bị từ chối” / “Lỗi tải thẻ” (không dùng “Chưa rõ đã lưu” cho lỗi tải thẻ).
+Giữ nguyên detail_text trong Chi tiết lưu, các hành động (Lưu, Thử lưu lại, Sửa tiêu đề, Xử lý xung đột…), hộp thoại rời trang, DraftSession, chính sách retry, ngưỡng autosave và hợp đồng HTTP.
+"""
+rationale = """
+Issue #1009 (lát 3/9 của Epic Trải nghiệm viết R8 #1006, CHOICE-03 OPEN): khi lưu không thành, chỉ dùng icon cảnh báo/lỗi cùng một nhãn “Chưa lưu được” khiến tác giả phải mở Chi tiết lưu mới biết là chưa rõ đã lưu, máy chủ lỗi, phiên hết hạn hay bị từ chối. Bộ nhãn ngắn này phân biệt loại sự cố trực tiếp bằng chữ trên readout ở 320–1440 và chữ 200% mà không đẩy mặt giấy; live region đọc một lần khi chuyển sang lỗi. Chủ sản phẩm chốt bộ câu chữ cuối trong review PR; revision này giữ PENDING, không coi merge là signoff.
+"""
+requires = [
+    "D-04@r1",
+    "TAG-PR-03-CHOICE-01@r1",
+]
+related_ids = [
+    "INV-08",
+    "UX-01",
+    "WR-01",
+    "WR-02",
+    "WR-05",
+]

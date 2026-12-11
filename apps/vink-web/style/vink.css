@@ -1149,7 +1149,9 @@ a {
   box-sizing: border-box;
   inline-size: 10rem;
   max-inline-size: 100%;
-  min-block-size: var(--vk-density-control-height);
+  /* Include the warning's vertical padding even before a problem appears. */
+  --vk-save-line: calc(var(--vk-type-label-size) * var(--vk-type-label-line-height));
+  min-block-size: max(var(--vk-density-control-height), calc(var(--vk-save-line) + var(--vk-space-2)));
 }
 .vk-editor-topbar .vk-save-slot__action {
   display: inline-flex;
@@ -1163,7 +1165,15 @@ a {
   .vk-editor-topbar .vk-save-slot { flex: 1; }
 }
 @container vk-editor-page (max-width: 15rem) {
-  .vk-editor-topbar .vk-save-slot__action .vk-ui-button { padding-inline: var(--vk-space-2); }
+  /* At 320px with 200% text both the failure and its action can wrap to two lines.
+     Keep that space even while the live status is empty. */
+  .vk-editor-topbar .vk-editor-toolbar { column-gap: var(--vk-space-2); }
+  .vk-editor-topbar .vk-save-slot__readout {
+    min-block-size: max(var(--vk-density-control-height), calc(2 * var(--vk-save-line) + var(--vk-space-2)));
+  }
+  .vk-editor-topbar .vk-save-slot__action .vk-ui-button {
+    padding: var(--vk-space-1) var(--vk-space-2);
+  }
 }
 .vk-editor-topbar .vk-editor-tools { position: relative; }
 .vk-editor-topbar .vk-editor-tools[open] { flex-basis: auto; }
