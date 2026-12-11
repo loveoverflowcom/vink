@@ -3833,8 +3833,13 @@ async function draftDashboard(page) {
       const t=title.getBoundingClientRect(), m=meta.getBoundingClientRect(), r=work.getBoundingClientRect(), h=document.querySelector('#heading').getBoundingClientRect();
       const style = getComputedStyle(title);
       const narrow = r.width <= 24 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      // Literata can extend past the line box. Check the text against the card and metadata.
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const text = range.getBoundingClientRect();
       const titleFits = narrow
-        ? style.webkitLineClamp === 'none' && style.overflow === 'visible' && title.scrollHeight <= title.clientHeight + 1
+        ? style.webkitLineClamp === 'none' && style.overflow === 'visible' &&
+          text.top >= r.top && text.bottom <= m.top && text.left >= r.left && text.right <= r.right
         : style.webkitLineClamp === '2' && t.height <= 2 * parseFloat(style.lineHeight) + 1;
       return !document.querySelector('#resume') && document.documentElement.scrollWidth<=innerWidth &&
         title.textContent===${JSON.stringify(cards[0].title)} && titleFits && m.top>=t.bottom-1 && m.bottom<=r.bottom &&
