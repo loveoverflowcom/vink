@@ -4553,6 +4553,12 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
  * 3px gap between them, so the shape does not jump when the selection moves. */
 #avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 56px; }
 #avatar-grid .vk-ui-radio-tile[aria-checked="true"] { border-color: var(--vk-primary); }
+/* Chrome's default tap highlight paints the square button box on touch; pressing shows a
+ * round state layer instead. */
+#avatar-grid .vk-ui-radio-tile,
+#avatar-filters .vk-ui-chip,
+.vk-avatar-filters__nudge { -webkit-tap-highlight-color: transparent; }
+#avatar-grid .vk-ui-radio-tile:active:not(:disabled) { background: var(--vk-state-pressed); }
 #avatar-grid .vk-ui-radio-tile:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); }
 #avatar-grid .vk-ui-radio-tile:disabled { cursor: default; }
 /* Sits on the ring at the lower-right, cut out from the ring by the dialog surface. */
