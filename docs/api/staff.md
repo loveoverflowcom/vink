@@ -4,6 +4,17 @@
 
 [Danh mục API](README.md)
 
+## `GET /api/v1/staff/analytics/overview`
+
+Phiên Staff và ghế Admin hiện hành.
+
+- `staff.analytics.overview` · analytics · NEW · [mã nguồn](../../services/vink-app/src/http/staff_analytics/mod.rs)
+- Bộ lọc test: `staff_analytics_overview`
+- Điều kiện mount: `staff_origin`
+- Fixture: [staff.analytics.overview.json](../../services/vink-app/contracts/http/v1/fixtures/staff.analytics.overview.json), [error.staff_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.staff_ineligible.json)
+- [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/analytics/v1/analytics.proto) · Request `không có body` · Success `vink.staff.analytics.v1.Overview` · Refusal `vink.staff.common.v1.ErrorEnvelope`
+- Fixture Protobuf · [staff.analytics.overview.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.analytics.overview.pb), [staff.error.staff_ineligible.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.staff_ineligible.pb)
+
 ## `POST /api/v1/staff/auth/login`
 
 Cửa đăng nhập Staff mở, tài khoản hiện có và mật khẩu.

@@ -16,6 +16,9 @@
 //!
 //! A failure rolls its transaction back, keeps the previous watermark and records a bounded
 //! [`Failure`] kind, never an error message. Chunks committed before it are complete days.
+//!
+//! [`read_views`] is the Staff overview's read (#1029): the source state and the rows of a day
+//! range at one read-only snapshot.
 
 use sqlx::postgres::PgPool;
 use sqlx::{Postgres, Transaction};
@@ -308,4 +311,111 @@ pub async fn mark_disabled(pool: &PgPool) -> Result<(), Failure> {
         .await
         .map(|_| ())
         .map_err(|error| Failure::of(&error))
+}
+
+/// The views source as the Staff read sees it (#1029).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceState {
+    pub coverage_from: Option<OffsetDateTime>,
+    pub watermark: Option<OffsetDateTime>,
+    /// The bounded kind the last failed pass recorded; cleared by the next complete pass.
+    pub failure: Option<Failure>,
+    /// The worker runs with the job switched off (`disabled_at` set; the next pass clears it).
+    pub job_disabled: bool,
+}
+
+/// One rollup row: the views of a Vietnam day and the distinct works and authors behind them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewDay {
+    pub day: time::Date,
+    pub views: u64,
+    pub works: u64,
+    pub authors: u64,
+}
+
+/// What one Staff read of the views source saw, at one snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewsRead {
+    pub source: SourceState,
+    /// The rows of the requested days, oldest first; a day without a row was not computed.
+    pub days: Vec<ViewDay>,
+}
+
+impl Failure {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "timeout" => Some(Self::Timeout),
+            "lock" => Some(Self::Lock),
+            "storage" => Some(Self::Storage),
+            _ => None,
+        }
+    }
+}
+
+/// The Staff read of the views source (#1029): the source state and the rollup rows of `days`
+/// in one read-only repeatable-read transaction bounded by `statement_timeout_ms`, so the rows
+/// and the watermark they are judged by come from the same snapshot. Reads only `analytics_*`.
+pub async fn read_views(
+    pool: &PgPool,
+    days: DayRange,
+    statement_timeout_ms: u32,
+) -> Result<ViewsRead, Failure> {
+    let failed = |error: sqlx::Error| Failure::of(&error);
+    let mut tx = pool.begin().await.map_err(failed)?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+    sqlx::query("SELECT set_config('statement_timeout', $1, true)")
+        .bind(format!("{statement_timeout_ms}ms"))
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+    let (coverage_from, watermark, failure, job_disabled): (
+        Option<OffsetDateTime>,
+        Option<OffsetDateTime>,
+        Option<String>,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT coverage_from, watermark, failure, disabled_at IS NOT NULL
+           FROM analytics_source_state WHERE source = $1",
+    )
+    .bind(SOURCE)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(failed)?
+    .ok_or(Failure::Storage)?;
+    let rows: Vec<(time::Date, i64, i64, i64)> = sqlx::query_as(
+        "SELECT day, views, works, authors FROM analytics_view_days
+          WHERE day BETWEEN $1 AND $2 ORDER BY day",
+    )
+    .bind(days.first())
+    .bind(days.last())
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(failed)?;
+    tx.commit().await.map_err(failed)?;
+    let count = |value: i64| u64::try_from(value).map_err(|_| Failure::Storage);
+    Ok(ViewsRead {
+        source: SourceState {
+            coverage_from,
+            watermark,
+            failure: match failure {
+                Some(raw) => Some(Failure::parse(&raw).ok_or(Failure::Storage)?),
+                None => None,
+            },
+            job_disabled,
+        },
+        days: rows
+            .into_iter()
+            .map(|(day, views, works, authors)| {
+                Ok(ViewDay {
+                    day,
+                    views: count(views)?,
+                    works: count(works)?,
+                    authors: count(authors)?,
+                })
+            })
+            .collect::<Result<_, Failure>>()?,
+    })
 }

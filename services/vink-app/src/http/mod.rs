@@ -30,6 +30,7 @@ mod saved_works;
 mod sitemap;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
+mod staff_analytics;
 mod staff_members;
 mod staff_system;
 mod taxonomy_playground;
@@ -52,6 +53,7 @@ use tower_http::trace::TraceLayer;
 pub use auth::staff::{StaffAdmin, StaffEntrance};
 pub use auth::{AdmitFuture, SignInLimiter};
 pub use error::ApiError;
+pub use staff_analytics::StaffAnalytics;
 
 use crate::application::Vink;
 use crate::domain::abuse::{Network, TrustedProxies, client_address};
@@ -138,6 +140,9 @@ pub struct AppState {
     pub public_origin: Arc<str>,
     /// The Staff entrance (#744, `VINK_STAFF_ORIGIN`); `None` serves no Staff route.
     pub staff: Option<StaffEntrance>,
+    /// The Staff analytics read (#1029): `VINK_STAFF_ANALYTICS`, the traffic link and its two
+    /// read permits on the App pool.
+    pub staff_analytics: StaffAnalytics,
     #[cfg(feature = "legacy-ssr")]
     pub leptos: LeptosOptions,
     /// The Notification Service inbox (#348); `None` answers `503 dependency_unavailable`.
@@ -194,6 +199,7 @@ impl AppState {
             readiness_pool: None,
             public_origin: Arc::from(public_origin),
             staff: None,
+            staff_analytics: StaffAnalytics::default(),
             #[cfg(feature = "legacy-ssr")]
             leptos,
             notifications: None,
@@ -237,6 +243,11 @@ impl AppState {
 
     pub fn with_sign_in_enabled(mut self, enabled: bool) -> Self {
         self.sign_in_enabled = enabled;
+        self
+    }
+
+    pub fn with_staff_analytics(mut self, analytics: StaffAnalytics) -> Self {
+        self.staff_analytics = analytics;
         self
     }
 
@@ -398,6 +409,7 @@ fn routes(state: &AppState) -> Router<AppState> {
         let staff_business = moderation::staff_routes()
             .merge(staff_members::routes())
             .merge(staff_system::routes())
+            .merge(staff_analytics::routes())
             .merge(reports::staff_routes())
             .merge(appeals::staff_routes())
             .merge(moderation_history::staff_routes())

@@ -1,0 +1,399 @@
+{
+  "period": "7d",
+  "first_day": "2026-12-03",
+  "last_day": "2026-12-09",
+  "previous_first_day": "2026-11-26",
+  "previous_last_day": "2026-12-02",
+  "views": {
+    "site": {
+      "status": {
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": 665,
+      "change": {
+        "comparison": "delta",
+        "absolute": -56,
+        "relative_numerator": -56,
+        "relative_denominator": 721
+      }
+    },
+    "days": [
+      {
+        "day": "2026-12-03",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      },
+      {
+        "day": "2026-12-04",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      },
+      {
+        "day": "2026-12-05",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      },
+      {
+        "day": "2026-12-06",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      },
+      {
+        "day": "2026-12-07",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      },
+      {
+        "day": "2026-12-08",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      },
+      {
+        "day": "2026-12-09",
+        "views": {
+          "status": {
+            "state": "suppressed",
+            "as_of": "2026-12-10T04:56:00Z",
+            "coverage_from": "2026-11-01T00:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "value": null,
+          "change": null
+        }
+      }
+    ],
+    "by_form": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      }
+    },
+    "by_theme": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      }
+    }
+  },
+  "content": {
+    "new_works": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    },
+    "new_authors": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    },
+    "old_works_viewed": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    },
+    "old_works_views": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    }
+  },
+  "responses": {
+    "top_endorsed": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      }
+    },
+    "top_commented": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      }
+    },
+    "root_comments": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    },
+    "replies": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    }
+  },
+  "members": {
+    "new_accounts": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": {
+        "comparison": "unavailable",
+        "absolute": null,
+        "relative_numerator": null,
+        "relative_denominator": null
+      }
+    },
+    "contributors_day": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": null
+    },
+    "contributors_week": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": null
+    },
+    "contributors_month": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": null
+    },
+    "return_day_1": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "numerator": null,
+      "denominator": null
+    },
+    "return_day_7": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "numerator": null,
+      "denominator": null
+    },
+    "return_day_30": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "numerator": null,
+      "denominator": null
+    }
+  },
+  "search": {
+    "empty_results": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "numerator": null,
+      "denominator": null
+    },
+    "dropped_samples": {
+      "status": {
+        "state": "not_implemented",
+        "as_of": null,
+        "coverage_from": null,
+        "covered_from": null,
+        "covered_until": null,
+        "reason": null
+      },
+      "value": null,
+      "change": null
+    }
+  },
+  "traffic": {
+    "dashboard_url": "https://stats.example/vink"
+  }
+}

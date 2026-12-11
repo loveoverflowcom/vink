@@ -1654,6 +1654,20 @@ pub const PRODUCT_WORK_VIEWS_RECORD_WORK_VIEW: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const STAFF_ANALYTICS_OVERVIEW: OperationMeta = OperationMeta {
+    operation_id: "staff.analytics.overview",
+    domain: "analytics",
+    surface: "staff",
+    method: "GET",
+    path_template: "/api/v1/staff/analytics/overview",
+    proto_schema: "vink/staff/analytics/v1/analytics.proto",
+    proto_request: None,
+    proto_response: "vink.staff.analytics.v1.Overview",
+    proto_error: "vink.staff.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const STAFF_AUTH_COMPLETE: OperationMeta = OperationMeta {
     operation_id: "staff.auth.complete",
     domain: "auth",

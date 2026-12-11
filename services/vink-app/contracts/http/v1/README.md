@@ -426,6 +426,18 @@ response is `no-store`. A reviewer never reads or takes a case on their own work
 | `GET /api/v1/staff/moderation/automation` · `POST …/automation/mode` | Staff Admin | `200` [automation state](fixtures/staff.automation.response.json). | `401`, `403`, `409 automation_version_stale`, `422` |
 | `GET /api/v1/staff/system/audit` | Staff Admin | `200` [audit page](fixtures/staff.system.audit.json). | `401`, `403`, `422`, `503` |
 | `GET /api/v1/staff/system/status` | Staff Admin | `200` [safe system status](fixtures/staff.system.status.json). | `401`, `403`, `503` |
+| `GET /api/v1/staff/analytics/overview?period=today\|7d\|30d` | Staff Admin | `200` [analytics overview](fixtures/staff.analytics.overview.json), `no-store`; mỗi số có đúng một trạng thái, chỉ `observed`/`partial`/`stale` mang giá trị. | `401`, `403`, `422` (kỳ ngoài allowlist hoặc tham số khác), `503` |
+
+### Thống kê Staff (#1029)
+
+`GET /api/v1/staff/analytics/overview` trả `vink.staff.analytics.v1.Overview` (JSON tương thích cùng giá trị). Query chỉ nhận `period=today`, `7d` hoặc `30d`; thiếu, sai hay thêm tham số khác (ID tác phẩm, người đọc, định dạng xuất) đều là `422 validation_failed`. Không có export hay drill-down.
+
+- Mỗi số (`Count`, `Rate`, `Table`) mang một `Status`: `observed`, `partial`, `stale`, `not_collected`, `suppressed`, `unavailable`, `disabled`, `not_implemented`. Chỉ ba trạng thái đầu có giá trị; số thiếu, bị ẩn hay lỗi không bao giờ là 0. `reason` là tập hữu hạn (`source_timeout`, `source_lock`, `source_storage`, `read_timeout`, `read_failed`, `read_capacity`, `inconsistent`, `serving_disabled`, `job_disabled`), không phải thông điệp lỗi.
+- Ngày là ngày Việt Nam `YYYY-MM-DD`; `as_of`, `coverage_from`, `covered_from`, `covered_until` là RFC 3339 UTC, khoảng phủ nửa mở `[covered_from, covered_until)`. Response không có giờ tạo.
+- `views.days` hiện đủ mọi ngày hoặc ẩn (`suppressed`) mọi ngày khi có ngày dưới ngưỡng ANL-03; tổng vẫn hiện nếu qua ngưỡng.
+- `change` giữ chênh lệch tuyệt đối và tử/mẫu của tỷ lệ, không làm tròn; `comparison` nói vì sao không so (`provisional`, `suppressed`, `unavailable`, `current_incomplete`, `previous_incomplete`).
+- Khối lượt xem toàn site đọc rollup của #1028 và đã qua luật công bố của #1027; các khối khác là `not_implemented` cho tới #1031–#1035. `traffic.dashboard_url` là cấu hình server (`VINK_STAFF_ANALYTICS_TRAFFIC_URL`), không phải số nên không có trạng thái.
+- Lỗi quyền chặn cả response. Đã qua quyền thì lỗi một nguồn chỉ đổi khối của nó; response vẫn `200`.
 
 ### Trạng thái kiểm duyệt và hệ thống Staff
 

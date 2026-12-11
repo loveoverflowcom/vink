@@ -1,0 +1,194 @@
+syntax = "proto3";
+
+// Staff analytics overview (#1029, Epic #971; ANL-01..12, ANL-M-01..13; VDR-ADMIN-ANALYTICS@r1
+// PENDING). Every number carries exactly one State; only OBSERVED, PARTIAL and STALE carry a
+// value, so a missing, hidden or failed number is never 0 on the wire (ANL-INV-02). Days are
+// Vietnam calendar days `YYYY-MM-DD`; instants are RFC 3339 UTC strings.
+package vink.staff.analytics.v1;
+
+// The periods the page offers (ANL-02). The request names one as `period=today|7d|30d`.
+enum Period {
+  PERIOD_UNSPECIFIED = 0;
+  // "Hôm nay · tạm tính": from the start of today to the source's watermark; never compared.
+  PERIOD_TODAY = 1;
+  // Seven whole days ending yesterday.
+  PERIOD_LAST_7_DAYS = 2;
+  // Thirty whole days ending yesterday.
+  PERIOD_LAST_30_DAYS = 3;
+}
+
+// "Trạng thái dữ liệu" of the metric dictionary.
+enum State {
+  STATE_UNSPECIFIED = 0;
+  // The whole period is covered and fresh; the value may be 0.
+  STATE_OBSERVED = 1;
+  // The value covers only [`covered_from`, `covered_until`), a strict part of the period.
+  STATE_PARTIAL = 2;
+  // The whole period is covered, but the watermark `as_of` is older than the freshness bound.
+  STATE_STALE = 3;
+  // Nothing of the period is reflected yet.
+  STATE_NOT_COLLECTED = 4;
+  // Hidden because the sample is small or would let a hidden number be inferred.
+  STATE_SUPPRESSED = 5;
+  // The source or this read failed.
+  STATE_UNAVAILABLE = 6;
+  // Switched off by server configuration.
+  STATE_DISABLED = 7;
+  // The slice that feeds this number has not shipped.
+  STATE_NOT_IMPLEMENTED = 8;
+}
+
+// Why a number is missing or what the source last reported. Finite; never an error message.
+enum Reason {
+  REASON_UNSPECIFIED = 0;
+  // The source's last run exceeded its statement bound.
+  REASON_SOURCE_TIMEOUT = 1;
+  // The source's last run did not get a lock in time.
+  REASON_SOURCE_LOCK = 2;
+  // The source's last run could not use the database.
+  REASON_SOURCE_STORAGE = 3;
+  // This read did not finish within its bound.
+  REASON_READ_TIMEOUT = 4;
+  // This read could not use the database.
+  REASON_READ_FAILED = 5;
+  // Both analytics read slots were busy for the whole wait.
+  REASON_READ_CAPACITY = 6;
+  // The read model's rows contradict each other; nothing of the block is published.
+  REASON_INCONSISTENT = 7;
+  // The server does not serve analytics numbers (`VINK_STAFF_ANALYTICS=disabled`).
+  REASON_SERVING_DISABLED = 8;
+  // The worker runs with the source's job switched off.
+  REASON_JOB_DISABLED = 9;
+}
+
+message Status {
+  State state = 1;
+  // The source's watermark, when it has one.
+  optional string as_of = 2;
+  // The earliest instant from which the source has complete data, when known.
+  optional string coverage_from = 3;
+  // The part of the period a PARTIAL value covers, half-open: from `covered_from` included to
+  // `covered_until` excluded.
+  optional string covered_from = 4;
+  optional string covered_until = 5;
+  optional Reason reason = 6;
+}
+
+enum Comparison {
+  COMPARISON_UNSPECIFIED = 0;
+  // Both values are 0.
+  COMPARISON_UNCHANGED = 1;
+  // The previous value is 0 and the current one is above it ("mới phát sinh"); `absolute` only.
+  COMPARISON_NEW = 2;
+  // The previous value is above 0: `absolute` and `relative_numerator / relative_denominator`.
+  COMPARISON_DELTA = 3;
+  // Today so far is never compared.
+  COMPARISON_PROVISIONAL = 4;
+  // A value is hidden; the change would reveal it.
+  COMPARISON_SUPPRESSED = 5;
+  // A source failed, is off or has not shipped.
+  COMPARISON_UNAVAILABLE = 6;
+  // The current value does not cover its whole period.
+  COMPARISON_CURRENT_INCOMPLETE = 7;
+  // The previous value does not cover its whole period, or was never collected.
+  COMPARISON_PREVIOUS_INCOMPLETE = 8;
+}
+
+// The change from the previous period. The relative change is not rounded.
+message Change {
+  Comparison comparison = 1;
+  optional int64 absolute = 2;
+  optional int64 relative_numerator = 3;
+  optional int64 relative_denominator = 4;
+}
+
+// One published number. `value` is present exactly when `status.state` is OBSERVED, PARTIAL or
+// STALE. `change` is present on numbers that are compared with the previous period.
+message Count {
+  Status status = 1;
+  optional int64 value = 2;
+  Change change = 3;
+}
+
+// A rate as numerator and denominator, present together exactly when the state shows a value.
+message Rate {
+  Status status = 1;
+  optional int64 numerator = 2;
+  optional int64 denominator = 3;
+}
+
+// A table whose rows a later slice adds (groups, Top-K); only its state in this revision.
+message Table {
+  Status status = 1;
+}
+
+message Day {
+  // Vietnam day `YYYY-MM-DD`.
+  string day = 1;
+  Count views = 2;
+}
+
+// ANL-M-01..03.
+message ViewsBlock {
+  Count site = 1;
+  // Every day of the period, oldest first. The days are shown only when none of them needs hiding;
+  // otherwise every day is SUPPRESSED, so a small day never follows from the total.
+  repeated Day days = 2;
+  Table by_form = 3;
+  Table by_theme = 4;
+}
+
+// ANL-M-04..06.
+message ContentBlock {
+  Count new_works = 1;
+  Count new_authors = 2;
+  Count old_works_viewed = 3;
+  Count old_works_views = 4;
+}
+
+// ANL-M-07..09.
+message ResponsesBlock {
+  Table top_endorsed = 1;
+  Table top_commented = 2;
+  Count root_comments = 3;
+  Count replies = 4;
+}
+
+// ANL-M-10..12.
+message MembersBlock {
+  Count new_accounts = 1;
+  Count contributors_day = 2;
+  Count contributors_week = 3;
+  Count contributors_month = 4;
+  Rate return_day_1 = 5;
+  Rate return_day_7 = 6;
+  Rate return_day_30 = 7;
+}
+
+// ANL-M-13.
+message SearchBlock {
+  Rate empty_results = 1;
+  Count dropped_samples = 2;
+}
+
+// Q09: a link to the external traffic dashboard. It carries no number, so it has no State: the
+// presence of `dashboard_url` is the server configuration (`VINK_STAFF_ANALYTICS_TRAFFIC_URL`).
+message TrafficLink {
+  optional string dashboard_url = 1;
+}
+
+message Overview {
+  Period period = 1;
+  // The days of the period, `YYYY-MM-DD`; equal for today.
+  string first_day = 2;
+  string last_day = 3;
+  // The previous period it is compared with; absent for today.
+  optional string previous_first_day = 4;
+  optional string previous_last_day = 5;
+  ViewsBlock views = 6;
+  ContentBlock content = 7;
+  ResponsesBlock responses = 8;
+  MembersBlock members = 9;
+  SearchBlock search = 10;
+  TrafficLink traffic = 11;
+}

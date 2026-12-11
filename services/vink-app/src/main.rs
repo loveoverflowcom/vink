@@ -1488,6 +1488,10 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
                 StaffEntrance::new(&staff.origin, client, staff.sign_in_enabled)
             }),
     )
+    .with_staff_analytics(vink_app::http::StaffAnalytics::new(
+        config.staff_analytics.serving,
+        config.staff_analytics.traffic_url.clone(),
+    ))
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
     .with_trusted_proxies(config.trusted_proxies.clone())

@@ -5,8 +5,8 @@
 | Sản phẩm | Q01–Q11 của [Epic #971](https://github.com/loveoverflowcom/vink/issues/971) là quyết định phạm vi theo ủy quyền ngày 09/12/2026. [PRD §20](../../product/requirements.md#20-thống-kê-quản-trị-analytics-r1) giữ mục tiêu; [đặc tả](README.md) giữ ANL-01..12, ANL-M-01..13 và ANL-INV-01..04. ANL-OD-01 và ANL-OD-02 chờ chủ sản phẩm ([từ điển](metric-dictionary.md#quyết-định-còn-chờ-chủ-sản-phẩm)). |
 | Registry quyết định | [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `PENDING`. Chưa có lời duyệt chỉ đích danh revision/hash này theo [quy tắc signoff](../../decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml). |
 | Kiến trúc | `DESIGN_PROPOSED`: nguồn owner → job trong `vink-worker` → bảng `analytics_*` của App → một phép đọc Staff Protobuf → `apps/vink-admin-web` ([sơ đồ](metric-dictionary.md#bất-biến-và-ranh-giới)). CHOICE-01 `DESIGN_PROPOSED` A theo [số đo #1026](#choice-01--nguồn-lượt-xem); CHOICE-02 còn `OPEN`. |
-| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); fixture và phép đo của #1026 chỉ ở lane test PostgreSQL. Chưa có phép đọc Staff (#1029) nên rollup chưa có người đọc; chưa có endpoint hay UI Analytics. |
-| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028). Chưa có test browser cho Analytics. |
+| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật và các khối khác `not_implemented` (#1029, [chi tiết](#staff-api-1029)); fixture và phép đo của #1026 chỉ ở lane test PostgreSQL. Chưa có caller Admin hay UI (#1030). |
+| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Chưa có test browser cho Analytics. |
 
 ## Lát và trạng thái
 
@@ -16,7 +16,7 @@
 | 2 · Fixture, EXPLAIN, baseline, CHOICE-01 | [#1026](https://github.com/loveoverflowcom/vink/issues/1026) | Lane test PostgreSQL của App | `IMPLEMENTED` ở lane test: fixture ba cỡ, EXPLAIN, chi phí ghi, baseline Product, CHOICE-01 |
 | 3 · Luật thuần | [#1027](https://github.com/loveoverflowcom/vink/issues/1027) | `services/vink-app/src/domain/analytics` | `IMPLEMENTED`, chưa có caller: kỳ, trạng thái, so sánh, ẩn ô, Top-K |
 | 4 · Job + rollup lượt xem | [#1028](https://github.com/loveoverflowcom/vink/issues/1028) | `vink-worker`, `analytics_*` | `IMPLEMENTED`, chưa có người đọc: lượt xem toàn site theo ngày Việt Nam, giữ 90 ngày |
-| 5 · Staff API | [#1029](https://github.com/loveoverflowcom/vink/issues/1029) | `vink.staff.analytics.v1`, `http/staff_analytics` | `NOT_IMPLEMENTED` |
+| 5 · Staff API | [#1029](https://github.com/loveoverflowcom/vink/issues/1029) | `vink.staff.analytics.v1`, `http/staff_analytics` | `IMPLEMENTED`, chưa có caller UI: overview Protobuf `no-store`, lượt xem toàn site thật, khối khác `not_implemented` |
 | 6 · Trang Admin | [#1030](https://github.com/loveoverflowcom/vink/issues/1030) | `apps/vink-admin-web/src/system` | `NOT_IMPLEMENTED` |
 | 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | Nguồn taxonomy, first publication | `NOT_IMPLEMENTED` |
 | 8 · Top Thấm, nhận xét | [#1032](https://github.com/loveoverflowcom/vink/issues/1032) | Nguồn endorsement, discussion | `NOT_IMPLEMENTED` |
@@ -305,6 +305,40 @@ VINK_ANALYTICS_SIZE=large cargo test -p vink-app --test postgres \
 | `the_migration_rolls_back_and_reapplies_over_populated_data` | Rollback trên database có dữ liệu giữ hàng owner; áp lại rồi lượt sau dựng lại đúng |
 
 Danh sách migration trong các test nâng cấp database cũ (`saved_works`, `reputation_statistics`, `first_publication`, `canonical_document`) có thêm migration này.
+
+## Staff API (#1029)
+
+`GET /api/v1/staff/analytics/overview?period=today|7d|30d` ([hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#thống-kê-staff-1029), [proto](../../../services/vink-app/contracts/http/v1/proto/vink/staff/analytics/v1/analytics.proto), [fixture](../../../services/vink-app/contracts/http/v1/fixtures/staff.analytics.overview.json)). Catalog `staff.analytics.overview`: surface `staff`, caller duy nhất `vink-admin-web`, `protobuf_dual`, `cacheable = false`. Binding sinh cho App và Admin; `apps/vink-web` không có schema, client hay feature Analytics.
+
+**Quyền.** Route nằm trong `staff_business` của router Staff, sau `StaffAdmin` (phiên Staff đúng purpose + ghế Admin hiện hành, đọc lại mỗi request, ADM-01@r3) và `with_staff_policy` (`Cache-Control: no-store`, Origin Staff). Lỗi quyền chặn cả response, không có số nào trong body. Ghế bị thu hồi thì lần đọc kế tiếp bị từ chối.
+
+**Hình dạng wire (lựa chọn kỹ thuật của lát này).**
+- `Overview` có kỳ, ngày đầu/cuối, kỳ so sánh (vắng với hôm nay) và sáu khối: lượt xem, nội dung, phản hồi, thành viên, tìm kiếm, liên kết traffic. Không có giờ tạo response, để fixture tất định; `as_of` là watermark thật của nguồn.
+- Mỗi số là `Count`/`Rate`/`Table` với đúng một `Status` (tám trạng thái của từ điển). `value`, `numerator`, `denominator` chỉ có khi trạng thái là `observed`, `partial` hay `stale`; `Cell` của #1027 bỏ giá trị ở mọi trạng thái khác nên 0 thật và số thiếu khác nhau trên wire.
+- `Status` mang `as_of`, `coverage_from`, khoảng phủ nửa mở `[covered_from, covered_until)` của `partial` và `reason` hữu hạn. Lý do lỗi của job chỉ đi kèm số `stale`, `unavailable` hay `disabled`; số tươi hay bị ẩn không mang lý do.
+- `Change` mã hóa `compare::Change`/`NotComparable`, giữ tử/mẫu, không làm tròn. Số không so theo kỳ (người đóng góp theo cửa sổ, tỷ lệ quay lại, mẫu Search bị mất, từng ngày) không có `change`.
+- Bảng nhóm và Top chỉ có `Status` ở lát này; #1031–#1032 thêm hàng (thêm field là thay đổi không phá wire).
+- Traffic chỉ có `dashboard_url` tùy chọn: không có số nên không có trạng thái số; có hay vắng chính là trạng thái cấu hình. Server không gọi URL đó và không giữ token.
+
+**Khối lượt xem.** Một transaction `READ ONLY, REPEATABLE READ` với `statement_timeout` 2 s đọc `analytics_source_state` và các hàng `analytics_view_days` từ đầu kỳ so sánh tới cuối kỳ (60 ngày cho kỳ 30 ngày, trong 90 ngày giữ lại), nên hàng và watermark dùng để xét chúng cùng một snapshot. Không đọc bảng owner nào.
+- Nguồn: `disabled_at` khác NULL → `disabled` (`job_disabled`). Lỗi đã ghi mà chưa từng có watermark → `unavailable` (`source_*`). Còn lại `reading::assess` quyết định `observed`/`partial`/`stale`/`not_collected` theo `coverage_from`, watermark và `STALE_AFTER`.
+- Mỗi ngày của kỳ được xét như một kỳ riêng. Ngày nguồn nói đã phủ mà không có hàng là mâu thuẫn: cả khối `unavailable` (`inconsistent`), không công bố gì.
+- **Công bố.** Rollup chỉ có số tác phẩm/tác giả phân biệt theo ngày. Tổng kỳ được xét bằng max theo ngày, là cận dưới của số phân biệt trong kỳ (hợp không nhỏ hơn phần nào), nên chỉ có thể ẩn thừa, không lộ. Các ngày là phân hoạch của tổng và đi qua `disclose_views(total, days)`. Chuỗi ngày là tất cả hoặc không: chỉ hiện khi không ngày nào phải ẩn, ngược lại chỉ công bố tổng. Lý do: cùng một ngày thuộc cả kỳ 7 và 30 ngày tại cùng đồng hồ request; nếu mỗi kỳ tự chọn ngày ẩn bổ sung, một ngày bị ẩn cạnh ngày nhỏ ở response này có thể hiện ở response kia, và ngày nhỏ suy ra được từ tổng (test `a_small_day_stays_hidden_in_every_period_that_contains_it`). Kỳ so sánh bị ẩn khi tổng của nó không qua ANL-03, và khi đó không công bố chênh lệch.
+- **Giới hạn còn lại (chưa giải ở lát này).** Tổng của các kỳ trượt công bố vào những ngày khác nhau, và số “Hôm nay”, vẫn khác nhau đúng bằng từng ngày: ghép response theo thời gian có thể suy ra lượt xem của một ngày dưới ngưỡng. Đây là giới hạn của kỳ ANL-02 trước ANL-03 ở mức toàn site, chỉ đáng kể khi cả site có dưới 5 tác phẩm hoặc 3 tác giả được đọc trong một ngày. Cần chủ sản phẩm chọn (chấp nhận ở mức toàn site, hay ẩn cả tổng khi kỳ chứa ngày nhỏ) khi duyệt VDR-ADMIN-ANALYTICS; #1031 gặp cùng câu hỏi ở mức nhóm.
+- Hệ quả của ANL-03: 0 lượt xem thật luôn dưới ngưỡng 5 tác phẩm/3 tác giả, nên hiện là `suppressed`, không phải `observed` 0. Wire vẫn phân biệt: `value` 0 chỉ có khi trạng thái cho hiện số (test `zero_is_a_value_and_a_missing_number_is_not`).
+
+**Giới hạn đọc và cờ server.**
+- ≤ 2 connection: `StaffAnalytics` trong `AppState` giữ một `tokio::sync::Semaphore` 2 permit trên pool hiện có của App; mỗi lần đọc một khối giữ một permit và một connection, không mở pool hay connection mới. Chờ permit quá 1 s → `unavailable` (`read_capacity`); cả lần đọc (lấy connection, câu lệnh, commit) quá 3 s hoặc `statement_timeout` → `read_timeout`; lỗi DB khác → `read_failed`. Log chỉ ghi khối và loại lý do.
+- `VINK_STAFF_ANALYTICS=enabled|disabled` (mặc định `enabled`): `disabled` trả mọi số là `disabled` (`serving_disabled`) và không đọc DB; đây là cờ ngừng phục vụ số đã cũ hay sai mà không cần tắt job. `VINK_STAFF_ANALYTICS_TRAFFIC_URL`: https, không userinfo, ≤ 512 byte; sai thì `vink-app serve` không khởi động, thông báo lỗi không nhắc lại URL.
+
+**Test.**
+
+| Test | Kiểm |
+| --- | --- |
+| `http::staff_analytics::tests` (unit) | Allowlist kỳ; fixture JSON/`.pb` cùng một giá trị; `observed` với chênh lệch tử/mẫu; ngày nhỏ ẩn cả chuỗi ngày ở mọi kỳ chứa nó; kỳ dưới ngưỡng bị ẩn kèm chênh lệch; `partial`, `not_collected`, `stale` có lý do; nguồn lỗi, job tắt, tắt phục vụ, timeout, hết permit, mâu thuẫn → không giá trị và chỉ đổi khối lượt xem; hôm nay không so; khối chưa có nguồn là `not_implemented`, không 0 |
+| `staff_session::analytics` (PostgreSQL) | Guest, phiên Product, moderator không ghế, Staff không ghế bị từ chối; Admin nhận JSON và Protobuf `no-store`; thu hồi ghế rồi đọc lại bị từ chối; kỳ sai, tham số drill-down/export → 422, không có route export; JSON và byte Protobuf khớp fixture; số của rollup do `persistence::analytics::pass` dựng từ fixture `small` của #1026 (7 và 30 ngày, chênh lệch, hôm nay); trạng thái trên PG thật: chưa chạy, lỗi trước watermark, job tắt, watermark cũ, phủ một phần, tắt phục vụ không đọc DB, bảng hỏng, hết permit, khóa quá `statement_timeout` |
+| `api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases` | Route mới trong inventory quyền Staff: wrong origin, Bearer, sai purpose, Identity lỗi, cookie trộn, không ghế; không có alias Product |
+| `config::tests::staff_analytics_*`, Admin `receives_the_staff_analytics_overview` | Parse cờ và URL; Admin giải mã fixture `.pb` của provider |
 
 ## Luật thuần (#1027)
 
