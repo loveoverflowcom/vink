@@ -95,10 +95,18 @@ export async function firstDraftFormat(page, { args, check }) {
         document.querySelector('${link}')?.getAttribute('href') === '/ban-viet/${id}' &&
         !document.querySelector('${row} button, ${row} [tabindex]');
     })()`), '#842 Desk shows a passive lock, keeps the Editor target and offers no review for a never-submitted draft ' + stage);
+    const stamp = await page.eval(`(() => {
+      const time = document.querySelector('${row} time');
+      return { visible: document.visibilityState, label: time.textContent, instant: time.dateTime,
+        title: time.title, accessible: time.getAttribute('aria-description') === time.title };
+    })()`);
+    check(stamp.visible === 'visible' && stamp.label === 'Vừa xong' && stamp.title.includes('GMT') && stamp.accessible,
+      `#1015 ${format} ${stage}: fresh work has a short label and exact local description ${JSON.stringify(stamp)}`);
     await page.capture(`private-draft-${format}-${stage}`, {
       scenario: 'first-draft-private', requiredTargets: [link],
       boundary: 'Chrome CDP, real owner row via scratch PostgreSQL',
     });
+    return stamp;
   };
 
   await page.click('.vk-editor-heading__back');
@@ -116,9 +124,9 @@ export async function firstDraftFormat(page, { args, check }) {
   check(firstSave.document.source === typed && !PLACEHOLDER_WORDS.some(word => firstSave.document.source.includes(word)),
     `#1008 AC-01 the saved ${format} source is exactly the typed text, never the hint`);
   await page.eval('history.back()');
-  await expectPrivate(title, 2, 'saved-back');
+  const saved = await expectPrivate(title, 2, 'saved-back');
   await page.reload();
-  await expectPrivate(title, 2, 'reloaded');
+  deepStrictEqual(await expectPrivate(title, 2, 'reloaded'), saved, '#1015 reload preserves the same update instant and label');
   check(await page.eval(`(async () => {
     const reader = await fetch('/api/v1/works/${id}/reader');
     const deskHtml = await fetch('/ban-viet').then(response => response.text());
