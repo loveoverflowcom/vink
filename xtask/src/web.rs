@@ -414,6 +414,10 @@ enum IdentityPhase {
     AdminModeration,
     AdminFeedback,
     AdminSystem,
+    /// Thống kê (#1030). `serving: false` also configures the traffic dashboard link.
+    AdminAnalytics {
+        serving: bool,
+    },
     Collections,
     Review {
         author: u16,
@@ -513,6 +517,7 @@ fn auth_web(
                 | IdentityPhase::AdminModeration
                 | IdentityPhase::AdminFeedback
                 | IdentityPhase::AdminSystem
+                | IdentityPhase::AdminAnalytics { .. }
                 | IdentityPhase::Collections
                 | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
@@ -565,6 +570,7 @@ fn auth_web(
             | IdentityPhase::AdminModeration
             | IdentityPhase::AdminFeedback
             | IdentityPhase::AdminSystem
+            | IdentityPhase::AdminAnalytics { .. }
     ) {
         Some(free_port()?)
     } else {
@@ -577,6 +583,7 @@ fn auth_web(
             | IdentityPhase::AdminModeration
             | IdentityPhase::AdminFeedback
             | IdentityPhase::AdminSystem
+            | IdentityPhase::AdminAnalytics { .. }
             | IdentityPhase::Collections
             | IdentityPhase::EvaluatorMessage
     ) {
@@ -588,6 +595,16 @@ fn auth_web(
     if matches!(phase, IdentityPhase::TaxonomyPlayground) {
         app.env
             .push(("VINK_TAXONOMY_PLAYGROUND".into(), "enabled".into()));
+    }
+    if matches!(phase, IdentityPhase::AdminAnalytics { serving: false }) {
+        // A reserved, never-resolving https host: the page only links to it.
+        app.env.extend([
+            ("VINK_STAFF_ANALYTICS".into(), "disabled".into()),
+            (
+                "VINK_STAFF_ANALYTICS_TRAFFIC_URL".into(),
+                "https://traffic.example.invalid/vink".into(),
+            ),
+        ]);
     }
     if matches!(phase, IdentityPhase::EvaluatorMessage) {
         app.env.extend([
@@ -827,7 +844,8 @@ fn auth_web(
         IdentityPhase::PublicationAuthor
         | IdentityPhase::AdminModeration
         | IdentityPhase::AdminFeedback
-        | IdentityPhase::AdminSystem => {
+        | IdentityPhase::AdminSystem
+        | IdentityPhase::AdminAnalytics { .. } => {
             let port = fixture_port.ok_or("missing Vink Admin host port")?;
             let mut host = Command::new("node");
             crate::env::clear_capabilities(&mut host);
@@ -846,10 +864,29 @@ fn auth_web(
             ));
             // Scratch only: lets the scenario age a Staff session past the reauth window.
             envs.push(("VINK_STAFF_IDENTITY_SCRATCH".into(), admin_identity.clone()));
+            if let IdentityPhase::AdminAnalytics { serving } = phase {
+                // Scratch only: the scenario seeds views, holds a lock and switches the job off
+                // with the owner role (`smoke_with_env` never passes the migration URL itself).
+                let owner = app
+                    .env
+                    .iter()
+                    .find(|(key, _)| key == "VINK_MIGRATE_DATABASE_URL")
+                    .ok_or("missing analytics scratch database URL")?;
+                envs.push(("VINK_ANALYTICS_SCRATCH".into(), owner.1.clone()));
+                if serving {
+                    // The scenario runs the real rollup pass, then the job switched off.
+                    envs.push((
+                        "VINK_E2E_WORKER_BIN".into(),
+                        app.binary(root, "vink-worker").display().to_string(),
+                    ));
+                }
+            }
             let phase_arg = match phase {
                 IdentityPhase::AdminModeration => "admin-moderation",
                 IdentityPhase::AdminFeedback => "admin-feedback",
                 IdentityPhase::AdminSystem => "admin-system",
+                IdentityPhase::AdminAnalytics { serving: true } => "admin-analytics",
+                IdentityPhase::AdminAnalytics { serving: false } => "admin-analytics-off",
                 _ => "publication-author",
             };
             smoke_with_env(
@@ -882,6 +919,8 @@ fn publication_author(
         IdentityPhase::AdminModeration => "vink_admin_moderation_scratch_web",
         IdentityPhase::AdminFeedback => "vink_admin_feedback_scratch_web",
         IdentityPhase::AdminSystem => "vink_admin_system_scratch_web",
+        IdentityPhase::AdminAnalytics { serving: true } => "vink_admin_analytics_scratch_web",
+        IdentityPhase::AdminAnalytics { serving: false } => "vink_admin_analytics_off_scratch_web",
         _ => PUBLICATION_DATABASE,
     };
     let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
@@ -1235,6 +1274,28 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                                 &chrome,
                                 &phase_dir.join("state.json"),
                                 phase,
+                            )?;
+                        }
+                        Ok(())
+                    }
+                    // Thống kê (#1030): real rollups first, then a server that does not serve
+                    // the numbers but links to the traffic dashboard. Each on its own scratch.
+                    Scenario::AdminAnalytics => {
+                        for (dir, serving) in
+                            [("admin-analytics", true), ("admin-analytics-off", false)]
+                        {
+                            let phase_dir = state
+                                .parent()
+                                .ok_or("state file has no directory")?
+                                .join(dir);
+                            std::fs::create_dir_all(&phase_dir).map_err(|e| e.to_string())?;
+                            publication_author(
+                                &root,
+                                &server,
+                                &url,
+                                &chrome,
+                                &phase_dir.join("state.json"),
+                                IdentityPhase::AdminAnalytics { serving },
                             )?;
                         }
                         Ok(())

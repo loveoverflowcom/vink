@@ -1,0 +1,640 @@
+// Real-stack Chromium verification for Issue #1030 (Vink Admin: Hệ thống → Thống kê) against
+// live `vink-app`, `vink-identity`, `vink-worker`, the loopback `admin-host` and a dedicated
+// scratch PostgreSQL. Phase `admin-analytics` seeds a small public corpus with per-day views,
+// lets the real worker roll it up (after one pass it made fail on a held lock) and reads the
+// page; phase `admin-analytics-off` runs an App with `VINK_STAFF_ANALYTICS=disabled` and a
+// traffic dashboard link. Numbers on the page are compared with the App's answer and with SQL
+// over the owner's `work_view_days`; states the App reports are compared word for word.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { closeSync, openSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { Wire, call, enterAdmin } from './publication-author-smoke.mjs';
+import { staffSignInFull } from './admin-moderation-smoke.mjs';
+
+const OVERVIEW = '/api/v1/staff/analytics/overview';
+const PROTOBUF = 'application/protobuf';
+const REASON = 'verify web #1030';
+const TRAFFIC = 'https://traffic.example.invalid/vink';
+const SCRATCHES = ['vink_admin_analytics_scratch_web', 'vink_admin_analytics_off_scratch_web'];
+const LOCK_APP = 'vink-1030-lock-holder';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const frame = (page) => page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+
+// ---- scratch PostgreSQL ------------------------------------------------------------------------
+
+// The owner-role URL of this phase's scratch; kept out of every child (the worker, Chrome).
+const SCRATCH = process.env.VINK_ANALYTICS_SCRATCH;
+delete process.env.VINK_ANALYTICS_SCRATCH;
+
+function scratch() {
+  const url = SCRATCH && new URL(SCRATCH);
+  if (!url || !SCRATCHES.includes(url.pathname.slice(1)) ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
+    throw new Error('phase admin-analytics needs its loopback scratch database');
+  return {
+    PATH: process.env.PATH,
+    PGHOST: url.hostname.replace(/^\[(.*)\]$/, '$1'),
+    PGPORT: url.port,
+    PGDATABASE: url.pathname.slice(1),
+    PGUSER: decodeURIComponent(url.username),
+    PGPASSWORD: decodeURIComponent(url.password),
+  };
+}
+
+function sql(query) {
+  return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], { env: scratch(), input: query, encoding: 'utf8' }).trim();
+}
+
+async function until(read, what, timeout = 45000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const value = read();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(250);
+  }
+}
+
+/** Six public works by three authors, each read every day from the counting start (15:17 on the
+ * Vietnam day ten days ago) to today. Every day then has 6 works and 3 authors: enough for
+ * ANL-03, so the series is shown. The first day and the days before it make 30 days partial. */
+const SEED = `
+BEGIN;
+CREATE FUNCTION pg_temp.id(k text) RETURNS uuid LANGUAGE sql IMMUTABLE AS
+  $$ SELECT md5('vink-1030:' || k)::uuid $$;
+CREATE TEMP TABLE fx ON COMMIT DROP AS
+  SELECT n, pg_temp.id('work' || n) AS work_id, pg_temp.id('author' || (1 + (n - 1) % 3)) AS owner_id,
+         pg_temp.id('rev' || n) AS revision_id, now() - interval '60 days' AS pub_at
+    FROM generate_series(1, 6) AS n;
+INSERT INTO principals (id, display_name, created_at)
+  SELECT pg_temp.id('author' || a), 'Tác giả 1030 ' || a, now() - interval '90 days'
+    FROM generate_series(1, 3) AS a;
+ALTER TABLE works DISABLE TRIGGER initialize_first_publication;
+ALTER TABLE publications DISABLE TRIGGER record_first_publication;
+INSERT INTO works (id, owner_id, created_at) SELECT work_id, owner_id, pub_at - interval '1 day' FROM fx;
+INSERT INTO revisions (id, work_id, title, document, content_hash, created_by, created_at)
+  SELECT revision_id, work_id, 'Tác phẩm 1030 số ' || n, '{"format":"default","source":"Một dòng."}'::jsonb,
+         md5('h1030:' || n) || md5('i1030:' || n), owner_id, pub_at - interval '1 hour' FROM fx;
+INSERT INTO publications (work_id, revision_id, generation, published_at, metadata_snapshot_id)
+  SELECT work_id, revision_id, 1, pub_at, NULL FROM fx;
+INSERT INTO work_publications (work_id, audience, lifecycle, generation, intent_revision_id,
+                               intent_generation, pointer_revision_id, pointer_intent_generation,
+                               review_withdrawn_revision_id, review_withdrawn_intent_generation,
+                               ever_public, public_epoch, updated_at)
+  SELECT work_id, 'public', 'active', 2, revision_id, 2, revision_id, 2, NULL, NULL,
+         ARRAY[revision_id], 1, pub_at FROM fx;
+INSERT INTO work_first_publications (work_id, provenance, source, first_published_at, legacy_published_at)
+  SELECT work_id, 'exact', 'pointer_insert', pub_at, NULL FROM fx;
+ALTER TABLE works ENABLE TRIGGER initialize_first_publication;
+ALTER TABLE publications ENABLE TRIGGER record_first_publication;
+DELETE FROM work_view_counting;
+INSERT INTO work_view_counting (singleton, started_at)
+  VALUES (true, ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 10 + time '15:17') AT TIME ZONE 'Asia/Ho_Chi_Minh');
+INSERT INTO work_view_days (work_id, day, views)
+  SELECT work_id, d::date, 1 + (n * 7 + extract(day FROM d)::int * 3) % 11
+    FROM fx, generate_series((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 10,
+                             (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, interval '1 day') AS d;
+COMMIT;`;
+
+/** What the owner's source says for the days of a period, as the rollup must reproduce it. */
+function sourceDays(first, last) {
+  const rows = sql(`SELECT d.day, sum(d.views) FROM work_view_days d
+                      JOIN readable_work_publications p USING (work_id)
+                     WHERE d.day BETWEEN '${first}' AND '${last}' GROUP BY d.day ORDER BY d.day;`);
+  return new Map(rows.split('\n').filter(Boolean).map((line) => {
+    const [day, views] = line.split('|');
+    return [day, Number(views)];
+  }));
+}
+
+const sourceState = () => {
+  const [failure, watermark, disabled] = sql(
+    "SELECT coalesce(failure, ''), coalesce(watermark::text, ''), disabled_at IS NOT NULL FROM analytics_source_state WHERE source = 'views';",
+  ).split('|');
+  return { failure, watermark, disabled: disabled === 't' };
+};
+
+// ---- the real worker ---------------------------------------------------------------------------
+
+function startWorker(logDir, settings) {
+  const fd = openSync(join(logDir, 'worker-1030.log'), 'a', 0o600);
+  try {
+    return spawn(process.env.VINK_E2E_WORKER_BIN, [], {
+      // Only the analytics job: the other consumers have nothing to do on this scratch.
+      env: {
+        ...process.env, VINK_LOG_FORMAT: 'text', VINK_WORKER_REPUTATION: 'disabled',
+        VINK_WORKER_EVALUATION: 'disabled', VINK_WORKER_OUTBOX: 'disabled', ...settings,
+      },
+      stdio: ['ignore', fd, fd],
+    });
+  } finally { closeSync(fd); }
+}
+
+async function stop(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const end = once(child, 'exit');
+  child.kill('SIGTERM');
+  const timer = setTimeout(() => child.kill('SIGKILL'), 8000);
+  try { await end; } finally { clearTimeout(timer); }
+}
+
+/** One worker run until `done()` holds on the source state; the worker is stopped after it. */
+async function workerUntil(logDir, settings, done, what) {
+  const worker = startWorker(logDir, settings);
+  try {
+    return await until(() => {
+      if (worker.exitCode !== null) throw new Error(`vink-worker exited (${worker.exitCode}) before ${what}`);
+      const state = sourceState();
+      return done(state) && state;
+    }, what);
+  } finally { await stop(worker); }
+}
+
+/** A pass made to fail on a real lock: another session holds `analytics_view_days` exclusively,
+ * so the worker's recompute waits past its `lock_timeout` and records `lock`. */
+async function failedPass(logDir) {
+  const holder = spawn('psql', ['-XAtq', '-c',
+    'BEGIN; LOCK TABLE analytics_view_days IN EXCLUSIVE MODE; SELECT pg_sleep(60); COMMIT;'],
+  { env: { ...scratch(), PGAPPNAME: LOCK_APP }, stdio: 'ignore' });
+  try {
+    await until(() => sql(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+                            WHERE a.application_name = '${LOCK_APP}' AND l.granted
+                              AND l.relation = 'analytics_view_days'::regclass;`) === '1', 'lock holder');
+    return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' }, (s) => s.failure === 'lock', 'a pass failed on the lock');
+  } finally {
+    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
+    await stop(holder);
+  }
+}
+
+// ---- reading the page --------------------------------------------------------------------------
+
+/** `page.waitFor` that, on timeout, says what the Thống kê page showed instead. */
+async function waitOn(page, expression, what, timeout) {
+  try {
+    await page.waitFor(expression, what, timeout);
+  } catch (error) {
+    const seen = await page.eval(`JSON.stringify({
+      path: location.pathname,
+      facts: { ...(document.getElementById('analytics-period-facts')?.dataset ?? {}) },
+      blocks: document.getElementById('analytics-blocks')?.dataset.period ?? null,
+      problem: document.getElementById('analytics-problem')?.textContent.trim().slice(0, 240) ?? null,
+      main: document.querySelector('main')?.innerText.trim().slice(0, 240) ?? document.body.innerText.trim().slice(0, 240),
+    })`).catch((e) => `unreadable (${e.message})`);
+    throw new Error(`${error.message}; the page showed ${seen}`);
+  }
+}
+
+const SETTLED = "document.getElementById('analytics-period-facts')?.dataset.reading === 'false'";
+const shown = (period) => `${SETTLED} && document.getElementById('analytics-blocks')?.dataset.period === '${period}'`;
+
+const tiles = (page) => page.eval(`Object.fromEntries([...document.querySelectorAll('#analytics-blocks .vk-admin-metric')].map((tile) => [tile.id, {
+  state: tile.dataset.state ?? null, value: tile.dataset.value ?? null,
+  numerator: tile.dataset.numerator ?? null, denominator: tile.dataset.denominator ?? null,
+  value_text: tile.querySelector('.vk-admin-metric__value')?.textContent.trim() ?? '',
+  kind: tile.querySelector('.vk-admin-metric__value')?.dataset.kind ?? null,
+  change: tile.querySelector('.vk-admin-metric__change')?.textContent.trim() ?? null,
+  notes: [...tile.querySelectorAll('.vk-admin-metric__note')].map((n) => n.textContent.trim()),
+}]))`);
+const dayRows = (page) => page.eval(`[...document.querySelectorAll('#analytics-views-days tbody tr')].map((row) => ({
+  day: row.dataset.day, state: row.dataset.state, value: row.dataset.value ?? null,
+  label: row.querySelector('th')?.textContent.trim(), cell: row.querySelector('td')?.textContent.trim(),
+}))`);
+const facts = (page) => page.eval("document.getElementById('analytics-period-facts')?.innerText.trim() ?? ''");
+
+/** Đọc lại, then wait for that read to settle (the facts region flips `data-reading`). */
+async function readAgain(page, period) {
+  await page.eval(`(() => {
+    const facts = document.getElementById('analytics-period-facts');
+    window.__analyticsReads = 0;
+    new MutationObserver(() => { if (facts.dataset.reading === 'true') window.__analyticsReads += 1; })
+      .observe(facts, { attributes: true, attributeFilter: ['data-reading'] });
+  })()`);
+  await page.click('#analytics-read');
+  await waitOn(page, `window.__analyticsReads > 0 && ${shown(period)}`, `${period} read again`);
+}
+
+async function choose(page, period) {
+  await page.click(`label:has(#analytics-period-${period})`);
+  await waitOn(page, shown(period), `${period} shown`);
+}
+
+const vnDay = (day) => day.split('-').reverse().join('/');
+const pad = (n) => String(n).padStart(2, '0');
+/** RFC 3339 instant → "HH:MM, DD/MM/YYYY" in Vietnam time (UTC+7, no daylight saving). */
+const vnTime = (instant) => {
+  const t = new Date(Date.parse(instant) + 7 * 3600e3);
+  return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}, ${pad(t.getUTCDate())}/${pad(t.getUTCMonth() + 1)}/${t.getUTCFullYear()}`;
+};
+const viCount = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const VALUE_STATES = ['observed', 'partial', 'stale'];
+const LABELS = {
+  not_collected: 'Chưa có dữ liệu', suppressed: 'Ẩn vì mẫu nhỏ', unavailable: 'Không đọc được nguồn',
+  disabled: 'Đang tắt', not_implemented: 'Chưa có nguồn',
+};
+const BLOCK_TILES = {
+  content: ['analytics-content-new-works', 'analytics-content-new-authors', 'analytics-content-old-works', 'analytics-content-old-views'],
+  responses: ['analytics-responses-top-endorsed', 'analytics-responses-top-commented', 'analytics-responses-roots', 'analytics-responses-replies'],
+  members: ['analytics-members-new-accounts', 'analytics-members-dau', 'analytics-members-wau', 'analytics-members-mau',
+    'analytics-members-return-1', 'analytics-members-return-7', 'analytics-members-return-30'],
+  search: ['analytics-search-empty', 'analytics-search-dropped'],
+};
+const API_TILES = {
+  'analytics-content-new-works': (o) => o.content.new_works, 'analytics-content-new-authors': (o) => o.content.new_authors,
+  'analytics-content-old-works': (o) => o.content.old_works_viewed, 'analytics-content-old-views': (o) => o.content.old_works_views,
+  'analytics-responses-top-endorsed': (o) => o.responses.top_endorsed, 'analytics-responses-top-commented': (o) => o.responses.top_commented,
+  'analytics-responses-roots': (o) => o.responses.root_comments, 'analytics-responses-replies': (o) => o.responses.replies,
+  'analytics-members-new-accounts': (o) => o.members.new_accounts, 'analytics-members-dau': (o) => o.members.contributors_day,
+  'analytics-members-wau': (o) => o.members.contributors_week, 'analytics-members-mau': (o) => o.members.contributors_month,
+  'analytics-members-return-1': (o) => o.members.return_day_1, 'analytics-members-return-7': (o) => o.members.return_day_7,
+  'analytics-members-return-30': (o) => o.members.return_day_30,
+  'analytics-search-empty': (o) => o.search.empty_results, 'analytics-search-dropped': (o) => o.search.dropped_samples,
+};
+
+/** Every tile against the App's answer: same state, digits only beside a value state, and the
+ * dictionary's words otherwise (ANL-INV-02 on the page). */
+function sameTiles(ui, api, label, check) {
+  const wrong = [];
+  for (const [id, of] of Object.entries(API_TILES)) {
+    const cell = of(api);
+    const tile = ui[id];
+    const state = cell.status.state;
+    if (!tile || tile.state !== state) { wrong.push(`${id}: ${tile?.state} ≠ ${state}`); continue; }
+    if (!VALUE_STATES.includes(state)) {
+      if (tile.value !== null || tile.numerator !== null || /\d/.test(tile.value_text) || tile.value_text !== LABELS[state])
+        wrong.push(`${id}: ${JSON.stringify(tile)}`);
+    }
+  }
+  const site = ui['analytics-views-site'];
+  const s = api.views.site;
+  if (site?.state !== s.status.state) wrong.push(`site: ${site?.state} ≠ ${s.status.state}`);
+  else if (VALUE_STATES.includes(s.status.state)) {
+    if (site.value !== String(s.value) || site.value_text !== `${viCount(s.value)} lượt xem`) wrong.push(`site ${JSON.stringify(site)} ≠ ${s.value}`);
+  } else if (site.value !== null || /\d/.test(site.value_text) || site.value_text !== LABELS[s.status.state]) wrong.push(`site ${JSON.stringify(site)}`);
+  for (const [id, of] of [['analytics-views-form', (o) => o.views.by_form], ['analytics-views-theme', (o) => o.views.by_theme]]) {
+    if (ui[id]?.state !== of(api).status.state) wrong.push(`${id}: ${ui[id]?.state}`);
+  }
+  check(wrong.length === 0, `#1030 ${label}: every tile shows the App's state; digits only for observed/partial/stale (${wrong.join('; ') || 'ok'})`);
+}
+
+/** The innermost elements that reach past the viewport's right edge, to name the culprit. */
+const overflowing = (page) => page.eval(`(() => {
+  const past = (e) => e.getBoundingClientRect().right > innerWidth + 0.5;
+  const name = (e) => e.id ? '#' + e.id
+    : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '');
+  return [...document.body.querySelectorAll('*')]
+    .filter((e) => past(e) && ![...e.children].some(past))
+    .slice(0, 4)
+    .map((e) => name(e) + '@' + Math.round(e.getBoundingClientRect().right));
+})()`);
+
+async function noOverflow(page, label, check) {
+  const [width0, height0] = await page.eval('[innerWidth, innerHeight]');
+  const failures = [];
+  try {
+    for (const text of ['', '200%']) {
+      await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(text)}`);
+      for (const width of [320, 390, 834, 1440]) {
+        await page.viewport(width, 844);
+        await frame(page);
+        const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
+        if (!fits) failures.push(`${width}px${text ? ' ' + text : ''} [${(await overflowing(page)).join(' ')}]`);
+      }
+    }
+  } finally {
+    await page.eval("document.documentElement.style.fontSize = ''");
+    await page.viewport(width0, height0);
+    await frame(page);
+  }
+  check(failures.length === 0, `#1030 AC-02 ${label}: no horizontal scroll at 320/390/834/1440 px with 100% and 200% text (${failures.join(', ') || 'ok'})`);
+}
+
+async function storageIsEmpty(page) {
+  return page.eval(`(async () => localStorage.length === 0 && sessionStorage.length === 0 &&
+    (typeof indexedDB.databases !== 'function' || (await indexedDB.databases()).length === 0))()`);
+}
+
+async function capture(page, scene, check) {
+  try {
+    for (const width of [390, 1440]) {
+      await page.viewport(width, 900);
+      await page.eval('window.scrollTo(0, 0)');
+      for (const theme of ['light', 'dark']) {
+        await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        await frame(page);
+        const context = await page.capture(`admin-1030-${scene}-${width}x900-${theme}`, {
+          scenario: '#1030-admin-analytics', state: scene,
+          requestedScene: { width, height: 900, scale: 100, theme: 'system' },
+          emulatedColorScheme: theme, target: '#analytics-page',
+          boundary: 'Admin CSR · App + Identity + worker + PostgreSQL scratch',
+        });
+        check(context.effectiveTheme === theme, `#1030 ${scene} renders ${theme} at ${width}px`);
+      }
+      await page.eval("document.documentElement.style.fontSize = '200%'");
+      await frame(page);
+      await page.capture(`admin-1030-${scene}-${width}x900-text200-dark`, {
+        scenario: '#1030-admin-analytics', state: scene,
+        requestedScene: { width, height: 900, scale: 200, theme: 'system' },
+        emulatedColorScheme: 'dark', target: '#analytics-page',
+        boundary: 'Admin CSR · App + Identity + worker + PostgreSQL scratch',
+      });
+      await page.eval("document.documentElement.style.fontSize = ''");
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    await page.viewport(1440, 900);
+    await frame(page);
+  }
+}
+
+async function signedInStaff(page, openPage, ctx, label) {
+  const cli = (...argv) => execFileSync(process.env.VINK_E2E_APP_BIN, argv, { env: process.env, stdio: 'pipe' });
+  const browserContextId = (await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false })).browserContextId;
+  const product = await openPage(browserContextId);
+  const staff = await openPage(browserContextId);
+  const stamp = Date.now().toString(36);
+  const { principal, staff: account } = await enterAdmin(product, ctx, `thong-ke-${label}-1030-${stamp}@vi-du.vn`, `Thống kê ${label} 1030 [Mẫu]`);
+  cli('admin', 'add', principal, `${REASON} ${label}`);
+  await staff.viewport(1440, 900);
+  await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+  await staffSignInFull(staff, account, ctx, `staff ${label}`);
+  return { staff, account, principal, browserContextId, cli };
+}
+
+async function openFromSystem(staff) {
+  // The shell remounts while the session settles; click only once it is active on Hệ thống.
+  await waitOn(staff, "location.pathname === '/he-thong' && document.getElementById('admin-session')?.dataset.state === 'active' && Boolean(document.getElementById('system-analytics-link'))", 'Thống kê entry on Hệ thống');
+  await frame(staff);
+  await staff.click('#system-analytics-link');
+  await waitOn(staff, `location.pathname === '/he-thong/thong-ke' && ${shown('7d')}`, 'Thống kê opens on 7 days');
+}
+
+// ---- phases ------------------------------------------------------------------------------------
+
+export async function adminAnalyticsPhase(page, { args, check, openPage, serving }) {
+  if (!args.outbox) throw new Error('phase admin-analytics needs --outbox');
+  if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-analytics needs VINK_E2E_APP_BIN');
+  if (serving && !process.env.VINK_E2E_WORKER_BIN) throw new Error('phase admin-analytics needs VINK_E2E_WORKER_BIN');
+  const ctx = { args, base: args.base, seen: new Set() };
+  if (serving) await servingPhase({ page, args, check, openPage, ctx });
+  else await offPhase({ page, check, openPage, ctx });
+}
+
+async function servingPhase({ page, args, check, openPage, ctx }) {
+  console.log('Vink Admin Thống kê (#1030, real API + worker + PostgreSQL):');
+  const logDir = dirname(args.state);
+  sql(SEED);
+
+  // A first pass that fails on a held lock: no complete pass yet, so the source is unavailable.
+  const failed = await failedPass(logDir);
+  check(failed.failure === 'lock' && failed.watermark === '', '#1030 setup: the first worker pass failed on a real lock, before any watermark');
+
+  const { staff, account, principal, cli, browserContextId } = await signedInStaff(page, openPage, ctx, 'mot');
+  const wire = new Wire(staff);
+  try {
+    await wire.enable(['*' + OVERVIEW + '*']);
+    await openFromSystem(staff);
+    let api = (await call(staff, `${OVERVIEW}?period=7d`)).body;
+    let ui = await tiles(staff);
+    check(api.views.site.status.state === 'unavailable' && api.views.site.status.reason === 'source_lock' &&
+      ui['analytics-views-site'].value_text === 'Không đọc được nguồn' &&
+      ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.'),
+    '#1030 AC-03: a source that failed before any pass reads “Không đọc được nguồn” with its reason');
+    check(Object.values(BLOCK_TILES).flat().every((id) => ui[id]?.state === 'not_implemented' && ui[id].value_text === 'Chưa có nguồn'),
+      '#1030 AC-03: the other blocks still render, each “Chưa có nguồn”');
+    sameTiles(ui, api, '7 days, source unavailable', check);
+    check(!(await staff.eval("Boolean(document.getElementById('analytics-traffic'))")) && !api.traffic?.dashboard_url,
+      '#1030 AC-03: without VINK_STAFF_ANALYTICS_TRAFFIC_URL the page has no traffic region and still works');
+    check(wire.responses.some((r) => r.path === OVERVIEW && r.status === 200 && r.contentType === PROTOBUF && r.cache === 'no-store'),
+      '#1030: the page reads the overview over Protobuf with Cache-Control: no-store');
+
+    // ---- real numbers after a complete pass ----------------------------------------------------
+    const passed = await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' }, (s) => s.watermark && !s.failure, 'a complete pass');
+    check(Boolean(passed.watermark), '#1030 setup: the worker rolled the corpus up');
+    await readAgain(staff, '7d');
+    api = (await call(staff, `${OVERVIEW}?period=7d`)).body;
+    ui = await tiles(staff);
+    const week = sourceDays(api.first_day, api.last_day);
+    const weekTotal = [...week.values()].reduce((a, b) => a + b, 0);
+    check(['observed', 'stale'].includes(api.views.site.status.state) && api.views.site.value === weekTotal &&
+      ui['analytics-views-site'].value === String(weekTotal) && ui['analytics-views-site'].value_text === `${viCount(weekTotal)} lượt xem`,
+    `#1030 AC-02: 7 days shows ${weekTotal} views, the sum of the owner’s per-day views (SQL)`);
+    sameTiles(ui, api, '7 days', check);
+    const rows7 = await dayRows(staff);
+    check(rows7.length === 7 && rows7.every((row) => week.has(row.day) && row.value === String(week.get(row.day)) &&
+      row.cell.startsWith(viCount(week.get(row.day))) && row.label === vnDay(row.day)),
+    '#1030 AC-02: the 7 days are a table, each day equal to SQL, dated DD/MM/YYYY');
+    check(api.views.site.change?.comparison === 'previous_incomplete' &&
+      ui['analytics-views-site'].change === 'Không so sánh: kỳ trước chưa trọn hoặc chưa thu',
+    '#1030: a previous period that is not whole is not compared, and the page says why');
+    const asOf = api.views.site.status.as_of;
+    check(Boolean(asOf) && ui['analytics-views-site'].notes.some((n) => n.endsWith(`cập nhật lúc ${vnTime(asOf)} (giờ Việt Nam)`) || n === `Cập nhật lúc ${vnTime(asOf)} (giờ Việt Nam)`),
+      `#1030 AC-02: the update time is the source watermark in Vietnam time (${vnTime(asOf)})`);
+    const period7 = await facts(staff);
+    check(period7.startsWith(`7 ngày: ${vnDay(api.first_day)} – ${vnDay(api.last_day)}. So với ${vnDay(api.previous_first_day)} – ${vnDay(api.previous_last_day)}.`),
+      `#1030 AC-02: the period line names its days and the period compared (${period7})`);
+
+    // ---- AC-04: an old period's late answer is dropped ------------------------------------------
+    wire.holdResponse = { method: 'GET', suffix: OVERVIEW };
+    await staff.click('#analytics-read');
+    await wire.heldAnswer();
+    await staff.click('label:has(#analytics-period-30d)');
+    await waitOn(staff, shown('30d'), '30 days shown while the 7-day answer is held');
+    await wire.releaseAnswer();
+    await frame(staff);
+    await sleep(300);
+    check(await staff.eval(shown('30d')) && (await staff.eval("document.querySelectorAll('#analytics-views-days tbody tr').length")) === 30,
+      '#1030 AC-04: the 7-day answer that arrives after choosing 30 days is dropped');
+
+    api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
+    ui = await tiles(staff);
+    sameTiles(ui, api, '30 days', check);
+    const month = sourceDays(api.first_day, api.last_day);
+    const monthTotal = [...month.values()].reduce((a, b) => a + b, 0);
+    const status = api.views.site.status;
+    check(status.state === 'partial' && api.views.site.value === monthTotal && ui['analytics-views-site'].value === String(monthTotal) &&
+      ui['analytics-views-site'].notes[0] === `Thiếu một phần: chỉ phủ từ ${vnTime(status.covered_from)} đến trước ${vnTime(status.covered_until)} (giờ Việt Nam)`,
+    `#1030 AC-02: 30 days is partial, names its half-open coverage and equals SQL (${monthTotal})`);
+    const rows30 = await dayRows(staff);
+    const apiDays = new Map(api.views.days.map((d) => [d.day, d.views]));
+    const badDays = rows30.filter((row) => {
+      const d = apiDays.get(row.day);
+      if (!d || d.status.state !== row.state) return true;
+      if (VALUE_STATES.includes(row.state)) return row.value !== String(month.get(row.day)) || d.value !== month.get(row.day) ||
+        (row.state === 'partial') !== row.cell.endsWith('· thiếu một phần');
+      return row.value !== null || row.cell !== LABELS[row.state];
+    });
+    check(rows30.length === 30 && badDays.length === 0 && rows30.some((r) => r.state === 'not_collected') && rows30.some((r) => r.state === 'partial'),
+      `#1030 AC-02: 30 days in a table: days before counting read “Chưa có dữ liệu”, the first day is partial, the rest equal SQL${badDays.length ? ` (${JSON.stringify(badDays.slice(0, 3))})` : ''}`);
+    await noOverflow(staff, '30 days with its day table', check);
+
+    await choose(staff, 'today');
+    api = (await call(staff, `${OVERVIEW}?period=today`)).body;
+    ui = await tiles(staff);
+    sameTiles(ui, api, 'today', check);
+    const today = sourceDays(api.first_day, api.last_day).get(api.first_day);
+    check(VALUE_STATES.includes(api.views.site.status.state) && api.views.site.value === today &&
+      ui['analytics-views-site'].change === 'Tạm tính, không so sánh' &&
+      (await facts(staff)).startsWith(`Hôm nay ${vnDay(api.first_day)}, tạm tính`),
+    `#1030 AC-02: Hôm nay is provisional, not compared, and equals today's SQL sum (${today})`);
+
+    // ---- AC-02: keyboard from Hệ thống at 390 px and 200% text --------------------------------
+    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+    await waitOn(staff, "Boolean(document.getElementById('system-analytics-link'))", 'Hệ thống again');
+    await staff.viewport(390, 844);
+    await staff.eval("document.documentElement.style.fontSize = '200%'");
+    try {
+      await staff.eval("document.getElementById('system-analytics-link').focus()");
+      await staff.key('Enter');
+      await waitOn(staff, `location.pathname === '/he-thong/thong-ke' && ${shown('7d')}`, 'keyboard opens Thống kê');
+      const focusPath = [];
+      const active = () => staff.eval('document.activeElement?.id || document.activeElement?.tagName');
+      focusPath.push(await active());
+      await staff.key('Tab');
+      focusPath.push(await active());
+      await staff.key('Tab');
+      focusPath.push(await active());
+      await staff.key('ArrowRight');
+      await waitOn(staff, shown('30d'), 'arrow chooses 30 days');
+      focusPath.push(await active());
+      await staff.key('ArrowRight');
+      await waitOn(staff, shown('today'), 'arrow chooses today');
+      await staff.key('ArrowLeft');
+      await staff.key('ArrowLeft');
+      await waitOn(staff, shown('7d'), 'arrows come back to 7 days');
+      await staff.key('Tab');
+      focusPath.push(await active());
+      check(JSON.stringify(focusPath) === JSON.stringify(['main', 'analytics-back', 'analytics-period-7d', 'analytics-period-30d', 'analytics-read']),
+        `#1030 AC-02: keyboard reaches back link, period radios (arrows switch the period) and Đọc lại in order (${focusPath.join(' → ')})`);
+      await staff.key('Enter');
+      await waitOn(staff, shown('7d'), 'Đọc lại by keyboard');
+      const fits = await staff.eval('document.documentElement.scrollWidth <= innerWidth');
+      const readable = await staff.eval(`(() => {
+        const site = document.getElementById('analytics-views-site');
+        const facts = document.getElementById('analytics-period-facts');
+        return Boolean(site?.getClientRects().length && facts?.getClientRects().length) &&
+          getComputedStyle(document.documentElement).fontSize === '32px';
+      })()`);
+      check(fits && readable, '#1030 AC-02: at 390 px and 200% text the period, numbers and update times stay on screen without horizontal scroll');
+    } finally {
+      await staff.eval("document.documentElement.style.fontSize = ''");
+      await staff.viewport(1440, 900);
+    }
+    await noOverflow(staff, '7 days with its day table', check);
+    await capture(staff, 'thong-ke-7d', check);
+    await choose(staff, '30d');
+    await capture(staff, 'thong-ke-30d-partial', check);
+    check(await storageIsEmpty(staff), '#1030 AC-04: localStorage, sessionStorage and IndexedDB of the Admin origin stay empty');
+
+    // ---- AC-03: a late source keeps its last numbers and says why; the job switched off -------
+    const late = await failedPass(logDir);
+    check(late.failure === 'lock' && Boolean(late.watermark), '#1030 setup: a later pass failed on a lock, keeping its watermark');
+    await readAgain(staff, '30d');
+    api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
+    ui = await tiles(staff);
+    sameTiles(ui, api, '30 days after a failed pass', check);
+    // The App names a source's failure only beside a number it left old or missing; this one is fresh.
+    check(api.views.site.status.state === 'partial' && !api.views.site.status.reason &&
+      ui['analytics-views-site'].value === String(monthTotal) &&
+      BLOCK_TILES.content.every((id) => ui[id].state === 'not_implemented'),
+    '#1030 AC-03: after a failed pass the last numbers stay, still fresh so without a reason; other blocks unchanged');
+
+    // A late source: the last complete pass older than STALE_AFTER (15 min). The watermark moves
+    // back, never forward, and stays within today (Vietnam) so yesterday remains whole.
+    const sinceMidnight = (Date.now() + 7 * 3600e3) % 86400e3;
+    if (sinceMidnight < 17 * 60e3) await sleep(17 * 60e3 - sinceMidnight);
+    sql(`UPDATE analytics_source_state SET watermark = least(watermark, now() - interval '16 minutes') WHERE source = 'views';`);
+    await choose(staff, '7d');
+    api = (await call(staff, `${OVERVIEW}?period=7d`)).body;
+    ui = await tiles(staff);
+    sameTiles(ui, api, '7 days, source late', check);
+    const lateStatus = api.views.site.status;
+    check(lateStatus.state === 'stale' && lateStatus.reason === 'source_lock' && ui['analytics-views-site'].state === 'stale' &&
+      ui['analytics-views-site'].value === String(weekTotal) &&
+      ui['analytics-views-site'].notes.includes(`Số cũ, cập nhật lúc ${vnTime(lateStatus.as_of)} (giờ Việt Nam)`) &&
+      ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.') &&
+      BLOCK_TILES.content.every((id) => ui[id].state === 'not_implemented'),
+    '#1030 AC-03: a late source keeps its number, says “Số cũ, cập nhật lúc …” and names the failed pass; other blocks unchanged');
+    await capture(staff, 'thong-ke-7d-stale', check);
+
+    const off = await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'disabled' }, (s) => s.disabled, 'the job switched off');
+    check(off.disabled, '#1030 setup: the worker recorded the analytics job as switched off');
+    await choose(staff, '30d');
+    api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
+    ui = await tiles(staff);
+    sameTiles(ui, api, '30 days, job off', check);
+    check(ui['analytics-views-site'].value_text === 'Đang tắt' && ui['analytics-views-site'].notes.includes('Job tổng hợp đang tắt.') &&
+      (await staff.eval("document.getElementById('analytics-views-days')?.textContent.trim()")).includes('Đang tắt ở cả 30 ngày'),
+    '#1030 AC-03: a job switched off reads “Đang tắt” with its reason, the 30 days in one sentence');
+    await capture(staff, 'thong-ke-job-disabled', check);
+
+    // ---- AC-04: signing out removes the numbers -------------------------------------------------
+    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+    await waitOn(staff, "Boolean(document.getElementById('staff-logout'))", 'logout control');
+    await staff.click('#staff-logout');
+    await waitOn(staff, "document.querySelector('#admin-session')?.dataset.state !== 'active'", 'signed out');
+    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong/thong-ke');
+    await waitOn(staff, "Boolean(document.getElementById('staff-sign-in-username'))", 'sign-in gate on Thống kê');
+    check(await staff.eval("!document.getElementById('analytics-page') && !document.getElementById('analytics-blocks')"),
+      '#1030 AC-04: after signing out, Thống kê shows the sign-in gate and no number');
+    await staffSignInFull(staff, account, ctx, 'staff mot again');
+  } finally { await wire.close(); }
+
+  // ---- AC-04: a seat lost while a read is in flight restores nothing ---------------------------
+  await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong/thong-ke');
+  await waitOn(staff, shown('7d'), 'Thống kê before the seat loss');
+  const held = new Wire(staff);
+  const tab = await openPage(browserContextId);
+  try {
+    held.holdResponse = { method: 'GET', suffix: OVERVIEW };
+    await held.enable(['*' + OVERVIEW + '*']);
+    await staff.click('#analytics-read');
+    await held.heldAnswer();
+    cli('admin', 'remove', principal, `${REASON} seat loss`);
+    await tab.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+    await waitOn(tab, "document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'second tab sees the lost seat');
+    await tab.eval("(() => { const c = new BroadcastChannel('vink-admin-session'); c.postMessage('changed'); c.close(); })()");
+    await waitOn(staff, "document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'first tab drops the Staff shell');
+    await held.releaseAnswer();
+    await frame(staff);
+    await sleep(300);
+    check(await staff.eval("!document.getElementById('analytics-page') && !document.getElementById('analytics-blocks')"),
+      '#1030 AC-04: after the seat is lost a late overview answer restores no number');
+  } finally {
+    await held.close();
+    cli('admin', 'add', principal, `${REASON} restore`);
+  }
+}
+
+async function offPhase({ page, check, openPage, ctx }) {
+  console.log('Vink Admin Thống kê with serving off and a traffic link (#1030):');
+  const { staff } = await signedInStaff(page, openPage, ctx, 'tat');
+  await openFromSystem(staff);
+  for (const period of ['7d', '30d', 'today']) {
+    if (period !== '7d') await choose(staff, period);
+    const api = (await call(staff, `${OVERVIEW}?period=${period}`)).body;
+    const ui = await tiles(staff);
+    sameTiles(ui, api, `${period}, serving off`, check);
+    const days = api.views.days.length;
+    check(api.views.site.status.reason === 'serving_disabled' && ui['analytics-views-site'].value_text === 'Đang tắt' &&
+      ui['analytics-views-site'].notes.includes('Máy chủ đang tắt phục vụ số Thống kê.') &&
+      (await staff.eval("document.getElementById('analytics-views-days')?.textContent.trim()")) ===
+        `Lượt xem theo ngày${days === 1 ? `Đang tắt (${vnDay(api.views.days[0].day)})` : `Đang tắt ở cả ${days} ngày`}`,
+    `#1030 AC-03 ${period}: VINK_STAFF_ANALYTICS=disabled reads “Đang tắt” with its reason, no number`);
+    const link = await staff.eval(`(() => {
+      const a = document.querySelector('#analytics-traffic a');
+      return a && { href: a.getAttribute('href'), target: a.target, rel: a.rel, text: a.textContent.trim(),
+        region: document.getElementById('analytics-traffic').innerText };
+    })()`);
+    check(api.traffic.dashboard_url === TRAFFIC && link?.href === TRAFFIC && link.target === '_blank' &&
+      link.rel === 'noopener noreferrer' && link.text.includes('Mở dashboard traffic') && link.text.includes('(mở tab mới)') &&
+      link.region.includes('không phải số độc giả'),
+    `#1030 Q09 ${period}: the configured https dashboard opens in a new tab with rel="noopener noreferrer" and carries no number`);
+  }
+  await noOverflow(staff, 'serving off with the traffic link', check);
+  await capture(staff, 'thong-ke-serving-off', check);
+  check(await storageIsEmpty(staff), '#1030 AC-04: serving off, the Admin origin keeps no browser storage');
+}

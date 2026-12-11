@@ -287,6 +287,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/admin-moderation-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-feedback-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-system-smoke.mjs", &[S::Publication], &[]),
+        ("apps/vink-web/e2e/admin-analytics-smoke.mjs", &[S::AdminAnalytics], &[]),
         ("apps/vink-web/e2e/publication-author-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/auth-r3-smoke.mjs", &[S::Auth, S::Password, S::Standalone], &[]),
         ("apps/vink-web/e2e/comment-rich-smoke.mjs", &[S::Auth], &[]),
@@ -479,6 +480,13 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
             "real Staff and Product sessions",
             path,
         );
+        if admin_source && path.contains("analytics") {
+            sel.scenario(
+                Scenario::AdminAnalytics,
+                "Thống kê against real rollups and both serving settings",
+                path,
+            );
+        }
         return;
     }
     if WORKSPACE_FILES.contains(&path) || path.starts_with(".cargo/") {

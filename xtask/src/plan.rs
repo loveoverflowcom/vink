@@ -308,6 +308,8 @@ pub enum Scenario {
     AuthorSearch,
     Reputation,
     Publication,
+    /// Vink Admin Thống kê (#1030) against real rollups, worker and both serving settings.
+    AdminAnalytics,
     Collections,
     EvaluatorMessage,
     TaxonomyPlayground,
@@ -339,7 +341,7 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 8] = [
+    const OPT_IN: [Self; 9] = [
         Self::Reputation,
         Self::EvaluatorMessage,
         Self::TaxonomyPlayground,
@@ -348,6 +350,7 @@ impl Scenario {
         Self::Standalone,
         Self::AccountDeletion,
         Self::Collections,
+        Self::AdminAnalytics,
     ];
 
     pub fn selectable() -> impl Iterator<Item = Self> {
@@ -396,6 +399,7 @@ impl Scenario {
             Self::EvaluatorMessage => "evaluator-message",
             Self::TaxonomyPlayground => "taxonomy-playground",
             Self::Publication => "publication",
+            Self::AdminAnalytics => "admin-analytics",
             Self::Collections => "collections",
             Self::Notifications => "notifications",
             Self::PerfBaseline => "perf-baseline",
@@ -421,6 +425,7 @@ impl Scenario {
                 | Self::EvaluatorMessage
                 | Self::TaxonomyPlayground
                 | Self::Publication
+                | Self::AdminAnalytics
                 | Self::Collections
                 | Self::Standalone
         )
@@ -515,6 +520,9 @@ impl Scenario {
             }
             Self::Publication => {
                 "dedicated seeded App scratch/tag catalog and real Identity scratch/local outbox"
+            }
+            Self::AdminAnalytics => {
+                "two App scratches with real Identity and Vink Admin: SQL view corpus rolled up by the worker; serving off with a traffic link"
             }
             Self::Notifications => {
                 "sample App scratch with loopback author; Notifications R4 browser contracts and responsive states"
@@ -628,7 +636,9 @@ impl Plan {
                     plan.artifacts.push(A::Spa);
                 }
             }
-            if plan.scenarios.contains(&Scenario::Publication) {
+            if plan.scenarios.contains(&Scenario::Publication)
+                || plan.scenarios.contains(&Scenario::AdminAnalytics)
+            {
                 plan.artifacts.push(A::Admin);
             }
             if plan.scenarios.contains(&Scenario::Collections) && !plan.artifacts.contains(&A::Spa)
@@ -640,6 +650,11 @@ impl Plan {
             plan.migrations.push("App scratch");
             plan.services.push(S::App);
             if plan.scenarios.contains(&Scenario::Reputation) {
+                plan.artifacts.push(A::Worker);
+                plan.services.push(S::Worker);
+                plan.tools.push(P::Psql);
+            }
+            if plan.scenarios.contains(&Scenario::AdminAnalytics) {
                 plan.artifacts.push(A::Worker);
                 plan.services.push(S::Worker);
                 plan.tools.push(P::Psql);
@@ -891,7 +906,12 @@ mod tests {
                     Scenario::EvaluatorMessage
                         | Scenario::TaxonomyPlayground
                         | Scenario::Reputation
+                        | Scenario::AdminAnalytics
                 )
+            );
+            assert_eq!(
+                p.artifacts.contains(&Artifact::Admin),
+                matches!(s, Scenario::Publication | Scenario::AdminAnalytics)
             );
             assert_eq!(
                 p.artifacts.contains(&Artifact::Notifications),
