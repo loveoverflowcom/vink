@@ -4646,7 +4646,7 @@ async function editorChrome(page) {
               const s = getComputedStyle(el);
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
             });
-            const expected = { clean:'', dirty:'Chưa lưu', saving:'Đang lưu', failed:'Chưa lưu được', offline:'Mất kết nối', conflict:'Xung đột' };
+            const expected = { clean:'', dirty:'Chưa lưu', saving:'Đang lưu', failed:'Chưa rõ đã lưu', offline:'Mất kết nối', conflict:'Xung đột' };
             // #593 AC-12: clean has no Save, success icon, success copy or tag label; the save
             // details stay the visible focus owner and the internal states stay truthful.
             const cleanSlotOk = '${state}' !== 'clean' || (!document.querySelector('#save') && !document.querySelector('#save-slot .vk-save-slot__icon') &&
@@ -4682,7 +4682,8 @@ async function editorChrome(page) {
               `${scenario}: #1007 AC-01 one-line screen heading shares the docked row with Back, Quản lý and the quiet save bar ${JSON.stringify(header)}`);
           }
 
-          if ([1440, 1280, 390].includes(width) && scale <= 150) {
+          if (([1440, 1280, 390].includes(width) && scale <= 150) ||
+              ['clean', 'failed', 'offline'].includes(state)) {
             const key = [width, scale, theme].join('/');
             // #1007: the action cell may widen the bar leftwards beside the heading; its end edge,
             // the details trigger and the paper keep their place.
@@ -4832,8 +4833,16 @@ async function editorChrome(page) {
   check((await page.draft(workId)).document.source.endsWith('\n\nChữ mới e\u0302\u0301 — chưa lưu.'), 'ack only persisted its snapshot (exact NFD text, blank lines), not newer typing');
   await page.eval(`document.querySelector('#save').focus()`);
   await page.key('Space');
-  await gate.fail(await gate.next());
+  const failedReq = await gate.next();
+  await page.waitStatus('saving');
+  await page.eval(`window.__statusMutations = 0;
+    window.__statusObserver.observe(document.querySelector('[data-testid=save-status]'),
+      { subtree: true, childList: true, characterData: true });`);
+  await gate.fail(failedReq);
   await page.waitStatus('failed');
+  await page.eval(`new Promise(r => requestAnimationFrame(r))`);
+  check(await page.eval(`window.__statusMutations === 1 && document.querySelector('[data-testid=save-status]').textContent === 'Chưa rõ đã lưu'`),
+    '#1009 AC-03 a lost response updates the polite status once');
   check(await page.eval(`document.activeElement?.id === 'save' && document.querySelector('#save').textContent.includes('Thử lưu lại')`), 'Space on #save keeps focus on retry button after failure');
   await geometry('failed');
   for (const scene of [
@@ -4865,11 +4874,19 @@ async function editorChrome(page) {
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   await page.eval(`document.querySelector('#editor-save-details').open=false;document.documentElement.style.fontSize=''`);
   await page.viewport(1440);
+  // CodeMirror only mounts the visible lines. Read its document across viewport changes.
+  const source = "document.querySelector('.cm-content').cmTile.root.view.state.doc.toString()";
+  const textAfterFailure = await page.eval(source) + ' Viết tiếp sau lỗi.';
+  await page.typeInBody(' Viết tiếp sau lỗi.');
+  await page.waitFor(`${source} === ${JSON.stringify(textAfterFailure)}`, 'typing after a lost response keeps the buffer');
+  check(await page.eval(`window.__statusMutations === 1 && document.querySelector('[data-testid=save-status]').dataset.status === 'failed'`),
+    '#1009 AC-03 opening details and typing keep the same failure without repeating it');
+  await page.eval(`window.__statusObserver.disconnect()`);
 
   await page.click('#save');
   await gate.release(await gate.next());
   await page.waitStatus('saved');
-  check(paragraphs((await page.draft(workId)).document).at(-1).lines.at(-1).endsWith('Gõ tiếp khi chờ.'), 'deliberate retry saves the current text after reconciliation');
+  check((await page.draft(workId)).document.source === textAfterFailure, 'deliberate retry saves the current text after reconciliation');
   const savedBeforeUnavailable = (await page.draft(workId)).version;
   await page.typeInBody(' Gõ lúc máy chủ tạm nghỉ.');
   await page.click('#save');
@@ -4879,9 +4896,28 @@ async function editorChrome(page) {
     body: Buffer.from(JSON.stringify({ error: { code: 'dependency_unavailable', message: 'CDP fixture' } })).toString('base64'),
   });
   await page.waitStatus('failed');
-  check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === 'Chưa lưu được' &&
+  check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === 'Máy chủ lỗi' &&
     document.querySelector('#editor-save-details').textContent.includes('Máy chủ tạm không phục vụ')`) &&
     (await page.draft(workId)).version === savedBeforeUnavailable, 'injected 503 leaves text unconfirmed and identifies the unavailable server');
+  await page.capture('editor-save-unavailable', { target: '[data-testid=save-status]' });
+  await page.click('#save');
+  await gate.release(await gate.next());
+  await page.waitStatus('saved');
+  const savedBeforeAuth = (await page.draft(workId)).version;
+  await page.typeInBody(' Gõ khi hết phiên.');
+  await page.click('#save');
+  await page.send('Fetch.fulfillRequest', {
+    requestId: await gate.next(), responseCode: 401,
+    responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+    body: Buffer.from(JSON.stringify({ error: { code: 'unauthenticated', message: 'CDP fixture' } })).toString('base64'),
+  });
+  await page.waitStatus('failed');
+  check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === 'Phiên hết hạn' &&
+    document.querySelector('#editor-save-details').textContent.includes('Phiên đăng nhập đã hết')`) &&
+    (await page.eval(source)).endsWith(' Gõ khi hết phiên.') &&
+    (await page.draft(workId)).version === savedBeforeAuth,
+    '#1009 AC-01/AC-04 injected 401 names expired session in save readout while keeping typed text');
+  await page.capture('editor-save-expired', { target: '[data-testid=save-status]' });
   await page.click('#save');
   await gate.release(await gate.next());
   await page.waitStatus('saved');
@@ -4923,7 +4959,8 @@ async function editorChrome(page) {
   await page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/drafts/*', requestStage: 'Request' }] });
   await page.click('#save');
   await page.waitFor(`document.querySelector('#editor-save-details')?.textContent.includes('bị từ chối')`, 'failed reconciliation remains visible');
-  check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === 'Chưa lưu được'`), 'rejected write is distinguishable from an unconfirmed response');
+  check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === 'Bị từ chối'`), 'rejected write is distinguishable from an unconfirmed response');
+  await page.capture('editor-save-rejected', { target: '[data-testid=save-status]' });
   check(writes === 0, 'failed reconciliation cannot write');
   await page.typeInBody(' Chữ còn trên trang.');
   await page.click('#save');
@@ -6463,7 +6500,7 @@ async function draftTags(page, workId) {
   await responses.fail(lost);
   await responses.disable();
   await waitTagStatus(page, 'failed', 'unconfirmed tag save');
-  check((await page.eval(`document.querySelector('[data-testid=save-status]').textContent`)) === 'Chưa lưu được', 'the toolbar says the text is saved and tag save is unconfirmed');
+  check((await page.eval(`document.querySelector('[data-testid=save-status]').textContent`)) === 'Chưa rõ đã lưu', 'the toolbar says the text is saved and tag save is unconfirmed');
   stored = await draftTagsOf(page, workId);
   check(stored.version === 5, 'the dropped answer belonged to a committed save');
   check((await page.eval(`location.pathname`)) === editorPath, 'a lost tag acknowledgement keeps the author in the editor');

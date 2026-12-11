@@ -347,22 +347,28 @@ async function titleValidation(page, { args, check }) {
   const bad = source.replace('Tên hợp lệ', 'ế'.repeat(201));
   await replaceSource(page, bad);
   // #1007 AC-02: Sửa tiêu đề replacing Lưu keeps the paper where the author was writing.
-  const paperWidths = [390, 1280, 1440];
+  const paperWidths = [320, 390, 1280, 1440];
   const restoreWidth = await page.eval('innerWidth');
+  const restoreFont = await page.eval('document.documentElement.style.fontSize');
   const paperTops = async () => {
     const tops = [];
     for (const width of paperWidths) {
       await page.viewport(width, 900);
+      await page.eval(`document.documentElement.style.fontSize = '${width === 320 ? 200 : 100}%'`);
       tops.push(await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
         resolve(document.querySelector('#editor-paper').getBoundingClientRect().top + scrollY))))`));
     }
     await page.viewport(restoreWidth, 900);
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(restoreFont)}`);
     return tops;
   };
   const beforeRecovery = await paperTops();
   await page.eval("document.querySelector('#save').focus()");
   await page.key('Enter');
   await page.waitFor("document.querySelector('#editor-body-title-error')?.checkVisibility()", '#263 visible H1 error beside the body');
+  check(await page.eval("document.querySelector('[data-testid=save-status]').textContent === 'Tiêu đề cần sửa'"),
+    '#1009 AC-01 title error names itself in the save readout');
+  await page.capture('editor-save-invalid-title', { target: '[data-testid=save-status]' });
   const shown = await page.draft(id);
   check(shown.version === 2 && shown.document.source === source &&
     await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(bad)} &&

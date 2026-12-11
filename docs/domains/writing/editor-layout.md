@@ -25,19 +25,29 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   Chip và nút giữ `radius-full`. Chủ đề trống
   chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
   từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
-- Lưu yên lặng (#593 AC-12–14, [VDR-EDITOR-SAVE-PROJECTION@r2](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml)
-  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”. Readout giữ bề ngang
+- Lưu yên lặng (#593 AC-12–14, [#1009](https://github.com/loveoverflowcom/vink/issues/1009),
+  [VDR-EDITOR-SAVE-PROJECTION@r3](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml)
+  `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.
+  Khi lưu không thành, readout nói rõ loại sự cố bằng chữ ngay trên thanh lưu (CHOICE-03 đề xuất chờ chủ
+  sản phẩm chốt): “Mất kết nối” (`Offline`), “Chưa rõ đã lưu” (`Network`, `Unexpected`), “Máy chủ lỗi”
+  (`Unavailable`), “Phiên hết hạn” (`Unauthenticated`), “Bị từ chối” (`Forbidden`, `NotFound`, `Invalid`),
+  “Tiêu đề cần sửa” (`InvalidTitle`), “Thẻ bị từ chối” (`TagStatus::Refused`) và lỗi tải thẻ
+  (“Lỗi tải thẻ” hoặc theo loại lỗi mạng/máy chủ/phiên/từ chối). Các hành động (Lưu, Thử lưu lại,
+  Sửa tiêu đề, Xử lý xung đột…), chuyển focus và hộp thoại rời trang giữ nguyên. Readout giữ bề ngang
   dành sẵn. Ô hành động luôn giữ chiều cao nút nên giấy không nhảy khi Lưu, Thử lại hay Sửa tiêu đề
   xuất hiện. Khi vùng Editor rộng từ 64rem (bảng tùy chọn docked, thanh đầu trang ít nhất 45,75rem; gồm
   1280/1440 CSS px với chữ 100%), ô này không giữ chỗ bề ngang lúc trống: thanh lưu nới về phía tên màn,
   còn mép cuối thanh và Chi tiết lưu đứng yên ([#1007](https://github.com/loveoverflowcom/vink/issues/1007), CHOICE-01 A).
   Hẹp hơn, kể cả khi phóng chữ, ô hành động vẫn giữ bề ngang dành sẵn để thanh lưu xếp hàng như nhau ở
-  mọi trạng thái lưu. Ở màn hẹp, hàng thanh lưu lúc clean chỉ còn icon Chi tiết lưu
+  mọi trạng thái lưu. Khi vùng Editor rộng tối đa 15rem, dành chỗ cho hai dòng nhãn và thu gọn
+  khoảng đệm nút để cả “Chưa rõ đã lưu” và “Thử lưu lại” vừa ở 320px với chữ 200%.
+  Ở màn hẹp, hàng thanh lưu lúc clean chỉ còn icon Chi tiết lưu
   (đánh đổi có chủ đích: tránh xô chữ khi đang gõ). Chi tiết lưu dùng icon thông tin, khác ⋮ của Quản lý
   và khác “…” của menu. Autosave chữ sau lần gửi đầu: 5 giây sau lần
   gõ cuối readout yên lặng nhưng nút Lưu vẫn còn; lượt gửi của timer chỉ hiện “Đang lưu” khi quá
   1,2 giây. Hết 5 giây mà timer chưa gửi được (IME đang soạn, hộp thoại rời trang, tài khoản chưa xác
-  nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, không đọc lượt lưu thành công;
+  nhận) thì hiện “Chưa lưu”. Live region `role=status` luôn có mặt, thông báo một lần khi chuyển
+  sang lỗi, giữ yên khi gõ tiếp với cùng lỗi và khi lưu thành công.
   `#save-slot[data-status]` và `#work-info[data-tag-status]` giữ trạng thái thật cho owner và test.
   Focus rơi về “Chi tiết lưu” khi nút Lưu đang focus biến mất sau ACK.
 - Dạng bài dùng select, giữ tối đa ba chủ đề và giữ ô tìm/chip đã chọn khi gập bảng. Định dạng giữ
