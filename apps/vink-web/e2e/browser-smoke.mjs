@@ -4874,18 +4874,19 @@ async function editorChrome(page) {
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
   await page.eval(`document.querySelector('#editor-save-details').open=false;document.documentElement.style.fontSize=''`);
   await page.viewport(1440);
-  const failedBodyBeforeTyping = await page.body();
-  await page.typeInBody('x');
-  await page.key('z', page.mod);
-  await page.eval(`new Promise(r => requestAnimationFrame(r))`);
-  check(await page.eval(`window.__statusMutations === 1`) && (await page.body()) === failedBodyBeforeTyping,
-    '#1009 AC-03 opening details, typing and undo keep the same failure without repeating it');
+  // CodeMirror only mounts the visible lines. Read its document across viewport changes.
+  const source = "document.querySelector('.cm-content').cmTile.root.view.state.doc.toString()";
+  const textAfterFailure = await page.eval(source) + ' Viết tiếp sau lỗi.';
+  await page.typeInBody(' Viết tiếp sau lỗi.');
+  await page.waitFor(`${source} === ${JSON.stringify(textAfterFailure)}`, 'typing after a lost response keeps the buffer');
+  check(await page.eval(`window.__statusMutations === 1 && document.querySelector('[data-testid=save-status]').dataset.status === 'failed'`),
+    '#1009 AC-03 opening details and typing keep the same failure without repeating it');
   await page.eval(`window.__statusObserver.disconnect()`);
 
   await page.click('#save');
   await gate.release(await gate.next());
   await page.waitStatus('saved');
-  check(paragraphs((await page.draft(workId)).document).at(-1).lines.at(-1).endsWith('Gõ tiếp khi chờ.'), 'deliberate retry saves the current text after reconciliation');
+  check((await page.draft(workId)).document.source === textAfterFailure, 'deliberate retry saves the current text after reconciliation');
   const savedBeforeUnavailable = (await page.draft(workId)).version;
   await page.typeInBody(' Gõ lúc máy chủ tạm nghỉ.');
   await page.click('#save');
@@ -4913,7 +4914,7 @@ async function editorChrome(page) {
   await page.waitStatus('failed');
   check(await page.eval(`document.querySelector('[data-testid=save-status]').textContent === 'Phiên hết hạn' &&
     document.querySelector('#editor-save-details').textContent.includes('Phiên đăng nhập đã hết')`) &&
-    (await page.body()).endsWith(' Gõ khi hết phiên.') &&
+    (await page.eval(source)).endsWith(' Gõ khi hết phiên.') &&
     (await page.draft(workId)).version === savedBeforeAuth,
     '#1009 AC-01/AC-04 injected 401 names expired session in save readout while keeping typed text');
   await page.capture('editor-save-expired', { target: '[data-testid=save-status]' });
