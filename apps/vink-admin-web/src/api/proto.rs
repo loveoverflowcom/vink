@@ -218,7 +218,7 @@ mod tests {
     }
 
     /// #1029: the overview decodes from the provider's bytes; the page itself is #1030, the group
-    /// rows and the content block #1031.
+    /// rows and the content block #1031, the responses block and its Top rows #1032.
     #[test]
     fn receives_the_staff_analytics_overview() {
         let overview = fixture::<analytics::Overview>("staff.analytics.overview");
@@ -245,7 +245,19 @@ mod tests {
         let content = overview.content.unwrap();
         assert_eq!(content.new_works.unwrap().value, Some(12));
         assert_eq!(content.excluded_works.unwrap().value, Some(3));
-        let unshipped = overview.responses.unwrap().root_comments.unwrap();
+        let responses = overview.responses.unwrap();
+        let roots = responses.root_comments.unwrap();
+        assert_eq!(roots.status.unwrap().state(), analytics::State::Observed);
+        assert_eq!(roots.value, Some(21));
+        let top: Vec<_> = responses
+            .top_commented
+            .unwrap()
+            .top
+            .iter()
+            .map(|row| (row.rank, row.value, row.root_comments, row.replies))
+            .collect();
+        assert_eq!(top, [(1, 13, Some(4), Some(9))]);
+        let unshipped = overview.members.unwrap().new_accounts.unwrap();
         assert_eq!(
             unshipped.status.unwrap().state(),
             analytics::State::NotImplemented

@@ -357,14 +357,43 @@ impl GroupRow {
     }
 }
 
-/// A table: its state and, for a group table that shows values, its rows (#1031). The Top tables
-/// add their rows in #1032.
+/// One row of a Top table (#1032): a work, its current public title and the table's unit.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct TopRow {
+    pub rank: i32,
+    pub work_id: String,
+    pub title: String,
+    /// Thấm, or public root comments plus replies.
+    pub value: i64,
+    /// `top_commented` only: the two parts of `value`.
+    pub root_comments: Option<i64>,
+    pub replies: Option<i64>,
+}
+
+impl TopRow {
+    fn from_wire(value: wire::TopRow) -> Self {
+        Self {
+            rank: value.rank,
+            work_id: value.work_id,
+            title: value.title,
+            value: value.value,
+            root_comments: value.root_comments,
+            replies: value.replies,
+        }
+    }
+}
+
+/// A table: its state and, while it shows values, its rows: `groups` for a group table (#1031),
+/// `top` for a Top table (#1032).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Table {
     #[serde(default)]
     pub status: Status,
     #[serde(default)]
     pub groups: Vec<GroupRow>,
+    #[serde(default)]
+    pub top: Vec<TopRow>,
 }
 
 impl Table {
@@ -375,6 +404,17 @@ impl Table {
         Self {
             status: Status::from_wire(value.status),
             groups: value.groups.into_iter().map(GroupRow::from_wire).collect(),
+            top: value.top.into_iter().map(TopRow::from_wire).collect(),
+        }
+    }
+
+    /// The Top rows, only while the table's state shows values: rows sent beside a state that
+    /// shows none are never drawn.
+    pub fn shown_top(&self) -> &[TopRow] {
+        if self.status.state.shows_value() {
+            &self.top
+        } else {
+            &[]
         }
     }
 }
@@ -581,8 +621,23 @@ pub(crate) mod tests {
         );
         assert_eq!(json.content.new_works.shown(), Some(12));
         assert_eq!(json.content.excluded_works.shown(), Some(3));
+        // #1032: the Top tables and the comments of the period.
+        assert_eq!(json.responses.root_comments.shown(), Some(21));
+        assert_eq!(json.responses.replies.shown(), Some(105));
+        let top: Vec<_> = json
+            .responses
+            .top_commented
+            .shown_top()
+            .iter()
+            .map(|row| (row.rank, row.value, row.root_comments, row.replies))
+            .collect();
+        assert_eq!(top, [(1, 13, Some(4), Some(9))]);
+        let endorsed = json.responses.top_endorsed.shown_top();
+        assert_eq!(endorsed.len(), 1);
+        assert_eq!(endorsed[0].title, "[Mẫu] Mưa trên phố cũ");
+        assert_eq!((endorsed[0].value, endorsed[0].replies), (12, None));
         assert_eq!(
-            json.responses.root_comments.status.state,
+            json.members.new_accounts.status.state,
             State::NotImplemented
         );
         let groups: Vec<_> = json
@@ -607,6 +662,28 @@ pub(crate) mod tests {
             Some(Comparison::Delta)
         );
         assert_eq!(json.traffic.https_url(), Some("https://stats.example/vink"));
+    }
+
+    #[test]
+    fn top_rows_beside_a_state_without_values_are_never_drawn() {
+        let table = |state: &str| -> Table {
+            serde_json::from_value(serde_json::json!({
+                "status": { "state": state },
+                "top": [{ "rank": 1, "work_id": "w", "title": "Mùa thu", "value": 4 }]
+            }))
+            .unwrap()
+        };
+        assert_eq!(table("observed").shown_top().len(), 1);
+        assert_eq!(table("partial").shown_top().len(), 1);
+        for state in [
+            "suppressed",
+            "unavailable",
+            "not_collected",
+            "disabled",
+            "whatever",
+        ] {
+            assert!(table(state).shown_top().is_empty(), "{state}");
+        }
     }
 
     #[test]

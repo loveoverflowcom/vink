@@ -200,7 +200,8 @@
             "change": null
           }
         }
-      ]
+      ],
+      "top": []
     },
     "by_theme": {
       "status": {
@@ -234,7 +235,8 @@
             }
           }
         }
-      ]
+      ],
+      "top": []
     }
   },
   "content": {
@@ -322,58 +324,78 @@
   "responses": {
     "top_endorsed": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "groups": []
+      "groups": [],
+      "top": [
+        {
+          "rank": 1,
+          "work_id": "33333333-3333-4333-8333-333333333333",
+          "title": "[Mẫu] Mưa trên phố cũ",
+          "value": 12,
+          "root_comments": null,
+          "replies": null
+        }
+      ]
     },
     "top_commented": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "groups": []
+      "groups": [],
+      "top": [
+        {
+          "rank": 1,
+          "work_id": "33333333-3333-4333-8333-333333333333",
+          "title": "[Mẫu] Mưa trên phố cũ",
+          "value": 13,
+          "root_comments": 4,
+          "replies": 9
+        }
+      ]
     },
     "root_comments": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 21,
       "change": {
-        "comparison": "unavailable",
-        "absolute": null,
-        "relative_numerator": null,
-        "relative_denominator": null
+        "comparison": "delta",
+        "absolute": 0,
+        "relative_numerator": 0,
+        "relative_denominator": 21
       }
     },
     "replies": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-01T00:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 105,
       "change": {
-        "comparison": "unavailable",
-        "absolute": null,
-        "relative_numerator": null,
-        "relative_denominator": null
+        "comparison": "delta",
+        "absolute": 49,
+        "relative_numerator": 49,
+        "relative_denominator": 56
       }
     }
   },

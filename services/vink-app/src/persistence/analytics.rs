@@ -25,6 +25,9 @@
 //!
 //! [`read_views`] and [`read_content`] are the Staff overview's reads (#1029, #1031): the source
 //! state and the rows of a block at one read-only snapshot.
+//!
+//! [`responses`] is a second source with its own lease, watermark and failure (#1032): public
+//! comments by day and the Top candidates.
 
 use sqlx::postgres::PgPool;
 use sqlx::{Postgres, Transaction};
@@ -33,6 +36,8 @@ use uuid::Uuid;
 
 use crate::domain::analytics::period::{self, DayRange};
 use crate::domain::analytics::window::Window;
+
+pub mod responses;
 
 /// Days recomputed by one transaction. The grouped recompute (#1031) costs about 0.35 s to classify
 /// every readable work plus 50 ms a day at five times the first-year target (#1026, `large`):
@@ -124,9 +129,10 @@ pub enum Clock {
     At(OffsetDateTime),
 }
 
+/// The outcome of one pass over a source: its report, or nothing when another worker held it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pass {
-    Done(PassReport),
+pub enum Pass<R = PassReport> {
+    Done(R),
     /// Another worker holds the lease; nothing was written.
     Busy,
 }
@@ -136,7 +142,7 @@ pub async fn pass(pool: &PgPool, bounds: Bounds, clock: Clock) -> Result<Pass, F
     let holder = Uuid::new_v4();
     let result = run(pool, bounds, clock, holder).await;
     if let Err(failure) = result {
-        record_failure(pool, bounds, holder, failure).await;
+        record_failure(pool, bounds, SOURCE, holder, failure).await;
     }
     result
 }
@@ -172,7 +178,7 @@ async fn run(pool: &PgPool, bounds: Bounds, clock: Clock, holder: Uuid) -> Resul
         .flat_map(|range| range.chunks_newest_first(CHUNK_DAYS))
     {
         let mut tx = begin(pool, bounds).await?;
-        if !holds(&mut tx, holder).await? {
+        if !holds(&mut tx, SOURCE, holder).await? {
             return Ok(Pass::Busy);
         }
         recompute(&mut tx, chunk).await.map_err(failed)?;
@@ -184,7 +190,7 @@ async fn run(pool: &PgPool, bounds: Bounds, clock: Clock, holder: Uuid) -> Resul
     let windows = windows(period::day_of(started));
     for window in &windows {
         let mut tx = begin(pool, bounds).await?;
-        if !holds(&mut tx, holder).await? {
+        if !holds(&mut tx, SOURCE, holder).await? {
             return Ok(Pass::Busy);
         }
         recompute_window(&mut tx, *window).await.map_err(failed)?;
@@ -193,7 +199,7 @@ async fn run(pool: &PgPool, bounds: Bounds, clock: Clock, holder: Uuid) -> Resul
     }
 
     let mut tx = begin(pool, bounds).await?;
-    if !holds(&mut tx, holder).await? {
+    if !holds(&mut tx, SOURCE, holder).await? {
         return Ok(Pass::Busy);
     }
     let oldest = period::oldest_retained(started);
@@ -250,12 +256,17 @@ async fn begin(pool: &PgPool, bounds: Bounds) -> Result<Transaction<'static, Pos
     Ok(tx)
 }
 
-/// Whether this pass still holds the lease; the row lock orders the chunks of overlapping passes.
-async fn holds(tx: &mut Transaction<'static, Postgres>, holder: Uuid) -> Result<bool, Failure> {
+/// Whether this pass still holds the lease of `source`; the row lock orders the chunks of
+/// overlapping passes.
+async fn holds(
+    tx: &mut Transaction<'static, Postgres>,
+    source: &str,
+    holder: Uuid,
+) -> Result<bool, Failure> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM analytics_source_state WHERE source = $1 AND lease_holder = $2 FOR UPDATE",
     )
-    .bind(SOURCE)
+    .bind(source)
     .bind(holder)
     .fetch_optional(&mut **tx)
     .await
@@ -460,7 +471,13 @@ SELECT $1, $2,
 
 /// Best effort and bounded like the pass: a pass that cannot reach the database cannot record
 /// that either. A lease another worker still holds is left alone.
-async fn record_failure(pool: &PgPool, bounds: Bounds, holder: Uuid, failure: Failure) {
+async fn record_failure(
+    pool: &PgPool,
+    bounds: Bounds,
+    source: &'static str,
+    holder: Uuid,
+    failure: Failure,
+) {
     let recorded: Result<(), Failure> = async {
         let failed = |error: sqlx::Error| Failure::of(&error);
         let mut tx = begin(pool, bounds).await?;
@@ -470,7 +487,7 @@ async fn record_failure(pool: &PgPool, bounds: Bounds, holder: Uuid, failure: Fa
               WHERE source = $1
                 AND (lease_holder = $2 OR lease_until IS NULL OR lease_until < now())",
         )
-        .bind(SOURCE)
+        .bind(source)
         .bind(holder)
         .bind(failure.as_str())
         .execute(&mut *tx)
@@ -481,6 +498,7 @@ async fn record_failure(pool: &PgPool, bounds: Bounds, holder: Uuid, failure: Fa
     .await;
     if let Err(also) = recorded {
         tracing::warn!(
+            source,
             failure = failure.as_str(),
             recording = also.as_str(),
             "analytics failure could not be recorded"
@@ -488,17 +506,17 @@ async fn record_failure(pool: &PgPool, bounds: Bounds, holder: Uuid, failure: Fa
     }
 }
 
-/// Record that the worker runs with the job switched off, so the Staff read can say so.
+/// Record that the worker runs with the job switched off, so the Staff read can say so. Every
+/// source of the job is off; the next pass of each clears its own mark.
 pub async fn mark_disabled(pool: &PgPool) -> Result<(), Failure> {
-    sqlx::query("UPDATE analytics_source_state SET disabled_at = now() WHERE source = $1")
-        .bind(SOURCE)
+    sqlx::query("UPDATE analytics_source_state SET disabled_at = now()")
         .execute(pool)
         .await
         .map(|_| ())
         .map_err(|error| Failure::of(&error))
 }
 
-/// The views source as the Staff read sees it (#1029).
+/// An analytics source as the Staff read sees it (#1029).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SourceState {
     pub coverage_from: Option<OffsetDateTime>,
@@ -606,10 +624,11 @@ impl Failure {
     }
 }
 
-/// A read-only repeatable-read transaction bounded by `statement_timeout_ms`, and the source
-/// state at its snapshot.
+/// A read-only repeatable-read transaction bounded by `statement_timeout_ms`, and the state of
+/// `source` at its snapshot.
 async fn read_snapshot(
     pool: &PgPool,
+    source: &str,
     statement_timeout_ms: u32,
 ) -> Result<(Transaction<'static, Postgres>, SourceState), Failure> {
     let failed = |error: sqlx::Error| Failure::of(&error);
@@ -632,7 +651,7 @@ async fn read_snapshot(
         "SELECT coverage_from, watermark, failure, disabled_at IS NOT NULL
            FROM analytics_source_state WHERE source = $1",
     )
-    .bind(SOURCE)
+    .bind(source)
     .fetch_optional(&mut *tx)
     .await
     .map_err(failed)?
@@ -664,7 +683,7 @@ pub async fn read_views(
     statement_timeout_ms: u32,
 ) -> Result<ViewsRead, Failure> {
     let failed = |error: sqlx::Error| Failure::of(&error);
-    let (mut tx, source) = read_snapshot(pool, statement_timeout_ms).await?;
+    let (mut tx, source) = read_snapshot(pool, SOURCE, statement_timeout_ms).await?;
     let rows: Vec<(time::Date, i64, i64, i64)> = sqlx::query_as(
         "SELECT day, views, works, authors FROM analytics_view_days
           WHERE day BETWEEN $1 AND $2 ORDER BY day",
@@ -763,7 +782,7 @@ pub async fn read_content(
     statement_timeout_ms: u32,
 ) -> Result<ContentRead, Failure> {
     let failed = |error: sqlx::Error| Failure::of(&error);
-    let (mut tx, source) = read_snapshot(pool, statement_timeout_ms).await?;
+    let (mut tx, source) = read_snapshot(pool, SOURCE, statement_timeout_ms).await?;
     let lasts: Vec<time::Date> = windows.iter().map(|w| w.last()).collect();
     let lengths: Vec<i16> = windows.iter().map(|w| w.days()).collect();
     type Row = (

@@ -52,7 +52,7 @@ pub(super) fn read_range(period: Period) -> Option<DayRange> {
     DayRange::new(first, range.last())
 }
 
-fn days_of(period: Period) -> Option<DayRange> {
+pub(super) fn days_of(period: Period) -> Option<DayRange> {
     match period {
         Period::Whole(range) => Some(range),
         Period::Today(today) => DayRange::new(today, today),
@@ -60,7 +60,7 @@ fn days_of(period: Period) -> Option<DayRange> {
 }
 
 /// One day of `period` as a period of its own; today stays provisional up to the watermark.
-fn day_period(period: Period, day: Date) -> Option<Period> {
+pub(super) fn day_period(period: Period, day: Date) -> Option<Period> {
     match period {
         Period::Whole(_) => DayRange::new(day, day).map(Period::Whole),
         Period::Today(_) => Some(period),

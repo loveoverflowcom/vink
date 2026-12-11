@@ -65,6 +65,7 @@ const USER_REPORTS_MIGRATION: i64 = 20261226000000;
 const DRAFT_KEY_UNICODE_MIGRATION: i64 = 20261227000000;
 const ANALYTICS_VIEWS_MIGRATION: i64 = 20261228000000;
 const ANALYTICS_GROUPS_MIGRATION: i64 = 20261229000000;
+const ANALYTICS_RESPONSES_MIGRATION: i64 = 20261230000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
 const COMMENT_FORMAT_MIGRATION: i64 = 20261206000000;
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -81,6 +82,8 @@ mod analytics_fixture;
 mod analytics_groups;
 #[path = "postgres/analytics_measure.rs"]
 mod analytics_measure;
+#[path = "postgres/analytics_responses.rs"]
+mod analytics_responses;
 #[path = "postgres/analytics_views.rs"]
 mod analytics_views;
 #[path = "postgres/author_delete.rs"]

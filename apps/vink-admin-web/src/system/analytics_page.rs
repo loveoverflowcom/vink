@@ -16,7 +16,7 @@ use vink_ui::{
 use super::analytics::{
     Reader, Settle, Shown, change_line, count_shown, coverage_line, day_cell, days_summary,
     group_cell, group_label, group_table_shown, period_label, period_line, rate_sample, rate_shown,
-    status_notes, table_shown, vietnam_day,
+    status_notes, top_cell, top_notes, top_table_shown, top_title, vietnam_day,
 };
 use crate::api::analytics::{self as wire, Count, Day, Overview, Period, Rate, Table};
 use crate::session::AdminSession;
@@ -189,9 +189,11 @@ fn Blocks(overview: Overview) -> impl IntoView {
                 </dl>
             </Block>
             <Block id="analytics-responses" title="Phản hồi">
+                <TopTable id="analytics-responses-top-endorsed" name="Top Thấm hiện tại" head="Thấm"
+                    unit="Thấm" table=responses.top_endorsed empty="Chưa tác phẩm nào có Thấm" />
+                <TopTable id="analytics-responses-top-commented" name="Top nhận xét công khai" head="Nhận xét"
+                    unit="nhận xét" table=responses.top_commented empty="Chưa tác phẩm nào có nhận xét công khai" />
                 <dl class="vk-admin-metrics">
-                    <TableTile id="analytics-responses-top-endorsed" name="Top Thấm hiện tại" table=responses.top_endorsed />
-                    <TableTile id="analytics-responses-top-commented" name="Top nhận xét công khai" table=responses.top_commented />
                     <CountTile id="analytics-responses-roots" name="Nhận xét gốc còn công khai" count=responses.root_comments unit="nhận xét" />
                     <CountTile id="analytics-responses-replies" name="Phản hồi còn công khai" count=responses.replies unit="phản hồi" />
                 </dl>
@@ -308,17 +310,58 @@ fn RateTile(id: &'static str, name: &'static str, rate: Rate, unit: &'static str
     }
 }
 
-/// A ranked Top table: this revision publishes its state only; #1032 adds rows.
+/// A Top table (#1032): ranked rows while it has some, the state's words otherwise. The rows are
+/// current at the source's watermark, whatever the period.
 #[component]
-fn TableTile(id: &'static str, name: &'static str, table: Table) -> impl IntoView {
-    let shown = table_shown(&table.status);
+fn TopTable(
+    id: &'static str,
+    name: &'static str,
+    head: &'static str,
+    unit: &'static str,
+    table: Table,
+    empty: &'static str,
+) -> impl IntoView {
+    let notes = top_notes(&table.status);
+    let rows = table.shown_top().to_vec();
+    if rows.is_empty() {
+        let shown = top_table_shown(&table, empty);
+        return view! {
+            <dl class="vk-admin-metrics">
+                <div id=id class="vk-admin-metric" data-state=table.status.state.key() data-rows="0">
+                    <dt class="vk-admin-metric__name">{name}</dt>
+                    {value_line(&shown)}
+                    {note_lines(notes)}
+                </div>
+            </dl>
+        }
+        .into_any();
+    }
+    let count = rows.len().to_string();
     view! {
-        <div id=id class="vk-admin-metric" data-state=table.status.state.key()>
-            <dt class="vk-admin-metric__name">{name}</dt>
-            {value_line(&shown)}
-            {note_lines(status_notes(&table.status))}
+        <div class="vk-admin-analytics__group">
+            <table id=id class="vk-admin-days" data-state=table.status.state.key() data-rows=count>
+                <caption>{name}</caption>
+                <thead>
+                    <tr><th scope="col">"Hạng"</th><th scope="col">"Tác phẩm"</th><th scope="col">{head}</th></tr>
+                </thead>
+                <tbody>
+                    {rows.into_iter().map(|row| {
+                        let title = top_title(&row);
+                        let cell = top_cell(&row, unit);
+                        view! {
+                            <tr data-work=row.work_id.clone() data-value=row.value.to_string()>
+                                <td>{row.rank}</td>
+                                <th scope="row">{title}</th>
+                                <td>{cell}</td>
+                            </tr>
+                        }
+                    }).collect_view()}
+                </tbody>
+            </table>
+            {notes.into_iter().map(|line| view! { <p class="vk-admin-summary">{line}</p> }).collect_view()}
         </div>
     }
+    .into_any()
 }
 
 /// A group table (#1031): a two-column table while it has rows, the state's words otherwise.

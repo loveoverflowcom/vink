@@ -292,8 +292,8 @@ fn published(
     let labels = Labels::of(read);
     let suppressed = || TableDto::empty(StatusDto::new(Status::Suppressed, facts));
     let observed = |rows| TableDto {
-        status: StatusDto::new(current.status, facts),
         groups: rows,
+        ..TableDto::empty(StatusDto::new(current.status, facts))
     };
 
     let by_form = match &shown.forms {

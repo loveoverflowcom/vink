@@ -2,15 +2,19 @@
 //! the change and the independence of the blocks. PostgreSQL, admission and the HTTP route are
 //! `tests/postgres/staff_session/analytics.rs`.
 
+use std::collections::BTreeSet;
+
 use time::macros::{date, datetime};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::content::ContentInput;
+use super::responses::ResponsesInput;
 use super::views::{self, ViewsInput};
 use super::*;
 use crate::domain::analytics::period::PeriodKind;
 use crate::domain::analytics::window::Window;
+use crate::persistence::analytics::responses::{Board, CommentDay, ResponsesRead, TopCandidate};
 use crate::persistence::analytics::{
     AtomDay, ContentRead, ContentWindow, GroupDay, GroupKey, GroupLabel, SourceState, ViewDay,
     ViewsRead,
@@ -181,9 +185,113 @@ fn content_read(source: SourceState) -> ContentInput {
     })
 }
 
-fn overview_with(period: PeriodDto, input: &ViewsInput, content: &ContentInput) -> OverviewDto {
+/// Works of the Top fixture, in ascending id order.
+const WORK_A: Uuid = Uuid::from_u128(0xb1000000_0000_4000_8000_000000000001);
+const WORK_B: Uuid = Uuid::from_u128(0xb1000000_0000_4000_8000_000000000002);
+const WORK_C: Uuid = Uuid::from_u128(0xb1000000_0000_4000_8000_000000000003);
+const WORK_D: Uuid = Uuid::from_u128(0xb1000000_0000_4000_8000_000000000004);
+
+/// Fifteen comment days from 26/11 to today: 3 roots and 5 + n replies on day n.
+fn comment_days() -> Vec<CommentDay> {
+    (0..15)
+        .map(|n| CommentDay {
+            day: date!(2026 - 11 - 26) + Duration::days(n),
+            roots: 3,
+            replies: 5 + n as u64,
+        })
+        .collect()
+}
+
+fn candidate(
+    board: Board,
+    rank: u16,
+    work: Uuid,
+    value: u64,
+    split: Option<(u64, u64)>,
+    title: Option<&str>,
+) -> TopCandidate {
+    TopCandidate {
+        board,
+        rank,
+        work,
+        value,
+        split,
+        title: title.map(str::to_owned),
+    }
+}
+
+/// The Top fixture as the job stored it and the read checked it: B and A tie on Thấm (A ranks
+/// first by id), C left the public catalog since the pass; A and D lead the comments.
+fn candidates() -> Vec<TopCandidate> {
+    vec![
+        candidate(
+            Board::Commented,
+            1,
+            WORK_A,
+            13,
+            Some((4, 9)),
+            Some("Mùa thu Hà Nội"),
+        ),
+        candidate(
+            Board::Commented,
+            2,
+            WORK_D,
+            3,
+            Some((2, 1)),
+            Some("Thư gửi mẹ"),
+        ),
+        candidate(Board::Endorsed, 1, WORK_A, 12, None, Some("Mùa thu Hà Nội")),
+        candidate(Board::Endorsed, 2, WORK_B, 12, None, Some("Bến sông quê")),
+        candidate(Board::Endorsed, 3, WORK_C, 7, None, None),
+    ]
+}
+
+/// The candidates behind `staff.analytics.overview.json`, which the PostgreSQL contract test
+/// reproduces: the seed's public sample work leads both tables; C, second by Thấm at the pass,
+/// is no longer readable.
+fn golden_candidates() -> Vec<TopCandidate> {
+    let title = Some(crate::dev_seed::SAMPLE_TITLE);
+    let sample = crate::dev_seed::SAMPLE_WORK;
+    vec![
+        candidate(Board::Commented, 1, sample, 13, Some((4, 9)), title),
+        candidate(Board::Endorsed, 1, sample, 12, None, title),
+        candidate(Board::Endorsed, 2, WORK_C, 7, None, None),
+    ]
+}
+
+fn responses_read(source: SourceState) -> ResponsesInput {
+    ResponsesInput::Read(ResponsesRead {
+        source,
+        days: comment_days(),
+        candidates: golden_candidates(),
+    })
+}
+
+fn with_candidates(candidates: Vec<TopCandidate>) -> ResponsesInput {
+    ResponsesInput::Read(ResponsesRead {
+        source: fresh(),
+        days: comment_days(),
+        candidates,
+    })
+}
+
+fn overview_all(
+    period: PeriodDto,
+    input: &ViewsInput,
+    content: &ContentInput,
+    responses: &ResponsesInput,
+) -> OverviewDto {
     let resolved = Period::resolve(period.kind(), NOW).unwrap();
-    overview_dto(period, resolved, input, content, Some(TRAFFIC), NOW)
+    let inputs = Inputs {
+        views: input,
+        content,
+        responses,
+    };
+    overview_dto(period, resolved, inputs, Some(TRAFFIC), NOW)
+}
+
+fn overview_with(period: PeriodDto, input: &ViewsInput, content: &ContentInput) -> OverviewDto {
+    overview_all(period, input, content, &responses_read(fresh()))
 }
 
 fn overview(period: PeriodDto, input: &ViewsInput) -> OverviewDto {
@@ -516,6 +624,10 @@ fn missing_sources_carry_their_state_and_reason_never_a_value() {
         );
         // A failing views source changes only its own block.
         assert_eq!(overview.content, week(&read(fresh(), Vec::new())).content);
+        assert_eq!(
+            overview.responses,
+            week(&read(fresh(), Vec::new())).responses
+        );
         assert_eq!(overview.traffic.dashboard_url.as_deref(), Some(TRAFFIC));
     }
 }
@@ -567,7 +679,7 @@ fn a_thirty_day_period_reads_sixty_days() {
 fn unshipped_blocks_are_not_implemented_and_never_zero() {
     let overview = fixture_overview();
     let json = serde_json::to_value(&overview).unwrap();
-    for block in ["responses", "members", "search"] {
+    for block in ["members", "search"] {
         let mut stack = vec![&json[block]];
         let mut cells = 0;
         while let Some(value) = stack.pop() {
@@ -590,16 +702,9 @@ fn unshipped_blocks_are_not_implemented_and_never_zero() {
     }
     assert_eq!(overview.members.contributors_day.change, None);
     assert_eq!(
-        overview.responses.root_comments.change.unwrap().comparison,
+        overview.members.new_accounts.change.unwrap().comparison,
         ComparisonDto::Unavailable
     );
-    for table in ["top_endorsed", "top_commented"] {
-        assert_eq!(
-            json["responses"][table]["groups"],
-            serde_json::json!([]),
-            "{table}"
-        );
-    }
 }
 
 #[test]
@@ -905,4 +1010,297 @@ fn a_window_no_pass_computed_is_not_zero() {
         Some(ReasonDto::ReadCapacity)
     );
     assert_eq!(failed.views.site.value, Some(770));
+}
+
+fn responses_of(period: PeriodDto, responses: &ResponsesInput) -> ResponsesBlockDto {
+    let days = read(fresh(), rows(date!(2026 - 11 - 26), 14));
+    overview_all(period, &days, &content_read(fresh()), responses).responses
+}
+
+/// `(rank, work, title, value, roots, replies)` of a Top row.
+type Row<'a> = (i32, Uuid, &'a str, i64, Option<i64>, Option<i64>);
+
+fn top_rows(table: &TableDto) -> Vec<Row<'_>> {
+    table
+        .top
+        .iter()
+        .map(|row| {
+            (
+                row.rank,
+                Uuid::parse_str(&row.work_id).unwrap(),
+                row.title.as_str(),
+                row.value,
+                row.root_comments,
+                row.replies,
+            )
+        })
+        .collect()
+}
+
+/// #1032 AC-01: the read ranks the candidates still eligible, ties by work id; a candidate that
+/// left the catalog since the pass is gone; the tables are current, the same for every period,
+/// and never compared.
+#[test]
+fn top_tables_rank_the_eligible_candidates_by_value_then_work() {
+    let block = responses_of(PeriodDto::Last7Days, &with_candidates(candidates()));
+    assert_eq!(block.top_endorsed.status.state, StateDto::Observed);
+    assert_eq!(
+        top_rows(&block.top_endorsed),
+        [
+            (1, WORK_A, "Mùa thu Hà Nội", 12, None, None),
+            (2, WORK_B, "Bến sông quê", 12, None, None),
+        ]
+    );
+    assert_eq!(
+        top_rows(&block.top_commented),
+        [
+            (1, WORK_A, "Mùa thu Hà Nội", 13, Some(4), Some(9)),
+            (2, WORK_D, "Thư gửi mẹ", 3, Some(2), Some(1)),
+        ]
+    );
+    assert!(block.top_endorsed.groups.is_empty());
+    for period in [PeriodDto::Today, PeriodDto::Last30Days] {
+        let other = responses_of(period, &with_candidates(candidates()));
+        assert_eq!(other.top_endorsed, block.top_endorsed);
+        assert_eq!(other.top_commented, block.top_commented);
+    }
+
+    // Stored in another order, the same facts give the same table.
+    let mut shuffled = candidates();
+    shuffled.reverse();
+    let input = with_candidates(shuffled);
+    assert_eq!(
+        responses_of(PeriodDto::Last7Days, &input).top_endorsed,
+        block.top_endorsed
+    );
+
+    // No candidate at all is a real empty table, not a missing one.
+    let empty = responses_of(PeriodDto::Last7Days, &with_candidates(Vec::new()));
+    assert_eq!(empty.top_endorsed.status.state, StateDto::Observed);
+    assert!(empty.top_endorsed.top.is_empty());
+}
+
+/// ANL-M-07: when the job kept K candidates and fewer than ten are still eligible, works beyond
+/// the list may belong in the table: `partial`, without a span, rows kept.
+#[test]
+fn a_top_table_whose_candidates_ran_out_is_partial() {
+    use crate::domain::analytics::top::TOP_CANDIDATES;
+    let list = |stored: usize, eligible: usize| {
+        let candidates = (0..stored)
+            .map(|n| {
+                let work = Uuid::from_u128(0xc100_0000_0000_4000_8000_0000_0000_0000 + n as u128);
+                let title = (n < eligible).then_some("Tác phẩm");
+                candidate(
+                    Board::Endorsed,
+                    n as u16 + 1,
+                    work,
+                    100 - n as u64,
+                    None,
+                    title,
+                )
+            })
+            .collect();
+        with_candidates(candidates)
+    };
+    let table =
+        |stored, eligible| responses_of(PeriodDto::Last7Days, &list(stored, eligible)).top_endorsed;
+
+    let short = table(TOP_CANDIDATES, 9);
+    assert_eq!(short.status.state, StateDto::Partial);
+    assert_eq!(
+        (
+            short.status.covered_from.as_deref(),
+            short.status.covered_until.as_deref()
+        ),
+        (None, None)
+    );
+    assert_eq!(short.top.len(), 9);
+    let enough = table(TOP_CANDIDATES, 10);
+    assert_eq!(enough.status.state, StateDto::Observed);
+    assert_eq!(enough.top.len(), 10);
+    assert_eq!(enough.top[9].value, 91);
+    // The job kept every work with a value: three survivors are the whole table.
+    let all = table(TOP_CANDIDATES - 1, 3);
+    assert_eq!(all.status.state, StateDto::Observed);
+    assert_eq!(all.top.len(), 3);
+}
+
+/// #1032 AC-04 (DTO): a Top row names a work, its public title and the table's unit only.
+#[test]
+fn top_rows_carry_no_view_count_and_no_person() {
+    let block = responses_of(PeriodDto::Last7Days, &responses_read(fresh()));
+    let json = serde_json::to_value(&block).unwrap();
+    for table in ["top_endorsed", "top_commented"] {
+        for row in json[table]["top"].as_array().unwrap() {
+            let keys: BTreeSet<&str> = row
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            let expected = [
+                "rank",
+                "work_id",
+                "title",
+                "value",
+                "root_comments",
+                "replies",
+            ];
+            assert_eq!(keys, BTreeSet::from(expected), "{table}");
+        }
+    }
+}
+
+/// ANL-M-09: the comments of the period still public, roots and replies apart, compared with
+/// the previous period; today is provisional.
+#[test]
+fn public_comments_of_the_period_are_summed_and_compared() {
+    let block = responses_of(PeriodDto::Last7Days, &responses_read(fresh()));
+    // 03/12..09/12 are days 7..13: 7·3 roots; replies 12 + .. + 18.
+    assert_eq!(block.root_comments.status.state, StateDto::Observed);
+    assert_eq!(block.root_comments.value, Some(21));
+    assert_eq!(block.replies.value, Some(105));
+    let roots = block.root_comments.change.unwrap();
+    assert_eq!(
+        (roots.comparison, roots.absolute),
+        (ComparisonDto::Delta, Some(0))
+    );
+    let replies = block.replies.change.unwrap();
+    // 26/11..02/12: replies 5 + .. + 11 = 56.
+    assert_eq!(
+        (
+            replies.comparison,
+            replies.absolute,
+            replies.relative_numerator,
+            replies.relative_denominator
+        ),
+        (ComparisonDto::Delta, Some(49), Some(49), Some(56))
+    );
+
+    let today = responses_of(PeriodDto::Today, &responses_read(fresh()));
+    assert_eq!(today.root_comments.value, Some(3));
+    assert_eq!(today.replies.value, Some(19));
+    assert_eq!(
+        today.replies.change.unwrap().comparison,
+        ComparisonDto::Provisional
+    );
+
+    // A covered day without a row: the counts are unavailable, the Top tables stay.
+    let mut days = comment_days();
+    days.remove(10);
+    let input = ResponsesInput::Read(ResponsesRead {
+        source: fresh(),
+        days,
+        candidates: candidates(),
+    });
+    let broken = responses_of(PeriodDto::Last7Days, &input);
+    assert_eq!(broken.root_comments.status.state, StateDto::Unavailable);
+    assert_eq!(
+        broken.root_comments.status.reason,
+        Some(ReasonDto::Inconsistent)
+    );
+    assert_eq!(broken.replies.value, None);
+    assert_eq!(broken.top_endorsed.top.len(), 2);
+}
+
+/// The responses source's own states: each reaches every number of the block and no other block.
+#[test]
+fn the_responses_source_keeps_its_state_in_its_block() {
+    let stale = SourceState {
+        watermark: Some(NOW - Duration::minutes(40)),
+        failure: Some(Failure::Lock),
+        ..fresh()
+    };
+    let cases = [
+        (
+            responses_read(stale),
+            StateDto::Stale,
+            Some(ReasonDto::SourceLock),
+        ),
+        (
+            responses_read(SourceState {
+                job_disabled: true,
+                ..fresh()
+            }),
+            StateDto::Disabled,
+            Some(ReasonDto::JobDisabled),
+        ),
+        (
+            ResponsesInput::Read(ResponsesRead {
+                source: SourceState::default(),
+                ..ResponsesRead::default()
+            }),
+            StateDto::NotCollected,
+            None,
+        ),
+        (
+            ResponsesInput::Read(ResponsesRead {
+                source: SourceState {
+                    failure: Some(Failure::Timeout),
+                    ..SourceState::default()
+                },
+                ..ResponsesRead::default()
+            }),
+            StateDto::Unavailable,
+            Some(ReasonDto::SourceTimeout),
+        ),
+        (
+            ResponsesInput::Off,
+            StateDto::Disabled,
+            Some(ReasonDto::ServingDisabled),
+        ),
+        (
+            ResponsesInput::Failed(ReasonDto::ReadCapacity),
+            StateDto::Unavailable,
+            Some(ReasonDto::ReadCapacity),
+        ),
+    ];
+    let days = read(fresh(), rows(date!(2026 - 11 - 26), 14));
+    let reference = overview_all(
+        PeriodDto::Last7Days,
+        &days,
+        &content_read(fresh()),
+        &responses_read(fresh()),
+    );
+    for (input, state, reason) in cases {
+        let overview = overview_all(PeriodDto::Last7Days, &days, &content_read(fresh()), &input);
+        let block = &overview.responses;
+        for status in [
+            &block.top_endorsed.status,
+            &block.top_commented.status,
+            &block.root_comments.status,
+            &block.replies.status,
+        ] {
+            assert_eq!((status.state, status.reason), (state, reason), "{input:?}");
+        }
+        let shows = state == StateDto::Stale;
+        assert_eq!(block.top_endorsed.top.is_empty(), !shows, "{input:?}");
+        assert_eq!(block.root_comments.value.is_some(), shows, "{input:?}");
+        if !shows {
+            assert_ne!(
+                block.replies.change.unwrap().comparison,
+                ComparisonDto::Delta
+            );
+        }
+        assert_eq!(overview.views, reference.views);
+        assert_eq!(overview.content, reference.content);
+    }
+}
+
+/// Rows that contradict each other (a split that does not add up, a work twice) publish nothing.
+#[test]
+fn contradicting_candidates_make_the_table_unavailable() {
+    let check = |candidates: Vec<TopCandidate>, board: fn(&ResponsesBlockDto) -> &TableDto| {
+        let block = responses_of(PeriodDto::Last7Days, &with_candidates(candidates));
+        let table = board(&block);
+        assert_eq!(table.status.state, StateDto::Unavailable);
+        assert_eq!(table.status.reason, Some(ReasonDto::Inconsistent));
+        assert!(table.top.is_empty());
+    };
+    let mut split = candidates();
+    split[0].split = Some((4, 8));
+    check(split, |block| &block.top_commented);
+    let mut twice = candidates();
+    twice[3].work = WORK_A;
+    check(twice, |block| &block.top_endorsed);
 }

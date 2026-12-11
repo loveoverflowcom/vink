@@ -22,7 +22,8 @@ enum State {
   STATE_UNSPECIFIED = 0;
   // The whole period is covered and fresh; the value may be 0.
   STATE_OBSERVED = 1;
-  // The value covers only [`covered_from`, `covered_until`), a strict part of the period.
+  // The value covers only [`covered_from`, `covered_until`), a strict part of the period. A Top
+  // table is PARTIAL without a span when rows may be missing until the next pass (#1032).
   STATE_PARTIAL = 2;
   // The whole period is covered, but the watermark `as_of` is older than the freshness bound.
   STATE_STALE = 3;
@@ -142,13 +143,31 @@ message GroupRow {
   Count views = 4;
 }
 
+// One row of a Top table (#1032): a work still public at the read, named by its current public
+// title, and the table's unit. No view count, author, endorser or comment travels with it.
+message TopRow {
+  // 1-based, by `value` (highest first), ties by `work_id` ascending.
+  int32 rank = 1;
+  string work_id = 2;
+  string title = 3;
+  // Thấm on the current public revision in `top_endorsed`; public root comments plus replies in
+  // `top_commented`.
+  int64 value = 4;
+  // `top_commented` only: the two parts of `value`.
+  optional int64 root_comments = 5;
+  optional int64 replies = 6;
+}
+
 // A table: its state and its rows. `by_form` and `by_theme` carry `groups` while their state
 // shows values (#1031): visible groups by views, most first; in `by_form` the rows add up to the
 // site's views, in `by_theme` they overlap (a work may carry several themes, or none) and never
-// add up to it. A hidden group has no row of its own. The Top tables add their rows in #1032.
+// add up to it. A hidden group has no row of its own. The Top tables carry `top` while their
+// state shows values (#1032): at most ten rows, current at the source's watermark whatever the
+// period, never compared; an empty list is a real "no work has any".
 message Table {
   Status status = 1;
   repeated GroupRow groups = 2;
+  repeated TopRow top = 3;
 }
 
 message Day {
@@ -179,7 +198,8 @@ message ContentBlock {
   Count excluded_works = 5;
 }
 
-// ANL-M-07..09.
+// ANL-M-07..09 (#1032). `root_comments` and `replies` count the comments created in the period
+// that are still public now ("còn công khai"), compared with the previous period.
 message ResponsesBlock {
   Table top_endorsed = 1;
   Table top_commented = 2;

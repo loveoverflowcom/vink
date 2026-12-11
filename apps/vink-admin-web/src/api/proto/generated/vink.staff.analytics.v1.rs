@@ -66,16 +66,41 @@ pub struct GroupRow {
     #[prost(message, optional, tag = "4")]
     pub views: ::core::option::Option<Count>,
 }
+/// One row of a Top table (#1032): a work still public at the read, named by its current public
+/// title, and the table's unit. No view count, author, endorser or comment travels with it.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct TopRow {
+    /// 1-based, by `value` (highest first), ties by `work_id` ascending.
+    #[prost(int32, tag = "1")]
+    pub rank: i32,
+    #[prost(string, tag = "2")]
+    pub work_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub title: ::prost::alloc::string::String,
+    /// Thấm on the current public revision in `top_endorsed`; public root comments plus replies in
+    /// `top_commented`.
+    #[prost(int64, tag = "4")]
+    pub value: i64,
+    /// `top_commented` only: the two parts of `value`.
+    #[prost(int64, optional, tag = "5")]
+    pub root_comments: ::core::option::Option<i64>,
+    #[prost(int64, optional, tag = "6")]
+    pub replies: ::core::option::Option<i64>,
+}
 /// A table: its state and its rows. `by_form` and `by_theme` carry `groups` while their state
 /// shows values (#1031): visible groups by views, most first; in `by_form` the rows add up to the
 /// site's views, in `by_theme` they overlap (a work may carry several themes, or none) and never
-/// add up to it. A hidden group has no row of its own. The Top tables add their rows in #1032.
+/// add up to it. A hidden group has no row of its own. The Top tables carry `top` while their
+/// state shows values (#1032): at most ten rows, current at the source's watermark whatever the
+/// period, never compared; an empty list is a real "no work has any".
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Table {
     #[prost(message, optional, tag = "1")]
     pub status: ::core::option::Option<Status>,
     #[prost(message, repeated, tag = "2")]
     pub groups: ::prost::alloc::vec::Vec<GroupRow>,
+    #[prost(message, repeated, tag = "3")]
+    pub top: ::prost::alloc::vec::Vec<TopRow>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Day {
@@ -116,7 +141,8 @@ pub struct ContentBlock {
     #[prost(message, optional, tag = "5")]
     pub excluded_works: ::core::option::Option<Count>,
 }
-/// ANL-M-07..09.
+/// ANL-M-07..09 (#1032). `root_comments` and `replies` count the comments created in the period
+/// that are still public now ("còn công khai"), compared with the previous period.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ResponsesBlock {
     #[prost(message, optional, tag = "1")]
@@ -231,7 +257,8 @@ pub enum State {
     Unspecified = 0,
     /// The whole period is covered and fresh; the value may be 0.
     Observed = 1,
-    /// The value covers only [`covered_from`, `covered_until`), a strict part of the period.
+    /// The value covers only [`covered_from`, `covered_until`), a strict part of the period. A Top
+    /// table is PARTIAL without a span when rows may be missing until the next pass (#1032).
     Partial = 2,
     /// The whole period is covered, but the watermark `as_of` is older than the freshness bound.
     Stale = 3,
