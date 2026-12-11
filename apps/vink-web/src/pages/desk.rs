@@ -607,7 +607,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
     });
     #[cfg(feature = "browser")]
-    observe_editor_options(options_panel);
+    observe_editor_options(options_panel, author_session.appearance_principal);
     let outline_open = RwSignal::new(false);
     let outline_panel = NodeRef::<html::Dialog>::new();
     #[cfg(feature = "browser")]
@@ -1742,7 +1742,20 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 focus_element_by_id("work-options-toggle");
                             }
                         }>
-                        <summary id="work-options-toggle" class="vk-work-options__toggle">
+                        <summary id="work-options-toggle" class="vk-work-options__toggle"
+                            on:click=move |_| {
+                                // Only the author's own toggle while docked is remembered. Reveals
+                                // for submission issues or tag recovery stay one-off (#1012).
+                                #[cfg(feature = "browser")]
+                                if let (Some(panel), Some(principal)) = (
+                                    options_panel.get_untracked(),
+                                    author_session.appearance_principal.get_untracked(),
+                                ) && editor_options_docked(&panel)
+                                {
+                                    // Read before the native toggle: an open panel is collapsing.
+                                    crate::appearance::editor_options::remember(&principal, panel.open());
+                                }
+                            }>
                             <vink_ui::Icon name=IconName::FilterList size=vink_ui::IconSize::Small />
                             <span>"Tùy chọn bài viết"</span>
                             <Show when=move || review_pending.get()>
@@ -2005,27 +2018,40 @@ fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {
 
 // The same container query lays out the sidebar and sets the default disclosure state.
 #[cfg(feature = "browser")]
-fn observe_editor_options(node: NodeRef<html::Details>) {
+fn editor_options_docked(panel: &web_sys::Element) -> bool {
+    window()
+        .get_computed_style(panel)
+        .ok()
+        .flatten()
+        .and_then(|css| css.get_property_value("--vk-editor-options-docked").ok())
+        .is_some_and(|value| value.trim() == "1")
+}
+
+// Docked, the panel opens unless this member last collapsed it there (#1012); narrow, it starts
+// collapsed. The state is applied on mount and when the layout crosses the breakpoint, never
+// while the author keeps typing in one layout.
+#[cfg(feature = "browser")]
+fn observe_editor_options(node: NodeRef<html::Details>, principal: Memo<Option<String>>) {
     use std::cell::Cell;
     use wasm_bindgen::{JsCast, closure::Closure};
 
     Effect::new(move |_| {
         let Some(panel) = node.get() else { return };
+        // The member's choice applies once the tab knows who is signed in.
+        let principal = principal.get();
         let docked = Cell::new(None);
         let sync = move || {
             let Some(panel) = node.get_untracked() else {
                 return;
             };
-            let wide = window()
-                .get_computed_style(&panel)
-                .ok()
-                .flatten()
-                .and_then(|css| css.get_property_value("--vk-editor-options-docked").ok())
-                .is_some_and(|value| value.trim() == "1");
+            let wide = editor_options_docked(&panel);
             if docked.replace(Some(wide)) == Some(wide) {
                 return;
             }
-            if wide {
+            let collapsed = principal
+                .as_deref()
+                .is_some_and(crate::appearance::editor_options::collapsed);
+            if wide && !collapsed {
                 let _ = panel.set_attribute("open", "");
             } else {
                 if document()
