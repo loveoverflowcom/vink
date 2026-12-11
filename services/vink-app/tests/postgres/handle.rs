@@ -245,17 +245,15 @@ async fn handle_public_http_direct_aliases_and_terminal_tombstones(pool: PgPool)
     assert_eq!(json(&json_body), expected);
     for method in ["GET", "HEAD"] {
         for alias in [&initial, "ngay-mua"] {
-            let r = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(format!("/@{alias}?next=elsewhere"))
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
+            let r = exchange(
+                &app,
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/@{alias}?next=elsewhere"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
             assert_eq!(r.status(), 301);
             assert_eq!(r.headers()[header::LOCATION], "/@ngay-nang");
             assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
@@ -280,17 +278,15 @@ async fn handle_public_http_direct_aliases_and_terminal_tombstones(pool: PgPool)
     tx.rollback().await.unwrap();
     for name in [&initial, "ngay-mua", "ngay-nang"] {
         for method in ["GET", "HEAD"] {
-            let r = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(format!("/@{name}"))
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
+            let r = exchange(
+                &app,
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/@{name}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
             assert_eq!(r.status(), 410);
             assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
             assert!(r.headers().get(header::LOCATION).is_none());

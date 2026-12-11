@@ -94,7 +94,7 @@ async fn request(
         None => req.body(Body::empty()),
     }
     .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
+    let res = exchange(app, req).await;
     assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store", "{path}");
     assert!(!res.headers().contains_key(header::ETAG), "{path}");
     let status = res.status();
@@ -957,7 +957,7 @@ async fn collections_author_and_related_pages_bind_cursor_scope(pool: PgPool) {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        app.oneshot(rotated).await.unwrap().status(),
+        exchange(&app, rotated).await.status(),
         StatusCode::UNPROCESSABLE_ENTITY
     );
 }

@@ -271,16 +271,12 @@ async fn test_request_public_and_ticket_creation(pool: PgPool) {
             ))
             .unwrap()
     };
-    let refused = app.clone().oneshot(submit(&alias)).await.unwrap();
+    let refused = exchange(&app, submit(&alias)).await;
     assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(refused.headers()[header::CONTENT_TYPE], MEDIA_TYPE_JSON);
 
     // 1. Submit request-public for r2 over the negotiated route.
-    let response = app
-        .clone()
-        .oneshot(submit(&request_public_path(work_id)))
-        .await
-        .unwrap();
+    let response = exchange(&app, submit(&request_public_path(work_id))).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     assert_eq!(
@@ -490,7 +486,7 @@ async fn test_set_private_clears_pointer_and_enforces_privacy(pool: PgPool) {
         .uri(public_read_path(work_id))
         .body(Body::empty())
         .unwrap();
-    let resp = app.clone().oneshot(req).await.unwrap();
+    let resp = exchange(&app, req).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let r1_etag = resp
         .headers()
@@ -507,7 +503,7 @@ async fn test_set_private_clears_pointer_and_enforces_privacy(pool: PgPool) {
         .header(header::IF_NONE_MATCH, &r1_etag)
         .body(Body::empty())
         .unwrap();
-    let resp = app.clone().oneshot(req).await.unwrap();
+    let resp = exchange(&app, req).await;
     assert_eq!(resp.status(), StatusCode::NOT_MODIFIED);
 
     // Call set_private at generation 2
@@ -565,7 +561,7 @@ async fn test_set_private_clears_pointer_and_enforces_privacy(pool: PgPool) {
         .header(header::IF_NONE_MATCH, &r1_etag)
         .body(Body::empty())
         .unwrap();
-    let resp = app.clone().oneshot(req).await.unwrap();
+    let resp = exchange(&app, req).await;
     assert_eq!(
         resp.status(),
         StatusCode::NOT_FOUND,

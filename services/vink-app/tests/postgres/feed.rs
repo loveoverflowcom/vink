@@ -320,13 +320,13 @@ async fn first_public_keyset_live_revocation_cursor_and_no_store(pool: PgPool) {
         if let Some(hint) = hint {
             request = request.header(RETURN_SCOPE, hint);
         }
-        router.clone().oneshot(request.body(Body::empty()).unwrap())
+        exchange(&router, request.body(Body::empty()).unwrap())
     };
-    let original = read_return(SESSION, None).await.unwrap();
+    let original = read_return(SESSION, None).await;
     assert_eq!(original.status(), StatusCode::OK);
     let original_scope = original.headers()[RETURN_SCOPE].to_str().unwrap();
     assert_eq!(original_scope.len(), 64);
-    let same = read_return(SESSION, Some(original_scope)).await.unwrap();
+    let same = read_return(SESSION, Some(original_scope)).await;
     assert_eq!(same.headers()[RETURN_SCOPE], original_scope);
     let body = same.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(
@@ -334,7 +334,7 @@ async fn first_public_keyset_live_revocation_cursor_and_no_store(pool: PgPool) {
         deep
     );
 
-    let new = read_return(SESSION_B, Some(original_scope)).await.unwrap();
+    let new = read_return(SESSION_B, Some(original_scope)).await;
     assert_eq!(new.status(), StatusCode::OK);
     assert_ne!(new.headers()[RETURN_SCOPE], original_scope);
     let body = new.into_body().collect().await.unwrap().to_bytes();

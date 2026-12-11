@@ -77,7 +77,7 @@ async fn session(app: &Router, subject: &str) -> (StatusCode, Value) {
         )
         .body(Body::empty())
         .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
+    let response = exchange(app, request).await;
     let status = response.status();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -215,10 +215,7 @@ async fn the_staff_admin_extractor_is_the_entrance_check_for_admin_routes(pool: 
             for (name, value) in headers {
                 request = request.header(name, value);
             }
-            let response = app
-                .oneshot(request.body(Body::empty()).unwrap())
-                .await
-                .unwrap();
+            let response = exchange(&app, request.body(Body::empty()).unwrap()).await;
             let status = response.status();
             let body = response.into_body().collect().await.unwrap().to_bytes();
             (status, String::from_utf8_lossy(&body).into_owned())
@@ -331,7 +328,7 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
         let path = path.replace("{id}", &Uuid::nil().to_string());
         let staff_path = format!("/api/v1/staff{path}");
         let product_path = format!("/api/v1{path}");
-        let send = |app: &Router, path: &str, origin: &str, headers: &[(&str, &str)]| {
+        let send = async |app: &Router, path: &str, origin: &str, headers: &[(&str, &str)]| {
             let mut request = Request::builder()
                 .method(method)
                 .uri(path)
@@ -339,7 +336,7 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
             for &(name, value) in headers {
                 request = request.header(name, value);
             }
-            app.clone().oneshot(request.body(Body::empty()).unwrap())
+            exchange(app, request.body(Body::empty()).unwrap()).await
         };
         for (label, origin, headers, status) in [
             ("guest", STAFF_ORIGIN, vec![], StatusCode::UNAUTHORIZED),
@@ -386,11 +383,11 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
                 StatusCode::FORBIDDEN,
             ),
         ] {
-            let response = send(&app, &staff_path, origin, &headers).await.unwrap();
+            let response = send(&app, &staff_path, origin, &headers).await;
             assert_eq!(response.status(), status, "{method} {path}: {label}");
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         }
-        let response = send(&closed, &staff_path, ORIGIN, &[]).await.unwrap();
+        let response = send(&closed, &staff_path, ORIGIN, &[]).await;
         assert_eq!(
             response.status(),
             StatusCode::NOT_FOUND,
@@ -403,8 +400,7 @@ async fn api_only_staff_methods_admit_one_purpose_and_retire_platform_aliases(po
                 ORIGIN,
                 &[("x-test-principal", &product_admin)],
             )
-            .await
-            .unwrap();
+            .await;
             assert_eq!(
                 response.status(),
                 StatusCode::NOT_FOUND,
@@ -584,7 +580,7 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
                 )
                 .body(Body::from(body.to_string()))
                 .unwrap();
-            let response = app.oneshot(request).await.unwrap();
+            let response = exchange(&app, request).await;
             let status = response.status();
             let bytes = response.into_body().collect().await.unwrap().to_bytes();
             (

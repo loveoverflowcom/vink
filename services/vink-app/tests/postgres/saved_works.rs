@@ -30,11 +30,7 @@ async fn request(
     for (name, value) in headers {
         req = req.header(*name, *value);
     }
-    let res = app
-        .clone()
-        .oneshot(req.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let res = exchange(app, req.body(Body::empty()).unwrap()).await;
     assert_eq!(res.headers()[header::CACHE_CONTROL], "private, no-store");
     assert!(res.headers().get(header::ETAG).is_none());
     let status = res.status();

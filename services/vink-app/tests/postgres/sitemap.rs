@@ -3,16 +3,14 @@ use super::*;
 use vink_app::domain::ids::RevisionId;
 
 async fn conditional_get(app: &Router, path: &str) -> (StatusCode, String) {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::get(path)
-                .header(header::IF_NONE_MATCH, "*")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        app,
+        Request::get(path)
+            .header(header::IF_NONE_MATCH, "*")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -53,6 +51,11 @@ async fn sitemap_tracks_hidden_republished_deleted_and_unavailable(pool: PgPool)
     assert_projection(&app, true).await;
     // Warm read, then force the SELECT to hit its statement timeout.
     let mut lock = pool.begin().await.unwrap();
+    // Waiting behind a leftover lock fails here instead of stalling the lane (#1042).
+    sqlx::query("SET LOCAL lock_timeout = '2s'")
+        .execute(&mut *lock)
+        .await
+        .unwrap();
     sqlx::query("LOCK TABLE publications IN ACCESS EXCLUSIVE MODE")
         .execute(&mut *lock)
         .await

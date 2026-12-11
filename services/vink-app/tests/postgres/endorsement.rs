@@ -1494,10 +1494,7 @@ async fn the_http_api_keeps_every_endorsement_outcome_distinct(pool: PgPool) {
     let etag = |app: Router| {
         let path = publication.clone();
         async move {
-            let response = app
-                .oneshot(Request::get(path).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
+            let response = exchange(&app, Request::get(path).body(Body::empty()).unwrap()).await;
             response.headers()[header::ETAG]
                 .to_str()
                 .unwrap()

@@ -844,11 +844,7 @@ async fn reader_long_document_budget(pool: PgPool) {
 
         // Measure pure in-process SSR handler time (5 samples) and verify conditional read ETag/304.
         let reader_api = format!("/api/v1/works/{work}/reader");
-        let api_resp = app
-            .clone()
-            .oneshot(Request::get(&reader_api).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let api_resp = exchange(&app, Request::get(&reader_api).body(Body::empty()).unwrap()).await;
         assert_eq!(
             api_resp.status(),
             StatusCode::OK,
@@ -867,7 +863,7 @@ async fn reader_long_document_budget(pool: PgPool) {
             .header(header::IF_NONE_MATCH, &etag)
             .body(Body::empty())
             .unwrap();
-        let resp_304 = app.clone().oneshot(req_304).await.unwrap();
+        let resp_304 = exchange(&app, req_304).await;
         assert_eq!(
             resp_304.status(),
             StatusCode::NOT_MODIFIED,

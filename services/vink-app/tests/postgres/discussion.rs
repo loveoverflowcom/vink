@@ -2471,11 +2471,8 @@ async fn author_attribution_tracks_principal_and_retirement_in_all_public_reads(
     assert_eq!(digest(revision).await.unwrap(), before);
 
     use vink_app::application::social_retirement::{SocialRetirement, SocialRetirementProgress};
-    let published_response = app
-        .clone()
-        .oneshot(Request::get(&reader).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let published_response =
+        exchange(&app, Request::get(&reader).body(Body::empty()).unwrap()).await;
     let old_validator = published_response.headers()[header::ETAG].clone();
 
     for actor in [a, b] {
@@ -2485,16 +2482,14 @@ async fn author_attribution_tracks_principal_and_retirement_in_all_public_reads(
             SocialRetirementProgress::Fenced
         );
     }
-    let revalidated = app
-        .clone()
-        .oneshot(
-            Request::get(&reader)
-                .header(header::IF_NONE_MATCH, old_validator.clone())
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let revalidated = exchange(
+        &app,
+        Request::get(&reader)
+            .header(header::IF_NONE_MATCH, old_validator.clone())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(revalidated.status(), StatusCode::OK);
     assert_ne!(revalidated.headers()[header::ETAG], old_validator);
     let deleted = json!({"kind":"deleted","label":"Tài khoản đã xóa"});

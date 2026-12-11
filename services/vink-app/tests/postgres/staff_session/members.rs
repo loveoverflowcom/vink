@@ -390,7 +390,7 @@ async fn staff_seat_write_rolls_back_when_reauth_expires_in_lock_queue(pool: PgP
             json!({"principal_id":target,"reason":"Thử hết cửa sổ xác thực"}).to_string(),
         ))
         .unwrap();
-    let write = tokio::spawn(async move { app.oneshot(request).await.unwrap() });
+    let write = tokio::spawn(async move { exchange(&app, request).await });
     wait_blocked_by(&pool, blocker).await;
     tokio::time::sleep(std::time::Duration::from_millis(2050)).await;
     held.commit().await.unwrap();
