@@ -180,7 +180,7 @@ Màn chờ hiện skeleton UIS-03 sau 300 ms. Lỗi ở vùng kết quả, có T
 
 ### 5.3. Thẻ tác phẩm
 
-Thẻ rời (`bg-content`, bo 20 px, khe 12 px), nhan đề Literata, nhan đề trống dùng chữ nghiêng.
+Thẻ rời (`bg-content`, bo 20 px, khe 8 px theo R8 ở §5.4), nhan đề Literata, nhan đề trống dùng chữ nghiêng.
 Ý nghĩa lượt xem được mô tả một lần cho trình đọc màn hình ở vùng danh sách theo delta #706.
 Mỗi sự thật có một nhãn ngắn kèm icon (tối đa ba; r3 bổ sung tone tonal chọn lọc cho “Đã đăng”,
 nhóm chờ duyệt bằng `secondary-container` và nhóm không được duyệt/ẩn/gỡ bằng `error-container`),
