@@ -1,6 +1,6 @@
 // #259: use the existing CDP runner and private-list transport gate. These fixtures
 // prove presentation/interaction, not database search or publication semantics.
-import { wakeDesk } from './desk-lifecycle.mjs';
+import { DESK_FORMAT_LABEL, wakeDesk } from './desk-lifecycle.mjs';
 import { tap } from './work-view-navigation.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -393,6 +393,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         })()`);
         geometry.push(measured);
         check(measured.scrollWidth <= width, `#259 ${state} ${width}/${theme}/${scale}: no horizontal overflow`);
+        if (state === 'first-draft') check(await page.eval(DESK_FORMAT_LABEL), `#1010 empty ${width}/${theme}/${scale}: visible “Định dạng” before the format Select`);
         check(Math.abs(measured.placement.centerDelta) <= 2, `audit ${state} ${width}/${theme}/${scale}: cluster centred in the free region below the controls (delta ${measured.placement.centerDelta}px, gaps ${measured.placement.gapAbove}/${measured.placement.gapBelow})`);
         if (!baseline) check(Math.abs(measured.art.width - (width < 760 ? 192 : 240)) < 1 && Math.abs(measured.art.height / measured.art.width - 427 / 512) < .01 && measured.messageFont === (16 * scale / 100 + 'px'), `#259 ${state} ${width}/${theme}/${scale}: fixed artwork and scaled body type`);
         if (!baseline && scale===100) await textContrast(page,theme,'desk-empty');

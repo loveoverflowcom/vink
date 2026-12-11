@@ -1008,7 +1008,7 @@ a {
 .vk-desk-loading__placeholder[hidden] { display: none; }
 /* Desk R5 uses the shared native Select and Button with a local pill recipe. */
 .vk-desk-create { --vk-ui-control-radius: var(--vk-radius-full); }
-:is(.vk-desk-create, .vk-draft-tools) > .vk-ui-field { position: relative; margin: 0; }
+:is(.vk-desk-create__format, .vk-draft-tools) > .vk-ui-field { position: relative; margin: 0; }
 :is(.vk-desk-create, .vk-draft-tools) .vk-ui-select {
   min-block-size: 48px;
   border-radius: var(--vk-radius-full);
@@ -1026,10 +1026,20 @@ a {
 .vk-draft-rows { margin: 0; }
 /* The grid supplies one space-3 gap before the first row; match it with a second. */
 .vk-draft-rows:not(:empty) { margin-block-start: var(--vk-space-3); }
-.vk-desk-create > .vk-ui-field {
+.vk-desk-create > .vk-desk-create__format,
+.vk-desk-create__format > .vk-ui-field {
   flex: 0 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
+}
+/* #1010: the visible name of the format picker; the native label stays its accessible name. */
+.vk-desk-create__label {
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-label-line-height);
+  color: var(--vk-on-surface-variant);
+  overflow-wrap: anywhere;
 }
 .vk-desk-create > .vk-ui-action {
   flex: 0 1 auto;

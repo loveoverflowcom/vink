@@ -192,19 +192,24 @@ fn CreateDraftControls(
     create_format: Signal<DocumentFormatDto>,
     on_format: Callback<DocumentFormatDto>,
 ) -> impl IntoView {
+    // CHOICE-02 A (#1010): a short visible label names the picker. The native label stays the
+    // accessible name, so the visible copy is hidden from the tree to avoid a doubled name.
     view! {
         <div class="vk-desk-create flex flex-wrap items-center [gap:min(var(--vk-space-2),8px)_min(var(--vk-space-3),12px)] [min-inline-size:0] [max-inline-size:100%]">
-            <Select id="create-draft-format" label="Định dạng bản thảo"
-                variant=SelectVariant::Inset16 required=true
-                options=vec![ChoiceOption::new("default", "Mặc định"), ChoiceOption::new("markdown", "Markdown")]
-                value=Signal::derive(move || Some(create_format.get().as_str().to_string()))
-                disabled=Signal::derive(move || !can_create.get())
-                on_change=Callback::new(move |picked: Option<String>| {
-                    if let Some(next) = picked.as_deref().and_then(DocumentFormatDto::parse) {
-                        on_format.run(next);
-                    }
-                })
-            />
+            <div class="vk-desk-create__format flex flex-wrap items-center [gap:min(var(--vk-space-1),4px)_min(var(--vk-space-2),8px)] [min-inline-size:0] [max-inline-size:100%]">
+                <span class="vk-desk-create__label" aria-hidden="true" data-testid="create-draft-format-label">"Định dạng"</span>
+                <Select id="create-draft-format" label="Định dạng bản thảo"
+                    variant=SelectVariant::Inset16 required=true
+                    options=vec![ChoiceOption::new("default", "Mặc định"), ChoiceOption::new("markdown", "Markdown")]
+                    value=Signal::derive(move || Some(create_format.get().as_str().to_string()))
+                    disabled=Signal::derive(move || !can_create.get())
+                    on_change=Callback::new(move |picked: Option<String>| {
+                        if let Some(next) = picked.as_deref().and_then(DocumentFormatDto::parse) {
+                            on_format.run(next);
+                        }
+                    })
+                />
+            </div>
             <Button variant=ButtonVariant::Filled
                 leading=IconName::Edit id="create-draft" on_press=move |_| create.run(())
                 state=Signal::derive(move || if creation.get() == CreateState::Pending { ActionState::pending("Đang tạo…") } else { blocked(!can_create.get()) })

@@ -32,10 +32,11 @@ Screen #ban-viet (/ban-viet — DeskIndex)
   Region #heading (.vk-desk-heading)
     Heading #desk-title ("Bàn viết")
     [Khi đã có tác phẩm hoặc đang tìm] Row .vk-desk-create
+      Label .vk-desk-create__label ("Định dạng", aria-hidden; #1010 CHOICE-02 A)
       Select #create-draft-format (SelectVariant::Inset16, "Định dạng bản thảo": "Mặc định" | "Markdown", mặc định "Mặc định")
       Button #create-draft ("Tạo bản thảo")
   [Kết quả không lọc có 0 tác phẩm] EmptyState tạo bản thảo đầu tiên
-    Row .vk-desk-create (cùng Select #create-draft-format)
+    Row .vk-desk-create (cùng nhãn “Định dạng” và Select #create-draft-format)
       Button #create-draft ("Viết bản thảo đầu tiên")
 
 Screen #ban-viet-editor (/ban-viet/:id — DraftEditor)

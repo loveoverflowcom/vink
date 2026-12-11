@@ -10,7 +10,7 @@
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
-import { draftCreateFormat, wakeDesk } from './desk-lifecycle.mjs';
+import { DESK_FORMAT_LABEL, draftCreateFormat, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -3827,6 +3827,7 @@ async function draftDashboard(page) {
           formatBox.top >= heading.bottom - 1 && createBox.top >= heading.bottom - 1 &&
           (!createAligned || Math.abs(createBox.left - formatBox.right - 12) <= 1));
     })()`), `#522 Desk ${theme} ${width}/${scale}: native format label, flat Search and three 48px-minimum pills below the heading (#614)`);
+    check(await page.eval(DESK_FORMAT_LABEL), `#1010 Desk ${theme} ${width}/${scale}: visible “Định dạng” before the create format Select, apart from sort`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
       const t=title.getBoundingClientRect(), m=meta.getBoundingClientRect(), r=work.getBoundingClientRect(), h=document.querySelector('#heading').getBoundingClientRect();
