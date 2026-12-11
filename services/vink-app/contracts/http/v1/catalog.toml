@@ -1353,6 +1353,28 @@ proto_fixtures = ["staff.system.status.pb", "staff.error.staff_ineligible.pb"]
 cacheable = false
 
 [[operation]]
+operation_id = "staff.analytics.overview"
+domain = "analytics"
+owner = "services/vink-app/src/http/staff_analytics/mod.rs"
+surface = "staff"
+method = "GET"
+path = "/api/v1/staff/analytics/overview"
+admission = "Phiên Staff và ghế Admin hiện hành"
+fixtures = ["staff.analytics.overview.json", "error.staff_ineligible.json"]
+test_selector = "staff_analytics_overview"
+disposition = "NEW"
+mount = "staff_origin"
+provider = "vink-app"
+callers = ["vink-admin-web"]
+migration_pr = "PR-06"
+wire_status = "protobuf_dual"
+proto_schema = "vink/staff/analytics/v1/analytics.proto"
+proto_response = "vink.staff.analytics.v1.Overview"
+proto_error = "vink.staff.common.v1.ErrorEnvelope"
+proto_fixtures = ["staff.analytics.overview.pb", "staff.error.staff_ineligible.pb"]
+cacheable = false
+
+[[operation]]
 operation_id = "staff.moderation.appeals"
 domain = "moderation"
 owner = "services/vink-app/src/http/appeals.rs"

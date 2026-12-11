@@ -127,6 +127,7 @@ impl ApiDomain {
             ],
             Self::Staff => &[
                 (U::App, Some("http::staff_members::tests::")),
+                (U::App, Some("http::staff_analytics::tests::")),
                 (U::App, Some("http::reports::tests::")),
                 (U::App, Some("http::auth::staff::tests::")),
                 (U::App, Some("http::catalog_tests::")),

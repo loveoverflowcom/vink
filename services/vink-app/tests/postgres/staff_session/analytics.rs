@@ -1,0 +1,476 @@
+//! `GET /api/v1/staff/analytics/overview` on real PostgreSQL (#1029, Epic #971): admission per
+//! role and after a seat is revoked, both codecs against the contract fixtures, the #1028 rollup
+//! of the #1026 fixture, and the state of the views block when its source is missing, old, off,
+//! saturated or failing. The block rules themselves are `http::staff_analytics::tests`.
+
+use time::macros::datetime;
+use time::{Date, OffsetDateTime};
+use vink_app::http::StaffAnalytics;
+use vink_app::persistence::analytics::{self as rollup, Bounds, Clock, Pass};
+
+use super::*;
+
+const OVERVIEW: &str = "/api/v1/staff/analytics/overview";
+const ADMIN: Uuid = dev_seed::OTHER_PRINCIPAL;
+/// 12:00 on 10/12/2026 in Vietnam, the request clock of every test here.
+const NOW: OffsetDateTime = datetime!(2026-12-10 05:00 UTC);
+const TRAFFIC: &str = "https://stats.example/vink";
+const PROTOBUF: &str = "application/protobuf";
+
+fn analytics_app(pool: &PgPool, analytics: StaffAnalytics) -> Router {
+    router(
+        AppState::new(
+            Vink::new(PgStore::new(pool.clone())),
+            Arc::new(HeaderIdentity),
+            ORIGIN,
+            std::path::Path::new("target/site"),
+        )
+        .with_staff(Some(staff_test_entrance()))
+        .with_directory(Arc::new(StaffTestDirectory(Vink::new(PgStore::new(
+            pool.clone(),
+        )))))
+        .with_staff_analytics(analytics),
+    )
+}
+
+fn at_now() -> StaffAnalytics {
+    StaffAnalytics::new(true, Some(TRAFFIC.into())).at(NOW)
+}
+
+async fn seat(pool: &PgPool, principal: Uuid) {
+    moderation::add_admin_seat(
+        &mut pool.acquire().await.unwrap(),
+        "test",
+        PrincipalId::from_uuid(principal),
+        None,
+    )
+    .await
+    .unwrap();
+}
+
+/// A Staff JSON read: status, `Cache-Control` and body.
+async fn read(app: &Router, query: &str, actor: Option<Uuid>) -> (StatusCode, Value) {
+    let (status, cache, body) = call(
+        app,
+        "GET",
+        &format!("{OVERVIEW}{query}"),
+        actor,
+        Some(ORIGIN),
+        None,
+    )
+    .await;
+    assert_eq!(cache.as_deref(), Some("no-store"), "{query}: {body}");
+    (status, json(&body))
+}
+
+async fn week(app: &Router) -> Value {
+    let (status, body) = read(app, "?period=7d", Some(ADMIN)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
+}
+
+/// Replace the views rollup and its source state with given facts.
+async fn source(
+    pool: &PgPool,
+    coverage_from: Option<OffsetDateTime>,
+    watermark: Option<OffsetDateTime>,
+    failure: Option<&str>,
+) {
+    sqlx::query(
+        "UPDATE analytics_source_state
+            SET coverage_from = $1, watermark = $2, failure = $3,
+                failed_at = CASE WHEN $3::text IS NULL THEN NULL ELSE now() END,
+                disabled_at = NULL
+          WHERE source = 'views'",
+    )
+    .bind(coverage_from)
+    .bind(watermark)
+    .bind(failure)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn days(pool: &PgPool, rows: &[(Date, i64, i64, i64)]) {
+    sqlx::query("DELETE FROM analytics_view_days")
+        .execute(pool)
+        .await
+        .unwrap();
+    for &(day, views, works, authors) in rows {
+        sqlx::query(
+            "INSERT INTO analytics_view_days (day, views, works, authors, computed_at)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(day)
+        .bind(views)
+        .bind(works)
+        .bind(authors)
+        .bind(NOW)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// The rows behind `staff.analytics.overview.json`: 26/11..09/12 with 100 + n views, 6 works and
+/// 3 authors, except 05/12 with 4 views from 2 works of 1 author; fresh at the request clock.
+async fn fixture_rows(pool: &PgPool) {
+    let first = time::macros::date!(2026 - 11 - 26);
+    let rows: Vec<_> = (0..14)
+        .map(|n| {
+            let day = first + time::Duration::days(n);
+            if n == 9 {
+                (day, 4, 2, 1)
+            } else {
+                (day, 100 + n, 6, 3)
+            }
+        })
+        .collect();
+    days(pool, &rows).await;
+    source(
+        pool,
+        Some(datetime!(2026-11-01 00:00 UTC)),
+        Some(NOW - time::Duration::minutes(4)),
+        None,
+    )
+    .await;
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("contracts/http/v1/fixtures")
+            .join(name),
+    )
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_analytics_overview_admits_only_a_current_admin_seat(pool: PgPool) {
+    seed(&pool).await;
+    fixture_rows(&pool).await;
+    let app = analytics_app(&pool, at_now());
+    let moderator = dev_seed::SAMPLE_AUTHOR;
+    appoint(&pool, moderator).await;
+    seat(&pool, ADMIN).await;
+
+    // Guest, a Product session and a moderator or Staff member without a seat are refused by the
+    // Staff contract, with no number in the body.
+    let (status, body) = read(&app, "?period=7d", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    let (status, _, body) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{OVERVIEW}?period=7d"),
+        None,
+        &[
+            ("origin", STAFF_ORIGIN),
+            ("x-test-principal", &ADMIN.to_string()),
+        ],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "Product session");
+    assert!(!String::from_utf8_lossy(&body).contains("views"));
+    for refused in [moderator, Uuid::from_u128(0x5747_ff00)] {
+        let (status, body) = read(&app, "?period=7d", Some(refused)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["error"]["code"], "staff_ineligible", "{body}");
+        assert!(body.get("views").is_none());
+    }
+
+    // A current admin seat reads both codecs, uncached.
+    let body = week(&app).await;
+    assert_eq!(body["views"]["site"]["status"]["state"], "observed");
+    let (status, headers, bytes) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{OVERVIEW}?period=7d"),
+        Some(ADMIN),
+        &[("origin", STAFF_ORIGIN), ("accept", PROTOBUF)],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], PROTOBUF);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert!(!bytes.is_empty());
+
+    // AC-02: once the seat is revoked, the next read is refused.
+    sqlx::query("DELETE FROM moderation_admin_seats WHERE principal_id = $1")
+        .bind(ADMIN)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = read(&app, "?period=7d", Some(ADMIN)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.get("views").is_none());
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_analytics_overview_accepts_only_the_period_allowlist(pool: PgPool) {
+    seed(&pool).await;
+    seat(&pool, ADMIN).await;
+    let app = analytics_app(&pool, at_now());
+    for query in [
+        "",
+        "?period=",
+        "?period=90d",
+        "?period=1d",
+        "?period=TODAY",
+        "?period=7d&period=30d",
+        "?period=7d&work_id=33333333-3333-4333-8333-333333333333",
+        "?period=7d&reader=1",
+        "?period=7d&format=csv",
+    ] {
+        let (status, body) = read(&app, query, Some(ADMIN)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}: {body}");
+        assert_eq!(
+            body["error"]["code"], "validation_failed",
+            "{query}: {body}"
+        );
+    }
+    for (period, first, last) in [
+        ("today", "2026-12-10", "2026-12-10"),
+        ("7d", "2026-12-03", "2026-12-09"),
+        ("30d", "2026-11-10", "2026-12-09"),
+    ] {
+        let (status, body) = read(&app, &format!("?period={period}"), Some(ADMIN)).await;
+        assert_eq!(status, StatusCode::OK, "{period}: {body}");
+        assert_eq!(body["period"], period);
+        assert_eq!(
+            (body["first_day"].as_str(), body["last_day"].as_str()),
+            (Some(first), Some(last))
+        );
+    }
+    // No export or drill-down route exists beside the overview.
+    for path in [
+        "/api/v1/staff/analytics/export",
+        "/api/v1/staff/analytics/works",
+        "/api/v1/staff/analytics/overview/readers",
+    ] {
+        let (status, _, _) = call(&app, "GET", path, Some(ADMIN), Some(ORIGIN), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_analytics_overview_matches_the_contract_fixtures(pool: PgPool) {
+    seed(&pool).await;
+    seat(&pool, ADMIN).await;
+    fixture_rows(&pool).await;
+    let app = analytics_app(&pool, at_now());
+    assert_eq!(
+        week(&app).await,
+        serde_json::from_slice::<Value>(&fixture("staff.analytics.overview.json")).unwrap()
+    );
+    let (status, _, bytes) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{OVERVIEW}?period=7d"),
+        Some(ADMIN),
+        &[("origin", STAFF_ORIGIN), ("accept", PROTOBUF)],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, fixture("staff.analytics.overview.pb"));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: PgPool) {
+    crate::analytics_fixture::load(&pool, crate::analytics_fixture::SMALL).await;
+    sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, 'Staff Admin')")
+        .bind(ADMIN)
+        .execute(&pool)
+        .await
+        .unwrap();
+    seat(&pool, ADMIN).await;
+    assert!(matches!(
+        rollup::pass(&pool, Bounds::default(), Clock::At(NOW)).await,
+        Ok(Pass::Done(_))
+    ));
+    let app = analytics_app(&pool, at_now().at(NOW + time::Duration::minutes(1)));
+    for (period, first, last, previous_first) in [
+        ("7d", "2026-12-03", "2026-12-09", "2026-11-26"),
+        ("30d", "2026-11-10", "2026-12-09", "2026-10-11"),
+    ] {
+        let (status, body) = read(&app, &format!("?period={period}"), Some(ADMIN)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let sum = async |from: &str, to: &str| -> i64 {
+            sqlx::query_scalar(
+                "SELECT sum(views)::bigint FROM analytics_view_days
+                  WHERE day BETWEEN $1::date AND $2::date",
+            )
+            .bind(from)
+            .bind(to)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let current = sum(first, last).await;
+        let previous = sum(previous_first, body["previous_last_day"].as_str().unwrap()).await;
+        let site = &body["views"]["site"];
+        assert_eq!(site["status"]["state"], "observed", "{period}: {site}");
+        assert_eq!(site["value"], current, "{period}");
+        assert_eq!(site["status"]["as_of"], "2026-12-10T05:00:00Z");
+        assert_eq!(site["change"]["comparison"], "delta", "{site}");
+        assert_eq!(site["change"]["absolute"], current - previous);
+        assert_eq!(site["change"]["relative_denominator"], previous);
+        let days = body["views"]["days"].as_array().unwrap();
+        let shown: i64 = days
+            .iter()
+            .filter_map(|day| day["views"]["value"].as_i64())
+            .sum();
+        let hidden = days
+            .iter()
+            .filter(|day| day["views"]["status"]["state"] == "suppressed")
+            .count();
+        assert!(
+            hidden == 0 || hidden >= 2,
+            "{period}: one hidden day would be recoverable"
+        );
+        if hidden == 0 {
+            assert_eq!(shown, current);
+        }
+    }
+    // Today so far: provisional, up to the watermark.
+    let (_, body) = read(&app, "?period=today", Some(ADMIN)).await;
+    let site = &body["views"]["site"];
+    assert_eq!(site["change"]["comparison"], "provisional", "{site}");
+    assert_ne!(site["status"]["state"], "not_implemented");
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgPool) {
+    seed(&pool).await;
+    seat(&pool, ADMIN).await;
+    let app = analytics_app(&pool, at_now());
+    let state = |body: &Value| {
+        let site = &body["views"]["site"];
+        assert!(site["value"].is_null(), "{site}");
+        (
+            site["status"]["state"].as_str().unwrap().to_owned(),
+            site["status"]["reason"].as_str().map(str::to_owned),
+        )
+    };
+    let unshipped = |body: &Value| {
+        for (block, cell) in [
+            ("content", "new_works"),
+            ("responses", "root_comments"),
+            ("members", "new_accounts"),
+            ("search", "dropped_samples"),
+        ] {
+            assert_eq!(
+                body[block][cell]["status"]["state"], "not_implemented",
+                "{block}"
+            );
+            assert!(body[block][cell]["value"].is_null());
+        }
+        assert_eq!(body["traffic"]["dashboard_url"], TRAFFIC);
+    };
+
+    // Before the first pass: not collected, never 0.
+    let body = week(&app).await;
+    assert_eq!(state(&body), ("not_collected".into(), None));
+    unshipped(&body);
+
+    // A recorded failure before any complete pass leaves nothing to show.
+    source(
+        &pool,
+        Some(datetime!(2026-11-01 00:00 UTC)),
+        None,
+        Some("timeout"),
+    )
+    .await;
+    assert_eq!(
+        state(&week(&app).await),
+        ("unavailable".into(), Some("source_timeout".into()))
+    );
+
+    // The worker runs with the job off.
+    fixture_rows(&pool).await;
+    rollup::mark_disabled(&pool).await.unwrap();
+    assert_eq!(
+        state(&week(&app).await),
+        ("disabled".into(), Some("job_disabled".into()))
+    );
+
+    // An old watermark is stale and keeps its value; the last failure explains why.
+    fixture_rows(&pool).await;
+    source(
+        &pool,
+        Some(datetime!(2026-11-01 00:00 UTC)),
+        Some(NOW - time::Duration::hours(2)),
+        Some("lock"),
+    )
+    .await;
+    let body = week(&app).await;
+    let site = &body["views"]["site"];
+    assert_eq!(site["status"]["state"], "stale", "{site}");
+    assert_eq!(site["status"]["reason"], "source_lock");
+    assert_eq!(site["status"]["as_of"], "2026-12-10T03:00:00Z");
+    assert_eq!(site["value"], 665);
+
+    // Counting that starts inside the period: partial with the covered span.
+    source(
+        &pool,
+        Some(datetime!(2026-12-05 03:00 UTC)),
+        Some(NOW - time::Duration::minutes(4)),
+        None,
+    )
+    .await;
+    let body = week(&app).await;
+    let site = &body["views"]["site"];
+    assert_eq!(site["status"]["state"], "partial", "{site}");
+    assert_eq!(site["status"]["covered_from"], "2026-12-05T03:00:00Z");
+    assert_eq!(site["change"]["comparison"], "current_incomplete");
+
+    // Serving switched off: disabled without reading the database, even a broken one.
+    sqlx::query("ALTER TABLE analytics_view_days RENAME TO analytics_view_days_moved")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let off = analytics_app(&pool, StaffAnalytics::new(false, None).at(NOW));
+    let body = week(&off).await;
+    assert_eq!(
+        state(&body),
+        ("disabled".into(), Some("serving_disabled".into()))
+    );
+    assert!(body["traffic"]["dashboard_url"].is_null());
+
+    // A failing read changes only the views block; the response still answers.
+    let body = week(&app).await;
+    assert_eq!(
+        state(&body),
+        ("unavailable".into(), Some("read_failed".into()))
+    );
+    unshipped(&body);
+    sqlx::query("ALTER TABLE analytics_view_days_moved RENAME TO analytics_view_days")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // No free read permit within the wait: unavailable, and nothing was read.
+    let saturated = analytics_app(&pool, at_now().with_read_slots(0));
+    assert_eq!(
+        state(&week(&saturated).await),
+        ("unavailable".into(), Some("read_capacity".into()))
+    );
+
+    // A read held past its statement bound.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE analytics_view_days IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    assert_eq!(
+        state(&week(&app).await),
+        ("unavailable".into(), Some("read_timeout".into()))
+    );
+    blocker.rollback().await.unwrap();
+    assert_eq!(
+        week(&app).await["views"]["site"]["status"]["state"],
+        "partial"
+    );
+}

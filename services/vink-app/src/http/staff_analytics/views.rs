@@ -1,0 +1,257 @@
+//! ANL-M-01 site-wide views from the #1028 rollup; ANL-M-02/03 groups wait for #1031.
+//!
+//! Every number goes through the #1027 rules before it leaves: [`reading::assess`] gives its
+//! status from the source's coverage and watermark, [`disclose_views`] decides what may be shown,
+//! and [`compare`] the change from the previous period.
+//!
+//! **Disclosure of a period.** The rollup keeps distinct works and authors per day only. The
+//! distinct works (authors) of several days are at least those of the busiest day, because a
+//! union is never smaller than any of its parts. The period's total is therefore judged by the
+//! maximum over its days: a lower bound that can only hide too much, never reveal too much. The
+//! days are a partition of the total and are disclosed together with it, so a hidden day cannot
+//! be recovered as the total minus the visible ones.
+
+use std::collections::BTreeMap;
+
+use time::{Date, OffsetDateTime};
+
+use super::dto::{
+    ChangeDto, CountDto, DayDto, ReasonDto, SourceFacts, TableDto, ViewsBlockDto, day,
+};
+use crate::domain::analytics::compare::compare;
+use crate::domain::analytics::disclosure::{ViewsCell, disclose_views};
+use crate::domain::analytics::period::{DayRange, Period};
+use crate::domain::analytics::reading::{self, Cell, Coverage, Source, Status};
+use crate::persistence::analytics::{Failure, SourceState, ViewsRead};
+
+/// What the handler obtained for the views block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ViewsInput {
+    /// The server does not serve analytics numbers; nothing was read.
+    Off,
+    /// This read did not complete.
+    Failed(ReasonDto),
+    Read(ViewsRead),
+}
+
+/// The days to read for `period`: from the start of the previous period it is compared with to
+/// its last day. `None` only at the ends of the calendar.
+pub(super) fn read_range(period: Period) -> Option<DayRange> {
+    let range = days_of(period)?;
+    let first = match period.previous() {
+        Some(previous) => days_of(previous)?.first(),
+        None => range.first(),
+    };
+    DayRange::new(first, range.last())
+}
+
+fn days_of(period: Period) -> Option<DayRange> {
+    match period {
+        Period::Whole(range) => Some(range),
+        Period::Today(today) => DayRange::new(today, today),
+    }
+}
+
+/// One day of `period` as a period of its own; today stays provisional up to the watermark.
+fn day_period(period: Period, day: Date) -> Option<Period> {
+    match period {
+        Period::Whole(_) => DayRange::new(day, day).map(Period::Whole),
+        Period::Today(_) => Some(period),
+    }
+}
+
+const fn source_reason(failure: Failure) -> ReasonDto {
+    match failure {
+        Failure::Timeout => ReasonDto::SourceTimeout,
+        Failure::Lock => ReasonDto::SourceLock,
+        Failure::Storage => ReasonDto::SourceStorage,
+    }
+}
+
+/// The source as the #1027 rules see it. A job switched off wins; a failure before any
+/// complete pass leaves nothing to show; otherwise the watermark decides freshness.
+fn source_of(state: &SourceState) -> (Source, SourceFacts) {
+    let facts = SourceFacts {
+        as_of: state.watermark,
+        coverage_from: state.coverage_from,
+        reason: state.failure.map(source_reason),
+    };
+    if state.job_disabled {
+        let facts = SourceFacts {
+            reason: Some(ReasonDto::JobDisabled),
+            ..facts
+        };
+        return (Source::Disabled, facts);
+    }
+    if state.failure.is_some() && state.watermark.is_none() {
+        return (Source::Unavailable, facts);
+    }
+    let coverage = Coverage {
+        from: state.coverage_from,
+        watermark: state.watermark,
+    };
+    (Source::Serving(coverage), facts)
+}
+
+/// A period's status, its days with their own status and row, and the total judged for
+/// disclosure. `None` when a day the source claims to cover has no row, or a sum overflows.
+struct Summed {
+    status: Status,
+    days: Vec<(Date, Status, Option<ViewsCell>)>,
+    total: ViewsCell,
+}
+
+fn sum(
+    period: Period,
+    source: Source,
+    rows: &BTreeMap<Date, ViewsCell>,
+    now: OffsetDateTime,
+) -> Option<Summed> {
+    let mut total = ViewsCell {
+        views: 0,
+        works: 0,
+        authors: 0,
+    };
+    let mut days = Vec::new();
+    for date in days_of(period)?.iter() {
+        let status = reading::assess(day_period(period, date)?, source, now);
+        let cell = if status.shows_value() {
+            let cell = *rows.get(&date)?;
+            total.views = total.views.checked_add(cell.views)?;
+            total.works = total.works.max(cell.works);
+            total.authors = total.authors.max(cell.authors);
+            Some(cell)
+        } else {
+            None
+        };
+        days.push((date, status, cell));
+    }
+    Some(Summed {
+        status: reading::assess(period, source, now),
+        days,
+        total,
+    })
+}
+
+/// The views block for `period` at the request clock `now`.
+pub(super) fn block(period: Period, input: &ViewsInput, now: OffsetDateTime) -> ViewsBlockDto {
+    let uniform = |status: Status, facts: SourceFacts| uniform(period, status, facts);
+    let read = match input {
+        ViewsInput::Off => {
+            let facts = SourceFacts {
+                reason: Some(ReasonDto::ServingDisabled),
+                ..SourceFacts::default()
+            };
+            return uniform(Status::Disabled, facts);
+        }
+        ViewsInput::Failed(reason) => {
+            let facts = SourceFacts {
+                reason: Some(*reason),
+                ..SourceFacts::default()
+            };
+            return uniform(Status::Unavailable, facts);
+        }
+        ViewsInput::Read(read) => read,
+    };
+    let (source, facts) = source_of(&read.source);
+    observed(period, source, facts, read, now).unwrap_or_else(|| {
+        let facts = SourceFacts {
+            reason: Some(ReasonDto::Inconsistent),
+            ..facts
+        };
+        uniform(Status::Unavailable, facts)
+    })
+}
+
+fn observed(
+    period: Period,
+    source: Source,
+    facts: SourceFacts,
+    read: &ViewsRead,
+    now: OffsetDateTime,
+) -> Option<ViewsBlockDto> {
+    let rows: BTreeMap<Date, ViewsCell> = read
+        .days
+        .iter()
+        .map(|row| {
+            let cell = ViewsCell {
+                views: row.views,
+                works: row.works,
+                authors: row.authors,
+            };
+            (row.day, cell)
+        })
+        .collect();
+    let current = sum(period, source, &rows, now)?;
+    let groups: Vec<(Date, ViewsCell)> = current
+        .days
+        .iter()
+        .filter_map(|&(date, _, cell)| Some((date, cell?)))
+        .collect();
+    let disclosure = disclose_views(current.total, &groups).ok()?;
+    let mut site = Cell::new(current.status, current.total.views);
+    if !disclosure.total_visible() {
+        site = site.suppress();
+    }
+    let previous = match period.previous() {
+        Some(previous) => {
+            let previous = sum(previous, source, &rows, now)?;
+            let cell = Cell::new(previous.status, previous.total.views);
+            if previous.total.passes() {
+                cell
+            } else {
+                cell.suppress()
+            }
+        }
+        None => Cell::without_value(Status::NotCollected {
+            collecting_from: None,
+        }),
+    };
+    let change = ChangeDto::new(compare(period, &site, &previous))?;
+    let days = current
+        .days
+        .iter()
+        .map(|&(date, status, cell)| {
+            let mut shown = match cell {
+                Some(cell) => Cell::new(status, cell.views),
+                None => Cell::without_value(status),
+            };
+            if !disclosure.group_visible(&date) {
+                shown = shown.suppress();
+            }
+            Some(DayDto {
+                day: day(date),
+                views: CountDto::new(&shown, facts, None)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(ViewsBlockDto {
+        site: CountDto::new(&site, facts, Some(change))?,
+        days,
+        by_form: TableDto::not_implemented(),
+        by_theme: TableDto::not_implemented(),
+    })
+}
+
+/// Every number of the block carries `status`, which shows no value.
+fn uniform(period: Period, status: Status, facts: SourceFacts) -> ViewsBlockDto {
+    let missing = Cell::<u64>::without_value(status);
+    let count = |change| CountDto::missing(status, facts, change);
+    let change = ChangeDto::new(compare(period, &missing, &missing));
+    ViewsBlockDto {
+        site: count(change),
+        days: days_of(period)
+            .map(|range| {
+                range
+                    .iter()
+                    .map(|date| DayDto {
+                        day: day(date),
+                        views: count(None),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        by_form: TableDto::not_implemented(),
+        by_theme: TableDto::not_implemented(),
+    }
+}

@@ -58,8 +58,24 @@ pub struct Config {
     /// `VINK_STAFF_ORIGIN` (#744): the platform-administration entrance. `None` (the default)
     /// mounts no Staff route; see [`StaffSettings`].
     pub staff: Option<StaffSettings>,
+    /// The Staff analytics read (#1029).
+    pub staff_analytics: StaffAnalyticsSettings,
     pub log_format: LogFormat,
 }
+
+/// `VINK_STAFF_ANALYTICS` and `VINK_STAFF_ANALYTICS_TRAFFIC_URL` (#1029, Epic #971 Q09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaffAnalyticsSettings {
+    /// `enabled` (default) serves the overview's numbers; `disabled` publishes every number as
+    /// `disabled` without reading the database (the stop for old or wrong numbers).
+    pub serving: bool,
+    /// The external traffic dashboard the page links to: an `https` URL without credentials,
+    /// at most [`MAX_TRAFFIC_URL`] bytes. The server never requests it and holds no token for it.
+    pub traffic_url: Option<String>,
+}
+
+/// The longest traffic dashboard URL accepted.
+pub const MAX_TRAFFIC_URL: usize = 512;
 
 /// The Staff entrance (#744). Present only when `VINK_STAFF_ORIGIN` names an origin on another
 /// host than `VINK_PUBLIC_ORIGIN` and the Identity process is configured. It grants nothing: each
@@ -156,6 +172,7 @@ impl fmt::Debug for Config {
                 &self.work_view_digest_key.as_ref().map(|_| "<redacted>"),
             )
             .field("staff", &self.staff)
+            .field("staff_analytics", &self.staff_analytics)
             .field("log_format", &self.log_format)
             .finish()
     }
@@ -378,6 +395,12 @@ impl Config {
             &mut problems,
         );
 
+        let staff_analytics = staff_analytics_settings(
+            value("VINK_STAFF_ANALYTICS"),
+            value("VINK_STAFF_ANALYTICS_TRAFFIC_URL"),
+            &mut problems,
+        );
+
         let log_format = log_format(value("VINK_LOG_FORMAT"), &mut problems);
 
         if problems.is_empty() {
@@ -395,6 +418,7 @@ impl Config {
                 trusted_proxies,
                 work_view_digest_key,
                 staff,
+                staff_analytics,
                 log_format,
             })
         } else {
@@ -463,6 +487,59 @@ fn database_url(
             problems.push(format!("{key}: missing ({purpose})"));
             String::new()
         }
+    }
+}
+
+fn staff_analytics_settings(
+    serving: Option<String>,
+    traffic_url: Option<String>,
+    problems: &mut Vec<String>,
+) -> StaffAnalyticsSettings {
+    let serving = match serving.as_deref().map(str::trim) {
+        None | Some("enabled") => true,
+        Some("disabled") => false,
+        Some(other) => {
+            problems.push(format!(
+                "VINK_STAFF_ANALYTICS: expected `enabled` or `disabled`, got `{other}`"
+            ));
+            true
+        }
+    };
+    let traffic_url = traffic_url
+        .map(|raw| raw.trim().to_owned())
+        .filter(|raw| !raw.is_empty())
+        .and_then(|raw| match traffic_url_problem(&raw) {
+            None => Some(raw),
+            Some(problem) => {
+                problems.push(format!("VINK_STAFF_ANALYTICS_TRAFFIC_URL: {problem}"));
+                None
+            }
+        });
+    StaffAnalyticsSettings {
+        serving,
+        traffic_url,
+    }
+}
+
+/// Why `raw` is not an acceptable traffic dashboard link. The value is never echoed: a URL can
+/// carry a secret.
+fn traffic_url_problem(raw: &str) -> Option<&'static str> {
+    if raw.len() > MAX_TRAFFIC_URL {
+        return Some("longer than 512 bytes");
+    }
+    let Ok(uri) = raw.parse::<axum::http::Uri>() else {
+        return Some("not a URL");
+    };
+    if uri.scheme_str() != Some("https") {
+        return Some("expected an https URL");
+    }
+    match uri.authority() {
+        None => Some("expected a host"),
+        Some(authority) if authority.as_str().contains('@') => {
+            Some("credentials are not allowed in the URL")
+        }
+        Some(authority) if authority.host().is_empty() => Some("expected a host"),
+        Some(_) => None,
     }
 }
 
@@ -594,6 +671,58 @@ mod tests {
         config.dev_principal = None;
         config.database_url = URL.into();
         assert!(!config.taxonomy_playground(Some("enabled")));
+    }
+
+    #[test]
+    fn staff_analytics_serves_by_default_and_links_only_a_plain_https_url() {
+        let base = [
+            ("DATABASE_URL", URL),
+            ("VINK_PUBLIC_ORIGIN", "https://vink.example"),
+        ];
+        let config = load(&base).unwrap();
+        assert_eq!(
+            config.staff_analytics,
+            StaffAnalyticsSettings {
+                serving: true,
+                traffic_url: None
+            }
+        );
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut all = base.to_vec();
+            all.extend_from_slice(pairs);
+            load(&all)
+        };
+        let config = with(&[
+            ("VINK_STAFF_ANALYTICS", "disabled"),
+            (
+                "VINK_STAFF_ANALYTICS_TRAFFIC_URL",
+                " https://stats.example/vink?range=30d ",
+            ),
+        ])
+        .unwrap();
+        assert!(!config.staff_analytics.serving);
+        assert_eq!(
+            config.staff_analytics.traffic_url.as_deref(),
+            Some("https://stats.example/vink?range=30d")
+        );
+        let blank = with(&[("VINK_STAFF_ANALYTICS_TRAFFIC_URL", " ")]).unwrap();
+        assert_eq!(blank.staff_analytics.traffic_url, None);
+        let long = format!("https://stats.example/{}", "a".repeat(MAX_TRAFFIC_URL));
+        let long: &'static str = Box::leak(long.into_boxed_str());
+        for (raw, problem) in [
+            ("http://stats.example/vink", "expected an https URL"),
+            ("https://user:TOKEN_CANARY@stats.example/", "credentials"),
+            ("/relative/path", "expected an https URL"),
+            ("not a url at all", "not a URL"),
+            (long, "longer than 512 bytes"),
+        ] {
+            let error = with(&[("VINK_STAFF_ANALYTICS_TRAFFIC_URL", raw)]).unwrap_err();
+            let text = error.to_string();
+            assert!(text.contains(problem), "{raw}: {text}");
+            assert!(!text.contains("TOKEN_CANARY"), "{text}");
+        }
+        let error = with(&[("VINK_STAFF_ANALYTICS", "maybe")]).unwrap_err();
+        assert!(error.to_string().contains("VINK_STAFF_ANALYTICS: expected"));
     }
 
     #[test]

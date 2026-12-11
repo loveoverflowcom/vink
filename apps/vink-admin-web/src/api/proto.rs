@@ -4,6 +4,11 @@ use prost::Message;
 use serde::{Serialize, de::DeserializeOwned};
 
 #[allow(clippy::all, dead_code)]
+pub(crate) mod analytics {
+    include!("proto/generated/vink.staff.analytics.v1.rs");
+}
+
+#[allow(clippy::all, dead_code)]
 pub(crate) mod auth {
     include!("proto/generated/vink.staff.auth.v1.rs");
 }
@@ -78,7 +83,9 @@ pub(crate) mod shared {
 
 #[cfg(test)]
 mod tests {
-    use super::{common, moderation as staff, reports, shared::moderation::v1 as review};
+    use super::{
+        analytics, common, moderation as staff, reports, shared::moderation::v1 as review,
+    };
     use prost::Message;
 
     fn fixture<T: Message + Default>(name: &str) -> T {
@@ -208,5 +215,23 @@ mod tests {
             let refusal = fixture::<common::ErrorEnvelope>(&format!("staff.error.{code}"));
             assert_eq!(refusal.error.unwrap().code, code);
         }
+    }
+
+    /// #1029: the overview decodes from the provider's bytes; the page itself is #1030.
+    #[test]
+    fn receives_the_staff_analytics_overview() {
+        let overview = fixture::<analytics::Overview>("staff.analytics.overview");
+        assert_eq!(overview.period(), analytics::Period::Last7Days);
+        let site = overview.views.unwrap().site.unwrap();
+        assert_eq!(site.status.unwrap().state(), analytics::State::Observed);
+        assert_eq!(site.value, Some(665));
+        let content = overview.content.unwrap();
+        let unshipped = content.new_works.unwrap();
+        assert_eq!(
+            unshipped.status.unwrap().state(),
+            analytics::State::NotImplemented
+        );
+        assert_eq!(unshipped.value, None);
+        assert!(overview.traffic.unwrap().dashboard_url.is_some());
     }
 }

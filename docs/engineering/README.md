@@ -94,7 +94,7 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
 - `vink-worker`: outbox thảo luận, đánh giá kiểm duyệt, relay thông báo, retention, rollup Analytics; production từ
   chối role đặc quyền. `vink-app serve` và worker không khởi động khi hàng rào khôi phục đóng
   (DB local đã có dữ liệu trước migration hàng rào: `vink-app recovery open live <ghi chú>`);
-  worker đọc lại hàng rào mỗi 5 giây và dừng khi thấy đóng. `VINK_WORKER_OUTBOX=enabled|disabled`, `VINK_WORKER_OUTBOX_CONCURRENCY` (1..6). `VINK_WORKER_ANALYTICS=enabled|disabled` bật/tắt rollup lượt xem cho trang Thống kê ([registry](../domains/analytics/implementation.md#job-và-rollup-lượt-xem-1028)).
+  worker đọc lại hàng rào mỗi 5 giây và dừng khi thấy đóng. `VINK_WORKER_OUTBOX=enabled|disabled`, `VINK_WORKER_OUTBOX_CONCURRENCY` (1..6). `VINK_WORKER_ANALYTICS=enabled|disabled` bật/tắt rollup lượt xem cho trang Thống kê ([registry](../domains/analytics/implementation.md#job-và-rollup-lượt-xem-1028)). Phía `vink-app serve`, `VINK_STAFF_ANALYTICS=enabled|disabled` (mặc định `enabled`) bật/tắt việc phục vụ số của `GET /api/v1/staff/analytics/overview`; `disabled` trả mọi số là `disabled` và không đọc DB. `VINK_STAFF_ANALYTICS_TRAFFIC_URL` là liên kết dashboard traffic tùy chọn (https, không userinfo, ≤ 512 byte; sai thì khởi động lỗi), server không gọi tới nó ([registry](../domains/analytics/implementation.md#staff-api-1029)).
 - `vink-identity serve|migrate|account` ([README](../../services/vink-identity/README.md)),
   `vink-notifications serve|migrate|maintenance` ([README](../../services/vink-notifications/README.md)).
 

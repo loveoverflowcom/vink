@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **218 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **219 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -13,18 +13,18 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Surface `identity-rpc` | 23 |
 | Surface `notifications-rpc` | 13 |
 | Surface `product` | 126 |
-| Surface `staff` | 56 |
+| Surface `staff` | 57 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 36 |
 | Nhóm `PR-03` | 45 |
 | Nhóm `PR-04` | 34 |
 | Nhóm `PR-05` | 45 |
-| Nhóm `PR-06` | 56 |
+| Nhóm `PR-06` | 57 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 195 |
+| Trạng thái `protobuf_dual` | 196 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -198,6 +198,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.taxonomy_playground.run` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.snapshot` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.work_views.record_work_view` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/discovery/v1/discovery.proto |
+| `staff.analytics.overview` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/analytics/v1/analytics.proto |
 | `staff.auth.complete` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
 | `staff.auth.login` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/auth/v1/auth.proto |
 | `staff.auth.logout` | `staff` | `vink-app` | `vink-admin-web` | `PR-06` | `protobuf_dual` | vink/staff/common/v1/common.proto |

@@ -15,6 +15,11 @@ use crate::domain::follow::FollowDirection;
 #[allow(clippy::all, dead_code)]
 pub mod vink {
     pub mod staff {
+        pub mod analytics {
+            pub mod v1 {
+                include!("generated/vink.staff.analytics.v1.rs");
+            }
+        }
         pub mod reports {
             pub mod v1 {
                 include!("generated/vink.staff.reports.v1.rs");
@@ -144,6 +149,7 @@ pub use vink::product::writing::v1 as writing_pb;
 
 mod community;
 mod product;
+mod staff_analytics;
 mod staff_moderation;
 mod writing;
 pub(in crate::http) use community::WorkModerationQueue;

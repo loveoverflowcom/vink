@@ -285,6 +285,7 @@ const STAFF_ROUTES: &[(&str, &str, bool)] = &[
     ("DELETE", "/moderation/groups/{id}/members/{id}", false),
     ("GET", "/system/audit", false),
     ("GET", "/system/status", false),
+    ("GET", "/analytics/overview", false),
     ("GET", "/moderation/automation", false),
     ("POST", "/moderation/automation/mode", false),
     ("GET", "/moderation/appeals", false),
@@ -744,6 +745,9 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
 
 #[path = "staff_session/system.rs"]
 mod system;
+
+#[path = "staff_session/analytics.rs"]
+mod analytics;
 
 #[path = "staff_session/members.rs"]
 mod members;

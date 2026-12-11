@@ -8387,6 +8387,524 @@
       },
       "enums": {}
     },
+    "vink/staff/analytics/v1/analytics.proto": {
+      "package": "vink.staff.analytics.v1",
+      "messages": {
+        "Change": {
+          "fields": {
+            "1": {
+              "name": "comparison",
+              "wire_type": ".vink.staff.analytics.v1.Comparison",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "absolute",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "relative_numerator",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "relative_denominator",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ContentBlock": {
+          "fields": {
+            "1": {
+              "name": "new_works",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "new_authors",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "old_works_viewed",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "old_works_views",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Count": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": ".vink.staff.analytics.v1.Status",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "value",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "change",
+              "wire_type": ".vink.staff.analytics.v1.Change",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Day": {
+          "fields": {
+            "1": {
+              "name": "day",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "views",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "MembersBlock": {
+          "fields": {
+            "1": {
+              "name": "new_accounts",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "contributors_day",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "contributors_week",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "contributors_month",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "return_day_1",
+              "wire_type": ".vink.staff.analytics.v1.Rate",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "return_day_7",
+              "wire_type": ".vink.staff.analytics.v1.Rate",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "return_day_30",
+              "wire_type": ".vink.staff.analytics.v1.Rate",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Overview": {
+          "fields": {
+            "1": {
+              "name": "period",
+              "wire_type": ".vink.staff.analytics.v1.Period",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "first_day",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "last_day",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "previous_first_day",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "previous_last_day",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "views",
+              "wire_type": ".vink.staff.analytics.v1.ViewsBlock",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "content",
+              "wire_type": ".vink.staff.analytics.v1.ContentBlock",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "responses",
+              "wire_type": ".vink.staff.analytics.v1.ResponsesBlock",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "members",
+              "wire_type": ".vink.staff.analytics.v1.MembersBlock",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "10": {
+              "name": "search",
+              "wire_type": ".vink.staff.analytics.v1.SearchBlock",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "11": {
+              "name": "traffic",
+              "wire_type": ".vink.staff.analytics.v1.TrafficLink",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Rate": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": ".vink.staff.analytics.v1.Status",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "numerator",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "denominator",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ResponsesBlock": {
+          "fields": {
+            "1": {
+              "name": "top_endorsed",
+              "wire_type": ".vink.staff.analytics.v1.Table",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "top_commented",
+              "wire_type": ".vink.staff.analytics.v1.Table",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "root_comments",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "replies",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "SearchBlock": {
+          "fields": {
+            "1": {
+              "name": "empty_results",
+              "wire_type": ".vink.staff.analytics.v1.Rate",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "dropped_samples",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Status": {
+          "fields": {
+            "1": {
+              "name": "state",
+              "wire_type": ".vink.staff.analytics.v1.State",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "as_of",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "coverage_from",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "covered_from",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "covered_until",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "reason",
+              "wire_type": ".vink.staff.analytics.v1.Reason",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Table": {
+          "fields": {
+            "1": {
+              "name": "status",
+              "wire_type": ".vink.staff.analytics.v1.Status",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "TrafficLink": {
+          "fields": {
+            "1": {
+              "name": "dashboard_url",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ViewsBlock": {
+          "fields": {
+            "1": {
+              "name": "site",
+              "wire_type": ".vink.staff.analytics.v1.Count",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "days",
+              "wire_type": ".vink.staff.analytics.v1.Day",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "by_form",
+              "wire_type": ".vink.staff.analytics.v1.Table",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "by_theme",
+              "wire_type": ".vink.staff.analytics.v1.Table",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {
+        "Comparison": {
+          "values": {
+            "0": "COMPARISON_UNSPECIFIED",
+            "1": "COMPARISON_UNCHANGED",
+            "2": "COMPARISON_NEW",
+            "3": "COMPARISON_DELTA",
+            "4": "COMPARISON_PROVISIONAL",
+            "5": "COMPARISON_SUPPRESSED",
+            "6": "COMPARISON_UNAVAILABLE",
+            "7": "COMPARISON_CURRENT_INCOMPLETE",
+            "8": "COMPARISON_PREVIOUS_INCOMPLETE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Period": {
+          "values": {
+            "0": "PERIOD_UNSPECIFIED",
+            "1": "PERIOD_TODAY",
+            "2": "PERIOD_LAST_7_DAYS",
+            "3": "PERIOD_LAST_30_DAYS"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Reason": {
+          "values": {
+            "0": "REASON_UNSPECIFIED",
+            "1": "REASON_SOURCE_TIMEOUT",
+            "2": "REASON_SOURCE_LOCK",
+            "3": "REASON_SOURCE_STORAGE",
+            "4": "REASON_READ_TIMEOUT",
+            "5": "REASON_READ_FAILED",
+            "6": "REASON_READ_CAPACITY",
+            "7": "REASON_INCONSISTENT",
+            "8": "REASON_SERVING_DISABLED",
+            "9": "REASON_JOB_DISABLED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "State": {
+          "values": {
+            "0": "STATE_UNSPECIFIED",
+            "1": "STATE_OBSERVED",
+            "2": "STATE_PARTIAL",
+            "3": "STATE_STALE",
+            "4": "STATE_NOT_COLLECTED",
+            "5": "STATE_SUPPRESSED",
+            "6": "STATE_UNAVAILABLE",
+            "7": "STATE_DISABLED",
+            "8": "STATE_NOT_IMPLEMENTED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      }
+    },
     "vink/staff/auth/v1/auth.proto": {
       "package": "vink.staff.auth.v1",
       "messages": {
