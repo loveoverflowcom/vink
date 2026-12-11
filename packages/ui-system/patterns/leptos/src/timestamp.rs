@@ -57,6 +57,25 @@ struct DisplayClock {
     day: Memo<Option<time::Date>>,
 }
 
+#[cfg(target_arch = "wasm32")]
+fn now_ms() -> i64 {
+    leptos::web_sys::js_sys::Date::now() as i64
+}
+
+impl DisplayClock {
+    fn social_label(self, at: OffsetDateTime) -> Option<String> {
+        let now = self.now.get()?;
+        // A new row can arrive between minute ticks. Recheck the device clock
+        // before treating a just-saved work as a future event.
+        #[cfg(target_arch = "wasm32")]
+        if at.unix_timestamp_nanos() > i128::from(now) * 1_000_000 {
+            let current = now_ms();
+            return Some(social(at, current, local_instant(current)?.date()));
+        }
+        Some(social(at, now, self.day.get()?))
+    }
+}
+
 fn local_instant(ms: i64) -> Option<OffsetDateTime> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -91,7 +110,7 @@ pub fn provide_display_clock(visible: Signal<bool>) {
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| {
         if visible.get() {
-            let tick = move || now.set(Some(leptos::web_sys::js_sys::Date::now() as i64));
+            let tick = move || now.set(Some(now_ms()));
             zone.set(viewer_zone().ok());
             tick();
             if let Ok(handle) = set_interval_with_handle(tick, std::time::Duration::from_secs(60)) {
@@ -183,10 +202,9 @@ pub fn Timestamp(
                 return fallback.clone();
             };
             match mode {
-                TimeMode::Social => match clock.now.get().zip(clock.day.get()) {
-                    Some((now, today)) => social(value.at, now, today),
-                    None => fallback.clone(),
-                },
+                TimeMode::Social => clock
+                    .social_label(value.at)
+                    .unwrap_or_else(|| fallback.clone()),
                 TimeMode::Absolute => absolute(value.at),
                 TimeMode::Date => calendar_date(value.at),
             }

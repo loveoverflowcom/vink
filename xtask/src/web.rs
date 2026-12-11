@@ -264,8 +264,13 @@ impl Server {
             .append(true)
             .open(&self.log)
             .map_err(|e| format!("{}: {e}", self.log.display()))?;
-        let child = self
-            .command(root, &[verb])
+        let mut command = self.command(root, &[verb]);
+        // Unoptimized Leptos SSR can exhaust a 2 MiB Tokio worker stack while
+        // resolving the author profile. Limit this default to the dev test server.
+        if !self.release && std::env::var_os("RUST_MIN_STACK").is_none() {
+            command.env("RUST_MIN_STACK", (4 * 1024 * 1024).to_string());
+        }
+        let child = command
             .stdout(Stdio::null())
             .stderr(log)
             .spawn()

@@ -17,6 +17,13 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
   const source = async selector => page.eval('document.querySelector('+JSON.stringify(selector)+').value');
   const ready = selector => page.waitFor('document.querySelector('+JSON.stringify(selector+'-rich .cm-content')+') === document.activeElement','focused Comment view');
   const open = async selector => {await engage(page, selector); await page.click(selector+'-format'); await ready(selector);};
+  const openReply = async () => {
+    await page.click('#reply-to-'+rootId);
+    // Reply schedules native focus for the next frame. Formatting deliberately
+    // cancels the upgrade if focus moves while the editor loads.
+    await page.waitFor(`document.activeElement === document.querySelector('${reply}')`, 'native reply focused before formatting');
+    await open(reply);
+  };
   const enter = text => page.send('Input.insertText',{text});
   const requests=[];
   const listener = event => {
@@ -71,7 +78,7 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
     await page.click(recovery);
     await page.waitFor("document.querySelector('#own-comments .vk-comment-markdown strong')?.textContent==='Mưa'",'rendered own Markdown root');
     check(requests.length===2 && JSON.stringify(requests[0])===JSON.stringify(requests[1]) && requests[0].body_format==='markdown' && await source(root)===newer,'exact retry and late ACK preserve newer draft');
-    await page.click('#reply-to-'+rootId); await open(reply);
+    await openReply();
     await enter('**Bình minh**');
     await page.click(reply+'-send');
     await page.waitFor("[...document.querySelectorAll('#own-comments strong')].some(x=>x.textContent==='Bình minh')",'formatted own reply');
@@ -82,7 +89,7 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
     const own=await page.eval("fetch("+JSON.stringify(endpoint+'/me')+").then(r=>r.json())");
     const publicPage=await page.eval("fetch("+JSON.stringify(endpoint+'/public')+").then(r=>r.json())");
     check(own.comments.some(c=>c.body_format==='markdown' && c.body==='**Bình minh**') && !JSON.stringify(publicPage).includes('**Bình minh**'),'moderation scope and stored source');
-    await page.click('#reply-to-'+rootId); await open(reply);
+    await openReply();
     const before=await page.send('Memory.getDOMCounters');
     const heapBefore=await page.send('Runtime.getHeapUsage');
     await enter('Giữ nháp');

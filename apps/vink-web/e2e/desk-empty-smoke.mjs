@@ -358,13 +358,13 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         await gate.answerGet(unfiltered);
         await settled();
         await page.waitFor(`document.querySelector('[data-testid=draft-empty]')`, 'clear search returns to first-use');
-        check(await page.eval(`document.querySelector('#draft-search')===window.__emptySearch && document.activeElement===window.__emptySearch && window.__emptySearch.value===''`), '#259 clear keeps input identity and restores search focus');
-        await page.click('#close-draft-search');
+        check(await page.eval(`document.querySelector('#draft-search')===window.__emptySearch && window.__emptySearch.value===''`), '#259 clear keeps the same blank input');
+        if (baseline && await page.eval("!!document.querySelector('#close-draft-search')")) await page.click('#close-draft-search');
         if (!baseline) {
           await page.waitFor(`document.activeElement?.id === 'desk-title' &&
             document.querySelector('#desk-search-form').inert &&
             ['#open-draft-search', '#draft-sort'].every(selector => !document.querySelector(selector).checkVisibility())`,
-            '#411 closing a blank first-use dock focuses the heading and hides search and sort');
+            '#1014 clearing the miss closes search, focuses the heading and hides search and sort');
           const { nodes } = await page.send('Accessibility.getFullAXTree');
           check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Sắp xếp'].includes(node.name?.value)),
             '#411 hidden tools are absent from the accessibility tree');
@@ -477,6 +477,21 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       const before = gate.requests.length;
       await page.key('Enter');
       check(gate.requests.length===before && await page.eval(`document.activeElement===window.__emptySearch && document.querySelector('#draft-search')===window.__emptySearch`), '#259 simulated composition never submits or remounts search');
+      await page.eval(`window.__emptySearch.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))`);
+      gate.list = { body: { drafts: [] } };
+      await page.typeAtEnd('#draft-search', 'đường');
+      await page.key('Enter');
+      await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, '#1014 empty filtered result before IME race');
+      gate.holdGets = true;
+      await page.click('#clear-draft-search');
+      const clearing = await gate.next('gets');
+      await page.waitFor('document.activeElement === window.__emptySearch', '#1014 search stays available during clear');
+      await page.eval(`window.__emptySearch.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))`);
+      gate.holdGets = false;
+      await gate.answerGet(clearing);
+      await settled();
+      check(await page.eval(`document.querySelector('[data-testid=draft-empty]') && !document.querySelector('#desk-search-form').inert &&
+        document.activeElement === window.__emptySearch`), '#1014 an empty response cannot close search during composition');
       await page.eval(`window.__emptySearch.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))`);
       await refresh({drafts:[]});
       await gate.disable();

@@ -4110,6 +4110,11 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelector('[data-testid=draft-empty]')`, 'unfiltered empty dashboard');
   check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft').textContent === 'Viết' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
   check(await page.eval(`!!document.querySelector('[data-testid=draft-empty] .vk-empty-state__actions #create-draft')`), 'first create belongs to the shared empty composition');
+  await page.waitFor(`document.querySelector('#desk-search-form').inert && document.activeElement.id === 'desk-title' &&
+    !document.querySelector('#open-draft-search').checkVisibility()`, '#1014 clearing an empty library closes search and returns focus to Bàn viết');
+  await page.eval(`Promise.all(document.querySelector('#desk-search-form').getAnimations().map(a => a.finished.catch(() => {})))`);
+  check(await page.eval(`document.querySelector('#desk-search-form').getBoundingClientRect().height === 0`),
+    '#1014 the empty library reserves no space for a search field');
   await captureRecovery(page, 'desk-empty', '[data-testid=draft-empty]');
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme = '${theme}'`);

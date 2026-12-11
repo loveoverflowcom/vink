@@ -67,7 +67,10 @@ async function privateRelationshipLayouts(guest, nonOwner, base, handle, { check
         await guest.key('Tab', 0, {settle: false});
         await guest.waitFor(`document.activeElement === ${q(privateBack)}`, 'native Tab reaches Back');
         await guest.key('Enter', 0, {settle: false});
-        await guest.waitFor('location.pathname === ' + JSON.stringify(profile), 'native Back returns to the right profile');
+        // Keep scripts disabled through the last SSR chunk. Re-enabling them at URL
+        // commit can run a resource assignment without its earlier initializer.
+        await guest.waitFor(`location.pathname === ${JSON.stringify(profile)} && document.readyState === 'complete'`,
+          'native Back returns to the right profile');
       } finally {
         await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
       }
@@ -536,7 +539,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
     await guest.waitFor(`document.activeElement?.matches(${JSON.stringify(missingExplore)})`, '404 Tab reaches the recovery link');
     await guest.capture('profile-missing-390-light-100', {scenario: 'profile-missing', textScale: 100, boundary: 'real SSR, JS disabled'});
     await guest.key('Enter', 0, {settle: false});
-    await guest.waitFor("location.pathname === '/'", '404 recovery link opens Khám phá by keyboard');
+    await guest.waitFor("location.pathname === '/' && document.readyState === 'complete'", '404 recovery link opens Khám phá by keyboard');
   } finally {
     await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
     await guest.viewport(1280);
@@ -588,7 +591,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
       await guest.eval(`${q('#rel-first-page')}.focus()`);
       await guest.key('Enter', 0, {settle: false});
       // Earlier Follow assertions deactivate all fixture edges before running this recovery.
-      await guest.waitFor(`location.href === ${JSON.stringify(base + firstPage)} &&
+      await guest.waitFor(`document.readyState === 'complete' && location.href === ${JSON.stringify(base + firstPage)} &&
         ${q('#relationship-empty img')} && ${q('#relationship-count')}?.textContent === '0' &&
         ${q('link[rel=canonical]')}?.href === ${JSON.stringify(base + firstPage)} &&
         !${q('#rel-first-page')}`, 'native Restart opens the canonical empty first page and drops the cursor');
@@ -817,7 +820,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await guest.goto(`${base}/@${handleB}`);
     await guest.eval(`${q('#follow-sign-in')}.focus()`);
     await guest.key('Enter', 0, {settle: false});
-    await guest.waitFor(`location.pathname === '/toi' &&
+    await guest.waitFor(`document.readyState === 'complete' && location.pathname === '/toi' &&
       new URLSearchParams(location.search).get('next') === '/@${handleB}'`, 'no-JS Follow activates the same Auth destination');
   } finally {
     await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
@@ -852,10 +855,15 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   check(await page.eval(`!${q('#me-return-link')}`), 'open redirect next URL is rejected');
 
   // 2. Owner profile: no self-follow button; own Following link/count & /dang-theo-doi accessible even with following_list=self.
-  const ownerGraphDown = await graphReadUnavailable(page, `${base}/api/v1/authors/${handleA}/relationship/me`);
+  const ownerGraphUrl = `${base}/api/v1/authors/${handleA}/relationship/me`;
+  const ownerGraphDown = await graphReadUnavailable(page, ownerGraphUrl);
   try {
     await page.goto(`${base}/@${handleA}`);
-    await page.waitFor(q('#own-profile-edit-link'), 'own profile proves ownership despite Graph 503');
+    // The profile and Graph reads run independently. The edit link can appear
+    // before the browser even starts the failing Graph read.
+    await page.waitFor(`performance.getEntriesByName(${JSON.stringify(ownerGraphUrl)}, 'resource')
+      .some(entry => entry.responseStatus === 503) && ${q('#own-profile-edit-link')}`,
+      'own profile proves ownership after the Graph 503 reaches the browser');
     check(ownerGraphDown.requests() === 1 && await page.eval(`!${q('#follow-action')} && !${q('#follow-retry')} &&
       ${q('#own-profile-edit-link')}.getAttribute('href') === '/toi/chinh-ho-so'`),
       'Graph-only 503 preserves Chỉnh hồ sơ and hides viewer-only controls');
@@ -1406,7 +1414,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
       'SSR emits canonical links and the authorized total independently of rendered rows');
     await guest.eval(`${q('#rel-back-profile')}.focus()`);
     await guest.key('Enter', 0, {settle: false});
-    await guest.waitFor(`location.pathname === '/@${handleB}' && ${q('#author-profile-heading')}`,
+    await guest.waitFor(`document.readyState === 'complete' && location.pathname === '/@${handleB}' && ${q('#author-profile-heading')}`,
       'the shared Back activates its canonical href by keyboard without JavaScript');
   } finally {
     await guest.send('Emulation.setScriptExecutionDisabled', {value: false});

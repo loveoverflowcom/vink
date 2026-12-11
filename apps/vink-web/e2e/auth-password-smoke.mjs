@@ -493,6 +493,7 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
   }
 }
 
+const accountReadSettled = "document.querySelector('#account-profile-address')?.getAttribute('aria-busy') === 'false'";
 const PRIVACY_PATH = '/toi/quyen-rieng-tu';
 const LEGACY_PRIVACY = '/toi/chinh-ho-so#quyen-rieng-tu';
 
@@ -544,7 +545,6 @@ async function privacyNavigation(page, { base, check, mode }) {
     ${settingsTop(heading, back)} && document.activeElement?.id === 'privacy-heading'`,
     '#858 Privacy commits at the top and focuses its heading');
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
-  const accountReadSettled = "document.querySelector('#account-profile-address')?.getAttribute('aria-busy') === 'false'";
   await page.waitFor(accountReadSettled, 'account summary is settled before measuring privacy');
   const profileReads = captureRequest(page, 'GET', '/api/v1/me/profile');
   const handleReads = captureRequest(page, 'GET', '/api/v1/me/handle');
@@ -681,16 +681,22 @@ async function leaveManagement(page) {
 }
 
 // #718: real read-only email, four honest placeholders and one real deletion link.
-async function accountManagement(page, check, email) {
+async function accountManagement(page, base, check, email) {
+  // Arm interception before loading the document that will issue the read.
+  // The account landing page must not fetch the email ahead of the keyboard action.
+  const emailPath = '/api/v1/auth/email';
+  const emailRead = captureRequest(page, 'GET', emailPath);
+  const delayed = await holdAnswer(page, 'GET', emailPath);
+  await openAccount(page, base, 'active');
+  await page.waitFor(accountReadSettled, 'account summary is settled before measuring management');
   const before = await page.eval("performance.getEntriesByType('resource').length");
   const heading = '#account-management-title', back = '#account-management-back';
   const row = '#account-management-link', path = '/toi?quan-ly=tai-khoan';
   const ui = '#account-email .vk-account-setting-value';
-  const emailRead = captureRequest(page, 'GET', '/api/v1/auth/email');
   await page.viewport(390, 420);
   await navigationFrames(page, row, path, heading, ui);
   await page.eval(`${q(row)}.scrollIntoView({block:'center'}); ${q(row)}.focus({preventScroll:true})`);
-  const delayed = await holdAnswer(page, 'GET', '/api/v1/auth/email');
+  check(emailRead.count() === 0, '#858 the private email is read only on entering management');
   await page.key('Enter');
   await page.waitFor(`location.pathname + location.search === '${path}' && ${settingsTop(heading, back)} &&
     document.activeElement?.id === 'account-management-title'`, '#858 management query mode commits at the top');
@@ -1259,8 +1265,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     bodyText(await page.draft(draftA)) === DRAFT_TEXT, 'password returns to the same principal, pen name and stored draft');
 
   console.log('Auth password: read-only verified email and OTP continuity:');
-  await openAccount(page, base, 'active');
-  await accountManagement(page, check, registrationEmail);
+  await accountManagement(page, base, check, registrationEmail);
   await privacyNavigation(page, { base, check, mode: 'ssr' });
   const binding = await read(page, '/api/v1/auth/email');
   check(binding.status === 200 && binding.cache === 'no-store' && binding.data.verified_email === registrationEmail &&

@@ -463,9 +463,12 @@ async function inlineCommits(page, {check, holdAnswer, a, bio}) {
 async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnswer, openPage, switchActor, b, bio}) {
   // Hold the profile GET, profile PUT and avatar PUT across one sign-in cycle.
   // Gate the profile PUT first at transport, then before WASM receives its body.
+  // Arm both tabs before navigation. Ctrl+Enter can issue the PUT immediately.
+  const transport=await holdAnswer(staleTab,'PUT',API);
   const lateOwn=await holdAnswer(readTab,'GET',API);
   await readTab.goto(base+EDIT);
   check(await lateOwn.held()===200,'hold A’s real own profile');
+  await staleTab.send('Page.bringToFront');
   await fill(staleTab,BIO,'Chờ trả kết quả');
   await staleTab.eval(`(() => {
     const original=window.fetch;
@@ -483,7 +486,8 @@ async function lateProfileWrites(page, staleTab, readTab, {base, check, holdAnsw
       return response;
     };
   })()`);
-  const transport=await holdAnswer(staleTab,'PUT',API);
+  check(await staleTab.eval(`document.activeElement===${q(BIO)} && ${q(BIO)}.value==='Chờ trả kết quả'`),
+    'the original account has the intended Bio focused before Ctrl+Enter');
   await staleTab.key('Enter',2);
   check(await transport.held()===200,'hold the real PUT response before Chrome completes the transaction');
   check((await own(page)).bio==='Chờ trả kết quả','A write reached durable commit before sign-out');
