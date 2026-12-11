@@ -10,7 +10,8 @@ pub struct Status {
     /// The earliest instant from which the source has complete data, when known.
     #[prost(string, optional, tag = "3")]
     pub coverage_from: ::core::option::Option<::prost::alloc::string::String>,
-    /// The part of the period a PARTIAL value covers.
+    /// The part of the period a PARTIAL value covers, half-open: from `covered_from` included to
+    /// `covered_until` excluded.
     #[prost(string, optional, tag = "4")]
     pub covered_from: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "5")]
@@ -70,7 +71,8 @@ pub struct Day {
 pub struct ViewsBlock {
     #[prost(message, optional, tag = "1")]
     pub site: ::core::option::Option<Count>,
-    /// Every day of the period, oldest first; each day passed the disclosure rule with the others.
+    /// Every day of the period, oldest first. The days are shown only when none of them needs hiding;
+    /// otherwise every day is SUPPRESSED, so a small day never follows from the total.
     #[prost(message, repeated, tag = "2")]
     pub days: ::prost::alloc::vec::Vec<Day>,
     #[prost(message, optional, tag = "3")]
@@ -205,7 +207,7 @@ pub enum State {
     Unspecified = 0,
     /// The whole period is covered and fresh; the value may be 0.
     Observed = 1,
-    /// The value covers only `covered_from`..`covered_until`, a strict part of the period.
+    /// The value covers only [`covered_from`, `covered_until`), a strict part of the period.
     Partial = 2,
     /// The whole period is covered, but the watermark `as_of` is older than the freshness bound.
     Stale = 3,

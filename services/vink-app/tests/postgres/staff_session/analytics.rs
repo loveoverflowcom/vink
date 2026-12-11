@@ -326,9 +326,11 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
             .iter()
             .filter(|day| day["views"]["status"]["state"] == "suppressed")
             .count();
+        // All or nothing: a shown day beside a hidden one could recover it from the total.
         assert!(
-            hidden == 0 || hidden >= 2,
-            "{period}: one hidden day would be recoverable"
+            hidden == 0 || hidden == days.len(),
+            "{period}: {hidden} of {} days hidden",
+            days.len()
         );
         if hidden == 0 {
             assert_eq!(shown, current);

@@ -56,8 +56,8 @@ fn states(block: &ViewsBlockDto) -> Vec<StateDto> {
         .collect()
 }
 
-/// The fixture: a fresh 7-day period whose 05/12 has too few works and authors. It is hidden, and
-/// so is the smallest other day (03/12), so neither can be recovered from the total.
+/// The fixture: a fresh 7-day period whose 05/12 has too few works and authors. The total is
+/// shown; every day is hidden, so 05/12 cannot be recovered from this or another period.
 fn fixture_overview() -> OverviewDto {
     let mut days = rows(date!(2026 - 11 - 26), 14);
     days[9] = ViewDay {
@@ -83,15 +83,6 @@ fn the_period_query_is_an_allowlist() {
 #[test]
 fn the_overview_fixture_pairs_both_codecs() {
     let overview = fixture_overview();
-    let bless = std::env::var_os("VINK_BLESS_PROTO").is_some_and(|value| value == "1");
-    if bless {
-        let json = serde_json::to_string_pretty(&overview).unwrap() + "\n";
-        std::fs::write(
-            crate::http::proto_fixtures::dir().join("staff.analytics.overview.json"),
-            json,
-        )
-        .unwrap();
-    }
     crate::http::proto_fixtures::assert_pair(
         "staff.analytics.overview.json",
         "staff.analytics.overview.pb",
@@ -100,7 +91,7 @@ fn the_overview_fixture_pairs_both_codecs() {
 }
 
 #[test]
-fn fresh_views_are_observed_with_the_change_and_hidden_days_in_pairs() {
+fn fresh_views_are_observed_with_the_change_and_a_small_day_hides_the_series() {
     let overview = fixture_overview();
     assert_eq!(overview.period, PeriodDto::Last7Days);
     assert_eq!(
@@ -124,23 +115,57 @@ fn fresh_views_are_observed_with_the_change_and_hidden_days_in_pairs() {
     );
     assert_eq!(views.site.status.reason, None);
     assert!(views.site.status.as_of.is_some());
-    use StateDto::{Observed as O, Suppressed as S};
-    assert_eq!(states(views), [S, O, S, O, O, O, O]);
-    let shown: Vec<_> = views.days.iter().map(|day| day.views.value).collect();
-    assert_eq!(
-        shown,
-        [
-            None,
-            Some(108),
-            None,
-            Some(110),
-            Some(111),
-            Some(112),
-            Some(113)
-        ]
-    );
+    assert!(states(views).iter().all(|s| *s == StateDto::Suppressed));
+    assert!(views.days.iter().all(|day| day.views.value.is_none()));
     assert_eq!(views.days[0].day, "2026-12-03");
     assert!(views.days.iter().all(|day| day.views.change.is_none()));
+
+    // Without a small day, every day is shown and they add up to the total.
+    let overview = week(&read(fresh(), rows(date!(2026 - 11 - 26), 14)));
+    let views = &overview.views;
+    assert!(states(views).iter().all(|s| *s == StateDto::Observed));
+    let shown: Vec<_> = views
+        .days
+        .iter()
+        .filter_map(|day| day.views.value)
+        .collect();
+    assert_eq!(shown, [107, 108, 109, 110, 111, 112, 113]);
+    assert_eq!(views.site.value, Some(shown.iter().sum()));
+}
+
+/// A day hidden in one period is hidden in every period of the same request clock, so the
+/// small day cannot be recovered by combining the 7- and 30-day responses.
+#[test]
+fn a_small_day_stays_hidden_in_every_period_that_contains_it() {
+    let mut days = rows(date!(2026 - 10 - 11), 60);
+    let small = days
+        .iter()
+        .position(|row| row.day == date!(2026 - 12 - 05))
+        .unwrap();
+    days[small] = ViewDay {
+        views: 4,
+        works: 2,
+        authors: 1,
+        ..days[small]
+    };
+    // A large neighbour changes which day a per-period complement would pick.
+    days[small - 2].views = 1_000;
+    let input = read(fresh(), days);
+    for period in [PeriodDto::Last7Days, PeriodDto::Last30Days] {
+        let overview = overview(period, &input);
+        let views = &overview.views;
+        assert_eq!(views.site.status.state, StateDto::Observed, "{period:?}");
+        assert!(
+            views.days.iter().all(|day| day.views.value.is_none()),
+            "{period:?}: a shown day would let the small day follow from the total"
+        );
+    }
+    // A period without the small day still shows its days.
+    let today = overview(
+        PeriodDto::Today,
+        &read(fresh(), rows(date!(2026 - 12 - 10), 1)),
+    );
+    assert!(today.views.days.iter().all(|day| day.views.value.is_some()));
 }
 
 #[test]

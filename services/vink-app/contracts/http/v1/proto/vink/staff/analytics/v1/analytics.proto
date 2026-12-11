@@ -22,7 +22,7 @@ enum State {
   STATE_UNSPECIFIED = 0;
   // The whole period is covered and fresh; the value may be 0.
   STATE_OBSERVED = 1;
-  // The value covers only `covered_from`..`covered_until`, a strict part of the period.
+  // The value covers only [`covered_from`, `covered_until`), a strict part of the period.
   STATE_PARTIAL = 2;
   // The whole period is covered, but the watermark `as_of` is older than the freshness bound.
   STATE_STALE = 3;
@@ -67,7 +67,8 @@ message Status {
   optional string as_of = 2;
   // The earliest instant from which the source has complete data, when known.
   optional string coverage_from = 3;
-  // The part of the period a PARTIAL value covers.
+  // The part of the period a PARTIAL value covers, half-open: from `covered_from` included to
+  // `covered_until` excluded.
   optional string covered_from = 4;
   optional string covered_until = 5;
   optional Reason reason = 6;
@@ -130,7 +131,8 @@ message Day {
 // ANL-M-01..03.
 message ViewsBlock {
   Count site = 1;
-  // Every day of the period, oldest first; each day passed the disclosure rule with the others.
+  // Every day of the period, oldest first. The days are shown only when none of them needs hiding;
+  // otherwise every day is SUPPRESSED, so a small day never follows from the total.
   repeated Day days = 2;
   Table by_form = 3;
   Table by_theme = 4;

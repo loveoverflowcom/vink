@@ -8,8 +8,16 @@
 //! distinct works (authors) of several days are at least those of the busiest day, because a
 //! union is never smaller than any of its parts. The period's total is therefore judged by the
 //! maximum over its days: a lower bound that can only hide too much, never reveal too much. The
-//! days are a partition of the total and are disclosed together with it, so a hidden day cannot
-//! be recovered as the total minus the visible ones.
+//! days are a partition of the total and go through [`disclose_views`] with it.
+//!
+//! **One hidden set for every period.** The same day belongs to the 7- and 30-day periods of one
+//! request clock. If each period chose its own complementary hidden days, a day hidden beside a
+//! small day in one response could be shown in the other, and the small day would follow from the
+//! first response's total. So the series is all or nothing: its days are shown only when no day
+//! needs hiding (an empty hidden set); otherwise only the total is published. A small day is then
+//! hidden in every period that contains it, together with all the other days of that period.
+//! Totals of sliding periods published on different days still differ by whole days; that limit
+//! of ANL-02 periods against ANL-03 is recorded in the registry, not solved here.
 
 use std::collections::BTreeMap;
 
@@ -19,7 +27,7 @@ use super::dto::{
     ChangeDto, CountDto, DayDto, ReasonDto, SourceFacts, TableDto, ViewsBlockDto, day,
 };
 use crate::domain::analytics::compare::compare;
-use crate::domain::analytics::disclosure::{ViewsCell, disclose_views};
+use crate::domain::analytics::disclosure::{Disclosure, ViewsCell, disclose_views};
 use crate::domain::analytics::period::{DayRange, Period};
 use crate::domain::analytics::reading::{self, Cell, Coverage, Source, Status};
 use crate::persistence::analytics::{Failure, SourceState, ViewsRead};
@@ -208,6 +216,7 @@ fn observed(
         }),
     };
     let change = ChangeDto::new(compare(period, &site, &previous))?;
+    let series_visible = matches!(&disclosure, Disclosure::Groups { hidden } if hidden.is_empty());
     let days = current
         .days
         .iter()
@@ -216,7 +225,7 @@ fn observed(
                 Some(cell) => Cell::new(status, cell.views),
                 None => Cell::without_value(status),
             };
-            if !disclosure.group_visible(&date) {
+            if !series_visible {
                 shown = shown.suppress();
             }
             Some(DayDto {

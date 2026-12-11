@@ -42,14 +42,14 @@
         "day": "2026-12-04",
         "views": {
           "status": {
-            "state": "observed",
+            "state": "suppressed",
             "as_of": "2026-12-10T04:56:00Z",
             "coverage_from": "2026-11-01T00:00:00Z",
             "covered_from": null,
             "covered_until": null,
             "reason": null
           },
-          "value": 108,
+          "value": null,
           "change": null
         }
       },
@@ -72,14 +72,14 @@
         "day": "2026-12-06",
         "views": {
           "status": {
-            "state": "observed",
+            "state": "suppressed",
             "as_of": "2026-12-10T04:56:00Z",
             "coverage_from": "2026-11-01T00:00:00Z",
             "covered_from": null,
             "covered_until": null,
             "reason": null
           },
-          "value": 110,
+          "value": null,
           "change": null
         }
       },
@@ -87,14 +87,14 @@
         "day": "2026-12-07",
         "views": {
           "status": {
-            "state": "observed",
+            "state": "suppressed",
             "as_of": "2026-12-10T04:56:00Z",
             "coverage_from": "2026-11-01T00:00:00Z",
             "covered_from": null,
             "covered_until": null,
             "reason": null
           },
-          "value": 111,
+          "value": null,
           "change": null
         }
       },
@@ -102,14 +102,14 @@
         "day": "2026-12-08",
         "views": {
           "status": {
-            "state": "observed",
+            "state": "suppressed",
             "as_of": "2026-12-10T04:56:00Z",
             "coverage_from": "2026-11-01T00:00:00Z",
             "covered_from": null,
             "covered_until": null,
             "reason": null
           },
-          "value": 112,
+          "value": null,
           "change": null
         }
       },
@@ -117,14 +117,14 @@
         "day": "2026-12-09",
         "views": {
           "status": {
-            "state": "observed",
+            "state": "suppressed",
             "as_of": "2026-12-10T04:56:00Z",
             "coverage_from": "2026-11-01T00:00:00Z",
             "covered_from": null,
             "covered_until": null,
             "reason": null
           },
-          "value": 113,
+          "value": null,
           "change": null
         }
       }
