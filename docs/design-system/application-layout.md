@@ -153,7 +153,10 @@ H1 và ổ khóa ở đầu, tiếp theo là hàng Search → Select → “Tạ
 Ở 100%, hàng nút cách nhau 8 CSS px. Tâm và chiều cao của các control cùng hàng lệch tối đa
 1 CSS px. Search rộng 48 px, cả ba control cao 48 px và dùng bán kính `radius.control-48`.
 Select giữ giá trị hiện tại (“Mặc định” hoặc “Markdown”) và nhãn native “Định dạng bản thảo”
-trong cây trợ năng. Nhãn nhìn thấy vẫn thuộc vùng tạo bản thảo đầu tiên.
+trong cây trợ năng. Theo CHOICE-02 A của [#1010](https://github.com/loveoverflowcom/vink/issues/1010),
+nhãn “Định dạng” hiện trước Select, cùng nhóm `.vk-desk-create__format` với Select, ở cả danh sách
+và kho rỗng. Nhãn nhìn thấy ẩn khỏi cây trợ năng để tên không lặp; nhãn và Select xuống dòng cùng nhau
+và tách khỏi Select “Sắp xếp” ở `#draft-tools`.
 
 Khi hẹp hoặc tăng cỡ chữ, cho các control xuống dòng theo thứ tự đọc và cho CTA tăng chiều cao
 để chứa nguyên nhãn. [#608](../domains/notifications/design.md#2-shell-rail-chuông-thanh-dưới) chuyển Thông báo
