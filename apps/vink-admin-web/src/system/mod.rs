@@ -1,11 +1,14 @@
-//! Hệ thống (`/he-thong`, `/he-thong/nhat-ky`, #882): the Staff session, the operational facts
-//! the App lets an Admin see (`GET /staff/system/status`) and the cross-case audit
-//! (`GET /staff/system/audit`). Plus [`AutomationPanel`], which `/kiem-duyet` shows.
+//! Hệ thống (`/he-thong`, `/he-thong/nhat-ky`, #882; `/he-thong/thong-ke`, #1030): the Staff
+//! session, the operational facts the App lets an Admin see (`GET /staff/system/status`), the
+//! cross-case audit (`GET /staff/system/audit`) and the site-wide figures of Thống kê
+//! (`GET /staff/analytics/overview`). Plus [`AutomationPanel`], which `/kiem-duyet` shows.
 //!
 //! The audit store lives inside the signed-in shell, so ending the session, losing the seat or
 //! a session change drops every loaded row with it. Audit rows hold identifiers, kinds and
 //! results only: the App sends no free text, and nothing here is logged.
 
+pub mod analytics;
+pub mod analytics_page;
 pub mod audit_page;
 pub mod automation;
 pub mod state;
@@ -13,6 +16,7 @@ pub mod status_page;
 
 use leptos::prelude::*;
 
+pub use analytics_page::AnalyticsPage;
 pub use audit_page::AuditLogPage;
 pub use automation::AutomationPanel;
 pub use status_page::SystemPage;

@@ -1,4 +1,5 @@
-//! `/he-thong`: the Staff session and the operational facts the App lets an Admin see.
+//! `/he-thong`: the Staff session, the operational facts the App lets an Admin see and the
+//! entries to Thống kê and Nhật ký.
 
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
@@ -23,6 +24,17 @@ pub fn SystemPage() -> impl IntoView {
             <PageHeader title="Hệ thống" summary=GROUPS[3].summary />
             <SessionCard />
             <StatusCard />
+            <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Thống kê">
+                <Stack gap=vink_ui::Space::S2>
+                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Thống kê"</Heading>
+                    <Text role=TypeRole::Body tone=TextTone::Muted>
+                        "Lượt xem, nội dung, phản hồi, thành viên và tìm kiếm toàn site theo 7 ngày, 30 ngày hoặc hôm nay."
+                    </Text>
+                    <p class="vk-admin-more">
+                        <a class="vk-ui-link vk-ui-link--standalone" id="system-analytics-link" href="/he-thong/thong-ke">"Xem thống kê"</a>
+                    </p>
+                </Stack>
+            </Surface>
             <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Nhật ký">
                 <Stack gap=vink_ui::Space::S2>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Nhật ký"</Heading>

@@ -1503,3 +1503,138 @@ body {
 #fb-facts a {
   color: var(--vk-primary);
 }
+
+/* Thống kê (#1030): one column of blocks; inside a block the figures wrap as tiles. A tile's
+   state is always words or digits in the number's place, never a colour alone. */
+.vk-admin-analytics__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-3);
+  align-items: end;
+}
+
+.vk-admin-analytics__controls > .vk-ui-group {
+  flex: 1 1 22rem;
+}
+
+.vk-admin-analytics__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-1);
+}
+
+.vk-admin-analytics__facts p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-analytics__reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-2);
+  align-items: center;
+}
+
+.vk-admin-analytics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-6);
+}
+
+.vk-admin-analytics__link {
+  margin: 0;
+}
+
+.vk-admin-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--vk-space-3);
+  margin: 0;
+}
+
+.vk-admin-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-1);
+  min-inline-size: 0;
+  padding: var(--vk-space-4);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-bg-content);
+}
+
+.vk-admin-metric dt,
+.vk-admin-metric dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-metric__name {
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-label-line-height);
+  letter-spacing: var(--vk-type-label-tracking);
+}
+
+/* The number and a state's words share one emphasis so neither reads as an empty cell. */
+.vk-admin-metric__value {
+  font-family: var(--vk-type-title-font);
+  font-size: var(--vk-type-title-size);
+  font-weight: var(--vk-type-title-weight);
+  line-height: var(--vk-type-title-line-height);
+  letter-spacing: var(--vk-type-title-tracking);
+}
+
+.vk-admin-metric__number {
+  font-family: var(--vk-type-headline-font);
+  font-size: var(--vk-type-headline-size);
+  font-weight: var(--vk-type-headline-weight);
+  line-height: var(--vk-type-headline-line-height);
+  letter-spacing: var(--vk-type-headline-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.vk-admin-metric__change,
+.vk-admin-metric__note {
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+}
+
+.vk-admin-metric__note {
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-admin-days {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: var(--vk-bg-content);
+  border-radius: var(--vk-radius-md);
+}
+
+.vk-admin-days caption {
+  padding-block-end: var(--vk-space-2);
+  text-align: start;
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-label-line-height);
+}
+
+.vk-admin-days th,
+.vk-admin-days td {
+  padding: var(--vk-space-2) var(--vk-space-3);
+  border-block-end: 1px solid var(--vk-outline-variant);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-days th[scope="row"] {
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.vk-admin-days td {
+  font-variant-numeric: tabular-nums;
+}
