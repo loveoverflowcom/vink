@@ -269,17 +269,15 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
             .len(),
         100
     );
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/moderation/works/queue?limit=1")
-                .header("x-test-principal", actor.to_string())
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        &app,
+        Request::builder()
+            .uri("/api/v1/moderation/works/queue?limit=1")
+            .header("x-test-principal", actor.to_string())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     assert!(
@@ -350,20 +348,18 @@ async fn moderation_queue_admin_appeal_paging_recusal_and_seat_revocation(pool: 
         let mut uri = format!("{}?limit=2", path.strip_suffix("/page").unwrap());
         let mut legacy_ids = Vec::new();
         loop {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri(&uri)
-                        .header(
-                            header::COOKIE,
-                            format!("{STAFF_SESSION_COOKIE}=staff-{actor}"),
-                        )
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
+            let response = exchange(
+                &app,
+                Request::builder()
+                    .uri(&uri)
+                    .header(
+                        header::COOKIE,
+                        format!("{STAFF_SESSION_COOKIE}=staff-{actor}"),
+                    )
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
             assert_eq!(response.status(), StatusCode::OK);
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
             let next = response.headers().get(header::LINK).map(|h| {

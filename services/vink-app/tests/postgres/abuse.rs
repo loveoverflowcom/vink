@@ -137,18 +137,16 @@ async fn the_edge_answers_429_with_retry_after_from_the_shared_counter(pool: PgP
     )));
     let mut answers = Vec::new();
     for n in 0..=SIGN_IN_CHALLENGE.limit {
-        let response = router
-            .clone()
-            .oneshot(
-                Request::post("/api/v1/auth/sign-in/challenges")
-                    .header(header::ORIGIN, ORIGIN)
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .header("x-forwarded-for", format!("192.0.2.{n}"))
-                    .body(Body::from(r#"{"email":"a@vi-du.vn"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let response = exchange(
+            &router,
+            Request::post("/api/v1/auth/sign-in/challenges")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-forwarded-for", format!("192.0.2.{n}"))
+                .body(Body::from(r#"{"email":"a@vi-du.vn"}"#))
+                .unwrap(),
+        )
+        .await;
         answers.push((
             response.status(),
             response.headers().get(header::RETRY_AFTER).cloned(),
@@ -193,20 +191,15 @@ async fn password_routes_enforce_rate_limits_at_the_edge(pool: PgPool) {
     // Test PASSWORD_REGISTER rate limit (limit = 5).
     let mut answers = Vec::new();
     for _ in 0..=vink_app::domain::abuse::PASSWORD_REGISTER.limit {
-        let response = router
-            .clone()
-            .oneshot(
-                Request::post("/api/v1/auth/register")
-                    .header(header::COOKIE, "__Host-vink_register=fixture-proof")
-                    .header(header::ORIGIN, ORIGIN)
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        r#"{"username":"test_user","password":"test_password_123","email":"writer@example.test","code":"123456"}"#,
-                    ))
-                    .unwrap(),
-            )
-            .await
+        let request = Request::post("/api/v1/auth/register")
+            .header(header::COOKIE, "__Host-vink_register=fixture-proof")
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                r#"{"username":"test_user","password":"test_password_123","email":"writer@example.test","code":"123456"}"#,
+            ))
             .unwrap();
+        let response = exchange(&router, request).await;
         answers.push((
             response.status(),
             response.headers().get(header::RETRY_AFTER).cloned(),

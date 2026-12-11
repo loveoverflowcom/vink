@@ -164,18 +164,16 @@ async fn owner_reads_each_submitted_revision_exactly_and_nothing_else(pool: PgPo
     assert_eq!(json(&body), r1_view);
 
     // Both codecs carry the same revision.
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(revision_path(work, &r2))
-                .header("x-test-principal", dev_seed::SAMPLE_AUTHOR.to_string())
-                .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        &app,
+        Request::builder()
+            .uri(revision_path(work, &r2))
+            .header("x-test-principal", dev_seed::SAMPLE_AUTHOR.to_string())
+            .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let bytes = response.into_body().collect().await.unwrap().to_bytes();

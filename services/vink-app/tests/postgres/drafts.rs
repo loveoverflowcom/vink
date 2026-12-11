@@ -15,27 +15,26 @@ async fn protobuf_draft_saves_once_and_reloads_exact_source(pool: PgPool) {
     let first = "Mưa đến bên hiên\nChư\u{0303} còn trên lá\n\nGió qua vườn";
     let second = "Đêm qua bến vắng\nNươ\u{0301}c trôi\n\nTrăng về";
     let save = |source: &str| {
-        app.clone().oneshot(
-            Request::put(path.as_str())
-                .header("x-test-principal", owner.as_str())
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
-                .header(header::CONTENT_TYPE, MEDIA_TYPE_PROTOBUF)
-                .body(Body::from(
-                    writing_pb::SaveDraftRequest {
-                        expected_version: Some(1),
-                        title: Some("Một khổ thơ".into()),
-                        document: Some(writing_pb::Document {
-                            format: "default".into(),
-                            source: source.into(),
-                        }),
-                    }
-                    .encode_to_vec(),
-                ))
-                .unwrap(),
-        )
+        let request = Request::put(path.as_str())
+            .header("x-test-principal", owner.as_str())
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+            .header(header::CONTENT_TYPE, MEDIA_TYPE_PROTOBUF)
+            .body(Body::from(
+                writing_pb::SaveDraftRequest {
+                    expected_version: Some(1),
+                    title: Some("Một khổ thơ".into()),
+                    document: Some(writing_pb::Document {
+                        format: "default".into(),
+                        source: source.into(),
+                    }),
+                }
+                .encode_to_vec(),
+            ))
+            .unwrap();
+        exchange(&app, request)
     };
-    let (left, right) = tokio::try_join!(save(first), save(second)).unwrap();
+    let (left, right) = tokio::join!(save(first), save(second));
     let (winner, accepted, refused) = if left.status() == StatusCode::OK {
         (first, left, right)
     } else {
@@ -60,16 +59,15 @@ async fn protobuf_draft_saves_once_and_reloads_exact_source(pool: PgPool) {
     assert_eq!(error.code, "version_conflict");
     assert_eq!(error.current_version, Some(2));
 
-    let reloaded = app
-        .oneshot(
-            Request::get(path.as_str())
-                .header("x-test-principal", owner.as_str())
-                .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let reloaded = exchange(
+        &app,
+        Request::get(path.as_str())
+            .header("x-test-principal", owner.as_str())
+            .header(header::ACCEPT, MEDIA_TYPE_PROTOBUF)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(reloaded.status(), StatusCode::OK);
     assert_eq!(
         reloaded.headers()[header::CONTENT_TYPE],

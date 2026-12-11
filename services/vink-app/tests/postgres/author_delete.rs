@@ -145,16 +145,14 @@ async fn author_delete_legacy_removed_reader_stays_closed_for_every_role(pool: P
     work_moderation::seat_admin(&pool, admin).await;
 
     let projection = work_path("publication");
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(&projection)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        &app,
+        Request::builder()
+            .uri(&projection)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
     let old_etag = response.headers()[header::ETAG].clone();
     assert_eq!(
@@ -194,11 +192,7 @@ async fn author_delete_legacy_removed_reader_stays_closed_for_every_role(pool: P
         if let Some(actor) = actor {
             req = req.header("x-test-principal", actor.to_string());
         }
-        let response = app
-            .clone()
-            .oneshot(req.body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let response = exchange(&app, req.body(Body::empty()).unwrap()).await;
         assert_eq!(
             response.status(),
             StatusCode::NOT_FOUND,

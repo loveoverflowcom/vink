@@ -76,11 +76,7 @@ async fn read(app: &Router, method: &str, path: &str, if_none_match: &[&str]) ->
     for value in if_none_match {
         request = request.header(header::IF_NONE_MATCH, *value);
     }
-    let response = app
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = exchange(app, request.body(Body::empty()).unwrap()).await;
     let status = response.status();
     let headers = response.headers().clone();
     let body = response.into_body().collect().await.unwrap().to_bytes();

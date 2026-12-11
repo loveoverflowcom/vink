@@ -353,7 +353,7 @@ async fn send(
         None => request.body(Body::empty()),
     }
     .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
+    let response = exchange(app, request).await;
     let status = response.status();
     let header = |name| {
         response
@@ -1275,25 +1275,22 @@ async fn web_scope_rejects_reads_and_writes_under_a_replaced_cookie(pool: PgPool
             .header(header::CONTENT_TYPE, "application/json")
             .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
             .unwrap();
-        f.app.clone().oneshot(request)
+        exchange(&f.app, request)
     };
     assert_eq!(
         page(OWNER, SESSION, "/api/v1/me/notifications/count", None)
             .await
-            .unwrap()
             .status(),
         StatusCode::OK
     );
     for (actor, replacement) in [(OWNER, SESSION_B), (reader_id(1), SESSION)] {
-        let count = page(actor, replacement, "/api/v1/me/notifications/count", None)
-            .await
-            .unwrap();
+        let count = page(actor, replacement, "/api/v1/me/notifications/count", None).await;
         assert_eq!(count.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(count.headers()[header::CACHE_CONTROL], "no-store");
         let result = page(
             actor, replacement, "/api/v1/me/notifications/read",
             Some(json!({"command_key": "old-web-read", "group_id": Uuid::now_v7(), "observed_group_version": 1})),
-        ).await.unwrap();
+        ).await;
         assert_eq!(result.status(), StatusCode::UNAUTHORIZED);
     }
     assert!(f.inbox.commands.lock().unwrap().is_empty());

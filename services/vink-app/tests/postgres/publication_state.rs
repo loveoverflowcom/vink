@@ -159,17 +159,15 @@ async fn state_is_not_a_body_integrity_or_publication_capability(pool: PgPool) {
             .0,
             StatusCode::INTERNAL_SERVER_ERROR
         );
-        let conditional = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(&path)
-                    .header(header::IF_NONE_MATCH, "*")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let conditional = exchange(
+            &app,
+            Request::builder()
+                .uri(&path)
+                .header(header::IF_NONE_MATCH, "*")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         assert_eq!(
             conditional.status(),
             StatusCode::INTERNAL_SERVER_ERROR,

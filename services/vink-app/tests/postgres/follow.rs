@@ -1,4 +1,4 @@
-use super::{ORIGIN, app, backend_pid, call, json, wait_blocked_by};
+use super::{ORIGIN, app, backend_pid, call, exchange, json, wait_blocked_by};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
@@ -6,7 +6,6 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
 use std::collections::BTreeSet;
-use tower::ServiceExt;
 use uuid::Uuid;
 use vink_app::application::Vink;
 use vink_app::application::follow::{FollowError, SetFollowInput};
@@ -79,11 +78,7 @@ pub(super) async fn get_with_headers(
     for (name, value) in headers {
         req = req.header(*name, *value);
     }
-    let resp = router
-        .clone()
-        .oneshot(req.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let resp = exchange(router, req.body(Body::empty()).unwrap()).await;
     let status = resp.status();
     let cache = resp
         .headers()
@@ -1337,11 +1332,7 @@ async fn pilot_follow_protobuf_negotiation_cache_errors_and_compatibility_matrix
         for (k, v) in headers {
             req = req.header(*k, *v);
         }
-        let resp = router
-            .clone()
-            .oneshot(req.body(Body::from(body)).unwrap())
-            .await
-            .unwrap();
+        let resp = exchange(router, req.body(Body::from(body)).unwrap()).await;
         let status = resp.status();
         let resp_headers = resp.headers().clone();
         let bytes = resp

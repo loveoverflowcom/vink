@@ -304,11 +304,7 @@ pub(super) async fn get(app: &Router, path: &str, if_none_match: Option<&str>) -
     if let Some(tag) = if_none_match {
         request = request.header(header::IF_NONE_MATCH, tag);
     }
-    let response = app
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let response = exchange(app, request.body(Body::empty()).unwrap()).await;
     let status = response.status();
     let headers = response.headers().clone();
     let body = response

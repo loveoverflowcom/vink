@@ -66,7 +66,7 @@ async fn submit(
         builder = builder.header("x-test-principal", id.to_string());
     }
     let request = builder.body(Body::from(payload.to_string())).unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
+    let response = exchange(app, request).await;
     let status = response.status();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let retry = response
@@ -361,7 +361,7 @@ async fn reports_queues_isolate_staff_and_enforce_recusal(pool: PgPool) {
         .header("x-test-principal", admin.to_string())
         .body(Body::empty())
         .unwrap();
-    let res = app.clone().oneshot(product_credential_only).await.unwrap();
+    let res = exchange(&app, product_credential_only).await;
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     let staff_credential_only = Request::get(format!("{PRODUCT}/{work}"))
         .header(
@@ -371,11 +371,7 @@ async fn reports_queues_isolate_staff_and_enforce_recusal(pool: PgPool) {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        app.clone()
-            .oneshot(staff_credential_only)
-            .await
-            .unwrap()
-            .status(),
+        exchange(&app, staff_credential_only).await.status(),
         StatusCode::UNAUTHORIZED
     );
 
@@ -769,7 +765,7 @@ async fn protobuf_product_reports_submit_queue_resolve_recusal_and_conflict(pool
                 .header("x-forwarded-for", "203.0.113.91")
                 .body(Body::from(payload))
                 .unwrap();
-            let resp = app.oneshot(req).await.unwrap();
+            let resp = exchange(&app, req).await;
             let status = resp.status();
             let headers = resp.headers().clone();
             let bytes = resp

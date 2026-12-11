@@ -750,8 +750,14 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     tabs.holdResponse = { method: 'GET', suffix: session };
     await tabs.enable(['*' + session]);
     const before = await adminReads(first);
+    const beforeLogout = await adminReads(second);
     await signal(second, 'vink-admin-session');
     await tabs.heldAnswer();
+    // signal() uses a separate BroadcastChannel, so the sending tab also refreshes.
+    // Its Staff shell disappears while checking. Keep the first tab's answer held.
+    await second.waitFor(`Number(${ADMIN}.dataset.reads) > ${beforeLogout} &&
+      ${ADMIN}.dataset.state === 'active' && ${q('#staff-logout')}`,
+      'the second tab has refreshed its Staff session and can sign out');
     await second.click('#staff-logout');
     await adminState(second, 'anonymous');
     await adminState(first, 'anonymous');

@@ -737,19 +737,17 @@ async fn local_taxonomy_needs_its_own_product_grant_even_with_staff_or_moderatio
         "Works grant has no taxonomy authority"
     );
 
-    let response = app
-        .clone()
-        .oneshot(
-            Request::get(&path)
-                .header(
-                    header::COOKIE,
-                    format!("{STAFF_SESSION_COOKIE}=staff-{admin}"),
-                )
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        &app,
+        Request::get(&path)
+            .header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=staff-{admin}"),
+            )
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         call(

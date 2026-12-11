@@ -1,7 +1,7 @@
 //! Leptos SSR host. Server rendering reads through the same application facade and the same
 //! v1 wire representation as the API, in-process and without an HTTP round trip.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::{
     Router,
@@ -10,7 +10,9 @@ use axum::{
     response::Response,
 };
 use leptos::prelude::provide_context;
-use leptos_axum::{LeptosRoutes, file_and_error_handler_with_context, generate_route_list};
+use leptos_axum::{
+    AxumRouteListing, LeptosRoutes, file_and_error_handler_with_context, generate_route_list,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use vink_web::api::LoadError;
@@ -327,6 +329,16 @@ impl PublicReads for PublicReadsAdapter {
     }
 }
 
+/// The App's route listing, generated once per process. Leptos generates it by rendering `App`
+/// while a process-wide flag (`leptos_server::SuppressResourceLoad`) parks every Resource that
+/// starts loading, on any thread. A page rendering meanwhile never resolves its Suspense, so
+/// building a second router while the first serves stalled requests forever (#1042). The listing
+/// depends only on `App`'s route tree, never on the state passed to [`routes`].
+fn route_list() -> Vec<AxumRouteListing> {
+    static ROUTES: OnceLock<Vec<AxumRouteListing>> = OnceLock::new();
+    ROUTES.get_or_init(|| generate_route_list(App)).clone()
+}
+
 pub fn routes(state: &AppState) -> Router<AppState> {
     let reads: SharedPublicReads = Arc::new(PublicReadsAdapter {
         vink: state.vink.clone(),
@@ -389,12 +401,9 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(content_assets)
         .merge(service_worker)
-        .leptos_routes_with_context(
-            state,
-            generate_route_list(App),
-            context.clone(),
-            move || shell(options.clone()),
-        )
+        .leptos_routes_with_context(state, route_list(), context.clone(), move || {
+            shell(options.clone())
+        })
         // Serves `site_root` files (the built `pkg/`), otherwise renders the not-found page.
         .fallback(file_and_error_handler_with_context::<AppState, _>(
             context, shell,

@@ -789,6 +789,103 @@ fn app_router(pool: &PgPool) -> Router {
     )
 }
 
+/// Upper bound for one in-process HTTP exchange: the handler and its whole response body. A stuck
+/// request fails its own test with its route instead of holding the lane until the CI job is
+/// cancelled (#1042).
+const HTTP_EXCHANGE_LIMIT: Duration = Duration::from_secs(60);
+
+/// Sends `request` through `app` and buffers the whole body within [`HTTP_EXCHANGE_LIMIT`].
+/// Every in-process (`oneshot`) request of this lane goes through here.
+async fn exchange(app: &Router, request: Request<Body>) -> axum::response::Response {
+    exchange_within(HTTP_EXCHANGE_LIMIT, app, request).await
+}
+
+/// Panics with method, path and the stalled stage when the exchange outlives `limit`. The returned
+/// response carries the already-read body, so callers keep reading it as before.
+async fn exchange_within(
+    limit: Duration,
+    app: &Router,
+    request: Request<Body>,
+) -> axum::response::Response {
+    let deadline = tokio::time::Instant::now() + limit;
+    let route = format!("{} {}", request.method(), request.uri().path());
+    let stalled = |stage: &str| -> ! {
+        panic!("HTTP {route} stalled {stage}: no result within {limit:?} (#1042)")
+    };
+    let Ok(response) = tokio::time::timeout_at(deadline, app.clone().oneshot(request)).await else {
+        stalled("before the response head");
+    };
+    let (parts, body) = response.unwrap().into_parts();
+    let Ok(body) = tokio::time::timeout_at(deadline, body.collect()).await else {
+        stalled("while reading the response body");
+    };
+    axum::response::Response::from_parts(parts, Body::from(body.unwrap().to_bytes()))
+}
+
+/// A body that never yields a frame, standing in for a response whose stream stops.
+struct StalledBody;
+
+impl axum::body::HttpBody for StalledBody {
+    type Data = axum::body::Bytes;
+    type Error = std::convert::Infallible;
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<hyper::body::Frame<Self::Data>, Self::Error>>> {
+        std::task::Poll::Pending
+    }
+}
+
+fn stalled_routes() -> Router {
+    use axum::routing::get;
+    Router::new()
+        .route(
+            "/ok",
+            get(|| async { ([(header::CACHE_CONTROL, "no-store")], "đủ") }),
+        )
+        .route("/head", get(std::future::pending::<&'static str>))
+        .route("/body", get(|| async { Body::new(StalledBody) }))
+}
+
+async fn stalled_exchange(path: &str) -> String {
+    let request = Request::get(path).body(Body::empty()).unwrap();
+    let app = stalled_routes();
+    let task =
+        tokio::spawn(
+            async move { exchange_within(Duration::from_millis(200), &app, request).await },
+        );
+    let outcome = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("the exchange deadline did not fire");
+    *outcome
+        .unwrap_err()
+        .into_panic()
+        .downcast::<String>()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_stalled_exchange_fails_with_its_route_and_stage() {
+    assert_eq!(
+        stalled_exchange("/head").await,
+        "HTTP GET /head stalled before the response head: no result within 200ms (#1042)"
+    );
+    assert_eq!(
+        stalled_exchange("/body?x=1").await,
+        "HTTP GET /body stalled while reading the response body: no result within 200ms (#1042)"
+    );
+    let response = exchange_within(
+        Duration::from_millis(200),
+        &stalled_routes(),
+        Request::get("/ok").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], "đủ".as_bytes());
+}
+
 async fn call(
     app: &Router,
     method: &str,
@@ -826,7 +923,7 @@ async fn call(
         None => request.body(Body::empty()),
     }
     .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
+    let response = exchange(app, request).await;
     let status = response.status();
     let cache = response
         .headers()
@@ -1038,6 +1135,44 @@ async fn invalid_http_save_input_never_changes_the_durable_draft(pool: PgPool) {
     assert_eq!(json(&body)["error"]["code"], "unauthenticated");
 }
 
+/// #1042: every test in this lane builds its own router while another thread may be rendering.
+/// Building one must never park the Resources of a page another router is serving.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reader_pages_render_while_other_routers_are_built(pool: PgPool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    /// Ends the builder loop on every exit, including a failed assertion: the runtime waits
+    /// for blocking tasks when it shuts down.
+    struct Stop(Arc<AtomicBool>);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+    let app = app(&pool).await;
+    let stop = Stop(Arc::new(AtomicBool::new(false)));
+    let builder = tokio::task::spawn_blocking({
+        let (pool, stop) = (pool.clone(), stop.0.clone());
+        move || {
+            let mut built = 0_u32;
+            while !stop.load(Ordering::Relaxed) {
+                drop(app_router(&pool));
+                built += 1;
+            }
+            built
+        }
+    });
+    let path = format!("/tac-pham/{}", dev_seed::SAMPLE_WORK);
+    for _ in 0..20 {
+        let request = Request::get(&path).body(Body::empty()).unwrap();
+        let response = exchange_within(Duration::from_secs(10), &app, request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(String::from_utf8_lossy(&body).contains(dev_seed::SAMPLE_TITLE));
+    }
+    drop(stop);
+    assert!(builder.await.unwrap() > 0, "no router was built meanwhile");
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     let app = app(&pool).await;
@@ -1231,11 +1366,7 @@ async fn send_raw_request(
     for (name, value) in extra_headers {
         request = request.header(*name, *value);
     }
-    let response = app
-        .clone()
-        .oneshot(request.body(Body::from(body)).unwrap())
-        .await
-        .unwrap();
+    let response = exchange(app, request.body(Body::from(body)).unwrap()).await;
     let status = response.status();
     let headers = response.headers().clone();
     let bytes = response

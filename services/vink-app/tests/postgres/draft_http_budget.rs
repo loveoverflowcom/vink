@@ -104,7 +104,7 @@ async fn anonymous_draft_http_budget_returns_401_before_reading_body(pool: PgPoo
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::new(body))
         .unwrap();
-    let response = app.oneshot(request).await.unwrap();
+    let response = exchange(&app, request).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
 }

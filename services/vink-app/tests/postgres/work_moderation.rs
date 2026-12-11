@@ -3208,23 +3208,21 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
         format!("/api/v1/staff/moderation/works/{work}/revisions/{revision}/corrections")
     };
     let payload = json!({"expected_decision_version":2,"verdict":"rejected","reason":"Quyết định cũ cần sửa."});
-    let stale_auth = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(correction(&r1.to_string()))
-                .header(
-                    header::COOKIE,
-                    format!("{STAFF_SESSION_COOKIE}=stale-staff-{admin}"),
-                )
-                .header(header::ORIGIN, STAFF_ORIGIN)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(payload.to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let stale_auth = exchange(
+        &app,
+        Request::builder()
+            .method("POST")
+            .uri(correction(&r1.to_string()))
+            .header(
+                header::COOKIE,
+                format!("{STAFF_SESSION_COOKIE}=stale-staff-{admin}"),
+            )
+            .header(header::ORIGIN, STAFF_ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(payload.to_string()))
+            .unwrap(),
+    )
+    .await;
     assert_eq!(stale_auth.status(), StatusCode::FORBIDDEN);
     let bytes = stale_auth.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(

@@ -16,7 +16,6 @@ use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use time::OffsetDateTime;
-use tower::ServiceExt;
 use uuid::Uuid;
 use vink_app::domain::work_view::{GuestToken, INGEST_LIMIT, ViewDigestKey};
 use vink_app::evaluation_worker::EvaluationWorker;
@@ -101,15 +100,13 @@ pub(super) async fn post_view_req(
     if let Some(cookie) = cookie_header {
         builder = builder.header(header::COOKIE, cookie);
     }
-    let response = app
-        .clone()
-        .oneshot(
-            builder
-                .body(Body::from(format!(r#"{{"event_id":"{event_id}"}}"#)))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        app,
+        builder
+            .body(Body::from(format!(r#"{{"event_id":"{event_id}"}}"#)))
+            .unwrap(),
+    )
+    .await;
     let status = response.status();
     let cache = response
         .headers()
@@ -133,16 +130,14 @@ pub(super) async fn post_view_req(
 }
 
 async fn author_work_views(app: &Router, work_id: WorkId, session_cookie: &str) -> Value {
-    let response = app
-        .clone()
-        .oneshot(
-            Request::get(AUTHOR_WORKS)
-                .header(header::COOKIE, format!("{SESSION_COOKIE}={session_cookie}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = exchange(
+        app,
+        Request::get(AUTHOR_WORKS)
+            .header(header::COOKIE, format!("{SESSION_COOKIE}={session_cookie}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let json: Value = serde_json::from_slice(&body).unwrap();
@@ -216,11 +211,11 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
 
     // Public Reader initial ETag before any views.
     let reader_path = format!("/api/v1/works/{}/reader", work.as_uuid());
-    let reader_res = app
-        .clone()
-        .oneshot(Request::get(&reader_path).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    let reader_res = exchange(
+        &app,
+        Request::get(&reader_path).body(Body::empty()).unwrap(),
+    )
+    .await;
     assert_eq!(reader_res.status(), StatusCode::OK);
     let initial_etag = reader_res.headers()[header::ETAG].clone();
     assert!(reader_res.headers().get(header::SET_COOKIE).is_none());
@@ -328,16 +323,14 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
     );
 
     // 7. Public Reader ETag / 304 stays untouched after view increments.
-    let conditional = app
-        .clone()
-        .oneshot(
-            Request::get(&reader_path)
-                .header(header::IF_NONE_MATCH, initial_etag)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let conditional = exchange(
+        &app,
+        Request::get(&reader_path)
+            .header(header::IF_NONE_MATCH, initial_etag)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
     assert_eq!(conditional.status(), StatusCode::NOT_MODIFIED);
 
     // 8. Author publishes revision r2 -> total stays 3 across revisions.
@@ -415,68 +408,62 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
             .unwrap()
         );
     }
-    let open_case = app
-        .clone()
-        .oneshot(
-            Request::post(format!(
-                "/api/v1/staff/moderation/works/{}/revisions/{}/cases",
-                work.as_uuid(),
-                snap.revision_id.as_uuid()
-            ))
-            .header(header::ORIGIN, STAFF_ORIGIN)
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(
-                header::COOKIE,
-                format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
-            )
-            .body(Body::from("{}"))
-            .unwrap(),
+    let open_case = exchange(
+        &app,
+        Request::post(format!(
+            "/api/v1/staff/moderation/works/{}/revisions/{}/cases",
+            work.as_uuid(),
+            snap.revision_id.as_uuid()
+        ))
+        .header(header::ORIGIN, STAFF_ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(
+            header::COOKIE,
+            format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
         )
-        .await
-        .unwrap();
+        .body(Body::from("{}"))
+        .unwrap(),
+    )
+    .await;
     assert_eq!(open_case.status(), StatusCode::CREATED);
     let case_json: Value =
         serde_json::from_slice(&open_case.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let case_id = case_json["case_id"].as_str().unwrap();
 
-    let claim_resp = app
-        .clone()
-        .oneshot(
-            Request::post(format!(
-                "/api/v1/staff/moderation/works/cases/{case_id}/claim"
-            ))
-            .header(header::ORIGIN, STAFF_ORIGIN)
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(
-                header::COOKIE,
-                format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
-            )
-            .body(Body::from(r#"{"expected_version":1}"#))
-            .unwrap(),
+    let claim_resp = exchange(
+        &app,
+        Request::post(format!(
+            "/api/v1/staff/moderation/works/cases/{case_id}/claim"
+        ))
+        .header(header::ORIGIN, STAFF_ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(
+            header::COOKIE,
+            format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
         )
-        .await
-        .unwrap();
+        .body(Body::from(r#"{"expected_version":1}"#))
+        .unwrap(),
+    )
+    .await;
     assert_eq!(claim_resp.status(), StatusCode::OK);
 
-    let conclude_resp = app
-        .clone()
-        .oneshot(
-            Request::post(format!(
-                "/api/v1/staff/moderation/works/cases/{case_id}/conclude"
-            ))
-            .header(header::ORIGIN, STAFF_ORIGIN)
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(
-                header::COOKIE,
-                format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
-            )
-            .body(Body::from(
-                r#"{"expected_version":2,"verdict":"rejected","reason":"Rút bản thử"}"#,
-            ))
-            .unwrap(),
+    let conclude_resp = exchange(
+        &app,
+        Request::post(format!(
+            "/api/v1/staff/moderation/works/cases/{case_id}/conclude"
+        ))
+        .header(header::ORIGIN, STAFF_ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(
+            header::COOKIE,
+            format!("{STAFF_SESSION_COOKIE}=staff-{moderator_id}"),
         )
-        .await
-        .unwrap();
+        .body(Body::from(
+            r#"{"expected_version":2,"verdict":"rejected","reason":"Rút bản thử"}"#,
+        ))
+        .unwrap(),
+    )
+    .await;
     assert_eq!(conclude_resp.status(), StatusCode::OK);
 
     let (status, _, _, _) = post_view_req(&app, work.as_uuid(), &event_at(now), None).await;
@@ -586,7 +573,7 @@ async fn http_view_intake_drives_guest_member_dedup_retry_privacy_and_author_rea
         .header(header::COOKIE, format!("{SESSION_COOKIE}=outage"))
         .body(Body::from(format!(r#"{{"event_id":"{}"}}"#, event_at(now))))
         .unwrap();
-    let outage_resp = app.clone().oneshot(req_outage).await.unwrap();
+    let outage_resp = exchange(&app, req_outage).await;
     assert_eq!(outage_resp.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(outage_resp.headers()[header::CACHE_CONTROL], "no-store");
     assert!(outage_resp.headers().get(header::SET_COOKIE).is_none());

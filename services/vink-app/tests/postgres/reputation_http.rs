@@ -156,7 +156,7 @@ async fn exposure_and_production_keep_existing_read_and_authority_contracts(pool
         )
         .body(Body::empty())
         .unwrap();
-    let ack = off.clone().oneshot(req).await.unwrap();
+    let ack = exchange(&off, req).await;
     assert!(ack.status().is_success());
     let handles = format!("/api/v1/authors/{}", fixture_handle(1));
     let summary = format!("/api/v1/works/{}/endorsements", dev_seed::SAMPLE_WORK);
