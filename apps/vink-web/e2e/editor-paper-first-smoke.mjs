@@ -81,7 +81,13 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
           const geometry=await page.eval(`(() => {
             const toolbar=document.querySelector('#editor-toolbar'), paper=document.querySelector('.vk-editor-paper'), back=document.querySelector('.vk-editor-heading__back');
             const t=toolbar.getBoundingClientRect(), p=paper.getBoundingClientRect(), b=back.getBoundingClientRect(), s=getComputedStyle(toolbar), bs=getComputedStyle(back);
+            const probe=document.createElement('div');
+            probe.style.cssText='position:absolute;visibility:hidden;inline-size:var(--vk-measure)';
+            document.body.append(probe);
+            const measure=probe.getBoundingClientRect().width;
+            probe.remove();
             return {toolbar:t.toJSON(),paper:p.toJSON(),back:b.toJSON(),width:document.querySelector('.cm-content').getBoundingClientRect().width,
+              title:document.querySelector('#draft-title').getBoundingClientRect().width,measure,padInline:parseFloat(getComputedStyle(paper).paddingLeft),
               transparent:s.backgroundColor==='rgba(0, 0, 0, 0)',inFlow:s.position==='static',
               paperSurface:getComputedStyle(paper).backgroundColor,canvas:getComputedStyle(document.querySelector('.vk-ui-scaffold')).backgroundColor,
               backQuiet:bs.backgroundColor==='rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('${summary}')).backgroundColor===bs.backgroundColor && b.height>=48 && Math.abs(b.left-p.left)<=1.5 && Boolean(back.querySelector('svg')),
@@ -93,6 +99,13 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
           })()`);
           check(geometry.transparent && geometry.inFlow && geometry.paperSurface!==geometry.canvas && geometry.backQuiet && !geometry.overflow && geometry.h1===1 && geometry.oneStatus && geometry.summaryVisible && geometry.noBannerOrHelpOrExport,
             `${stem}: quiet editor keeps chromeless tools, transparent Back aligned with paper, separate paper, one H1/readout, visible native trigger and removes banner/help/export ${JSON.stringify(geometry)}`);
+          // #1013 CHOICE-04 A: the title and body share one line no longer than the Reader's
+          // --vk-measure. A paper with room reaches it exactly; a narrower paper keeps its old inset.
+          const rem=16*scale/100, inset=width<760 ? Math.min(rem,width*0.05) : Math.min(1.5*rem,Math.max(rem,width*0.03));
+          const roomy=geometry.paper.width-2*inset>=geometry.measure;
+          check(geometry.width<=geometry.measure+1 && Math.abs(geometry.title-geometry.width)<=1 &&
+            (roomy ? Math.abs(geometry.width-geometry.measure)<=1 : Math.abs(geometry.padInline-inset)<=1),
+            `${stem}: #1013 writing line ${roomy ? 'equals' : 'stays within'} the Reader measure with the paper inset ${JSON.stringify({width:geometry.width,title:geometry.title,measure:geometry.measure,paper:geometry.paper.width,padInline:geometry.padInline,inset})}`);
           check(await page.eval(same) && await page.eval(`${view}.state.doc.toString()`)===raw && JSON.stringify(await page.eval(`${view}.state.selection.toJSON()`))===JSON.stringify(selection), `${stem}: root-scale override and resize retain raw NFD, stanzas, selection and EditorView`);
           await page.capture(stem,{scenario:'Editor Paper First',textScaleLane:'dom-override-geometry-only',fixture:{title,raw},geometry});
           // Start at the skip-link destination, then let Chrome perform native tab navigation.

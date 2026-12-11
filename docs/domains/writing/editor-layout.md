@@ -15,7 +15,9 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   tên màn, lối Quản lý tác phẩm, trạng thái lưu, một ô thao tác lưu và menu Chi tiết lưu. “Gửi” ở bản mới vẫn là lưu nháp
   theo projection hiện có. Gửi kiểm duyệt và chuyển riêng tư là thao tác xác nhận trong phần Công khai.
 - Mặt giấy dùng `bg-content`, cột bên rộng 17rem (nới tới 19rem chỉ bằng phần giấy 48rem không dùng,
-  #593) và giấy tối đa 48rem. Khi nội dung còn dưới 50rem
+  #593) và giấy tối đa 48rem. Dòng chữ trên giấy dài tối đa bằng dòng Reader
+  ([#1013](https://github.com/loveoverflowcom/vink/issues/1013), mục
+  [Độ dài dòng](#độ-dài-dòng-so-với-reader-1013)). Khi nội dung còn dưới 50rem
   sau rail và lề, cùng bảng Tùy chọn bài viết xuống dưới giấy và gập. Disclosure native theo
   container query, hỗ trợ Enter/Space; co màn khi focus trong bảng chuyển focus về summary.
   Khi đủ chỗ, bảng mở trừ khi thành viên đã tự gập ở bề rộng này lần trước
@@ -64,6 +66,42 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
 - Tác giả thử lưu lại tại thanh lưu. Xử lý xung đột chữ mở dialog có “Ở lại viết” và “Lưu đè bản
   của tôi”. Guard rời hai bước và các lựa chọn xử lý xung đột thẻ tiếp tục dùng các owner hiện có.
   Màu và cỡ chữ (100%/150%) chỉnh tại `/toi`; 200% dùng cho kiểm stress.
+
+## Độ dài dòng so với Reader (#1013)
+
+CHOICE-04 A của [Epic #1006](https://github.com/loveoverflowcom/vink/issues/1006) (hướng “Theo đề
+xuất” ngày 10/12/2026, chốt sau số đo): người viết thấy dòng chữ dài như người đọc thấy ở
+`/tac-pham/{id}`. Đây là lựa chọn bố cục, không phải signoff của `VDR-EDITOR-R4`.
+
+- Tiêu đề Mặc định, thanh công cụ Markdown và nội dung dùng chung một cột chữ, dài tối đa
+  `--vk-measure` (42rem), cùng token giới hạn `#reader`. Giấy vẫn rộng tối đa 48rem và thẳng mép
+  với thanh đầu trang. Padding ngang của giấy là `max(inset, (100% − measure) / 2)`: phần giấy
+  measure không dùng thành lề, không bao giờ nhỏ hơn inset cũ (`clamp(space-4, 3vw, space-6)`;
+  dưới 760px là `min(space-4, 5vw)`). Không đổi token, font, cỡ chữ đọc, bố cục Reader, cột Tùy
+  chọn 17–19rem, ngưỡng docked 50rem hay ngưỡng thanh lưu 64rem.
+- Giấy hẹp hơn measure cộng hai inset thì cột chữ là giấy trừ hai inset, như trước. Khi đó dòng
+  viết ngắn hơn dòng đọc vì Editor còn cột Tùy chọn bài viết (1024px; 1440px chữ 150%). Màn
+  320/390px giữ nguyên lề và bề rộng chữ.
+- Reader tự hẹp hơn measure khi viewport trừ rail không đủ 42rem; Editor thu gọn rail nên ở các ô
+  đó dòng viết dài hơn dòng đọc tối đa 47px nhưng không vượt measure (1280px chữ 150/200%, 1440px
+  chữ 200%). Giữ khác có chủ đích: khớp từng pixel buộc Editor tính theo rail của một route khác,
+  còn measure là giới hạn đọc chung.
+- Phương án loại: giữ khoảng 45rem (người viết thấy dòng dài hơn người đọc 48px ở 1280/1440px chữ
+  100%, chỗ ngắt dòng khi viết khác khi đọc); thu giấy về measure cộng inset (cùng cột chữ nhưng
+  thanh đầu trang hẹp dưới 45,75rem mà CHOICE-01 A cần ở ngưỡng 64rem, và cột Tùy chọn dịch chỗ).
+
+Số đo measured, Chrome for Testing 158 thật, tác phẩm mẫu `33333333-…` ở cả `/ban-viet/{id}` và
+`/tac-pham/{id}`, Literata đã tải, cỡ chữ đổi bằng font-size gốc. Bảng đủ 320–1440px ×
+100/150/200% nằm trong PR của #1013.
+
+| Viewport · chữ | Reader | Editor trước | Editor sau |
+| --- | --- | --- | --- |
+| 1280 · 100% | 672 | 720 | 672 |
+| 1440 · 100% | 672 | 720 | 672 |
+| 1280 · 150% | 964 | 1016 | 1008 (= measure) |
+| 1440 · 150% | 1008 | 738 | 738 (cột Tùy chọn docked) |
+| 1280 · 200% | 932 | 979 | 979 |
+| 1440 · 200% | 1092 | 1130 | 1130 |
 
 ## Bộ chọn chủ đề và quản lý tác phẩm (#869)
 

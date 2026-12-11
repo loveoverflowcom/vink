@@ -37,7 +37,8 @@
   line-height: var(--vk-leading-reading);
 }
 
-/* The paper owns the inline inset, so the text keeps the full paper measure. */
+/* The paper owns the inline inset and the Reader measure (#1013), so the text adds no inline
+   padding and keeps the paper's full writing line. */
 [data-vink-editor] .cm-editor .cm-content {
   caret-color: var(--vk-primary);
 }

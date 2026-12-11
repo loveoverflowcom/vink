@@ -1280,13 +1280,19 @@ a {
   scroll-margin-top: var(--vk-space-3);
 }
 
+/* #1013 CHOICE-04 A: the writing line is as long as the Reader's (--vk-measure). The paper keeps
+   the 48rem column it shares with the top bar; its inline padding takes the width the measure
+   does not use and never drops below the inset, so a narrower paper only loses padding. The
+   percentage resolves against the paper's grid column, which the paper fills. */
 .vk-editor-paper {
   --vk-writing-inset: var(--vk-space-2);
+  --vk-editor-paper-inset: clamp(var(--vk-space-4), 3vw, var(--vk-space-6));
   display: flex;
   flex-direction: column;
   gap: var(--vk-space-4);
   min-inline-size: 0;
-  padding: clamp(var(--vk-space-4), 3vw, var(--vk-space-6));
+  padding: var(--vk-editor-paper-inset);
+  padding-inline: max(var(--vk-editor-paper-inset), calc((100% - var(--vk-measure)) / 2));
 }
 
 .vk-editor-paper > .vk-editor-title, .vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
@@ -1358,10 +1364,13 @@ a {
 #submission-body-errors p { margin: 0; }
 #submission-body-errors[hidden], #submission-summary[hidden] { display: none; }
 /* Bound decoration on phones independently of the user's text size. The page and paper
-   each retain a token gutter for focus; desktop writing measure and all targets stay intact. */
+   each retain a token gutter for focus; the line still never exceeds the Reader measure
+   (#1013), and all targets stay intact. */
 @media (max-width: 759px) {
   .vk-main:has(> .vk-desk--editor) { padding-inline: var(--vk-size-gutter-narrow); }
-  .vk-desk--editor .vk-editor-paper { padding-inline: min(var(--vk-space-4), 5vw); }
+  .vk-desk--editor .vk-editor-paper {
+    padding-inline: max(min(var(--vk-space-4), 5vw), calc((100% - var(--vk-measure)) / 2));
+  }
 }
 .vk-desk--editor .vk-notice__actions > .vk-ui-action { flex: 0 1 auto; min-width: 0; }
 .vk-desk--editor .vk-notice__actions .vk-ui-button__label { overflow-wrap: normal; }
