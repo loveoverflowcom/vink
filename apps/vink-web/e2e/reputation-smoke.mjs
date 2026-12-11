@@ -730,7 +730,11 @@ export async function reputation(page, { args, check }) {
     await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await page.waitFor(`document.querySelector('.vk-ranking-metrics a[href="/?mode=ranking"][aria-current="page"]') && !document.querySelector('.vk-ranking-period')`, 'one touch selects Rating');
     check(await page.eval(`location.search === '?mode=ranking'`), 'one emulated touch navigates to the native Rating URL');
-    await page.eval(`document.querySelector('.vk-ranking-metrics a[href*="board=growth"]').scrollIntoView({block:'center'})`);
+    // The URL commits before the Rating rows replace the loading indicator.
+    // Let that layout and its sticky context settle before measuring the next tap.
+    await page.waitFor(rows + ' >= 20', 'Rating page loaded before tapping Growth');
+    await page.eval(`document.querySelector('.vk-ranking-metrics a[href*="board=growth"]').scrollIntoView({block:'center',behavior:'instant'});
+      new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
     const growthTouch=await page.eval(`(() => {const a=document.querySelector('.vk-ranking-metrics a[href*="board=growth"]'),r=a.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,h=document.elementFromPoint(x,y);return {x,y,id:2,hit:h===a||a.contains(h)};})()`);
     check(growthTouch.hit, 'short viewport Growth link is hit-testable before touch');
     await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:growthTouch.x,y:growthTouch.y,id:growthTouch.id}]});
