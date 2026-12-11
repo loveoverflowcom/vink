@@ -249,7 +249,78 @@ a {
 .vk-account-link .vk-ui-icon { flex: none; }
 #page-account:has(.vk-account-settings),
 #page-account-management { max-inline-size: var(--vk-measure); }
-#page-account-management .vk-account-session { gap: var(--vk-space-6); justify-items: stretch; }
+#page-account-management .vk-account-session { gap: var(--vk-space-8); justify-items: stretch; }
+/* A3 keeps Back, the H1 and every group on one left axis: the Back icon sits on the content edge
+ * (its 48px target overhangs to the left) and the groups carry their inset inside the surface. */
+#page-account-management > :first-child > .vk-ui-back-link { margin-inline-start: calc(-1 * var(--vk-space-2)); }
+@media (max-width: 759px) {
+  #page-account-management > :first-child > .vk-ui-back-link:not([data-full-label]) {
+    margin-inline-start: calc((var(--vk-size-icon) - 48px) / 2);
+  }
+}
+.vk-account-management-lead { color: var(--vk-on-surface-variant); }
+#page-account-management > #account-session { margin-block-start: var(--vk-space-4); }
+#page-account-management .vk-account-settings { gap: var(--vk-space-3); --vk-account-setting-inset: var(--vk-space-4); }
+#page-account-management .vk-account-settings > h2 { padding-inline: 0; font-weight: 600; }
+.vk-account-settings__list {
+  display: grid;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-low);
+}
+.vk-account-settings__list > .vk-account-setting-row {
+  min-block-size: 56px;
+  padding: var(--vk-space-3) var(--vk-account-setting-inset);
+  border: 0;
+  border-radius: 0;
+  gap: var(--vk-space-3);
+}
+.vk-account-settings__list > .vk-account-setting-row + .vk-account-setting-row {
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+.vk-account-settings__list--danger {
+  margin-block-start: var(--vk-space-3);
+  background: color-mix(in srgb, var(--vk-error) 8%, var(--vk-surface-container-low));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vk-error) 28%, transparent);
+}
+.vk-account-setting-detail {
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+}
+#account-email > .vk-account-setting-label {
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+}
+#account-email .vk-account-setting-value {
+  color: var(--vk-on-surface);
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
+}
+.vk-account-setting-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-1);
+  min-block-size: 28px;
+  padding-inline: var(--vk-space-3);
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: var(--vk-radius-full);
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-caption-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-type-caption-font);
+  white-space: nowrap;
+}
+.vk-account-setting-badge--verified {
+  padding-inline-start: var(--vk-space-2);
+  border-color: transparent;
+  background: var(--vk-success-container);
+  color: var(--vk-on-success-container);
+}
+.vk-account-setting-row .vk-account-setting-badge--verified .vk-ui-icon { color: inherit; }
+/* With little room or large text the status moves under the address instead of squeezing it. */
+@container vk-account-settings (max-width: 26rem) {
+  #account-email { flex-wrap: wrap; row-gap: var(--vk-space-1); }
+  #account-email > .vk-account-setting-label { flex-basis: calc(100% - var(--vk-size-icon) - var(--vk-space-3)); }
+  #account-email > .vk-account-setting-badge { margin-inline-start: calc(var(--vk-size-icon) + var(--vk-space-3)); }
+}
 .vk-account-settings {
   container: vk-account-settings / inline-size;
   --vk-account-setting-inset: calc(var(--vk-space-3) + 1px);
