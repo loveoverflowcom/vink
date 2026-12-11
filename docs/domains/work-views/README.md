@@ -133,6 +133,16 @@ Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trìn
 
 - **Mốc truy vết trong nguồn** — UX-01..10 + D-01/D-02 + delta 07/12/2026 (#894)
 
+<a name="view-13"></a>
+
+### VIEW-13 · Số tổng hợp cho Staff
+
+Staff có ghế Admin chỉ thấy lượt xem ở dạng tổng: toàn site theo ngày và theo nhóm phân loại của các tác phẩm còn công khai, tính bằng SUM bucket `work_view_days` sau mốc thống kê. Một ô bị ẩn khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả, kèm ẩn bổ sung để phép trừ từ tổng, nhóm còn lại hay chuỗi ngày không suy ra ô bị ẩn. Staff không thấy số lượt xem gắn với một bài hay một tác giả; VIEW-07 và VIEW-11 giữ nguyên. Bảng tổng hợp là bản sao gộp của Analytics, không phải counter thứ hai, và tuân theo lưu giữ của Analytics (ANL-11).
+
+- **Nghiệm thu** — Không endpoint Staff nào trả lượt xem theo WorkId hay theo tác giả; nhóm dưới ngưỡng bị ẩn và không khôi phục được từ các ô còn lại.
+- **Bằng chứng cần có** — Property test luật ẩn (#1027) và PostgreSQL thật cho rollup (#1028, #1031)
+- **Mốc truy vết trong nguồn** — Q03 Epic #971 · VDR-ADMIN-ANALYTICS@r1 (PENDING)
+
 <a name="trien-khai"></a>
 
 ## Mức triển khai theo yêu cầu

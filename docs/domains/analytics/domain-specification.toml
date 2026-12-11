@@ -1,0 +1,255 @@
+schema_version = 1
+title = "Thống kê quản trị"
+scope = "Yêu cầu, từ điển metric, bất biến và phạm vi áp dụng của trang Thống kê trong Vink Admin (Analytics R1)."
+decision_domains = ["analytics"]
+
+[[section]]
+kind = "requirement"
+title = "20. Thống kê quản trị (Analytics R1)"
+context = "../../product/requirements.md#20-thống-kê-quản-trị-analytics-r1"
+
+[[section.requirement]]
+id = "ANL-01"
+title = "Người được xem trang Thống kê"
+source_note = "Q01 · Epic #971"
+statement = "Chỉ phiên Staff có ghế Admin và standing hiện hành đọc được, kiểm ở **mỗi** request kể cả deep link và đổi kỳ. Moderator chỉ có bổ nhiệm, tác giả, phiên Product và khách đều bị từ chối. Một trang tiếng Việt trong nhóm Hệ thống. Không export, không drill-down tới người đọc hay lịch sử cá nhân, không API công khai."
+acceptance = "Gọi thẳng API bằng khách, phiên Product, moderator-only và Staff vừa mất ghế đều nhận lỗi theo hợp đồng Staff; Staff hợp lệ nhận Protobuf `no-store`. Thu hồi ghế giữa hai lần đọc thì lần sau bị từ chối."
+implementation_scope = "#1029 (API), #1030 (UI)"
+verification_needed = "PostgreSQL thật + HTTP Staff; Admin thật cho dọn dữ liệu sau logout"
+
+[[section.requirement]]
+id = "ANL-02"
+title = "Kỳ, mốc chốt và trạng thái dữ liệu"
+source_note = "Q02 · Epic #971"
+statement = "Ngày theo `Asia/Ho_Chi_Minh`, khoảng nửa mở `[00:00, 00:00 kế tiếp)`. Mặc định 7 ngày trọn, có 30 ngày trọn và “Hôm nay · tạm tính” (từ đầu ngày tới watermark, không so với cả ngày hôm qua). So hai kỳ trọn liền kề cùng độ dài. Nền kỳ trước bằng 0 và kỳ sau dương thì ghi “mới phát sinh”. Mỗi khối mang `as_of`, `coverage_from` và một trạng thái thuộc bộ từ vựng của [từ điển metric](metric-dictionary.md#trạng-thái-dữ-liệu); chỉ hiện 0 khi đã quan sát trọn phạm vi và kết quả thật bằng 0."
+acceptance = "Fixture qua nửa đêm Việt Nam, ngày chưa chốt, kỳ trước bằng 0, ngày trước mốc thu và mẫu bằng 0 cho đúng trạng thái; wire và UI không biến thiếu nguồn, thiếu mẫu, trễ hay lỗi thành 0."
+implementation_scope = "#1027 (luật), #1029 (wire), #1030 (UI)"
+verification_needed = "Unit thuần cho luật kỳ; contract fixture cho wire"
+
+[[section.requirement]]
+id = "ANL-03"
+title = "Lượt xem tổng hợp và nhóm đủ mẫu"
+source_note = "Q03 · Epic #971 · VIEW-07, VIEW-11"
+statement = "Staff chỉ thấy xu hướng lượt xem toàn site và theo nhóm phân loại đủ mẫu của các tác phẩm còn công khai. Tổng = SUM bucket `work_view_days` hợp lệ sau mốc thống kê, qua các WorkId đủ điều kiện; đây là lượt hợp lệ sau chống trùng 24h trượt. Ẩn ô khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả; ẩn bổ sung để phép trừ từ tổng, nhóm còn lại, bộ lọc hẹp hay chuỗi ngày không suy ra ô bị ẩn. Không phân loại người xem và không loại giả định người mang ghế Staff khỏi bucket đã gộp."
+exceptions = ["Top lượt xem theo tên tác phẩm, tỷ lệ Thấm/xem từng bài hoặc tên tác giả hút độc giả cần delta quyền VIEW-07 đúng revision; ngoài R1."]
+acceptance = "Fixture nhiều tác phẩm/tác giả trong hai kỳ khớp SUM nguồn sau retry và công khai lại; đổi revision không reset; không counter thứ hai, unique liên bài hay bảng người đọc."
+implementation_scope = "#1028 (toàn site), #1031 (nhóm)"
+verification_needed = "PostgreSQL thật; property test cho luật ẩn"
+
+[[section.requirement]]
+id = "ANL-04"
+title = "Tín hiệu văn học công khai"
+source_note = "Q04 · Epic #971 · SAV-02, SAV-03"
+statement = "Hai bảng Top 10, mỗi bảng một đơn vị: Thấm đang hiệu lực của bản đang công khai, và nhận xét/phản hồi công khai theo quy tắc Thảo luận (ghi rõ Nhận xét gốc và Phản hồi khi đếm tách). Tie-break ổn định theo ID. Thấm là số hiện tại tại mốc cập nhật và có thể giảm. Khối theo kỳ chỉ đếm nhận xét còn công khai có `created_at` trong kỳ. Không đọc hay trả SavedWork; Ưng chỉ trình bày khi thống kê nhận xét; Ấn, Top 100 và Đề xuất giữ owner riêng."
+acceptance = "Khớp read model công khai khi bỏ chọn Thấm, thay revision, ẩn/gỡ nhận xét và hai bài bằng điểm; không lộ lượt xem từng bài qua thứ hạng."
+implementation_scope = "#1032"
+verification_needed = "PostgreSQL thật, gồm thu hồi giữa lúc worker/HTTP đang xử lý"
+
+[[section.requirement]]
+id = "ANL-05"
+title = "Xu hướng nội dung"
+source_note = "Q05 · Epic #971"
+statement = "Mức tăng tuyệt đối và % 7 ngày so với 7 ngày trước của nhóm hợp lệ. Tác phẩm mới và tác giả có tác phẩm mới chỉ tính từ lần công khai đầu có provenance `exact`; `legacy/unknown` bị loại và ghi độ phủ. Mỗi tác phẩm tối đa một nhóm chính cho biểu đồ tỷ trọng, chưa xác định vào “Chưa phân loại”; chủ đề đa nhãn có thể trùng và không cộng thành 100%. Dùng taxonomy công khai của revision hiện hành và ghi rõ khi phân loại lại lịch sử. Bài cũ còn được quan tâm = công khai đầu ít nhất 90 ngày và có lượt trong kỳ, áp luật ẩn của ANL-03."
+acceptance = "Tổng các nhóm chính (kể cả “Chưa phân loại”) bằng tổng toàn site; chủ đề không nhân đôi trong biểu đồ tỷ trọng; tác phẩm `legacy/unknown` không vào chỉ số cần ngày chính xác."
+implementation_scope = "#1031"
+verification_needed = "PostgreSQL thật"
+
+[[section.requirement]]
+id = "ANL-06"
+title = "Tài khoản mới và người đóng góp"
+source_note = "Q06 · Epic #971"
+statement = "“Tài khoản mới” là số tổng theo ngày Identity xuất qua hợp đồng private. “Thành viên có đóng góp” là số principal khác nhau có ít nhất một bài công khai lần đầu hoặc một nhận xét/phản hồi công khai hợp lệ trong kỳ, đo ở App. DAU/WAU/MAU của người đóng góp là DISTINCT trên toàn cửa sổ 1/7/30 ngày, không cộng ngày. Đọc thầm, refresh, login, autosave và thao tác Staff không phải đóng góp. Không cộng hai tập để ra unique. Thiếu nguồn Identity thì ô đó báo chưa có nguồn, phần App chạy độc lập."
+acceptance = "Một người nhiều tương tác nhiều ngày cho DISTINCT đúng; Identity mất kết nối thì các khối App còn dùng được."
+implementation_scope = "#1033 (App), #1034 (Identity)"
+verification_needed = "PostgreSQL thật cho App và Identity; fixture RPC"
+
+[[section.requirement]]
+id = "ANL-07"
+title = "Quay lại đóng góp"
+source_note = "Q07 · Epic #971"
+statement = "Với S(D) là tập người đóng góp khác nhau ngày D, tỷ lệ quay lại sau n ngày (n = 1, 7, 30) = `count(S(D) ∩ S(D+n)) / count(S(D))` trên đúng ngày D+n đã chốt. Gộp nhiều cohort bằng tổng tử/tổng mẫu đủ tuổi. Ẩn mẫu dưới 10 người và ô lân cận có thể suy ngược. Cohort chưa đủ tuổi hoặc mẫu 0 hiển thị lý do. Nhãn cụ thể “Quay lại đóng góp sau 7 ngày”."
+acceptance = "Người quay lại đúng D+n vào tử đúng một lần; người chỉ quay lại hôm kế bên không vào tử D7; cohort chưa đủ tuổi và mẫu nhỏ có lý do."
+implementation_scope = "#1027 (luật), #1033 (nguồn)"
+verification_needed = "Unit thuần + PostgreSQL thật"
+
+[[section.requirement]]
+id = "ANL-08"
+title = "Tìm tác phẩm không có kết quả"
+source_note = "Q08 · Epic #971"
+statement = "Chỉ nhận lần xử lý thành công trang đầu của `GET /api/v1/works` có query tìm kiếm. Mỗi mẫu chỉ mang cờ rỗng/có kết quả và mã nhóm taxonomy allowlist đã giải quyết sẵn; không giữ text, hash của text, URL hay Referer. Loại feed mặc định, phân trang, lỗi, tìm bản thảo/tác giả. Mẫu là request tại origin, không phải phiên hay người. Ghi tử, mẫu, tỷ lệ và số mẫu bị mất; nhóm chỉ hiện khi có ít nhất 20 request quan sát."
+acceptance = "Trang rỗng sau cursor, feed, lỗi DB và tìm trong Bàn viết không tăng số; từ khóa có email/SĐT/tên riêng/Unicode tiếng Việt không xuất hiện trong DB, payload, log hay nhãn metric; hàng đợi đầy không đổi kết quả hay độ trễ tìm kiếm."
+implementation_scope = "#1035"
+verification_needed = "PostgreSQL thật + đo độ trễ handler"
+
+[[section.requirement]]
+id = "ANL-09"
+title = "Traffic từ nhà cung cấp"
+source_note = "Q09 · Epic #971"
+statement = "R1 chỉ đưa liên kết tùy chọn sang dashboard của nhà cung cấp khi server đã cấu hình; dashboard nội dung chạy độc lập. Không diễn giải visits thành độc giả, không dùng IP+UA, cookie bổ sung, fingerprint hay cookie Lượt xem cho Analytics."
+acceptance = "Toàn bộ trang chạy khi chưa cấu hình nhà cung cấp; không có request ra ngoài từ App hay Admin vì Analytics."
+implementation_scope = "#1029 (trường cấu hình), #1030 (liên kết)"
+verification_needed = "Admin thật không cấu hình Cloudflare"
+
+[[section.requirement]]
+id = "ANL-10"
+title = "Vòng đời và loại trừ"
+source_note = "Q10 · Epic #971"
+statement = "Chỉ tác phẩm có publication đọc công khai và tác giả còn đủ điều kiện vào kết quả có thể nhận diện. Nháp, riêng tư, ẩn, bị rút, đã xóa, tombstone và nhận xét không còn công khai bị loại. Khi thu hồi/xóa, dòng định danh và liên kết bị chặn trước lần đọc Staff tiếp theo, kể cả khi bản tổng hợp cũ hay worker dừng. Tổng gộp tính lại trong lô và ghi mốc. Chạy lại job trước/sau xóa không làm dữ liệu đã xóa xuất hiện lại. Quy tắc tác giả xem số lịch sử ở Bàn viết giữ nguyên."
+acceptance = "Ẩn/rút/xóa tác phẩm hoặc xóa tài khoản rồi replay job cũ không phục hồi số liệu định danh; thu hồi giữa lúc đang đọc không lọt vào lần đọc mới."
+implementation_scope = "#1028, #1031, #1032, #1033"
+verification_needed = "PostgreSQL thật với hai kết nối cạnh tranh"
+
+[[section.requirement]]
+id = "ANL-11"
+title = "Lưu giữ dữ liệu Analytics"
+source_note = "Q11 · Epic #971"
+statement = "Không có kho sự kiện thô toàn site. Rollup Analytics giữ tối đa 90 ngày. Dữ liệu trung gian theo người chỉ gồm ngày và principal, tối đa 35 ngày kể từ ngày hoạt động, chỉ job đọc; không kèm WorkId, IP, UA, URL/query/Referer, nội dung, email, OTP, ID phiên hay credential. Cohort gộp được lưu ngay khi đủ tuổi. Retirement dọn phần nhận diện được và tính lại hoặc loại ô bị ảnh hưởng. TTL Analytics không thay TTL nguồn (VIEW-11) hay dữ liệu domain khác."
+acceptance = "Dọn 35/90 ngày đúng biên TTL; xóa tài khoản dọn hàng trung gian của người đó."
+implementation_scope = "#1028, #1033"
+verification_needed = "PostgreSQL thật với timestamp xác định"
+
+[[section.requirement]]
+id = "ANL-12"
+title = "Ngân sách Product"
+source_note = "Kiến trúc §5 · Epic #971"
+statement = "Analytics thêm **0 byte** WASM lõi hoặc tải lười, 0 byte JS, 0 request HTTP và 0 query DB cho mỗi lần đọc, ghi hay tìm kiếm trên `apps/vink-web`, không chờ worker. Mục tiêu tăng p95 dưới 1 ms trong lab có kiểm soát; kết quả không phân biệt nổi 1 ms ghi “chưa kết luận”, không đổi thành PASS."
+acceptance = "So base/head cùng toolchain, profile release, fixture, chế độ nén, cold/warm: manifest/hash/byte, request ledger, số SQL và phân phối độ trễ dưới tải hỗn hợp."
+implementation_scope = "#1026 (base), #1036 (A/B)"
+verification_needed = "Browser runner + đo backend/SQL"
+
+[[section]]
+kind = "requirement"
+title = "Từ điển metric"
+context = "metric-dictionary.md#từ-điển-metric"
+
+[[section.requirement]]
+id = "ANL-M-01"
+title = "Lượt xem toàn site"
+statement = "SUM `work_view_days.views` theo ngày Việt Nam trong kỳ, qua WorkId đủ điều kiện ANL-10 tại snapshot, với ngày ≥ ngày của `work_view_counting.started_at`. Đơn vị: lượt xem hợp lệ."
+acceptance = "Khớp SUM nguồn trên fixture hai kỳ; ngày trước mốc thu là `not_collected`, không phải 0."
+implementation_scope = "#1028"
+
+[[section.requirement]]
+id = "ANL-M-02"
+title = "Lượt xem theo nhóm chính"
+statement = "Như ANL-M-01, chia theo một nhóm chính mỗi tác phẩm (facet `form` của taxonomy công khai của revision hiện hành; không có thì “Chưa phân loại”). Ô dưới 5 tác phẩm hoặc dưới 3 tác giả bị ẩn theo ANL-03."
+acceptance = "Tổng các nhóm, kể cả ô bị ẩn và “Chưa phân loại”, bằng ANL-M-01; ô bị ẩn không suy ra được."
+implementation_scope = "#1031"
+
+[[section.requirement]]
+id = "ANL-M-03"
+title = "Lượt xem theo chủ đề"
+statement = "Như ANL-M-01, cho mỗi chủ đề gốc (facet `theme`, gom chủ đề con về gốc) mà tác phẩm mang; một tác phẩm có thể thuộc nhiều chủ đề. Không trình bày như tỷ trọng cộng thành 100%."
+acceptance = "Tác phẩm hai chủ đề được tính ở cả hai ô, không vào biểu đồ tỷ trọng."
+implementation_scope = "#1031"
+
+[[section.requirement]]
+id = "ANL-M-04"
+title = "Tác phẩm mới"
+statement = "Số WorkId đủ điều kiện có `work_first_publications.provenance = 'exact'` và `first_published_at` thuộc kỳ. Đơn vị: tác phẩm."
+acceptance = "`legacy`, `unknown`, `never_public` không vào số; độ phủ ghi số tác phẩm bị loại vì provenance."
+implementation_scope = "#1031"
+
+[[section.requirement]]
+id = "ANL-M-05"
+title = "Tác giả có tác phẩm mới"
+statement = "Số chủ tác phẩm khác nhau của các tác phẩm trong ANL-M-04. Đơn vị: tác giả."
+acceptance = "Một tác giả hai tác phẩm mới trong kỳ tính một lần."
+implementation_scope = "#1031"
+
+[[section.requirement]]
+id = "ANL-M-06"
+title = "Bài cũ còn được quan tâm"
+statement = "Số tác phẩm đủ điều kiện có lần công khai đầu `exact` hoặc `legacy` cách đầu kỳ ít nhất 90 ngày và có lượt xem trong kỳ; kèm tổng lượt của tập đó. Áp luật ẩn ANL-03."
+acceptance = "Tác phẩm `unknown` không vào; tập dưới 5 tác phẩm hoặc 3 tác giả bị ẩn."
+implementation_scope = "#1031"
+
+[[section.requirement]]
+id = "ANL-M-07"
+title = "Top Thấm hiện tại"
+statement = "10 tác phẩm đủ điều kiện có số Thấm `selected` cao nhất trên revision đang là publication hiện hành, tại mốc cập nhật; hòa điểm xếp theo WorkId. Đơn vị: Thấm."
+acceptance = "Bỏ chọn, thay revision và thu hồi publication làm bảng đổi đúng ở lần đọc kế."
+implementation_scope = "#1032"
+
+[[section.requirement]]
+id = "ANL-M-08"
+title = "Top nhận xét công khai"
+statement = "10 tác phẩm đủ điều kiện có nhiều nhận xét gốc và phản hồi công khai nhất theo quy tắc hiển thị của Thảo luận; hòa điểm xếp theo WorkId. Ghi riêng số Nhận xét gốc và Phản hồi. Đơn vị: nhận xét."
+acceptance = "Nhận xét bị ẩn, gỡ hoặc chưa duyệt không được đếm."
+implementation_scope = "#1032"
+
+[[section.requirement]]
+id = "ANL-M-09"
+title = "Nhận xét công khai trong kỳ"
+statement = "Số nhận xét gốc và phản hồi hiện còn công khai có `created_at` thuộc kỳ, trên tác phẩm đủ điều kiện. Nhãn nêu rõ “còn công khai”."
+acceptance = "Gỡ một nhận xét làm số kỳ cũ giảm ở lần cập nhật kế."
+implementation_scope = "#1032"
+
+[[section.requirement]]
+id = "ANL-M-10"
+title = "Tài khoản mới"
+statement = "Số tài khoản Identity đã commit có `created_at` thuộc ngày Việt Nam, do Identity tổng hợp và xuất qua hợp đồng private. Đơn vị: tài khoản. Quy tắc với tài khoản đã vô hiệu chờ ANL-OD-01."
+acceptance = "Bucket khớp tài khoản đã commit qua nửa đêm Việt Nam; Identity mất kết nối thì ô báo `unavailable`."
+implementation_scope = "#1034"
+
+[[section.requirement]]
+id = "ANL-M-11"
+title = "Người đóng góp DAU/WAU/MAU"
+statement = "Số principal khác nhau thuộc hợp các tập đóng góp trong cửa sổ 1, 7 hoặc 30 ngày Việt Nam kết thúc ở ngày chốt gần nhất. Đóng góp theo ANL-06."
+acceptance = "WAU bằng DISTINCT của bảy ngày, không bằng tổng bảy DAU."
+implementation_scope = "#1033"
+
+[[section.requirement]]
+id = "ANL-M-12"
+title = "Quay lại đóng góp D1/D7/D30"
+statement = "Theo ANL-07, gộp các cohort D trong kỳ đã đủ tuổi n ngày: tổng `|S(D) ∩ S(D+n)|` chia tổng `|S(D)|`."
+acceptance = "Mẫu dưới 10 bị ẩn; cohort chưa đủ tuổi ghi ngày đầu đọc được."
+implementation_scope = "#1033"
+
+[[section.requirement]]
+id = "ANL-M-13"
+title = "Tìm tác phẩm không có kết quả"
+statement = "Tử = số mẫu ANL-08 có kết quả rỗng; mẫu = số mẫu ANL-08 quan sát được; kèm số mẫu bị mất. Theo nhóm taxonomy allowlist khi nhóm có ít nhất 20 request."
+acceptance = "Tỷ lệ luôn đi cùng tử, mẫu và số mất; không ngoại suy mẫu bị mất."
+implementation_scope = "#1035"
+
+[[section]]
+kind = "invariant"
+title = "Bất biến Analytics"
+context = "metric-dictionary.md#bất-biến-và-ranh-giới"
+
+[[section.requirement]]
+id = "ANL-INV-01"
+title = "Product độc lập với Analytics"
+statement = "`apps/vink-web` không phụ thuộc schema, client, binding hay feature Analytics/Staff; luồng đọc, ghi và tìm kiếm Product không chờ Analytics và không thêm SQL đồng bộ."
+acceptance = "Dependency graph và artifact Product không đổi giữa base và head ngoài thay đổi không liên quan."
+
+[[section.requirement]]
+id = "ANL-INV-02"
+title = "Không 0 thay cho thiếu dữ liệu"
+statement = "Mọi số trên wire mang trạng thái; `not_collected`, `suppressed`, `stale`, `partial`, `unavailable`, `disabled` và `not_implemented` không bao giờ được trình bày là 0."
+acceptance = "Contract fixture có từng trạng thái; UI hiện chữ thay cho số."
+
+[[section.requirement]]
+id = "ANL-INV-03"
+title = "Lỗi Analytics không lan rộng"
+statement = "Job Analytics lỗi hoặc bị tắt không làm `vink-worker` thoát, không chặn job khác và không chặn Reader, Bàn viết hay tìm kiếm. Lỗi một nguồn chỉ đổi khối của nguồn đó; lỗi quyền chặn cả response."
+acceptance = "Ép lỗi từng nguồn và tắt job; các khối còn lại và Product vẫn phục vụ."
+
+[[section.requirement]]
+id = "ANL-INV-04"
+title = "Ranh giới ba cơ sở dữ liệu"
+statement = "App không đọc DB Identity hay Notifications; không JOIN/FDW chéo DB. Identity chỉ xuất số tổng theo ngày qua socket private với peer UID của App."
+acceptance = "Không có kết nối hay credential mới từ App tới DB Identity."
+
+[[decision_reading]]
+revision = "VDR-ADMIN-ANALYTICS@r1"
+payload_sha256 = "461d9e32a9833ba9fbf120d944cd15462618275ea3e6df8cb874b823a0c07b66"
+requirement_id = "ANL-01"
+explanation = "Proposal ghi Q01–Q11 của Epic #971 thành phạm vi R1 chỉ dành cho Staff Admin. Chưa có lời duyệt chỉ đích danh revision và digest này nên giữ PENDING; các yêu cầu ANL dưới đây là cách đọc đề xuất, chưa phải quyết định có hiệu lực."
+
+[[decision_reading]]
+revision = "VDR-ADMIN-ANALYTICS@r1"
+payload_sha256 = "461d9e32a9833ba9fbf120d944cd15462618275ea3e6df8cb874b823a0c07b66"
+requirement_id = "ANL-12"
+explanation = "Proposal giữ ràng buộc Kiến trúc §5 của Epic #971: 0 byte, 0 request và 0 query thêm cho Product, mục tiêu p95 dưới 1 ms. Cách đo và mọi ngưỡng benchmark bổ sung do #1026 đề xuất, chờ duyệt."

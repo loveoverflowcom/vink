@@ -4,6 +4,7 @@ Mỗi thư mục tập hợp đặc tả, thiết kế và bằng chứng triể
 
 | Miền | Hồ sơ quyết định |
 | --- | --- |
+| [Thống kê quản trị](analytics/) | [analytics](../decisions/proposals/analytics/) |
 | [Tài khoản và xác thực](accounts/) | [account](../decisions/proposals/account/) · [audience-age](../decisions/proposals/audience-age/) |
 | [Bộ sưu tập](collections/) | Tra theo ID trong kho quyết định |
 | [Khám phá và phân loại](discovery/) | [discovery](../decisions/proposals/discovery/) |

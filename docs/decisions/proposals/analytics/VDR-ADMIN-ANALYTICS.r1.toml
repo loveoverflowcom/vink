@@ -1,0 +1,39 @@
+version = 1
+id = "VDR-ADMIN-ANALYTICS"
+revision = 1
+
+[content]
+kind = "product"
+domain = "analytics"
+title = "Thống kê quản trị R1: số liệu tổng hợp cho Staff, không thêm chi phí cho Product"
+resolution = """
+Phạm vi R0–R1 của Epic #971, ghi theo ủy quyền ngày 09/12/2026 trong epic. Proposal này chỉ ghi lại hướng đã viết trong epic để chủ sản phẩm xét duyệt đúng revision; nó không phải signoff.
+- Q01 Người xem: chỉ phiên Staff có ghế Admin và standing hiện hành, kiểm ở mỗi request (kể cả deep link và đổi kỳ). Moderator chỉ có bổ nhiệm, tác giả, phiên Product và khách không đủ quyền. Không export, không drill-down tới người đọc, không API công khai. Một trang tiếng Việt trong nhóm Hệ thống.
+- Q02 Kỳ và chất lượng: ngày Asia/Ho_Chi_Minh, khoảng nửa mở 00:00 → 00:00. Mặc định 7 ngày trọn; có 30 ngày trọn và “Hôm nay · tạm tính” (đến watermark, không so với cả ngày hôm qua). So hai kỳ trọn liền kề cùng độ dài; nền 0 và kỳ sau dương ghi “mới phát sinh”. Chỉ hiện 0 khi đã quan sát trọn phạm vi và kết quả thật bằng 0. Wire phân biệt chưa thu, thiếu mẫu, trễ, thiếu một phần và lỗi nguồn.
+- Q03 Lượt xem: tổng = SUM bucket ngày hợp lệ của work_view_days sau mốc thống kê, qua các WorkId còn công khai và tác giả đủ điều kiện. Chỉ xu hướng toàn site và nhóm phân loại đủ mẫu; ẩn ô khi dưới 5 tác phẩm hoặc dưới 3 tác giả, chặn suy ngược bằng phép trừ hoặc chuỗi ngày. Không số lượt xem gắn với bài/tác giả cho Staff (VIEW-07 giữ nguyên); không loại giả định người mang ghế Staff khỏi bucket đã gộp.
+- Q04 Tín hiệu văn học: Top 10 theo Thấm đang hiệu lực của bản đang công khai và theo nhận xét/phản hồi công khai, mỗi bảng một đơn vị, tie-break theo ID. Số Thấm là số hiện tại tại mốc cập nhật. Không dùng SavedWork (SAV-02/03). Ấn, Top 100 và Đề xuất giữ owner riêng.
+- Q05 Xu hướng nội dung: mức tăng tuyệt đối và % 7 ngày so với 7 ngày trước; tác phẩm mới và tác giả có tác phẩm mới chỉ từ lần công khai đầu provenance exact; mỗi tác phẩm tối đa một nhóm chính cho biểu đồ tỷ trọng, chủ đề đa nhãn không cộng thành 100%; bài cũ còn được quan tâm = công khai đầu ≥90 ngày và có lượt trong kỳ, áp luật ẩn của Q03.
+- Q06 Thành viên: “Tài khoản mới” do Identity xuất số tổng theo ngày; “Thành viên có đóng góp” = principal khác nhau có ít nhất một bài công khai lần đầu hoặc một nhận xét/phản hồi công khai hợp lệ trong kỳ. DAU/WAU/MAU là DISTINCT trên cửa sổ 1/7/30 ngày, không cộng ngày. Không cộng hai tập để ra unique.
+- Q07 Quay lại: count(S(D) ∩ S(D+n)) / count(S(D)) cho n = 1, 7, 30 trên đúng ngày D+n; gộp nhiều cohort bằng tổng tử/tổng mẫu đủ tuổi; ẩn mẫu dưới 10 người.
+- Q08 Search: chỉ trang đầu thành công của GET /api/v1/works có q; cờ rỗng/có kết quả và mã nhóm taxonomy allowlist; không giữ text, hash của text hay URL; nhóm hiện khi có ít nhất 20 request; ghi số mẫu bị mất.
+- Q09 Traffic: R1 chỉ đưa liên kết tùy chọn sang dashboard của nhà cung cấp nếu server đã cấu hình; không là dependency phát hành, không cookie, fingerprint hay IP+UA.
+- Q10 Vòng đời: chỉ publication đọc công khai và tác giả đủ điều kiện vào kết quả định danh; thu hồi/xóa chặn dòng định danh trước lần đọc Staff tiếp theo, kể cả khi worker dừng; replay không làm dữ liệu đã xóa xuất hiện lại.
+- Q11 Lưu giữ: không có kho sự kiện thô; rollup tối đa 90 ngày; dữ liệu trung gian theo người chỉ gồm ngày và khóa, tối đa 35 ngày, chỉ cho job, không WorkId.
+- Kiến trúc: nguồn thuộc owner → job trong vink-worker → bảng analytics_* của App → một phép đọc Staff Protobuf no-store → apps/vink-admin-web. Không DB thứ tư, không broker, không đọc DB Identity từ App. Product Web không có thêm byte, request hay query.
+- Còn mở về kỹ thuật: CHOICE-01 (nguồn lượt xem, #1026) và CHOICE-02 (bộ đếm Search, #1035), chốt bằng số đo. Còn chờ chủ sản phẩm: ANL-OD-01 (tài khoản mới tính cả tài khoản đã vô hiệu hay không) và ANL-OD-02 (không có metadata seed/test; R1 không loại theo từng principal) như ghi trong từ điển metric.
+"""
+rationale = "Epic #971 do chủ sản phẩm viết ghi các quyết định Q01–Q11 là quyết định phạm vi theo ủy quyền ngày 09/12/2026 và nói rõ hiệu lực của mỗi revision vẫn do signoff của đúng revision/digest đó. Chưa có lời duyệt chỉ đích danh revision này, nên giữ PENDING."
+requires = [
+    "ADM-01@r3",
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-SAVED-WORKS@r1",
+    "VDR-WORK-VIEWS@r1",
+]
+related_ids = [
+    "ADM-01",
+    "SAV-02",
+    "SAV-03",
+    "VIEW-07",
+    "VIEW-09",
+    "VIEW-11",
+]
