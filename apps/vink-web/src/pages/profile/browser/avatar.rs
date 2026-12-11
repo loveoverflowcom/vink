@@ -562,13 +562,7 @@ fn PickerContent(picker: Picker) -> impl IntoView {
                 </Show>
             </section>
             <Show when=move || picker.catalogue.with(|c| matches!(c, Catalogue::Ready(_)))>
-                <div id="avatar-filters" role="group" aria-label="Lọc theo chủ đề">
-                    {std::iter::once(("", "Tất cả")).chain(COLLECTIONS).map(|(key, text)| view! {
-                        <FilterChip label=text selected=Signal::derive(move || picker.filter.get() == key)
-                            state=Signal::derive(move || button_state(picker.interaction_locked()))
-                            on_toggle=move |_| { picker.filter.set(key); picker.roving.set(None); } />
-                    }).collect_view()}
-                </div>
+                <FilterStrip picker />
                 <div id="avatar-grid" role="radiogroup" aria-label="Mẫu ảnh đại diện"
                     on:keydown=move |event| move_grid_focus(event, picker)>
                     <For each=move || visible.get() key=|choice| choice.image.clone()
@@ -592,6 +586,102 @@ fn PickerContent(picker: Picker) -> impl IntoView {
                     <Button id="avatar-catalogue-retry" leading=vink_ui::IconName::Refresh variant=ButtonVariant::Tonal on_press=move |_| picker.load()>"Thử lại"</Button>
                 </div>
             </Show>
+        </div>
+    }
+}
+
+/// Which ends of the chip strip hide more chips. Pointer users get a faded edge and a nudge
+/// button; keyboard and screen-reader users reach every chip in order, so the nudges stay
+/// out of the tab order and the accessibility tree.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Overflow {
+    before: bool,
+    after: bool,
+}
+
+impl Overflow {
+    fn of(strip: &web_sys::HtmlElement) -> Self {
+        let max = f64::from(strip.scroll_width() - strip.client_width());
+        let left = f64::from(strip.scroll_left());
+        // Sub-pixel layout can leave a fraction of a pixel at either end.
+        Self {
+            before: left > 1.0,
+            after: max - left > 1.0,
+        }
+    }
+}
+
+#[component]
+fn FilterStrip(picker: Picker) -> impl IntoView {
+    let strip = NodeRef::<leptos::html::Div>::new();
+    let overflow = RwSignal::new(Overflow::default());
+    let measure = move || {
+        if let Some(node) = strip.get_untracked() {
+            let next = Overflow::of(&node);
+            // Scroll fires per frame; only an edge change re-renders.
+            if overflow.get_untracked() != next {
+                overflow.set(next);
+            }
+        }
+    };
+    let observer = StoredValue::new_local(None);
+    Effect::new(move |_| {
+        let Some(node) = strip.get() else { return };
+        measure();
+        let callback = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(measure);
+        if let Ok(resize) = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()) {
+            // The strip keeps its width while web fonts or text scale widen the chips.
+            resize.observe(&node);
+            let chips = node.children();
+            for index in 0..chips.length() {
+                if let Some(chip) = chips.item(index) {
+                    resize.observe(&chip);
+                }
+            }
+            observer.update_value(|value| {
+                if let Some((previous, _)) = value.replace((resize, callback)) {
+                    previous.disconnect();
+                }
+            });
+        }
+    });
+    on_cleanup(move || {
+        observer.try_update_value(|value| {
+            if let Some((resize, _)) = value.take() {
+                resize.disconnect();
+            }
+        });
+    });
+    let nudge = move |direction: f64| {
+        if let Some(node) = strip.get_untracked() {
+            let options = web_sys::ScrollToOptions::new();
+            // Keep one chip of context; CSS chooses smooth or instant by motion preference.
+            options.set_left(direction * f64::from(node.client_width()) * 0.75);
+            options.set_behavior(web_sys::ScrollBehavior::Auto);
+            node.scroll_by_with_scroll_to_options(&options);
+        }
+    };
+    view! {
+        <div class="vk-avatar-filters"
+            data-before=move || overflow.with(|o| o.before).to_string()
+            data-after=move || overflow.with(|o| o.after).to_string()>
+            <div id="avatar-filters" node_ref=strip role="group" aria-label="Lọc theo chủ đề"
+                on:scroll=move |_| measure()>
+                {std::iter::once(("", "Tất cả")).chain(COLLECTIONS).map(|(key, text)| view! {
+                    <FilterChip label=text selected=Signal::derive(move || picker.filter.get() == key)
+                        state=Signal::derive(move || button_state(picker.interaction_locked()))
+                        on_toggle=move |_| { picker.filter.set(key); picker.roving.set(None); } />
+                }).collect_view()}
+            </div>
+            // Pressing a nudge keeps focus where it was, e.g. on the selected chip.
+            <span class="vk-avatar-filters__nudge" data-side="before" aria-hidden="true"
+                on:mousedown=|event| event.prevent_default() on:click=move |_| nudge(-1.0)>
+                <Icon name=IconName::ExpandMore size=IconSize::Small />
+            </span>
+            <span class="vk-avatar-filters__nudge" data-side="after" aria-hidden="true"
+                on:mousedown=|event| event.prevent_default() on:click=move |_| nudge(1.0)>
+                <Icon name=IconName::ExpandMore size=IconSize::Small />
+            </span>
         </div>
     }
 }

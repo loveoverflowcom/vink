@@ -22,7 +22,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   #avatar-picker-scroll — cuộn riêng
     #avatar-conflict — hiện bản hiện hành và bản chọn, hai hướng xử lý
     #avatar-preview — Avatar 64, tên, chủ đề, Đang dùng hoặc Chưa lưu, Bỏ ảnh
-    #avatar-filters — Tất cả và các chip chủ đề, một hàng cuộn ngang
+    #avatar-filters — Tất cả và các chip chủ đề, một hàng cuộn ngang không thanh cuộn, mép mờ và nút ‹ ›
     #avatar-grid — danh sách ô radio, skeleton hoặc lỗi + Thử lại
   #avatar-picker-actions — phản hồi lỗi khi cần, Hủy và Lưu
 ```
@@ -32,7 +32,11 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   FilterChip dùng kiểu chip Khám phá.
   RadioTile quản lý role, checked và tabindex, còn nội dung ô và lưới thuộc Chỉnh hồ sơ.
 - **Responsive.** Từ 760 px, overlay căn giữa. Dưới 760 px, sheet sát đáy. Chip luôn cuộn
-  ngang một hàng và focus đưa chip vào khung nhìn. Cạnh avatar preview dành cho tên và trạng
+  ngang một hàng và focus đưa chip vào khung nhìn, cách mép mờ. Hàng chip ẩn thanh cuộn của
+  trình duyệt. Mép còn chip khuất mờ dần vào nền. Với chuột hoặc touchpad, mép đó có nút tròn
+  ‹ hoặc › cuộn thêm khoảng ba phần tư khung. Nút chỉ phục vụ con trỏ: không nhận focus, không
+  vào cây trợ năng vì bàn phím và trình đọc màn hình đã đi qua từng chip. Màn cảm ứng vuốt
+  trực tiếp, không có nút. Cạnh avatar preview dành cho tên và trạng
   thái. Khi hẹp, Bỏ ảnh xuống dưới phần chữ. Lưới dùng ô 68 px với khoảng cách 8–12 px, co cột
   theo chiều rộng. Hủy và Lưu nằm ngoài vùng cuộn. Ở 320 px và chữ 200%, nhãn hai nút
   nằm trọn một dòng và nút Lưu có thêm chiều ngang cho icon.

@@ -4387,16 +4387,64 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-weight: var(--vk-type-title-weight);
   line-height: var(--vk-type-title-line-height);
 }
+/* The chip row scrolls without a native scrollbar: a faded edge says more chips sit beyond it,
+ * and on hover-capable pointers a nudge button scrolls one page of chips. Keyboard focus
+ * scrolls a chip clear of the fade through scroll-padding. */
+.vk-avatar-filters {
+  position: relative;
+  min-inline-size: 0;
+  --vk-avatar-filters-fade: 48px;
+}
 #avatar-filters {
   display: flex;
   align-items: center;
   gap: var(--vk-space-2);
   overflow: auto hidden;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--vk-outline) transparent;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--vk-avatar-filters-fade);
   padding: 5px;
   margin-inline: -5px;
+}
+#avatar-filters::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #avatar-filters { scroll-behavior: smooth; }
+}
+.vk-avatar-filters[data-after="true"] > #avatar-filters {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--vk-avatar-filters-fade)), transparent);
+}
+.vk-avatar-filters[data-before="true"] > #avatar-filters {
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--vk-avatar-filters-fade)), transparent);
+}
+.vk-avatar-filters[data-before="true"][data-after="true"] > #avatar-filters {
+  mask-image: linear-gradient(to right, transparent, #000 var(--vk-avatar-filters-fade),
+    #000 calc(100% - var(--vk-avatar-filters-fade)), transparent);
+}
+.vk-avatar-filters__nudge {
+  position: absolute;
+  inset-block-start: 50%;
+  display: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  translate: 0 -50%;
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface-variant);
+  cursor: pointer;
+}
+.vk-avatar-filters__nudge:hover {
+  background: color-mix(in srgb, var(--vk-on-surface) 8%, var(--vk-surface-container-high));
+  color: var(--vk-on-surface);
+}
+.vk-avatar-filters__nudge[data-side="before"] { inset-inline-start: 0; }
+.vk-avatar-filters__nudge[data-side="after"] { inset-inline-end: 0; }
+.vk-avatar-filters__nudge[data-side="before"] > .vk-ui-icon { rotate: 90deg; }
+.vk-avatar-filters__nudge[data-side="after"] > .vk-ui-icon { rotate: -90deg; }
+@media (hover: hover) and (pointer: fine) {
+  .vk-avatar-filters[data-before="true"] > .vk-avatar-filters__nudge[data-side="before"],
+  .vk-avatar-filters[data-after="true"] > .vk-avatar-filters__nudge[data-side="after"] { display: grid; }
 }
 #avatar-filters > .vk-ui-action { flex: none; }
 #avatar-filters .vk-ui-chip { white-space: nowrap; }
