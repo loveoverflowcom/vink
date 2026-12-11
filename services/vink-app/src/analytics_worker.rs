@@ -1,5 +1,6 @@
-//! Staff analytics job (#1028, Epic #971): one [`analytics::pass`] at start and every
-//! [`AnalyticsSettings::interval`] afterwards.
+//! Staff analytics job (#1028, Epic #971): one pass of every source at start and every
+//! [`AnalyticsSettings::interval`] afterwards: views ([`analytics::pass`]) and public responses
+//! ([`responses::pass`], #1032), each under its own lease and watermark.
 //!
 //! `VINK_WORKER_ANALYTICS=disabled` is the technical stop: the worker records it for the Staff
 //! read and runs nothing. A failed pass only delays the numbers: it is logged by kind, retried
@@ -11,7 +12,7 @@ use std::time::Duration;
 use sqlx::postgres::PgPool;
 use tokio::sync::watch;
 
-use crate::persistence::analytics::{self, Bounds, Clock, Pass};
+use crate::persistence::analytics::{self, Bounds, Clock, Pass, responses};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AnalyticsSettings {
@@ -79,35 +80,55 @@ impl AnalyticsWorker {
                 break;
             }
             let started = tokio::time::Instant::now();
-            let wait =
-                match analytics::pass(&self.pool, self.settings.bounds, Clock::Database).await {
-                    Ok(Pass::Done(report)) => {
-                        tracing::info!(
-                            elapsed_ms = started.elapsed().as_millis() as u64,
-                            days = report.days,
-                            chunks = report.chunks,
-                            purged = report.purged,
-                            collecting = report.coverage_from.is_some(),
-                            "analytics views rolled up"
-                        );
-                        retry = self.settings.retry;
-                        self.settings.interval
-                    }
-                    Ok(Pass::Busy) => {
-                        tracing::info!("analytics pass skipped: another worker holds the lease");
-                        self.settings.interval
-                    }
-                    Err(failure) => {
-                        tracing::warn!(
-                            %failure,
-                            elapsed_ms = started.elapsed().as_millis() as u64,
-                            "analytics pass failed; numbers keep their last watermark"
-                        );
-                        let wait = retry;
-                        retry = (retry * 2).min(self.settings.interval);
-                        wait
-                    }
-                };
+            let views = analytics::pass(&self.pool, self.settings.bounds, Clock::Database).await;
+            match &views {
+                Ok(Pass::Done(report)) => tracing::info!(
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    days = report.days,
+                    chunks = report.chunks,
+                    purged = report.purged,
+                    collecting = report.coverage_from.is_some(),
+                    "analytics views rolled up"
+                ),
+                Ok(Pass::Busy) => {
+                    tracing::info!("analytics views skipped: another worker holds the lease");
+                }
+                Err(failure) => tracing::warn!(
+                    %failure,
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "analytics views pass failed; numbers keep their last watermark"
+                ),
+            }
+            // Its own lease and watermark (#1032): a failed views pass does not hold it back.
+            let started = tokio::time::Instant::now();
+            let responses =
+                responses::pass(&self.pool, self.settings.bounds, Clock::Database).await;
+            match &responses {
+                Ok(Pass::Done(report)) => tracing::info!(
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    days = report.days,
+                    endorsed = report.candidates.0,
+                    commented = report.candidates.1,
+                    purged = report.purged,
+                    "analytics responses rolled up"
+                ),
+                Ok(Pass::Busy) => {
+                    tracing::info!("analytics responses skipped: another worker holds the lease");
+                }
+                Err(failure) => tracing::warn!(
+                    %failure,
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "analytics responses pass failed; numbers keep their last watermark"
+                ),
+            }
+            let wait = if views.is_err() || responses.is_err() {
+                let wait = retry;
+                retry = (retry * 2).min(self.settings.interval);
+                wait
+            } else {
+                retry = self.settings.retry;
+                self.settings.interval
+            };
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = stopped.changed() => {}

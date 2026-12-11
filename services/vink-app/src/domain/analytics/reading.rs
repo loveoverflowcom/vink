@@ -4,7 +4,7 @@
 //! and [`Status::Stale`] carry a value, so a missing, hidden or failed number can never be shown
 //! as 0: [`Cell`] drops the value of any other status. When several conditions hold, the first
 //! in this order wins: not implemented, disabled, unavailable, not collected, suppressed,
-//! partial, stale, observed. A number that does not cover its whole period says so before it
+//! partial (or incomplete), stale, observed. A number that does not cover its whole period says so before it
 //! says it is old, because the gap changes what the number means.
 
 use time::{Duration, OffsetDateTime};
@@ -56,6 +56,10 @@ pub enum Status {
     NotCollected {
         collecting_from: Option<OffsetDateTime>,
     },
+    /// A current number that may miss part of what it ranks: a Top table whose stored candidates
+    /// ran out before the read found enough eligible works (ANL-M-07/08). Published as `partial`
+    /// without a covered span; never compared.
+    Incomplete,
     /// Hidden because the sample is small or would let a hidden number be inferred.
     Suppressed,
     Unavailable,
@@ -68,7 +72,7 @@ impl Status {
     pub const fn shows_value(&self) -> bool {
         matches!(
             self,
-            Self::Observed | Self::Partial { .. } | Self::Stale { .. }
+            Self::Observed | Self::Partial { .. } | Self::Incomplete | Self::Stale { .. }
         )
     }
 
@@ -157,5 +161,25 @@ pub fn assess(period: Period, source: Source, now: OffsetDateTime) -> Status {
         Status::Stale { as_of: watermark }
     } else {
         Status::Observed
+    }
+}
+
+/// The status of a number that is current at the source's watermark rather than a sum over a
+/// period (a Top table, ANL-M-07/08). No coverage start applies: the number is observed while
+/// the watermark is fresh, stale afterwards, and not collected before the first complete pass.
+/// Whether its rows are complete is the caller's rule ([`super::top::exact`]).
+pub fn assess_current(source: Source, now: OffsetDateTime) -> Status {
+    let coverage = match source {
+        Source::Serving(coverage) => coverage,
+        Source::Unavailable => return Status::Unavailable,
+        Source::Disabled => return Status::Disabled,
+        Source::NotImplemented => return Status::NotImplemented,
+    };
+    match coverage.watermark {
+        None => Status::NotCollected {
+            collecting_from: None,
+        },
+        Some(watermark) if now - watermark > STALE_AFTER => Status::Stale { as_of: watermark },
+        Some(_) => Status::Observed,
     }
 }

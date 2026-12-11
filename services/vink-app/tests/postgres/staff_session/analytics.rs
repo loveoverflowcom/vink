@@ -233,9 +233,62 @@ async fn windows(pool: &PgPool) {
     }
 }
 
+/// The `responses` rows behind the fixture (#1032), as `http::staff_analytics::tests` gives them:
+/// comment days 26/11..10/12 with 3 roots and 5 + n replies; the seed's public sample work leads
+/// both Top tables, and a second Thấm candidate is no longer readable; fresh at the request clock.
+async fn responses_rows(pool: &PgPool) {
+    sqlx::query("DELETE FROM analytics_comment_days")
+        .execute(pool)
+        .await
+        .unwrap();
+    let first = time::macros::date!(2026 - 11 - 26);
+    for n in 0..15 {
+        sqlx::query(
+            "INSERT INTO analytics_comment_days (day, roots, replies, computed_at)
+             VALUES ($1, 3, $2, $3)",
+        )
+        .bind(first + time::Duration::days(n))
+        .bind(5 + n)
+        .bind(NOW)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("DELETE FROM analytics_top_works")
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO analytics_top_works
+             (board, rank, work_id, revision_id, value, roots, replies, computed_at)
+         VALUES ('commented', 1, $1, NULL, 13, 4, 9, $4),
+                ('endorsed', 1, $1, $2, 12, NULL, NULL, $4),
+                ('endorsed', 2, $3, $2, 7, NULL, NULL, $4)",
+    )
+    .bind(dev_seed::SAMPLE_WORK)
+    .bind(dev_seed::SAMPLE_REVISION)
+    .bind(Uuid::from_u128(0xb1000000_0000_4000_8000_000000000003))
+    .bind(NOW)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE analytics_source_state
+            SET coverage_from = $1, watermark = $2, failure = NULL, failed_at = NULL,
+                disabled_at = NULL
+          WHERE source = 'responses'",
+    )
+    .bind(datetime!(2026-11-01 00:00 UTC))
+    .bind(NOW - time::Duration::minutes(4))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// The rows behind `staff.analytics.overview.json`: 26/11..09/12 with 100 + n views, 20 works and
 /// 8 authors split into main groups and themes (`parts`), except 05/12 with 4 views from 2 works
-/// of 1 author; the content windows of `windows`; fresh at the request clock.
+/// of 1 author; the content windows of `windows`; the responses of `responses_rows`; fresh at the
+/// request clock.
 async fn fixture_rows(pool: &PgPool) {
     let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM tags WHERE id = $1")
         .bind(tag(1))
@@ -259,6 +312,7 @@ async fn fixture_rows(pool: &PgPool) {
     days(pool, &rows).await;
     groups(pool, &rows).await;
     windows(pool).await;
+    responses_rows(pool).await;
     source(
         pool,
         Some(datetime!(2026-11-01 00:00 UTC)),
@@ -422,6 +476,10 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
         rollup::pass(&pool, Bounds::default(), Clock::At(NOW)).await,
         Ok(Pass::Done(_))
     ));
+    assert!(matches!(
+        rollup::responses::pass(&pool, Bounds::default(), Clock::At(NOW)).await,
+        Ok(Pass::Done(_))
+    ));
     let app = analytics_app(&pool, at_now().at(NOW + time::Duration::minutes(1)));
     for (period, first, last, previous_first) in [
         ("7d", "2026-12-03", "2026-12-09", "2026-11-26"),
@@ -484,6 +542,42 @@ async fn staff_analytics_overview_reads_the_views_rollup_of_the_fixture(pool: Pg
             "{period}: {new_works}"
         );
         assert!(new_works["value"].is_i64());
+        // #1032: ten Top rows of each table, in the stored order; the comments of the period.
+        let responses = &body["responses"];
+        for (table, board) in [("top_endorsed", "endorsed"), ("top_commented", "commented")] {
+            let rows = responses[table]["top"].as_array().unwrap();
+            let stored: Vec<(Uuid, i64)> = sqlx::query_as(
+                "SELECT work_id, value FROM analytics_top_works WHERE board = $1
+                  ORDER BY rank LIMIT 10",
+            )
+            .bind(board)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            let shown: Vec<(Uuid, i64)> = rows
+                .iter()
+                .map(|row| {
+                    assert!(row["title"].as_str().is_some_and(|t| !t.is_empty()));
+                    (
+                        Uuid::parse_str(row["work_id"].as_str().unwrap()).unwrap(),
+                        row["value"].as_i64().unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(shown, stored, "{period}: {table}");
+            assert_eq!(responses[table]["status"]["state"], "observed");
+        }
+        let (roots, replies): (i64, i64) = sqlx::query_as(
+            "SELECT sum(roots)::bigint, sum(replies)::bigint FROM analytics_comment_days
+              WHERE day BETWEEN $1::date AND $2::date",
+        )
+        .bind(first)
+        .bind(last)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(responses["root_comments"]["value"], roots, "{period}");
+        assert_eq!(responses["replies"]["value"], replies, "{period}");
     }
     // Today so far: provisional, up to the watermark.
     let (_, body) = read(&app, "?period=today", Some(ADMIN)).await;
@@ -506,11 +600,7 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         )
     };
     let unshipped = |body: &Value| {
-        for (block, cell) in [
-            ("responses", "root_comments"),
-            ("members", "new_accounts"),
-            ("search", "dropped_samples"),
-        ] {
+        for (block, cell) in [("members", "new_accounts"), ("search", "dropped_samples")] {
             assert_eq!(
                 body[block][cell]["status"]["state"], "not_implemented",
                 "{block}"
@@ -524,6 +614,14 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
     let body = week(&app).await;
     assert_eq!(state(&body), ("not_collected".into(), None));
     unshipped(&body);
+    // #1032: the responses source has its own state.
+    for cell in [
+        &body["responses"]["top_endorsed"],
+        &body["responses"]["root_comments"],
+    ] {
+        assert_eq!(cell["status"]["state"], "not_collected", "{cell}");
+    }
+    assert!(body["responses"]["root_comments"]["value"].is_null());
     let new_works = &body["content"]["new_works"];
     assert_eq!(new_works["status"]["state"], "not_collected", "{new_works}");
     assert!(new_works["value"].is_null());
@@ -608,6 +706,11 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         ("unavailable".into(), Some("read_failed".into()))
     );
     unshipped(&body);
+    assert_eq!(body["responses"]["root_comments"]["value"], 21);
+    assert_eq!(
+        body["responses"]["top_endorsed"]["top"][0]["title"],
+        dev_seed::SAMPLE_TITLE
+    );
     assert_eq!(
         body["content"]["new_works"]["value"], 12,
         "{}",

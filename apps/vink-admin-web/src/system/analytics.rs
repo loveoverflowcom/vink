@@ -13,7 +13,7 @@ use vink_intl::{absolute, format_vi_count, utc_instant};
 use crate::api::Failure;
 use crate::api::analytics::{
     Change, Comparison, Count, Day, GroupKind, GroupRow, Overview, Period, Rate, Reason, State,
-    Status, Table,
+    Status, Table, TopRow,
 };
 
 pub fn period_label(period: Period) -> &'static str {
@@ -181,13 +181,55 @@ pub fn rate_sample(rate: &Rate, unit: &str) -> Option<String> {
     ))
 }
 
-/// A Top table of this revision has a state but no rows yet (#1032 adds them).
-pub fn table_shown(status: &Status) -> Shown {
-    if status.state.shows_value() {
-        Shown::Label("Máy chủ đã có số; trang này chưa hiển thị hàng của bảng")
+/// A Top table without rows to draw (#1032): the state's words, or `empty` when the state shows
+/// values and no work has any.
+pub fn top_table_shown(table: &Table, empty: &'static str) -> Shown {
+    if table.status.state.shows_value() {
+        Shown::Label(empty)
     } else {
-        Shown::Label(state_label(status.state))
+        Shown::Label(state_label(table.status.state))
     }
+}
+
+/// The value cell of a Top row: the number and its unit; for public comments, its two parts.
+pub fn top_cell(row: &TopRow, unit: &str) -> String {
+    let total = format!("{} {unit}", format_vi_count(row.value));
+    match (row.root_comments, row.replies) {
+        (Some(roots), Some(replies)) => format!(
+            "{total} ({} nhận xét gốc · {} phản hồi)",
+            format_vi_count(roots),
+            format_vi_count(replies)
+        ),
+        _ => total,
+    }
+}
+
+/// The title cell of a Top row; a blank title still names the row.
+pub fn top_title(row: &TopRow) -> String {
+    let title = row.title.trim();
+    if title.is_empty() {
+        "Tác phẩm chưa có tên".to_owned()
+    } else {
+        title.to_owned()
+    }
+}
+
+/// The notes under a Top table: current at the watermark, whatever the period; a partial table
+/// says rows may be missing (it has no covered span), then the status notes as elsewhere.
+pub fn top_notes(status: &Status) -> Vec<String> {
+    let mut notes =
+        vec!["Số hiện tại theo mốc cập nhật, không theo kỳ đã chọn và không so sánh.".to_owned()];
+    if status.state == State::Partial {
+        notes.push("Có thể thiếu dòng cho tới lượt tính kế tiếp.".to_owned());
+        notes.extend(
+            status_notes(status)
+                .into_iter()
+                .filter(|line| !line.starts_with("Thiếu một phần")),
+        );
+    } else {
+        notes.extend(status_notes(status));
+    }
+    notes
 }
 
 /// A group table without rows (#1031): the state's words, or `empty` when the state shows values
@@ -771,6 +813,52 @@ mod tests {
             Shown::Label("Chưa có nguồn")
         );
         assert_eq!(rate_sample(&overview.members.return_day_7, "người"), None);
+        // #1032: one Top row per table; the comments split into roots and replies.
+        let commented = &overview.responses.top_commented.shown_top()[0];
+        assert_eq!(
+            (top_title(commented), top_cell(commented, "nhận xét")),
+            (
+                "[Mẫu] Mưa trên phố cũ".to_owned(),
+                "13 nhận xét (4 nhận xét gốc · 9 phản hồi)".to_owned()
+            )
+        );
+        let endorsed = &overview.responses.top_endorsed.shown_top()[0];
+        assert_eq!(top_cell(endorsed, "Thấm"), "12 Thấm");
+        assert_eq!(
+            top_notes(&overview.responses.top_endorsed.status)[0],
+            "Số hiện tại theo mốc cập nhật, không theo kỳ đã chọn và không so sánh."
+        );
+        assert_eq!(
+            change_line(&overview.responses.replies, "phản hồi").as_deref(),
+            Some("Tăng 49 phản hồi (+87,5%) so với kỳ trước")
+        );
+    }
+
+    #[test]
+    fn a_partial_top_table_says_rows_may_be_missing() {
+        let table: Table = serde_json::from_value(serde_json::json!({
+            "status": { "state": "partial", "as_of": "2026-12-10T04:56:00Z" },
+            "top": [{ "rank": 1, "work_id": "w", "title": "  ", "value": 1234 }]
+        }))
+        .unwrap();
+        assert_eq!(
+            top_notes(&table.status),
+            [
+                "Số hiện tại theo mốc cập nhật, không theo kỳ đã chọn và không so sánh.",
+                "Có thể thiếu dòng cho tới lượt tính kế tiếp.",
+                "Cập nhật lúc 11:56, 10/12/2026 (giờ Việt Nam)",
+            ]
+        );
+        let row = &table.shown_top()[0];
+        assert_eq!(top_title(row), "Tác phẩm chưa có tên");
+        assert_eq!(top_cell(row, "Thấm"), "1.234 Thấm");
+        let empty: Table =
+            serde_json::from_value(serde_json::json!({ "status": { "state": "observed" } }))
+                .unwrap();
+        assert_eq!(
+            top_table_shown(&empty, "Chưa tác phẩm nào có Thấm"),
+            Shown::Label("Chưa tác phẩm nào có Thấm")
+        );
     }
 
     #[test]

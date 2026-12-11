@@ -14,8 +14,8 @@ use super::period::{
     DAY_OFFSET, DayRange, Period, PeriodKind, RETAINED_DAYS, Span, day_of, day_start,
     oldest_retained, retained,
 };
-use super::reading::{Cell, Coverage, STALE_AFTER, Source, Status, assess};
-use super::top::{DuplicateKey, TOP_ROWS, TopUnit, rank};
+use super::reading::{Cell, Coverage, STALE_AFTER, Source, Status, assess, assess_current};
+use super::top::{DuplicateKey, TOP_CANDIDATES, TOP_ROWS, TopUnit, exact, rank};
 use super::window::{OLD_AFTER_DAYS, Window};
 
 fn whole(first: Date, last: Date) -> Period {
@@ -795,6 +795,63 @@ proptest! {
 }
 
 // ---- ranked tables -------------------------------------------------------------------------
+
+/// #1032: a current number is fresh, stale or not yet collected by its watermark alone; no
+/// coverage start applies.
+#[test]
+fn a_current_number_follows_the_watermark_only() {
+    let watermark = datetime!(2026-12-10 05:00 UTC);
+    let source = Source::Serving(Coverage {
+        from: None,
+        watermark: Some(watermark),
+    });
+    assert_eq!(
+        assess_current(source, watermark + STALE_AFTER),
+        Status::Observed
+    );
+    assert_eq!(
+        assess_current(source, watermark + STALE_AFTER + Duration::SECOND),
+        Status::Stale { as_of: watermark }
+    );
+    let never = Source::Serving(Coverage {
+        from: Some(watermark),
+        watermark: None,
+    });
+    assert_eq!(
+        assess_current(never, watermark),
+        Status::NotCollected {
+            collecting_from: None
+        }
+    );
+    for (source, status) in [
+        (Source::Unavailable, Status::Unavailable),
+        (Source::Disabled, Status::Disabled),
+        (Source::NotImplemented, Status::NotImplemented),
+    ] {
+        assert_eq!(assess_current(source, watermark), status);
+    }
+    // An incomplete table shows its rows, is not complete and is never compared.
+    assert!(Status::Incomplete.shows_value());
+    assert!(!Status::Incomplete.is_complete());
+    let table = Cell::new(Status::Incomplete, 3_u64);
+    assert_eq!(table.value(), Some(&3));
+    let week = whole(date!(2026 - 12 - 03), date!(2026 - 12 - 09));
+    assert_eq!(
+        compare(week, &table, &Cell::new(Status::Observed, 3)),
+        Err(NotComparable::CurrentIncomplete)
+    );
+}
+
+/// #1032: a table ranked from the candidates still eligible is exact when the job kept every work
+/// with a value, or when ten survive; otherwise rows may be missing.
+#[test]
+fn a_candidate_table_is_exact_while_the_list_was_whole_or_ten_survive() {
+    assert!(exact(TOP_CANDIDATES - 1, 0));
+    assert!(exact(TOP_CANDIDATES, TOP_ROWS));
+    assert!(exact(TOP_CANDIDATES, TOP_CANDIDATES));
+    assert!(!exact(TOP_CANDIDATES, TOP_ROWS - 1));
+    const { assert!(TOP_ROWS < TOP_CANDIDATES) };
+}
 
 #[test]
 fn ranked_tables_order_by_value_then_key_and_drop_zeros() {

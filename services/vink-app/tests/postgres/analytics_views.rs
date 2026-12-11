@@ -198,10 +198,12 @@ async fn views_rollup_matches_the_source(pool: PgPool) {
     pass_at(&pool, NOW).await;
     assert_eq!(rollup(&pool).await, first);
 
-    // No second counter: nothing stored in the read model identifies a work, an author or a
-    // reader. The uuids are the worker's lease token and catalog tags (#1031: a group's tag, an
-    // atom's form and themes); no key points at an owner table. `analytics_work_classes` is a
-    // view over the owner's rows and stores nothing.
+    // No second counter: nothing stored in the read model identifies an author or a reader,
+    // and no view count sits beside a work. The uuids are the worker's lease token, catalog
+    // tags (#1031: a group's tag, an atom's form and themes) and a Top row's public work with
+    // the revision its Thấm counted (#1032), which every read checks against the owner again;
+    // no key points at an owner table. `analytics_work_classes` is a view over the owner's rows
+    // and stores nothing.
     let identifiers: Vec<String> = sqlx::query_scalar(
         "SELECT c.table_name || '.' || c.column_name FROM information_schema.columns c
            JOIN information_schema.tables t
@@ -214,7 +216,9 @@ async fn views_rollup_matches_the_source(pool: PgPool) {
                 ('analytics_source_state', 'lease_holder'),
                 ('analytics_view_group_days', 'tag_id'),
                 ('analytics_view_atom_days', 'form_id'),
-                ('analytics_view_atom_days', 'themes'))
+                ('analytics_view_atom_days', 'themes'),
+                ('analytics_top_works', 'work_id'),
+                ('analytics_top_works', 'revision_id'))
          UNION ALL
          SELECT table_name || ' ' || constraint_name FROM information_schema.table_constraints
           WHERE table_schema = 'public' AND table_name LIKE 'analytics\\_%'
@@ -453,14 +457,14 @@ async fn retention_switch_and_failure_isolation(pool: PgPool) {
         .run(stopped.clone())
         .await;
     let disabled: Option<OffsetDateTime> =
-        sqlx::query_scalar("SELECT disabled_at FROM analytics_source_state")
+        sqlx::query_scalar("SELECT disabled_at FROM analytics_source_state WHERE source = 'views'")
             .fetch_one(&pool)
             .await
             .unwrap();
     assert!(disabled.is_some());
     pass_at(&pool, NOW).await;
     let disabled: Option<OffsetDateTime> =
-        sqlx::query_scalar("SELECT disabled_at FROM analytics_source_state")
+        sqlx::query_scalar("SELECT disabled_at FROM analytics_source_state WHERE source = 'views'")
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -480,13 +484,23 @@ async fn retention_switch_and_failure_isolation(pool: PgPool) {
         ..AnalyticsSettings::default()
     };
     let job = tokio::spawn(AnalyticsWorker::new(pool.clone(), failing).run(stopped));
+    // Each tick also runs the other sources (#1032), so wait for the failure, bounded, instead of
+    // a fixed delay that a loaded test database can outlast.
+    let mut failure: Option<String> = None;
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        failure =
+            sqlx::query_scalar("SELECT failure FROM analytics_source_state WHERE source = 'views'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        if failure.is_some() {
+            break;
+        }
+    }
+    assert_eq!(failure.as_deref(), Some("lock"));
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     assert!(!job.is_finished(), "a failing job keeps running");
-    let failure: Option<String> = sqlx::query_scalar("SELECT failure FROM analytics_source_state")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(failure.as_deref(), Some("lock"));
     stop.send(true).unwrap();
     blocker.rollback().await.unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(5), job)

@@ -4,11 +4,27 @@
 //! key, ascending, so two reads of the same facts give the same table. A zero value never ranks.
 //! Which works are eligible (current publication, lifecycle) is the caller's input; this rule
 //! only orders and cuts.
+//!
+//! **Candidates (#1032).** The job keeps the [`TOP_CANDIDATES`] highest works of a pass; a read
+//! drops the candidates that are no longer eligible and ranks the rest. Every work outside the
+//! list ranks below every candidate at the pass, so the read's table is the exact top of the
+//! pass's values when the list held every work that had a value, or when at least [`TOP_ROWS`]
+//! candidates survive ([`exact`]). Otherwise rows may be missing until the next pass.
 
 use std::collections::BTreeSet;
 
 /// Rows shown per table.
 pub const TOP_ROWS: usize = 10;
+
+/// Candidates the job keeps per table (K, dictionary ANL-M-07).
+pub const TOP_CANDIDATES: usize = 50;
+
+/// Whether a table ranked from `survivors` of `stored` candidates is the exact top of the pass's
+/// values: the job stored fewer than [`TOP_CANDIDATES`] (it kept every work with a value), or
+/// enough survivors remain to fill [`TOP_ROWS`].
+pub const fn exact(stored: usize, survivors: usize) -> bool {
+    stored < TOP_CANDIDATES || survivors >= TOP_ROWS
+}
 
 /// The unit of a ranked table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

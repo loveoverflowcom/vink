@@ -38,6 +38,7 @@ use crate::domain::analytics::period::Period;
 use crate::domain::analytics::reading::{Cell, Status};
 use crate::persistence::analytics::{self, Failure};
 use content::ContentInput;
+use responses::ResponsesInput;
 use views::ViewsInput;
 
 /// How long a read waits for one of the analytics permits.
@@ -144,11 +145,24 @@ async fn overview(
         Read::Failed(reason) => ContentInput::Failed(reason),
         Read::Done(read) => ContentInput::Read(read),
     };
+    let responses_input = match read_block(analytics, "responses", || {
+        analytics::responses::read_responses(pool, range, STATEMENT_TIMEOUT_MS)
+    })
+    .await
+    {
+        Read::Off => ResponsesInput::Off,
+        Read::Failed(reason) => ResponsesInput::Failed(reason),
+        Read::Done(read) => ResponsesInput::Read(read),
+    };
+    let inputs = Inputs {
+        views: &views_input,
+        content: &content_input,
+        responses: &responses_input,
+    };
     Ok(Wired(overview_dto(
         period_dto,
         period,
-        &views_input,
-        &content_input,
+        inputs,
         analytics.traffic_url.as_deref(),
         now,
     )))
@@ -187,12 +201,19 @@ where
     Read::Failed(reason)
 }
 
-/// The response for `period`, given what the views and content reads obtained.
+/// What each block's read obtained.
+#[derive(Clone, Copy)]
+struct Inputs<'a> {
+    views: &'a ViewsInput,
+    content: &'a ContentInput,
+    responses: &'a ResponsesInput,
+}
+
+/// The response for `period`, given what the block reads obtained.
 fn overview_dto(
     period_dto: PeriodDto,
     period: Period,
-    views_input: &ViewsInput,
-    content_input: &ContentInput,
+    inputs: Inputs<'_>,
     traffic_url: Option<&str>,
     now: OffsetDateTime,
 ) -> OverviewDto {
@@ -213,9 +234,9 @@ fn overview_dto(
         last_day: day(last),
         previous_first_day: previous.map(|range| day(range.first())),
         previous_last_day: previous.map(|range| day(range.last())),
-        views: views::block(period, views_input, now),
-        content: content::block(period, content_input, now),
-        responses: responses::block(compared),
+        views: views::block(period, inputs.views, now),
+        content: content::block(period, inputs.content, now),
+        responses: responses::block(period, inputs.responses, now),
         members: members::block(compared),
         search: search::block(),
         traffic: TrafficLinkDto {

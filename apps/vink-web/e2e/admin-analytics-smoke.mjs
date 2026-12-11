@@ -187,10 +187,13 @@ function sourceContent(first, last) {
 }
 
 const sourceState = () => {
-  const [failure, watermark, disabled] = sql(
-    "SELECT coalesce(failure, ''), coalesce(watermark::text, ''), disabled_at IS NOT NULL FROM analytics_source_state WHERE source = 'views';",
+  const [failure, watermark, disabled, responses] = sql(
+    `SELECT coalesce(failure, ''), coalesce(watermark::text, ''), disabled_at IS NOT NULL,
+            (SELECT coalesce(watermark::text, '') FROM analytics_source_state WHERE source = 'responses')
+       FROM analytics_source_state WHERE source = 'views';`,
   ).split('|');
-  return { failure, watermark, disabled: disabled === 't' };
+  // #1032: `responses` is the watermark of the job's second source, which runs after the views.
+  return { failure, watermark, disabled: disabled === 't', responses };
 };
 
 // ---- the real worker ---------------------------------------------------------------------------
@@ -239,7 +242,8 @@ async function failedPass(logDir) {
     await until(() => sql(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
                             WHERE a.application_name = '${LOCK_APP}' AND l.granted
                               AND l.relation = 'analytics_view_days'::regclass;`) === '1', 'lock holder');
-    return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' }, (s) => s.failure === 'lock', 'a pass failed on the lock');
+    // The responses source runs after the failed views pass in the same tick, on its own lease.
+    return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' }, (s) => s.failure === 'lock' && s.responses !== '', 'a pass failed on the lock');
   } finally {
     sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
     await stop(holder);
@@ -267,8 +271,11 @@ async function waitOn(page, expression, what, timeout) {
 const SETTLED = "document.getElementById('analytics-period-facts')?.dataset.reading === 'false'";
 const shown = (period) => `${SETTLED} && document.getElementById('analytics-blocks')?.dataset.period === '${period}'`;
 
-const tiles = (page) => page.eval(`Object.fromEntries([...document.querySelectorAll('#analytics-blocks .vk-admin-metric')].map((tile) => [tile.id, {
+// #1032: a Top table with rows is a <table>, without rows a tile; both carry the state and the
+// number of rows drawn.
+const tiles = (page) => page.eval(`Object.fromEntries([...document.querySelectorAll('#analytics-blocks .vk-admin-metric, table#analytics-responses-top-endorsed, table#analytics-responses-top-commented')].map((tile) => [tile.id, {
   state: tile.dataset.state ?? null, value: tile.dataset.value ?? null,
+  rows: tile.dataset.rows === undefined ? null : Number(tile.dataset.rows),
   numerator: tile.dataset.numerator ?? null, denominator: tile.dataset.denominator ?? null,
   value_text: tile.querySelector('.vk-admin-metric__value')?.textContent.trim() ?? '',
   kind: tile.querySelector('.vk-admin-metric__value')?.dataset.kind ?? null,
@@ -348,6 +355,9 @@ function sameTiles(ui, api, label, check) {
     const tile = ui[id];
     const state = cell.status.state;
     if (!tile || tile.state !== state) { wrong.push(`${id}: ${tile?.state} ≠ ${state}`); continue; }
+    // #1032: a Top table draws exactly the rows the App sent while its state shows values.
+    if (cell.top !== undefined && VALUE_STATES.includes(state) && tile.rows !== cell.top.length)
+      wrong.push(`${id}: ${tile.rows} rows ≠ ${cell.top.length}`);
     if (!VALUE_STATES.includes(state)) {
       if (tile.value !== null || tile.numerator !== null || /\d/.test(tile.value_text) || tile.value_text !== LABELS[state])
         wrong.push(`${id}: ${JSON.stringify(tile)}`);
@@ -529,9 +539,10 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       ui['analytics-views-site'].value_text === 'Không đọc được nguồn' &&
       ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.'),
     '#1030 AC-03: a source that failed before any pass reads “Không đọc được nguồn” with its reason');
-    check(['responses', 'members', 'search'].flatMap((b) => BLOCK_TILES[b]).every((id) => ui[id]?.state === 'not_implemented' && ui[id].value_text === 'Chưa có nguồn') &&
-      BLOCK_TILES.content.every((id) => ui[id]?.state === 'unavailable' && ui[id].value_text === 'Không đọc được nguồn'),
-      '#1030/#1031 AC-03: the content block shares the failed source; the blocks without a source still render, each “Chưa có nguồn”');
+    check(['members', 'search'].flatMap((b) => BLOCK_TILES[b]).every((id) => ui[id]?.state === 'not_implemented' && ui[id].value_text === 'Chưa có nguồn') &&
+      BLOCK_TILES.content.every((id) => ui[id]?.state === 'unavailable' && ui[id].value_text === 'Không đọc được nguồn') &&
+      BLOCK_TILES.responses.every((id) => ui[id]?.state === 'observed'),
+      '#1030/#1031/#1032 AC-03: the content block shares the failed source; responses have their own source, which passed; the blocks without a source still render, each “Chưa có nguồn”');
     sameTiles(ui, api, '7 days, source unavailable', check);
     sameGroups(await groupTables(staff), api, '7 days, source unavailable', check);
     check(!(await staff.eval("Boolean(document.getElementById('analytics-traffic'))")) && !api.traffic?.dashboard_url,
@@ -682,7 +693,8 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     // The App names a source's failure only beside a number it left old or missing; this one is fresh.
     check(api.views.site.status.state === 'partial' && !api.views.site.status.reason &&
       ui['analytics-views-site'].value === String(monthTotal) &&
-      ['responses', 'members', 'search'].flatMap((b) => BLOCK_TILES[b]).every((id) => ui[id].state === 'not_implemented'),
+      ['members', 'search'].flatMap((b) => BLOCK_TILES[b]).every((id) => ui[id].state === 'not_implemented') &&
+      BLOCK_TILES.responses.every((id) => VALUE_STATES.includes(ui[id].state)),
     '#1030 AC-03: after a failed pass the last numbers stay, still fresh so without a reason; other blocks unchanged');
     sameGroups(await groupTables(staff), api, '30 days after a failed pass', check);
 

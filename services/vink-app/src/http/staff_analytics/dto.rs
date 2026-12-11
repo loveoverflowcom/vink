@@ -101,6 +101,8 @@ impl StatusDto {
         let (state, covered) = match status {
             Status::Observed => (StateDto::Observed, None),
             Status::Partial { covered } => (StateDto::Partial, Some(covered)),
+            // A Top table that may miss rows: partial without a span (#1032).
+            Status::Incomplete => (StateDto::Partial, None),
             Status::Stale { .. } => (StateDto::Stale, None),
             Status::NotCollected { .. } => (StateDto::NotCollected, None),
             Status::Suppressed => (StateDto::Suppressed, None),
@@ -270,23 +272,34 @@ pub(crate) struct GroupRowDto {
     pub(crate) views: CountDto,
 }
 
-/// A table: its state and, for a group table that shows values, its rows (#1031). The Top tables
-/// add their rows in #1032.
+/// One row of a Top table (#1032): a work, its current public title and the table's unit. No
+/// view count, author, endorser or comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct TopRowDto {
+    pub(crate) rank: i32,
+    pub(crate) work_id: String,
+    pub(crate) title: String,
+    pub(crate) value: i64,
+    /// `top_commented` only: the public root comments and replies that make up `value`.
+    pub(crate) root_comments: Option<i64>,
+    pub(crate) replies: Option<i64>,
+}
+
+/// A table: its state and, while it shows values, its rows: `groups` for a group table (#1031),
+/// `top` for a Top table (#1032).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct TableDto {
     pub(crate) status: StatusDto,
     pub(crate) groups: Vec<GroupRowDto>,
+    pub(crate) top: Vec<TopRowDto>,
 }
 
 impl TableDto {
-    pub(crate) fn not_implemented() -> Self {
-        Self::empty(StatusDto::not_implemented())
-    }
-
     pub(crate) fn empty(status: StatusDto) -> Self {
         Self {
             status,
             groups: Vec::new(),
+            top: Vec::new(),
         }
     }
 }

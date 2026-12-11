@@ -438,8 +438,16 @@ Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); 
         Region #analytics-content — H2 “Nội dung” (ANL-M-04..06): tác phẩm mới, tác giả có tác phẩm mới,
           bài cũ còn được đọc, lượt xem bài cũ. Ô “Tác phẩm mới” thêm một dòng độ phủ khi
           `excluded_works` có số lớn hơn 0: “Không tính N tác phẩm chưa rõ ngày công khai đầu” (#1031)
-        Region #analytics-responses — H2 “Phản hồi” (ANL-M-07..09): Top Thấm hiện tại, Top nhận xét công khai,
-          nhận xét gốc còn công khai, phản hồi còn công khai
+        Region #analytics-responses — H2 “Phản hồi” (ANL-M-07..09)
+          Table #analytics-responses-top-endorsed — caption “Top Thấm hiện tại”, cột Hạng | Tác phẩm | Thấm (#1032);
+            tối đa 10 dòng: hạng, tiêu đề công khai hiện hành (tiêu đề ở ô đầu dòng), “N Thấm”
+          Table #analytics-responses-top-commented — caption “Top nhận xét công khai”, cột Hạng | Tác phẩm |
+            Nhận xét; ô cuối “N nhận xét (a nhận xét gốc · b phản hồi)”
+            Dưới mỗi bảng: “Số hiện tại theo mốc cập nhật, không theo kỳ đã chọn và không so sánh.”; bảng
+            `partial` thêm “Có thể thiếu dòng cho tới lượt tính kế tiếp.”; rồi mốc cập nhật và lý do như ô số.
+            Không dòng nào: một ô số với nhãn trạng thái; `observed` rỗng: “Chưa tác phẩm nào có Thấm” /
+            “Chưa tác phẩm nào có nhận xét công khai”
+          Metrics — nhận xét gốc còn công khai, phản hồi còn công khai (có so sánh)
         Region #analytics-members — H2 “Thành viên” (ANL-M-10..12): tài khoản mới; người đóng góp trong
           1/7/30 ngày; quay lại đóng góp sau 1/7/30 ngày (tỷ lệ kèm tử/mẫu)
         Region #analytics-search — H2 “Tìm kiếm” (ANL-M-13): tìm tác phẩm không có kết quả (tỷ lệ kèm tử/mẫu),
@@ -494,7 +502,7 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 | `stale` | Số + “Số cũ, cập nhật lúc …”, kèm lý do nếu có | Chờ nguồn chạy lại |
 | `unavailable` | “Không đọc được nguồn” + lý do theo `reason` | “Đọc lại” |
 | `disabled` | “Đang tắt” + lý do (`serving_disabled`: máy chủ đang tắt phục vụ số Thống kê; `job_disabled`: job tổng hợp đang tắt) | Bật lại ở cấu hình server |
-| `not_implemented` | “Chưa có nguồn” | Lát của khối (#1032–#1035) |
+| `not_implemented` | “Chưa có nguồn” | Lát của khối (#1033–#1035) |
 | Trạng thái lạ trên wire | “Máy chủ báo trạng thái chưa hỗ trợ”, không số | — |
 | Cả lần đọc lỗi (mạng, 429, 503, 422) | InlineNotice + “Thử lại”. Nếu đang có số cùng kỳ: giữ số và ghi rõ đó là lần đọc trước | “Thử lại” |
 | Hết phiên, mất ghế | Response 401 hay `403 staff_ineligible` đưa về cổng phiên chung; shell và số bị gỡ | Đăng nhập lại |

@@ -4,7 +4,7 @@ use super::vink::staff::analytics::v1 as pb;
 use crate::http::staff_analytics::{
     ChangeDto, ComparisonDto, ContentBlockDto, CountDto, GroupKindDto, GroupRowDto,
     MembersBlockDto, OverviewDto, PeriodDto, RateDto, ReasonDto, ResponsesBlockDto, SearchBlockDto,
-    StateDto, StatusDto, TableDto, ViewsBlockDto,
+    StateDto, StatusDto, TableDto, TopRowDto, ViewsBlockDto,
 };
 use crate::http::wire::ToProto;
 
@@ -120,10 +120,22 @@ fn group(value: &GroupRowDto) -> pb::GroupRow {
     }
 }
 
+fn top_row(value: &TopRowDto) -> pb::TopRow {
+    pb::TopRow {
+        rank: value.rank,
+        work_id: value.work_id.clone(),
+        title: value.title.clone(),
+        value: value.value,
+        root_comments: value.root_comments,
+        replies: value.replies,
+    }
+}
+
 fn table(value: &TableDto) -> pb::Table {
     pb::Table {
         status: Some(status(&value.status)),
         groups: value.groups.iter().map(group).collect(),
+        top: value.top.iter().map(top_row).collect(),
     }
 }
 
