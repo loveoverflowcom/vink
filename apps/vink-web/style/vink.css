@@ -315,11 +315,17 @@ a {
   color: var(--vk-on-success-container);
 }
 .vk-account-setting-row .vk-account-setting-badge--verified .vk-ui-icon { color: inherit; }
-/* With little room or large text the status moves under the address instead of squeezing it. */
+/* With little room or large text a status moves under its label instead of squeezing it. */
 @container vk-account-settings (max-width: 26rem) {
-  #account-email { flex-wrap: wrap; row-gap: var(--vk-space-1); }
-  #account-email > .vk-account-setting-label { flex-basis: calc(100% - var(--vk-size-icon) - var(--vk-space-3)); }
-  #account-email > .vk-account-setting-badge { margin-inline-start: calc(var(--vk-size-icon) + var(--vk-space-3)); }
+  .vk-account-setting-row:has(> .vk-account-setting-badge) { flex-wrap: wrap; row-gap: var(--vk-space-1); }
+  .vk-account-setting-row:has(> .vk-account-setting-badge) > .vk-account-setting-label {
+    flex-basis: calc(100% - var(--vk-size-icon) - var(--vk-space-3));
+  }
+  .vk-account-setting-row > .vk-account-setting-badge {
+    max-inline-size: calc(100% - var(--vk-size-icon) - var(--vk-space-3));
+    margin-inline-start: calc(var(--vk-size-icon) + var(--vk-space-3));
+    white-space: normal;
+  }
 }
 .vk-account-settings {
   container: vk-account-settings / inline-size;

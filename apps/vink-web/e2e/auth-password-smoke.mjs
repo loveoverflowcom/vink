@@ -772,13 +772,14 @@ async function accountManagement(page, check, email) {
     const fit = await page.eval(`(() => {
       const root = document.querySelector('#page-account-management');
       const edge = root.getBoundingClientRect();
-      return [...root.querySelectorAll('.vk-account-setting-row')].every(row => {
+      const overflowing = [...root.querySelectorAll('.vk-account-setting-row')].filter(row => {
         const rect = row.getBoundingClientRect();
-        return rect.height >= 48 && rect.left >= edge.left - 1 && rect.right <= edge.right + 1 &&
-          row.scrollWidth <= row.clientWidth + 1;
-      }) && document.documentElement.scrollWidth <= innerWidth + 1;
+        return !(rect.height >= 48 && rect.left >= edge.left - 1 && rect.right <= edge.right + 1 &&
+          row.scrollWidth <= row.clientWidth + 1);
+      }).map(row => row.id || row.className);
+      return {ok: overflowing.length === 0 && document.documentElement.scrollWidth <= innerWidth + 1, overflowing};
     })()`);
-    check(fit, `#718 management rows fit without overflow at ${width}px/${scale}%`);
+    check(fit.ok, `#718 management rows fit without overflow at ${width}px/${scale}% (${JSON.stringify(fit.overflowing)})`);
     for (const theme of ['light', 'dark']) {
       await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
       await page.capture(`account-management-${width}-${theme}-${scale}`, { textScale: scale,
