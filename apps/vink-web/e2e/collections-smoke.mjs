@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { holdAnswer } from './auth-browser-network.mjs';
+import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
 import { defaultDocument } from './document.mjs';
@@ -255,8 +256,10 @@ async function verifyAddDialog(page, check) {
         ]});
         for (const scale of [100, 200]) {
           await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
-          await page.waitFor(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${scale * .16}`,
-            'add dialog viewport and root text scale');
+          // The tonal icon transitions both ink and surface on a theme change.
+          await page.waitFor(`innerWidth === ${width} && parseFloat(getComputedStyle(document.documentElement).fontSize) === ${scale * .16}
+            && matchMedia('(prefers-color-scheme: ${theme})').matches && ${APPEARANCE_SETTLED}`,
+            'add dialog viewport, root text scale and settled theme colors');
           const m = await page.eval(`(() => {
             const dialog = document.querySelector('${ADD}');
             const box = dialog.getBoundingClientRect();
