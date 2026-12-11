@@ -3734,6 +3734,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 0;
   min-block-size: 0;
   padding: 0;
+  /* Button's transparent 1px border would keep a border-box Gửi at 2 × 2 px. */
+  border-width: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -4179,6 +4181,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 /* Bản đã gửi R8 (#1002, PUB-SUBMITTED-READ-01): one calm banner above the Reader's read-only paper.
  * The work title stays the page's largest text; the banner never repeats the content. */
 #submitted-back { margin-block-end: var(--vk-space-4); }
+/* R8 asks every action on this screen for a 44 px target; the Reader keeps its 2.25rem pills (#711). */
+.vk-submitted-content .vk-reader-tag { min-block-size: var(--vk-size-hit-target); }
 .vk-submitted-banner {
   display: grid; gap: var(--vk-space-2); min-inline-size: 0; overflow-wrap: anywhere;
   margin-block-end: var(--vk-space-8); padding: var(--vk-space-4);

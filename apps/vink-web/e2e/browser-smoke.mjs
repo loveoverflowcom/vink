@@ -695,7 +695,12 @@ class Page {
     });
   }
 
-  send(method, params) {
+  async send(method, params) {
+    // Headless Chrome paints only the front tab: a screenshot of a background one waits for a
+    // frame that never comes (CI: "no DevTools response within 30s" after a later tab took the
+    // front). A background tab still reports visibilityState 'visible' there, so it cannot be
+    // detected, and bringing it forward fires no visibility change in the page.
+    if (method === 'Page.captureScreenshot') await this.cdp.send('Page.bringToFront', {}, this.sessionId);
     return this.cdp.send(method, params, this.sessionId);
   }
 

@@ -64,7 +64,7 @@ impl StaticScope {
     fn label(self) -> &'static str {
         match self {
             Self::Api => "API reference and Product, Staff and RPC router mounts",
-            Self::Docs => "documentation checks (skills, decisions, links)",
+            Self::Docs => "documentation checks (skills, decisions, links, status labels)",
             Self::Tokens => "ui tokens: source valid, generated CSS/Rust/Kotlin match",
             Self::Assets => {
                 "assets: empty artwork, avatar WebP and expression manifest/hash/Unicode/drift"

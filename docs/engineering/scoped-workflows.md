@@ -150,7 +150,7 @@ Registry kết hợp các dữ kiện đọc từ checkout ([graph.rs](../../xta
   bằng lệnh release trong [ADR Protobuf](../architecture/protobuf-api-contracts.md), hiển thị ở phần
   kiểm thủ công của plan.
 
-Docs chọn `verify static docs`. Lane này đọc metadata skill, đối chiếu symlink Claude với thư mục canonical, kiểm đích link Markdown và anchor của heading hoặc thẻ neo trong tài liệu. Registry kiểm revision, hash, tham chiếu và drift của bản đọc. CSS chọn token/repo guard, toàn bộ Web và standalone. Editor
+Docs chọn `verify static docs`. Lane này đọc metadata skill, đối chiếu symlink Claude với thư mục canonical, kiểm đích link Markdown và anchor của heading hoặc thẻ neo trong tài liệu, và chặn nhãn `*_CONFIRMED` nằm ngoài [bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái). Registry kiểm revision, hash, tham chiếu và drift của bản đọc. CSS chọn token/repo guard, toàn bộ Web và standalone. Editor
 chọn các scenario có editor. Domain App chọn unit, `discussion` hoặc Kani nếu bị replay hay compile.
 HTTP chọn biến thể `api` và `verify postgres app`. Migration chọn PostgreSQL của owner và `lifecycle`.
 Contract chọn `verify static api`, `verify api contract` cùng test producer và consumer; thay đổi dưới `docs/api/**` chọn `verify static docs` và `verify static api` mà không fallback sang `BROAD`. `Cargo.lock`, toolchain, `.cargo/`, `.gitignore`, runner

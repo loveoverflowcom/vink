@@ -2311,17 +2311,21 @@ a.vk-ui-byline__identity:focus-visible {
 .vk-ui-plain-tooltip__text--compact { padding: var(--vk-space-1); }
 .vk-ui-plain-tooltip__text[hidden] { display: none; }
 /* Menu: an anchored action list. The browser adapter writes left/top through the CSSOM and
- * marks the list placed, so the first frame never paints at the fallback corner. */
+ * marks the list placed, so the first frame never paints at the fallback corner. The edge
+ * equals MENU_EDGE in menu.rs (a unit test pins both); the adapter only replaces the room with
+ * the layout viewport, which excludes a classic scrollbar, so the width bounds live here. */
 .vk-ui-menu { display: inline-flex; min-inline-size: 0; }
 .vk-ui-menu__list {
+  --vk-ui-menu-edge: 8px;
+  --vk-ui-menu-room: calc(100vw - 2 * var(--vk-ui-menu-edge));
   position: fixed;
-  left: 8px;
-  top: 8px;
+  left: var(--vk-ui-menu-edge);
+  top: var(--vk-ui-menu-edge);
   z-index: 120;
   box-sizing: border-box;
-  min-inline-size: min(13rem, calc(100vw - 16px));
-  max-inline-size: min(20rem, calc(100vw - 16px));
-  max-block-size: calc(100vh - 16px);
+  min-inline-size: min(13rem, var(--vk-ui-menu-room));
+  max-inline-size: min(20rem, var(--vk-ui-menu-room));
+  max-block-size: calc(100vh - 2 * var(--vk-ui-menu-edge));
   overflow-y: auto;
   padding-block: var(--vk-space-2);
   border-radius: var(--vk-radius-md);

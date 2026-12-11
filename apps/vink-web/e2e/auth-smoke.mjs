@@ -403,7 +403,10 @@ export async function authWeb(page, { args, check, openPage }) {
   check(await desk.eval(`!document.body.textContent.includes(${JSON.stringify(TITLE_A)})`), "a reload shows B's desk only");
 
   await contextualReaderAuth(other, { args, check, openPage, seen: ctx.seen });
-  // #388 on the shipped SSR/hydration path, with B's real session.
+  // #388 on the shipped SSR/hydration path, with B's real session. The isolated guest tab of
+  // contextualReaderAuth was last in front; B continues the journey there, so it comes back to
+  // the front (Page.send also does so before every screenshot).
+  await other.send('Page.bringToFront');
   await readerSaveSsr(other, { args, check });
 
   const discussionReader = await discussionSessionRaces(other, ctx, mailA, mailB, openPage, check);

@@ -169,6 +169,8 @@ Xem [PRD §19](../product/requirements.md#19-điểm-vink-reputation-v1), [đặ
 
 [Epic #693](https://github.com/loveoverflowcom/vink/issues/693) ghi chấp thuận nghiệp vụ Q1–Q9 ngày 30/11/2026; [đặc tả Collections](../domains/collections/specification.md). `O-01`/`O-02` hiện hành ở r1 `OPEN`; các head `PENDING`: [O-01@r2](proposals/collections/O-01.r2.toml), [O-02@r2](proposals/collections/O-02.r2.toml), [VDR-PERSONAL-COLLECTIONS@r1](proposals/collections/VDR-PERSONAL-COLLECTIONS.r1.toml).
 
+[Epic #981](https://github.com/loveoverflowcom/vink/issues/981) ghi hướng thiết kế owner duyệt ngày 10/12/2026 (chưa phải signoff): [VDR-COLLECTIONS-R4@r1](proposals/collections/VDR-COLLECTIONS-R4.r1.toml) (`PENDING`). Xem [LayoutSpec R4](../domains/collections/web-layout-r4.md).
+
 ### Quyền tác giả và giới hạn kiểm duyệt
 
 [#690](https://github.com/loveoverflowcom/vink/issues/690) xác nhận hướng ngày 30/11/2026 (chưa phải signoff). Sáu proposal `PENDING` ([ADM-03@r2](proposals/moderation/ADM-03.r2.toml), [ADM-09@r2](proposals/moderation/ADM-09.r2.toml), [ADM-10@r2](proposals/moderation/ADM-10.r2.toml), [O-08@r2](proposals/publication/O-08.r2.toml), [O-10@r2](proposals/publication/O-10.r2.toml), [O-17@r3](proposals/publication/O-17.r3.toml)); revision cũ vẫn hiện hành. [Ma trận và hợp đồng](../domains/publication/author-authority.md).

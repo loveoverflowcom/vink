@@ -3,7 +3,7 @@
 [#479](https://github.com/loveoverflowcom/vink/issues/479) ghi quyết định ngày 24/11/2026:
 màn thử nghiệm biểu cảm thuộc Preview. Nguồn trước thay đổi `develop@93034f7`.
 Ngày 26/11/2026 chủ sản phẩm yêu cầu tách mock/preview thành một app riêng trong `apps/` và bỏ
-màn quản trị kiểm duyệt khỏi Web (`USER_CONFIRMED`, Epic
+màn quản trị kiểm duyệt khỏi Web (yêu cầu trực tiếp, chưa phải signoff, Epic
 [#554](https://github.com/loveoverflowcom/vink/issues/554)). PR 1/4
 ([#552](https://github.com/loveoverflowcom/vink/issues/552)) chuyển host thực thi sang
 [app Preview](../../apps/vink-preview/README.md); [#555](https://github.com/loveoverflowcom/vink/issues/555)
