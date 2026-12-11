@@ -71,12 +71,12 @@ const STAFF_ORIGIN: &str = "http://localhost:3001";
 
 #[path = "postgres/abuse.rs"]
 mod abuse;
+#[path = "postgres/account_deletion.rs"]
+mod account_deletion;
 #[path = "postgres/analytics_fixture.rs"]
 mod analytics_fixture;
 #[path = "postgres/analytics_measure.rs"]
 mod analytics_measure;
-#[path = "postgres/account_deletion.rs"]
-mod account_deletion;
 #[path = "postgres/author_delete.rs"]
 mod author_delete;
 #[path = "postgres/author_discovery.rs"]

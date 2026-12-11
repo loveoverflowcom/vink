@@ -32,6 +32,213 @@
 | CHOICE-01 · nguồn lượt xem | `DESIGN_PROPOSED` A | [Số đo #1026](#choice-01--nguồn-lượt-xem): tính lại giá trị tuyệt đối theo ngày từ `work_view_days`, không thêm index. Index `(day)` không giảm đáng kể các truy vấn của job mà tăng WAL của lệnh chèn; khóa bẩn từ `work_view_receipts` vẫn phải đối soát bằng A và không phục hồi được sau 24 giờ. |
 | CHOICE-02 · bộ đếm Search | `OPEN` | #1035: so p95, RSS và mẫu rơi giữa bộ đếm trong bộ nhớ và hàng đợi `try_send`. |
 
+## Fixture và số đo (#1026)
+
+Lane test PostgreSQL của App; code production không đổi. Output thô nằm ở `target/` của máy đo, còn các bảng dưới đây là tóm tắt.
+
+**Máy và cách chạy.**
+- Phần cứng: Linux 6.18, 4 vCPU Intel Xeon 2,10 GHz, 15 GB RAM.
+- PostgreSQL 17.12 (`apt.postgresql.org`): mặc định, trừ `shared_buffers=512MB`, `max_connections=200`, `track_io_timing=on`.
+- Build: rustc 1.100.1, binary `--release`, đo tại `develop@18956e8` cộng lane này.
+- Số đo **warm**: mỗi database test được tạo, nạp và `ANALYZE` trong cùng test, rồi chạy mỗi truy vấn 20 lần sau một lần làm nóng. Không đo cold thật.
+- Không đặt ngưỡng đạt/trượt nào. Mốc duy nhất là `statement_timeout` 2 s, giá trị khởi đầu của #1028.
+
+```sh
+VINK_ANALYTICS_SIZE=large cargo test --release -p vink-app --test postgres \
+    analytics_measurement -- --ignored --nocapture
+cargo test -p vink-app --test postgres analytics_fixture
+```
+
+### Fixture
+
+[`analytics_fixture.rs`](../../../services/vink-app/tests/postgres/analytics_fixture.rs) sinh mọi giá trị từ seed `vink-analytics-971`, chỉ số hàng và mốc 12:00 ngày 10/12/2026 giờ Việt Nam; không dùng `random()` hay đồng hồ. Guard của schema vẫn chạy, trừ hai trigger đóng dấu `clock_timestamp()` cho lần công khai đầu: chúng bị tắt trong transaction nạp và bật lại trước commit.
+
+| Cỡ | Tác phẩm / tác giả | Lý do | Nạp | Checksum |
+| --- | --- | --- | ---: | --- |
+| `small` | 1.000 / 100 | Gần catalog dev; đủ mọi hình dạng plan, bảng nằm gọn trong cache | 1,6 s | `640b1ce6bd616b7f49a0aec152f7ed20` |
+| `medium` | 10.000 / 600 | Mục tiêu năm đầu: lượt xem theo ngày vượt 150.000 hàng | 11,6 s | `950d3b51678cbfb81582dd85c7840577` |
+| `large` | 50.000 / 2.500 | Gấp năm mục tiêu, để thấy plan đổi hình dạng | 58,6 s | `98d4fde0f42135d6ae5563579f10ce20` |
+
+`analytics_fixture_is_reproducible` (không `ignore`) khóa checksum của `small`. `large` được nạp ba lần, cả ba cho cùng checksum. Số hàng mỗi bảng:
+
+| Bảng | small | medium | large |
+| --- | ---: | ---: | ---: |
+| `works` | 1.000 | 10.000 | 50.000 |
+| `publications` | 895 | 8.671 | 43.452 |
+| `work_publications` | 1.000 | 10.000 | 50.000 |
+| `work_first_publications` | 1.000 | 10.000 | 50.000 |
+| `work_metadata_snapshot_tags` | 1.752 | 17.334 | 87.301 |
+| `work_view_counting` | 1 | 1 | 1 |
+| `work_view_days` | 21.994 | 212.774 | 1.058.456 |
+| `work_view_totals` | 895 | 8.682 | 43.531 |
+| `work_view_receipts` | 1.598 | 15.291 | 77.037 |
+| `work_endorsements` | 4.474 | 43.712 | 219.764 |
+| `comments` | 2.464 | 24.362 | 120.177 |
+
+Độ phủ (số hàng của `large`; ba cỡ cùng tỷ lệ):
+- Lần công khai đầu: `exact` 41.424, `legacy` 2.526, `unknown` 996, `never_public` 5.054.
+- `work_publications`:
+  - công khai 43.452;
+  - rút sau kiểm duyệt 1.008 (giữ intent, không con trỏ);
+  - admin gỡ 486;
+  - riêng tư 5.054;
+  - 453 tác phẩm không còn đọc được vẫn giữ lượt xem.
+- Taxonomy: 4.284 publication chưa có `form` ("Chưa phân loại"); mỗi tác phẩm 0–2 chủ đề gốc.
+- Lượt xem: ≥ 90 ngày bucket tính từ mốc thu giữa ngày, nên ngày đầu chỉ có một phần.
+- Receipt 24 giờ đủ bốn verdict: `counted` 59.581, `within_window` 12.741, `own_work` 3.490, `not_public` 1.225.
+- Thấm: trên revision hiện hành và revision cũ (45.254 trên revision cũ); có Thấm đã rút.
+- Nhận xét: gốc và phản hồi ở `pending`/`approved`/`rejected`; có nhận xét bị gỡ bởi kiểm duyệt và bởi tác giả.
+
+**Chưa phủ:** tài khoản đã xóa (`account_deletions` cần binding Identity). #1028 kiểm loại trừ này trên predicate của owner.
+
+### Chi phí đọc nguồn
+
+Mọi điều kiện "tác phẩm còn đọc công khai" đều đi qua `readable_work_publications` của owner (Q10, ANL-10). Bảng ghi p50 / p95 (ms) khi chưa có index theo ngày (A0); hàng quét và buffer lấy từ `EXPLAIN (ANALYZE, BUFFERS)` của `large`. Không có lần đọc nào phải ra đĩa (`shared read` = 0).
+
+| Truy vấn | small | medium | large | Hàng quét · large | Buffer · large |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| V1 · lượt xem/ngày, 30 ngày, tác phẩm công khai | 3,60 / 5,50 | 30,79 / 33,02 | 98,91 / 104,58 | 1.301.910 | 10.431 |
+| V2 · lượt xem theo form, 30 ngày (+ tác phẩm, tác giả) | 8,10 / 8,77 | 78,10 / 87,30 | 477,45 / 500,40 | 1.339.209 | 10.945 |
+| V3 · lượt xem một ngày (hôm nay) | 1,21 / 1,39 | 20,87 / 22,63 | 29,55 / 32,67 | 1.058.457 | 7.783 |
+| V4 · rollup hôm qua + hôm nay (+ tác phẩm, tác giả) | 3,08 / 3,38 | 21,43 / 24,78 | 82,57 / 90,90 | 1.395.360 | 11.630 |
+| V5 · dựng lại 90 ngày (phục hồi, + tác phẩm, tác giả) | 11,07 / 12,67 | 122,53 / 129,36 | 850,57 / 872,67 | 1.251.908 | 10.217 |
+| B1 · khóa bẩn từ receipts, 5 phút | 0,36 / 0,56 | 0,42 / 0,76 | 0,92 / 1,52 | 710 | 252 |
+| B2 · khóa bẩn từ receipts, 24 giờ + đọc điểm ngày | 2,75 / 3,33 | 28,07 / 30,73 | 85,74 / 89,27 | 1.289.568 | 11.124 |
+| E1 · Top 50 Thấm trên publication hiện hành | 8,50 / 10,29 | 77,11 / 87,40 | 243,95 / 254,33 | 646.749 | 894.821 |
+| C1 · nhận xét công khai tạo trong 30 ngày | 2,03 / 2,44 | 13,79 / 15,23 | 66,88 / 70,47 | 446.972 | 9.869 |
+| C2 · Top 50 nhận xét công khai hiện tại | 3,36 / 4,03 | 20,99 / 24,86 | 124,65 / 137,01 | 308.575 | 8.393 |
+| F1 · tác phẩm mới `exact` và tác giả, 30 ngày | 1,72 / 1,96 | 5,46 / 6,87 | 22,77 / 25,08 | 55.739 | 27.877 |
+| O1 · bài cũ ≥ 90 ngày có lượt trong 30 ngày | 4,90 / 5,25 | 40,20 / 43,61 | 225,05 / 244,69 | 736.956 | 326.963 |
+| T1 · nhóm chính (`form`) của tác phẩm công khai | 1,53 / 2,26 | 9,92 / 11,43 | 57,50 / 60,72 | 230.753 | 2.745 |
+
+Mọi truy vấn ứng viên đều dưới 2 s ở cả ba cỡ; chậm nhất là V5 ở `large` với 0,87 s p95. Ghi chú cho các lát sau:
+- E1 đọc nhiều buffer nhất vì Thấm được đếm từ hàng gốc (#1032).
+- Với `work_mem` mặc định 4 MB, ba truy vấn phải sort ra đĩa ở `large` (external merge): V5 khoảng 37 MB (#1028), V2 khoảng 20 MB (#1031), E1 khoảng 3 MB (#1032).
+
+So sánh index theo ngày, p50 / p95 (ms). Index không có tác dụng ở `small`, nên bảng chỉ ghi `medium` và `large`.
+
+| Truy vấn | Cỡ | A0 | A1 `(day)` | A2 `(day) INCLUDE (work_id, views)` |
+| --- | --- | ---: | ---: | ---: |
+| V1 | medium | 30,79 / 33,02 | 22,01 / 24,93 | 24,86 / 33,15 |
+| V1 | large | 98,91 / 104,58 | 90,03 / 95,46 | 96,00 / 102,68 |
+| V3 | medium | 20,87 / 22,63 | 0,57 / 0,84 | 0,67 / 0,89 |
+| V3 | large | 29,55 / 32,67 | 1,28 / 1,42 | 1,81 / 2,15 |
+| V4 | medium | 21,43 / 24,78 | 11,30 / 12,96 | 11,74 / 12,06 |
+| V4 | large | 82,57 / 90,90 | 61,57 / 64,43 | 63,99 / 70,87 |
+| V5 | medium | 122,53 / 129,36 | 119,32 / 134,91 | 121,38 / 127,26 |
+| V5 | large | 850,57 / 872,67 | 824,35 / 862,86 | 821,35 / 855,05 |
+
+Kích thước ở `large`: heap `work_view_days` 60,8 MiB, khóa chính 53,9 MiB; A1 thêm 7,1 MiB; A2 thêm 50,9 MiB.
+
+### Chi phí ghi lượt xem
+
+Đây là lệnh ghi của đường record view hiện có: một upsert cho mỗi lượt. Lệnh chèn tạo hàng ngày mới, còn `update +1` cộng vào hàng đã có. Trước mỗi phép đo có `VACUUM`, `CHECKPOINT` và một lượt làm nóng không tính, nên không lệnh nào sinh full-page image (FPI = 0, trừ 2 FPI ở A2 `medium`). Bảng ghi WAL mỗi lệnh và độ trễ p50.
+
+| Phương án | Lệnh | small | medium | large | HOT · large |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A0 không index | chèn | 313 B · 0,120 ms | 341 B · 0,127 ms | 343 B · 0,113 ms | — |
+| A0 không index | update +1 | 233 B · 0,112 ms | 233 B · 0,135 ms | 236 B · 0,127 ms | 2.462/2.500 |
+| A1 `(day)` | chèn | 415 B · 0,122 ms | 414 B · 0,098 ms | 408 B · 0,109 ms | — |
+| A1 `(day)` | update +1 | 232 B · 0,117 ms | 232 B · 0,113 ms | 231 B · 0,115 ms | 2.498/2.500 |
+| A2 `(day) INCLUDE` | chèn | 441 B · 0,123 ms | 441 B · 0,121 ms | 441 B · 0,139 ms | — |
+| A2 `(day) INCLUDE` | update +1 | 427 B · 0,130 ms | 478 B · 0,111 ms | 411 B · 0,123 ms | 0/2.500 |
+
+Độ trễ của mọi phương án nằm trong khoảng 0,10–0,14 ms, ngang mức nhiễu. Khác biệt đo được nằm ở WAL, HOT và kích thước index.
+
+### CHOICE-01 · nguồn lượt xem
+
+**`DESIGN_PROPOSED` A:** tính lại giá trị tuyệt đối của từng ngày từ `work_view_days` qua `readable_work_publications`, ngày mới nhất trước, mỗi transaction ngắn 30 ngày. Phương án này:
+- không thêm index;
+- không ghi thêm gì trên đường record view;
+- không đổi ngữ nghĩa Lượt xem.
+
+#1028 triển khai. Đây là lựa chọn kỹ thuật của owner App/worker, không phải quyết định sản phẩm.
+
+- **Đọc.** Index `(day)` (A1) chỉ thắng rõ ở hai truy vấn:
+  - V3: một ngày, không lọc tác phẩm (29,6 → 1,3 ms ở `large`).
+  - V4: hôm qua + hôm nay (82,6 → 61,6 ms ở `large`, 21,4 → 11,3 ms ở `medium`).
+
+  Với V1 và V5, phép join với điều kiện tác phẩm đủ điều kiện mới quyết định thời gian, nên index giảm dưới 10%; V5 vẫn quét tuần tự.
+
+  Ẩn, rút, xóa tác phẩm hay xóa tài khoản đổi cả những ngày đã qua mà không để lại tín hiệu nào. Vì vậy job phải tính lại cả cửa sổ giữ lại (hình dạng V5), và index không giảm phần việc đó.
+- **Ghi.** Phần lợi của index nằm ở worker chạy nền: khoảng 21 ms mỗi lượt V4 ở `large`. Cái giá lại nằm trên đường Product:
+  - A1 tăng WAL của lệnh chèn hàng ngày mới từ 313–343 lên 408–415 byte, tức +19% đến +33%, và chiếm thêm 7,1 MiB ở `large`. Update vẫn HOT.
+  - A2 tăng WAL của update lên 411–478 byte, mất HOT (0/2.500) và tạo index 50,9 MiB, gần bằng khóa chính.
+- **Phục hồi.** V5 ở `large` mất 851 ms p50 / 873 ms p95, dưới `statement_timeout` 2 s. Mỗi chunk 30 ngày của #1028 vào khoảng một phần ba con số đó. Nguồn là bảng owner giữ lâu dài, nên sau sự cố dài một lượt chạy là dựng lại đủ 90 ngày.
+- **B · khóa bẩn từ `work_view_receipts`.** B có ba giới hạn:
+  - B1 rẻ (0,9 ms ở `large`) nhưng chỉ cho biết tác phẩm/ngày nào có lượt mới. Tổng của ngày vẫn phải cộng lại cả ngày như V4, nên không bớt được phép đọc chính.
+  - Ẩn, rút, xóa tác phẩm hay xóa tài khoản không sinh receipt, nên B vẫn cần A để đối soát.
+  - Receipt bị dọn sau 24 giờ: worker ngừng quá 24 giờ thì B không tự phục hồi, và receipt không được làm nguồn lịch sử duy nhất.
+
+  Tóm lại, B là A cộng thêm trạng thái mà không giảm chi phí đã đo.
+- **Xem lại (đề xuất).** Đo lại A1 nếu một trong hai điều sau xảy ra:
+  - #1028 cần tách nhịp "hôm nay" khỏi nhịp dựng lại cửa sổ;
+  - một chunk trên dữ liệu thật vượt nửa `statement_timeout`.
+
+  Thêm index khi đó cần một migration riêng, kèm số đo ghi như trên.
+
+### Baseline Product tại `develop@18956e8`
+
+Đây là base cho phép so A/B ở #1036. Điều kiện đo:
+- Cây sạch: `git status` rỗng lúc bắt đầu và lúc kết thúc.
+- Máy rảnh; ba lệnh chạy nối tiếp trong cùng phiên.
+- Toolchain: rustc 1.100.1, wasm-bindgen 0.2.130, Node 22.23.5, Chrome Headless 158.0.8127.88.
+- Loopback, không throttle CPU hay mạng.
+
+| Lệnh | Kết quả | Thời gian |
+| --- | --- | ---: |
+| `cargo xtask build spa --release` | PASS, `pkg_digest=170055beff2a`. Cache Cargo ấm (264 crate tái dùng, 3 crate build lại); riêng bước `rust-wasm` 220 s | 267 s |
+| `cargo xtask verify web --scenario standalone --release --capture checks` | PASS (177 kiểm tra) | 557 s |
+| `cargo xtask verify web --scenario perf-baseline --release` | PASS, `status=MEASURED`, mọi `verification.*` đều PASS | 843 s |
+
+**Byte và hash.** Tính trên thư mục build, dùng `node:zlib` (gzip 6, Brotli 11) và SHA-256.
+
+| Gói · tệp | Gốc | gzip 6 | Brotli 11 | SHA-256 (16 ký tự đầu) |
+| --- | ---: | ---: | ---: | --- |
+| CSR split · 21 tệp WASM | 9.683.289 | 2.787.322 | 2.082.030 | — |
+| CSR split · `vink_bg.wasm` | 5.347.102 | 1.535.372 | 1.104.200 | `0d1ad019e23990fb` |
+| CSR split · 6 tệp JS | 511.859 | 150.421 | 126.907 | — |
+| CSR split · `vink.css` | 300.935 | 46.743 | 37.181 | `c89afdfe62323fe4` |
+| SSR + hydrate (`perf-probe`) · `vink_bg.wasm` | 12.432.290 | 3.539.010 | 2.401.682 | `f4edad10d00adb09` |
+| SSR + hydrate · `vink.js` | 126.704 | 17.796 | 14.273 | `7d48410079e8b544` |
+| SSR + hydrate · `vink-editor.js` | 374.957 | 128.423 | 108.863 | `6dc5a294756b1590` |
+| SSR + hydrate · `vink.css` | 300.314 | 46.610 | 37.015 | `096ea4900a109970` |
+
+Ngân sách split hiện hành (Brotli 11): lõi 1.103.489 B, khởi động 1.121.533 B, toàn bộ WASM 2.081.319 B. Cả ba dưới ceiling của [`web_split_budget.rs`](../../../xtask/src/web_split_budget.rs). HTML SSR:
+- Khám phá có lọc: 53.148 B gốc / 6.133 B Brotli 11;
+- Reader nóng: 219.513 / 9.421 B.
+
+**Request ledger** (`perf-baseline`, corpus 200 tác phẩm / 1.000 nhận xét, digest `4ad1c789`):
+- Mỗi lần cold: 1 document (53.310 B), 15 bundle (13.277.127 B) và 1 session.
+- Mười lần warm: 1 Reader, 20 Thấm công khai, 10 trang thảo luận, 10 request khác.
+- Mười lần quay lại Khám phá: 10 catalog.
+
+**Độ trễ** (n = 10 mỗi phân phối, ms):
+
+| Phân phối | min | p50 | p95 lab | max |
+| --- | ---: | ---: | ---: | ---: |
+| Cold: TTFB của SSR | 13,8 | 18,3 | 28,1 | 28,1 |
+| Cold: nội dung đầu tiên | 45,8 | 60,0 | 80,6 | 80,6 |
+| Cold: hydrate xong | 202,4 | 224,8 | 480,3 | 480,3 |
+| Cold: tổng (wall) | 247,0 | 296,8 | 507,7 | 507,7 |
+| Warm: điều hướng client tới Reader | 52,7 | 66,7 | 222,6 | 222,6 |
+| Warm: trang thảo luận | 115,4 | 177,6 | 224,6 | 224,6 |
+| Warm: quay lại Khám phá | 56,8 | 65,7 | 116,2 | 116,2 |
+
+Với 10 mẫu, p95 và p99 theo nearest-rank đều bằng max, nên không có p99 riêng. Cold wall dao động 261 ms giữa các mẫu, nên harness này không phân biệt được chênh 1 ms. Output thô của máy đo nằm ở `target/verify-web/<run>/perf-baseline/web-perf-baseline.json`.
+
+### Ngân sách đề xuất · chờ duyệt
+
+Theo [decision reading ANL-12](README.md), cách đo và mọi ngưỡng bổ sung là đề xuất của #1026. Chúng chỉ có hiệu lực khi chủ sản phẩm duyệt VDR-ADMIN-ANALYTICS hoặc một revision sau. Đến lúc đó, bảng dưới là cách so, không phải ngưỡng đạt/trượt.
+
+| Mục | Đề xuất | Cách so ở #1036 |
+| --- | --- | --- |
+| Byte Product | 0 byte thêm (ANL-12): mọi tệp WASM/JS/CSS của hai gói trên cùng SHA-256 với base, khi khoảng base..head không có commit nào ngoài Analytics chạm `apps/vink-web` hay dependency của nó | Manifest như bảng trên. Hash khác vì commit ngoài Analytics thì dựng base mới ngay trước commit Analytics đầu tiên |
+| Request Product | Ledger cold/warm trùng base theo loại và số lượng | `transport` của `web-perf-baseline.json` |
+| SQL Product | 0 câu thêm mỗi lần đọc, ghi hay tìm (ANL-12) | Chưa đo ở base (`NOT_RUN`): cần bộ đếm SQL theo request ở #1036 |
+| Độ trễ Product | Tăng p95 dưới 1 ms (ANL-12) | Harness 10 mẫu không phân giải được 1 ms: ghi "chưa kết luận", trừ khi có phép đo nhiều mẫu hơn |
+| Job | Mỗi statement dưới `statement_timeout` 2 s ở `large`; chunk ≤ 30 ngày | `EXPLAIN` và thời gian lượt chạy của #1028 |
+
 ## Luật thuần (#1027)
 
 Module `domain::analytics` không đọc đồng hồ, DB hay mạng: `now` và độ phủ của nguồn là tham số. Test kiểm điều này bằng cách quét mã nguồn.

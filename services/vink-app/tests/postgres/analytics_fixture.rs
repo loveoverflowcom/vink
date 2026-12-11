@@ -80,7 +80,9 @@ pub(super) fn tag_id(n: u32) -> String {
 fn catalog_sql() -> String {
     let mut sql = String::new();
     let forms = FORMS.iter().map(|(n, text)| (*n, *text, None, "form"));
-    let themes = THEMES.iter().map(|(n, text, parent)| (*n, *text, *parent, "theme"));
+    let themes = THEMES
+        .iter()
+        .map(|(n, text, parent)| (*n, *text, *parent, "theme"));
     for (n, text, parent, facet) in forms.chain(themes) {
         let label = TagLabel::parse(text).unwrap();
         let slug = label.slug();

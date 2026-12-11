@@ -177,7 +177,9 @@ fn walk(node: &Value, plan: &mut Plan) {
         let loops = node["Actual Loops"].as_f64().unwrap_or(1.0);
         let rows = node["Actual Rows"].as_f64().unwrap_or(0.0)
             + node["Rows Removed by Filter"].as_f64().unwrap_or(0.0)
-            + node["Rows Removed by Index Recheck"].as_f64().unwrap_or(0.0);
+            + node["Rows Removed by Index Recheck"]
+                .as_f64()
+                .unwrap_or(0.0);
         plan.scanned += rows * loops;
         let on = node["Index Name"]
             .as_str()
@@ -275,7 +277,10 @@ async fn measure(pool: &PgPool, label: &str, queries: &[(&str, String)], runs: u
 /// `warm_day`, so the measured pass on `day` writes no full-page image for the pages it shares
 /// with it and its WAL is comparable between options; `fpi` shows what remains.
 async fn write_cost(pool: &PgPool, label: &str, warm_day: &str, day: &str, rows: i64) {
-    sqlx::query("VACUUM work_view_days").execute(pool).await.unwrap();
+    sqlx::query("VACUUM work_view_days")
+        .execute(pool)
+        .await
+        .unwrap();
     sqlx::query("CHECKPOINT").execute(pool).await.unwrap();
     for (pass, insert_day) in [(None, warm_day), (Some(label), day)] {
         let fresh: Vec<(uuid::Uuid, time::Date)> = sqlx::query_as(AssertSqlSafe(format!(
@@ -417,7 +422,9 @@ async fn analytics_measurement(pool: PgPool) {
             .unwrap();
     let (tables, digest) = checksum(&pool).await;
     println!("### Corpus `{}`\n", corpus.name);
-    println!("load={loaded:?} runs={runs} shared_buffers={buffers}\n{version}\nchecksum={digest}\n");
+    println!(
+        "load={loaded:?} runs={runs} shared_buffers={buffers}\n{version}\nchecksum={digest}\n"
+    );
     println!("| Bảng | Hàng | md5 |\n| --- | --- | --- |");
     for (table, rows, md5) in &tables {
         println!("| {table} | {rows} | `{md5}` |");
@@ -429,9 +436,7 @@ async fn analytics_measurement(pool: PgPool) {
 
     println!("\n#### Kích thước (KiB), A0\n\n| Quan hệ | KiB |\n| --- | --- |");
     sizes(&pool).await;
-    println!(
-        "\n#### Chi phí ghi lượt xem\n\n{WRITE_HEADER}"
-    );
+    println!("\n#### Chi phí ghi lượt xem\n\n{WRITE_HEADER}");
     write_cost(&pool, "A0 không index", "2026-12-11", "2026-12-12", 2_500).await;
 
     let views: Vec<(&str, String)> = sources
@@ -467,11 +472,22 @@ async fn analytics_measurement(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    println!(
-        "\n{WRITE_HEADER}"
-    );
-    write_cost(&pool, "A2 index (day) INCLUDE", "2026-12-15", "2026-12-16", 2_500).await;
-    measure(&pool, "A2 · index (day) INCLUDE (work_id, views)", &views, runs).await;
+    println!("\n{WRITE_HEADER}");
+    write_cost(
+        &pool,
+        "A2 index (day) INCLUDE",
+        "2026-12-15",
+        "2026-12-16",
+        2_500,
+    )
+    .await;
+    measure(
+        &pool,
+        "A2 · index (day) INCLUDE (work_id, views)",
+        &views,
+        runs,
+    )
+    .await;
     println!("\n#### Kích thước (KiB), A2\n\n| Quan hệ | KiB |\n| --- | --- |");
     sizes(&pool).await;
 }
