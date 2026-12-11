@@ -31,7 +31,7 @@ Host phục vụ:
 
 - File có phần mở rộng: đúng file trong gói, không fallback HTML.
 - Mọi đường dẫn khác (`/`, `/thanh-vien`, `/kiem-duyet`, `/phan-hoi`, `/he-thong`,
-  `/he-thong/nhat-ky`, URL lạ): `index.html`; app tự hiện trang không tìm thấy.
+  `/he-thong/nhat-ky`, `/he-thong/thong-ke`, URL lạ): `index.html`; app tự hiện trang không tìm thấy.
 - `/api/v1/staff/*`: chuyển tới App, giữ nguyên `Origin`, cookie và body. Không chuyển
   `/api/v1/*` của Product qua host này.
 - Header cho HTML và asset:
