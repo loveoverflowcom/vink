@@ -38,7 +38,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 | [Editor R4: bỏ hộp thoại xem trước bản nháp](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) · `VDR-EDITOR-R4@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Editor R4: mặt viết liền mạch và xem trước trong Markdown](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) · `VDR-EDITOR-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Projection lưu thống nhất chữ và thẻ, thành công yên lặng](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) · `VDR-EDITOR-SAVE-PROJECTION@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Projection lưu thống nhất chữ và thẻ, thành công yên lặng](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) · `VDR-EDITOR-SAVE-PROJECTION@r2` | Kiến trúc | PENDING | Lịch sử |
+| [Projection lưu thống nhất chữ và thẻ, thành công yên lặng, lỗi nêu rõ loại sự cố](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml) · `VDR-EDITOR-SAVE-PROJECTION@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 3. Viết và bản thảo
 

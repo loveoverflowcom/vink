@@ -99,8 +99,8 @@ fn a_clean_save_is_silent_but_keeps_the_live_region_and_truthful_state() {
 #[test]
 fn problems_keep_their_readout_and_icon() {
     for (status, token, problem) in [
-        ("Chưa lưu được", "failed", Some("rejected")),
-        ("Chưa lưu được", "failed", Some("uncertain")),
+        ("Bị từ chối", "failed", Some("rejected")),
+        ("Chưa rõ đã lưu", "failed", Some("uncertain")),
         ("Xung đột", "conflict", Some("conflict")),
     ] {
         let html = render_status(status, token, problem);

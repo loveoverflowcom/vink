@@ -70,7 +70,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   check(savedBeforeLoss.document.source.endsWith(' Đã ghi.'), 'server committed while autosave still awaits ACK');
   await response.fail(committed); await response.disable();
   await page.waitStatus('failed');
-  check(await page.eval(label) === 'Chưa lưu được', 'missing ACK on an online browser remains uncertain');
+  check(await page.eval(label) === 'Chưa rõ đã lưu', 'missing ACK on an online browser remains uncertain');
   await page.click('#save'); await page.waitStatus('conflict');
   check((await page.draft(id)).version === savedBeforeLoss.version, 'readback after lost ACK avoids a second PUT');
   await page.click('#save-recovery-jump'); await page.click('#keep-mine');
