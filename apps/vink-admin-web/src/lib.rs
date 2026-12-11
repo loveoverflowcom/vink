@@ -486,6 +486,7 @@ fn Shell() -> impl IntoView {
                     <Route path=path!("/phan-hoi/:lane/:report_id") view=feedback::ReportDetailPage />
                     <Route path=path!("/he-thong") view=system::SystemPage />
                     <Route path=path!("/he-thong/nhat-ky") view=system::AuditLogPage />
+                    <Route path=path!("/he-thong/thong-ke") view=system::AnalyticsPage />
                 </Routes>
             </main>
         </AdaptiveScaffold>
@@ -506,6 +507,7 @@ mod tests {
     fn a_destination_is_current_for_its_subtree_only() {
         assert!(current("/he-thong", "/he-thong"));
         assert!(current("/he-thong/nhat-ky", "/he-thong"));
+        assert!(current("/he-thong/thong-ke", "/he-thong"));
         assert!(!current("/he-thong-khac", "/he-thong"));
         assert!(!current("/", "/he-thong"));
     }

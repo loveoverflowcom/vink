@@ -42,7 +42,7 @@ pub const GROUPS: [Group; 4] = [
         href: "/he-thong",
         label: "Hệ thống",
         icon: IconName::Devices,
-        summary: "Phiên quản trị, trạng thái vận hành và nhật ký.",
+        summary: "Phiên quản trị, trạng thái vận hành, thống kê và nhật ký.",
     },
 ];
 

@@ -287,6 +287,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/admin-moderation-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-feedback-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-system-smoke.mjs", &[S::Publication], &[]),
+        ("apps/vink-web/e2e/admin-analytics-smoke.mjs", &[S::AdminAnalytics], &[]),
         ("apps/vink-web/e2e/publication-author-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/auth-r3-smoke.mjs", &[S::Auth, S::Password, S::Standalone], &[]),
         ("apps/vink-web/e2e/comment-rich-smoke.mjs", &[S::Auth], &[]),
@@ -479,6 +480,19 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
             "real Staff and Product sessions",
             path,
         );
+        // Thống kê (#1030): its page and client, the stylesheet it shares (a day table that
+        // scrolls sideways at 200% text only shows there) and its entry card on Hệ thống.
+        if admin_source
+            && (path.contains("analytics")
+                || path == "apps/vink-admin-web/style/admin.css"
+                || path == "apps/vink-admin-web/src/system/status_page.rs")
+        {
+            sel.scenario(
+                Scenario::AdminAnalytics,
+                "Thống kê against real rollups and both serving settings",
+                path,
+            );
+        }
         return;
     }
     if WORKSPACE_FILES.contains(&path) || path.starts_with(".cargo/") {

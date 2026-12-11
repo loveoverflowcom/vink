@@ -8,6 +8,7 @@
 use prost::Message;
 use serde::Serialize;
 
+pub mod analytics;
 pub(crate) mod proto;
 use serde::de::DeserializeOwned;
 
@@ -19,6 +20,7 @@ pub const SECOND_FACTOR: &str = "/api/v1/staff/auth/sign-in/complete";
 pub const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
 pub const SYSTEM_AUDIT: &str = "/api/v1/staff/system/audit";
 pub const SYSTEM_STATUS: &str = "/api/v1/staff/system/status";
+pub const ANALYTICS_OVERVIEW: &str = "/api/v1/staff/analytics/overview";
 pub const MEMBERS: &str = "/api/v1/staff/members";
 pub const GROUPS: &str = "/api/v1/staff/moderation/groups";
 pub const ADMIN_SEATS: &str = "/api/v1/staff/admin-seats";
