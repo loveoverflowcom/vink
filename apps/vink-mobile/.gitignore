@@ -1,0 +1,2 @@
+# Gradle output of `:core` and `:shared`; the build runs from packages/ui-system/cmp.
+build/

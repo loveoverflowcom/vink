@@ -242,6 +242,8 @@ const PREVIEW_DIR: &str = "apps/vink-preview/leptos/";
 /// Gradle projects of `ui-preview cmp verify` (packages/ui-system/cmp/settings.gradle.kts maps
 /// the Preview app's `:preview` outside its own directory).
 const CMP_DIRS: [&str; 2] = ["packages/ui-system/cmp/", "apps/vink-preview/cmp/"];
+/// The mobile product's `:core`/`:shared`, hosted by the same Gradle build (#1054).
+const MOBILE_DIR: &str = "apps/vink-mobile/";
 const SHARED_UI_DIR: &str = "packages/ui-system/shared/";
 
 /// Browser fixture modules imported by `browser-smoke.mjs`, mapped to the scenarios whose
@@ -1044,6 +1046,25 @@ fn other(sel: &mut Selection, path: &str) -> bool {
         sel.manual(
             "rerun the changed benchmark on a scratch PostgreSQL/host as its README describes",
             "reproducible measurement scripts; no lane executes them",
+            path,
+        );
+        return true;
+    }
+    if path.starts_with(MOBILE_DIR) {
+        sel.owner(path, "mobile");
+        sel.add(
+            "ui-preview cmp verify",
+            "mobile :core/:shared tests and resolved dependency graph",
+            path,
+        );
+        sel.add(
+            "verify static repo",
+            "mobile source boundaries (checks::mobile)",
+            path,
+        );
+        sel.manual(
+            "iOS compile/test of :core/:shared on macOS, Android compile with an SDK (VINK_UI_NATIVE_TARGETS=1)",
+            "native targets are outside the default lanes",
             path,
         );
         return true;

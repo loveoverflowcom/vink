@@ -2,8 +2,9 @@ use super::{read, rel};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::path::{Path, PathBuf};
 
-const AREAS: [&str; 6] = [
+const AREAS: [&str; 7] = [
     "apps/vink-admin-web",
+    "apps/vink-mobile",
     "apps/vink-preview",
     "apps/vink-web",
     "packages",

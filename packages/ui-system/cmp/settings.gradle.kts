@@ -24,3 +24,9 @@ if (providers.gradleProperty("vink.ui.nativeTargets").orNull == "true") {
 }
 
 project(":preview").projectDir = file("../../../apps/vink-preview/cmp")
+
+// The mobile product (#1054): its sources live in `apps/vink-mobile`, this build only hosts them.
+// Direction: app → `:shared` → `:core`; `:shared` UI → `:patterns`/`:ui`. See its AGENTS.md.
+include(":core", ":shared")
+project(":core").projectDir = file("../../../apps/vink-mobile/core")
+project(":shared").projectDir = file("../../../apps/vink-mobile/shared")

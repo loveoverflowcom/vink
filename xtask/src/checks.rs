@@ -10,6 +10,7 @@ use std::{
 mod css_vars;
 mod instructions;
 mod markdown;
+mod mobile;
 mod search_scope;
 mod status_labels;
 #[cfg(test)]
@@ -626,6 +627,7 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
         }
     }
     ui_system(root, problems);
+    mobile::check(root, problems);
     // Service dependency ownership is checked from the typed architecture specification in docs_problems.
     // Identity's and Notifications' code and migrations never touch another owner's tables. A
     // lint only: database roles that cannot connect across owners are the actual guard

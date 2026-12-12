@@ -9,6 +9,8 @@
 //! pinned wrapper, JDK from the machine — never auto-provisioned); `verify` runs the common and
 //! desktop tests, including the capture test that writes PNGs under
 //! `apps/vink-preview/cmp/build/captures`.
+//! The same build hosts the mobile product's `:core`/`:shared` (`apps/vink-mobile`, #1054):
+//! `cmp verify` also runs their tests and resolved-graph guards.
 //! Android/iOS targets are opt-in (`VINK_UI_NATIVE_TARGETS=1`) so the JVM preview needs neither
 //! the Android SDK nor Xcode.
 
@@ -325,7 +327,12 @@ fn native_targets(env: &Env) -> bool {
 }
 
 fn cmp_build_tasks(env: &Env) -> Vec<&'static str> {
-    let mut tasks = vec![":ui:compileKotlinDesktop", ":preview:compileKotlinDesktop"];
+    let mut tasks = vec![
+        ":ui:compileKotlinDesktop",
+        ":preview:compileKotlinDesktop",
+        ":core:compileKotlinJvm",
+        ":shared:compileKotlinDesktop",
+    ];
     if native_targets(env) {
         tasks.extend([
             ":ui:compileKotlinIosSimulatorArm64",
@@ -334,6 +341,11 @@ fn cmp_build_tasks(env: &Env) -> Vec<&'static str> {
             ":patterns:compileKotlinIosSimulatorArm64",
             ":patterns:compileKotlinIosArm64",
             ":patterns:compileDebugKotlinAndroid",
+            ":core:compileKotlinIosArm64",
+            ":core:compileKotlinIosSimulatorArm64",
+            ":shared:compileKotlinIosArm64",
+            ":shared:compileKotlinIosSimulatorArm64",
+            ":shared:compileDebugKotlinAndroid",
         ]);
     }
     tasks
@@ -345,6 +357,10 @@ fn cmp_verify_tasks(env: &Env) -> Vec<&'static str> {
         ":patterns:desktopTest",
         ":diagnostics:desktopTest",
         ":preview:desktopTest",
+        ":core:jvmTest",
+        ":core:verifyDependencyGraph",
+        ":shared:desktopTest",
+        ":shared:verifyDependencyGraph",
     ];
     if native_targets(env) {
         tasks.extend([
@@ -354,6 +370,12 @@ fn cmp_verify_tasks(env: &Env) -> Vec<&'static str> {
             ":patterns:compileKotlinIosArm64",
             ":patterns:compileDebugKotlinAndroid",
             ":diagnostics:iosSimulatorArm64Test",
+            ":core:iosSimulatorArm64Test",
+            ":core:compileKotlinIosArm64",
+            ":shared:compileTestKotlinIosSimulatorArm64",
+            ":shared:compileKotlinIosArm64",
+            ":shared:compileDebugKotlinAndroid",
+            ":shared:compileDebugUnitTestKotlinAndroid",
         ]);
     }
     tasks

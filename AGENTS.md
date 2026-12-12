@@ -14,6 +14,7 @@ From the repository root, choose the guide for the area you are changing.
 | --- | --- |
 | Product Web | [Routes and pages](apps/vink-web/AGENTS.md) |
 | Admin Web | [Staff console](apps/vink-admin-web/AGENTS.md) |
+| Mobile | [Product core and shared UI](apps/vink-mobile/AGENTS.md) |
 | Preview | [Leptos and CMP hosts](apps/vink-preview/AGENTS.md) |
 | Packages | [Shared libraries](packages/AGENTS.md) |
 | App service | [Business rules and API](services/vink-app/AGENTS.md) |
