@@ -38,6 +38,7 @@ Lệnh native, replay, SDK/simulator prerequisites và output:
 Interaction foundation (motion chip/overlay, field IME/focus, dialog Back/lifetime):
 [contract và findings](../../../docs/design-system/interaction-foundation.md),
 Recipe `composition.interaction` dùng component xuất ra thật; vẫn chỉ là diagnostic, không phải app native.
+Kịch bản `ime` và replay bộ gõ tiếng Việt: [ma trận và kết luận #1056](../../../docs/design-system/vietnamese-ime.md).
 
 `commonMain` không import `java.*`, `javax.*`, `android.*`, `platform.*` (kiểm trong `verify quick`);
 API nền tảng (NFC) đi qua `expect`/`actual`. Text field nhận/trả `TextFieldValue`; ảnh là `ImageState`

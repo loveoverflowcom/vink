@@ -70,6 +70,7 @@ Không round-trip TextFieldValue qua String; không normalize/trim trong rendere
 `VinkMotion.shortMs/mediumMs/loopMs/loopsRun` giữ API; thêm `effects()`/`spatial()`.
 
 Catalog 0.8.0 thêm `composition.interaction/{default,sheet,explicit}` độc lập trong REGISTERED.
+Catalog 0.13.0 thêm `ime` cho [replay bộ gõ tiếng Việt #1056](vietnamese-ime.md).
 Admission map 0.4.0 gắn các component bị sửa với recipe thật. Tokens vẫn 0.5.0.
 Recipe native dùng exported components; không có renderer giả khác production.
 

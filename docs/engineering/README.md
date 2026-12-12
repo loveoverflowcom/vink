@@ -134,7 +134,9 @@ VINK_UI_IOS_DEVICE=<UDID> cargo xtask ui-preview ios build|verify|run   # macOS,
 `VINK_UI_ENTRY`, `VINK_UI_SCENARIO`, `VINK_UI_THEME=light|dark|system`, `VINK_UI_MOTION`,
 `VINK_UI_SCALE=100|200` chọn replay khi `run`. Android `verify` chạy instrumentation thật; iOS chạy
 `xcodebuild test` scheme `VinkUIDiagnostic`. Lossy WebP: `VINK_UI_ENTRY=identity.image-frame`.
-Chưa qualified: TalkBack/VoiceOver, IME tiếng Việt, predictive Back/swipe-back, thiết bị thật,
+Bộ gõ tiếng Việt: replay qua request nhập liệu thật và recipe `composition.interaction/ime` ở
+[ma trận #1056](../design-system/vietnamese-ime.md); bàn phím thật chưa chạy.
+Chưa qualified: TalkBack/VoiceOver, IME tiếng Việt trên bàn phím thật, predictive Back/swipe-back, thiết bị thật,
 signing, cửa sổ Desktop thật, pipeline font branded TTF/OTF.
 
 ## Cấu trúc và chiều phụ thuộc

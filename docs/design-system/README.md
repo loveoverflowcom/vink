@@ -62,4 +62,4 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
 | Thông báo | [Thông báo R4](../domains/notifications/design.md) |
 | Điều hướng mobile | [NavigationBar R1](mobile-navigation.md) |
 | Trạng thái, phản hồi, thời gian | [trạng thái và phản hồi (UIS-03)](state-and-feedback.md) · [ngày giờ](time-formatting.md) |
-| CMP | [interaction foundation](interaction-foundation.md) · [empty artwork diagnostic #261](native-empty-state-artwork.md) |
+| CMP | [interaction foundation](interaction-foundation.md) · [bộ gõ tiếng Việt #1056](vietnamese-ime.md) · [empty artwork diagnostic #261](native-empty-state-artwork.md) |
