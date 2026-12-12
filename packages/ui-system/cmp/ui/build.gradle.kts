@@ -34,7 +34,8 @@ kotlin {
             api(compose.runtime)
             api(compose.foundation)
             api(compose.ui)
-            // Material3 1.13.0 (aligned with Jetpack M3 1.5.0); Expressive refactor deferred to a follow-up PR.
+            // Material3 1.13.0 (aligned with Jetpack M3 1.5.0). VinkTheme uses its stable Expressive APIs
+            // (MotionScheme, ButtonShapes) only; experimental ones stay out (#1055).
             api("org.jetbrains.compose.material3:material3:1.13.0")
         }
         commonTest.dependencies {

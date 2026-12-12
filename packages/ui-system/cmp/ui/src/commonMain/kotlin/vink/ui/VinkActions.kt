@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
@@ -71,6 +72,12 @@ enum class ActionSurface { Standard, Tonal }
 /** Minimum native target: Material's 48dp, never the Web compact 44. */
 private val NativeControl = maxOf(48.dp, VinkDimens.DensityControlHeight)
 
+/**
+ * `radius.full` drawn as half the height: the same pill as 999dp at rest, but the pressed morph
+ * interpolates from the real corner instead of spending most of its time above the clamp.
+ */
+private val Pill = RoundedCornerShape(percent = 50)
+
 @Composable
 private fun Note(note: String?) {
     if (note != null) VinkText(note, role = TypeRole.Caption, tone = TextTone.Muted)
@@ -79,6 +86,9 @@ private fun Note(note: String?) {
 /**
  * Disabled uses `enabled = false` (still read by TalkBack/VoiceOver); Pending keeps the enabled,
  * focusable node, ignores clicks and states its status, so focus and width do not move.
+ * An enabled button answers a press with the Material 3 Expressive shape change (pill →
+ * `radius.md`) timed by the theme's [VinkMotion.material]; reduced motion shows it at once.
+ * Pending and disabled buttons keep their shape: a press that dispatches nothing gets no morph.
  */
 @Composable
 fun VinkButton(
@@ -100,12 +110,13 @@ fun VinkButton(
     }
     val disabled = state is ActionState.Disabled
     val pending = state as? ActionState.Pending
+    val rest = if (multiline) RoundedCornerShape(VinkDimens.RadiusXl) else Pill
     Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1)) {
         Button(
             onClick = { if (state == ActionState.Enabled) onPress() },
+            shapes = ButtonShapes(rest, if (state == ActionState.Enabled) RoundedCornerShape(VinkDimens.RadiusMd) else rest),
             modifier = modifier.heightIn(min = NativeControl).semantics { if (pending != null) stateDescription = pending.status },
             enabled = !disabled,
-            shape = RoundedCornerShape(if (multiline) VinkDimens.RadiusXl else VinkDimens.RadiusFull),
             colors = ButtonDefaults.buttonColors(
                 containerColor = container,
                 contentColor = content,
