@@ -4,9 +4,9 @@
 | --- | --- |
 | Sản phẩm | Q01–Q11 của [Epic #971](https://github.com/loveoverflowcom/vink/issues/971) là quyết định phạm vi theo ủy quyền ngày 09/12/2026. [PRD §20](../../product/requirements.md#20-thống-kê-quản-trị-analytics-r1) giữ mục tiêu; [đặc tả](README.md) giữ ANL-01..12, ANL-M-01..13 và ANL-INV-01..04. ANL-OD-01 và ANL-OD-02 chờ chủ sản phẩm ([từ điển](metric-dictionary.md#quyết-định-còn-chờ-chủ-sản-phẩm)). |
 | Registry quyết định | [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `PENDING`. Chưa có lời duyệt chỉ đích danh revision/hash này theo [quy tắc signoff](../../decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml). |
-| Kiến trúc | `DESIGN_PROPOSED`: nguồn owner → job trong `vink-worker` → bảng `analytics_*` của App → một phép đọc Staff Protobuf → `apps/vink-admin-web` ([sơ đồ](metric-dictionary.md#bất-biến-và-ranh-giới)). CHOICE-01 `DESIGN_PROPOSED` A theo [số đo #1026](#choice-01--nguồn-lượt-xem); CHOICE-02 còn `OPEN`. |
-| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật (#1029, [chi tiết](#staff-api-1029)), thêm bảng nhóm chính, chủ đề gốc và khối nội dung (#1031, bảng `analytics_view_group_days`, `analytics_view_atom_days`, `analytics_content_windows`, [chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)); khối phản hồi từ nguồn riêng `responses`: Top Thấm, Top nhận xét công khai và nhận xét còn công khai theo kỳ (#1032, bảng `analytics_comment_days`, `analytics_top_works`, [chi tiết](#top-thấm-và-nhận-xét-1032)); khối thành viên từ nguồn riêng `contributors`: người đóng góp DAU/WAU/MAU và quay lại đóng góp D1/D7/D30 (#1033, bảng `analytics_contributor_days` chỉ cho job, `analytics_contributor_windows`, `analytics_contributor_returns`, [chi tiết](#người-đóng-góp-và-quay-lại-1033)); tài khoản mới, Search còn `not_implemented`; fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/he-thong/thong-ke` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
-| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028); nhóm và cửa sổ nội dung: `analytics_groups` (#1031); nguồn phản hồi: `analytics_responses` (#1032); người đóng góp: `analytics_contributors` (#1033). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
+| Kiến trúc | `DESIGN_PROPOSED`: nguồn owner → job trong `vink-worker` → bảng `analytics_*` của App → một phép đọc Staff Protobuf → `apps/vink-admin-web` ([sơ đồ](metric-dictionary.md#bất-biến-và-ranh-giới)). CHOICE-01 `DESIGN_PROPOSED` A theo [số đo #1026](#choice-01--nguồn-lượt-xem); CHOICE-02 `DESIGN_PROPOSED` A theo [số đo #1035](#choice-02--bộ-đếm-search). Ngoại lệ của Search: `vink-app serve` tự đếm và flush, không qua job. |
+| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật (#1029, [chi tiết](#staff-api-1029)), thêm bảng nhóm chính, chủ đề gốc và khối nội dung (#1031, bảng `analytics_view_group_days`, `analytics_view_atom_days`, `analytics_content_windows`, [chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)); khối phản hồi từ nguồn riêng `responses`: Top Thấm, Top nhận xét công khai và nhận xét còn công khai theo kỳ (#1032, bảng `analytics_comment_days`, `analytics_top_works`, [chi tiết](#top-thấm-và-nhận-xét-1032)); khối thành viên từ nguồn riêng `contributors`: người đóng góp DAU/WAU/MAU và quay lại đóng góp D1/D7/D30 (#1033, bảng `analytics_contributor_days` chỉ cho job, `analytics_contributor_windows`, `analytics_contributor_returns`, [chi tiết](#người-đóng-góp-và-quay-lại-1033)); khối tìm kiếm từ bộ đếm thụ động trong `vink-app serve`: tỷ lệ tìm tác phẩm không có kết quả, mẫu bị mất và nhóm từ 20 mẫu (#1035, bảng `analytics_search_state`, `analytics_search_days`, `analytics_search_group_days`, `analytics_search_gaps`, [chi tiết](#tìm-kiếm-không-có-kết-quả-1035)); tài khoản mới còn `not_implemented`; fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/he-thong/thong-ke` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
+| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028); nhóm và cửa sổ nội dung: `analytics_groups` (#1031); nguồn phản hồi: `analytics_responses` (#1032); người đóng góp: `analytics_contributors` (#1033); mẫu tìm kiếm: `analytics_search` và unit `analytics_search::tests` (#1035). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
 
 ## Lát và trạng thái
 
@@ -22,7 +22,7 @@
 | 8 · Top Thấm, nhận xét | [#1032](https://github.com/loveoverflowcom/vink/issues/1032) | Nguồn `responses`, `analytics_*` phản hồi, `http/staff_analytics/responses.rs` | `IMPLEMENTED`: Top 10 Thấm và nhận xét công khai có tên tác phẩm, kiểm lại vòng đời mỗi lần đọc; nhận xét gốc và phản hồi còn công khai theo kỳ ([chi tiết](#top-thấm-và-nhận-xét-1032)) |
 | 9 · Người đóng góp, quay lại | [#1033](https://github.com/loveoverflowcom/vink/issues/1033) | Nguồn `contributors`, trung gian ≤ 35 ngày, `http/staff_analytics/members.rs` | `IMPLEMENTED`: DAU/WAU/MAU DISTINCT, quay lại D1/D7/D30 kèm tử/mẫu, ẩn mẫu dưới 10 người cùng phần làm lộ ([chi tiết](#người-đóng-góp-và-quay-lại-1033)) |
 | 10 · Tài khoản mới | [#1034](https://github.com/loveoverflowcom/vink/issues/1034) | RPC Identity | `NOT_IMPLEMENTED` |
-| 11 · Search không kết quả, CHOICE-02 | [#1035](https://github.com/loveoverflowcom/vink/issues/1035) | `list_works`, bộ đếm | `NOT_IMPLEMENTED` |
+| 11 · Search không kết quả, CHOICE-02 | [#1035](https://github.com/loveoverflowcom/vink/issues/1035) | `list_works`, `analytics_search`, `analytics_search_*`, `http/staff_analytics/search.rs` | `IMPLEMENTED`: mẫu trang đầu có `q` đếm trong bộ nhớ, flush mỗi phút; tỷ lệ kèm tử/mẫu, mẫu bị mất, nhóm từ 20 mẫu; khoảng thiếu phủ → `partial` ([chi tiết](#tìm-kiếm-không-có-kết-quả-1035)) |
 | 12 · A/B, E2E, suy giảm | [#1036](https://github.com/loveoverflowcom/vink/issues/1036) | Lane đo, E2E | `NOT_IMPLEMENTED` |
 
 ## Lựa chọn kỹ thuật
@@ -30,7 +30,7 @@
 | ID | Trạng thái | Căn cứ để chốt |
 | --- | --- | --- |
 | CHOICE-01 · nguồn lượt xem | `DESIGN_PROPOSED` A | [Số đo #1026](#choice-01--nguồn-lượt-xem): tính lại giá trị tuyệt đối theo ngày từ `work_view_days`, không thêm index. Index `(day)` không giảm đáng kể các truy vấn của job mà tăng WAL của lệnh chèn; khóa bẩn từ `work_view_receipts` vẫn phải đối soát bằng A và không phục hồi được sau 24 giờ. |
-| CHOICE-02 · bộ đếm Search | `OPEN` | #1035: so p95, RSS và mẫu rơi giữa bộ đếm trong bộ nhớ và hàng đợi `try_send`. |
+| CHOICE-02 · bộ đếm Search | `DESIGN_PROPOSED` A | [Số đo #1035](#choice-02--bộ-đếm-search): cả hai cách tốn vài micro giây mỗi lần tìm ở tải có nhịp; khi consumer dừng, B bỏ mọi mẫu sau 1.024, A vẫn đếm đủ trong giới hạn khóa. |
 
 ## Fixture và số đo (#1026)
 
@@ -577,6 +577,90 @@ sau hai nguồn kia trong cùng nhịp của `vink-worker`, trong **một** tran
 | `analytics_contributors` (PostgreSQL) | AC-01: S(D), cửa sổ và mọi dải khớp oracle Rust trên fixture `small`; WAU < Σ DAU. AC-02: người quay lại đúng D+1, D+7, D+30 vào tử một lần, người quay lại D+6/D+8 không vào tử D7. AC-03: nhận xét chờ duyệt, bị từ chối, bị gỡ và Thấm không là đóng góp. AC-04: biên 35 ngày và dịch theo ngày; xóa, retire tài khoản rồi replay hàng cũ không phục hồi số; phép đọc Staff chạy khi S(D) bị khóa; lỗi khóa chỉ ghi ở nguồn `contributors`; rollback/áp lại migration |
 | `staff_session::analytics` (PostgreSQL) | Fixture hợp đồng gồm khối thành viên; trên fixture `small`, DAU/WAU/MAU bằng hàng lưu |
 | Admin `system::analytics::tests` | Tử/mẫu người-ngày, nhãn ẩn, ghi chú `partial`, ghi chú hôm nay, “Không có cohort trong kỳ” |
+
+## Tìm kiếm không có kết quả (#1035)
+
+Migration [`20270101000000_analytics_search.sql`](../../../services/vink-app/migrations/20270101000000_analytics_search.sql)
+chỉ thêm (rollback: [`.down.sql`](../../../services/vink-app/migrations-rollback/20270101000000_analytics_search.down.sql);
+không có lịch sử nào khác để dựng lại, App mới bắt đầu đếm lại từ lần khởi động đầu):
+- `analytics_search_state`: một hàng, của `vink-app serve` chứ không phải của job: `coverage_from`, watermark, `run_id` của
+  tiến trình đang đếm (NULL sau khi dừng sạch), `disabled_at` khi tắt thu mẫu, loại lỗi flush gần nhất;
+- `analytics_search_days(day, requests, empty, dropped)` và `analytics_search_group_days(day, tag_id, requests, empty)`:
+  số cộng dồn theo ngày Việt Nam, giữ 90 ngày. Một ngày không có hàng là ngày không có mẫu;
+- `analytics_search_gaps(gap_from, gap_until)`: khoảng mà mẫu đã mất.
+
+Không bảng nào có cột chữ ngoài loại lỗi hữu hạn: không từ khóa, hash của từ khóa, URL, Referer, phiên hay người.
+
+**Trên đường tìm.** [`list_works`](../../../services/vink-app/src/http/api.rs) chỉ tạo mẫu sau khi `discover_works` thành
+công, cho trang đầu (không cursor hoặc cursor trắng), `GET` (không `HEAD`), không có header prefetch/prerender
+(`Sec-Purpose`, `Purpose`, `X-Purpose`, `X-Moz: prefetch`) và khi use case báo có `q` sau chuẩn hóa. Mẫu
+([`SearchSample`](../../../services/vink-app/src/analytics_search.rs)) chỉ có cờ rỗng và tối đa bốn nhóm: tag của mỗi bộ lọc
+đã giải quyết thành tag đang dùng (canonical hoặc alias), chủ đề con quy về chủ đề gốc; bộ lọc không tồn tại hoặc đã ngừng
+dùng không cho nhóm. `SearchSamples::record` là hàm đồng bộ: khóa ngắn một bảng đếm trong bộ nhớ theo (ngày, nhóm), cộng
+một, trả về. Không SQL, I/O, `await` hay chuỗi nào. Bảng đếm giữ tối đa 4.096 khóa nhóm; mẫu cần khóa mới khi đã đầy bị bỏ
+nguyên mẫu và cộng vào `dropped` của ngày. Response, ETag và số câu SQL của request không đổi dù thu mẫu bật, tắt hay
+đầy. `304` vẫn là mẫu vì origin đã chạy tìm kiếm. Lần render SSR đầu của trang Khám phá gọi use case trực tiếp, không
+qua API, nên không là mẫu (ANL-M-13 đo “tại API”).
+
+**Ngoài đường tìm.** [`SearchCollector`](../../../services/vink-app/src/analytics_search.rs) là một task của `vink-app serve`:
+1. Lúc khởi động, [`search::open`](../../../services/vink-app/src/persistence/analytics/search.rs) nhận nguồn cho tiến trình
+   này. Nếu tiến trình trước chưa dừng sạch (`run_id` còn) hoặc thu mẫu đã tắt, ghi khoảng thiếu phủ từ watermark tới lúc
+   tiến trình này bắt đầu nhận request. Lần đầu đặt `coverage_from`. Mở lỗi thì thử lại; mẫu chờ trong bộ nhớ.
+2. Mỗi phút đổi bảng đếm lấy bảng rỗng (giữ khóa trong O(1)) và cộng lô vào hàng ngày trong một transaction ngắn
+   (`statement_timeout` 2 s, `lock_timeout` 100 ms): `INSERT … ON CONFLICT … + EXCLUDED`, nên hai tiến trình không ghi đè
+   nhau. Còn giữ nguồn thì watermark lên tới lúc đổi bảng; xóa hàng và khoảng cũ hơn 90 ngày. Flush lỗi thì ghi loại lỗi,
+   trả lô vào bảng đếm (khóa nhóm không còn chỗ thì bỏ, mẫu vẫn ở tổng ngày) và watermark đứng yên, nên số thành `stale`
+   sau 15 phút chứ không sai.
+3. Khi tắt, sau khi server ngừng nhận request, flush lần cuối và trả nguồn (`run_id` NULL) trong cùng transaction. Không
+   kịp trong 5 giây thì lần khởi động sau ghi khoảng thiếu phủ.
+
+`VINK_ANALYTICS_SEARCH=enabled|disabled` (mặc định `enabled`): `disabled` không đếm gì, ghi `disabled_at`, và overview
+báo `disabled` với lý do `collection_disabled`. Log của bộ đếm chỉ có số nguyên và loại lỗi hữu hạn (`requests`,
+`dropped`, `dropped_total`, `failure`); dự án chưa có hệ metric nên đây là toàn bộ nhãn.
+
+**Khối tìm kiếm của overview.** Một transaction đọc riêng (permit như các khối khác) lấy trạng thái, hàng ngày của kỳ,
+tổng theo nhóm, khoảng thiếu phủ và nhãn tag. Trạng thái theo `reading::assess` trên `coverage_from`/watermark; khoảng
+thiếu phủ chạm phần kỳ đã phủ biến mọi số thành `partial` không khoảng phủ (mất mẫu, không rõ bao nhiêu). `empty_results`
+là tử/mẫu của mẫu quan sát được; `dropped_samples` hiện cạnh đó, không gộp vào tỷ lệ; không so với kỳ trước. Nhóm hiện khi
+có từ 20 mẫu trong kỳ (ANL-08, chống nhiễu), nhiều mẫu trước. Một mẫu lọc nhiều nhóm tính ở mỗi nhóm nên các hàng chồng
+nhau, không phải phân hoạch. Tag không còn trong catalog không có nhãn nên không có hàng, mẫu vẫn ở tổng. Hàng mâu thuẫn
+(rỗng > mẫu, nhóm > tổng) → `unavailable` (`inconsistent`).
+
+### CHOICE-02 · bộ đếm Search
+
+[`analytics_search::tests::choice_02_measurement`](../../../services/vink-app/src/analytics_search/tests.rs) (`--ignored`):
+8 luồng handler, mỗi luồng 100.000 mẫu, 60 nhóm, một phần tư rỗng; đo thời gian từng lần gọi ghi mẫu ở phía handler. A là
+bảng đếm này (luồng flush đổi bảng mỗi 10 ms). B là `tokio::sync::mpsc::channel(1024)`, `try_send`, một task consumer
+gom lô. Máy: Intel Core Ultra 7 155H, 22 luồng, Linux 7.0, rustc 1.100.1, vink-app `opt-level=3`
+(`--config 'profile.test.package.vink-app.opt-level=3'`), máy dùng chung nên đuôi có nhiễu lịch CPU. `held` là byte của
+khóa và số (A) hoặc bộ đệm kênh (B). RSS đo được tăng 0–8 KiB ở mọi trường hợp có nhịp, dưới độ phân giải của phép đo.
+
+| Tải | Cách | p50 | p95 | p99 | Mẫu rơi | Giữ |
+| --- | --- | --- | --- | --- | --- | --- |
+| Có nhịp (20 µs việc mỗi lần tìm) | A, flush chạy | 0,8 µs | 1,8 µs | 3,9 µs | 0 | 2,4 KB |
+| | A, flush dừng | 0,8 µs | 1,6 µs | 4,6 µs | 0 | 2,4 KB |
+| | A, đầy | 0,5 µs | 1,2 µs | 2,9 µs | 800.000 (đều đếm) | 164 KB |
+| | B, consumer chạy | 0,6 µs | 2,5 µs | 4,1 µs | 0 | 90 KB |
+| | B, consumer dừng | 0,3 µs | 0,4 µs | 0,6 µs | 798.976 | 90 KB |
+| Dồn dập (không nghỉ) | A, flush chạy | 4,4 µs | 22 µs | 36 µs | 0 | 2,4 KB |
+| | B, consumer chạy | 0,4 µs | 1,0 µs | 1,2 µs | 701.793 | 90 KB |
+
+Kết luận: hai cách đều dưới xa mục tiêu +1 ms p95 (ANL-12), ở tải 400.000 lần tìm/giây, cao hơn tải thật nhiều bậc. Khi
+consumer dừng, B bỏ mọi mẫu sau 1.024 (đúng tình huống DB chậm hay lỗi), còn A vẫn đếm đủ và chỉ giữ vài KB. B cũng rơi
+88% mẫu khi dồn dập dù consumer vẫn chạy. A không cần task consumer hay vòng đời kênh riêng, nên là cách nhỏ nhất đạt
+phép đo. Giá của A là tranh chấp khóa khi nhiều luồng ghi dồn dập (p95 22 µs, đuôi tới ~1,5 ms khi luồng giữ khóa bị lịch
+CPU chen ngang); chia shard nếu tải thật chạm ngưỡng đó. Build debug chậm hơn khoảng 4 lần ở phần găng nhưng thứ tự
+kết luận không đổi. Chưa đo độ trễ end-to-end của `GET /api/v1/works` base/head; phép A/B Product của #1036 giữ phần đó.
+
+**Test.**
+
+| Test | Kiểm |
+| --- | --- |
+| `analytics_search::tests` (unit) | Mẫu chỉ giữ cờ và tối đa bốn nhóm khác nhau; tắt thì không đếm; đếm theo ngày Việt Nam qua nửa đêm; bảng đầy bỏ nguyên mẫu và đếm `dropped`, đổi bảng giải phóng khóa; flush lỗi trả lô trong giới hạn; cờ cấu hình là allowlist; dừng cắt ngang lúc chờ |
+| `http::staff_analytics::tests` (unit) | Fixture: 60/500, 3 mẫu mất, nhóm 120/26/20 hiện, 19 ẩn; khoảng thiếu phủ trong kỳ → `partial` không khoảng phủ, ngoài kỳ không ảnh hưởng; tắt thu mẫu (`collection_disabled`), tắt phục vụ, đọc lỗi, chưa thu, phủ một phần, cũ có lý do; hôm nay tạm tính; hàng mâu thuẫn → `inconsistent`; tag rời catalog |
+| `analytics_search` (PostgreSQL) | AC-01: chỉ trang đầu thành công có `q` là mẫu (khớp, không khớp, lọc thể loại, chủ đề con tính dưới gốc, tag không tồn tại, trang có trang sau); không là mẫu: trang sau cursor, `q` trắng, feed mặc định, chỉ lọc tag, `q` bị từ chối, `HEAD`, prefetch, tìm trong Bàn viết và tác phẩm của tôi, lỗi DB; `304` vẫn là mẫu. AC-02: email, số điện thoại, tên riêng, tiếng Việt có dấu (nguyên văn, chữ thường, percent-encode, SHA-256) không có trong hàng, payload Staff hay log của request, flush và phép đọc; các bảng không có cột chữ ngoài `failure`. AC-03/AC-04: tắt, bật, đầy cho cùng byte, ETag và số câu SQL (đếm qua sự kiện `sqlx::query`); bảng đầy đếm mẫu mất. Lượt, flush cộng dồn, dừng sạch không có khoảng, dừng không flush và tắt thu mẫu có khoảng, lượt mất nguồn vẫn cộng mà không đẩy watermark, xóa sau 90 ngày; collector flush theo nhịp, giữ lô khi bảng không ghi được, đóng lượt khi dừng, bị hủy thì lần sau ghi khoảng; rollback rồi áp lại migration |
+| `staff_session::analytics` (PostgreSQL) | Fixture hợp đồng gồm khối tìm kiếm; chưa thu → `not_collected`; khối lượt xem lỗi không đổi khối tìm kiếm |
+| Admin `api::analytics::tests`, `system::analytics::tests` | Giải mã nhóm; ghi chú khoảng thiếu phủ; `collection_disabled`; nhóm chỉ vẽ cạnh tỷ lệ có số |
 
 ## Luật thuần (#1027)
 

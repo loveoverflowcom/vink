@@ -172,13 +172,34 @@ pub struct MembersBlock {
     #[prost(message, optional, tag = "7")]
     pub return_day_30: ::core::option::Option<Rate>,
 }
-/// ANL-M-13.
+/// One group of ANL-M-13 (#1035): the observed searches that filtered by a public catalog tag of
+/// the group (the tag itself, or the root theme of a child theme). A search filtered by several
+/// groups counts in each, so the rows overlap and never add up to the site's rate.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SearchGroup {
+    /// The tag's catalog identity and current label.
+    #[prost(string, tag = "1")]
+    pub tag_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub label: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub empty_results: ::core::option::Option<Rate>,
+}
+/// ANL-M-13 (#1035): searches of the public works API at the origin, one sample per successful
+/// first page that had a query. A search whose period contains a coverage gap (a serving process
+/// stopped before its last flush, or sampling was off) is PARTIAL without a span. Never compared.
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct SearchBlock {
+    /// The empty first pages of the observed samples: numerator empty, denominator observed.
     #[prost(message, optional, tag = "1")]
     pub empty_results: ::core::option::Option<Rate>,
+    /// Samples dropped because the in-memory tally was full; never extrapolated into the rate.
     #[prost(message, optional, tag = "2")]
     pub dropped_samples: ::core::option::Option<Count>,
+    /// The groups with at least 20 observed samples in the period, most samples first, ties by
+    /// `tag_id`; empty while `empty_results` shows no value.
+    #[prost(message, repeated, tag = "3")]
+    pub groups: ::prost::alloc::vec::Vec<SearchGroup>,
 }
 /// Q09: a link to the external traffic dashboard. It carries no number, so it has no State: the
 /// presence of `dashboard_url` is the server configuration (`VINK_STAFF_ANALYTICS_TRAFFIC_URL`).
@@ -333,6 +354,8 @@ pub enum Reason {
     /// The source's last complete pass did not compute this period's window (it is older than the
     /// period); the next pass will.
     NotComputed = 10,
+    /// The App runs with search sampling switched off (`VINK_ANALYTICS_SEARCH=disabled`, #1035).
+    CollectionDisabled = 11,
 }
 impl Reason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -352,6 +375,7 @@ impl Reason {
             Self::ServingDisabled => "REASON_SERVING_DISABLED",
             Self::JobDisabled => "REASON_JOB_DISABLED",
             Self::NotComputed => "REASON_NOT_COMPUTED",
+            Self::CollectionDisabled => "REASON_COLLECTION_DISABLED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -368,6 +392,7 @@ impl Reason {
             "REASON_SERVING_DISABLED" => Some(Self::ServingDisabled),
             "REASON_JOB_DISABLED" => Some(Self::JobDisabled),
             "REASON_NOT_COMPUTED" => Some(Self::NotComputed),
+            "REASON_COLLECTION_DISABLED" => Some(Self::CollectionDisabled),
             _ => None,
         }
     }
