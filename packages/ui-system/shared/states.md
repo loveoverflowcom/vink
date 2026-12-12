@@ -172,7 +172,8 @@ InlineNotice #inline-notice    — Icon + Title? + Message (không cắt, xuốn
 Banner #banner                 — như InlineNotice, rộng hết vùng chứa, đầu trang/vùng; không che control
 Skeleton #skeleton             — cùng geometry/thứ tự đọc nội dung thật (dòng tiêu đề, meta, đoạn);
                                  trang trí aria-hidden; nhãn "Đang tải …" nằm ở ContentRegion
-ContentRegion #region          — EdgeProgress? → Notice? → Body (Skeleton | StatePanel | Content giữ mount)
+ContentRegion #region          — Notice? → Body (Skeleton | StatePanel | Content giữ mount); EdgeProgress? phủ mép trên,
+                                 không chiếm chỗ (Web `absolute`, CMP lớp trên trong Box)
                                  aria-busy khi tải; một nhãn trạng thái cho cả vùng
 LoadingIndicator #micro-arc    — vòng 20/24 (Small/Medium); trong Button: aria-hidden, nhãn ở note
 EdgeProgress #edge-progress    — thanh 4px ở mép trên vùng; role=progressbar, valuenow chỉ khi determinate
@@ -196,8 +197,8 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 
 | Component | Props chính | Sự kiện | Không sở hữu / khác biệt nền tảng |
 | --- | --- | --- | --- |
-| `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route |
-| `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP) | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
+| `ContentRegion` | `state: RegionState`, `label` (vd. "Danh sách tác phẩm"), `panel: PanelContent?`, `notices: RegionNotices` (copy), `skeleton: SkeletonShape`, `content` slot; CMP: `pending: PendingRecovery?`, `resultFocus: FocusRequester?` | `on_recover(intent)` | Fetch, cache, scroll restore khi đổi route. Web chưa có `pending`: trang giữ thẻ lỗi/nút thử lại (#860) |
+| `StatePanel` | `content: PanelContent` (`from_problem`, `empty`, `cancelled`), `heading: HeadingLevel`; optional caller action slot (`children` Web / `actions` CMP); CMP `pending: PendingRecovery?` | `on_recover(intent)` ×1; slot giữ callback/link của caller | Phân loại lỗi |
 | `InlineNotice` / `Banner` | `tone: Tone`, `title?`, `message`, `action: RecoveryAction?`, `announce: Announce`; dismiss tùy chọn | `on_recover`, `on_dismiss` | Tự ẩn |
 | `Skeleton` | `shape: SkeletonShape` (`Text { lines }`, `Card`, `Byline`) | — | Nhãn (ở `ContentRegion`) |
 | `LoadingIndicator` | `label?` (rỗng = trang trí), `size: IndicatorSize` | — | Tiến độ giả |
@@ -248,6 +249,25 @@ Vectors chung (lawful combinations, intent, placement, `LoadingGate`) ở
   (`Saved` → `Confirmed`, `Conflict` → `Failed(Conflict)`).
 - Pilot nhỏ trong UIS-03: `Button` pending của thư viện hiện `LoadingIndicator` trong slot `status`.
   Không màn nào của app đổi sang component mới trong PR này.
+
+## CMP theme và trạng thái đọc (#1055)
+
+`VinkTheme` đưa vào `MaterialTheme` một `MotionScheme` sinh từ token: effects = `duration.short` +
+`ease.emphasized`, spatial = `duration.medium` + `ease.spatial`, “fast” dùng short, “slow” dùng
+medium; giảm chuyển động thì mọi slot là `snap`. Cả 15 slot chữ và 15 slot emphasized của Material
+trỏ tới một vai trò Vink (`MaterialTypeRoles`); emphasized lặp vai trò gốc vì chưa có token nhấn mạnh.
+Đây là API stable của Material3 1.13.0, không opt-in Expressive experimental (LoadingIndicator,
+MaterialShapes). `VinkButton` Enabled đổi viên thuốc → `radius.md` khi nhấn qua `ButtonShapes`;
+giảm chuyển động vẫn thấy ngay hình nhấn, Pending/Disabled không đổi hình.
+
+`VinkContentRegion` CMP vẽ EdgeProgress phủ mép trên như Web: bắt đầu hay kết thúc làm mới không
+xê dịch thân bài (trước đây đẩy xuống 16dp). Thử lại sau lỗi đọc: caller truyền
+`PendingRecovery(intent, status)` khi đã phát intent; khi `Absent` + `Loading` và `problem` có intent
+đó, vùng giữ đúng thẻ lỗi thay cho skeleton, nút thành Pending (giữ node, focus, nhãn và chữ trạng
+thái), lỗi lần nữa vẫn giữ nút. Khi nội dung thay thẻ, `resultFocus` chỉ nhận focus nếu focus còn ở
+thẻ; người dùng đã chuyển focus đi thì không bị kéo lại. Caller vẫn sở hữu request, ticket và
+quyết định hiển thị. Leptos `ContentRegion` chưa có `pending`; trang Web giữ cùng chính sách ở
+caller (#860). Kiểm ở `ReaderStateTest` (desktop JVM).
 
 ## CMP dialog interaction foundation (12/11/2026)
 

@@ -2,9 +2,12 @@ package vink.ui.preview
 
 import androidx.compose.runtime.saveable.rememberSaveable
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import vink.ui.*
@@ -53,6 +56,8 @@ fun ScreenRecipe(id: String, scenario: String) {
                     log("screen → clear search (sample)")
                 } else navigate("#screen.editor/dirty")
             }
+        } else if (id == "screen.reader" && scenario in listOf("loading", "error")) {
+            ReaderRegion(scenario, title.text, author, navigate)
         } else if (scenario == "loading") {
             VinkText("Đang tải…")
             VinkSkeleton(shape = SkeletonShape.Card)
@@ -141,5 +146,55 @@ fun ScreenRecipe(id: String, scenario: String) {
             if (scenario == "error") VinkButton("Thử lại", { message = "Mẫu · Đã yêu cầu tải lại; không gọi dịch vụ."; log("screen → retry (sample)") })
         }
         VinkText(message, modifier = Modifier.testTag("sample-result"))
+    }
+}
+
+/**
+ * Reader first load through the real [VinkContentRegion] (#1055): loading shows the skeleton;
+ * a failed read keeps one card whose Retry turns Pending in place (same node, same focus). The
+ * sample has no service, so "Mẫu · Trả bài" stands in for the response and hands focus to the
+ * title only if it was still on the card.
+ */
+@Composable
+private fun ReaderRegion(scenario: String, title: String, author: Author, navigate: (String) -> Unit) {
+    val log = LocalPreviewLog.current
+    val problem = remember {
+        Problem(ProblemKind.Unavailable, "Chưa tải được bài đọc", "Kết nối đang gián đoạn. Bài sẽ hiện khi tải lại được.")
+            .withAction(RecoveryIntent.Retry, "Thử lại")!!
+    }
+    var state by remember(scenario) {
+        mutableStateOf(RegionState(Content.Absent, if (scenario == "loading") Phase.Loading() else Phase.Failed(ProblemKind.Unavailable)))
+    }
+    var pending by remember(scenario) { mutableStateOf<PendingRecovery?>(null) }
+    val heading = remember { FocusRequester() }
+    VinkLink("← Khám phá", "#screen.explore/default", navigate)
+    BoxWithConstraints {
+        val narrow = maxWidth.value < 760
+        VinkContentRegion(
+            state, "Bài đọc",
+            onRecover = { intent ->
+                if (intent == RecoveryIntent.Retry) {
+                    pending = PendingRecovery(intent, "Mẫu · Đang thử lại…")
+                    state = RegionState(Content.Absent, Phase.Loading())
+                    log("reader → retry intent (sample)")
+                }
+            },
+            problem = problem,
+            pending = pending,
+            resultFocus = heading,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space4)) {
+                // A programmatic target for the hand-off; the sample accepts its extra tab stop.
+                Box(Modifier.focusRequester(heading).focusable().testTag("reader-heading")) { ReaderHeader(title, author, narrow) }
+                VinkText(VinkFixture.READING, role = TypeRole.Reading)
+            }
+        }
+    }
+    if (pending != null) {
+        VinkButton("Mẫu · Trả bài", {
+            pending = null
+            state = RegionState(Content.Present(), Phase.Idle)
+            log("reader → sample response")
+        }, Modifier.testTag("reader-sample-response"), variant = ButtonVariant.Text)
     }
 }

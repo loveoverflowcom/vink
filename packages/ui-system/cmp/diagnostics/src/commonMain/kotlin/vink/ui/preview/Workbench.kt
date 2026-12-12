@@ -224,7 +224,7 @@ private fun Header(fonts: LoadedFonts) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TextIn("Vink UI · preview CMP", VinkTextRoles.Title, modifier = Modifier.semantics { heading() })
         TextIn(
-            "tokens.json ${VinkTokens.VERSION} · catalog ${VinkCatalog.VERSION} · Compose Multiplatform 1.9 · diagnostic",
+            "tokens.json ${VinkTokens.VERSION} · catalog ${VinkCatalog.VERSION} · Compose Multiplatform 1.13 · diagnostic",
             VinkTextRoles.Caption,
             ColorRole.OnSurfaceVariant,
         )
