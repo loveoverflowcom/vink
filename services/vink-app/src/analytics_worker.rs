@@ -1,6 +1,7 @@
 //! Staff analytics job (#1028, Epic #971): one pass of every source at start and every
-//! [`AnalyticsSettings::interval`] afterwards: views ([`analytics::pass`]) and public responses
-//! ([`responses::pass`], #1032), each under its own lease and watermark.
+//! [`AnalyticsSettings::interval`] afterwards: views ([`analytics::pass`]), public responses
+//! ([`responses::pass`], #1032) and contributors ([`contributors::pass`], #1033), each under its
+//! own lease and watermark.
 //!
 //! `VINK_WORKER_ANALYTICS=disabled` is the technical stop: the worker records it for the Staff
 //! read and runs nothing. A failed pass only delays the numbers: it is logged by kind, retried
@@ -12,7 +13,7 @@ use std::time::Duration;
 use sqlx::postgres::PgPool;
 use tokio::sync::watch;
 
-use crate::persistence::analytics::{self, Bounds, Clock, Pass, responses};
+use crate::persistence::analytics::{self, Bounds, Clock, Pass, contributors, responses};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AnalyticsSettings {
@@ -121,7 +122,30 @@ impl AnalyticsWorker {
                     "analytics responses pass failed; numbers keep their last watermark"
                 ),
             }
-            let wait = if views.is_err() || responses.is_err() {
+            let started = tokio::time::Instant::now();
+            let contributed =
+                contributors::pass(&self.pool, self.settings.bounds, Clock::Database).await;
+            match &contributed {
+                Ok(Pass::Done(report)) => tracing::info!(
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    person_days = report.person_days,
+                    windows = report.windows,
+                    cohorts = report.cohorts,
+                    purged = report.purged,
+                    "analytics contributors rolled up"
+                ),
+                Ok(Pass::Busy) => {
+                    tracing::info!(
+                        "analytics contributors skipped: another worker holds the lease"
+                    );
+                }
+                Err(failure) => tracing::warn!(
+                    %failure,
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    "analytics contributors pass failed; numbers keep their last watermark"
+                ),
+            }
+            let wait = if views.is_err() || responses.is_err() || contributed.is_err() {
                 let wait = retry;
                 retry = (retry * 2).min(self.settings.interval);
                 wait

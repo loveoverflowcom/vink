@@ -27,7 +27,8 @@
 //! state and the rows of a block at one read-only snapshot.
 //!
 //! [`responses`] is a second source with its own lease, watermark and failure (#1032): public
-//! comments by day and the Top candidates.
+//! comments by day and the Top candidates. [`contributors`] is a third (#1033): who contributed
+//! public content each day, DAU/WAU/MAU and the return D1/D7/D30.
 
 use sqlx::postgres::PgPool;
 use sqlx::{Postgres, Transaction};
@@ -37,6 +38,7 @@ use uuid::Uuid;
 use crate::domain::analytics::period::{self, DayRange};
 use crate::domain::analytics::window::Window;
 
+pub mod contributors;
 pub mod responses;
 
 /// Days recomputed by one transaction. The grouped recompute (#1031) costs about 0.35 s to classify

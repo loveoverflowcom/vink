@@ -5,8 +5,8 @@
 | Sản phẩm | Q01–Q11 của [Epic #971](https://github.com/loveoverflowcom/vink/issues/971) là quyết định phạm vi theo ủy quyền ngày 09/12/2026. [PRD §20](../../product/requirements.md#20-thống-kê-quản-trị-analytics-r1) giữ mục tiêu; [đặc tả](README.md) giữ ANL-01..12, ANL-M-01..13 và ANL-INV-01..04. ANL-OD-01 và ANL-OD-02 chờ chủ sản phẩm ([từ điển](metric-dictionary.md#quyết-định-còn-chờ-chủ-sản-phẩm)). |
 | Registry quyết định | [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `PENDING`. Chưa có lời duyệt chỉ đích danh revision/hash này theo [quy tắc signoff](../../decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml). |
 | Kiến trúc | `DESIGN_PROPOSED`: nguồn owner → job trong `vink-worker` → bảng `analytics_*` của App → một phép đọc Staff Protobuf → `apps/vink-admin-web` ([sơ đồ](metric-dictionary.md#bất-biến-và-ranh-giới)). CHOICE-01 `DESIGN_PROPOSED` A theo [số đo #1026](#choice-01--nguồn-lượt-xem); CHOICE-02 còn `OPEN`. |
-| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật (#1029, [chi tiết](#staff-api-1029)), thêm bảng nhóm chính, chủ đề gốc và khối nội dung (#1031, bảng `analytics_view_group_days`, `analytics_view_atom_days`, `analytics_content_windows`, [chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)); khối phản hồi từ nguồn riêng `responses`: Top Thấm, Top nhận xét công khai và nhận xét còn công khai theo kỳ (#1032, bảng `analytics_comment_days`, `analytics_top_works`, [chi tiết](#top-thấm-và-nhận-xét-1032)); thành viên, Search còn `not_implemented`; fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/he-thong/thong-ke` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
-| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028); nhóm và cửa sổ nội dung: `analytics_groups` (#1031); nguồn phản hồi: `analytics_responses` (#1032). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
+| Triển khai | `PARTIAL`: luật thuần `services/vink-app/src/domain/analytics/` (#1027); job rollup lượt xem trong `vink-worker` với bảng `analytics_source_state`, `analytics_view_days` (#1028, [chi tiết](#job-và-rollup-lượt-xem-1028)); phép đọc Staff `GET /api/v1/staff/analytics/overview` (`vink.staff.analytics.v1`) với khối lượt xem toàn site có số thật (#1029, [chi tiết](#staff-api-1029)), thêm bảng nhóm chính, chủ đề gốc và khối nội dung (#1031, bảng `analytics_view_group_days`, `analytics_view_atom_days`, `analytics_content_windows`, [chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)); khối phản hồi từ nguồn riêng `responses`: Top Thấm, Top nhận xét công khai và nhận xét còn công khai theo kỳ (#1032, bảng `analytics_comment_days`, `analytics_top_works`, [chi tiết](#top-thấm-và-nhận-xét-1032)); khối thành viên từ nguồn riêng `contributors`: người đóng góp DAU/WAU/MAU và quay lại đóng góp D1/D7/D30 (#1033, bảng `analytics_contributor_days` chỉ cho job, `analytics_contributor_windows`, `analytics_contributor_returns`, [chi tiết](#người-đóng-góp-và-quay-lại-1033)); tài khoản mới, Search còn `not_implemented`; fixture và phép đo của #1026 chỉ ở lane test PostgreSQL; trang Admin Hệ thống → Thống kê `/he-thong/thong-ke` đọc overview đó (#1030, [chi tiết](#trang-admin-1030)). |
+| Kiểm chứng | Kiểm tĩnh tài liệu (#1025). Unit và property test của luật thuần (#1027): `cargo xtask verify unit app --filter domain::analytics`. Fixture tất định, EXPLAIN và p50/p95 ba cỡ trên PostgreSQL 17, baseline Product release tại `develop@18956e8` (#1026, [số đo](#fixture-và-số-đo-1026)). Test PostgreSQL của rollup lượt xem: `cargo test -p vink-app --test postgres analytics_views` (#1028); nhóm và cửa sổ nội dung: `analytics_groups` (#1031); nguồn phản hồi: `analytics_responses` (#1032); người đóng góp: `analytics_contributors` (#1033). Staff API: unit `http::staff_analytics::tests`, PostgreSQL `staff_session::analytics` và inventory quyền Staff, consumer Admin giải mã fixture (#1029). Trang Admin (#1030): unit `api::analytics::tests`, `system::analytics::tests` và Chrome `cargo xtask verify web --scenario admin-analytics` trên App, Identity, worker và PostgreSQL thật. |
 
 ## Lát và trạng thái
 
@@ -20,7 +20,7 @@
 | 6 · Trang Admin | [#1030](https://github.com/loveoverflowcom/vink/issues/1030) | `apps/vink-admin-web/src/system` | `IMPLEMENTED`: `/he-thong/thong-ke`, lối vào từ Hệ thống; bố cục `DESIGN_PROPOSED` ([LayoutSpec](../moderation/admin-layout-spec.md#layoutspec--hệ-thống--thống-kê-1030)) |
 | 7 · Nhóm, xu hướng nội dung | [#1031](https://github.com/loveoverflowcom/vink/issues/1031) | `analytics_*` nhóm và cửa sổ, `http/staff_analytics` | `IMPLEMENTED`: lượt xem theo nhóm chính và chủ đề gốc, tác phẩm mới, tác giả có tác phẩm mới, tác phẩm cũ còn được đọc ([chi tiết](#nhóm-và-xu-hướng-nội-dung-1031)) |
 | 8 · Top Thấm, nhận xét | [#1032](https://github.com/loveoverflowcom/vink/issues/1032) | Nguồn `responses`, `analytics_*` phản hồi, `http/staff_analytics/responses.rs` | `IMPLEMENTED`: Top 10 Thấm và nhận xét công khai có tên tác phẩm, kiểm lại vòng đời mỗi lần đọc; nhận xét gốc và phản hồi còn công khai theo kỳ ([chi tiết](#top-thấm-và-nhận-xét-1032)) |
-| 9 · Người đóng góp, quay lại | [#1033](https://github.com/loveoverflowcom/vink/issues/1033) | Trung gian ≤ 35 ngày | `NOT_IMPLEMENTED` |
+| 9 · Người đóng góp, quay lại | [#1033](https://github.com/loveoverflowcom/vink/issues/1033) | Nguồn `contributors`, trung gian ≤ 35 ngày, `http/staff_analytics/members.rs` | `IMPLEMENTED`: DAU/WAU/MAU DISTINCT, quay lại D1/D7/D30 kèm tử/mẫu, ẩn mẫu dưới 10 người cùng phần làm lộ ([chi tiết](#người-đóng-góp-và-quay-lại-1033)) |
 | 10 · Tài khoản mới | [#1034](https://github.com/loveoverflowcom/vink/issues/1034) | RPC Identity | `NOT_IMPLEMENTED` |
 | 11 · Search không kết quả, CHOICE-02 | [#1035](https://github.com/loveoverflowcom/vink/issues/1035) | `list_works`, bộ đếm | `NOT_IMPLEMENTED` |
 | 12 · A/B, E2E, suy giảm | [#1036](https://github.com/loveoverflowcom/vink/issues/1036) | Lane đo, E2E | `NOT_IMPLEMENTED` |
@@ -530,6 +530,54 @@ hành. Một câu lệnh trên tối đa 2·K hàng, không N+1, không gom lị
 | `staff_session::analytics` (PostgreSQL) | Fixture hợp đồng gồm khối phản hồi; Top 10 của fixture `small` khớp hàng lưu, nhận xét kỳ khớp tổng ngày; nguồn chưa chạy là `not_collected`; lỗi đọc khối lượt xem không đổi khối phản hồi |
 | Admin `api::analytics::tests`, `system::analytics::tests` | Giải mã hàng Top; hàng gửi kèm trạng thái không cho số không vẽ; chữ ô và ghi chú `partial` |
 
+## Người đóng góp và quay lại (#1033)
+
+Migration [`20261231000000_analytics_contributors.sql`](../../../services/vink-app/migrations/20261231000000_analytics_contributors.sql)
+chỉ thêm (rollback: [`.down.sql`](../../../services/vink-app/migrations-rollback/20261231000000_analytics_contributors.down.sql),
+dữ liệu dẫn xuất; chạy trước rollback của #1032):
+- nguồn `contributors` trong `analytics_source_state`, với lease, watermark, lỗi và `disabled_at` riêng;
+- `analytics_contributor_days(day, principal_id)`: S(D), trung gian theo người **chỉ cho job**, tối đa 35 ngày (ANL-11).
+  Không có WorkId, IP, UA, URL, nội dung hay ID phiên. Phép đọc Staff không chạm bảng này;
+- `analytics_contributor_windows(last_day, days, contributors)`: DAU/WAU/MAU;
+- `analytics_contributor_returns(first_day, last_day, lag, people, size, returned)`: một dải cohort của một độ trễ.
+
+[`persistence::analytics::contributors::pass`](../../../services/vink-app/src/persistence/analytics/contributors.rs) chạy
+sau hai nguồn kia trong cùng nhịp của `vink-worker`, trong **một** transaction sau khi nhận lease:
+1. xóa mọi hàng S(D) rồi dựng lại 35 ngày tính tới hôm nay từ bảng owner: lần công khai đầu `exact` của tác phẩm còn đọc
+   được (`works.owner_id`) và nhận xét gốc, phản hồi đang công khai trên tác phẩm đọc được (`comments.author_id`); bỏ
+   principal có `account_deletions` hoặc `social_retirements`. Một người nhiều hành động trong ngày là một hàng;
+2. thay sáu cửa sổ (1/7/30 ngày kết thúc hôm qua và hôm nay) và các dải cohort của kỳ 7/30 ngày kết thúc hai ngày đó,
+   đều tính từ S(D) vừa dựng;
+3. ghi `coverage_from` = đầu ngày cũ nhất còn giữ, đẩy watermark, trả lease.
+
+**Lựa chọn kỹ thuật (`open_technical` của #1033).**
+- **Dựng lại mỗi lượt thay vì cập nhật dần.** 35 ngày nguồn owner nhỏ (một câu lệnh trên `work_first_publications` và
+  `comments`), nên mỗi lượt dựng lại từ đầu. Nhờ vậy xóa hay retire tài khoản, tác phẩm không còn đọc được hay nhận xét bị
+  gỡ đều rời S(D) ở lượt kế tiếp, và replay hàng của lượt cũ bị thay hết (AC-04). Số gộp không định danh ai.
+- **Cohort theo ngày quay lại trong kỳ.** Từ điển ANL-M-12 ghi “các D trong kỳ mà D+n đã chốt”. Với kỳ trượt kết thúc
+  hôm qua, đọc nguyên văn thì kỳ 30 ngày không bao giờ có cohort D30 và kỳ 7 ngày không bao giờ có D7. Bản này lấy các
+  cohort D có **ngày quay lại D + n thuộc kỳ** (`D ∈ [đầu − n, cuối − n]`); mọi ngày đó đã kết thúc. Tử là
+  `Σ |S(D) ∩ S(D+n)|`, mẫu là `Σ |S(D)|` (người-ngày), kèm số người khác nhau cho ngưỡng 10 người. Chờ chủ sản phẩm
+  xác nhận; phương án khác là đọc nguyên văn (D30 luôn “Chưa có dữ liệu”).
+- **35 ngày cắt cohort cũ.** Dải cohort bắt đầu không sớm hơn ngày cũ nhất còn giữ, nên D7 của kỳ 30 ngày và D30 là
+  `partial` (D30: chỉ bốn ngày quay lại cuối kỳ), ghi rõ khoảng phủ. Giữ quá 35 ngày cần đổi ANL-11.
+- **Chống suy ngược giữa hai kỳ.** Kỳ 7 và 30 ngày cùng kết thúc hôm qua, nên cohort của tuần là một phần của tháng.
+  Tháng, tuần và phần còn lại đi qua `disclose_cohorts` như một phân hoạch: tuần chỉ hiện khi cả phần còn lại qua ngưỡng
+  (hoặc tuần chính là tháng), tháng chỉ hiện khi tháng đủ 10 người. Mẫu 0 hiện 0/0 (“Không có cohort trong kỳ”).
+- **Không so sánh.** Hợp đồng #1029 không có `change` cho người đóng góp và tỷ lệ. DAU/WAU/MAU là số toàn site, không ẩn.
+- **Hôm nay.** DAU/WAU/MAU tính tới watermark; tỷ lệ là `not_collected` vì ngày quay lại hôm nay chưa kết thúc.
+- **Seed/test (ANL-OD-02).** Không loại theo principal; trang ghi rằng môi trường có dữ liệu mẫu thì số gồm cả dữ liệu mẫu.
+
+**Test.**
+
+| Test | Kiểm |
+| --- | --- |
+| `domain::analytics::tests` (unit) | `KEPT_DAYS`, `LAGS` khớp từ điển; dải cohort của tuần, tháng, phần còn lại theo ngày quay lại; cắt ở ngày cũ nhất còn giữ; các dải một lượt cần tính |
+| `http::staff_analytics::tests` (unit) | Cửa sổ của ngày cuối kỳ, không so, thiếu cửa sổ → `not_computed`; D1 hiện, D7 ẩn vì tuần 8 người, D30 `partial`; tuần ẩn khi phần còn lại nhỏ; tháng dưới 10 người ẩn cả hai kỳ; mẫu 0 là 0/0; dải thiếu hoặc mâu thuẫn → `unavailable`; mọi trạng thái nguồn chỉ đổi khối thành viên |
+| `analytics_contributors` (PostgreSQL) | AC-01: S(D), cửa sổ và mọi dải khớp oracle Rust trên fixture `small`; WAU < Σ DAU. AC-02: người quay lại đúng D+1, D+7, D+30 vào tử một lần, người quay lại D+6/D+8 không vào tử D7. AC-03: nhận xét chờ duyệt, bị từ chối, bị gỡ và Thấm không là đóng góp. AC-04: biên 35 ngày và dịch theo ngày; xóa, retire tài khoản rồi replay hàng cũ không phục hồi số; phép đọc Staff chạy khi S(D) bị khóa; lỗi khóa chỉ ghi ở nguồn `contributors`; rollback/áp lại migration |
+| `staff_session::analytics` (PostgreSQL) | Fixture hợp đồng gồm khối thành viên; trên fixture `small`, DAU/WAU/MAU bằng hàng lưu |
+| Admin `system::analytics::tests` | Tử/mẫu người-ngày, nhãn ẩn, ghi chú `partial`, ghi chú hôm nay, “Không có cohort trong kỳ” |
+
 ## Luật thuần (#1027)
 
 Module `domain::analytics` không đọc đồng hồ, DB hay mạng: `now` và độ phủ của nguồn là tham số. Test kiểm điều này bằng cách quét mã nguồn.
@@ -539,5 +587,6 @@ Module `domain::analytics` không đọc đồng hồ, DB hay mạng: `now` và 
 | `period` | Ngày Việt Nam theo `VIEW_DAY_OFFSET` của Lượt xem. Kỳ 7/30 ngày trọn kết thúc ở ngày đã hết. Hôm nay tính tới watermark. Kỳ trước liền kề cùng độ dài. |
 | `reading` | Một `Status` cho mỗi số, theo thứ tự ưu tiên: chưa có nguồn, tắt, lỗi, chưa thu, ẩn, thiếu một phần, cũ, đã quan sát. `Cell` bỏ giá trị khi trạng thái không cho hiện số. Ngưỡng cũ `STALE_AFTER` = 15 phút. `assess_current` (#1032) cho số hiện tại tại watermark (bảng Top); `Incomplete` là bảng Top có thể thiếu dòng, lên wire là `partial` không khoảng phủ. |
 | `compare` | Chênh lệch tuyệt đối và `Ratio` giữ tử/mẫu. Từ 0 lên là `New`; hai số 0 là `Unchanged`. Không so khi một bên tạm tính, ẩn, lỗi hoặc thiếu kỳ. |
+| `contributors` | `LAGS` = 1/7/30, `KEPT_DAYS` = 35 (#1033). `Partition` cho dải cohort của tháng, tuần và phần còn lại theo ngày quay lại trong kỳ, không sớm hơn ngày cũ nhất còn giữ; `cohorts_to_compute` là các dải một lượt cần tính. |
 | `disclosure` | `MIN_WORKS` 5, `MIN_AUTHORS` 3, `MIN_COHORT` 10, `MIN_SEARCH_REQUESTS` 20. Tập ẩn của một phân hoạch rỗng hoặc có ít nhất hai ô. Phần còn lại lớn hơn 0 và qua ngưỡng theo cận dưới (một ô ẩn phải tự đạt ngưỡng); với cohort, phần còn lại phải vừa có người quay lại vừa có người không quay lại. Không còn ô nào hiện được thì chỉ trả tổng. Bảng hai chiều không thuộc luật này. |
 | `top` | Mỗi bảng một đơn vị. Xếp giảm dần, hòa theo khóa tăng dần, bỏ giá trị 0. `TOP_CANDIDATES` = 50; `exact` (#1032): bảng đúng khi job giữ ít hơn K ứng viên hoặc còn ít nhất 10 ứng viên đủ điều kiện. |

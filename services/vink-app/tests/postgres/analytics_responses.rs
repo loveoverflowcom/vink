@@ -601,7 +601,11 @@ async fn the_responses_source_purges_fails_and_switches_on_its_own(pool: PgPool)
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(disabled, [true, true]);
+    assert_eq!(
+        disabled,
+        [true, true, true],
+        "contributors, responses, views"
+    );
     pass_at(&pool, NOW + Duration::minutes(10)).await;
     let (_, watermark, failure) = state("responses").await;
     assert_eq!(
@@ -621,6 +625,13 @@ async fn the_responses_migration_rolls_back_and_reapplies_over_populated_data(po
     .await
     .unwrap();
 
+    // Backouts run newest first: the contributors source (#1033) is rolled back before this one.
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261231000000_analytics_contributors.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261230000000_analytics_responses.down.sql"
     ))
@@ -642,12 +653,12 @@ async fn the_responses_migration_rolls_back_and_reapplies_over_populated_data(po
         Ok(Pass::Done(_))
     ));
 
-    sqlx::raw_sql(include_str!(
-        "../../migrations/20261230000000_analytics_responses.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    for up in [
+        include_str!("../../migrations/20261230000000_analytics_responses.sql"),
+        include_str!("../../migrations/20261231000000_analytics_contributors.sql"),
+    ] {
+        sqlx::raw_sql(up).execute(&pool).await.unwrap();
+    }
     assert!(stored(&pool, "endorsed").await.is_empty());
     pass_at(&pool, NOW).await;
     assert_converged(&pool).await;

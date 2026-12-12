@@ -449,7 +449,10 @@ Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); 
             “Chưa tác phẩm nào có nhận xét công khai”
           Metrics — nhận xét gốc còn công khai, phản hồi còn công khai (có so sánh)
         Region #analytics-members — H2 “Thành viên” (ANL-M-10..12): tài khoản mới; người đóng góp trong
-          1/7/30 ngày; quay lại đóng góp sau 1/7/30 ngày (tỷ lệ kèm tử/mẫu)
+          1/7/30 ngày; quay lại đóng góp sau 1/7/30 ngày (tỷ lệ kèm “Tử/mẫu: a trên b người-ngày”; mẫu 0:
+          “Không có cohort trong kỳ”; hôm nay thêm “Hôm nay chưa kết thúc, nên chưa có ngày quay lại nào
+          để tính.”). Dưới các ô (#1033): hai câu Body Muted nói người đóng góp gồm gì (kể cả dữ liệu mẫu
+          nếu môi trường có seed, ANL-OD-02) và quay lại sau n ngày tính thế nào
         Region #analytics-search — H2 “Tìm kiếm” (ANL-M-13): tìm tác phẩm không có kết quả (tỷ lệ kèm tử/mẫu),
           mẫu bị mất
         Region #analytics-traffic — H2 “Traffic”, chỉ khi response có `dashboard_url` https: liên kết
@@ -502,7 +505,7 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 | `stale` | Số + “Số cũ, cập nhật lúc …”, kèm lý do nếu có | Chờ nguồn chạy lại |
 | `unavailable` | “Không đọc được nguồn” + lý do theo `reason` | “Đọc lại” |
 | `disabled` | “Đang tắt” + lý do (`serving_disabled`: máy chủ đang tắt phục vụ số Thống kê; `job_disabled`: job tổng hợp đang tắt) | Bật lại ở cấu hình server |
-| `not_implemented` | “Chưa có nguồn” | Lát của khối (#1033–#1035) |
+| `not_implemented` | “Chưa có nguồn” | Lát của khối (#1034–#1035) |
 | Trạng thái lạ trên wire | “Máy chủ báo trạng thái chưa hỗ trợ”, không số | — |
 | Cả lần đọc lỗi (mạng, 429, 503, 422) | InlineNotice + “Thử lại”. Nếu đang có số cùng kỳ: giữ số và ghi rõ đó là lần đọc trước | “Thử lại” |
 | Hết phiên, mất ghế | Response 401 hay `403 staff_ineligible` đưa về cổng phiên chung; shell và số bị gỡ | Đăng nhập lại |

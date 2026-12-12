@@ -38,6 +38,7 @@ use crate::domain::analytics::period::Period;
 use crate::domain::analytics::reading::{Cell, Status};
 use crate::persistence::analytics::{self, Failure};
 use content::ContentInput;
+use members::ContributorsInput;
 use responses::ResponsesInput;
 use views::ViewsInput;
 
@@ -154,10 +155,20 @@ async fn overview(
         Read::Failed(reason) => ResponsesInput::Failed(reason),
         Read::Done(read) => ResponsesInput::Read(read),
     };
+    let contributors_input = match read_block(analytics, "contributors", || {
+        analytics::contributors::read_contributors(pool, STATEMENT_TIMEOUT_MS)
+    })
+    .await
+    {
+        Read::Off => ContributorsInput::Off,
+        Read::Failed(reason) => ContributorsInput::Failed(reason),
+        Read::Done(read) => ContributorsInput::Read(read),
+    };
     let inputs = Inputs {
         views: &views_input,
         content: &content_input,
         responses: &responses_input,
+        contributors: &contributors_input,
     };
     Ok(Wired(overview_dto(
         period_dto,
@@ -207,6 +218,7 @@ struct Inputs<'a> {
     views: &'a ViewsInput,
     content: &'a ContentInput,
     responses: &'a ResponsesInput,
+    contributors: &'a ContributorsInput,
 }
 
 /// The response for `period`, given what the block reads obtained.
@@ -237,7 +249,7 @@ fn overview_dto(
         views: views::block(period, inputs.views, now),
         content: content::block(period, inputs.content, now),
         responses: responses::block(period, inputs.responses, now),
-        members: members::block(compared),
+        members: members::block(period, compared, inputs.contributors, now),
         search: search::block(),
         traffic: TrafficLinkDto {
             dashboard_url: traffic_url.map(str::to_owned),

@@ -419,57 +419,57 @@
     },
     "contributors_day": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-05T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 6,
       "change": null
     },
     "contributors_week": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-05T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 18,
       "change": null
     },
     "contributors_month": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-05T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 40,
       "change": null
     },
     "return_day_1": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-05T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "numerator": null,
-      "denominator": null
+      "numerator": 9,
+      "denominator": 30
     },
     "return_day_7": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "suppressed",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-05T17:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
@@ -479,15 +479,15 @@
     },
     "return_day_30": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
-        "covered_from": null,
-        "covered_until": null,
+        "state": "partial",
+        "as_of": "2026-12-10T04:56:00Z",
+        "coverage_from": "2026-11-05T17:00:00Z",
+        "covered_from": "2026-12-05T17:00:00Z",
+        "covered_until": "2026-12-09T17:00:00Z",
         "reason": null
       },
-      "numerator": null,
-      "denominator": null
+      "numerator": 6,
+      "denominator": 40
     }
   },
   "search": {

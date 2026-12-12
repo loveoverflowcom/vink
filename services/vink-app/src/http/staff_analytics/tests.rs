@@ -9,11 +9,16 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::content::ContentInput;
+use super::members::ContributorsInput;
 use super::responses::ResponsesInput;
 use super::views::{self, ViewsInput};
 use super::*;
-use crate::domain::analytics::period::PeriodKind;
+use crate::domain::analytics::contributors::{Cohorts, Partition, oldest_kept};
+use crate::domain::analytics::period::{PeriodKind, day_start};
 use crate::domain::analytics::window::Window;
+use crate::persistence::analytics::contributors::{
+    ContributorWindow, ContributorsRead, ReturnSample,
+};
 use crate::persistence::analytics::responses::{Board, CommentDay, ResponsesRead, TopCandidate};
 use crate::persistence::analytics::{
     AtomDay, ContentRead, ContentWindow, GroupDay, GroupKey, GroupLabel, SourceState, ViewDay,
@@ -275,19 +280,96 @@ fn with_candidates(candidates: Vec<TopCandidate>) -> ResponsesInput {
     })
 }
 
-fn overview_all(
+/// The contributors source of the fixture: the 35 days kept on 10/12 and a pass 4 minutes ago.
+fn contributors_source() -> SourceState {
+    SourceState {
+        coverage_from: Some(day_start(oldest_kept(date!(2026 - 12 - 10)).unwrap())),
+        ..fresh()
+    }
+}
+
+/// DAU/WAU/MAU ending 09/12 (6, 18, 40) and today so far (3, 17, 41).
+fn contributor_windows() -> Vec<ContributorWindow> {
+    [
+        (date!(2026 - 12 - 09), 1, 6),
+        (date!(2026 - 12 - 09), 7, 18),
+        (date!(2026 - 12 - 09), 30, 40),
+        (date!(2026 - 12 - 10), 1, 3),
+        (date!(2026 - 12 - 10), 7, 17),
+        (date!(2026 - 12 - 10), 30, 41),
+    ]
+    .into_iter()
+    .map(|(last, days, contributors)| ContributorWindow {
+        window: Window::new(last, days).unwrap(),
+        contributors,
+    })
+    .collect()
+}
+
+fn sample(cohorts: Cohorts, people: u64, size: u64, returned: u64) -> ReturnSample {
+    ReturnSample {
+        cohorts,
+        people,
+        size,
+        returned,
+    }
+}
+
+/// The cohort samples of the periods ending 09/12, as `(people, size, returned)` of the week, the
+/// rest and the month of each lag. D1: both parts pass ANL-07. D7: the week has 8 people, so it
+/// and the rest are hidden and only the month is shown. D30: the kept days cut the month to the
+/// week (06/11..09/11, returns from 06/12), partial.
+fn contributor_returns() -> Vec<ReturnSample> {
+    let last = date!(2026 - 12 - 09);
+    let oldest = oldest_kept(date!(2026 - 12 - 10)).unwrap();
+    let parts = |lag| Partition::of(last, oldest, lag);
+    let d1 = parts(1);
+    let d7 = parts(7);
+    let d30 = parts(30);
+    vec![
+        sample(d1.week.unwrap(), 12, 30, 9),
+        sample(d1.rest.unwrap(), 25, 80, 20),
+        sample(d1.month.unwrap(), 30, 110, 29),
+        sample(d7.week.unwrap(), 8, 20, 3),
+        sample(d7.rest.unwrap(), 20, 60, 10),
+        sample(d7.month.unwrap(), 24, 80, 13),
+        sample(d30.month.unwrap(), 15, 40, 6),
+    ]
+}
+
+fn contributors_read(source: SourceState) -> ContributorsInput {
+    ContributorsInput::Read(ContributorsRead {
+        source,
+        windows: contributor_windows(),
+        returns: contributor_returns(),
+    })
+}
+
+fn overview_every(
     period: PeriodDto,
     input: &ViewsInput,
     content: &ContentInput,
     responses: &ResponsesInput,
+    contributors: &ContributorsInput,
 ) -> OverviewDto {
     let resolved = Period::resolve(period.kind(), NOW).unwrap();
     let inputs = Inputs {
         views: input,
         content,
         responses,
+        contributors,
     };
     overview_dto(period, resolved, inputs, Some(TRAFFIC), NOW)
+}
+
+fn overview_all(
+    period: PeriodDto,
+    input: &ViewsInput,
+    content: &ContentInput,
+    responses: &ResponsesInput,
+) -> OverviewDto {
+    let contributors = contributors_read(contributors_source());
+    overview_every(period, input, content, responses, &contributors)
 }
 
 fn overview_with(period: PeriodDto, input: &ViewsInput, content: &ContentInput) -> OverviewDto {
@@ -679,8 +761,11 @@ fn a_thirty_day_period_reads_sixty_days() {
 fn unshipped_blocks_are_not_implemented_and_never_zero() {
     let overview = fixture_overview();
     let json = serde_json::to_value(&overview).unwrap();
-    for block in ["members", "search"] {
-        let mut stack = vec![&json[block]];
+    for (block, value) in [
+        ("members", &json["members"]["new_accounts"]),
+        ("search", &json["search"]),
+    ] {
+        let mut stack = vec![value];
         let mut cells = 0;
         while let Some(value) = stack.pop() {
             let Some(object) = value.as_object() else {
@@ -700,7 +785,6 @@ fn unshipped_blocks_are_not_implemented_and_never_zero() {
         }
         assert!(cells > 0, "{block}");
     }
-    assert_eq!(overview.members.contributors_day.change, None);
     assert_eq!(
         overview.members.new_accounts.change.unwrap().comparison,
         ComparisonDto::Unavailable
@@ -1303,4 +1387,317 @@ fn contradicting_candidates_make_the_table_unavailable() {
     let mut twice = candidates();
     twice[3].work = WORK_A;
     check(twice, |block| &block.top_endorsed);
+}
+
+// ---- contributors and their return (#1033) -------------------------------------------------
+
+fn members_of(period: PeriodDto, contributors: &ContributorsInput) -> MembersBlockDto {
+    let days = read(fresh(), rows(date!(2026 - 11 - 26), 14));
+    overview_every(
+        period,
+        &days,
+        &content_read(fresh()),
+        &responses_read(fresh()),
+        contributors,
+    )
+    .members
+}
+
+fn rate_of(rate: &RateDto) -> (StateDto, Option<i64>, Option<i64>) {
+    (rate.status.state, rate.numerator, rate.denominator)
+}
+
+fn with_returns(edit: impl FnOnce(&mut Vec<ReturnSample>)) -> ContributorsInput {
+    let mut returns = contributor_returns();
+    edit(&mut returns);
+    ContributorsInput::Read(ContributorsRead {
+        source: contributors_source(),
+        windows: contributor_windows(),
+        returns,
+    })
+}
+
+/// AC-01 (DTO): DAU/WAU/MAU are the windows ending at the period's last day, each one stored
+/// number (distinct over the window, never a sum of days), not hidden and not compared.
+#[test]
+fn contributors_are_the_windows_of_the_last_day_and_never_compared() {
+    let input = contributors_read(contributors_source());
+    for (period, expected) in [
+        (PeriodDto::Last7Days, [6, 18, 40]),
+        (PeriodDto::Last30Days, [6, 18, 40]),
+        (PeriodDto::Today, [3, 17, 41]),
+    ] {
+        let block = members_of(period, &input);
+        let counts = [
+            &block.contributors_day,
+            &block.contributors_week,
+            &block.contributors_month,
+        ];
+        for (count, value) in counts.into_iter().zip(expected) {
+            assert_eq!(count.status.state, StateDto::Observed, "{period:?}");
+            assert_eq!(count.value, Some(value), "{period:?}");
+            assert_eq!(count.change, None, "{period:?}");
+        }
+        assert_eq!(block.new_accounts.status.state, StateDto::NotImplemented);
+    }
+    // A window the pass did not compute is not 0.
+    let mut windows = contributor_windows();
+    windows.retain(|row| row.window.days() != 7);
+    let missing = ContributorsInput::Read(ContributorsRead {
+        source: contributors_source(),
+        windows,
+        returns: contributor_returns(),
+    });
+    let block = members_of(PeriodDto::Last7Days, &missing);
+    assert_eq!(block.contributors_week.status.state, StateDto::Unavailable);
+    assert_eq!(
+        block.contributors_week.status.reason,
+        Some(ReasonDto::NotComputed)
+    );
+    assert_eq!(block.contributors_week.value, None);
+    assert_eq!(block.contributors_day.value, Some(6));
+}
+
+/// AC-02/AC-03 (DTO): a rate sums the cohorts whose return day is in the period, shows numerator
+/// and denominator, is hidden below 10 people with the part that would give it back, and is
+/// partial where the kept days cut its cohorts. Today has no return day that has ended.
+#[test]
+fn a_return_rate_reads_the_cohorts_that_return_in_the_period() {
+    let input = contributors_read(contributors_source());
+    let week = members_of(PeriodDto::Last7Days, &input);
+    assert_eq!(
+        rate_of(&week.return_day_1),
+        (StateDto::Observed, Some(9), Some(30))
+    );
+    assert_eq!(
+        rate_of(&week.return_day_7),
+        (StateDto::Suppressed, None, None)
+    );
+    assert_eq!(
+        rate_of(&week.return_day_30),
+        (StateDto::Partial, Some(6), Some(40))
+    );
+    let covered = &week.return_day_30.status;
+    assert_eq!(
+        (
+            covered.covered_from.as_deref(),
+            covered.covered_until.as_deref()
+        ),
+        (Some("2026-12-05T17:00:00Z"), Some("2026-12-09T17:00:00Z"))
+    );
+
+    let month = members_of(PeriodDto::Last30Days, &input);
+    assert_eq!(
+        rate_of(&month.return_day_1),
+        (StateDto::Observed, Some(29), Some(110))
+    );
+    // D7 of 30 days: the cohorts before 06/11 are not kept, so the returns from 13/11 only.
+    assert_eq!(
+        rate_of(&month.return_day_7),
+        (StateDto::Partial, Some(13), Some(80))
+    );
+    assert_eq!(
+        month.return_day_7.status.covered_from.as_deref(),
+        Some("2026-11-12T17:00:00Z")
+    );
+    assert_eq!(
+        rate_of(&month.return_day_30),
+        (StateDto::Partial, Some(6), Some(40))
+    );
+
+    let today = members_of(PeriodDto::Today, &input);
+    for rate in [
+        &today.return_day_1,
+        &today.return_day_7,
+        &today.return_day_30,
+    ] {
+        assert_eq!(rate_of(rate), (StateDto::NotCollected, None, None));
+    }
+}
+
+/// ANL-07 beside the other period: a week that passes alone is hidden when the rest of the month
+/// does not, since the month minus the week would give the rest back.
+#[test]
+fn a_week_is_hidden_when_the_rest_of_the_month_would_follow_from_it() {
+    let last = date!(2026 - 12 - 09);
+    let oldest = oldest_kept(date!(2026 - 12 - 10)).unwrap();
+    let d1 = Partition::of(last, oldest, 1);
+    let small_rest = with_returns(|returns| {
+        for row in returns.iter_mut() {
+            if Some(row.cohorts) == d1.rest {
+                *row = sample(row.cohorts, 5, 80, 20);
+            }
+        }
+    });
+    let week = members_of(PeriodDto::Last7Days, &small_rest);
+    assert_eq!(
+        rate_of(&week.return_day_1),
+        (StateDto::Suppressed, None, None)
+    );
+    let month = members_of(PeriodDto::Last30Days, &small_rest);
+    assert_eq!(
+        rate_of(&month.return_day_1),
+        (StateDto::Observed, Some(29), Some(110))
+    );
+    // A month below 10 people hides every rate of its lag.
+    let small_month = with_returns(|returns| {
+        returns.retain(|row| row.cohorts.lag() != 1);
+        let week = d1.week.unwrap();
+        let rest = d1.rest.unwrap();
+        let month = d1.month.unwrap();
+        returns.extend([
+            sample(week, 4, 6, 1),
+            sample(rest, 5, 9, 2),
+            sample(month, 9, 15, 3),
+        ]);
+    });
+    for period in [PeriodDto::Last7Days, PeriodDto::Last30Days] {
+        let block = members_of(period, &small_month);
+        assert_eq!(
+            rate_of(&block.return_day_1),
+            (StateDto::Suppressed, None, None)
+        );
+    }
+}
+
+/// "Mẫu 0 → không có cohort": an empty sample is 0 of 0, never hidden and never a missing number.
+#[test]
+fn an_empty_sample_is_zero_of_zero() {
+    let last = date!(2026 - 12 - 09);
+    let oldest = oldest_kept(date!(2026 - 12 - 10)).unwrap();
+    let d1 = Partition::of(last, oldest, 1);
+    let empty_week = with_returns(|returns| {
+        returns.retain(|row| row.cohorts.lag() != 1);
+        returns.extend([
+            sample(d1.week.unwrap(), 0, 0, 0),
+            sample(d1.rest.unwrap(), 25, 80, 20),
+            sample(d1.month.unwrap(), 25, 80, 20),
+        ]);
+    });
+    let week = members_of(PeriodDto::Last7Days, &empty_week);
+    assert_eq!(
+        rate_of(&week.return_day_1),
+        (StateDto::Observed, Some(0), Some(0))
+    );
+    let month = members_of(PeriodDto::Last30Days, &empty_week);
+    assert_eq!(
+        rate_of(&month.return_day_1),
+        (StateDto::Observed, Some(20), Some(80))
+    );
+}
+
+/// A range the pass did not compute is `not_computed`; ranges that contradict each other are
+/// `inconsistent`. Neither is 0, and neither changes another lag.
+#[test]
+fn a_missing_or_contradicting_range_makes_the_rate_unavailable() {
+    let last = date!(2026 - 12 - 09);
+    let oldest = oldest_kept(date!(2026 - 12 - 10)).unwrap();
+    let d1 = Partition::of(last, oldest, 1);
+    let missing = with_returns(|returns| returns.retain(|row| Some(row.cohorts) != d1.rest));
+    let week = members_of(PeriodDto::Last7Days, &missing);
+    assert_eq!(
+        rate_of(&week.return_day_1),
+        (StateDto::Unavailable, None, None)
+    );
+    assert_eq!(
+        week.return_day_1.status.reason,
+        Some(ReasonDto::NotComputed)
+    );
+    assert_eq!(
+        rate_of(&week.return_day_30),
+        (StateDto::Partial, Some(6), Some(40))
+    );
+    let contradicting = with_returns(|returns| {
+        for row in returns.iter_mut() {
+            if Some(row.cohorts) == d1.week {
+                *row = sample(row.cohorts, 12, 31, 9);
+            }
+        }
+    });
+    let week = members_of(PeriodDto::Last7Days, &contradicting);
+    assert_eq!(
+        rate_of(&week.return_day_1),
+        (StateDto::Unavailable, None, None)
+    );
+    assert_eq!(
+        week.return_day_1.status.reason,
+        Some(ReasonDto::Inconsistent)
+    );
+    assert_eq!(week.contributors_week.value, Some(18));
+}
+
+/// The contributors source's own states reach every contributor number and no other block; new
+/// accounts stay not implemented.
+#[test]
+fn the_contributors_source_keeps_its_state_in_its_block() {
+    let never = SourceState {
+        coverage_from: None,
+        watermark: None,
+        ..fresh()
+    };
+    let stale = SourceState {
+        watermark: Some(NOW - Duration::minutes(40)),
+        failure: Some(Failure::Timeout),
+        ..contributors_source()
+    };
+    let job_off = SourceState {
+        job_disabled: true,
+        ..contributors_source()
+    };
+    let cases = [
+        (
+            ContributorsInput::Off,
+            StateDto::Disabled,
+            Some(ReasonDto::ServingDisabled),
+        ),
+        (
+            ContributorsInput::Failed(ReasonDto::ReadTimeout),
+            StateDto::Unavailable,
+            Some(ReasonDto::ReadTimeout),
+        ),
+        (contributors_read(never), StateDto::NotCollected, None),
+        (
+            contributors_read(job_off),
+            StateDto::Disabled,
+            Some(ReasonDto::JobDisabled),
+        ),
+        (
+            contributors_read(stale),
+            StateDto::Stale,
+            Some(ReasonDto::SourceTimeout),
+        ),
+    ];
+    let days = read(fresh(), rows(date!(2026 - 11 - 26), 14));
+    let reference = overview_all(
+        PeriodDto::Last7Days,
+        &days,
+        &content_read(fresh()),
+        &responses_read(fresh()),
+    );
+    for (input, state, reason) in cases {
+        let overview = overview_every(
+            PeriodDto::Last7Days,
+            &days,
+            &content_read(fresh()),
+            &responses_read(fresh()),
+            &input,
+        );
+        let block = &overview.members;
+        for status in [
+            &block.contributors_day.status,
+            &block.contributors_week.status,
+            &block.contributors_month.status,
+        ] {
+            assert_eq!((status.state, status.reason), (state, reason), "{input:?}");
+        }
+        let shows = state == StateDto::Stale;
+        assert_eq!(block.contributors_day.value.is_some(), shows, "{input:?}");
+        assert_eq!(block.return_day_1.numerator.is_some(), shows, "{input:?}");
+        if !shows {
+            assert_eq!(block.return_day_1.status.state, state, "{input:?}");
+        }
+        assert_eq!(block.new_accounts, reference.members.new_accounts);
+        assert_eq!(overview.views, reference.views);
+        assert_eq!(overview.responses, reference.responses);
+    }
 }

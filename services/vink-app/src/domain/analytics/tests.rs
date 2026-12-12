@@ -5,6 +5,7 @@ use time::macros::{date, datetime};
 use time::{Date, Duration, OffsetDateTime};
 
 use super::compare::{Change, NotComparable, Ratio, change, compare};
+use super::contributors::{Cohorts, KEPT_DAYS, LAGS, Partition, cohorts_to_compute, oldest_kept};
 use super::disclosure::{
     Atom, CohortCell, Disclosure, DisclosureError, MIN_AUTHORS, MIN_COHORT, MIN_SEARCH_REQUESTS,
     MIN_WORKS, ViewsCell, disclose_cohorts, disclose_overlapping, disclose_views,
@@ -902,6 +903,7 @@ fn the_rules_read_no_clock() {
         include_str!("disclosure.rs"),
         include_str!("top.rs"),
         include_str!("window.rs"),
+        include_str!("contributors.rs"),
         include_str!("../analytics.rs"),
     ];
     for source in sources {
@@ -1138,4 +1140,125 @@ proptest! {
             }
         }
     }
+}
+
+// ---- contributors and their return (#1033) -------------------------------------------------
+
+#[test]
+fn kept_days_and_lags_match_the_dictionary() {
+    let dictionary = include_str!("../../../../../docs/domains/analytics/metric-dictionary.md");
+    let kept = format!("trung gian theo người ≤ {KEPT_DAYS} ngày");
+    assert!(dictionary.contains(&kept), "{kept}");
+    assert!(dictionary.contains("n ∈ {1, 7, 30}"));
+    assert_eq!(LAGS, [1, 7, 30]);
+    assert_eq!(
+        oldest_kept(date!(2026 - 12 - 10)),
+        Some(date!(2026 - 11 - 06))
+    );
+}
+
+#[test]
+fn a_cohort_range_is_never_empty_and_only_for_a_defined_lag() {
+    let day = date!(2026 - 12 - 01);
+    assert!(Cohorts::new(day, day, 1).is_some());
+    assert!(Cohorts::new(day, day.previous_day().unwrap(), 1).is_none());
+    for lag in [0, 2, 14, 31, -1] {
+        assert!(Cohorts::new(day, day, lag).is_none(), "{lag}");
+    }
+    let range = Cohorts::new(day, date!(2026 - 12 - 03), 7).unwrap();
+    assert_eq!(range.first_return(), Some(date!(2026 - 12 - 08)));
+}
+
+/// ANL-07: a period counts the cohorts whose return day is one of its days; the week's cohorts
+/// are a part of the month's and the rest is the month minus the week.
+#[test]
+fn a_period_reads_the_cohorts_that_return_inside_it() {
+    let last = date!(2026 - 12 - 09);
+    let oldest = date!(2026 - 10 - 01);
+    let range = |first, end, lag| Some(Cohorts::new(first, end, lag).unwrap());
+    let d1 = Partition::of(last, oldest, 1);
+    assert_eq!(
+        d1.week,
+        range(date!(2026 - 12 - 02), date!(2026 - 12 - 08), 1)
+    );
+    assert_eq!(
+        d1.month,
+        range(date!(2026 - 11 - 09), date!(2026 - 12 - 08), 1)
+    );
+    assert_eq!(
+        d1.rest,
+        range(date!(2026 - 11 - 09), date!(2026 - 12 - 01), 1)
+    );
+    let d7 = Partition::of(last, oldest, 7);
+    assert_eq!(
+        d7.week,
+        range(date!(2026 - 11 - 26), date!(2026 - 12 - 02), 7)
+    );
+    assert_eq!(d7.of_period(7), d7.week);
+    assert_eq!(d7.of_period(30), d7.month);
+    let d30 = Partition::of(last, oldest, 30);
+    assert_eq!(
+        d30.month,
+        range(date!(2026 - 10 - 11), date!(2026 - 11 - 09), 30)
+    );
+    // Every return day of a range is a day of its period, and each lag splits the month in two.
+    for lag in LAGS {
+        let parts = Partition::of(last, oldest, lag);
+        let (week, month, rest) = (
+            parts.week.unwrap(),
+            parts.month.unwrap(),
+            parts.rest.unwrap(),
+        );
+        let back = |range: Cohorts| range.last() + Duration::days(i64::from(lag));
+        assert_eq!(back(week), last);
+        assert_eq!(back(month), last);
+        assert_eq!(week.first_return(), Some(date!(2026 - 12 - 03)));
+        assert_eq!(month.first_return(), Some(date!(2026 - 11 - 10)));
+        assert_eq!(rest.first(), month.first());
+        assert_eq!(rest.last().next_day(), Some(week.first()));
+    }
+}
+
+/// ANL-11: no cohort older than the oldest kept day. A range is cut there, and a part with no day
+/// left is absent.
+#[test]
+fn a_cohort_range_starts_no_earlier_than_the_oldest_kept_day() {
+    let today = date!(2026 - 12 - 10);
+    let oldest = oldest_kept(today).unwrap();
+    let last = today.previous_day().unwrap();
+    let d30 = Partition::of(last, oldest, 30);
+    let month = d30.month.unwrap();
+    assert_eq!(
+        (month.first(), month.last()),
+        (oldest, date!(2026 - 11 - 09))
+    );
+    assert_eq!(month.first_return(), Some(date!(2026 - 12 - 06)));
+    let week = d30.week.unwrap();
+    assert_eq!((week.first(), week.last()), (oldest, date!(2026 - 11 - 09)));
+    assert_eq!(
+        d30.rest, None,
+        "the rest of the month is older than the kept days"
+    );
+    assert_eq!(d30.ranges(), vec![month]);
+    // D1 and D7 fit in the kept days.
+    let d7 = Partition::of(last, oldest, 7).month.unwrap();
+    assert_eq!(d7.first(), date!(2026 - 11 - 03).max(oldest));
+}
+
+#[test]
+fn a_pass_computes_the_ranges_of_yesterday_and_today() {
+    let today = date!(2026 - 12 - 10);
+    let oldest = oldest_kept(today).unwrap();
+    let ranges = cohorts_to_compute(today);
+    for last in [today.previous_day().unwrap(), today] {
+        for lag in LAGS {
+            for range in Partition::of(last, oldest, lag).ranges() {
+                assert!(ranges.contains(&range), "{range:?}");
+            }
+        }
+    }
+    assert!(ranges.iter().all(|range| range.first() >= oldest));
+    let mut unique = ranges.clone();
+    unique.dedup();
+    assert_eq!(unique, ranges);
 }
