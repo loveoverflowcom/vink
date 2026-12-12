@@ -87,7 +87,7 @@ field và giá trị request trả cho IME trùng nhau, và không có lần kh�
 | Đóng bàn phím giữa từ, mở lại | `finish` ở `tiê`, rồi `setComposingRegion(0,3)` và gõ tiếp | `tiếng` | PASS |
 | Overlay lấy focus khi đang soạn | Mở dialog khi `khi` đang soạn, đóng dialog | Field tự chốt `khi` (IME không được hỏi), focus về vùng gõ, phiên nhập mới, gắn lại vùng soạn thành `khiến` | PASS |
 | Đổi theme khi đang soạn | Đổi sáng/tối giữa `thơ` | Composition giữ nguyên, không mở phiên mới | PASS |
-| Undo/redo phím cứng | Enter, gõ `tiếng Việt ` bằng IME, Ctrl+Z, Ctrl+Shift+Z | Ghi nhận: undo bỏ toàn bộ chữ IME từ lần phím cuối (`Khổ một\n`), redo trả lại cả hai từ | PASS (đặc tả hiện trạng) |
+| Undo/redo phím cứng | Enter, gõ `tiếng Việt ` bằng IME, Ctrl+Z rồi Ctrl+Shift+Z (Cmd trên macOS) | Ghi nhận: undo bỏ toàn bộ chữ IME từ lần phím cuối (`Khổ một\n`), redo trả lại cả hai từ | PASS (đặc tả hiện trạng) |
 | Đổi selection khi đang soạn | Chọn vị trí 1 khi `th` đang soạn | Field chốt `th`, báo IME (giá trị request trùng caller) | PASS |
 | IME bỏ qua báo đổi selection | Tiếp tục `setComposingText("tho")` | Ghi nhận: chèn tại con trỏ mới → `kthohổ th`. Bàn phím thật phải reset vùng soạn | PASS (đặc tả hiện trạng) |
 | Recreation Android | Đang soạn `thơ`, recreate | Chữ và selection còn; composition mất vì `TextFieldValue.Saver` không lưu nó | NOT_RUN (chỉ Android) |
@@ -109,7 +109,7 @@ field và giá trị request trả cho IME trùng nhau, và không có lần kh�
    `composition == null`. Phản hồi lưu đến muộn không được ghi đè giá trị đang soạn.
 3. **Blur là commit.** Mở overlay, đổi focus, recreation đều chốt phần đang soạn thành chữ thường
    (ví dụ `khi` chưa xong). Không mất chữ, nhưng Editor phải coi đó là chữ của tác giả.
-4. **Undo của field thô.** Trong phép đo, lệnh IME không tạo mốc undo riêng: Ctrl+Z bỏ cả hai từ
+4. **Undo của field thô.** Trong phép đo, lệnh IME không tạo mốc undo riêng: Ctrl+Z (Cmd+Z trên macOS) bỏ cả hai từ
    gõ bằng IME và về mốc của phím Enter trước đó. Nếu Bàn viết cần undo theo từ hoặc theo câu,
    Editor phải tự giữ lịch sử.
 5. **Đổi selection phụ thuộc bàn phím.** Field chốt và báo IME; nếu bàn phím bỏ qua, chữ chèn sai

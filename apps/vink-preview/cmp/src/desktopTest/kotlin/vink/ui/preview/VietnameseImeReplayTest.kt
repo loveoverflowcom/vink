@@ -147,13 +147,17 @@ class VietnameseImeReplayTest {
         for (batch in VietnameseImeWords.first { it.word == "Việt" }.keys(ImeDelivery.Composing)) send(session, batch)
         record("undo-redo", "typed", value.value)
         assertEquals("Khổ một\ntiếng Việt ", value.value.text)
-        onNodeWithTag("area").performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.Z); keyUp(Key.CtrlLeft) }
+        // Compose Desktop maps undo/redo to Cmd on macOS and to Ctrl elsewhere.
+        val mac = System.getProperty("os.name").startsWith("Mac")
+        val shortcut = if (mac) Key.MetaLeft else Key.CtrlLeft
+        val name = if (mac) "Cmd" else "Ctrl"
+        onNodeWithTag("area").performKeyInput { keyDown(shortcut); pressKey(Key.Z); keyUp(shortcut) }
         waitForIdle()
-        record("undo-redo", "Ctrl+Z", value.value)
+        record("undo-redo", "$name+Z", value.value)
         val undone = value.value
-        onNodeWithTag("area").performKeyInput { keyDown(Key.CtrlLeft); keyDown(Key.ShiftLeft); pressKey(Key.Z); keyUp(Key.ShiftLeft); keyUp(Key.CtrlLeft) }
+        onNodeWithTag("area").performKeyInput { keyDown(shortcut); keyDown(Key.ShiftLeft); pressKey(Key.Z); keyUp(Key.ShiftLeft); keyUp(shortcut) }
         waitForIdle()
-        record("undo-redo", "Ctrl+Shift+Z", value.value)
+        record("undo-redo", "$name+Shift+Z", value.value)
         // IME commands make no undo snapshot of their own: undo drops every word typed since the
         // last key command (Enter here), and redo brings them back together.
         assertEquals(TextFieldValue("Khổ một\n", TextRange(8)), undone)
