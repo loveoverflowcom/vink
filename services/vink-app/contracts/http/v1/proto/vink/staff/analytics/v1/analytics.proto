@@ -63,6 +63,8 @@ enum Reason {
   // The source's last complete pass did not compute this period's window (it is older than the
   // period); the next pass will.
   REASON_NOT_COMPUTED = 10;
+  // The App runs with search sampling switched off (`VINK_ANALYTICS_SEARCH=disabled`, #1035).
+  REASON_COLLECTION_DISABLED = 11;
 }
 
 message Status {
@@ -218,10 +220,27 @@ message MembersBlock {
   Rate return_day_30 = 7;
 }
 
-// ANL-M-13.
+// One group of ANL-M-13 (#1035): the observed searches that filtered by a public catalog tag of
+// the group (the tag itself, or the root theme of a child theme). A search filtered by several
+// groups counts in each, so the rows overlap and never add up to the site's rate.
+message SearchGroup {
+  // The tag's catalog identity and current label.
+  string tag_id = 1;
+  string label = 2;
+  Rate empty_results = 3;
+}
+
+// ANL-M-13 (#1035): searches of the public works API at the origin, one sample per successful
+// first page that had a query. A search whose period contains a coverage gap (a serving process
+// stopped before its last flush, or sampling was off) is PARTIAL without a span. Never compared.
 message SearchBlock {
+  // The empty first pages of the observed samples: numerator empty, denominator observed.
   Rate empty_results = 1;
+  // Samples dropped because the in-memory tally was full; never extrapolated into the rate.
   Count dropped_samples = 2;
+  // The groups with at least 20 observed samples in the period, most samples first, ties by
+  // `tag_id`; empty while `empty_results` shows no value.
+  repeated SearchGroup groups = 3;
 }
 
 // Q09: a link to the external traffic dashboard. It carries no number, so it has no State: the

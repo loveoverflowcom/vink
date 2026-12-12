@@ -366,6 +366,48 @@ async fn contributors_rows(pool: &PgPool) {
 /// 8 authors split into main groups and themes (`parts`), except 05/12 with 4 views from 2 works
 /// of 1 author; the content windows of `windows`; the responses of `responses_rows`; the
 /// contributors of `contributors_rows`; fresh at the request clock.
+/// The search samples of `http::staff_analytics::tests::search_read`: 500 observed, 60 empty and
+/// 3 dropped over 03/12–09/12; Thơ 120, Truyện ngắn 26, Tản văn 20 and Ký ức 19 (hidden).
+async fn search_rows(pool: &PgPool) {
+    sqlx::raw_sql("DELETE FROM analytics_search_days; DELETE FROM analytics_search_group_days")
+        .execute(pool)
+        .await
+        .unwrap();
+    let first = time::macros::date!(2026 - 12 - 03);
+    let requests = [70, 64, 80, 75, 66, 71, 74];
+    let empty = [9, 8, 10, 7, 9, 8, 9];
+    for n in 0..7 {
+        sqlx::query("INSERT INTO analytics_search_days VALUES ($1, $2, $3, $4)")
+            .bind(first + time::Duration::days(n as i64))
+            .bind(requests[n])
+            .bind(empty[n])
+            .bind(if n == 2 { 3_i64 } else { 0 })
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    for (n, requests, empty) in [(1, 120_i64, 18_i64), (3, 26, 9), (2, 20, 0), (0x12, 19, 7)] {
+        sqlx::query("INSERT INTO analytics_search_group_days VALUES ($1, $2, $3, $4)")
+            .bind(first + time::Duration::days(2))
+            .bind(tag(n))
+            .bind(requests)
+            .bind(empty)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "UPDATE analytics_search_state
+            SET coverage_from = $1, watermark = $2, run_id = NULL, run_until = NULL,
+                disabled_at = NULL, failure = NULL, failed_at = NULL",
+    )
+    .bind(datetime!(2026-11-20 03:00 UTC))
+    .bind(NOW - time::Duration::seconds(30))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn fixture_rows(pool: &PgPool) {
     let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM tags WHERE id = $1")
         .bind(tag(1))
@@ -391,6 +433,7 @@ async fn fixture_rows(pool: &PgPool) {
     windows(pool).await;
     responses_rows(pool).await;
     contributors_rows(pool).await;
+    search_rows(pool).await;
     source(
         pool,
         Some(datetime!(2026-11-01 00:00 UTC)),
@@ -709,13 +752,9 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         )
     };
     let unshipped = |body: &Value| {
-        for (block, cell) in [("members", "new_accounts"), ("search", "dropped_samples")] {
-            assert_eq!(
-                body[block][cell]["status"]["state"], "not_implemented",
-                "{block}"
-            );
-            assert!(body[block][cell]["value"].is_null());
-        }
+        let cell = &body["members"]["new_accounts"];
+        assert_eq!(cell["status"]["state"], "not_implemented", "{cell}");
+        assert!(cell["value"].is_null());
         assert_eq!(body["traffic"]["dashboard_url"], TRAFFIC);
     };
 
@@ -723,6 +762,10 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
     let body = week(&app).await;
     assert_eq!(state(&body), ("not_collected".into(), None));
     unshipped(&body);
+    // #1035: search samples have their own state, written by the serving process.
+    let search = &body["search"]["empty_results"];
+    assert_eq!(search["status"]["state"], "not_collected", "{search}");
+    assert!(search["denominator"].is_null());
     // #1032/#1033: the responses and contributors sources have their own states.
     for cell in [
         &body["responses"]["top_endorsed"],
@@ -818,6 +861,7 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
     );
     unshipped(&body);
     assert_eq!(body["responses"]["root_comments"]["value"], 21);
+    assert_eq!(body["search"]["empty_results"]["denominator"], 500);
     assert_eq!(
         body["responses"]["top_endorsed"]["top"][0]["title"],
         dev_seed::SAMPLE_TITLE

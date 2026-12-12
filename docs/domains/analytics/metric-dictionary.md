@@ -299,19 +299,19 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Ý nghĩa | Bao nhiêu lần người tìm tác phẩm không thấy gì. |
 | Công thức | Tử = mẫu có kết quả rỗng; mẫu = mẫu quan sát được (ANL-08); kèm số mẫu bị mất. |
 | Đơn vị | request tại origin |
-| Nguồn sự thật | Bộ đếm thụ động sau `discover_works` thành công ([api.rs](../../../services/vink-app/src/http/api.rs#L357-L365)) |
+| Nguồn sự thật | Bộ đếm thụ động sau `discover_works` thành công ([api.rs](../../../services/vink-app/src/http/api.rs#L357-L377)), trong bộ nhớ của `vink-app serve`, flush mỗi phút vào `analytics_search_*` ([chi tiết](implementation.md#tìm-kiếm-không-có-kết-quả-1035)) |
 | Owner | Khám phá (App); Analytics giữ rollup |
 | Quần thể | Trang đầu thành công có `q` |
-| Loại trừ | Feed mặc định, trang sau cursor, lỗi, tìm bản thảo/tác giả, kết quả CDN cache không tới origin |
+| Loại trừ | Feed mặc định, trang sau cursor, lỗi, tìm bản thảo/tác giả, kết quả CDN cache không tới origin, `HEAD`, prefetch/prerender trình duyệt đã báo (`Sec-Purpose`, `Purpose`, `X-Purpose`, `X-Moz`) |
 | Mốc thời gian | Thời điểm handler hoàn tất |
 | Múi giờ | Chung |
 | Chống trùng | Không (đơn vị là request) |
-| Kỳ so sánh | Chung |
-| Thiếu dữ liệu | Khởi động lại trước flush → khoảng thiếu phủ, `partial` |
-| Riêng tư / ẩn ô | Không text, hash của text, URL hay Referer ở bất kỳ đâu; nhóm < 20 request không hiện |
+| Kỳ so sánh | Không so: tỷ lệ, số mẫu mất và các nhóm không có `change` |
+| Thiếu dữ liệu | Tiến trình dừng trước flush cuối, hoặc thu mẫu đang tắt → khoảng thiếu phủ; kỳ chạm khoảng đó là `partial` không khoảng phủ. Thu mẫu tắt (`VINK_ANALYTICS_SEARCH=disabled`) → `disabled`, lý do `collection_disabled` |
+| Riêng tư / ẩn ô | Không text, hash của text, URL hay Referer ở bất kỳ đâu; nhóm < 20 request không hiện. Nhóm là tag lọc của request (chủ đề con tính dưới chủ đề gốc); một request lọc nhiều nhóm tính ở mỗi nhóm |
 | Độ trễ | Flush theo lô; mục tiêu như nguồn App |
 | Backfill | Không có (không giữ sự kiện thô) |
-| Giới hạn | Best-effort: mẫu rơi khi hàng đợi đầy được đếm, không ngoại suy. |
+| Giới hạn | Best-effort: mẫu rơi khi bộ đếm đầy được đếm, không ngoại suy. Chỉ request tới API: lần render SSR đầu của trang Khám phá gọi use case trực tiếp nên không là mẫu. |
 
 ## Phân loại R0
 
@@ -332,7 +332,7 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | ANL-OD-01 | “Tài khoản mới” có tính tài khoản về sau bị vô hiệu/xóa không? Identity xóa tài khoản bằng `disabled_at` và giữ hàng ([deletion.rs](../../../services/vink-identity/src/accounts/deletion.rs#L222)). | Giữ số đăng ký lịch sử: đếm theo `created_at`, không trừ tài khoản vô hiệu về sau. Số này chỉ là số tổng nên không giữ thêm dữ liệu cá nhân. Không dùng số tài khoản còn hiệu lực thay cho số đăng ký. | Nhãn và chú thích của ô ở #1034; không chặn RPC hay các lát khác |
 | ANL-OD-02 | Loại seed/test thế nào khi `principals` không có metadata nhận diện ([migration](../../../services/vink-app/migrations/20261030000000_literary_core.sql#L6-L10))? | R1 không loại theo từng principal và không suy từ email, tên hay ID. Dữ liệu `dev-seed` chỉ được áp ở profile local ([dev_seed.rs](../../../services/vink-app/src/dev_seed.rs#L1-L4)), nên production không có seed. Môi trường thử nghiệm có seed thì số của nó gồm seed. | Chú thích của #1033; không chặn triển khai |
 
-CHOICE-01 (nguồn lượt xem, #1026) và CHOICE-02 (bộ đếm Search, #1035) là lựa chọn kỹ thuật, chốt bằng số đo trong lát tương ứng.
+CHOICE-01 (nguồn lượt xem, #1026) và CHOICE-02 (bộ đếm Search, #1035) là lựa chọn kỹ thuật, chốt bằng số đo trong lát tương ứng. CHOICE-02 chọn A, bộ đếm hữu hạn trong bộ nhớ ([số đo](implementation.md#choice-02--bộ-đếm-search)).
 
 ## Bất biến và ranh giới
 

@@ -65,6 +65,8 @@ pub(crate) enum ReasonDto {
     ServingDisabled,
     JobDisabled,
     NotComputed,
+    /// The App runs with search sampling switched off (#1035).
+    CollectionDisabled,
 }
 
 /// What the source reported, shared by every number of a block.
@@ -274,14 +276,6 @@ impl RateDto {
             denominator: None,
         }
     }
-
-    pub(crate) fn not_implemented() -> Self {
-        Self {
-            status: StatusDto::not_implemented(),
-            numerator: None,
-            denominator: None,
-        }
-    }
 }
 
 /// What a row of a group table counts.
@@ -379,10 +373,19 @@ pub(crate) struct MembersBlockDto {
     pub(crate) return_day_30: RateDto,
 }
 
+/// One group of the search block (#1035): a tag's identity, its current label and its rate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct SearchGroupDto {
+    pub(crate) tag_id: String,
+    pub(crate) label: String,
+    pub(crate) empty_results: RateDto,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct SearchBlockDto {
     pub(crate) empty_results: RateDto,
     pub(crate) dropped_samples: CountDto,
+    pub(crate) groups: Vec<SearchGroupDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

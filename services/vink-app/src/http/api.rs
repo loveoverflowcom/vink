@@ -25,6 +25,7 @@ use super::contract::{
 };
 use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{Actor, ApiError, AppState};
+use crate::analytics_search::SearchSample;
 use crate::application::catalog::{ListTags, SearchTags};
 use crate::application::discovery::DiscoverWorks;
 use crate::application::discussion::{SetCommentsMode, SubmitComment};
@@ -356,12 +357,35 @@ fn works_query(raw: Option<&str>) -> Result<DiscoverWorks, ApiError> {
 /// is evaluated against `If-None-Match` (GET and HEAD share this handler).
 async fn list_works(
     State(state): State<AppState>,
+    method: Method,
     RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let search = works_query(raw.as_deref())?;
+    // The use case treats a blank cursor as absent: that is a first page too.
+    let first_page = search.cursor.as_deref().is_none_or(|c| c.trim().is_empty());
     let page = state.vink.discover_works(search).await?;
+    // ANL-08 (#1035): only a successful first page of a query, asked by a client that means it.
+    // `record` is synchronous and touches no I/O; the query text is not passed on.
+    if first_page
+        && method == Method::GET
+        && !speculative(&headers)
+        && let Some(sample) = SearchSample::of_first_page(&page)
+    {
+        state.search_samples.record(&sample);
+    }
     conditional::respond_wired(&headers, &WorkList::from(&page))
+}
+
+/// A prefetch or prerender the browser announced (`Sec-Purpose`, `Purpose`, `X-Purpose`,
+/// `X-Moz: prefetch`): nobody has searched yet.
+fn speculative(headers: &HeaderMap) -> bool {
+    ["sec-purpose", "purpose", "x-purpose"]
+        .iter()
+        .any(|name| headers.contains_key(*name))
+        || headers
+            .get("x-moz")
+            .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"prefetch"))
 }
 
 async fn get_publication(

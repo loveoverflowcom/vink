@@ -453,8 +453,14 @@ Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); 
           “Không có cohort trong kỳ”; hôm nay thêm “Hôm nay chưa kết thúc, nên chưa có ngày quay lại nào
           để tính.”). Dưới các ô (#1033): hai câu Body Muted nói người đóng góp gồm gì (kể cả dữ liệu mẫu
           nếu môi trường có seed, ANL-OD-02) và quay lại sau n ngày tính thế nào
-        Region #analytics-search — H2 “Tìm kiếm” (ANL-M-13): tìm tác phẩm không có kết quả (tỷ lệ kèm tử/mẫu),
-          mẫu bị mất
+        Region #analytics-search — H2 “Tìm kiếm” (ANL-M-13): tìm tác phẩm không có kết quả (tỷ lệ kèm tử/mẫu
+          “lượt tìm”), mẫu bị mất. Kỳ có khoảng thiếu phủ thêm “Có khoảng máy chủ dừng trước khi ghi mẫu trong
+          kỳ: thiếu một số mẫu, không rõ bao nhiêu.” (#1035)
+          Table #analytics-search-groups — caption “Theo nhóm đã lọc”, cột Nhóm | Không có kết quả; ô cuối là
+            % rồi “a trên b lượt tìm”; dưới bảng “Chỉ hiện nhóm có từ 20 lượt tìm. Một lượt tìm lọc nhiều nhóm được
+            tính ở mỗi nhóm, nên các dòng không cộng thành tổng.” Tỷ lệ chung có số mà không nhóm nào đủ 20: một
+            câu “Chưa nhóm nào có từ 20 lượt tìm trong kỳ.”; tỷ lệ chung không có số: không vẽ gì thêm
+          Dưới khối: hai câu Body Muted nói mẫu là gì (không giữ từ khóa) và mẫu mất không ngoại suy
         Region #analytics-traffic — H2 “Traffic”, chỉ khi response có `dashboard_url` https: liên kết
           “Mở dashboard traffic” (tab mới, rel="noopener noreferrer") và một câu “traffic thô của nhà
           cung cấp, không phải số độc giả”
