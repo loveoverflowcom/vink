@@ -77,3 +77,13 @@ val verifyDependencyGraph by tasks.registering {
 }
 
 tasks.named("check") { dependsOn(verifyDependencyGraph) }
+
+// The read lifecycle replays the Web Quint vectors in place (#1057): a regenerated fixture
+// reruns the JVM tests, and no copy can drift from the oracle.
+val readLifecycleVectors = layout.projectDirectory.dir("../../vink-web/behavior")
+tasks.named<Test>("jvmTest") {
+    inputs.files(readLifecycleVectors.asFileTree.matching { include("read-lifecycle-*.json") })
+        .withPropertyName("readLifecycleVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("vink.readLifecycleVectors", readLifecycleVectors.asFile.absolutePath)
+}
