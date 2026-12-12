@@ -6,7 +6,7 @@
 package vink.ui
 
 object VinkCatalog {
-    const val VERSION: String = "0.12.0"
+    const val VERSION: String = "0.13.0"
     val statuses: List<String> = listOf("implemented-unverified", "unsupported", "verified")
     val families: List<Pair<String, String>> = listOf("foundation" to "Nền tảng", "text" to "Chữ", "layout" to "Bố cục", "action" to "Hành động", "field" to "Nhập và chọn", "identity" to "Danh tính và hình ảnh", "state" to "Trạng thái và phản hồi", "navigation" to "Điều hướng và khung", "composition" to "Kết hợp", "screen" to "Màn Vink — Mẫu")
 
@@ -510,8 +510,8 @@ object VinkCatalog {
             id = "composition.interaction",
             family = "composition",
             label = "Tương tác native [Mẫu]",
-            summary = "IME Next/Search/Done, clear-focus, motion chip và dialog/sheet controlled; không kết nối dịch vụ.",
-            scenarios = listOf(Scenario("default", "Form và dialog"), Scenario("sheet", "Sheet cuộn, không kéo để đóng"), Scenario("explicit", "Chỉ đóng bằng thao tác tường minh")),
+            summary = "IME Next/Search/Done, clear-focus, motion chip và dialog/sheet controlled; vùng gõ tiếng Việt hiện composition, commit và dạng Unicode; không kết nối dịch vụ.",
+            scenarios = listOf(Scenario("default", "Form và dialog"), Scenario("sheet", "Sheet cuộn, không kéo để đóng"), Scenario("explicit", "Chỉ đóng bằng thao tác tường minh"), Scenario("ime", "Gõ tiếng Việt: khổ thơ, composition và NFC/NFD")),
             leptos = "unsupported",
             cmp = "implemented-unverified",
         ),

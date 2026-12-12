@@ -2,8 +2,12 @@
 
 Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ). API Kotlin và runtime native có phạm vi kiểm chứng riêng.
 
-Token source hiện hành 0.9.1, catalog 0.12.0, API admission map 0.5.0. Package nội bộ chưa phát
+Token source hiện hành 0.9.1, catalog 0.13.0, API admission map 0.5.0. Package nội bộ chưa phát
 hành registry.
+
+Spike IME (#1056, catalog 0.13.0): `composition.interaction` thêm kịch bản `ime` (vùng thơ, dòng đo
+composition và dạng Unicode). Chỉ thêm kịch bản diagnostic; không đổi component, token hay API.
+[Ma trận và kết luận](../../../docs/design-system/vietnamese-ime.md).
 
 Mobile Reader (#1055, token 0.9.1): patch thêm cặp contrast `primary` trên `primary-container`
 (≥3:1, thanh EdgeProgress trên track); không đổi giá trị hay role. CMP thêm `PendingRecovery`,

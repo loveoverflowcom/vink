@@ -5,7 +5,7 @@
 
 use crate::values::{CatalogEntry, Scenario};
 
-pub const CATALOG_VERSION: &str = "0.12.0";
+pub const CATALOG_VERSION: &str = "0.13.0";
 pub const STATUSES: &[&str] = &["implemented-unverified", "unsupported", "verified"];
 pub const FAMILIES: &[(&str, &str)] = &[("foundation", "Nền tảng"), ("text", "Chữ"), ("layout", "Bố cục"), ("action", "Hành động"), ("field", "Nhập và chọn"), ("identity", "Danh tính và hình ảnh"), ("state", "Trạng thái và phản hồi"), ("navigation", "Điều hướng và khung"), ("composition", "Kết hợp"), ("screen", "Màn Vink — Mẫu")];
 
@@ -1452,7 +1452,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
         id: "composition.interaction",
         family: "composition",
         label: "Tương tác native [Mẫu]",
-        summary: "IME Next/Search/Done, clear-focus, motion chip và dialog/sheet controlled; không kết nối dịch vụ.",
+        summary: "IME Next/Search/Done, clear-focus, motion chip và dialog/sheet controlled; vùng gõ tiếng Việt hiện composition, commit và dạng Unicode; không kết nối dịch vụ.",
         scenarios: &[
             Scenario {
                 id: "default",
@@ -1465,6 +1465,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
             Scenario {
                 id: "explicit",
                 label: "Chỉ đóng bằng thao tác tường minh",
+            },
+            Scenario {
+                id: "ime",
+                label: "Gõ tiếng Việt: khổ thơ, composition và NFC/NFD",
             },
         ],
         leptos: "unsupported",

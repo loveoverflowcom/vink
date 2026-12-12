@@ -1,0 +1,133 @@
+# Bộ gõ tiếng Việt trên CMP · spike #1056
+
+Ngày 12/12/2026 (UTC+07), base `develop@a7664d2445ded9ab0ef443524d801c6497c14b62`. Thuộc
+[EPIC #1052](https://github.com/loveoverflowcom/vink/issues/1052) · PR 03. Phạm vi là
+`VinkTextArea` của `:ui`, recipe `composition.interaction/ime` trong `:diagnostics` và hai host
+chẩn đoán. Không có Editor native, lưu nháp hay tài khoản; chính sách nháp thuộc luồng Bàn viết.
+Yêu cầu nguồn: [WR-02](../domains/writing/README.md#wr-02). Hợp đồng field:
+[interaction foundation](interaction-foundation.md).
+
+## Hai lớp bằng chứng
+
+| Lớp | Đi qua | Không đi qua |
+| --- | --- | --- |
+| Replay dưới bàn phím | Request nhập liệu thật của `VinkTextArea`: Desktop/iOS dùng chung `PlatformTextInputMethodRequest` (skiko), Android dùng `InputConnection` của view đang focus. Lệnh gửi theo lô như bộ gõ: `setComposingText`, `commitText`, `deleteSurroundingText`, `finishComposingText`, `setComposingRegion`, `setSelection` | Bàn phím thật, adapter UIKit/AWT phía trên request, `InputMethodManager`. Không phân biệt được Telex với VNI vì field chỉ thấy khung chữ |
+| Bàn phím thật | Người gõ trên thiết bị, đọc dòng đo `ime-probe` và nhật ký `ime-log` của recipe | Chưa chạy ở lát này (bảng AC-01) |
+
+Telex và VNI khác phím nhưng cho cùng khung chữ, ví dụ `tieengs` / `tie6ng1` →
+`t, ti, tie, tiê, tiên, tiêng, tiếng`. Năm từ mẫu ở
+[ImeReplay.kt](../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/ImeReplay.kt)
+đi qua hai kiểu gửi: **vùng soạn** (mỗi phím thay vùng composition, dấu cách chốt từ) và **xóa rồi
+chốt** (không vùng soạn, mỗi phím xóa khung trước rồi commit khung mới).
+
+## Recipe `composition.interaction/ime`
+
+```text
+InteractionSpecimen/ime
+  Ghi chú — Mẫu gõ tiếng Việt · không lưu hoặc gửi dữ liệu
+  TextArea #ime-area — Khổ thơ thử bộ gõ [Mẫu], 6 dòng, 2 khổ, “hương” ở khổ 2 dạng NFD
+  Dòng đo #ime-probe — Độ dài · chọn a–b · đang soạn c–d «…» | không soạn · NFC | có dấu tổ hợp
+  Nhật ký #ime-log — 4 thay đổi gần nhất: soạn «…» | chốt vùng soạn | chốt, chữ đổi | sửa chữ | chọn
+  Nút Tonal #ime-overlay → Dialog “Bảng chen ngang [Mẫu]” [Đóng, quay lại vùng gõ] → focus về #ime-area
+```
+
+Caller giữ `TextFieldValue` bằng `rememberSaveable(TextFieldValue.Saver)`, không chuẩn hóa hay cắt
+chữ. Catalog 0.13.0 thêm kịch bản; Leptos vẫn `unsupported` cho entry native này.
+
+```sh
+# Replay Desktop (JVM) cùng các test CMP khác; trace JSON Lines ở apps/vink-preview/cmp/build/captures/ime-replay
+cargo xtask ui-preview cmp verify
+# Host native, gõ tay theo bảng AC-01
+VINK_UI_ENTRY=composition.interaction VINK_UI_SCENARIO=ime cargo xtask ui-preview android run
+VINK_UI_ENTRY=composition.interaction VINK_UI_SCENARIO=ime VINK_UI_IOS_DEVICE=<UDID> cargo xtask ui-preview ios run
+```
+
+Gõ tay: mở recipe, chạm cuối dòng 1, gõ Telex rồi VNI từng từ “tiếng Việt đường khổ thơ”. Khi gõ,
+dòng đo phải hiện `đang soạn …` (bộ gõ có vùng soạn) hoặc chỉ `sửa chữ` (bộ gõ xóa rồi chốt).
+Ghi lại dòng đo và nhật ký cho từng ca AC-02, kèm ảnh nếu lệch.
+
+## AC-01 · Ma trận thiết bị, bàn phím, chế độ gõ
+
+| Nền | Thiết bị / OS | Bàn phím | Telex | VNI | Điều kiện làm lại |
+| --- | --- | --- | --- | --- | --- |
+| Desktop JVM (skiko) | Linux, JDK 21, Compose 1.13.0 offscreen | Replay | PASS | PASS | — |
+| Android | — | Replay `ImeReplayTest` | COMPILED, NOT_RUN | COMPILED, NOT_RUN | Cần build được APK (#1053, xem dưới) và emulator/thiết bị: `cargo xtask ui-preview android verify` |
+| Android | — | Gboard | NOT_RUN | NOT_RUN | Thiết bị hoặc emulator có Play Store; bật tiếng Việt, chọn Telex/VNI trong cài đặt Gboard |
+| Android | — | Laban Key | NOT_RUN | NOT_RUN | Cài từ Play Store, đặt làm bàn phím mặc định |
+| Android | — | Samsung Keyboard | NOT_RUN | NOT_RUN | Thiết bị Galaxy (One UI), thêm ngôn ngữ tiếng Việt |
+| iOS | — | Bàn phím tiếng Việt hệ thống | NOT_RUN | NOT_RUN | macOS + Xcode, simulator iOS 16+; thêm Vietnamese trong Settings › General › Keyboard; `cargo xtask ui-preview ios run` |
+| iOS | — | Replay Kotlin/Native | UNSUPPORTED ở lát này | UNSUPPORTED | Chưa có `iosTest` dùng `runComposeUiTest`; Desktop đã đi qua cùng request skiko |
+
+Ghi mỗi lượt gõ tay: tên máy, phiên bản OS, tên và phiên bản bàn phím, chế độ, SHA, ca, dòng đo
+mong đợi/thực nhận. Phiên này chạy trên Linux không có KVM, Xcode hay thiết bị.
+
+**Chặn Android:** `assembleDebug` của `:androidDiagnostic` dừng ở `checkDebugAarMetadata`: Material3
+1.13.0 kéo `androidx.compose.material3:material3-android:1.5.0`, cần compileSdk 37 và AGP 9.1.0,
+còn build đang ở compileSdk 36, AGP 8.11.1. Đây là pin hiện có trên base, thuộc PR 00
+[#1053](https://github.com/loveoverflowcom/vink/issues/1053). Kotlin của host và test Android biên
+dịch được khi bỏ qua bước kiểm AAR này; đó chỉ là bằng chứng compile.
+
+## AC-02 · Composition và commit
+
+Cột “Desktop” là kết quả replay qua request skiko. Android replay cùng ca nhưng chưa chạy.
+Mọi ca có caller giữ nguyên `TextFieldValue` đều không mất chữ; mỗi bước, caller, semantics của
+field và giá trị request trả cho IME trùng nhau, và không có lần khởi động lại phiên nhập.
+
+| Ca | Lệnh IME (rút gọn) | Mong đợi | Desktop |
+| --- | --- | --- | --- |
+| Gõ từng phím, vùng soạn | `setComposingText` mỗi khung, `commitText("tiếng ")` | `tiếng Việt đường `, con trỏ 17, mỗi phím một lần cập nhật composition rồi một commit | PASS |
+| Gõ từng phím, xóa rồi chốt | `deleteSurroundingText(n,0)` + `commitText(khung)` | Cùng chữ, không có composition | PASS |
+| 5 từ × 2 kiểu × NFC/NFD | Khung đã chuẩn hóa NFC hoặc NFD | Giữ nguyên dạng nhận được; NFD không bị gộp | PASS 20/20 |
+| Thêm dấu giữa từ | Con trỏ trong `Viêt`: `setComposingRegion(6,10)`, `setComposingText("Việt")`, `finish` | `Tiếng Việt`, con trỏ 10 | PASS |
+| Sửa dấu từ đã chốt | `setComposingRegion(0,5)`, `setComposingText("Tiếng")` trên `Tiềng` | `Tiếng Việt` | PASS |
+| Bộ gõ dời con trỏ | `setSelection(4,4)` rồi gõ `mới` | `khổ mới thơ`, con trỏ 8 | PASS |
+| Dán NFC rồi NFD | `commitText` hai dòng | Hai dòng giữ đúng dạng, con trỏ 47 | PASS |
+| Xuống dòng, cách khổ | `finish`, `commitText("\n\n")`, gõ tiếp | `khổ\n\nthơ\n` | PASS |
+| Enter giữa composition | Phím Enter khi đang soạn `tiên` | Field chốt `tiên` trước rồi mới xuống dòng | PASS |
+| Đóng bàn phím giữa từ, mở lại | `finish` ở `tiê`, rồi `setComposingRegion(0,3)` và gõ tiếp | `tiếng` | PASS |
+| Overlay lấy focus khi đang soạn | Mở dialog khi `khi` đang soạn, đóng dialog | Field tự chốt `khi` (IME không được hỏi), focus về vùng gõ, phiên nhập mới, gắn lại vùng soạn thành `khiến` | PASS |
+| Đổi theme khi đang soạn | Đổi sáng/tối giữa `thơ` | Composition giữ nguyên, không mở phiên mới | PASS |
+| Undo/redo phím cứng | Enter, gõ `tiếng Việt ` bằng IME, Ctrl+Z rồi Ctrl+Shift+Z (Cmd trên macOS) | Ghi nhận: undo bỏ toàn bộ chữ IME từ lần phím cuối (`Khổ một\n`), redo trả lại cả hai từ | PASS (đặc tả hiện trạng) |
+| Đổi selection khi đang soạn | Chọn vị trí 1 khi `th` đang soạn | Field chốt `th`, báo IME (giá trị request trùng caller) | PASS |
+| IME bỏ qua báo đổi selection | Tiếp tục `setComposingText("tho")` | Ghi nhận: chèn tại con trỏ mới → `kthohổ th`. Bàn phím thật phải reset vùng soạn | PASS (đặc tả hiện trạng) |
+| Recreation Android | Đang soạn `thơ`, recreate | Chữ và selection còn; composition mất vì `TextFieldValue.Saver` không lưu nó | NOT_RUN (chỉ Android) |
+
+Đối chứng âm, chứng minh replay bắt được lỗi caller:
+
+| Caller sai | Kết quả |
+| --- | --- |
+| Dựng lại `TextFieldValue(it.text)` (round-trip String) | Gõ `tiên` thành `tiêntiêtietit`, con trỏ 0 |
+| Chuẩn hóa NFC trong `onValueChange` khi bộ gõ gửi NFD | Gõ `tiếng ` thành `tiêtiêntiêngtiếngtiếng ` |
+
+## AC-03 · Kết luận cho Editor
+
+1. **Giữ nguyên `TextFieldValue`.** Editor nhận và trả đúng giá trị field đưa ra, kể cả
+   `composition`. Không round-trip qua String, không NFC/trim trong vòng nhập. Hai đối chứng âm cho
+   thấy chữ bị lặp ngay. Văn bản nguồn giữ nguyên văn theo
+   [VDR-DOCUMENT-SOURCE-FORMAT@r2](../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml).
+2. **Chỉ đọc chữ đã chốt để lưu hay gửi.** Autosave và gửi đọc `value.text` khi
+   `composition == null`. Phản hồi lưu đến muộn không được ghi đè giá trị đang soạn.
+3. **Blur là commit.** Mở overlay, đổi focus, recreation đều chốt phần đang soạn thành chữ thường
+   (ví dụ `khi` chưa xong). Không mất chữ, nhưng Editor phải coi đó là chữ của tác giả.
+4. **Undo của field thô.** Trong phép đo, lệnh IME không tạo mốc undo riêng: Ctrl+Z (Cmd+Z trên macOS) bỏ cả hai từ
+   gõ bằng IME và về mốc của phím Enter trước đó. Nếu Bàn viết cần undo theo từ hoặc theo câu,
+   Editor phải tự giữ lịch sử.
+5. **Đổi selection phụ thuộc bàn phím.** Field chốt và báo IME; nếu bàn phím bỏ qua, chữ chèn sai
+   chỗ. Đây là ca ưu tiên khi gõ tay với Gboard, Laban Key, Samsung và iOS.
+6. **Theme và host utility không động tới phiên nhập.** Giữ một call site cho vùng gõ.
+
+Giới hạn: replay không mô phỏng bàn phím nào và không thay quan sát thật. Undo chỉ đo bằng phím
+cứng trên Desktop. Android chưa chạy runtime và iOS chưa có bằng chứng native. Lát này không sửa
+Editor và không đổi `VinkFields.kt`.
+
+## Phép kiểm
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `gradlew :preview:desktopTest --tests vink.ui.preview.VietnameseImeReplayTest` | PASS 9/9 |
+| `gradlew :diagnostics:desktopTest` (`ImeReplayTest`, `ReplayTest`…) | PASS |
+| `gradlew -Pvink.ui.nativeTargets=true :androidDiagnostic:compileDebugAndroidTestKotlin -x …checkDebugAarMetadata -x …checkDebugAndroidTestAarMetadata` (SDK 36) | PASS, chỉ compile |
+| `gradlew -Pvink.ui.nativeTargets=true :androidDiagnostic:assembleDebug` | FAIL ở `checkDebugAarMetadata`, chặn bởi #1053 |
+| `cargo xtask ui-preview android verify`, `ios verify`, gõ tay | NOT_RUN: không có emulator/KVM, Xcode hay thiết bị |
+
+SHA của mã và kết quả từng lệnh ở PR của #1056.
