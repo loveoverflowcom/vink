@@ -11,8 +11,9 @@ Keep this skill primary; open references and sibling skills only by trigger.
 
 Vink has shared `:ui`/`:patterns` libraries, `:diagnostics` specimens, JVM Desktop `:preview`
 (`apps/vink-preview/cmp`) and opt-in `androidDiagnostic`/`iosDiagnostic` hosts. There is **no native
-product app**, account/session, draft persistence or service-backed native editor; `[Mẫu]` recipes
-remain samples. Never scaffold a native app or copy Web/Cantos services.
+product app** shell, account/session, draft persistence or service-backed native editor; `[Mẫu]`
+recipes remain samples. Never scaffold a native app or copy Web/Cantos services. Product
+`:core`/`:shared` (`apps/vink-mobile`, #1052) follow their [guide](../../../apps/vink-mobile/AGENTS.md).
 
 When a native product caller exists, its network adapter consumes the provider's versioned
 Protobuf schema and binary fixtures. Keep generated messages and HTTP dependencies out of

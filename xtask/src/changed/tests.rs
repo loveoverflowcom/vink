@@ -587,6 +587,12 @@ fn matrix() -> Vec<Case> {
             &["verify web"],
             false,
         ),
+        c(
+            &["apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/reader/Reader.kt"],
+            &["ui-preview cmp verify", "verify static repo"],
+            &["verify web", "verify preview"],
+            false,
+        ),
         // xtask: owner tests plus the lanes each module implements.
         c(
             &["xtask/src/changed/rules.rs", "xtask/tests/scoped_cli.rs"],

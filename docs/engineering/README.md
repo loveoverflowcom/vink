@@ -67,7 +67,7 @@ Lệnh theo phạm vi (`build api`, `dev web`, `verify unit app --filter …`,
 | `cargo xtask dev` | Build, migrate, chạy Identity (nếu có `VINK_IDENTITY_SOCKET`) rồi server ở `VINK_BIND` |
 | `cargo xtask decision --help` | Tra quyết định, diff revision, proposal/signoff ([kho TOML](../decisions/README.md)) |
 | `cargo xtask ui-tokens [--check]` | Validate nguồn UI system và sinh CSS/Rust/Kotlin; `--check` không ghi |
-| `cargo xtask ui-preview leptos\|cmp build\|run\|verify` | Preview Leptos (loopback `127.0.0.1:3019`) và CMP Desktop; `verify` chụp và kiểm catalog |
+| `cargo xtask ui-preview leptos\|cmp build\|run\|verify` | Preview Leptos (loopback `127.0.0.1:3019`) và CMP Desktop; `verify` chụp và kiểm catalog. `cmp verify` chạy cả test JVM và guard đồ thị của `:core`/`:shared` mobile |
 | `cargo xtask verify quick` | fmt, clippy (ssr/hydrate/csr/preview), unit/contract/doctests, `ui-tokens --check`, repository guards (decisions, skills, links, boundaries, fonts, brand, editor pins, Tailwind, secrets, bloat) |
 | `cargo xtask verify postgres` | Integration tests Store/App/Identity/Notifications trên PostgreSQL thật, provisioning, backup/restore, binary thật |
 | `cargo xtask verify discussion` | Quint (lockfile 0.33.1): typecheck, simulation, negative controls, drift, replay Rust production có tên |
@@ -144,6 +144,8 @@ apps/vink-web/            crate vink-web: route, view Leptos, DTO consumer, CSS;
                           assets/{fonts,brand,empty}/ có provenance, e2e/ browser smoke (CDP), behavior/ model Web
 apps/vink-preview/        Preview (Leptos + CMP Desktop): specimen/mock/demo, không service, không ship
                           cùng Product ([ranh giới](web-preview-boundary.md))
+apps/vink-mobile/         sản phẩm mobile: Gradle :core (model, state thuần Kotlin), :shared (data,
+                          runtime, UI Compose); app → :shared → :core, UI → :patterns/:ui
 packages/ui-system/       tokens.json, catalog, fixtures; crate vink-ui; Gradle :ui, :diagnostics
 packages/ui-system/patterns/   composition Vink không DTO cho Web và Preview
 packages/expressions/     manifest Noto, policy, Kani manifest
