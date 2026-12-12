@@ -263,6 +263,11 @@ dùng chung):
 
 Chưa chọn giữa Kotlin repository + StateFlow + Ktor (A của issue) và Rust core qua FFI (B).
 
+Riêng ticket và fence thuần đã có ở mobile `:core` ([`ReadOwner.kt`](../../../apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/lifecycle/ReadOwner.kt),
+#1057): ticket so sánh theo giá trị, phân biệt từng lần mount, chỉ head read; test JVM replay phép
+chiếu lifecycle của [vector Web](../../../apps/vink-web/behavior/README.md). Network owner, cache,
+freshness và runtime native vẫn `NOT_IMPLEMENTED`.
+
 ## Rút lại
 
 - Về GET 200 thường mà vẫn giữ SWR: `RequestCache::Reload` trong `api::http::public`.

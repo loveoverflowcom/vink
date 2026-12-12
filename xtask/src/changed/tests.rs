@@ -552,6 +552,18 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
+            &["apps/vink-web/behavior/read-lifecycle-vectors.json"],
+            &["verify discussion", "ui-preview cmp verify"],
+            &["verify preview"],
+            false,
+        ),
+        c(
+            &["apps/vink-web/behavior/read-lifecycle.qnt"],
+            &["verify discussion"],
+            &["ui-preview cmp verify", "verify web"],
+            false,
+        ),
+        c(
             &["services/vink-app/kani/lib.rs"],
             &["verify kani"],
             &["verify unit app"],

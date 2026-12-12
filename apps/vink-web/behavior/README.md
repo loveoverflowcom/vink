@@ -50,6 +50,12 @@ lỗi cú pháp hoặc chọn 0 bước không được tính là negative contr
 owner/chain/tickets sau mỗi bước. Cả hai counterexample phải bị production từ chối và không đổi
 state ở bước cuối. Nhãn `PURE_CORE_CONFORMANCE` chỉ áp cho seam này.
 
+`ReadOwner` Kotlin của mobile `:core` (#1057) replay **phép chiếu lifecycle** của cùng các JSON
+tại chỗ, không có model thứ hai: [`ReadLifecycleReplayTest.kt`](../../vink-mobile/core/src/jvmTest/kotlin/vink/mobile/core/lifecycle/ReadLifecycleReplayTest.kt)
+chạy 25/52 bước (21/21 ABA, bước 3–6 của paging) và từ chối counterexample remount ở bước 4.
+Append, cursor, restart và kiểm toàn vẹn trang thuộc paging nên được bỏ qua kèm lý do; bảng
+ánh xạ nằm ở đầu test. Đổi fixture thì chạy thêm `cargo xtask ui-preview cmp verify`.
+
 ```sh
 # Lane hiện hữu, dùng cả local và CI; bắt buộc chọn đủ hai replay có tên.
 cargo xtask verify discussion

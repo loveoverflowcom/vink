@@ -616,6 +616,14 @@ fn formal(sel: &mut Selection, g: &Graph, path: &str) -> bool {
             sel.add(lane, &format!("formal: {what}"), path);
         }
     }
+    // Mobile `:core` replays the lifecycle part of the same vectors in place (#1057).
+    if path.starts_with("apps/vink-web/behavior/read-lifecycle-") && path.ends_with(".json") {
+        sel.add(
+            "ui-preview cmp verify",
+            "formal: mobile :core replays the Web read-lifecycle vectors",
+            path,
+        );
+    }
     if discussion_sources().iter().any(|p| path.starts_with(p)) {
         sel.add(
             "verify discussion",
