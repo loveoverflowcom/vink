@@ -1,6 +1,9 @@
 package vink.ui
 
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -9,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -137,6 +141,25 @@ class VinkMotion(val reduced: Boolean) {
 
     /** Small positional transitions. Never controls when an intent is dispatched. */
     fun <T> spatial(): TweenSpec<T> = tween(mediumMs, easing = VinkMotionTokens.EaseSpatial)
+
+    /** Material's six motion slots from the same tokens; [VinkTheme] installs it. */
+    val material: MotionScheme get() = VinkMotionScheme(reduced)
+}
+
+/**
+ * Material 3 Expressive motion (stable `MotionScheme` in Material3 1.13.0) for components Vink
+ * does not draw itself, such as the button's pressed shape. Effects are `duration.short` +
+ * `ease.emphasized`, spatial is `duration.medium` + `ease.spatial`; "fast" takes the short and
+ * "slow" the medium duration. Reduced motion snaps every slot: the end state still shows at once.
+ */
+private data class VinkMotionScheme(val reduced: Boolean) : MotionScheme {
+    private fun <T> spec(ms: Int, easing: Easing): FiniteAnimationSpec<T> = if (reduced) snap() else tween(ms, easing = easing)
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = spec(VinkMotionTokens.DurationMediumMs, VinkMotionTokens.EaseSpatial)
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = spec(VinkMotionTokens.DurationShortMs, VinkMotionTokens.EaseSpatial)
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = spec(VinkMotionTokens.DurationMediumMs, VinkMotionTokens.EaseSpatial)
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = spec(VinkMotionTokens.DurationShortMs, VinkMotionTokens.EaseEmphasized)
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = spec(VinkMotionTokens.DurationShortMs, VinkMotionTokens.EaseEmphasized)
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = spec(VinkMotionTokens.DurationMediumMs, VinkMotionTokens.EaseEmphasized)
 }
 
 /** Everything a descendant may read about its scope. */
@@ -177,9 +200,10 @@ val LocalVink = staticCompositionLocalOf {
 
 /**
  * The root of a Vink UI subtree. `preferences` come from the caller (which owns persistence);
- * `systemDark` defaults to the platform; Compose Multiplatform 1.9 has no common reduced-motion
- * API, so `systemReducedMotion` is injected by the host. An invalid override set is ignored and
- * reported through [VinkScopeState.overrideError].
+ * `systemDark` defaults to the platform; Compose Multiplatform has no common reduced-motion API,
+ * so `systemReducedMotion` is injected by the host. An invalid override set is ignored and
+ * reported through [VinkScopeState.overrideError]. The wrapped [MaterialTheme] gets the Vink
+ * colour roles, every typography slot, the radius scale and the token [MotionScheme].
  */
 @Composable
 fun VinkTheme(
@@ -243,6 +267,7 @@ private fun Provide(state: VinkScopeState, paint: Boolean, content: @Composable 
     CompositionLocalProvider(LocalVink provides state, LocalContentColor provides colors[ColorRole.OnSurface]) {
         MaterialTheme(
             colorScheme = colorScheme(colors),
+            motionScheme = state.motion.material,
             typography = typography(state),
             shapes = Shapes(
                 small = RoundedCornerShape(VinkDimens.RadiusSm),
@@ -301,12 +326,42 @@ private fun colorScheme(c: VinkColors): ColorScheme {
     )
 }
 
-private fun typography(state: VinkScopeState) = Typography(
-    displaySmall = state.text(VinkTextRoles.Display),
-    headlineMedium = state.text(VinkTextRoles.Headline),
-    titleLarge = state.text(VinkTextRoles.Title),
-    bodyLarge = state.text(VinkTextRoles.Body),
-    bodyMedium = state.text(VinkTextRoles.Body),
-    labelLarge = state.text(VinkTextRoles.Label),
-    bodySmall = state.text(VinkTextRoles.Caption),
+/**
+ * The Vink text role behind each Material slot, so no Material component falls back to the
+ * library's default fonts. Reading roles (Literata) stay on display/headline/title; controls,
+ * labels and captions use the UI face. Vink has no emphasized type tokens, so each emphasized
+ * slot repeats its base role instead of inventing a weight.
+ */
+internal val MaterialTypeRoles: Map<String, VinkTextRole> = mapOf(
+    "displayLarge" to VinkTextRoles.Display,
+    "displayMedium" to VinkTextRoles.Display,
+    "displaySmall" to VinkTextRoles.Display,
+    "headlineLarge" to VinkTextRoles.Headline,
+    "headlineMedium" to VinkTextRoles.Headline,
+    "headlineSmall" to VinkTextRoles.PageTitle,
+    "titleLarge" to VinkTextRoles.Title,
+    "titleMedium" to VinkTextRoles.Section,
+    "titleSmall" to VinkTextRoles.Label,
+    "bodyLarge" to VinkTextRoles.Body,
+    "bodyMedium" to VinkTextRoles.Body,
+    "bodySmall" to VinkTextRoles.Caption,
+    "labelLarge" to VinkTextRoles.Label,
+    "labelMedium" to VinkTextRoles.Caption,
+    "labelSmall" to VinkTextRoles.Caption,
 )
+
+private fun typography(state: VinkScopeState): Typography {
+    fun t(slot: String) = state.text(MaterialTypeRoles.getValue(slot))
+    return Typography(
+        displayLarge = t("displayLarge"), displayMedium = t("displayMedium"), displaySmall = t("displaySmall"),
+        headlineLarge = t("headlineLarge"), headlineMedium = t("headlineMedium"), headlineSmall = t("headlineSmall"),
+        titleLarge = t("titleLarge"), titleMedium = t("titleMedium"), titleSmall = t("titleSmall"),
+        bodyLarge = t("bodyLarge"), bodyMedium = t("bodyMedium"), bodySmall = t("bodySmall"),
+        labelLarge = t("labelLarge"), labelMedium = t("labelMedium"), labelSmall = t("labelSmall"),
+        displayLargeEmphasized = t("displayLarge"), displayMediumEmphasized = t("displayMedium"), displaySmallEmphasized = t("displaySmall"),
+        headlineLargeEmphasized = t("headlineLarge"), headlineMediumEmphasized = t("headlineMedium"), headlineSmallEmphasized = t("headlineSmall"),
+        titleLargeEmphasized = t("titleLarge"), titleMediumEmphasized = t("titleMedium"), titleSmallEmphasized = t("titleSmall"),
+        bodyLargeEmphasized = t("bodyLarge"), bodyMediumEmphasized = t("bodyMedium"), bodySmallEmphasized = t("bodySmall"),
+        labelLargeEmphasized = t("labelLarge"), labelMediumEmphasized = t("labelMedium"), labelSmallEmphasized = t("labelSmall"),
+    )
+}

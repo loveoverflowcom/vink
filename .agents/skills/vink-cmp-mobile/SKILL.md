@@ -68,7 +68,8 @@ StateFlow, Decompose/Circuit or extra libraries:
 - **Tokens, Material3, insets & fonts:** use generated `VinkTokens.kt`, `VinkTheme`/`VinkScope` and
   `LocalVink` from [tokens.json](../../../packages/ui-system/shared/tokens.json) (never hand-edit
   generated Kotlin or add a palette); keep Vink's Lavender identity, semantic roles, typography and
-  Vietnamese copy. Stay on pinned stable Material3 (no Expressive alpha). Reflow
+  Vietnamese copy. Stay on pinned stable Material3: `VinkTheme` installs the token `MotionScheme` and
+  every type slot; use stable Expressive APIs (`ButtonShapes`), never experimental opt-ins. Reflow
   for dp/sp and 200% scale so Vietnamese marks never clip. Host layer owns window/IME insets (no
   double-pad). Flow `systemDark`/`systemReducedMotion`/`hostActive` down so inactive/reduced-motion
   scopes stop loops (`loopsRun == false`) while keeping labels. `VinkFonts` are host-supplied

@@ -2,8 +2,14 @@
 
 Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ). API Kotlin và runtime native có phạm vi kiểm chứng riêng.
 
-Token source hiện hành 0.9.0, catalog 0.12.0, API admission map 0.5.0. Package nội bộ chưa phát
+Token source hiện hành 0.9.1, catalog 0.12.0, API admission map 0.5.0. Package nội bộ chưa phát
 hành registry.
+
+Mobile Reader (#1055, token 0.9.1): patch thêm cặp contrast `primary` trên `primary-container`
+(≥3:1, thanh EdgeProgress trên track); không đổi giá trị hay role. CMP thêm `PendingRecovery`,
+`VinkStatePanel.pending`, `VinkContentRegion.pending/resultFocus` (optional, callsite cũ giữ hành vi),
+`VinkMotion.material` và `MotionScheme`/typography đủ slot trong `VinkTheme`. EdgeProgress của
+region CMP không còn chiếm chỗ; nút Enabled đổi hình khi nhấn. Leptos không đổi API.
 
 CSP Admin: `Surface`, `Stack`, `Grid` và `Avatar` (Leptos) không còn render `style=` inline; giá trị
 đi qua `data-*` và rule trong `vink-ui.css`. Props giữ nguyên; `Space`, `Radius`, `Align`, `GridMin`

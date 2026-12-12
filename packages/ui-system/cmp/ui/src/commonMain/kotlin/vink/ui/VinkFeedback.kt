@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -62,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -271,8 +273,16 @@ private fun Modifier.announce(announce: Announce): Modifier = when (announce) {
 }
 
 /**
+ * A recovery the caller dispatched and has not resolved yet: the button of [intent] turns
+ * pending with the visible [status] (shared/states.md, stable geometry). The caller owns it.
+ */
+@Immutable
+data class PendingRecovery(val intent: RecoveryIntent, val status: String)
+
+/**
  * Symbol → heading → explanation → primary recovery → secondary → code. Each activation calls
- * [onRecover] once with the action's intent; the caller decides what the intent does.
+ * [onRecover] once with the action's intent; the caller decides what the intent does. With
+ * [pending], that action's button stays mounted and focusable as Pending and ignores presses.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -281,6 +291,7 @@ fun VinkStatePanel(
     onRecover: (RecoveryIntent) -> Unit,
     modifier: Modifier = Modifier,
     level: HeadingLevel = HeadingLevel.H2,
+    pending: PendingRecovery? = null,
     actions: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalVink.current.colors
@@ -295,6 +306,7 @@ fun VinkStatePanel(
                         action.label,
                         { onRecover(action.intent) },
                         variant = if (i == 0) ButtonVariant.Filled else ButtonVariant.Text,
+                        state = if (pending?.intent == action.intent) ActionState.Pending(pending.status) else ActionState.Enabled,
                     )
                 }
                 actions?.invoke()
@@ -655,13 +667,22 @@ private fun defaultEmpty(kind: EmptyKind): PanelContent {
     return (PanelContent.empty(kind, title, message) as PanelContent.Result.Ok).content
 }
 
+/** Whether focus sat inside the region's panel; read when content replaces the panel. */
+private class PanelFocus { var inside = false }
+
 /**
- * A region that holds content through its states: EdgeProgress? → Notice? → Body (Skeleton |
- * StatePanel | content). Refresh keeps [content] composed (focus, scroll, selection); a failed
- * refresh is a notice, not a blank page. [problem] is the caller's projection for the current
- * failure (its copy and actions); without one the kind's fallback copy is used with no actions.
- * [indicatorVisible] comes from [rememberLoadingGate]: before it, the skeleton's space is reserved
- * but nothing is drawn or animated. An unlawful state shows a visible diagnostic instead.
+ * A region that holds content through its states: Notice? → Body (Skeleton | StatePanel |
+ * content), with the EdgeProgress drawn over the region's top edge so starting or ending a
+ * refresh never moves the body. Refresh keeps [content] composed (focus, scroll, selection); a
+ * failed refresh is a notice, not a blank page. [problem] is the caller's projection for the
+ * current failure (its copy and actions); without one the kind's fallback copy is used with no
+ * actions. [indicatorVisible] comes from [rememberLoadingGate]: before it, the skeleton's space is
+ * reserved but nothing is drawn or animated. An unlawful state shows a visible diagnostic instead.
+ *
+ * Retry after a failed read: while the caller's [pending] recovery is in flight and nothing is
+ * shown yet (`Absent` + `Loading`), the same failure panel stays instead of the skeleton, with
+ * that button Pending, so focus and geometry hold; another failure keeps the button. When content
+ * replaces the panel, [resultFocus] is requested only if focus was still inside the panel.
  */
 @Composable
 fun VinkContentRegion(
@@ -674,6 +695,8 @@ fun VinkContentRegion(
     copy: RegionCopy = RegionCopy(),
     skeleton: SkeletonShape = SkeletonShape.Card,
     indicatorVisible: Boolean = true,
+    pending: PendingRecovery? = null,
+    resultFocus: FocusRequester? = null,
     content: @Composable () -> Unit,
 ) {
     val layout = when (val result = state.layout()) {
@@ -684,43 +707,59 @@ fun VinkContentRegion(
         is RegionResult.Lawful -> result.layout
     }
     val loading = state.phase is Phase.Loading
+    val retained = problem?.takeIf { p ->
+        pending != null && loading && state.content == Content.Absent && p.actions.any { it.intent == pending.intent }
+    }
+    val body = if (retained != null) Body.Panel(PanelKind.Error(retained.kind)) else layout.body
     fun problemFor(kind: ProblemKind) = problem?.takeIf { it.kind == kind } ?: Problem.fallback(kind)
     val retry = problem?.actions?.firstOrNull { it.intent == RecoveryIntent.Retry }
-    Column(
-        modifier.fillMaxWidth().semantics { if (loading) stateDescription = "đang tải" },
-        verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
-    ) {
-        if (layout.progress) VinkEdgeProgress(Progress.Indeterminate, "${copy.loading} $label")
-        when (val notice = layout.notice) {
-            null -> {}
-            RegionNotice.Slow -> VinkInlineNotice(Tone.Info, copy.slow, onRecover = onRecover)
-            RegionNotice.Partial -> VinkInlineNotice(Tone.Warning, copy.partial, action = retry, onRecover = onRecover)
-            RegionNotice.LowContent -> VinkInlineNotice(Tone.Info, copy.lowContent, onRecover = onRecover)
-            is RegionNotice.Refresh -> {
-                val p = problemFor(notice.kind)
-                VinkInlineNotice(
-                    notice.kind.tone, p.message, title = p.title,
-                    action = p.actions.firstOrNull { it.intent == RecoveryIntent.Retry }, onRecover = onRecover,
-                )
-            }
+    val focus = remember { PanelFocus() }
+    Box(modifier.fillMaxWidth().semantics { if (loading) stateDescription = "đang tải" }) {
+        // Over the top edge, like the Web region's absolutely positioned bar: no layout space.
+        if (layout.progress) {
+            VinkEdgeProgress(Progress.Indeterminate, "${copy.loading} $label", Modifier.align(Alignment.TopCenter).zIndex(1f).testTag("region-progress"))
         }
-        when (val body = layout.body) {
-            Body.Skeleton -> Box(Modifier.semantics { contentDescription = "${copy.loading} $label" }) {
-                if (indicatorVisible) {
-                    VinkSkeleton(skeleton)
-                } else {
-                    VinkMotionActivity(false) { VinkSkeleton(skeleton, Modifier.graphicsLayer { alpha = 0f }) }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
+            when (val notice = layout.notice) {
+                null -> {}
+                RegionNotice.Slow -> VinkInlineNotice(Tone.Info, copy.slow, onRecover = onRecover)
+                RegionNotice.Partial -> VinkInlineNotice(Tone.Warning, copy.partial, action = retry, onRecover = onRecover)
+                RegionNotice.LowContent -> VinkInlineNotice(Tone.Info, copy.lowContent, onRecover = onRecover)
+                is RegionNotice.Refresh -> {
+                    val p = problemFor(notice.kind)
+                    VinkInlineNotice(
+                        notice.kind.tone, p.message, title = p.title,
+                        action = p.actions.firstOrNull { it.intent == RecoveryIntent.Retry }, onRecover = onRecover,
+                    )
                 }
             }
-            is Body.Panel -> Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                val panel = when (val k = body.kind) {
-                    is PanelKind.Error -> PanelContent.fromProblem(problemFor(k.kind))
-                    is PanelKind.Empty -> empty?.takeIf { it.kind == k } ?: defaultEmpty(k.kind)
-                    PanelKind.Cancelled -> PanelContent.cancelled(copy.cancelledTitle, copy.cancelledMessage, copy.reload)
+            when (body) {
+                Body.Skeleton -> Box(Modifier.semantics { contentDescription = "${copy.loading} $label" }) {
+                    if (indicatorVisible) {
+                        VinkSkeleton(skeleton)
+                    } else {
+                        VinkMotionActivity(false) { VinkSkeleton(skeleton, Modifier.graphicsLayer { alpha = 0f }) }
+                    }
                 }
-                VinkStatePanel(panel, onRecover)
+                // One call site for a failure and its retained retry: the button node survives.
+                is Body.Panel -> Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.onFocusChanged { focus.inside = it.hasFocus }) {
+                    val panel = when (val k = body.kind) {
+                        is PanelKind.Error -> PanelContent.fromProblem(problemFor(k.kind))
+                        is PanelKind.Empty -> empty?.takeIf { it.kind == k } ?: defaultEmpty(k.kind)
+                        PanelKind.Cancelled -> PanelContent.cancelled(copy.cancelledTitle, copy.cancelledMessage, copy.reload)
+                    }
+                    VinkStatePanel(panel, onRecover, pending = pending.takeIf { body.kind is PanelKind.Error })
+                }
+                Body.Content -> {
+                    // Read before the panel detaches: only a focus the user left in it moves.
+                    val handoff = remember { focus.inside }
+                    LaunchedEffect(Unit) {
+                        focus.inside = false
+                        if (handoff) runCatching { resultFocus?.requestFocus() }
+                    }
+                    content()
+                }
             }
-            Body.Content -> content()
         }
     }
 }
