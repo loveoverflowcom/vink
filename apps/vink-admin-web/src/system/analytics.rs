@@ -49,6 +49,7 @@ pub fn reason_label(reason: Reason) -> &'static str {
         Reason::ServingDisabled => "Máy chủ đang tắt phục vụ số Thống kê.",
         Reason::JobDisabled => "Job tổng hợp đang tắt.",
         Reason::NotComputed => "Lượt tổng hợp gần nhất chưa tính kỳ này.",
+        Reason::CollectionDisabled => "Máy chủ đang tắt thu mẫu tìm kiếm.",
         Reason::Unknown => "Máy chủ báo một lý do chưa hỗ trợ.",
     }
 }
@@ -251,6 +252,31 @@ pub fn top_notes(status: &Status) -> Vec<String> {
         );
     } else {
         notes.extend(status_notes(status));
+    }
+    notes
+}
+
+/// What the search block counts (#1035; ANL-08, ANL-M-13), under its tiles.
+pub const SEARCH_NOTES: [&str; 2] = [
+    "Mỗi mẫu là một lần máy chủ trả trang đầu cho tìm tác phẩm có từ khóa; trang sau, bảng tin \
+     mặc định, lỗi và tìm trong Bàn viết không tính. Không giữ từ khóa.",
+    "Mẫu bị mất không được ngoại suy vào tỷ lệ.",
+];
+
+/// The notes of a search number: a gap in the period is samples lost in an unknown number.
+pub fn search_notes(status: &Status) -> Vec<String> {
+    let notes = status_notes(status);
+    if status.state == State::Partial && status.covered_from.is_none() {
+        let mut lines = vec![
+            "Có khoảng máy chủ dừng trước khi ghi mẫu trong kỳ: thiếu một số mẫu, không rõ bao nhiêu."
+                .to_owned(),
+        ];
+        lines.extend(
+            notes
+                .into_iter()
+                .filter(|line| !line.starts_with("Thiếu một phần")),
+        );
+        return lines;
     }
     notes
 }
@@ -1140,5 +1166,49 @@ mod tests {
             coverage_line(&count(State::Stale, Some(1234), None)).as_deref(),
             Some("Không tính 1.234 tác phẩm chưa rõ ngày công khai đầu")
         );
+    }
+
+    /// #1035: a gap is samples lost in an unknown number; sampling off says so; groups are drawn
+    /// only beside a site rate with a value.
+    #[test]
+    fn search_numbers_say_when_samples_were_lost() {
+        let block: crate::api::analytics::SearchBlock = serde_json::from_value(serde_json::json!({
+            "empty_results": {
+                "status": { "state": "partial", "as_of": "2026-12-10T04:56:00Z" },
+                "numerator": 6, "denominator": 40
+            },
+            "groups": [
+                { "tag_id": "t", "label": "Thơ", "empty_results": {
+                    "status": { "state": "partial" }, "numerator": 2, "denominator": 20 } },
+                { "tag_id": "u", "label": "Ký ức", "empty_results": {
+                    "status": { "state": "suppressed" } } }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(
+            search_notes(&block.empty_results.status),
+            [
+                "Có khoảng máy chủ dừng trước khi ghi mẫu trong kỳ: thiếu một số mẫu, không rõ bao nhiêu.",
+                "Cập nhật lúc 11:56, 10/12/2026 (giờ Việt Nam)",
+            ]
+        );
+        let shown: Vec<_> = block
+            .shown_groups()
+            .into_iter()
+            .map(|(group, rate)| (group.label.as_str(), rate))
+            .collect();
+        assert_eq!(shown, [("Thơ", (2, 20))]);
+
+        let off: crate::api::analytics::SearchBlock = serde_json::from_value(serde_json::json!({
+            "empty_results": { "status": { "state": "disabled", "reason": "collection_disabled" } },
+            "groups": [{ "tag_id": "t", "label": "Thơ", "empty_results": {
+                "status": { "state": "observed" }, "numerator": 1, "denominator": 20 } }]
+        }))
+        .unwrap();
+        assert_eq!(
+            search_notes(&off.empty_results.status),
+            ["Máy chủ đang tắt thu mẫu tìm kiếm."]
+        );
+        assert!(off.shown_groups().is_empty());
     }
 }

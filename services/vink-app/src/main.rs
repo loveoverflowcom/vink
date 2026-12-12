@@ -1457,6 +1457,11 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         },
         "notification inbox transport"
     );
+    // #1035: search samples for Staff analytics, flushed by this process (not the worker).
+    let search_settings =
+        vink_app::analytics_search::SearchSettings::from_lookup(|key| std::env::var(key).ok())
+            .map_err(Failure::Usage)?;
+    let search_samples = search_settings.samples();
     let evaluator =
         vink_app::evaluation_worker::EvaluationSettings::from_lookup(config.profile, |key| {
             std::env::var(key).ok()
@@ -1492,6 +1497,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         config.staff_analytics.serving,
         config.staff_analytics.traffic_url.clone(),
     ))
+    .with_search_samples(search_samples.clone())
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
     .with_trusted_proxies(config.trusted_proxies.clone())
@@ -1579,6 +1585,16 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         work_views = if config.work_view_digest_key.is_some() { "configured" } else { "unconfigured" },
         "vink-app listening"
     );
+    let (stop_sampling, sampling_stopped) = tokio::sync::watch::channel(false);
+    let search_collector = tokio::spawn(
+        vink_app::analytics_search::SearchCollector::new(
+            pool.clone(),
+            search_samples,
+            search_settings,
+            time::OffsetDateTime::now_utc(),
+        )
+        .run(sampling_stopped),
+    );
     let deletion_reconciler = state.sign_in.clone().map(|client| {
         tokio::spawn(vink_app::account_deletion::reconcile(
             PgStore::new(pool.clone()),
@@ -1599,6 +1615,16 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     if let Some(reconciler) = deletion_reconciler {
         reconciler.abort();
         let _ = reconciler.await;
+    }
+    // No request is in flight any more: the final flush closes the search run cleanly.
+    let _ = stop_sampling.send(true);
+    if tokio::time::timeout(std::time::Duration::from_secs(5), search_collector)
+        .await
+        .is_err()
+    {
+        tracing::warn!(
+            "search sampling did not finish its final flush; the next start records the gap"
+        );
     }
     result.map_err(|error| Failure::Runtime(format!("server error: {error}")))?;
     pool.close().await;

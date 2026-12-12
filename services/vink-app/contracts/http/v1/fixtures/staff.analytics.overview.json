@@ -493,28 +493,78 @@
   "search": {
     "empty_results": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:59:30Z",
+        "coverage_from": "2026-11-20T03:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "numerator": null,
-      "denominator": null
+      "numerator": 60,
+      "denominator": 500
     },
     "dropped_samples": {
       "status": {
-        "state": "not_implemented",
-        "as_of": null,
-        "coverage_from": null,
+        "state": "observed",
+        "as_of": "2026-12-10T04:59:30Z",
+        "coverage_from": "2026-11-20T03:00:00Z",
         "covered_from": null,
         "covered_until": null,
         "reason": null
       },
-      "value": null,
+      "value": 3,
       "change": null
-    }
+    },
+    "groups": [
+      {
+        "tag_id": "a1000000-0000-4000-8000-000000000001",
+        "label": "Thơ",
+        "empty_results": {
+          "status": {
+            "state": "observed",
+            "as_of": "2026-12-10T04:59:30Z",
+            "coverage_from": "2026-11-20T03:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "numerator": 18,
+          "denominator": 120
+        }
+      },
+      {
+        "tag_id": "a1000000-0000-4000-8000-000000000003",
+        "label": "Truyện ngắn",
+        "empty_results": {
+          "status": {
+            "state": "observed",
+            "as_of": "2026-12-10T04:59:30Z",
+            "coverage_from": "2026-11-20T03:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "numerator": 9,
+          "denominator": 26
+        }
+      },
+      {
+        "tag_id": "a1000000-0000-4000-8000-000000000002",
+        "label": "Tản văn",
+        "empty_results": {
+          "status": {
+            "state": "observed",
+            "as_of": "2026-12-10T04:59:30Z",
+            "coverage_from": "2026-11-20T03:00:00Z",
+            "covered_from": null,
+            "covered_until": null,
+            "reason": null
+          },
+          "numerator": 0,
+          "denominator": 20
+        }
+      }
+    ]
   },
   "traffic": {
     "dashboard_url": "https://stats.example/vink"

@@ -203,7 +203,8 @@ async fn views_rollup_matches_the_source(pool: PgPool) {
     // a group's tag, an atom's form and themes), a Top row's public work with the revision its
     // Thấm counted (#1032), which every read checks against the owner again, and the job-only
     // contributor days (#1033: a day and a principal, rebuilt by every pass, 35 days at most,
-    // never read by Staff). No key points at an owner table. `analytics_work_classes` is a view
+    // never read by Staff), and the search source's run token and the filtered group's catalog
+    // tag (#1035: no query, reader or session). No key points at an owner table. `analytics_work_classes` is a view
     // over the owner's rows and stores nothing.
     let identifiers: Vec<String> = sqlx::query_scalar(
         "SELECT c.table_name || '.' || c.column_name FROM information_schema.columns c
@@ -220,7 +221,9 @@ async fn views_rollup_matches_the_source(pool: PgPool) {
                 ('analytics_view_atom_days', 'themes'),
                 ('analytics_top_works', 'work_id'),
                 ('analytics_top_works', 'revision_id'),
-                ('analytics_contributor_days', 'principal_id'))
+                ('analytics_contributor_days', 'principal_id'),
+                ('analytics_search_state', 'run_id'),
+                ('analytics_search_group_days', 'tag_id'))
          UNION ALL
          SELECT table_name || ' ' || constraint_name FROM information_schema.table_constraints
           WHERE table_schema = 'public' AND table_name LIKE 'analytics\\_%'

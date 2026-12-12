@@ -11,15 +11,19 @@ use uuid::Uuid;
 use super::content::ContentInput;
 use super::members::ContributorsInput;
 use super::responses::ResponsesInput;
+use super::search::SearchInput;
 use super::views::{self, ViewsInput};
 use super::*;
 use crate::domain::analytics::contributors::{Cohorts, Partition, oldest_kept};
-use crate::domain::analytics::period::{PeriodKind, day_start};
+use crate::domain::analytics::period::{PeriodKind, Span, day_start};
 use crate::domain::analytics::window::Window;
 use crate::persistence::analytics::contributors::{
     ContributorWindow, ContributorsRead, ReturnSample,
 };
 use crate::persistence::analytics::responses::{Board, CommentDay, ResponsesRead, TopCandidate};
+use crate::persistence::analytics::search::{
+    DayCounts, GroupCounts, SearchDay, SearchGroup, SearchRead,
+};
 use crate::persistence::analytics::{
     AtomDay, ContentRead, ContentWindow, GroupDay, GroupKey, GroupLabel, SourceState, ViewDay,
     ViewsRead,
@@ -337,6 +341,53 @@ fn contributor_returns() -> Vec<ReturnSample> {
     ]
 }
 
+/// The search source of the fixture: sampling since 20/11, flushed 30 seconds ago.
+fn search_source() -> SourceState {
+    SourceState {
+        coverage_from: Some(datetime!(2026-11-20 03:00 UTC)),
+        watermark: Some(NOW - Duration::seconds(30)),
+        failure: None,
+        job_disabled: false,
+    }
+}
+
+/// The search samples of the fixture's 7-day period (03/12–09/12): 500 observed, 60 empty, 3
+/// dropped on 05/12. Thơ has 120 samples, Truyện ngắn 26, Tản văn exactly 20 and Ký ức 19 (hidden).
+fn search_read(source: SourceState) -> SearchInput {
+    let requests = [70, 64, 80, 75, 66, 71, 74];
+    let empty = [9, 8, 10, 7, 9, 8, 9];
+    let days = (0..7)
+        .map(|n| SearchDay {
+            day: date!(2026 - 12 - 03) + Duration::days(n as i64),
+            counts: DayCounts {
+                requests: requests[n],
+                empty: empty[n],
+                dropped: if n == 2 { 3 } else { 0 },
+            },
+        })
+        .collect();
+    let groups = [
+        (THO, 120, 18),
+        (TRUYEN, 26, 9),
+        (TAN_VAN, 20, 0),
+        (KY_UC, 19, 7),
+    ]
+    .into_iter()
+    .map(|(tag, requests, empty)| SearchGroup {
+        tag,
+        counts: GroupCounts { requests, empty },
+    })
+    .collect();
+    SearchInput::Read(SearchRead {
+        source,
+        disabled: false,
+        days,
+        groups,
+        gaps: Vec::new(),
+        labels: labels(),
+    })
+}
+
 fn contributors_read(source: SourceState) -> ContributorsInput {
     ContributorsInput::Read(ContributorsRead {
         source,
@@ -352,12 +403,25 @@ fn overview_every(
     responses: &ResponsesInput,
     contributors: &ContributorsInput,
 ) -> OverviewDto {
+    let search = search_read(search_source());
+    overview_searched(period, input, content, responses, contributors, &search)
+}
+
+fn overview_searched(
+    period: PeriodDto,
+    input: &ViewsInput,
+    content: &ContentInput,
+    responses: &ResponsesInput,
+    contributors: &ContributorsInput,
+    search: &SearchInput,
+) -> OverviewDto {
     let resolved = Period::resolve(period.kind(), NOW).unwrap();
     let inputs = Inputs {
         views: input,
         content,
         responses,
         contributors,
+        search,
     };
     overview_dto(period, resolved, inputs, Some(TRAFFIC), NOW)
 }
@@ -761,10 +825,7 @@ fn a_thirty_day_period_reads_sixty_days() {
 fn unshipped_blocks_are_not_implemented_and_never_zero() {
     let overview = fixture_overview();
     let json = serde_json::to_value(&overview).unwrap();
-    for (block, value) in [
-        ("members", &json["members"]["new_accounts"]),
-        ("search", &json["search"]),
-    ] {
+    for (block, value) in [("members", &json["members"]["new_accounts"])] {
         let mut stack = vec![value];
         let mut cells = 0;
         while let Some(value) = stack.pop() {
@@ -1700,4 +1761,244 @@ fn the_contributors_source_keeps_its_state_in_its_block() {
         assert_eq!(overview.views, reference.views);
         assert_eq!(overview.responses, reference.responses);
     }
+}
+
+fn searched(period: PeriodDto, search: &SearchInput) -> SearchBlockDto {
+    let contributors = contributors_read(contributors_source());
+    overview_searched(
+        period,
+        &read(fresh(), rows(date!(2026 - 11 - 26), 14)),
+        &content_read(fresh()),
+        &responses_read(fresh()),
+        &contributors,
+        search,
+    )
+    .search
+}
+
+fn with_search(source: SourceState, change: impl FnOnce(&mut SearchRead)) -> SearchInput {
+    let SearchInput::Read(mut read) = search_read(source) else {
+        unreachable!()
+    };
+    change(&mut read);
+    SearchInput::Read(read)
+}
+
+#[test]
+fn search_shows_the_rate_the_dropped_samples_and_groups_of_twenty() {
+    let block = fixture_overview().search;
+    assert_eq!(block.empty_results.status.state, StateDto::Observed);
+    assert_eq!(
+        (
+            block.empty_results.numerator,
+            block.empty_results.denominator
+        ),
+        (Some(60), Some(500))
+    );
+    assert_eq!(block.dropped_samples.status.state, StateDto::Observed);
+    assert_eq!(block.dropped_samples.value, Some(3));
+    assert_eq!(
+        block.dropped_samples.change, None,
+        "search is never compared"
+    );
+    let rows: Vec<_> = block
+        .groups
+        .iter()
+        .map(|group| {
+            (
+                group.label.as_str(),
+                group.empty_results.numerator,
+                group.empty_results.denominator,
+            )
+        })
+        .collect();
+    // Most samples first; Tản văn has exactly 20, Ký ức 19 is not shown.
+    assert_eq!(
+        rows,
+        [
+            ("Thơ", Some(18), Some(120)),
+            ("Truyện ngắn", Some(9), Some(26)),
+            ("Tản văn", Some(0), Some(20)),
+        ]
+    );
+    assert_eq!(block.groups[0].tag_id, THO.to_string());
+    assert!(
+        block
+            .groups
+            .iter()
+            .all(|g| g.empty_results.status.state == StateDto::Observed)
+    );
+}
+
+#[test]
+fn a_gap_in_the_covered_period_makes_search_partial_without_a_span() {
+    // A process stopped before its flush on 06/12: samples were lost, how many is unknown.
+    let gap = Span {
+        start: datetime!(2026-12-06 02:00 UTC),
+        end: datetime!(2026-12-06 02:07 UTC),
+    };
+    let block = searched(
+        PeriodDto::Last7Days,
+        &with_search(search_source(), |read| read.gaps = vec![gap]),
+    );
+    let status = &block.empty_results.status;
+    assert_eq!(status.state, StateDto::Partial);
+    assert_eq!(
+        (status.covered_from.as_ref(), status.covered_until.as_ref()),
+        (None, None)
+    );
+    assert_eq!(block.empty_results.denominator, Some(500));
+    assert_eq!(block.dropped_samples.status.state, StateDto::Partial);
+    assert!(
+        block
+            .groups
+            .iter()
+            .all(|g| g.empty_results.status.state == StateDto::Partial)
+    );
+
+    // A gap outside the period, or before the source's coverage, changes nothing.
+    let before = Span {
+        start: datetime!(2026-11-25 02:00 UTC),
+        end: datetime!(2026-11-25 03:00 UTC),
+    };
+    let block = searched(
+        PeriodDto::Last7Days,
+        &with_search(search_source(), |read| read.gaps = vec![before]),
+    );
+    assert_eq!(block.empty_results.status.state, StateDto::Observed);
+}
+
+#[test]
+fn search_states_follow_the_source() {
+    // Sampling off at the App: disabled with its own reason, no number.
+    let block = searched(
+        PeriodDto::Last7Days,
+        &with_search(search_source(), |read| read.disabled = true),
+    );
+    assert_eq!(block.empty_results.status.state, StateDto::Disabled);
+    assert_eq!(
+        block.empty_results.status.reason,
+        Some(ReasonDto::CollectionDisabled)
+    );
+    assert_eq!(block.empty_results.numerator, None);
+    assert_eq!(block.dropped_samples.value, None);
+    assert!(block.groups.is_empty());
+
+    // The serving switch and a failed read.
+    let block = searched(PeriodDto::Last7Days, &SearchInput::Off);
+    assert_eq!(block.empty_results.status.state, StateDto::Disabled);
+    assert_eq!(
+        block.empty_results.status.reason,
+        Some(ReasonDto::ServingDisabled)
+    );
+    let block = searched(
+        PeriodDto::Last7Days,
+        &SearchInput::Failed(ReasonDto::ReadTimeout),
+    );
+    assert_eq!(block.empty_results.status.state, StateDto::Unavailable);
+    assert_eq!(
+        block.dropped_samples.status.reason,
+        Some(ReasonDto::ReadTimeout)
+    );
+
+    // Never sampled: not collected, never 0.
+    let never = SourceState {
+        coverage_from: None,
+        watermark: None,
+        ..search_source()
+    };
+    let block = searched(
+        PeriodDto::Last7Days,
+        &with_search(never, |read| {
+            read.days.clear();
+            read.groups.clear();
+        }),
+    );
+    assert_eq!(block.empty_results.status.state, StateDto::NotCollected);
+    assert_eq!(block.empty_results.denominator, None);
+
+    // Sampling began on 06/12 at noon: partial from there.
+    let late = SourceState {
+        coverage_from: Some(datetime!(2026-12-06 05:00 UTC)),
+        ..search_source()
+    };
+    let block = searched(PeriodDto::Last7Days, &search_read(late));
+    let status = &block.empty_results.status;
+    assert_eq!(status.state, StateDto::Partial);
+    assert_eq!(status.covered_from.as_deref(), Some("2026-12-06T05:00:00Z"));
+    assert_eq!(
+        status.covered_until.as_deref(),
+        Some("2026-12-09T17:00:00Z")
+    );
+
+    // No flush for 20 minutes: the numbers are old, and say why when a flush failed.
+    let stale = SourceState {
+        watermark: Some(NOW - Duration::minutes(20)),
+        failure: Some(Failure::Lock),
+        ..search_source()
+    };
+    let block = searched(PeriodDto::Last7Days, &search_read(stale));
+    assert_eq!(block.empty_results.status.state, StateDto::Stale);
+    assert_eq!(
+        block.empty_results.status.reason,
+        Some(ReasonDto::SourceLock)
+    );
+    assert_eq!(block.empty_results.denominator, Some(500));
+}
+
+#[test]
+fn search_today_is_provisional_up_to_the_last_flush() {
+    let today = with_search(search_source(), |read| {
+        read.days = vec![SearchDay {
+            day: date!(2026 - 12 - 10),
+            counts: DayCounts {
+                requests: 12,
+                empty: 5,
+                dropped: 0,
+            },
+        }];
+        read.groups = vec![SearchGroup {
+            tag: THO,
+            counts: GroupCounts {
+                requests: 12,
+                empty: 5,
+            },
+        }];
+    });
+    let block = searched(PeriodDto::Today, &today);
+    assert_eq!(block.empty_results.status.state, StateDto::Observed);
+    assert_eq!(
+        (
+            block.empty_results.numerator,
+            block.empty_results.denominator
+        ),
+        (Some(5), Some(12))
+    );
+    assert!(block.groups.is_empty(), "12 samples are below 20");
+}
+
+#[test]
+fn contradictory_search_rows_publish_nothing() {
+    for change in [
+        (|read: &mut SearchRead| read.days[0].counts.empty = 71) as fn(&mut SearchRead),
+        |read| read.groups[0].counts.requests = 501,
+        |read| read.groups[0].counts.empty = 121,
+    ] {
+        let block = searched(PeriodDto::Last7Days, &with_search(search_source(), change));
+        assert_eq!(block.empty_results.status.state, StateDto::Unavailable);
+        assert_eq!(
+            block.empty_results.status.reason,
+            Some(ReasonDto::Inconsistent)
+        );
+        assert!(block.groups.is_empty());
+    }
+    // A group whose tag left the catalog keeps its samples in the total only.
+    let block = searched(
+        PeriodDto::Last7Days,
+        &with_search(search_source(), |read| {
+            read.labels.retain(|label| label.tag != THO)
+        }),
+    );
+    assert_eq!(block.empty_results.denominator, Some(500));
+    assert_eq!(block.groups.len(), 2);
 }

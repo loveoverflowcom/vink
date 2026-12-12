@@ -5,6 +5,7 @@
 //! every request ([`StaffAdmin`]), `Cache-Control: no-store`. A refused admission refuses the
 //! whole response; once admitted, each block is built on its own, so a failing source changes
 //! only its block. One module per block lets the source slices (#1031–#1035) work side by side.
+//! The search block reads the samples `vink-app serve` flushes itself (#1035), not the job's.
 //!
 //! Analytics reads go through at most [`StaffAnalytics::READ_SLOTS`] permits on the App's
 //! existing pool, so they never hold more than two connections and add none to its budget. A
@@ -40,6 +41,7 @@ use crate::persistence::analytics::{self, Failure};
 use content::ContentInput;
 use members::ContributorsInput;
 use responses::ResponsesInput;
+use search::SearchInput;
 use views::ViewsInput;
 
 /// How long a read waits for one of the analytics permits.
@@ -164,11 +166,22 @@ async fn overview(
         Read::Failed(reason) => ContributorsInput::Failed(reason),
         Read::Done(read) => ContributorsInput::Read(read),
     };
+    let search_days = views::days_of(period).ok_or(ApiError::Internal)?;
+    let search_input = match read_block(analytics, "search", || {
+        analytics::search::read_search(pool, search_days, STATEMENT_TIMEOUT_MS)
+    })
+    .await
+    {
+        Read::Off => SearchInput::Off,
+        Read::Failed(reason) => SearchInput::Failed(reason),
+        Read::Done(read) => SearchInput::Read(read),
+    };
     let inputs = Inputs {
         views: &views_input,
         content: &content_input,
         responses: &responses_input,
         contributors: &contributors_input,
+        search: &search_input,
     };
     Ok(Wired(overview_dto(
         period_dto,
@@ -219,6 +232,7 @@ struct Inputs<'a> {
     content: &'a ContentInput,
     responses: &'a ResponsesInput,
     contributors: &'a ContributorsInput,
+    search: &'a SearchInput,
 }
 
 /// The response for `period`, given what the block reads obtained.
@@ -250,7 +264,7 @@ fn overview_dto(
         content: content::block(period, inputs.content, now),
         responses: responses::block(period, inputs.responses, now),
         members: members::block(period, compared, inputs.contributors, now),
-        search: search::block(),
+        search: search::block(period, inputs.search, now),
         traffic: TrafficLinkDto {
             dashboard_url: traffic_url.map(str::to_owned),
         },

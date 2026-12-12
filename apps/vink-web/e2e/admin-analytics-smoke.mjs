@@ -325,8 +325,11 @@ const vnTime = (instant) => {
 };
 const viCount = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const VALUE_STATES = ['observed', 'partial', 'stale'];
-// #1033: the members block has numbers except new accounts (#1034); search has none yet (#1035).
-const UNSHIPPED = ['analytics-members-new-accounts', 'analytics-search-empty', 'analytics-search-dropped'];
+// #1033: the members block has numbers except new accounts (#1034).
+const UNSHIPPED = ['analytics-members-new-accounts'];
+// #1035: the serving App samples its own searches; the search block has its own source.
+const SEARCH_TILES = ['analytics-search-empty', 'analytics-search-dropped'];
+const searchGroupRows = (page) => page.eval("document.getElementById('analytics-search-groups')?.dataset.rows ?? null");
 const CONTRIBUTOR_COUNTS = ['analytics-members-dau', 'analytics-members-wau', 'analytics-members-mau'];
 const CONTRIBUTOR_RATES = ['analytics-members-return-1', 'analytics-members-return-7', 'analytics-members-return-30'];
 
@@ -564,8 +567,15 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       BLOCK_TILES.content.every((id) => ui[id]?.state === 'unavailable' && ui[id].value_text === 'Không đọc được nguồn') &&
       BLOCK_TILES.responses.every((id) => ui[id]?.state === 'observed') &&
       CONTRIBUTOR_COUNTS.every((id) => ui[id]?.state === 'observed') &&
-      CONTRIBUTOR_RATES.every((id) => !['not_implemented', 'unavailable', 'disabled'].includes(ui[id]?.state)),
-      '#1030–#1033 AC-03: the content block shares the failed source; responses and contributors have their own sources, which passed; the numbers without a source still render, each “Chưa có nguồn”');
+      CONTRIBUTOR_RATES.every((id) => !['not_implemented', 'unavailable', 'disabled'].includes(ui[id]?.state)) &&
+      SEARCH_TILES.every((id) => !['not_implemented', 'unavailable', 'disabled'].includes(ui[id]?.state)),
+      '#1030–#1035 AC-03: the content block shares the failed source; responses, contributors and search have their own sources, which passed; the numbers without a source still render, each “Chưa có nguồn”');
+    {
+      const shown = VALUE_STATES.includes(api.search.empty_results.status.state);
+      const rows = await searchGroupRows(staff);
+      check(shown ? rows === String(api.search.groups.length) : rows === null,
+        `#1035: the search groups region draws the App's ${api.search.groups.length} group rows only beside a rate (${rows})`);
+    }
     sameTiles(ui, api, '7 days, source unavailable', check);
     sameGroups(await groupTables(staff), api, '7 days, source unavailable', check);
     check(!(await staff.eval("Boolean(document.getElementById('analytics-traffic'))")) && !api.traffic?.dashboard_url,

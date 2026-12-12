@@ -121,6 +121,8 @@ pub enum Reason {
     ServingDisabled,
     JobDisabled,
     NotComputed,
+    /// The App runs with search sampling switched off (#1035).
+    CollectionDisabled,
     #[serde(other)]
     Unknown,
 }
@@ -138,6 +140,7 @@ impl Reason {
             Self::ServingDisabled => "serving_disabled",
             Self::JobDisabled => "job_disabled",
             Self::NotComputed => "not_computed",
+            Self::CollectionDisabled => "collection_disabled",
             Self::Unknown => "unknown",
         }
     }
@@ -154,6 +157,7 @@ impl Reason {
             Ok(wire::Reason::ServingDisabled) => Self::ServingDisabled,
             Ok(wire::Reason::JobDisabled) => Self::JobDisabled,
             Ok(wire::Reason::NotComputed) => Self::NotComputed,
+            Ok(wire::Reason::CollectionDisabled) => Self::CollectionDisabled,
             Ok(wire::Reason::Unspecified) | Err(_) => Self::Unknown,
         }
     }
@@ -469,11 +473,37 @@ pub struct MembersBlock {
     pub return_day_30: Rate,
 }
 
+/// One group of the search block (#1035): searches filtered by a tag of the group, shown from
+/// 20 samples. Groups overlap; they never add up to the site's rate.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct SearchGroup {
+    pub tag_id: String,
+    pub label: String,
+    pub empty_results: Rate,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct SearchBlock {
     pub empty_results: Rate,
     pub dropped_samples: Count,
+    /// Most samples first; empty while `empty_results` shows no value.
+    pub groups: Vec<SearchGroup>,
+}
+
+impl SearchBlock {
+    /// The group rows that may be drawn: those whose own rate shows a value, and only while the
+    /// site's rate shows one.
+    pub fn shown_groups(&self) -> Vec<(&SearchGroup, (i64, i64))> {
+        if self.empty_results.shown().is_none() {
+            return Vec::new();
+        }
+        self.groups
+            .iter()
+            .filter_map(|group| Some((group, group.empty_results.shown()?)))
+            .collect()
+    }
 }
 
 /// Q09: the server-configured link to the external traffic dashboard; it carries no number.
@@ -571,6 +601,15 @@ impl proto::Decode for Overview {
             search: SearchBlock {
                 empty_results: Rate::from_wire(search.empty_results),
                 dropped_samples: Count::from_wire(search.dropped_samples),
+                groups: search
+                    .groups
+                    .into_iter()
+                    .map(|group| SearchGroup {
+                        tag_id: group.tag_id,
+                        label: group.label,
+                        empty_results: Rate::from_wire(group.empty_results),
+                    })
+                    .collect(),
             },
             traffic: TrafficLink {
                 dashboard_url: value.traffic.and_then(|traffic| traffic.dashboard_url),
@@ -662,6 +701,24 @@ pub(crate) mod tests {
             Some(Comparison::Delta)
         );
         assert_eq!(json.traffic.https_url(), Some("https://stats.example/vink"));
+        // #1035: the search rate, the samples lost and the groups of at least 20 samples.
+        assert_eq!(json.search.empty_results.shown(), Some((60, 500)));
+        assert_eq!(json.search.dropped_samples.shown(), Some(3));
+        assert_eq!(json.search.dropped_samples.change, None);
+        let groups: Vec<_> = json
+            .search
+            .shown_groups()
+            .into_iter()
+            .map(|(group, rate)| (group.label.as_str(), rate))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("Thơ", (18, 120)),
+                ("Truyện ngắn", (9, 26)),
+                ("Tản văn", (0, 20))
+            ]
+        );
     }
 
     #[test]

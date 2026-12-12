@@ -14,12 +14,12 @@ use vink_ui::{
 };
 
 use super::analytics::{
-    MEMBERS_NOTES, Reader, Settle, Shown, ZERO_SAMPLE, change_line, count_shown, coverage_line,
-    day_cell, days_summary, group_cell, group_label, group_table_shown, period_label, period_line,
-    rate_sample, rate_shown_or, return_notes, status_notes, top_cell, top_notes, top_table_shown,
-    top_title, vietnam_day,
+    MEMBERS_NOTES, Reader, SEARCH_NOTES, Settle, Shown, ZERO_SAMPLE, change_line, count_shown,
+    coverage_line, day_cell, days_summary, group_cell, group_label, group_table_shown, percent,
+    period_label, period_line, rate_sample, rate_shown_or, return_notes, search_notes,
+    status_notes, top_cell, top_notes, top_table_shown, top_title, vietnam_day,
 };
-use crate::api::analytics::{self as wire, Count, Day, Overview, Period, Rate, Table};
+use crate::api::analytics::{self as wire, Count, Day, Overview, Period, Rate, SearchBlock, Table};
 use crate::session::AdminSession;
 
 #[component]
@@ -221,9 +221,14 @@ fn Blocks(overview: Overview) -> impl IntoView {
             </Block>
             <Block id="analytics-search" title="Tìm kiếm">
                 <dl class="vk-admin-metrics">
-                    <RateTile id="analytics-search-empty" name="Tìm tác phẩm không có kết quả" rate=search.empty_results unit="lượt tìm" />
-                    <CountTile id="analytics-search-dropped" name="Mẫu bị mất" count=search.dropped_samples unit="mẫu" />
+                    <RateTile id="analytics-search-empty" name="Tìm tác phẩm không có kết quả"
+                        notes=search_notes(&search.empty_results.status) rate=search.empty_results.clone() unit="lượt tìm" />
+                    <CountTile id="analytics-search-dropped" name="Mẫu bị mất" count=search.dropped_samples.clone() unit="mẫu" />
                 </dl>
+                <SearchGroups search />
+                {SEARCH_NOTES.map(|note| view! {
+                    <Text role=TypeRole::Body tone=TextTone::Muted>{note}</Text>
+                })}
             </Block>
             {traffic.map(|url| view! {
                 <Block id="analytics-traffic" title="Traffic">
@@ -440,6 +445,61 @@ fn GroupTable(
             </table>
             <p class="vk-admin-summary">{note}</p>
             {notes.into_iter().map(|line| view! { <p class="vk-admin-summary">{line}</p> }).collect_view()}
+        </div>
+    }
+    .into_any()
+}
+
+/// The search groups with at least 20 samples (#1035): a table while the server sends some.
+/// Nothing is drawn while the site's rate shows no value; its tile already says why.
+#[component]
+fn SearchGroups(search: SearchBlock) -> impl IntoView {
+    let rows: Vec<(String, String, i64, i64)> = search
+        .shown_groups()
+        .into_iter()
+        .map(|(group, (empty, requests))| {
+            (group.tag_id.clone(), group.label.clone(), empty, requests)
+        })
+        .collect();
+    if search.empty_results.shown().is_none() {
+        return ().into_any();
+    }
+    if rows.is_empty() {
+        return view! {
+            <p id="analytics-search-groups" class="vk-admin-summary" data-rows="0">
+                "Chưa nhóm nào có từ 20 lượt tìm trong kỳ."
+            </p>
+        }
+        .into_any();
+    }
+    let count = rows.len().to_string();
+    view! {
+        <div class="vk-admin-analytics__group">
+            <table id="analytics-search-groups" class="vk-admin-days" data-rows=count>
+                <caption>"Theo nhóm đã lọc"</caption>
+                <thead>
+                    <tr><th scope="col">"Nhóm"</th><th scope="col">"Không có kết quả"</th></tr>
+                </thead>
+                <tbody>
+                    {rows.into_iter().map(|(tag, label, empty, requests)| {
+                        let share = percent(empty, requests).unwrap_or_default();
+                        let sample = format!(
+                            "{} trên {} lượt tìm",
+                            vink_intl::format_vi_count(empty),
+                            vink_intl::format_vi_count(requests)
+                        );
+                        view! {
+                            <tr data-tag=tag data-numerator=empty.to_string() data-denominator=requests.to_string()>
+                                <th scope="row">{label}</th>
+                                <td>{share}<br /><span class="vk-admin-metric__change">{sample}</span></td>
+                            </tr>
+                        }
+                    }).collect_view()}
+                </tbody>
+            </table>
+            <p class="vk-admin-summary">
+                "Chỉ hiện nhóm có từ 20 lượt tìm. Một lượt tìm lọc nhiều nhóm được tính ở mỗi nhóm, nên các dòng không cộng thành tổng."
+            </p>
         </div>
     }
     .into_any()

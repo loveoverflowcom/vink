@@ -28,7 +28,8 @@
 //!
 //! [`responses`] is a second source with its own lease, watermark and failure (#1032): public
 //! comments by day and the Top candidates. [`contributors`] is a third (#1033): who contributed
-//! public content each day, DAU/WAU/MAU and the return D1/D7/D30.
+//! public content each day, DAU/WAU/MAU and the return D1/D7/D30. [`search`] is not the job's
+//! (#1035): `vink-app serve` flushes its in-memory search samples there, with its own state.
 
 use sqlx::postgres::PgPool;
 use sqlx::{Postgres, Transaction};
@@ -40,6 +41,7 @@ use crate::domain::analytics::window::Window;
 
 pub mod contributors;
 pub mod responses;
+pub mod search;
 
 /// Days recomputed by one transaction. The grouped recompute (#1031) costs about 0.35 s to classify
 /// every readable work plus 50 ms a day at five times the first-year target (#1026, `large`):
@@ -626,13 +628,12 @@ impl Failure {
     }
 }
 
-/// A read-only repeatable-read transaction bounded by `statement_timeout_ms`, and the state of
-/// `source` at its snapshot.
-async fn read_snapshot(
+/// A read-only repeatable-read transaction whose statements are bounded by
+/// `statement_timeout_ms`: every Staff read sees one snapshot.
+async fn read_only(
     pool: &PgPool,
-    source: &str,
     statement_timeout_ms: u32,
-) -> Result<(Transaction<'static, Postgres>, SourceState), Failure> {
+) -> Result<Transaction<'static, Postgres>, Failure> {
     let failed = |error: sqlx::Error| Failure::of(&error);
     let mut tx = pool.begin().await.map_err(failed)?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -644,6 +645,18 @@ async fn read_snapshot(
         .execute(&mut *tx)
         .await
         .map_err(failed)?;
+    Ok(tx)
+}
+
+/// A read-only repeatable-read transaction bounded by `statement_timeout_ms`, and the state of
+/// `source` at its snapshot.
+async fn read_snapshot(
+    pool: &PgPool,
+    source: &str,
+    statement_timeout_ms: u32,
+) -> Result<(Transaction<'static, Postgres>, SourceState), Failure> {
+    let failed = |error: sqlx::Error| Failure::of(&error);
+    let mut tx = read_only(pool, statement_timeout_ms).await?;
     let (coverage_from, watermark, failure, job_disabled): (
         Option<OffsetDateTime>,
         Option<OffsetDateTime>,

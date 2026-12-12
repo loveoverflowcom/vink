@@ -143,6 +143,9 @@ pub struct AppState {
     /// The Staff analytics read (#1029): `VINK_STAFF_ANALYTICS`, the traffic link and its two
     /// read permits on the App pool.
     pub staff_analytics: StaffAnalytics,
+    /// Search samples of `GET /api/v1/works` (#1035): off unless `vink-app serve` turns them on
+    /// (`VINK_ANALYTICS_SEARCH`); recording never waits on the database.
+    pub search_samples: crate::analytics_search::SearchSamples,
     #[cfg(feature = "legacy-ssr")]
     pub leptos: LeptosOptions,
     /// The Notification Service inbox (#348); `None` answers `503 dependency_unavailable`.
@@ -200,6 +203,7 @@ impl AppState {
             public_origin: Arc::from(public_origin),
             staff: None,
             staff_analytics: StaffAnalytics::default(),
+            search_samples: crate::analytics_search::SearchSamples::off(),
             #[cfg(feature = "legacy-ssr")]
             leptos,
             notifications: None,
@@ -248,6 +252,11 @@ impl AppState {
 
     pub fn with_staff_analytics(mut self, analytics: StaffAnalytics) -> Self {
         self.staff_analytics = analytics;
+        self
+    }
+
+    pub fn with_search_samples(mut self, samples: crate::analytics_search::SearchSamples) -> Self {
+        self.search_samples = samples;
         self
     }
 

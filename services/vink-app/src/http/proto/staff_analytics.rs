@@ -46,6 +46,7 @@ impl From<ReasonDto> for pb::Reason {
             ReasonDto::ServingDisabled => Self::ServingDisabled,
             ReasonDto::JobDisabled => Self::JobDisabled,
             ReasonDto::NotComputed => Self::NotComputed,
+            ReasonDto::CollectionDisabled => Self::CollectionDisabled,
         }
     }
 }
@@ -190,6 +191,15 @@ fn search(value: &SearchBlockDto) -> pb::SearchBlock {
     pb::SearchBlock {
         empty_results: Some(rate(&value.empty_results)),
         dropped_samples: Some(count(&value.dropped_samples)),
+        groups: value
+            .groups
+            .iter()
+            .map(|group| pb::SearchGroup {
+                tag_id: group.tag_id.clone(),
+                label: group.label.clone(),
+                empty_results: Some(rate(&group.empty_results)),
+            })
+            .collect(),
     }
 }
 
