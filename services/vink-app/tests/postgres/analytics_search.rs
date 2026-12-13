@@ -830,7 +830,7 @@ async fn the_search_migration_backs_out_alone(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(gone, (true, true, true, true, 3));
+    assert_eq!(gone, (true, true, true, true, 4));
     sqlx::raw_sql(include_str!(
         "../../migrations/20270101000000_analytics_search.sql"
     ))

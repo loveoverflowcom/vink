@@ -364,3 +364,13 @@ message ProductSessionReferenceRequest {
 message ProductSessionReferenceResponse {
   optional string subject = 1;
 }
+
+// GET /identity/v1/statistics/accounts-created?from=YYYY-MM-DD&until=YYYY-MM-DD
+// Vietnam days [from, until), including explicit zeros.
+message AccountsCreatedResponse {
+  message Day {
+    string day = 1;
+    optional uint64 count = 2;
+  }
+  repeated Day days = 1;
+}

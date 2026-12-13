@@ -86,6 +86,20 @@ pub const IDENTITY_RPC_IDENTITY_ACCOUNT_DELETION_STATUS: OperationMeta = Operati
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_ACCOUNTS_CREATED: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.accounts_created",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "GET",
+    path_template: "/identity/v1/statistics/accounts-created",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: None,
+    proto_response: "vink.identity.rpc.v1.AccountsCreatedResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_CAPABILITIES: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.capabilities",
     domain: "identity",

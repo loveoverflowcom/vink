@@ -39,6 +39,7 @@ use uuid::Uuid;
 use crate::domain::analytics::period::{self, DayRange};
 use crate::domain::analytics::window::Window;
 
+pub mod accounts;
 pub mod contributors;
 pub mod responses;
 pub mod search;
@@ -79,6 +80,8 @@ pub enum Failure {
     Lock,
     /// Anything else: the database refused or could not be reached.
     Storage,
+    /// Identity did not return a complete window.
+    Identity,
 }
 
 impl Failure {
@@ -87,6 +90,7 @@ impl Failure {
             Self::Timeout => "timeout",
             Self::Lock => "lock",
             Self::Storage => "storage",
+            Self::Identity => "identity",
         }
     }
 
@@ -623,6 +627,7 @@ impl Failure {
             "timeout" => Some(Self::Timeout),
             "lock" => Some(Self::Lock),
             "storage" => Some(Self::Storage),
+            "identity" => Some(Self::Identity),
             _ => None,
         }
     }

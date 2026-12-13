@@ -603,8 +603,8 @@ async fn the_responses_source_purges_fails_and_switches_on_its_own(pool: PgPool)
     .unwrap();
     assert_eq!(
         disabled,
-        [true, true, true],
-        "contributors, responses, views"
+        [true, true, true, true],
+        "contributors, identity_accounts, responses, views"
     );
     pass_at(&pool, NOW + Duration::minutes(10)).await;
     let (_, watermark, failure) = state("responses").await;
@@ -626,6 +626,12 @@ async fn the_responses_migration_rolls_back_and_reapplies_over_populated_data(po
     .unwrap();
 
     // Backouts run newest first: the contributors source (#1033) is rolled back before this one.
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20270102000000_analytics_accounts.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261231000000_analytics_contributors.down.sql"
     ))

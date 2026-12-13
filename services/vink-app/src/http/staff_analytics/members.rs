@@ -1,5 +1,5 @@
 //! ANL-M-10 (#1034, Identity) and ANL-M-11/12 (#1033): new accounts, contributors and their
-//! return. New accounts have no source yet.
+//! return.
 //!
 //! **Contributors.** DAU/WAU/MAU are the 1-, 7- and 30-day windows ending at the period's last
 //! day (today so far for today), distinct over the whole window, computed by the `contributors`
@@ -20,7 +20,7 @@
 
 use time::OffsetDateTime;
 
-use super::dto::{ComparisonDto, CountDto, MembersBlockDto, RateDto, ReasonDto, SourceFacts};
+use super::dto::{CountDto, MembersBlockDto, RateDto, ReasonDto, SourceFacts};
 use super::views::source_of;
 use crate::domain::analytics::contributors::{Cohorts, Partition};
 use crate::domain::analytics::disclosure::{CohortCell, disclose_cohorts};
@@ -41,11 +41,10 @@ pub(super) enum ContributorsInput {
 
 pub(super) fn block(
     period: Period,
-    new_accounts: ComparisonDto,
+    new_accounts: CountDto,
     input: &ContributorsInput,
     now: OffsetDateTime,
 ) -> MembersBlockDto {
-    let new_accounts = CountDto::not_implemented(Some(new_accounts));
     let read = match input {
         ContributorsInput::Off => {
             return uniform(new_accounts, Status::Disabled, ReasonDto::ServingDisabled);

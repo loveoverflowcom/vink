@@ -4,18 +4,18 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **219 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **220 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
 | Phân nhóm | Số lượng |
 | --- | ---: |
-| Surface `identity-rpc` | 23 |
+| Surface `identity-rpc` | 24 |
 | Surface `notifications-rpc` | 13 |
 | Surface `product` | 126 |
 | Surface `staff` | 57 |
 | Nhóm `PR-01` | 2 |
-| Nhóm `PR-02` | 36 |
+| Nhóm `PR-02` | 37 |
 | Nhóm `PR-03` | 45 |
 | Nhóm `PR-04` | 34 |
 | Nhóm `PR-05` | 45 |
@@ -24,7 +24,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 196 |
+| Trạng thái `protobuf_dual` | 197 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -45,6 +45,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `identity-rpc.identity.account_deletion_finish` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.account_deletion_pending` | `identity-rpc` | `vink-identity` | `vink-worker` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.account_deletion_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.accounts_created` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.capabilities` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.email_change_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.email_change_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |

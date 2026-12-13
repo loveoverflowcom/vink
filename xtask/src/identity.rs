@@ -712,6 +712,19 @@ impl Run<'_> {
             return Err(format!("deadline answered after {:?}", started.elapsed()));
         }
 
+        // This scratch has no accounts. A zero must still be present (#1034).
+        expect(
+            "registration totals",
+            request(
+                s,
+                "GET",
+                "/identity/v1/statistics/accounts-created?from=2026-12-01&until=2026-12-02",
+                &[],
+                b"",
+            ),
+            200,
+            r#"{"days":[{"day":"2026-12-01","count":0}]}"#,
+        )?;
         // Protobuf dual-codec checks over the real Unix socket (#887).
         let (status, head, caps_pb) = request_bytes(
             s,
@@ -826,9 +839,10 @@ impl Run<'_> {
             let checked = (|| {
                 for path in [
                     "/identity/v1/capabilities",
+                    "/identity/v1/statistics/accounts-created?from=2026-12-01&until=2026-12-02",
                     "/identity/v1/verify-credential",
                 ] {
-                    let method = if path.ends_with("capabilities") {
+                    let method = if !path.ends_with("verify-credential") {
                         "GET"
                     } else {
                         "POST"

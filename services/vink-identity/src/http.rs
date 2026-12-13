@@ -39,6 +39,7 @@ use crate::proto::rpc_pb;
 
 mod deletion;
 mod recovery;
+mod statistics;
 pub mod wire;
 
 /// Server-side bound on one contract call, body upload included.
@@ -139,6 +140,10 @@ impl IntoResponse for ContractError {
 pub fn router(state: IdentityState) -> Router {
     let contract = Router::new()
         .route("/identity/v1/capabilities", get(capabilities))
+        .route(
+            "/identity/v1/statistics/accounts-created",
+            get(statistics::created),
+        )
         .route("/identity/v1/verify-credential", post(verify_credential))
         .route("/identity/v1/sign-in/challenges", post(sign_in_challenge))
         .route("/identity/v1/sign-in/complete", post(sign_in_complete))

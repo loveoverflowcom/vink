@@ -1437,7 +1437,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         );
         if config.identity.is_some() {
             tracing::warn!(
-                "the local fixture takes precedence; Identity is only probed by readiness"
+                "the local fixture takes precedence; Identity remains available for readiness and aggregate statistics"
             );
         }
     }
@@ -1501,7 +1501,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_reputation_reads(config.reputation_reads)
     .with_following_feed_enabled(config.following_feed_enabled)
     .with_trusted_proxies(config.trusted_proxies.clone())
-    .with_identity_probe(probe)
+    .with_identity_probe(probe.clone())
     .with_readiness_pool(readiness.clone())
     .with_restricted_role_required(config.profile == Profile::Production)
     .with_work_view_digest_key(config.work_view_digest_key.clone());
@@ -1586,6 +1586,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
         "vink-app listening"
     );
     let (stop_sampling, sampling_stopped) = tokio::sync::watch::channel(false);
+    let accounts = tokio::spawn(vink_app::analytics_accounts::run(pool.clone(), probe));
     let search_collector = tokio::spawn(
         vink_app::analytics_search::SearchCollector::new(
             pool.clone(),
@@ -1612,6 +1613,8 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     )
     .with_graceful_shutdown(runtime::shutdown_signal())
     .await;
+    accounts.abort();
+    let _ = accounts.await;
     if let Some(reconciler) = deletion_reconciler {
         reconciler.abort();
         let _ = reconciler.await;
