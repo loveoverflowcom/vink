@@ -96,6 +96,11 @@ async function checkSubmitFeedback(page, check, form, field, path, status, value
     !${contains('Mã chưa đúng')} && !${contains('Tên đăng nhập hoặc mật khẩu chưa đúng')}`),
     form + ' keeps the retyped value without stale errors, focus change or replay');
   posts.close();
+  // This is the first real POST in each bucket. Isolate its single hit in the
+  // disposable App database so the five existing registration attempts still fit.
+  const bucket = form === REGISTER ? 'password.register' : 'password.login';
+  const hit = authorFixtureSql(`DELETE FROM auth_rate_limits WHERE bucket = '${bucket}' AND hits = 1 RETURNING hits`);
+  check(hit === '1', form + ' App counted exactly one submit in the fresh scratch bucket');
 }
 
 async function setPenName(page, penName, { returnToDesk = false } = {}) {
@@ -1078,6 +1083,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await credentials(page, REGISTER, userA, SECRET_A);
   await checkSubmitFeedback(page, check, REGISTER, '#registration-code', `${API}/register`, 422, incorrectCode);
   await fill(page, '#registration-code', registrationCode);
+  await page.waitFor(`!${contains('Bạn đã sửa thông tin')}`, 'typing the next code dismisses the previous attempt notice');
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await page.viewport(1280);
   // DOM autofill simulation: set the actual values, without input events.

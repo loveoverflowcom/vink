@@ -519,6 +519,7 @@ fn GuestPassword(
         <AuthHeading title=heading />
         {lead.map(|lead| view! { <p id="reader-auth-lead" class="vk-reader-auth-lead m-0 wrap-anywhere">{lead}</p> })}
         <form id=form_id class="vk-account-form" method="post" novalidate
+            on:input=move |_| edited.set(false)
             on:submit=move |event| {
                 event.prevent_default();
                 if result.get_untracked() != GuestResult::Ready { return; }
@@ -613,7 +614,6 @@ fn GuestPassword(
                         on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
                 </div>
             })}
-            <EditedNotice edited />
             <FormError error operation password_fields=true waiting=session.retry_wait(operation, now) />
             {move || match result.get() {
                 GuestResult::Ready => ().into_any(),
@@ -657,6 +657,7 @@ fn GuestPassword(
                         on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
                 })}
             </div>
+            <EditedNotice edited />
             {move || (is_register && (result.get() == GuestResult::Uncertain
                 || error.with(|error| *error == Some(AuthError::ChallengeClosed)))).then(|| view! {
                 <Button id="registration-use-email-code" variant=ButtonVariant::Text leading=IconName::Mail
@@ -786,6 +787,7 @@ fn EmailSignIn(
             code.focus_on_mount(focus_code.get_value());
             view! {
                 <form id="sign-in-code" class="vk-account-form" method="post" novalidate
+                    on:input=move |_| edited.set(false)
                     on:submit=move |event| {
                         event.prevent_default();
                         if result.get_untracked() != GuestResult::Ready { return; }
@@ -881,6 +883,7 @@ fn EmailSignIn(
             let first_value = Signal::stored(address.get_untracked());
             view! {
                 <form id="sign-in-email" class="vk-account-form" method="post" novalidate
+                    on:input=move |_| edited.set(false)
                     on:submit=move |event| {
                         event.prevent_default();
                         if let Some(value) = email.read() { request(value); }

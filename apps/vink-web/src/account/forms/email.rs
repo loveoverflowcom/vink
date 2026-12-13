@@ -103,7 +103,8 @@ pub(super) fn RegistrationForm(
             }.into_any(),
             false => view! {
                 <AuthHeading title="Tạo tài khoản" />
-                <form id="registration-email" class="vk-account-form" method="post" novalidate on:submit=move |ev| {
+                <form id="registration-email" class="vk-account-form" method="post" novalidate
+                    on:input=move |_| edited.set(false) on:submit=move |ev| {
                     ev.prevent_default(); if let Some(address) = email.read() { send(address); }
                 }>
                     <TextField id="registration-address" name="email" label="Email" autocomplete="email"
