@@ -7,6 +7,9 @@ Trang này là **nguồn duy nhất cho setup và lệnh tổng hợp**. Định
 trình người dùng tới source và test. Quyết định D-02–D-19 giữ trạng thái trong
 [decision log](../architecture/decision-log.md); một lựa chọn bootstrap ở đây không phải ADR Accepted.
 
+[Phân tích chi phí Web CI](web-ci-audit.md) đối chiếu các scenario với test tầng dưới,
+trình bày số đo local và đề xuất giảm số lượt build.
+
 ## Chuẩn bị môi trường
 
 | Công cụ | Dùng cho | Ghi chú |
