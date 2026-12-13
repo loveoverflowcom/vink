@@ -103,8 +103,18 @@ export async function writingHistory(page, check, lowestContrast) {
     await page.eval("document.querySelector('.vk-history-items button').focus()");
     await page.key('ArrowDown');
     check(await page.eval("!document.querySelector('#history-reader') && document.activeElement.matches('[aria-current]')"), 'R9 narrow arrows stay in list');
+    // Sample the first frame even on runners where the transition finishes before the next click.
+    await page.eval(`(() => {
+      const pause = document.createElement('style');
+      pause.id = 'pause-slide';
+      pause.textContent = '#history-reader { animation-play-state: paused }';
+      document.head.append(pause);
+    })()`);
     await page.click('.vk-history-items button:last-child');
     await focus('history-reader-meta');
+    check(await fits(), 'R9 slide fits ' + width);
+    await page.eval(`document.querySelector('#pause-slide').remove();
+      document.querySelector('#history-reader').getAnimations().forEach(a => a.finish())`);
     await page.click('#history-reader-mode button:last-child');
     check(await page.eval("document.querySelector('#history-reader-text').textContent.startsWith('# ')"), 'R9 Markdown source');
     check(await fits(), 'R9 detail fits ' + width);

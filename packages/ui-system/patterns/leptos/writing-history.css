@@ -170,6 +170,8 @@
   #history-header:has(#history-back) > :first-child { margin-inline-end: auto; min-width: 0; }
   #history-back { padding-inline: 8px; }
   #history-body { grid-template-columns: minmax(0, 1fr); margin-inline: 12px; }
+  /* The reader slides through the existing gutter without widening the grid. */
+  #history-body[data-detail=true] { margin-inline-end: 0; padding-inline-end: 12px; }
   #history-body[data-detail=true] #history-list { display: none; }
   #history-reader { --paper-inset: min(20px, 5vw); animation: vk-history-in var(--vk-duration-short) var(--vk-ease-emphasized); }
   #history-reader-meta { padding-block-start: 20px; }
@@ -179,7 +181,7 @@
   #history-footer-restore button { inline-size: 100%; }
   .vk-history-confirm { margin: 12px; justify-content: flex-end; }
 }
-@keyframes vk-history-in { from { transform: translateX(16px); } }
+@keyframes vk-history-in { from { transform: translateX(12px); } }
 @media (forced-colors: active) {
   .vk-history-items button[aria-current], #history-reader-mode button[aria-pressed=true] { border: 2px solid Highlight; }
   #writing-history :is(button, summary, [tabindex]):focus-visible { outline-color: Highlight; }
