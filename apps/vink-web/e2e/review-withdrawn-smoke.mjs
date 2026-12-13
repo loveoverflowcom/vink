@@ -232,7 +232,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   check(appealRequests.count() === 0, '#1003 QĐ-08 leaving the step by Escape or the back arrow sends nothing');
   await page.click('[id^="start-appeal"]');
   await page.waitFor(`document.activeElement?.id?.startsWith('appeal-reason')`, 'reason step reopens for the reflow matrix');
-  for (const width of [320, 390, 834, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+  for (const width of [320, 390, 834, 1024, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
     await page.viewport(width, 900);
     const field = await page.eval(`(async () => {
       document.documentElement.dataset.theme = ${JSON.stringify(theme)};
@@ -375,11 +375,22 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   check(await page.eval(`document.querySelector('${historySelector}').innerText.includes('Đã duyệt') && document.querySelector('${historySelector}').querySelector('[data-review-revision]')?.dataset.reviewRevision === '${revision}' && !document.querySelector('${historySelector}').innerText.includes('${revision}') && !document.querySelector('${historySelector} :is([id^="file-appeal"],[id^="start-appeal"])')`),
     '#706 current newer decision remains visible without an unauthorized action');
   await page.capture('review-history-expanded');
-  for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+  for (const width of [320, 390, 834, 1024, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
     await page.viewport(width, 900);
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
-    check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'); return !d.hidden && document.documentElement.scrollWidth <= innerWidth + 1 && d.scrollWidth <= d.clientWidth + 1 && d.innerText.includes('Đã duyệt'); })()`),
-      `#706 exact history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+    check(await page.eval(`(async () => {
+      await document.fonts.ready;
+      const history = document.querySelector('${historySelector}');
+      const content = document.querySelector('#desk-review-content');
+      return !history.hidden && history.innerText.includes('Đã duyệt') &&
+        innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth + 1 &&
+        [content, history].every(node => node.scrollWidth <= node.clientWidth + 1);
+    })()`), `#706 exact history remains readable without horizontal overflow ${width}/${theme}/${scale}`);
+    if (width === 1024) {
+      await page.capture(`review-previous-exact-${width}-${theme}-${scale}`, {
+        requiredTargets: ['#review-superseded', '#review-current-state'],
+      });
+    }
   }
   await page.viewport(390, 844);
   await page.eval(`document.documentElement.dataset.theme='light'; document.documentElement.style.fontSize=''`);
