@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-WRITING-HISTORY"
+revision = 1
+sha256 = "055d73b2c6c27e894fe5f879f3a937ceb73b70c98fa0321822339ef1923a3321"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-13"
+source = """
+Trong phiên R9 Lịch sử sáng tác ngày 13/12/2026, sau khi xem phương án A/A/A và VDR-WRITING-HISTORY@r1 với SHA-256 055d73b2c6c27e894fe5f879f3a937ceb73b70c98fa0321822339ef1923a3321, chủ sản phẩm trả lời nguyên văn “Chốt theo bạn đề xuất, tạo PR  và merge đi”. Phạm vi công việc được xác nhận tiếp là “Merge PR thiết kế rồi dừng”.
+"""

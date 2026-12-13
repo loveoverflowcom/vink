@@ -44,6 +44,12 @@ title = "Xuất đầy đủ lịch sử và metadata"
 priority = "Should"
 acceptance = "Có thể xuất revisions, metadata và schema version trong phạm vi quyền/retention; phân biệt dữ liệu tác giả với audit nội bộ"
 
+[[section.requirement]]
+id = "WR-07"
+title = "Lịch sử sáng tác riêng của từng tác phẩm"
+statement = "Chỉ tác giả có quyền với bản nháp được bật, xem, khôi phục và tắt lịch sử. Mặc định tắt. Mỗi mốc giữ nguyên tiêu đề, định dạng và nguồn của nháp đã lưu trước khi bị thay thế."
+acceptance = "Giữ tối đa 47 mốc trong 30 ngày theo VDR-WRITING-HISTORY@r1. Khôi phục có xác nhận, giữ mốc an toàn và tạo phiên bản nháp mới, bảo toàn thẻ, bản đang đăng và bản đã gửi. Không ghi đè chữ chưa lưu hay phiên bản mới hơn. Hết hạn, vượt hạn mức, tắt lịch sử hoặc xóa thì chặn truy cập ngay và dọn dữ liệu chính của mốc trong tối đa 24 giờ."
+
 [[section]]
 kind = "requirement"
 title = "7. Khám phá, tuyển chọn và trải nghiệm đọc"
@@ -54,3 +60,9 @@ id = "UX-03"
 title = "Tìm lại tác phẩm và trạng thái của mình"
 priority = "Must — Pilot"
 acceptance = "Người dùng tìm được bản nháp, bài đã đăng, trạng thái duyệt và hành động sửa/khiếu nại; không phải đoán URL hoặc tìm trong thông báo cũ"
+
+[[decision_reading]]
+revision = "VDR-WRITING-HISTORY@r1"
+payload_sha256 = "055d73b2c6c27e894fe5f879f3a937ceb73b70c98fa0321822339ef1923a3321"
+requirement_id = "WR-07"
+explanation = "Hợp của 12 mốc thường gần nhất, mốc thường đầu tiên của tối đa 30 ngày UTC có mốc gần nhất và 5 mốc an toàn. Thời hạn dọn riêng chỉ áp dụng cho mốc sáng tác."

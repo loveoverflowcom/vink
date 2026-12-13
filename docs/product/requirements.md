@@ -39,7 +39,7 @@ Các vai trò tối thiểu: khách đọc, tác giả, người duyệt chính 
 
 ## 3. Viết và bản thảo
 
-Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo (WR-01…WR-06)](../domains/writing/README.md#wr-01).
+Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo (WR-01…WR-07)](../domains/writing/README.md#wr-01).
 
 Không cam kết cộng tác thời gian thực hoặc offline-first trong pilot. Local recovery, nếu có, phải phân biệt với bản đã lưu server, tách theo tài khoản và có cách xóa trên thiết bị dùng chung.
 
