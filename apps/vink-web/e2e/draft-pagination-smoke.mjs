@@ -116,6 +116,9 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await pickStatus('all'); await settled();
     check((await rows()).length === 24, '#1080 clearing only status restores the applied title results');
 
+    // The refresh below submits the input. Restore the applied title after the buffer check.
+    await type('[Paging201]');
+
     // Failed append leaves the exact cursor and cards available for explicit retry.
     const initial = await rows(); gate.holdGets = true;
     await page.click('#load-more-drafts');
