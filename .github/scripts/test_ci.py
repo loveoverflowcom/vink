@@ -65,6 +65,20 @@ class LaneSelection(unittest.TestCase):
             },
         )
 
+    def test_web_batch_preserves_every_selector_and_profile_with_full_baseline(self):
+        commands = [
+            "verify web",
+            "verify web --scenario account-deletion --scenario admin-analytics "
+            "--scenario collections --scenario evaluator-message --scenario reputation "
+            "--scenario taxonomy-playground",
+            "verify web --scenario standalone",
+            "verify web --scenario perf-baseline --scenario return-position --release",
+        ]
+        scoped = lane_commands(plan("apps/vink-web/e2e/browser-smoke.mjs", *commands), BASE, HEAD)
+        expected = [command.split() for command in commands]
+        self.assertEqual(scoped["web"], expected)
+        self.assertEqual(with_full_baseline(scoped)["web"], expected)
+
     def test_admin_verify_runs_on_web_lane(self):
         self.assertEqual(
             self.selected(plan(

@@ -182,6 +182,13 @@ từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. L
 luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không
 chứng minh phép kiểm đã chạy.
 
+Job Web trên GitHub đặt `CARGO_PROFILE_DEV_DEBUG=0` và
+`CARGO_PROFILE_DEV_INCREMENTAL=false`. Binary và WASM dev nhẹ hơn, đổi lại
+backtrace có thể thiếu tên tệp và dòng. Khi cần symbol, chạy lại local với cấu
+hình dev mặc định. Debug assertion, kiểm tràn số và profile release giữ nguyên.
+Log tách thời gian gọi Cargo lần đầu, đọc và quét WASM thô, kiểm kê đầu vào
+và từng pha trình duyệt.
+
 **Thực thi.** Không có `--plan`, xtask tính cùng plan và chạy từng selector qua executor hiện
 hữu, rẻ trước. `--expect PLAN_ID` từ chối nếu plan đã khác bản đã xem. Trước mỗi check và sau
 check cuối, xtask tính lại fingerprint. Nếu commit, index, tệp sửa hay tệp mới thay đổi, các
@@ -329,6 +336,17 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 scratch. Mặc định vẫn dùng dev. Chọn rõ `perf-baseline` và `return-position`; full regression
 không chạy hai phép đo này. Xem [phương pháp #234](web-performance-baseline.md) và
 [LayoutSpec #236](../domains/discovery/return-position-design.md).
+
+Khi nhiều opt-in cùng dùng hydrate, `verify changed` gộp các ca được chọn
+trong nhóm `account-deletion`, `admin-analytics`, `collections`, `evaluator-message`,
+`reputation`, `taxonomy-playground` vào một lệnh theo thứ tự tên. Ví dụ
+`cargo xtask verify web --scenario account-deletion --scenario reputation`
+chuẩn bị artifact một lần, giữ khóa tới cuối và tạo lại DB, role, tiến trình,
+state và thư mục bằng chứng cho từng ca. Lỗi chạy hoặc dọn dẹp chặn các ca sau.
+Lane mặc định có `storage` dùng perf-probe, `standalone` dùng App API và hai
+phép đo release vẫn chạy riêng theo phạm vi đã chọn. Diff CSS chạy đủ 25
+scenario qua ba lệnh Web. Đọc [phân tích chi phí](web-ci-audit.md) để xem
+cách đối chiếu với phiên bản trước.
 
 Lặp `--scenario` để ghép suite. Thứ tự canonical giữ sample Reader trước corpus discovery và
 mỗi scenario chạy được từ scratch mới. Chọn `restart` chỉ chạy setup browser được ghi trong
