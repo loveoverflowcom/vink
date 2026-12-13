@@ -1871,6 +1871,15 @@ a {
     margin-inline-start: 0;
   }
 
+  /* Keep the full save/retry slot beside the heading. The options column has its own
+     free space above it until the writer hides that column. */
+  .vk-editor:not([data-writing-focus]) .vk-editor-topbar { position: relative; }
+  .vk-editor:not([data-writing-focus]) .vk-ui-action:has(> #editor-focus-toggle) {
+    position: absolute;
+    inset-inline-start: calc(100% + var(--vk-editor-column-gap));
+    inline-size: var(--vk-editor-side);
+  }
+
   .vk-editor-topbar__heading { flex: 1 1 16rem; flex-wrap: nowrap; }
   .vk-editor-topbar__heading .vk-editor-heading { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; }
   .vk-editor-topbar__heading .vk-editor-heading__back,
@@ -1901,6 +1910,17 @@ a {
 @container vk-editor-page (min-width: 64rem) {
   .vk-editor-topbar .vk-save-slot__action { inline-size: auto; }
 }
+
+/* Focus belongs to the mounted draft. Removing the rail must also release its gutter,
+   without changing the member's rail preference or the paper's reading measure. */
+.vk-ui-scaffold:has(.vk-editor[data-writing-focus]) #navigation { display: none; }
+.vk-ui-scaffold:has(.vk-editor[data-writing-focus]) .vk-ui-scaffold__content { margin-inline-start: 0; }
+.vk-editor[data-writing-focus] :is(.vk-editor-workspace, .vk-editor-topbar) {
+  inline-size: 100%;
+  max-inline-size: 48rem;
+  margin-inline: auto;
+}
+.vk-editor[data-writing-focus] .vk-editor-workspace { grid-template-columns: minmax(0, 1fr); }
 
 /* Format conversion (#262): the app owns the confirmation dialog’s reading measure. */
 #format-convert-dialog {

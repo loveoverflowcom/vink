@@ -67,6 +67,32 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   của tôi”. Guard rời hai bước và các lựa chọn xử lý xung đột thẻ tiếp tục dùng các owner hiện có.
   Màu và cỡ chữ (100%/150%) chỉnh tại `/toi`; 200% dùng cho kiểm stress.
 
+## Viết tập trung trên Web ([#1077](https://github.com/loveoverflowcom/vink/issues/1077))
+
+Tác giả chọn **Tập trung** trong thanh đầu để viết tiếp trên cùng mặt giấy. Lựa chọn chỉ
+áp dụng cho lần mở bản thảo hiện tại. Khi mở lại hoặc đổi bản thảo, bố cục thường trở lại.
+Khi có cột phụ, nút nằm trên cột này để chừa chỗ cho thao tác lưu. Trên màn hẹp,
+nút nằm cùng nhóm với Quản lý. Thứ tự Tab đặt nút trước thanh lưu ở cả hai bố cục.
+
+```text
+Screen /ban-viet/{id} — Mặc định hoặc Markdown
+  Row thanh đầu — Bàn viết, tên màn, Thoát tập trung, thanh lưu và Chi tiết lưu
+  Column mặt giấy — tiêu đề Mặc định nếu có, nội dung và lỗi nhập
+```
+
+- Ẩn điều hướng chính và bỏ khoảng trống của nó. Giữ giấy ở giữa, rộng tối đa 48rem,
+  giữ giới hạn dòng của Reader. Trên màn hẹp, thanh đầu xuống hàng để giữ lối thoát và
+  thao tác lưu. Quản lý, Tùy chọn bài viết và công cụ Markdown tạm ẩn. Đóng Mục lục và
+  menu cấp tiêu đề khi vào. Markdown vẫn hiển thị trực tiếp.
+- Chạm, bấm chuột hoặc dùng Enter/Space trên nút. Khi vào, trả con trỏ về trường viết
+  gần nhất, hoặc nội dung nếu vừa chọn thẻ. **Thoát tập trung** trả lại bố cục thường,
+  giữ nút tại chỗ trong thứ tự bàn phím. Giữ nguyên EditorView, vùng chọn, lịch sử hoàn tác
+  và dữ liệu chưa lưu. Thao tác này không ghi lựa chọn gập bảng hay tạo phiên bản.
+- Thanh lưu tiếp tục báo lỗi. Khi chọn xử lý lỗi thẻ, hiện lại bố cục thường, mở Tùy chọn
+  và chuyển tiêu điểm đến chỗ cần xử lý. Liên kết Bàn viết vẫn qua kiểm tra rời trang.
+  Kịch bản `editor` và `editor-format` kiểm chuyển bố cục, khôi phục và nhập liệu.
+  [Đề xuất R4](../../decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) vẫn `PENDING`.
+
 ## Độ dài dòng so với Reader (#1013)
 
 CHOICE-04 A của [Epic #1006](https://github.com/loveoverflowcom/vink/issues/1006) (hướng “Theo đề
