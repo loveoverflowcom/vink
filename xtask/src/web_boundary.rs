@@ -137,16 +137,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
                 "api",
             ],
         ),
-        (
-            "Worker",
-            &[
-                "-p",
-                "vink-app",
-                "--no-default-features",
-                "--features",
-                "worker",
-            ],
-        ),
+        ("Worker", &["-p", "vink-worker"]),
         ("App core", &["-p", "vink-app-core"]),
         ("App default", &["-p", "vink-app"]),
         ("Identity", &["-p", "vink-identity"]),
@@ -226,6 +217,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
 
 fn service_graph(label: &str, tree: &str) -> Result<(), String> {
     let self_pkg = match label {
+        "Worker" => "vink-worker",
         "App core" => "vink-app-core",
         "Identity" => "vink-identity",
         "Notifications" => "vink-notifications",
@@ -248,7 +240,10 @@ fn service_graph(label: &str, tree: &str) -> Result<(), String> {
                 | "prost-reflect"
         );
         let cross_service = package != self_pkg
-            && matches!(package, "vink-app" | "vink-identity" | "vink-notifications");
+            && matches!(
+                package,
+                "vink-worker" | "vink-app" | "vink-identity" | "vink-notifications"
+            );
         let wrong_adapter = match package {
             "vink-app-core" => matches!(label, "Identity" | "Notifications"),
             "leptos" | "leptos_axum" | "vink-web" => label != "App default",
@@ -467,9 +462,11 @@ mod tests {
 
     #[test]
     fn shared_app_code_stays_below_the_two_adapters() {
-        assert!(service_graph("Worker", "vink-app\nvink-app-core\nhyper\nprost").is_ok());
+        assert!(service_graph("Worker", "vink-worker\nvink-app-core\nhyper\nprost").is_ok());
         assert!(service_graph("API only", "vink-app\nvink-app-core\naxum").is_ok());
         for (owner, dependency) in [
+            ("Worker", "vink-app"),
+            ("API only", "vink-worker"),
             ("Worker", "axum"),
             ("Worker", "tower-http"),
             ("API only", "vink-web"),

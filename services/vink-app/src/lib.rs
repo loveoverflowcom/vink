@@ -6,9 +6,7 @@
 
 pub use vink_app_core::{application, domain, persistence};
 
-pub mod config;
-pub mod evaluation_settings;
-pub mod runtime;
+pub use vink_app_runtime::{config, evaluation_settings, runtime};
 
 #[cfg(feature = "api")]
 pub mod account_deletion;
@@ -22,18 +20,3 @@ pub mod http;
 pub mod identity;
 #[cfg(feature = "api")]
 pub mod notification_inbox;
-
-#[cfg(feature = "worker")]
-pub mod analytics_worker;
-#[cfg(feature = "worker")]
-pub mod evaluation_worker;
-#[cfg(feature = "worker")]
-pub mod notification_relay;
-#[cfg(feature = "worker")]
-pub mod notification_transport;
-#[cfg(feature = "worker")]
-pub mod outbox_worker;
-#[cfg(feature = "worker")]
-pub mod reputation_worker;
-#[cfg(feature = "worker")]
-pub mod taxonomy_worker;

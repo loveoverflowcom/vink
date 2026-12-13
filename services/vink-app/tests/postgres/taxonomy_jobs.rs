@@ -87,7 +87,11 @@ async fn publication_event_rollback_republish_epoch_and_exact_revision(pool: PgP
     .await
     .unwrap();
     assert_eq!(status(&pool, old.id).await, "stale");
-    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     let s = jobs::snapshot(&pool, REV, ACTOR).await.unwrap();
     assert_eq!(
         (
@@ -98,7 +102,11 @@ async fn publication_event_rollback_republish_epoch_and_exact_revision(pool: PgP
         ),
         (2, 1, 1, "applied")
     );
-    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        !vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     let (late, req) = process(&pool, Scenario::Late).await;
     let r2 = Uuid::now_v7();
     sqlx::query("INSERT INTO revisions(id,work_id,title,document,content_hash,created_by) SELECT $1,work_id,title,document,content_hash,created_by FROM revisions WHERE id=$2")
@@ -194,7 +202,11 @@ async fn two_workers_reclaim_replay_generation_and_lost_ack(pool: PgPool) {
     assert_eq!(jobs::enqueue(&pool, REV, ACTOR, run()).await.unwrap(), id);
     let (late, req) = process(&pool, Scenario::Late).await;
     let newest = submit(&pool, Scenario::Empty).await;
-    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     jobs::complete(
         &pool,
         &late,
@@ -273,7 +285,11 @@ async fn errors_and_catalog_drift_preserve_publication_and_prior_result(pool: Pg
     grant(&pool).await;
     let baseline = publication(&pool).await;
     submit(&pool, Scenario::Success).await;
-    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     let shadow = jobs::snapshot(&pool, REV, ACTOR).await.unwrap().shadow;
     assert_eq!(shadow.len(), 2);
     for (scenario, expected) in [
@@ -284,7 +300,10 @@ async fn errors_and_catalog_drift_preserve_publication_and_prior_result(pool: Pg
         (Scenario::RateLimit, "rate_limited"),
     ] {
         let id = submit(&pool, scenario).await;
-        while vink_app::taxonomy_worker::process_one(&pool).await.unwrap() {
+        while vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+        {
             sqlx::query(
                 "UPDATE taxonomy_jobs SET available_at=now() WHERE id=$1 AND state='retry'",
             )
@@ -332,7 +351,11 @@ async fn in_flight_grant_revocation_never_blocks_or_aborts_publication(pool: PgP
     .expect("publication must commit while revocation is uncommitted")
     .unwrap();
     revoke.commit().await.unwrap();
-    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        !vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM taxonomy_publication_events")
             .fetch_one(&pool)
@@ -432,7 +455,11 @@ async fn taxonomy_scratch_measurement(pool: PgPool) {
     for _ in 0..40 {
         let start = Instant::now();
         submit(&pool, Scenario::Empty).await;
-        assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+        assert!(
+            vink_worker::taxonomy_worker::process_one(&pool)
+                .await
+                .unwrap()
+        );
         worker.push(start.elapsed().as_micros());
     }
     worker.sort();
@@ -448,34 +475,54 @@ async fn only_committed_author_publication_dispatches_a_revision(pool: PgPool) {
     let (status, _, body) = call(&app, "PUT", &format!("/api/v1/drafts/{WORK}"), Some(ACTOR), Some(ORIGIN),
         Some(json!({"expected_version":1,"title":"Bản thử","document":{"format":"default","source":"Khổ thơ vừa lưu."}}))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        !vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     let (status, _, body) = call(&app, "POST", &format!("/api/v1/works/{WORK}/snapshots"),
         Some(ACTOR), Some(ORIGIN), Some(json!({"command_key":"taxonomy-capture","expected_draft_version":2,"expected_metadata_version":1}))).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let revision = Uuid::parse_str(json(&body)["revision_id"].as_str().unwrap()).unwrap();
     sqlx::query("INSERT INTO taxonomy_fixture_grants(work_id,revision_id,principal_id,basis) VALUES($1,$2,$3,'synthetic-taxonomy-local-v1')")
         .bind(WORK).bind(revision).bind(ACTOR).execute(&pool).await.unwrap();
-    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        !vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     let (status, _, body) = call(&app, "POST", &format!("/api/v1/works/{WORK}/publication/request-public"),
         Some(ACTOR), Some(ORIGIN), Some(json!({"command_key":"taxonomy-publish","revision_id":revision,"expected_generation":2}))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        !vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     sqlx::query("UPDATE work_evaluation_jobs SET scenario='approve' WHERE work_id=$1")
         .bind(WORK)
         .execute(&pool)
         .await
         .unwrap();
     assert!(
-        vink_app::evaluation_worker::EvaluationWorker::run_once(&pool, "taxonomy-author-flow")
+        vink_worker::evaluation_worker::EvaluationWorker::run_once(&pool, "taxonomy-author-flow")
             .await
             .unwrap()
     );
-    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     let result = jobs::snapshot(&pool, revision, ACTOR).await.unwrap();
     assert_eq!(result.revision_id, revision);
     assert_eq!(result.jobs.len(), 1);
     assert_eq!(result.jobs[0].state, "applied");
-    assert!(!vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        !vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -603,7 +650,11 @@ async fn taxonomy_logs_errors_and_audit_omit_private_payloads(pool: PgPool) {
         assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(!body.contains("SENTINEL"));
         submit(&pool, Scenario::Malformed).await;
-        assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+        assert!(
+            vink_worker::taxonomy_worker::process_one(&pool)
+                .await
+                .unwrap()
+        );
         serde_json::to_string(&jobs::snapshot(&pool, REV, ACTOR).await.unwrap()).unwrap()
     }
     .with_subscriber(subscriber)

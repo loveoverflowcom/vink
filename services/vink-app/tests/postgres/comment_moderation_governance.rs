@@ -21,13 +21,13 @@ use vink_app::domain::discussion::outbox::{Completion, OutboxPolicy};
 use vink_app::domain::discussion::post_review::CONSUMER as POST_REVIEW_CONSUMER;
 
 use vink_app::domain::moderation::authority::{GrantScope, GrantSpec, Grantee, ReviewCapability};
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::MIGRATOR;
 use vink_app::persistence::moderation::{
     add_admin_seat, create_moderation_grant, remove_admin_seat, set_group_membership,
 };
 use vink_app::persistence::outbox as queue;
 use vink_app::persistence::post_review::OperatorPostReview;
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::*;
 

@@ -16,11 +16,11 @@ use vink_app::domain::discussion::outbox::{Completion, HandlerResult, OutboxPoli
 use vink_app::domain::discussion::post_review::CONSUMER;
 use vink_app::domain::ids::CommentId;
 use vink_app::domain::moderation::authority::ReviewActor;
-use vink_app::outbox_worker::{OutboxSettings, OutboxWorker};
 use vink_app::persistence::outbox::{
     self as queue, BoxFuture, Claimed, EffectHandler, OutboxEvent,
 };
 use vink_app::persistence::post_review::{self as reviews, OperatorPostReview};
+use vink_worker::outbox_worker::{OutboxSettings, OutboxWorker};
 
 fn request(comment: CommentId, version: i64) -> RequestReview {
     RequestReview {

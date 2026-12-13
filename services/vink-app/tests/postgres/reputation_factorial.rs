@@ -89,7 +89,7 @@ impl WorkerProcess {
                 .parse()
                 .unwrap()
         });
-        let mut child = Command::new(env!("CARGO_BIN_EXE_vink-worker"))
+        let mut child = Command::new(crate::worker_binary())
             .env_clear()
             .env("DATABASE_URL", database_url)
             .env("VINK_PROFILE", "local")
@@ -104,7 +104,7 @@ impl WorkerProcess {
             )
             .env(
                 "RUST_LOG",
-                "warn,vink_worker=info,vink_app::reputation_worker=info",
+                "warn,vink_worker=info,vink_worker::reputation_worker=info",
             )
             .env("VINK_LOG_FORMAT", "json")
             .stdout(Stdio::null())

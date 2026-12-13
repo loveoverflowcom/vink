@@ -5,8 +5,8 @@ use super::*;
 use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use vink_app::domain::publication::AuthorOutcome;
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::{MIGRATOR, migrate};
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 const CANONICAL_MIGRATION: i64 = 20_261_122_000_000;
 

@@ -111,7 +111,7 @@ Nhánh `feat/346-notification-producers-relay` (gốc `develop@ab5ecaf`). Bốn 
 | --- | --- |
 | Sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R3; `VDR-NOTIFICATIONS@r1` vẫn `PENDING`. |
 | Kiến trúc | `T-01 / CHOICE-15 = A` và `T-02 / CHOICE-16 = A` là lựa chọn kỹ thuật của `#346` (§6.1–6.2), mức `DESIGN_PROPOSED`; không làm `VDR-NOTIFICATIONS-CONTRACT@r1` thành `ACCEPTED`. |
-| Triển khai | `persistence-api`: producer trong giao dịch nguồn, outbox `notification_events`/`notification_deliveries`, kích hoạt theo epoch, relay ACK có fence (thư viện `vink_app::notification_relay`), lệnh vận hành `vink-app notifications …`. Relay chạy trong `vink-worker` khi cấu hình socket ingest của `#347` (§7; không cấu hình thì log `notification_relay = "no_transport"`). |
+| Triển khai | `persistence-api`: producer trong giao dịch nguồn, outbox `notification_events`/`notification_deliveries`, kích hoạt theo epoch, relay ACK có fence (thư viện `vink_worker::notification_relay`), lệnh vận hành `vink-app notifications …`. Relay chạy trong `vink-worker` khi cấu hình socket ingest của `#347` (§7; không cấu hình thì log `notification_relay = "no_transport"`). |
 | Bằng chứng | Unit domain (`domain::notification::tests`, 12 ca, gồm hai digest ví dụ của hợp đồng §3 khớp từng byte) và PostgreSQL thật (`tests/postgres/notification.rs`, 15 ca) với receiver fixture. Hai process/hai DB: `NOT_RUN` (chờ `#347`). |
 
 ### 6.1. `T-01 / CHOICE-15`: chọn A — mở rộng nền outbox hiện có
@@ -195,7 +195,7 @@ diễn tập AC-06 và số đo ngân sách (§7.3, §7.7). Các mục ở §7.6
 | --- | --- |
 | Sản phẩm | `PRODUCT_CONFIRMED` trong brief `#305` R3; `VDR-NOTIFICATIONS@r1` vẫn `PENDING`. |
 | Kiến trúc | `T-07 = A`, `T-03 = B`, `T-04 = A`, `T-05 = A`, `T-08 = A` (§7.1) là lựa chọn kỹ thuật của `#347`, mức `DESIGN_PROPOSED`; không làm `VDR-NOTIFICATIONS-CONTRACT@r1` thành `ACCEPTED`. |
-| Triển khai | `persistence-api` + `worker-provider` cục bộ: crate/binary [`vink-notifications`](../../../services/vink-notifications/README.md), DB `vink_notifications` với role migrator/runtime trong [`provision.sh`](../../../services/postgres/provision.sh), dump thứ ba trong [`backup.sh`](../../../infra/production/backup.sh), [hợp đồng socket v1](../../../services/vink-notifications/contracts/rpc/v1/README.md), sink socket của relay ([`notification_transport.rs`](../../../services/vink-app/src/notification_transport.rs)) mà `vink-worker` chạy khi có `VINK_NOTIFICATIONS_INGEST_SOCKET` + `VINK_NOTIFICATIONS_SERVER_UID` (log `notification_relay = "socket"`, không thì vẫn `"no_transport"`). Chưa có image/service trong compose production, chưa có client Gateway (`#348`). |
+| Triển khai | `persistence-api` + `worker-provider` cục bộ: crate/binary [`vink-notifications`](../../../services/vink-notifications/README.md), DB `vink_notifications` với role migrator/runtime trong [`provision.sh`](../../../services/postgres/provision.sh), dump thứ ba trong [`backup.sh`](../../../infra/production/backup.sh), [hợp đồng socket v1](../../../services/vink-notifications/contracts/rpc/v1/README.md), sink socket của relay ([`notification_transport.rs`](../../../services/vink-worker/src/notification_transport.rs)) mà `vink-worker` chạy khi có `VINK_NOTIFICATIONS_INGEST_SOCKET` + `VINK_NOTIFICATIONS_SERVER_UID` (log `notification_relay = "socket"`, không thì vẫn `"no_transport"`). Chưa có image/service trong compose production, chưa có client Gateway (`#348`). |
 | Bằng chứng | §7.5. |
 
 ### 7.1. Lựa chọn kỹ thuật

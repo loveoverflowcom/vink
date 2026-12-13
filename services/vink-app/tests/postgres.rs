@@ -30,6 +30,38 @@ use vink_app::identity::{
 };
 use vink_app::persistence::{PgStore, SchemaState, schema_state};
 
+/// Cargo sets CARGO_BIN_EXE only for the package under test. Resolve the sibling
+/// executable from Cargo's artifact message, including custom target directories.
+fn worker_binary() -> &'static std::path::Path {
+    static BINARY: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    BINARY.get_or_init(|| {
+        let output = std::process::Command::new(env!("CARGO"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args([
+                "build",
+                "--locked",
+                "-p",
+                "vink-worker",
+                "--bin",
+                "vink-worker",
+                "--message-format=json-render-diagnostics",
+            ])
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .expect("build Worker process fixture");
+        assert!(output.status.success(), "Worker build failed");
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .find(|message| {
+                message["target"]["name"] == "vink-worker" && message["executable"].is_string()
+            })
+            .and_then(|message| message["executable"].as_str().map(PathBuf::from))
+            .expect("Cargo reported the Worker executable")
+    })
+}
+
 const PROFILE_FIELDS_MIGRATION: i64 = 20261125000000;
 const PUBLIC_ATTRIBUTION_MIGRATION: i64 = 20261125010000;
 const AUTHOR_FOLLOW_MIGRATION: i64 = 20261126000000;

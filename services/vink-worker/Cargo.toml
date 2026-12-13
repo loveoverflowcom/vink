@@ -1,0 +1,29 @@
+[package]
+name = "vink-worker"
+version = "0.1.0"
+description = "Background consumers of the App database"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vink-app-core = { path = "../vink-app/core" }
+vink-app-runtime = { path = "../vink-app/runtime" }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "net", "sync", "time"] }
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+time = { workspace = true, features = ["serde", "formatting", "parsing", "macros"] }
+prost.workspace = true
+hyper = { version = "1.13.0", features = ["http1", "client"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
+
+[dev-dependencies]
+axum.workspace = true

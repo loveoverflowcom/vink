@@ -18,12 +18,12 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
 use vink_app::domain::work_view::{GuestToken, INGEST_LIMIT, ViewDigestKey};
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::http::{AppState, router};
 use vink_app::identity::{
     IdentityResolver, Resolution, ResolveFuture, SESSION_COOKIE, presented_credential,
 };
 use vink_app::persistence::moderation::add_admin_seat;
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::work_view::{event_at, new_member};
 use super::*;

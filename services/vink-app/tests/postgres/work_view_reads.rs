@@ -19,8 +19,8 @@ use vink_app::application::work_view::WorkViewResult;
 use vink_app::domain::ids::RevisionId;
 use vink_app::domain::work_view::ViewSkip;
 use vink_app::domain::work_view::count::ViewCount;
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::moderation::add_admin_seat;
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::work_view::{event_at, guest, new_member, view};
 use super::*;

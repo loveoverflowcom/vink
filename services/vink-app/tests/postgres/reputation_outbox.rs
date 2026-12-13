@@ -464,7 +464,7 @@ async fn recovery_rebuilds_ung_from_approved_comment_and_both_credit_machines(po
         vink.set_comment_endorsement(principal(actor), set_ung(2, false))
             .await,
     );
-    vink_app::reputation_worker::ReputationWorker::pass(&pool, 10)
+    vink_worker::reputation_worker::ReputationWorker::pass(&pool, 10)
         .await
         .unwrap();
     assert_eq!(

@@ -464,7 +464,7 @@ async fn collections_review_binding_authority_and_withdrawal(pool: PgPool) {
     assert_eq!(get(&app, QUEUE, Some(OWNER)).await.1, json!([]));
     let token = binding(&app, id).await;
     assert!(
-        !vink_app::evaluation_worker::EvaluationWorker::run_once(&pool, "work-only")
+        !vink_worker::evaluation_worker::EvaluationWorker::run_once(&pool, "work-only")
             .await
             .unwrap()
     );
@@ -697,10 +697,10 @@ async fn collections_public_snapshot_cursor_pub02_and_retirement(pool: PgPool) {
         pending["members"]["items"][0]["revision_id"],
         dev_seed::SAMPLE_REVISION.to_string()
     );
-    let mut settings = vink_app::evaluation_worker::EvaluationWorker::test_settings();
+    let mut settings = vink_worker::evaluation_worker::EvaluationWorker::test_settings();
     settings.mock_scenario = Some("reject".to_owned());
     assert!(
-        vink_app::evaluation_worker::EvaluationWorker::pass(
+        vink_worker::evaluation_worker::EvaluationWorker::pass(
             &pool,
             "collections-work-test",
             &settings

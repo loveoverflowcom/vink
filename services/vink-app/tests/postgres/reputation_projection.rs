@@ -11,7 +11,7 @@ use vink_app::persistence::reputation;
 use vink_app::persistence::reputation_projection::{
     self as projection, BackfillRefusal, CorrectionOutcome, CorrectionScope,
 };
-use vink_app::reputation_worker::ReputationWorker;
+use vink_worker::reputation_worker::ReputationWorker;
 
 use super::*;
 

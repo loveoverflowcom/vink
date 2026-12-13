@@ -26,7 +26,7 @@ VINK_BIND=127.0.0.1:3000 VINK_PUBLIC_ORIGIN=http://127.0.0.1:8080 target/debug/v
 
 Node phục vụ asset ở loopback và chuyển API, health, robots và sitemap tới cổng App. Cần đặt public origin của App trùng URL frontend để các thao tác đăng nhập/lưu vượt kiểm tra Origin. Cấu hình socket/UID, mail outbox và DB của Identity theo [runbook auth](../domains/accounts/authentication-operations.md). Lane `cargo xtask verify web --scenario standalone` tự dựng scratch App/Identity và chạy Chrome. [Cấu hình credential test](scoped-workflows.md)
 
-Target `api` của [Containerfile](../../infra/Containerfile) build `vink-app` với `--no-default-features --features api` và chạy `serve-api`. Target `worker` chọn riêng feature `worker`. Cả hai đều bỏ Leptos. Lệnh `cargo xtask infra build-images docker linux/amd64 --api-only` đóng gói bốn image `api/worker/identity/notifications`. Workflow publish-images dùng `api_only=true` để kiểm tra và phát hành bộ này. Giữ `website=false` khi chọn bộ API. Build frontend và API chạy độc lập.
+Target `api` của [Containerfile](../../infra/Containerfile) build `vink-app` với `--no-default-features --features api` và chạy `serve-api`. Target `worker` build package `vink-worker`. Cả hai đều bỏ Leptos. Lệnh `cargo xtask infra build-images docker linux/amd64 --api-only` đóng gói bốn image `api/worker/identity/notifications`. Workflow publish-images dùng `api_only=true` để kiểm tra và phát hành bộ này. Giữ `website=false` khi chọn bộ API. Build frontend và API chạy độc lập.
 
 ## Metadata của URL công khai
 

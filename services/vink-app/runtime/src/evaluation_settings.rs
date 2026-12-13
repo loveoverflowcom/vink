@@ -1,7 +1,7 @@
 //! Evaluation readiness for App admission and the matching Worker consumer.
 use crate::config::Profile;
-use crate::persistence::evaluation::{MOCK_SCENARIOS, PRODUCTION_MOCK_SCENARIOS};
 use std::time::Duration;
+use vink_app_core::persistence::evaluation::{MOCK_SCENARIOS, PRODUCTION_MOCK_SCENARIOS};
 
 /// Who gives the verdict for a claimed job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,8 +55,8 @@ impl Default for EvaluationSettings {
 }
 
 impl EvaluationSettings {
-    pub fn readiness(&self) -> crate::domain::moderation::automation::EvaluatorReadiness {
-        use crate::domain::moderation::automation::EvaluatorReadiness;
+    pub fn readiness(&self) -> vink_app_core::domain::moderation::automation::EvaluatorReadiness {
+        use vink_app_core::domain::moderation::automation::EvaluatorReadiness;
         if self.enabled && self.evaluator == Evaluator::Mock {
             EvaluatorReadiness::Mock536
         } else {

@@ -251,7 +251,10 @@ pub(crate) fn cargo_packages(root: &Path) -> Result<Vec<Package>, String> {
 
 fn owner_for(package: &str) -> Option<UnitOwner> {
     // One App owner covers the adapter package and the shared business/storage library.
-    if package == "vink-app-core" {
+    if matches!(
+        package,
+        "vink-app-core" | "vink-app-runtime" | "vink-worker"
+    ) {
         return Some(UnitOwner::App);
     }
     UnitOwner::ALL.into_iter().find(|o| o.package() == package)

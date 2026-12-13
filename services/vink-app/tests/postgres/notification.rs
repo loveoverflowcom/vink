@@ -26,14 +26,14 @@ use vink_app::domain::notification::{
     IngestStatus, RelayCompletion, RelayDeadReason, RelayFailure, RelayResult, verify_wire,
 };
 use vink_app::domain::principal::SuspensionReason;
-use vink_app::evaluation_worker::EvaluationWorker;
-use vink_app::notification_relay::{
-    BoxFuture, IngestReceipt, NotificationRelay, NotificationSink, Outgoing, RelaySettings,
-    SinkFailure,
-};
 use vink_app::persistence::moderation::add_admin_seat;
 use vink_app::persistence::notification::{self, RequeueOutcome};
 use vink_app::persistence::{reinstate_principal, suspend_principal};
+use vink_worker::evaluation_worker::EvaluationWorker;
+use vink_worker::notification_relay::{
+    BoxFuture, IngestReceipt, NotificationRelay, NotificationSink, Outgoing, RelaySettings,
+    SinkFailure,
+};
 
 use super::outbox::{MODERATOR, post, setup};
 use super::*;

@@ -199,6 +199,8 @@ const POSTGRES_BINS: &[&str] = &[
     "-p",
     "vink-app",
     "-p",
+    "vink-worker",
+    "-p",
     "vink-identity",
     "-p",
     "vink-notifications",
@@ -286,7 +288,16 @@ pub fn unit_args<'a>(
 ) -> Vec<&'a str> {
     let targets: Vec<&str> = match (test, owner) {
         (Some(name), _) => vec!["--test", name],
-        (None, UnitOwner::App) => vec!["-p", "vink-app-core", "--lib", "--bins"],
+        (None, UnitOwner::App) => vec![
+            "-p",
+            "vink-app-core",
+            "-p",
+            "vink-app-runtime",
+            "-p",
+            "vink-worker",
+            "--lib",
+            "--bins",
+        ],
         (None, UnitOwner::Web) => vec!["--lib", "--features", "ssr"],
         (None, _) => owner.test_targets().to_vec(),
     };

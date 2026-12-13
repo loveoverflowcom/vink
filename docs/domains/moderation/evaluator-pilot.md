@@ -92,7 +92,7 @@ Pilot này nhằm **đo chất lượng phân loại của AI evaluator trên v�
   │       └─ Hủy/đánh dấu `withdrawn` job còn mở trên `work_evaluation_jobs`
   │
   ▼
-[Worker hiện hành: `EvaluationWorker::pass` (`services/vink-app/src/evaluation_worker.rs`)]
+[Worker hiện hành: `EvaluationWorker::pass` (`services/vink-worker/src/evaluation_worker.rs`)]
   ├─ `claim_job` (`persistence/evaluation.rs`):
   │    - Chỉ claim khi `moderation_automation_state.mode = 'enabled'`
   │    - Chiếm lease 30 giây (`lease_duration = 30s`), tăng `claim_generation`
@@ -117,7 +117,7 @@ Pilot này nhằm **đo chất lượng phân loại của AI evaluator trên v�
 
 **Hai sự thật quan trọng đã đối chiếu (vẫn giữ nguyên trên HEAD):**
 1. **`ClaimedJob` hoàn toàn mù nội dung tác phẩm:** [`claim_job`](../../../services/vink-app/src/persistence/evaluation.rs) không đọc `revisions.title` hay `revisions.document` — việc tách bạch này xác nhận nguyên tắc không chuyển văn bản sang evaluator khi chưa có đường ống và kiểm soát rõ ràng.
-2. **Nhánh không có mock hiện tại rẽ ngay sang `rerouted`:** Ở [`EvaluationWorker::evaluate`](../../../services/vink-app/src/evaluation_worker.rs), khi không có kịch bản mock thì kết quả là `None` và `finish_job` chuyển job ngay sang `'rerouted'` để mở [`moderation_cases`](../../../services/vink-app/src/persistence/moderation_write.rs) với `CaseOrigin::EvaluatorUncertain`. Đường này chỉ hoạt động khi worker chính enabled, ở `VINK_EVALUATOR=manual` và có tiến độ. Từ #536, mặc định là mock `approve` (xem chi tiết vận hành tại [implementation.md §3.1](implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)), nên pilot phải đặt `VINK_EVALUATOR=manual` hoặc admin dừng tự động (`MOD-14`) một cách tường minh. Preflight pilot ở Mục 2.3 phải xác minh đường ca người duyệt độc lập.
+2. **Nhánh không có mock hiện tại rẽ ngay sang `rerouted`:** Ở [`EvaluationWorker::evaluate`](../../../services/vink-worker/src/evaluation_worker.rs), khi không có kịch bản mock thì kết quả là `None` và `finish_job` chuyển job ngay sang `'rerouted'` để mở [`moderation_cases`](../../../services/vink-app/src/persistence/moderation_write.rs) với `CaseOrigin::EvaluatorUncertain`. Đường này chỉ hoạt động khi worker chính enabled, ở `VINK_EVALUATOR=manual` và có tiến độ. Từ #536, mặc định là mock `approve` (xem chi tiết vận hành tại [implementation.md §3.1](implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)), nên pilot phải đặt `VINK_EVALUATOR=manual` hoặc admin dừng tự động (`MOD-14`) một cách tường minh. Preflight pilot ở Mục 2.3 phải xác minh đường ca người duyệt độc lập.
 
 ### 2.2 Phân tích `CHOICE-01`: Phương án A vs Phương án B
 
@@ -368,7 +368,7 @@ Mỗi ca lệch giữa AI và người duyệt (hoặc lỗi xử lý) chỉ đ�
 
 ### 7.1 Ranh giới cấu hình cô lập (`Config::from_lookup` fail-closed)
 
-Bộ biến môi trường pilot tách biệt hoàn toàn khỏi `VINK_WORKER_EVALUATION`, `VINK_EVALUATOR` (#536) và `VINK_MOCK_EVALUATION_SCENARIO` hiện hữu trong [`Config::from_lookup`](../../../services/vink-app/src/config.rs) và [`EvaluationSettings`](../../../services/vink-app/src/evaluation_worker.rs):
+Bộ biến môi trường pilot tách biệt hoàn toàn khỏi `VINK_WORKER_EVALUATION`, `VINK_EVALUATOR` (#536) và `VINK_MOCK_EVALUATION_SCENARIO` hiện hữu trong [`Config::from_lookup`](../../../services/vink-app/runtime/src/config.rs) và [`EvaluationSettings`](../../../services/vink-worker/src/evaluation_worker.rs):
 
 | Biến môi trường đề xuất | Mặc định an toàn | Kiểm tra fail-closed khi khởi động |
 | --- | --- | --- |
