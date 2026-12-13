@@ -71,7 +71,7 @@ export async function publicFilterRecovery(page, { args, check }, slug, status) 
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
     document.querySelector('.vk-applied-filter[data-status="${status}"]') && document.querySelector('#clear-public-tags')`,
   status + ' public filter hydrated');
-  for (const width of [360, 1024]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+  for (const width of [360, 390, 1024]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
     await page.viewport(width, 900);
     const measured = await page.eval(`(async () => {
       document.documentElement.dataset.theme = '${theme}';
@@ -85,13 +85,16 @@ export async function publicFilterRecovery(page, { args, check }, slug, status) 
       const close = pill.querySelector('[data-icon="close"]').getBoundingClientRect();
       const panel = clear.closest('[data-testid="public-tag-unavailable"]');
       const rect = panel.getBoundingClientRect(), action = clear.getBoundingClientRect();
+      const results = document.querySelector('#public-results').getBoundingClientRect();
+      const aligned = [panel.querySelector('h2'), panel.querySelector('p'), clear]
+        .every(element => Math.abs(element.getBoundingClientRect().left - results.left) < 2);
       const href = new URL(clear.href);
       return {
         pill: box.height >= 44 && parseFloat(getComputedStyle(pill).borderRadius) >= box.height / 2 &&
           close.right <= box.right && close.top >= box.top && close.bottom <= box.bottom,
         note: note.innerText, below: note.getBoundingClientRect().top >= box.bottom,
         recovery: clear.classList.contains('vk-ui-button--tonal') && action.height >= 44 &&
-          Math.abs(action.left + action.right - rect.left - rect.right) < 2 &&
+          aligned && rect.top >= note.getBoundingClientRect().bottom &&
           !!panel.querySelector('[role=status]') && !panel.querySelector('img, svg'),
         url: href.searchParams.get('q') === 'mua' && !href.searchParams.has('tag') && !href.searchParams.has('cursor'),
         fits: document.documentElement.scrollWidth <= innerWidth && [pill, panel, note].every(n => n.scrollWidth <= n.clientWidth + 1),

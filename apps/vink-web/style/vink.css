@@ -2250,12 +2250,11 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-tag-recovery {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   max-inline-size: var(--vk-measure);
-  margin-inline: auto;
-  padding-block: var(--vk-space-8);
+  padding-block: var(--vk-space-4) var(--vk-space-8);
   gap: var(--vk-space-2);
-  text-align: center;
+  text-align: start;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
