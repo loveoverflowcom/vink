@@ -397,7 +397,7 @@ pub fn HistorySample() -> impl IntoView {
             if waiting.get_untracked() { waiting.set(false); show(); }
         }>
             <div class="flex flex-wrap items-center gap-vk-2">
-                <Button id="history-focus" variant=ButtonVariant::Text on_press=move |_| focused.update(|v| *v=!*v)>
+                <Button id="history-focus" variant=ButtonVariant::Text on_press=move |_| focused.update(|v| *v = !*v)>
                     {move || if focused.get() { "Thoát tập trung" } else { "Tập trung" }}
                 </Button>
             <EditorToolbar status="" status_token=Signal::derive(move || match gate.get() {
