@@ -5401,6 +5401,48 @@ async function deskPhase(page) {
   await selectChevron(page);
 }
 
+// #1077: a layout change on the actual draft, including non-collapsed selection.
+async function writingFocusLayout(page, markdown) {
+  const toggle = '#editor-focus-toggle';
+  const view = "document.querySelector('.cm-content').cmTile.root.view";
+  // Live Preview changes rendered punctuation as the selection moves between lines.
+  const source = () => page.eval(`${view}.state.doc.toString()`);
+  const raw = await source();
+  await page.eval(`(() => {
+    window.__focusView = ${view};
+    window.__focusOptions = document.querySelector('#work-options');
+    __focusView.focus();
+    __focusView.dispatch({ selection: { anchor: 8, head: 3 } });
+    document.querySelector('${toggle}').focus();
+  })()`);
+  const intact = `__focusView === ${view} && document.querySelectorAll('.cm-editor').length === 1 &&
+    __focusView.state.selection.main.anchor === 8 && __focusView.state.selection.main.head === 3 &&
+    __focusOptions === document.querySelector('#work-options')`;
+  await page.key('Enter');
+  check(await page.eval(`(() => {
+    const paper = document.querySelector('#editor-paper').getBoundingClientRect();
+    return ${intact} && __focusView.hasFocus &&
+      Math.abs(paper.left + paper.right - document.documentElement.clientWidth) < 2 &&
+      !document.querySelector('#navigation').checkVisibility() && !__focusOptions.checkVisibility() &&
+      !document.querySelector('#editor-markdown-toolbar')?.checkVisibility() &&
+      !document.querySelector('#editor-work-actions-toggle') &&
+      document.querySelector('${toggle}').textContent.trim() === 'Thoát tập trung' &&
+      document.querySelector('#save').checkVisibility();
+  })()`) && await source() === raw, '#1077 Enter centers the same selected manuscript and keeps save available');
+  if (markdown) {
+    await page.click('#back-to-desk');
+    await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
+    await page.key('Escape');
+    await page.waitFor("!document.querySelector('#leave-editor').open", 'stay on the same paper');
+  }
+  await page.click(toggle);
+  check(await page.eval(`${intact} && document.querySelector('#navigation').checkVisibility() &&
+    __focusOptions.checkVisibility() && document.querySelector('${toggle}').textContent.trim() === 'Tập trung' &&
+    Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility()) === ${markdown}`) &&
+    await source() === raw, '#1077 exit restores tools without replacing the view, selection or options');
+  await page.eval('delete window.__focusView; delete window.__focusOptions');
+}
+
 async function editorPhase(page) {
   // The scoped caller creates its own Reader context. Legacy main already reached it.
   if (args.phase !== 'main') {
@@ -5443,6 +5485,7 @@ async function editorPhase(page) {
   console.log(`  ..  IME composition events: ${composed} (not a real OS IME)`);
   check((await page.body()) === BODY, 'CodeMirror holds exactly the typed text, lines and stanza');
   check((await page.status()) === 'unsaved', 'status shows unsaved after typing');
+  await writingFocusLayout(page, false);
   await page.click('#save');
   await page.waitStatus('saved', 'save confirmation');
   check((await page.eval(`document.querySelector('#editor-save-details').textContent`)).includes('phiên bản 2'), 'saved only after server confirmed version 2');
@@ -5566,11 +5609,13 @@ async function editorPhase(page) {
   await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
   await page.send('Input.insertText', { text: ' Thêm' });
   check((await page.body()) === `${written} Thêm`, 'typed after the dialog');
+  await page.click('#editor-focus-toggle');
   await page.key('z', page.mod);
   check((await page.body()) === written, 'Ctrl/Cmd+Z undoes the last insertion');
   await page.key('Z', page.mod | SHIFT);
   check((await page.body()) === `${written} Thêm`, 'Ctrl/Cmd+Shift+Z redoes it');
   check(await page.eval(view), 'undo and redo in the same EditorView');
+  await page.click('#editor-focus-toggle');
   await page.eval(`delete document.documentElement.dataset.theme`);
 
     console.log('shortcut save, then back/forward with unsaved text:');
@@ -5778,6 +5823,8 @@ async function markdownLivePreviewAndFormatPicker(page) {
   const sample = '# Tiếng mưa qua hiên\n\n## Hiên nhà\n\nMái ngói **gạch ướt** và *thưa dần* bên [Vink](https://vink.vn).\n\nĐoạn văn thường giữ nguyên.\n\n```\n# Không phải heading\n```\n';
   await page.typeInBody(sample);
   await page.waitStatus('unsaved');
+
+  await writingFocusLayout(page, true);
 
   // Verify v1 Gửi button (nut-gui-luu): 18px Lucide send icon + 8px gap + label "Gửi".
   const v1Metrics = await page.eval(`(() => {
@@ -6513,7 +6560,14 @@ async function draftTags(page, workId) {
   const beforeScene = await page.eval(`({width:innerWidth,height:innerHeight,font:document.documentElement.style.fontSize,theme:document.documentElement.dataset.theme ?? null})`);
   await setEditorScene(page, tagConflictScene);
   await page.waitFor("!document.querySelector('#work-options').open", 'narrow options fold on resize');
+  await page.click('#editor-focus-toggle');
+  check(await page.eval(`!document.querySelector('#work-options').checkVisibility() &&
+    document.querySelector('#save-recovery-jump').checkVisibility() &&
+    document.querySelector('#editor-focus-toggle').checkVisibility() &&
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`),
+    '#1077 at 320px and 200% the exit and tag recovery fit the focused layout');
   await page.click('#save-recovery-jump');
+  await page.waitFor("document.activeElement.id === 'editor-tag-conflict'", 'tag recovery leaves focus mode and focuses the conflict');
   check(await page.eval("!document.querySelector('#export-tags') && document.querySelector('#work-options').open && document.querySelector('#tags-keep-mine')?.checkVisibility()"),
     'toolbar recovery reveals the deliberate tag overwrite without exporting');
   await page.click('.vk-editor-heading__back');

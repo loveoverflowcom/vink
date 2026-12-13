@@ -542,6 +542,8 @@ fn Editor(draft: Draft) -> impl IntoView {
     let last_field = StoredValue::new(Field::Body);
     let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
+    // A temporary layout of this editor only. Keep the draft and its controls mounted.
+    let writing_focus = RwSignal::new(false);
     let options_panel = NodeRef::<html::Details>::new();
     let review_pending = RwSignal::new(false);
     let issues = RwSignal::new(SubmissionIssues::default());
@@ -917,6 +919,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             crate::shell::focus_without_scroll(title_input.get_untracked().map(Into::into));
         }
         Field::Title | Field::Body => body.focus(),
+        Field::Tags if writing_focus.get_untracked() => body.focus(),
         Field::Tags => {
             #[cfg(feature = "browser")]
             {
@@ -1263,20 +1266,32 @@ fn Editor(draft: Draft) -> impl IntoView {
                 RecoveryTarget::TagRefused => "#work-tags",
                 RecoveryTarget::TagLoad => "#tags-reload",
             };
-            if matches!(
+            let reveal_tags = matches!(
                 target,
                 RecoveryTarget::TagConflict | RecoveryTarget::TagRefused | RecoveryTarget::TagLoad
-            ) && let Some(panel) = options_panel.get_untracked()
-            {
-                let _ = panel.set_attribute("open", "");
-            }
-            if let Some(el) = doc
-                .query_selector(selector)
-                .ok()
-                .flatten()
-                .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
-            {
-                let _ = el.focus();
+            );
+            let focus_target = move || {
+                if reveal_tags {
+                    let Some(panel) = options_panel.get_untracked() else {
+                        return;
+                    };
+                    panel.set_open(true);
+                }
+                if let Some(el) = doc
+                    .query_selector(selector)
+                    .ok()
+                    .flatten()
+                    .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+                {
+                    let _ = el.focus();
+                }
+            };
+            if reveal_tags && writing_focus.get_untracked() {
+                // Wait for the options to rejoin the layout before focusing their controls.
+                writing_focus.set(false);
+                request_animation_frame(focus_target);
+            } else {
+                focus_target();
             }
         }
         #[cfg(not(feature = "browser"))]
@@ -1345,6 +1360,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             class="vk-editor flex flex-col gap-vk-4"
             aria-labelledby="editor-heading"
             data-format=move || format.get().as_str()
+            data-writing-focus=move || writing_focus.get().then_some("true")
             on:compositionstart=move |_| composing.set(true)
             on:compositionend=move |_| composing.set(false)
             data-outline-open=move || if outline_open.get() { "true" } else { "false" }
@@ -1373,11 +1389,25 @@ fn Editor(draft: Draft) -> impl IntoView {
             <header class="vk-editor-topbar flex flex-wrap items-center justify-between gap-vk-3">
                 <div class="vk-editor-topbar__heading flex items-center gap-vk-2 min-w-0">
                     <EditorHeading />
-                    <Show when=move || !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()>
+                    <Show when=move || !writing_focus.get() && !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()>
                         <WorkActions on_delete=move |_| {
                             deletion.show(work_id.get_value(), untitled(&title.get_untracked()), WORK_ACTIONS_TRIGGER.into());
                         } />
                     </Show>
+                    <Button id="editor-focus-toggle" variant=ButtonVariant::Text
+                        on_press=move |_| {
+                            if composing.get_untracked() || body.is_composing() || title_composing.get_value() {
+                                return;
+                            }
+                            heading_menu_open.set(false);
+                            outline_open.set(false);
+                            writing_focus.update(|active| *active = !*active);
+                            if writing_focus.get_untracked() {
+                                focus_last_field();
+                            }
+                        }>
+                        {move || if writing_focus.get() { "Thoát tập trung" } else { "Tập trung" }}
+                    </Button>
                 </div>
                 <crate::ui::patterns::EditorToolbar attr:id="editor-toolbar" attr:data-testid="editor-toolbar"
                     status=Signal::derive(move || status_label.get())
@@ -1458,7 +1488,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                     <Show when=move || format.get() == DocumentFormatDto::Markdown>
                         <div
                             id="editor-markdown-toolbar"
-                            class="vk-md-toolbar flex flex-wrap items-center justify-between gap-vk-2 [min-inline-size:0] [padding-block-end:var(--vk-space-3)] [border-block-end:1px_solid_var(--vk-outline-variant)]"
+                            class:flex=move || !writing_focus.get()
+                            class:hidden=move || writing_focus.get()
+                            class="vk-md-toolbar flex-wrap items-center justify-between gap-vk-2 [min-inline-size:0] [padding-block-end:var(--vk-space-3)] [border-block-end:1px_solid_var(--vk-outline-variant)]"
                             role="toolbar"
                             aria-label="Công cụ soạn thảo Markdown"
                         >
@@ -1652,7 +1684,8 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </Show>
                     </div>
                 </article>
-                <div class="vk-editor-side grid gap-vk-4 min-w-0">
+                <div class="vk-editor-side gap-vk-4 min-w-0"
+                    class:grid=move || !writing_focus.get() class:hidden=move || writing_focus.get()>
                     <Show when=move || format.get() == DocumentFormatDto::Markdown && outline_open.get()>
                         <dialog
                             node_ref=outline_panel
@@ -2044,6 +2077,10 @@ fn observe_editor_options(node: NodeRef<html::Details>, principal: Memo<Option<S
             let Some(panel) = node.get_untracked() else {
                 return;
             };
+            // The hidden panel has no box. Re-evaluate the real breakpoint on return.
+            if panel.offset_width() == 0 {
+                return;
+            }
             let wide = editor_options_docked(&panel);
             if docked.replace(Some(wide)) == Some(wide) {
                 return;
