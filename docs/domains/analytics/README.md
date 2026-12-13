@@ -95,7 +95,7 @@ Mức tăng tuyệt đối và % 7 ngày so với 7 ngày trước của nhóm h
 
 ### ANL-07 · Quay lại đóng góp
 
-Với S(D) là tập người đóng góp khác nhau ngày D, tỷ lệ quay lại sau n ngày (n = 1, 7, 30) = `count(S(D) ∩ S(D+n)) / count(S(D))` trên đúng ngày D+n đã chốt. Gộp nhiều cohort bằng tổng tử/tổng mẫu đủ tuổi. Ẩn mẫu dưới 10 người và ô lân cận có thể suy ngược. Cohort chưa đủ tuổi hoặc mẫu 0 hiển thị lý do. Nhãn cụ thể “Quay lại đóng góp sau 7 ngày”.
+Với S(D) là tập người đóng góp khác nhau ngày D, tỷ lệ quay lại sau n ngày (n = 1, 7, 30) = `count(S(D) ∩ S(D+n)) / count(S(D))` trên đúng ngày D+n đã chốt. Chọn cohort theo ngày quay lại D+n đã chốt trong kỳ. Gộp bằng tổng tử chia tổng mẫu. Ẩn mẫu dưới 10 người và ô lân cận có thể suy ngược. Cohort chưa đủ tuổi hoặc mẫu 0 hiển thị lý do. Nhãn cụ thể “Quay lại đóng góp sau 7 ngày”.
 
 - **Nghiệm thu** — Người quay lại đúng D+n vào tử đúng một lần; người chỉ quay lại hôm kế bên không vào tử D7; cohort chưa đủ tuổi và mẫu nhỏ có lý do.
 - **Phạm vi lát triển khai gốc** — #1027 (luật), #1033 (nguồn)
@@ -266,9 +266,9 @@ Số principal khác nhau thuộc hợp các tập đóng góp trong cửa sổ 
 
 ### ANL-M-12 · Quay lại đóng góp D1/D7/D30
 
-Theo ANL-07, gộp các cohort D trong kỳ đã đủ tuổi n ngày: tổng `|S(D) ∩ S(D+n)|` chia tổng `|S(D)|`.
+Theo ANL-07, chọn các ngày D còn dữ liệu mà ngày quay lại D+n đã chốt và nằm trong kỳ. Chia tổng `|S(D) ∩ S(D+n)|` cho tổng `|S(D)|` trên cùng tập ngày D.
 
-- **Nghiệm thu** — Mẫu dưới 10 bị ẩn; cohort chưa đủ tuổi ghi ngày đầu đọc được.
+- **Nghiệm thu** — Kỳ 7 ngày có thể có D7. Kỳ 30 ngày có thể có D30. Ghi khoảng phủ khi chỉ còn một phần kỳ. Ẩn mẫu dưới 10 người. Khi ngày quay lại chưa chốt, nêu lý do và ghi ngày đầu đọc được nếu đã biết.
 - **Phạm vi lát triển khai gốc** — #1033
 
 <a name="anl-m-13"></a>

@@ -6,7 +6,8 @@
 //!   comments on many days is one row a day and one person a window;
 //! - AC-02: a person back on exactly D + 1, D + 7 or D + 30 is in the numerator once; one back the
 //!   day before or after is not;
-//! - AC-03: pending, rejected and removed comments, Thấm and reading are no contribution;
+//! - AC-03: pending, rejected and removed comments, Thấm, reading and Staff actions do not count;
+//!   dev-seed only runs locally, where its public work counts;
 //! - AC-04: the kept days end exactly 35 days back; a deleted or retired account leaves at the
 //!   next pass and a replay of an old pass's rows does not bring it back. The Staff read never
 //!   touches the per-person days.
@@ -387,6 +388,129 @@ async fn a_return_counts_once_and_only_on_day_d_plus_n(pool: PgPool) {
     for lag in LAGS {
         assert!(returns.keys().any(|(_, _, l)| *l == lag), "{lag}");
     }
+}
+
+/// AC-03, ANL-OD-02: the CLI keeps samples local. Once explicitly seeded there, the
+/// author's first publication counts normally. A counted view and a Staff action do not.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn only_the_local_publication_counts_not_reading_or_staff_actions(pool: PgPool) {
+    use super::{
+        ORIGIN, app_router, call, dev_seed, sample_work, work_moderation, work_view,
+        work_view_reads,
+    };
+    use sqlx::ConnectOptions;
+    use vink_app::application::work_view::{Viewer, WorkViewResult};
+    use vink_app::domain::ids::PrincipalId;
+
+    let seed = |profile: &str| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_vink-app"))
+            .arg("dev-seed")
+            .env_clear()
+            .env("VINK_PROFILE", profile)
+            .env("VINK_PUBLIC_ORIGIN", ORIGIN)
+            .env(
+                "DATABASE_URL",
+                pool.connect_options().to_url_lossy().as_str(),
+            )
+            .output()
+            .unwrap()
+    };
+    let refused = seed("production");
+    assert_eq!(refused.status.code(), Some(2));
+    let log = [refused.stdout, refused.stderr].concat();
+    assert!(
+        String::from_utf8_lossy(&log).contains("requires VINK_PROFILE=local"),
+        "{log:?}"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM principals")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+
+    let local = seed("local");
+    assert!(local.status.success(), "{local:?}");
+    let work = sample_work();
+    let published = work_view_reads::first_published_at(&pool, work).await;
+    let day = period::day_of(published);
+    let reader = dev_seed::OTHER_PRINCIPAL;
+    let admin = principal(&pool, "Quản trị").await;
+    work_moderation::seat_admin(&pool, admin).await;
+    let (status, _, body) = call(
+        &app_router(&pool),
+        "POST",
+        "/api/v1/staff/moderation/automation/mode",
+        Some(admin),
+        Some(ORIGIN),
+        Some(serde_json::json!({"expected_version": 1, "mode": "paused", "reason": "Bảo trì"})),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{body}");
+
+    let viewed = published + Duration::days(1);
+    let vink = super::Vink::new(super::PgStore::new(pool.clone()));
+    let record = work_view::view(
+        &vink,
+        Viewer::Member(PrincipalId::from_uuid(reader)),
+        work,
+        &work_view::event_at(viewed),
+        viewed,
+    )
+    .await
+    .unwrap();
+    assert_eq!(record.result, WorkViewResult::Counted);
+
+    // Both days are closed. A read cannot create another contributor or a D1 return.
+    let tomorrow = day.next_day().unwrap();
+    pass_at(&pool, published + Duration::days(2)).await;
+    assert_eq!(
+        stored_days(&pool).await,
+        BTreeMap::from([(day, BTreeSet::from([dev_seed::SAMPLE_AUTHOR]))])
+    );
+    let windows = stored_windows(&pool).await;
+    assert_eq!(
+        (
+            windows[&(tomorrow, 1)],
+            windows[&(tomorrow, 7)],
+            windows[&(tomorrow, 30)]
+        ),
+        (0, 1, 1)
+    );
+    assert_eq!(
+        stored_returns(&pool).await[&(day - Duration::days(6), day, 1)],
+        (1, 1, 0)
+    );
+}
+
+/// Opt in with the postgres test binary and `--ignored --nocapture`. Time only
+/// the production pass, with its usual bounds. Check the aggregates outside the timer.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+#[ignore = "large analytics fixture; run explicitly"]
+async fn large_contributors_measurement(pool: PgPool) {
+    use super::analytics_fixture::{LARGE, checksum};
+    use std::time::Instant;
+
+    load(&pool, LARGE).await;
+    let (_, digest) = checksum(&pool).await;
+    let start = Instant::now();
+    let cold = pass_at(&pool, NOW).await;
+    let first = start.elapsed();
+    assert_converged(&pool, period::day_of(NOW)).await;
+    let mut warm = [std::time::Duration::ZERO; 20];
+    for elapsed in &mut warm {
+        let start = Instant::now();
+        let report = pass_at(&pool, NOW).await;
+        *elapsed = start.elapsed();
+        assert_eq!(report, cold);
+    }
+    warm.sort_unstable();
+    println!(
+        "large checksum={digest} {cold:?} first={first:?} n=20 p50={:?} p95={:?}",
+        warm[9], warm[18]
+    );
+    assert_converged(&pool, period::day_of(NOW)).await;
 }
 
 /// AC-04: the kept days end exactly 35 days back and move with the clock; a deleted or retired

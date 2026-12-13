@@ -177,11 +177,12 @@ pub fn rate_shown_or(rate: &Rate, empty: &'static str) -> Shown {
 
 /// What the members block counts (#1033; ANL-M-11/12, ANL-OD-02), under its tiles.
 pub const MEMBERS_NOTES: [&str; 2] = [
-    "Người đóng góp là người có tác phẩm công khai lần đầu hoặc nhận xét, phản hồi đang công khai \
-     trong ngày; đọc, Thấm, lưu bài và thao tác Staff không tính. Môi trường có dữ liệu mẫu thì số \
-     gồm cả dữ liệu mẫu.",
-    "Quay lại sau n ngày: trong những người đóng góp ngày D, bao nhiêu người đóng góp lại đúng ngày \
-     D + n, với D + n là một ngày của kỳ. Mỗi người tính một lần cho mỗi ngày D (người-ngày).",
+    "Mỗi ngày, một người được tính một lần nếu có tác phẩm công khai lần đầu hoặc có nhận xét, \
+     phản hồi viết trong ngày còn công khai. Lượt đọc, Thấm, lưu bài và thao tác Staff không tính \
+     là đóng góp. Ở môi trường thử nghiệm, số liệu gồm cả đóng góp từ dữ liệu mẫu.",
+    "Tỷ lệ quay lại sau n ngày tính những người đóng góp ngày D rồi đóng góp tiếp đúng ngày D + n. \
+     Ngày quay lại D + n phải thuộc kỳ đã chọn và đã kết thúc. Mỗi người được tính một lần cho \
+     mỗi ngày D (người-ngày).",
 ];
 
 /// The notes under a return rate (#1033): today has no return day that has ended, then the
@@ -957,6 +958,16 @@ mod tests {
             rate_shown_or(&empty, "Không có cohort trong kỳ"),
             Shown::Label("Không có cohort trong kỳ")
         );
+    }
+
+    #[test]
+    fn members_explain_exclusions_sample_data_and_the_return_period() {
+        let [activity, returns] = MEMBERS_NOTES;
+        assert!(
+            activity.contains("Lượt đọc, Thấm, lưu bài và thao tác Staff không tính là đóng góp")
+        );
+        assert!(activity.contains("gồm cả đóng góp từ dữ liệu mẫu"));
+        assert!(returns.contains("Ngày quay lại D + n phải thuộc kỳ đã chọn và đã kết thúc"));
         assert!(MEMBERS_NOTES.iter().all(|note| !note.contains("  ")));
     }
 
