@@ -111,7 +111,7 @@ pub struct SaveAvatar {
 }
 
 impl SaveAvatar {
-    pub(crate) fn validate(&self, actor: Uuid) -> Result<[u8; 32], ProfileError> {
+    pub fn validate(&self, actor: Uuid) -> Result<[u8; 32], ProfileError> {
         if self.principal_id != actor {
             return Err(ProfileError::WrongOwner);
         }
@@ -138,7 +138,7 @@ impl SaveAvatar {
         Ok(hash.finalize().into())
     }
 
-    pub(crate) fn require_selectable(&self) -> Result<(), ProfileError> {
+    pub fn require_selectable(&self) -> Result<(), ProfileError> {
         if let Some(id) = &self.avatar_id
             && !avatar::find(id).is_some_and(|preset| preset.selectable)
         {
@@ -264,7 +264,7 @@ impl AuthorAttribution {
         }
     }
 
-    pub(crate) fn with_moderator_badge(mut self, is_moderator: bool) -> Self {
+    pub fn with_moderator_badge(mut self, is_moderator: bool) -> Self {
         if let Self::Linked(author) = &mut self {
             author.is_moderator = is_moderator.then_some(true);
         }

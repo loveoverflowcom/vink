@@ -194,20 +194,22 @@ và kết quả trong PR.
 
 ```sh
 mkdir -p target
+(
 export CARGO_TARGET_DIR="$(mktemp -d "$PWD/target/backend.XXXXXX")"
 export CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 for pass in cold warm; do
   /usr/bin/time -f "$pass %e s %M KiB" cargo build --locked --no-default-features \
     -p vink-app --features api,worker -p vink-identity -p vink-notifications --bins || exit 1
 done
+)
 ```
 
 Để kiểm tra biên dịch lại, build riêng từng adapter vào cùng thư mục đích. Sau khi sửa
-`src/http/api.rs`, build Worker phải giữ nguyên artifact. Sau khi sửa `src/analytics_worker.rs`,
-build API cũng phải giữ nguyên artifact. Kiểm tra cả hai file `target/debug/vink-{app,worker}.d`
+`services/vink-app/src/http/api.rs`, build Worker phải giữ nguyên artifact. Sau khi sửa
+`services/vink-app/src/analytics_worker.rs`, build API cũng phải giữ nguyên artifact. Kiểm tra cả hai file `target/debug/vink-{app,worker}.d`
 có nguồn nghiệp vụ, persistence và migration, mỗi file chỉ có adapter tương ứng.
 Dùng `cargo tree --locked -e normal -p vink-app --no-default-features --features worker`
-để kiểm tra dependency ngoài workspace.
+để kiểm tra các dependency mà Worker dùng khi chạy.
 
 [Containerfile](../../infra/Containerfile) biên dịch Worker, Identity và Notifications tuần tự
 trong tầng `backend-build`. API hoặc Web kế thừa cùng `target` và registry để Cargo dùng lại
