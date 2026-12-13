@@ -155,7 +155,7 @@ pub fn AuditLogPage() -> impl IntoView {
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
                 </div>
                 <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Thao tác quản trị và kiểm duyệt, mới nhất trước. Nhật ký chỉ có mã, loại và kết quả; không chứa lý do hay nội dung."
+                    "Sự kiện mới nhất ở trên. Nhật ký chỉ hiển thị mã, loại và kết quả."
                 </Text>
             </header>
 
@@ -164,9 +164,9 @@ pub fn AuditLogPage() -> impl IntoView {
                     ev.prevent_default();
                     apply();
                 }>
-                <TextField id="audit-actor" label="Người thực hiện (mã)"
+                <TextField id="audit-actor" label="Mã người thực hiện"
                     variant=FieldVariant::Underline
-                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    placeholder="UUID"
                     value=Signal::derive(move || draft.with(|d| d.actor.clone()))
                     error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
                     on_input=move |input: TextInput| draft.update(|d| d.actor = input.value) />
@@ -180,16 +180,18 @@ pub fn AuditLogPage() -> impl IntoView {
                     options=choices(TARGETS)
                     value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
                     on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
-                <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
-                    variant=FieldVariant::Underline
-                    value=Signal::derive(move || draft.with(|d| d.from.clone()))
-                    error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
-                    on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
-                <TextField id="audit-until" label="Đến ngày (UTC, gồm cả ngày này)" placeholder="YYYY-MM-DD"
-                    variant=FieldVariant::Underline
-                    value=Signal::derive(move || draft.with(|d| d.until.clone()))
-                    error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
-                    on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
+                <div class="vk-admin-audit-dates">
+                    <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="YYYY-MM-DD"
+                        variant=FieldVariant::Underline
+                        value=Signal::derive(move || draft.with(|d| d.from.clone()))
+                        error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
+                        on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
+                    <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="YYYY-MM-DD"
+                        variant=FieldVariant::Underline
+                        value=Signal::derive(move || draft.with(|d| d.until.clone()))
+                        error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
+                        on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
+                </div>
                 <div class="vk-admin-actions">
                     <Button id="audit-apply" variant=ButtonVariant::Filled leading=IconName::Search
                         kind=vink_ui::ButtonKind::Submit state=read_state("Đang đọc")>"Áp dụng"</Button>
@@ -200,6 +202,9 @@ pub fn AuditLogPage() -> impl IntoView {
                 </div>
             </form>
 
+            <Show when=move || draft.with(|d| store.applied_filter.with(|a| d != a))>
+                <p class="vk-admin-summary">"Bộ lọc đã thay đổi. Chọn Áp dụng để cập nhật kết quả."</p>
+            </Show>
             <p id="audit-summary" class="vk-admin-summary" role="status" aria-live="polite">
                 {move || summary.get()}
             </p>
@@ -280,12 +285,12 @@ fn AuditEventRow(row: AuditRow) -> impl IntoView {
                 }}</dd>
                 <dt>"Đối tượng"</dt>
                 <dd>{target}</dd>
+                <dt>"Kết quả"</dt>
+                <dd>{event.result.as_deref().map_or_else(|| NOT_RECORDED.to_owned(), result_label)}</dd>
                 {event.related_id.map(|id| view! {
                     <dt>"Liên quan"</dt>
                     <dd><span class="vk-admin-code">{id}</span></dd>
                 })}
-                <dt>"Kết quả"</dt>
-                <dd>{event.result.as_deref().map_or_else(|| NOT_RECORDED.to_owned(), result_label)}</dd>
             </dl>
         </li>
     }

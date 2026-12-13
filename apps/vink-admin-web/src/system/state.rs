@@ -570,6 +570,8 @@ pub struct AuditRow {
     pub event: SystemAuditEvent,
 }
 
+/// Staff returns a sorted cursor page but no unique event ID. Two real events can share
+/// every projected field. Deduplicate replies by read ticket, never by timestamp or content.
 pub fn audit_rows(offset: usize, events: Vec<SystemAuditEvent>) -> Vec<AuditRow> {
     events
         .into_iter()
@@ -755,6 +757,52 @@ mod tests {
             target_href(&rows[0].event).as_deref(),
             Some("/kiem-duyet/phan-doi/a%2Fb")
         );
+    }
+
+    #[test]
+    fn audit_keeps_tied_events_but_never_appends_a_page_twice() {
+        use crate::moderation::state::{QueuePageData, QueueTabState, ReadOutcome};
+
+        let page = |offset, cursor: Option<&str>| QueuePageData {
+            items: audit_rows(
+                offset,
+                vec![SystemAuditEvent {
+                    occurred_at: "2026-12-08T08:44:00Z".into(),
+                    actor_id: None,
+                    action_kind: "seat_added".into(),
+                    target_type: "seat".into(),
+                    target_id: None,
+                    related_id: None,
+                    result: None,
+                }],
+            ),
+            next_cursor: cursor.map(str::to_owned),
+            authority_key: None,
+            pending_total: None,
+        };
+        let mut list = QueueTabState::<AuditRow>::default();
+        let first = list.begin_refresh();
+        list.complete_page(&first, Ok(page(0, Some("page2"))), |r| &r.key);
+        let next = list.begin_more().unwrap();
+        assert!(list.begin_more().is_none());
+        list.complete_page(&next, Err(api::Failure::Network), |r| &r.key);
+        let retry = list.retry().unwrap();
+        assert_eq!(retry.cursor.as_deref(), Some("page2"));
+        list.complete_page(&retry, Ok(page(1, Some("page3"))), |r| &r.key);
+        assert_eq!(
+            list.complete_page(&retry, Ok(page(2, None)), |r| &r.key),
+            ReadOutcome::Stale
+        );
+        assert_eq!(list.items.len(), 2);
+        assert_ne!(list.items[0].key, list.items[1].key);
+        let pending = list.begin_more().unwrap();
+        let changed_filter = list.begin_refresh();
+        assert_eq!(changed_filter.cursor, None);
+        assert_eq!(
+            list.complete_page(&pending, Ok(page(2, None)), |r| &r.key),
+            ReadOutcome::Stale
+        );
+        assert!(list.items.is_empty());
     }
 
     #[test]

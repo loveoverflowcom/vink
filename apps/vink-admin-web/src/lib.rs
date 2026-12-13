@@ -390,7 +390,13 @@ fn Shell() -> impl IntoView {
             mod_store.clear_return_restore();
             fb_store.clear_return_restore();
             members::scroll_window_to_top();
-            focus_target("main");
+            match next.as_str() {
+                "/he-thong/nhat-ky" => focus_target_or_main("audit-heading"),
+                "/he-thong" if previous.as_deref() == Some("/he-thong/nhat-ky") => {
+                    focus_target_or_main("system-audit-link");
+                }
+                _ => focus_target("main"),
+            }
         }
         next
     });

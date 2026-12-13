@@ -119,6 +119,7 @@ const auditRows = (page) => page.eval(`[...document.querySelectorAll('#audit-lis
   ]));
   return {
     action: li.dataset.auditAction,
+    at: li.querySelector('time')?.dateTime,
     actorId: ids.get('Người thực hiện'),
     targetId: ids.get('Đối tượng'),
     legacy: li.dataset.auditLegacy,
@@ -496,8 +497,29 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       '#882 AC-03: Hệ thống shows the operational facts the App reports');
     check(binaryAnswer(reads, STATUS, 200), '#882 AC-03: system status negotiates Protobuf with no-store');
 
+    const { session } = (await call(staff, '/api/v1/staff/auth/session')).body;
+    const deadlines = await staff.eval(`['staff-recent-until', 'staff-expires-at'].map(id =>
+      document.getElementById(id)?.querySelector('time')?.dateTime)`);
+    check(Date.parse(deadlines[0]) === Date.parse(session.recent_until) &&
+      Date.parse(deadlines[1]) === Date.parse(session.expires_at) && Date.parse(deadlines[0]) < Date.parse(deadlines[1]),
+      '#929 sensitive actions and session expiry show their own server timestamps');
+
     await staff.click('#system-audit-link');
     await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && " + auditLoaded, 'Nhật ký first page');
+    await staff.waitFor("document.activeElement?.id === 'audit-heading'", 'focus enters Nhật ký');
+    await staff.viewport(320, 900);
+    await staff.eval("document.documentElement.style.fontSize = '200%'");
+    for (const id of ['actor', 'action', 'target', 'from', 'until', 'apply', 'reset', 'reload']) {
+      await staff.key('Tab');
+      await frame(staff);
+      check(await staff.eval(`(() => {
+        const el = document.activeElement;
+        const box = el.getBoundingClientRect();
+        return el.id === 'audit-${id}' && box.left >= 0 && box.right <= innerWidth && box.height >= 44;
+      })()`), '#929 reachable filter at 320px/200%: ' + id);
+    }
+    await staff.eval("document.documentElement.style.removeProperty('font-size')");
+    await staff.viewport(1440, 900);
     await setInput(staff, '#audit-actor', admin2);
     await staff.key('Enter');
     await staff.waitFor(`${auditLoaded} && document.querySelector('#audit-summary').textContent.includes('khớp bộ lọc')`, 'actor filter applied');
@@ -505,19 +527,40 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     let rows = await auditRows(staff);
     check(expected.length >= 28 && rows.length === 25 && Boolean(await staff.eval(q('#audit-more-btn'))),
       '#882 AC-03: Nhật ký pages the filtered events 25 at a time');
+    const retry = "[...document.querySelectorAll('#audit-results button')].find(b => b.textContent.includes('Thử lại'))";
+    reads.failBefore = { method: 'GET', suffix: AUDIT };
+    await staff.click('#audit-more-btn');
+    await staff.waitFor('Boolean(' + retry + ')', 'failed append offers retry');
+    assert.deepEqual(await auditRows(staff), rows, 'append failure retains the first page');
+    await staff.eval('(' + retry + ').click()');
+    await staff.waitFor(`document.querySelectorAll('#audit-list [data-audit-row]').length > 25 && ${auditLoaded}`, 'retry appends');
+    rows = await auditRows(staff);
     while (await staff.eval(q('#audit-more-btn'))) {
       const before = rows.length;
       await staff.click('#audit-more-btn');
       await staff.waitFor(`document.querySelectorAll('#audit-list [data-audit-row]').length > ${before} && ${auditLoaded}`, 'next audit page');
       rows = await auditRows(staff);
     }
-    check(rows.length === expected.length && rows.every((row, i) => row.action === expected[i].action_kind),
+    check(rows.length === expected.length && rows.every((row, i) => row.action === expected[i].action_kind &&
+      row.actorId === expected[i].actor_id && row.targetId === expected[i].target_id &&
+      Date.parse(row.at) === Date.parse(expected[i].occurred_at)),
       '#882 AC-03: every page follows the App’s newest-first order without gaps or repeats');
     check(binaryAnswer(reads, AUDIT, 200), '#882 AC-03: audit pages negotiate Protobuf with no-store');
     const text = await staff.eval("document.querySelector('#audit-page').innerText");
     check(!text.includes(REASON), '#882 AC-03: no reason text reaches Nhật ký');
 
+    await selectValue(staff, '#audit-target', 'automation');
+    await setInput(staff, '#audit-from', '2000-01-01');
+    await setInput(staff, '#audit-until', '2000-01-01');
+    await staff.click('#audit-apply');
+    await staff.waitFor("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp bộ lọc')",
+      'no matches for a day before the scratch events');
+    check(!(await staff.eval(q('#audit-more-btn'))), '#929 changing the filter drops the old pages and cursor');
+
+    reads.failBefore = { method: 'GET', suffix: AUDIT };
     await staff.click('#audit-reset');
+    await staff.waitFor('Boolean(' + retry + ')', 'retry on first-page error');
+    await staff.eval('(' + retry + ').click()');
     await staff.waitFor(auditLoaded, 'filter cleared');
     await selectValue(staff, '#audit-action', 'seat_added');
     await staff.click('#audit-apply');
@@ -539,7 +582,8 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await checkNoOverflow(staff, '/he-thong/nhat-ky', check);
 
     await staff.click('#audit-back');
-    await staff.waitFor("location.pathname === '/he-thong'", 'back to Hệ thống');
+    await staff.waitFor("location.pathname === '/he-thong' && document.activeElement?.id === 'system-audit-link'",
+      'back to Hệ thống restores the Nhật ký entry focus');
     await staff.eval('history.back()');
     await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && document.querySelectorAll('#audit-list [data-audit-row]').length > 0", 'Nhật ký restored');
     check(reads.count('GET', AUDIT) === auditGets, '#882 AC-03: returning to Nhật ký keeps the loaded rows without a new read');

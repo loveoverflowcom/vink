@@ -342,16 +342,130 @@ body {
   flex: 0 0 auto;
 }
 
-.vk-admin-filters {
+/* R2 10: fit both panels when there is room after the rail and text enlargement. */
+.vk-admin-system-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-  gap: var(--vk-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
   align-items: start;
-  padding: var(--vk-space-1);
+  gap: var(--vk-space-6);
+  overflow-wrap: anywhere;
 }
 
-.vk-admin-filters > .vk-admin-actions {
-  grid-column: 1 / -1;
+.vk-admin-system-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-3);
+}
+
+.vk-admin-system-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  min-block-size: 48px;
+  padding: var(--vk-space-3) var(--vk-space-6);
+  border-radius: var(--vk-radius-md);
+  color: var(--vk-on-surface);
+  background: var(--vk-surface-container-low);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.vk-admin-system-link > svg { transform: rotate(-90deg); }
+.vk-admin-system-link:hover { text-decoration: underline; }
+.vk-admin-system-link:focus-visible {
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: 2px;
+}
+
+#system-audit-link {
+  color: var(--vk-on-primary-container);
+  background: var(--vk-primary-container);
+}
+
+#staff-session-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(11rem, 40%)), 1fr));
+  gap: var(--vk-space-3);
+}
+
+#staff-session-facts dd { font-weight: 600; margin: 0; }
+
+.vk-admin-deadline {
+  padding: var(--vk-space-3);
+  background: var(--vk-surface-container);
+  border-radius: var(--vk-radius-sm);
+}
+
+#system-status { container-type: inline-size; }
+#system-status-facts { grid-template-columns: minmax(0, 1fr); }
+#system-status-facts dd { margin-block-end: var(--vk-space-2); }
+
+@container (min-width: 23rem) {
+  #system-status-facts { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  #system-status-facts dd { margin: 0; }
+}
+
+/* R2 11: keep date limits together. Use the same DOM order at every width. */
+#audit-page { container-type: inline-size; overflow-wrap: anywhere; }
+
+.vk-admin-filters,
+.vk-admin-audit-dates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-3) var(--vk-space-4);
+  align-items: start;
+}
+
+.vk-admin-filters {
+  padding: var(--vk-space-4);
+  background: var(--vk-surface-container-low);
+  border-radius: var(--vk-radius-md);
+}
+
+.vk-admin-filters > .vk-admin-actions { align-self: end; }
+#audit-list .vk-admin-facts { grid-template-columns: minmax(0, 1fr); }
+#audit-list .vk-admin-event { background: var(--vk-surface-container-low); }
+#audit-list .vk-admin-code { font-size: var(--vk-type-label-size); }
+
+@container (min-width: 36rem) {
+  .vk-admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vk-admin-filters > .vk-ui-field:first-child,
+  .vk-admin-audit-dates,
+  .vk-admin-filters > .vk-admin-actions { grid-column: 1 / -1; }
+  .vk-admin-audit-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #audit-list .vk-admin-facts { grid-template-columns: 10rem minmax(0, 1fr); }
+}
+
+@container (min-width: 55rem) {
+  .vk-admin-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vk-admin-filters > .vk-ui-field:first-child,
+  .vk-admin-filters > .vk-admin-actions { grid-column: auto; }
+  .vk-admin-audit-dates { grid-column: span 2; }
+
+  #audit-list .vk-admin-event {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    gap: var(--vk-space-4);
+  }
+  #audit-list .vk-admin-event__head {
+    flex-direction: column;
+    justify-content: start;
+  }
+  #audit-list .vk-admin-facts {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr);
+    align-content: start;
+  }
+  #audit-list dt:nth-of-type(1) { grid-area: 1 / 1; }
+  #audit-list dt:nth-of-type(2) { grid-area: 1 / 2; }
+  #audit-list dt:nth-of-type(3) { grid-area: 1 / 3; }
+  #audit-list dd:nth-of-type(4) { grid-column: span 2; }
+}
+
+@container (max-width: 22rem) {
+  .vk-admin-filters { padding-inline: min(12px, var(--vk-space-3)); }
+  .vk-admin-filters .vk-ui-input { padding-inline-start: 0; }
+  .vk-admin-audit-dates .vk-ui-input { font-size: var(--vk-type-label-size); }
+  .vk-admin-filters .vk-ui-button { inline-size: 100%; padding-inline: var(--vk-space-2); }
 }
 
 .vk-admin-event .vk-admin-code {
