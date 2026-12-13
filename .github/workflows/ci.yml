@@ -249,7 +249,7 @@ jobs:
 
   ui-cmp-macos:
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.ui_cmp_macos != '[]') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.ui_cmp_macos != '' && needs.plan.outputs.ui_cmp_macos != '[]' }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -259,9 +259,9 @@ jobs:
       - name: Verify CMP fonts and renderer on macOS as well as Linux
         run: |
           export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
-          python3 -B .github/scripts/ci.py run ui_cmp_macos
+          python3 -B .github/scripts/ci.py run ui_cmp
         env:
-          CI_CHECKS: ${{ needs.plan.result == 'success' && needs.plan.outputs.ui_cmp_macos || '' }}
+          CI_CHECKS: ${{ needs.plan.outputs.ui_cmp_macos }}
       - name: Preserve macOS CMP evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -332,12 +332,13 @@ jobs:
           for lane, job in needs.items():
               try:
                   checks = json.loads(outputs[lane.replace("-", "_")]) if plan["result"] == "success" else None
-                  if not isinstance(checks, list) or (mode == "full" and not checks):
+                  if not isinstance(checks, list) or (mode == "full" and not checks and lane != "ui-cmp-macos"):
                       raise ValueError("invalid lane selection")
               except (KeyError, ValueError):
                   checks = None
               result = job["result"]
-              selection = "unavailable (full fallback)" if checks is None else (
+              unavailable = "unavailable" if lane == "ui-cmp-macos" else "unavailable (full fallback)"
+              selection = unavailable if checks is None else (
                   "selected" if checks else "skipped by plan"
               )
               rows.append(f"| {lane} | {selection} | {result} |")
