@@ -50,6 +50,7 @@ form_urlencoded = { version = "1.2.2", optional = true }
 vink-markdown-text = { path = "../../packages/markdown-text", optional = true }
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 vink-worker = { path = "../vink-worker" }
 axum.workspace = true
 unicode-normalization = "0.1.26"

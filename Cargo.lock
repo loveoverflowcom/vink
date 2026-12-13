@@ -4368,6 +4368,7 @@ dependencies = [
  "tower",
  "tower-http",
  "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "uuid",
  "vink-app-core",
