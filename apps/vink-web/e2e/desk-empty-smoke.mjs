@@ -27,7 +27,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
       'Trong lúc này, bạn có thể đọc các tác phẩm công khai.';
     const explore = '.vk-desk-access .vk-empty-state__actions a[href="/"]';
     check(await page.eval(`document.querySelector('.vk-desk-access h2').textContent===${JSON.stringify(title)}
-      && !document.querySelector('#draft-search, #draft-sort, #retry-drafts, #create-draft')
+      && !document.querySelector('#draft-search, #draft-status, #draft-sort, #retry-drafts, #create-draft')
       && !document.querySelector('#draft-list-title') && document.querySelectorAll('#desk h1').length===1
       && Boolean(document.querySelector('#desk-sign-in'))===${signInOpen}
       && document.querySelector('.vk-desk-access .vk-empty-state__message')?.textContent===${JSON.stringify(description)}
@@ -259,6 +259,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       await settled();
       check(await page.eval(`document.querySelectorAll('[data-testid=desk-error][role=alert]').length===1 &&
         !document.querySelector('#draft-scope').checkVisibility() &&
+        document.querySelector('#draft-status').checkVisibility() &&
         document.querySelector('#draft-sort').checkVisibility() &&
         document.querySelector('#open-draft-search').checkVisibility()`),
         '#593 initial failure has one error owner while stable search/sort remain available');
@@ -281,7 +282,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         '#593 retry clears the error and restores the settled live status');
       await page.reload();
       const rail = '#navigation-primary a[href="/ban-viet"]';
-      for (const selector of ['#open-draft-search', '#draft-sort', rail]) {
+      for (const selector of ['#open-draft-search', '#draft-status', '#draft-sort', rail]) {
         const held = await gate.next('gets');
         const target = JSON.stringify(selector);
         await page.eval(`window.__heldSearch = document.querySelector('#draft-search');
@@ -363,10 +364,10 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         if (!baseline) {
           await page.waitFor(`document.activeElement?.id === 'desk-title' &&
             document.querySelector('#desk-search-form').inert &&
-            ['#open-draft-search', '#draft-sort'].every(selector => !document.querySelector(selector).checkVisibility())`,
-            '#1014 clearing the miss closes search, focuses the heading and hides search and sort');
+            ['#open-draft-search', '#draft-status', '#draft-sort'].every(selector => !document.querySelector(selector).checkVisibility())`,
+            '#1014 clearing the miss closes search, focuses the heading and hides search, status and sort');
           const { nodes } = await page.send('Accessibility.getFullAXTree');
-          check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Sắp xếp'].includes(node.name?.value)),
+          check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Trạng thái', 'Sắp xếp'].includes(node.name?.value)),
             '#411 hidden tools are absent from the accessibility tree');
           await tabFromDeskHeadingToDraftFormat(page, check, 'after closing the blank search dock');
           check(await page.eval(`document.querySelector('#draft-search') === window.__emptySearch &&

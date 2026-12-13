@@ -555,7 +555,7 @@ fn AuthorWorkListView(
                         </span>
                     </p>
                 </div>
-                <div id="draft-tools" class="vk-draft-tools flex flex-wrap justify-end gap-vk-2 ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                <div id="draft-tools" class="vk-draft-tools flex-wrap justify-end gap-vk-2 ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
                     <Select id="draft-status" label="Trạng thái" required=true variant=SelectVariant::Inset16
                         options=StatusFilter::OPTIONS.into_iter().map(|item| ChoiceOption::new(item.value, item.label)).collect()
                         value=Signal::derive(move || Some(status.get().value.to_string()))

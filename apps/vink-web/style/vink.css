@@ -1053,6 +1053,7 @@ a {
 .vk-desk-heading :is(.vk-search-launcher, .vk-search-close) { --vk-ui-control-radius: var(--vk-radius-control-48); }
 .vk-desk-heading .vk-search-launcher, .vk-desk-heading .vk-search-close { display: inline-flex; }
 .vk-desk-heading [hidden], .vk-draft-controls [hidden] { display: none; }
+.vk-draft-tools:not([hidden]) { display: flex; }
 /* Creation belongs with list tools; the heading keeps its stable search launcher. */
 /* The loading and empty-state placement rules switch these wrappers to flex. */
 .vk-drafts-region, .vk-desk-works, .vk-draft-list { display: grid; }
@@ -1107,6 +1108,12 @@ a {
 .vk-draft-rows { margin: 0; }
 /* The grid supplies one space-3 gap before the first row; match it with a second. */
 .vk-draft-rows:not(:empty) { margin-block-start: var(--vk-space-3); }
+/* Stacked filters at large text leave room for the first work above the bottom bar.
+ * Keep the grid gap and the 48px minimum target, without scaling the inset twice. */
+@container vk-desk-index (max-width: 18rem) {
+  .vk-draft-tools .vk-ui-select { padding-block: min(var(--vk-density-control-padding), 8px); }
+  .vk-draft-rows:not(:empty) { margin-block-start: 0; }
+}
 .vk-desk-create > .vk-desk-create__format,
 .vk-desk-create__format > .vk-ui-field {
   flex: 0 1 auto;

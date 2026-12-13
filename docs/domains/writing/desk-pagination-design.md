@@ -34,6 +34,10 @@ tìm hoặc “Bỏ lọc tên” cạnh cụm từ chỉ bỏ điều kiện t�
 bỏ cả hai. Không khớp vẫn thấy công cụ, kể cả khi chỉ lọc trạng thái. Phản hồi của bộ lọc
 cũ không được nối vào danh sách mới.
 
+Khi cột Bàn viết rộng tối đa 18rem, đệm dọc của hai ô chọn tối đa 8px, vùng bấm vẫn
+cao ít nhất 48px. Giữ một khoảng cách lưới trước thẻ đầu để thẻ bắt đầu phía trên thanh
+điều hướng ở 320 × 800 và 390 × 844 khi tăng cỡ chữ lên 200%.
+
 Mỗi trang 24 summaries, tối đa 10 trang trong phần đang hiển thị (240). Trước giới hạn là
 “Tải thêm”; khi còn cursor ở giới hạn là “Xem phần tiếp theo”: một intent rõ thay danh sách
 bằng trang kế tiếp, giải phóng phần cũ và bắt đầu chain phần mới qua primitive #202. Luôn có
