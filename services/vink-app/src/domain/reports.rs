@@ -9,7 +9,7 @@ use super::moderation::DecisionReason;
 use super::moderation::authority::ReviewActor;
 
 #[derive(Clone, Copy)]
-pub(crate) enum ReportSubject {
+pub enum ReportSubject {
     Work(WorkId),
     Comment(CommentId),
     Feedback,
@@ -33,7 +33,7 @@ impl ReportSubject {
     }
 }
 
-pub(crate) struct Submission {
+pub struct Submission {
     pub(crate) subject: ReportSubject,
     pub(crate) reason: &'static str,
     pub(crate) details: Option<String>,
@@ -41,7 +41,15 @@ pub(crate) struct Submission {
 }
 
 impl Submission {
-    pub(crate) fn parse(
+    pub const fn subject_id(&self) -> Option<Uuid> {
+        self.subject.id()
+    }
+
+    pub const fn reason(&self) -> &'static str {
+        self.reason
+    }
+
+    pub fn parse(
         subject: ReportSubject,
         reason: &str,
         details: Option<String>,
@@ -94,7 +102,7 @@ impl Submission {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum ReportReviewer {
+pub enum ReportReviewer {
     Product(PrincipalId),
     Escalated(PrincipalId),
     Feedback(PrincipalId),
@@ -118,14 +126,14 @@ impl ReportReviewer {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Disposition {
+pub enum Disposition {
     Dismissed,
     Actioned(Option<i64>),
     Escalated,
 }
 
 impl Disposition {
-    pub(crate) const fn status(self) -> &'static str {
+    pub const fn status(self) -> &'static str {
         match self {
             Self::Dismissed => "dismissed",
             Self::Actioned(_) => "actioned",
@@ -147,8 +155,8 @@ impl Disposition {
     }
 }
 
-pub(crate) struct Resolution {
-    pub(crate) expected_version: i64,
-    pub(crate) disposition: Disposition,
-    pub(crate) reason: DecisionReason,
+pub struct Resolution {
+    pub expected_version: i64,
+    pub disposition: Disposition,
+    pub reason: DecisionReason,
 }

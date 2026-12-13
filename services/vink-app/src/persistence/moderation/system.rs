@@ -10,7 +10,7 @@ use crate::domain::moderation::system_audit::{AuditPosition, AuditQuery};
 use crate::persistence::postgres::classify;
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct AuditRecord {
+pub struct AuditRecord {
     pub occurred_at: OffsetDateTime,
     source_order: i16,
     id: Uuid,
@@ -34,7 +34,7 @@ impl AuditRecord {
     }
 }
 
-pub(crate) async fn audit(
+pub async fn audit(
     pool: &PgPool,
     reader: PrincipalId,
     page: &AuditQuery<'_>,
@@ -63,7 +63,7 @@ pub(crate) async fn audit(
     Ok(rows)
 }
 
-pub(crate) async fn status(
+pub async fn status(
     pool: &PgPool,
     reader: PrincipalId,
 ) -> Result<(Automation, i64), ModerationActionError> {

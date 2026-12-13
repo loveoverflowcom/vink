@@ -156,8 +156,8 @@ pub struct Claim {
     generation: i64,
     catalog_version: i64,
     attempts: i32,
-    pub(crate) scenario: String,
-    pub(crate) manual_ids: Vec<Uuid>,
+    scenario: String,
+    manual_ids: Vec<Uuid>,
 }
 
 async fn materialize(tx: &mut Transaction<'_, Postgres>, f: &Fixture) -> Result<(), Error> {
@@ -282,7 +282,23 @@ pub async fn dispatch(
 }
 
 impl Claim {
-    pub(crate) fn dispatch_id(&self) -> provider::DispatchId {
+    pub fn scenario(&self) -> Result<Scenario, Error> {
+        serde_json::from_value(serde_json::Value::String(self.scenario.clone()))
+            .map_err(|_| Error::Storage)
+    }
+
+    pub fn manual_ids(&self) -> &[Uuid] {
+        &self.manual_ids
+    }
+
+    pub fn failed_dispatch(&self, code: provider::Failure) -> provider::Reply {
+        provider::Reply {
+            dispatch: self.dispatch_id(),
+            outcome: Err(code),
+        }
+    }
+
+    fn dispatch_id(&self) -> provider::DispatchId {
         provider::DispatchId {
             job: self.id,
             attempt: self.attempts,

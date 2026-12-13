@@ -27,17 +27,17 @@
 //!
 //! A raw number is not a generation, and a stored reaction is not writable:
 //! ```compile_fail
-//! use vink_app::domain::discussion::reaction::ReactionGeneration;
+//! use vink_app_core::domain::discussion::reaction::ReactionGeneration;
 //! let generation = ReactionGeneration(0);
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::discussion::reaction::{ActorReaction, ReactionKind};
+//! use vink_app_core::domain::discussion::reaction::{ActorReaction, ReactionKind};
 //! let mut reaction = ActorReaction::NONE;
 //! reaction.kind = Some(ReactionKind::Heart);
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes):
 //! ```
-//! use vink_app::domain::discussion::reaction::{
+//! use vink_app_core::domain::discussion::reaction::{
 //!     ActorReaction, ReactionChange, ReactionGeneration, ReactionKind,
 //! };
 //! assert_eq!(ReactionGeneration::new(0), None);

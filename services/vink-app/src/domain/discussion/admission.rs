@@ -22,12 +22,12 @@
 //! A selection cannot make the candidate effective. Enabling it needs an accepted D-08 delta, a
 //! trust authority with revocation, the post-review worker and a reviewed change of this type:
 //! ```compile_fail
-//! use vink_app::domain::discussion::admission::{AdmissionPolicy, PolicySelection};
+//! use vink_app_core::domain::discussion::admission::{AdmissionPolicy, PolicySelection};
 //! let selection = PolicySelection { effective: AdmissionPolicy::TrustedCohortV1, shadow: None };
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes):
 //! ```
-//! use vink_app::domain::discussion::admission::{AdmissionPolicy, PolicySelection};
+//! use vink_app_core::domain::discussion::admission::{AdmissionPolicy, PolicySelection};
 //! let selection = PolicySelection::shadowing(AdmissionPolicy::TrustedCohortV1);
 //! assert_eq!(selection.effective(), AdmissionPolicy::PremoderationV1);
 //! assert_eq!(selection.shadow(), Some(AdmissionPolicy::TrustedCohortV1));

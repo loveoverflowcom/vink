@@ -4370,11 +4370,32 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
+ "uuid",
+ "vink-app-core",
+ "vink-markdown-text",
+ "vink-store-postgres",
+ "vink-web",
+]
+
+[[package]]
+name = "vink-app-core"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
  "unicode-segmentation",
  "uuid",
  "vink-markdown-text",
  "vink-store-postgres",
- "vink-web",
  "vink-work-view-policy",
 ]
 

@@ -124,7 +124,7 @@ pub(super) fn page_size(raw: Option<&str>) -> Result<PageSize, DiscoveryInput> {
 
 /// Public tags of a bound snapshot: active ones in snapshot order with current labels. Missing or
 /// wrong-facet catalog rows are corruption, never an empty list.
-pub(crate) fn shown_tags(
+pub fn shown_tags(
     snapshot: Option<&MetadataSnapshot>,
     catalog: &[CatalogTag],
 ) -> Result<Vec<CatalogTag>, StoreError> {

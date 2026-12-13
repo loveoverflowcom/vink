@@ -173,7 +173,7 @@ pub struct UnpublishWork {
 }
 
 /// Correct an exact, settled work decision under a recently authenticated Staff Admin.
-pub(crate) struct WorkCorrection {
+pub struct WorkCorrection {
     pub work: WorkId,
     pub revision: RevisionId,
     pub expected: crate::domain::moderation::DecisionVersion,
@@ -207,7 +207,7 @@ pub trait PostPublicationStore: Send + Sync {
 }
 
 impl<S: PostPublicationStore> super::Vink<S> {
-    pub(crate) async fn post_review_version(
+    pub async fn post_review_version(
         &self,
         reviewer: crate::domain::moderation::authority::ReviewActor,
         target: PostReviewTarget,
@@ -215,7 +215,7 @@ impl<S: PostPublicationStore> super::Vink<S> {
         self.store().post_review_version(reviewer, target).await
     }
 
-    pub(crate) async fn unpublish_work(
+    pub async fn unpublish_work(
         &self,
         reviewer: crate::domain::moderation::authority::ReviewActor,
         command: UnpublishWork,

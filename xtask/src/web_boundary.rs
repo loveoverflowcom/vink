@@ -127,7 +127,27 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
                 "all",
             ],
         ),
-        ("API only", &["-p", "vink-app", "--no-default-features"]),
+        (
+            "API only",
+            &[
+                "-p",
+                "vink-app",
+                "--no-default-features",
+                "--features",
+                "api",
+            ],
+        ),
+        (
+            "Worker",
+            &[
+                "-p",
+                "vink-app",
+                "--no-default-features",
+                "--features",
+                "worker",
+            ],
+        ),
+        ("App core", &["-p", "vink-app-core"]),
         ("App default", &["-p", "vink-app"]),
         ("Identity", &["-p", "vink-identity"]),
         ("Notifications", &["-p", "vink-notifications"]),
@@ -175,19 +195,9 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         if label == "Preview CSR" {
             continue;
         }
-        if label == "API only"
-            && String::from_utf8_lossy(&output.stdout).lines().any(|line| {
-                matches!(
-                    line.split_whitespace().next(),
-                    Some("leptos" | "leptos_axum" | "vink-web")
-                )
-            })
-        {
-            return Err("API-only normal graph contains a frontend dependency".into());
-        }
         if matches!(
             label,
-            "API only" | "App default" | "Identity" | "Notifications"
+            "API only" | "Worker" | "App core" | "App default" | "Identity" | "Notifications"
         ) {
             service_graph(label, &tree)?;
         }
@@ -216,6 +226,7 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
 
 fn service_graph(label: &str, tree: &str) -> Result<(), String> {
     let self_pkg = match label {
+        "App core" => "vink-app-core",
         "Identity" => "vink-identity",
         "Notifications" => "vink-notifications",
         _ => "vink-app",
@@ -238,7 +249,14 @@ fn service_graph(label: &str, tree: &str) -> Result<(), String> {
         );
         let cross_service = package != self_pkg
             && matches!(package, "vink-app" | "vink-identity" | "vink-notifications");
-        if forbidden_tooling || cross_service {
+        let wrong_adapter = match package {
+            "vink-app-core" => matches!(label, "Identity" | "Notifications"),
+            "leptos" | "leptos_axum" | "vink-web" => label != "App default",
+            "axum" | "tower-http" => matches!(label, "Worker" | "App core"),
+            "hyper" | "prost" => label == "App core",
+            _ => false,
+        };
+        if forbidden_tooling || cross_service || wrong_adapter {
             return Err(format!(
                 "{label} normal graph contains forbidden dependency {line}"
             ));
@@ -446,6 +464,28 @@ fn forbidden_artifact(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_app_code_stays_below_the_two_adapters() {
+        assert!(service_graph("Worker", "vink-app\nvink-app-core\nhyper\nprost").is_ok());
+        assert!(service_graph("API only", "vink-app\nvink-app-core\naxum").is_ok());
+        for (owner, dependency) in [
+            ("Worker", "axum"),
+            ("Worker", "tower-http"),
+            ("API only", "vink-web"),
+            ("App core", "vink-app"),
+            ("App core", "prost"),
+            ("App core", "hyper"),
+            ("App core", "vink-identity"),
+            ("Identity", "vink-app-core"),
+            ("Notifications", "vink-app-core"),
+        ] {
+            assert!(
+                service_graph(owner, dependency).is_err(),
+                "{owner}: {dependency}"
+            );
+        }
+    }
 
     #[test]
     fn intl_rejects_renderer_browser_service_and_feature_edges() {

@@ -15,21 +15,21 @@
 //! A raw number is not a version and a state's axes are not writable fields; request JSON goes
 //! through [`ModerationVersion::new`], and only transitions advance a state:
 //! ```compile_fail
-//! use vink_app::domain::discussion::lifecycle::ModerationVersion;
+//! use vink_app_core::domain::discussion::lifecycle::ModerationVersion;
 //! let version: ModerationVersion = serde_json::from_str("0").unwrap();
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::discussion::lifecycle::ModerationVersion;
+//! use vink_app_core::domain::discussion::lifecycle::ModerationVersion;
 //! let version = ModerationVersion(0);
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::discussion::lifecycle::{CommentState, Review};
+//! use vink_app_core::domain::discussion::lifecycle::{CommentState, Review};
 //! let mut state = CommentState::SUBMITTED;
 //! state.review = Review::Approved;
 //! ```
 //! Lawful twin of the three blocks (stable rustdoc does not check `compile_fail` error codes):
 //! ```
-//! use vink_app::domain::discussion::lifecycle::{
+//! use vink_app_core::domain::discussion::lifecycle::{
 //!     CommentState, Decision, ModerationVersion, Review, Transition,
 //! };
 //! let raw: i64 = serde_json::from_str("0").unwrap();

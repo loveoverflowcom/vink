@@ -5,9 +5,9 @@
 //! acting principal before it reads the directory, and writes its audit in the same commit.
 
 pub mod appointments;
-pub(crate) mod history;
-pub(crate) mod staff;
-pub(crate) mod system;
+pub mod history;
+pub mod staff;
+pub mod system;
 
 use sqlx::{
     Connection, PgConnection, PgPool, Postgres, Transaction, query, query_as, query_scalar,
@@ -106,7 +106,7 @@ async fn admin_read_snapshot(
     Ok(tx)
 }
 
-pub(crate) async fn read_automation_for_admin(
+pub async fn read_automation_for_admin(
     pool: &PgPool,
     actor: PrincipalId,
 ) -> Result<Automation, ModerationActionError> {
@@ -505,7 +505,7 @@ async fn select_automation(conn: &mut PgConnection, lock: bool) -> Result<Automa
 
 /// Apply one policy or switch change. Routing to humans drains open or leased jobs in the same
 /// commit. Resuming or selecting another policy applies to new submissions only.
-pub(crate) async fn change_automation(
+pub async fn change_automation(
     pool: &PgPool,
     admin: PrincipalId,
     expected: AutomationVersion,
@@ -1684,7 +1684,7 @@ pub async fn revoke_moderation_grant(
     revoke_moderation_grant_with_deadline(pool, admin, grant_id, now, None).await
 }
 
-pub(crate) async fn revoke_moderation_grant_with_deadline(
+pub async fn revoke_moderation_grant_with_deadline(
     pool: &PgPool,
     admin: PrincipalId,
     grant_id: GrantId,
@@ -1850,7 +1850,7 @@ pub async fn set_group_membership(
     Ok(())
 }
 
-pub(crate) async fn list_moderation_grants(
+pub async fn list_moderation_grants(
     pool: &PgPool,
     actor: PrincipalId,
 ) -> Result<Vec<GrantFacts>, ModerationActionError> {

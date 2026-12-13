@@ -4,21 +4,36 @@
 //! ports) → `domain` (pure rules). `http` also hosts `vink-web` SSR and implements its
 //! `PublicReads` seam. Both binaries (`vink-app`, `vink-worker`) share `config` and `runtime`.
 
-pub mod account_deletion;
-pub mod analytics_search;
-pub mod analytics_worker;
-pub mod application;
+pub use vink_app_core::{application, domain, persistence};
+
 pub mod config;
-pub mod dev_seed;
-pub mod domain;
-pub mod evaluation_worker;
-pub mod http;
-pub mod identity;
-pub mod notification_inbox;
-pub mod notification_relay;
-pub mod notification_transport;
-pub mod outbox_worker;
-pub mod persistence;
-pub mod reputation_worker;
+pub mod evaluation_settings;
 pub mod runtime;
+
+#[cfg(feature = "api")]
+pub mod account_deletion;
+#[cfg(feature = "api")]
+pub mod analytics_search;
+#[cfg(feature = "api")]
+pub mod dev_seed;
+#[cfg(feature = "api")]
+pub mod http;
+#[cfg(feature = "api")]
+pub mod identity;
+#[cfg(feature = "api")]
+pub mod notification_inbox;
+
+#[cfg(feature = "worker")]
+pub mod analytics_worker;
+#[cfg(feature = "worker")]
+pub mod evaluation_worker;
+#[cfg(feature = "worker")]
+pub mod notification_relay;
+#[cfg(feature = "worker")]
+pub mod notification_transport;
+#[cfg(feature = "worker")]
+pub mod outbox_worker;
+#[cfg(feature = "worker")]
+pub mod reputation_worker;
+#[cfg(feature = "worker")]
 pub mod taxonomy_worker;

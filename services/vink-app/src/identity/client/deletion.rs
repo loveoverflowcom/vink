@@ -1,13 +1,7 @@
 use super::*;
 use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub struct AccountDeletion {
-    pub account_id: Uuid,
-    pub operation_id: Uuid,
-    #[serde(with = "time::serde::rfc3339")]
-    pub accepted_at: OffsetDateTime,
-}
+pub use crate::application::account::AccountDeletion;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum AccountDeletionProof {

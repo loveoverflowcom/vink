@@ -61,13 +61,13 @@ pub struct Override {
 
 /// AI and Admin classification of exactly one revision.
 /// ```compile_fail
-/// use vink_app::domain::taxonomy::RevisionClassification;
+/// use vink_app_core::domain::taxonomy::RevisionClassification;
 /// let state = RevisionClassification { ai: Vec::new() };
 /// ```
 /// Lawful twin: a revision's classification starts empty.
 /// ```
-/// use vink_app::domain::ids::RevisionId;
-/// use vink_app::domain::taxonomy::RevisionClassification;
+/// use vink_app_core::domain::ids::RevisionId;
+/// use vink_app_core::domain::taxonomy::RevisionClassification;
 /// let revision = RevisionId::parse("44444444-4444-4444-8444-444444444444").unwrap();
 /// let state = RevisionClassification::new(revision);
 /// assert!(state.ai().is_empty() && state.overrides().is_empty());

@@ -26,7 +26,7 @@ pub mod appeal;
 pub mod authority;
 pub mod automation;
 pub mod case;
-pub(crate) mod system_audit;
+pub mod system_audit;
 
 use self::appeal::{AppealConclusion, AppealVerdict};
 use self::authority::{AuthorityBasis, ReviewCapability, VerifiedAuthority};
@@ -576,12 +576,12 @@ pub enum AdminVerdict {
 /// authority. No global boolean or environment-variable constructor exists.
 ///
 /// ```compile_fail
-/// use vink_app::domain::moderation::AdminAuthority;
+/// use vink_app_core::domain::moderation::AdminAuthority;
 /// let authority: AdminAuthority = serde_json::from_str("{}").unwrap();
 /// ```
 /// Lawful twin (stable rustdoc ignores compile-fail error codes):
 /// ```
-/// use vink_app::domain::{
+/// use vink_app_core::domain::{
 ///     ids::{PrincipalId, WorkId},
 ///     moderation::AdminAuthority,
 /// };
@@ -695,12 +695,12 @@ pub struct WorkModerationFacts {
 /// Validated moderation aggregate paired with [`Publication`] (#151, CHOICE-02 B).
 ///
 /// ```compile_fail
-/// use vink_app::domain::moderation::WorkModeration;
+/// use vink_app_core::domain::moderation::WorkModeration;
 /// let state: WorkModeration = serde_json::from_str("{}").unwrap();
 /// ```
 /// Lawful twin (stable rustdoc ignores compile-fail error codes):
 /// ```
-/// use vink_app::domain::{
+/// use vink_app_core::domain::{
 ///     ids::{PrincipalId, WorkId},
 ///     moderation::WorkModeration,
 ///     publication::Publication,

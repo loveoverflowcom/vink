@@ -38,12 +38,12 @@ pub mod reputation_projection;
 pub mod reputation_read;
 pub mod reputation_statistics;
 mod saved_works;
-pub(crate) mod sitemap;
+pub mod sitemap;
 mod social_retirement;
 mod taxonomy;
 pub mod work_view;
 
-use sqlx::migrate::Migrator;
+pub use crate::MIGRATOR;
 use sqlx::postgres::PgPool;
 use vink_store_postgres::PoolSettings;
 
@@ -61,9 +61,6 @@ pub use profile::PROFILE_WORKS_SQL;
 pub use taxonomy::jobs as taxonomy_jobs;
 pub use taxonomy::{SnapshotCapture, capture_metadata_snapshot, change_catalog};
 pub use vink_store_postgres::{MigrationError, MigrationReport, SchemaState, role_is_privileged};
-
-/// Versioned migrations, embedded at build time from `services/vink-app/migrations`.
-pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 /// A pool that connects on first use, so the process starts (and reports not-ready) while the
 /// database is down instead of failing to boot.

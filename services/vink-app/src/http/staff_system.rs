@@ -88,7 +88,7 @@ async fn status(
     let store = state.vink.store();
     let (automation, outbox_dead_count) = system::status(store.pool(), admin.principal).await?;
     Ok(Wired(StaffSystemStatusDto {
-        automation: AutomationStateDto::new(automation, store.evaluator),
+        automation: AutomationStateDto::new(automation, store.evaluator()),
         outbox_dead_count,
         staff: StaffConfigPostureDto {
             sign_in_enabled: state

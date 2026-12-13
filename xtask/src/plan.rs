@@ -153,15 +153,28 @@ impl CheckTarget {
 
     pub fn args(self, owner: UnitOwner) -> Vec<&'static str> {
         let mut args = vec!["check", "--locked", "-p", owner.package()];
+        if owner == UnitOwner::App && matches!(self, Self::Default | Self::Lib | Self::AllTargets) {
+            args.extend(["-p", "vink-app-core"]);
+        }
         args.extend_from_slice(match self {
             Self::Default => owner.test_targets(),
             Self::Lib => &["--lib"],
             Self::Bins => &["--bins"],
             Self::AllTargets => &["--all-targets"],
-            Self::Api => &["--bin", "vink-app", "--no-default-features"],
-            Self::Ssr if owner == UnitOwner::App => {
-                &["--bin", "vink-app", "--features", "legacy-ssr"]
-            }
+            Self::Api => &[
+                "--bin",
+                "vink-app",
+                "--no-default-features",
+                "--features",
+                "api",
+            ],
+            Self::Ssr if owner == UnitOwner::App => &[
+                "--bin",
+                "vink-app",
+                "--no-default-features",
+                "--features",
+                "legacy-ssr",
+            ],
             Self::Ssr => &["--lib", "--features", "ssr"],
             Self::Hydrate => &[
                 "--lib",

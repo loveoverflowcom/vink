@@ -625,7 +625,7 @@ async fn read_author_state(
 /// content through the same stored-content reader as `/publication`, and the bound metadata
 /// snapshot with the catalog rows that resolve it. No hash, creator, snapshot id, decision or
 /// draft comparison leaves the store.
-pub(crate) struct SubmittedRevision {
+pub struct SubmittedRevision {
     pub work_id: WorkId,
     pub revision_id: RevisionId,
     pub content: crate::domain::document::TitledDocument,
@@ -634,14 +634,14 @@ pub(crate) struct SubmittedRevision {
     pub catalog: Vec<crate::domain::taxonomy::CatalogTag>,
 }
 
-pub(crate) struct AuthorWorkReview {
+pub struct AuthorWorkReview {
     pub state: AuthorPublicationStateFacts,
     pub decisions: Vec<VersionedWorkDecision>,
     pub appeals: Vec<AppealRecord>,
 }
 
 impl PgStore {
-    pub(crate) async fn author_work_review(
+    pub async fn author_work_review(
         &self,
         actor: PrincipalId,
         work_id: WorkId,
@@ -667,7 +667,7 @@ impl PgStore {
     /// owner, deleted account, inactive lifecycle, another work's revision, an unsubmitted
     /// snapshot, no such revision). The fence, the revision and its tags come from one read-only
     /// snapshot; nothing is written and no lock is taken.
-    pub(crate) async fn author_submitted_revision(
+    pub async fn author_submitted_revision(
         &self,
         actor: PrincipalId,
         work_id: WorkId,

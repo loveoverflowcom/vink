@@ -1,7 +1,7 @@
 [package]
 name = "vink-app"
 version = "0.1.0"
-description = "Vink composition root: domain, application, PostgreSQL/HTTP adapters, SSR host and worker"
+description = "Vink composition root: HTTP adapters, SSR host and worker"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,18 +13,30 @@ workspace = true
 
 [features]
 recovery-fixture = []
-default = ["legacy-ssr"]
-legacy-ssr = ["dep:vink-web", "dep:leptos", "dep:leptos_axum", "vink-web/ssr"]
+default = ["legacy-ssr", "worker"]
+api = ["dep:axum", "dep:tower", "dep:tower-http", "dep:form_urlencoded", "dep:hmac", "dep:sha2", "dep:vink-markdown-text"]
+worker = []
+legacy-ssr = ["api", "dep:vink-web", "dep:leptos", "dep:leptos_axum", "vink-web/ssr"]
+
+[[bin]]
+name = "vink-app"
+path = "src/main.rs"
+required-features = ["api"]
+
+[[bin]]
+name = "vink-worker"
+path = "src/bin/vink-worker.rs"
+required-features = ["worker"]
 
 [dependencies]
+vink-app-core = { path = "core" }
 vink-web = { path = "../../apps/vink-web", optional = true }
-vink-store-postgres = { path = "../../packages/store-postgres" }
 leptos = { workspace = true, features = ["ssr"], optional = true }
 leptos_axum = { workspace = true, optional = true }
-axum.workspace = true
+axum = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "net", "sync", "time"] }
-tower.workspace = true
-tower-http = { workspace = true, features = ["fs", "trace", "set-header"] }
+tower = { workspace = true, optional = true }
+tower-http = { workspace = true, features = ["fs", "trace", "set-header"], optional = true }
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["env-filter", "json", "fmt"] }
 serde.workspace = true
@@ -37,16 +49,16 @@ prost.workspace = true
 hyper = { version = "1.13.0", features = ["http1", "client"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 http-body-util = "0.1.5"
-sha2 = "0.11.3"
-hmac = "0.13.0"
-unicode-segmentation = "1.13.3"
-form_urlencoded = "1.2.2"
-unicode-normalization = "0.1.26"
+sha2 = { version = "0.11.3", optional = true }
+hmac = { version = "0.13.0", optional = true }
+form_urlencoded = { version = "1.2.2", optional = true }
 # Markdown title authority (#263): CommonMark AST, no HTML renderer or CLI features.
-vink-markdown-text = { path = "../../packages/markdown-text" }
-vink-work-view-policy = { path = "../../packages/work-view-policy" }
+vink-markdown-text = { path = "../../packages/markdown-text", optional = true }
 
 [dev-dependencies]
+axum.workspace = true
+unicode-normalization = "0.1.26"
+vink-store-postgres = { path = "../../packages/store-postgres" }
 toml = "1.1.8"
 vink-web = { path = "../../apps/vink-web" }
 leptos_router.workspace = true

@@ -116,12 +116,12 @@ impl Resolution {
 
 /// A set of nodes that satisfies every tree invariant.
 /// ```compile_fail
-/// use vink_app::domain::taxonomy::CatalogTree;
+/// use vink_app_core::domain::taxonomy::CatalogTree;
 /// let tree = CatalogTree { nodes: Default::default() };
 /// ```
 /// Lawful twin: the only way in is the checked restore.
 /// ```
-/// use vink_app::domain::taxonomy::CatalogTree;
+/// use vink_app_core::domain::taxonomy::CatalogTree;
 /// let tree = CatalogTree::restore(Vec::new()).unwrap();
 /// assert!(tree.is_empty());
 /// ```

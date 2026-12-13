@@ -3,7 +3,7 @@ use super::{PgStore, postgres::classify};
 use crate::application::ports::StoreError;
 
 #[derive(Clone, Copy)]
-pub(crate) enum SitemapSection {
+pub enum SitemapSection {
     Works,
     Profiles,
     Tags,
@@ -11,7 +11,7 @@ pub(crate) enum SitemapSection {
 }
 
 impl PgStore {
-    pub(crate) async fn sitemap_keys(
+    pub async fn sitemap_keys(
         &self,
         section: SitemapSection,
         limit: i64,

@@ -21,7 +21,7 @@ pub mod notification_inbox;
 pub mod principal;
 pub mod profile;
 pub mod publication;
-pub(crate) mod reports;
+pub mod reports;
 pub mod reputation;
 pub mod revision;
 pub mod saved_work;

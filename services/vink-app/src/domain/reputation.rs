@@ -8,16 +8,16 @@
 //! `VDR-REPUTATION-CONTRACT@r1` (Provisional); spec `docs/domains/reputation/specification.md`.
 //!
 //! ```compile_fail
-//! use vink_app::domain::reputation::formula::ScoreMicros;
+//! use vink_app_core::domain::reputation::formula::ScoreMicros;
 //! let score = ScoreMicros(1);
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::reputation::formula::ComponentCount;
+//! use vink_app_core::domain::reputation::formula::ComponentCount;
 //! let count: ComponentCount = 1_u64;
 //! ```
 //! Lawful twin: the same values come only through the checked constructors.
 //! ```
-//! use vink_app::domain::reputation::formula::{ComponentCount, ScoreMicros, score_v1};
+//! use vink_app_core::domain::reputation::formula::{ComponentCount, ScoreMicros, score_v1};
 //! let count = ComponentCount::new(1).unwrap();
 //! assert_eq!(score_v1(count, ComponentCount::ZERO).display(), 1010);
 //! assert_eq!(ScoreMicros::BASELINE.display(), 1000);

@@ -7,18 +7,18 @@
 //! A receipt returns historical commitment separately from the currently observed actor state.
 //!
 //! ```compile_fail
-//! use vink_app::domain::endorsement::{AcceptedOrder, EndorsementVersion};
+//! use vink_app_core::domain::endorsement::{AcceptedOrder, EndorsementVersion};
 //! let mutation = EndorsementVersion::FIRST;
 //! let expected: AcceptedOrder = mutation;
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::endorsement::EndorsementState;
+//! use vink_app_core::domain::endorsement::EndorsementState;
 //! let mut state = EndorsementState::INITIAL;
 //! state.selected = true;
 //! ```
 //! Lawful twin: the same public setup compiles; token substitution and field mutation do not.
 //! ```
-//! use vink_app::domain::endorsement::{AcceptedOrder, EndorsementVersion, EndorsementState};
+//! use vink_app_core::domain::endorsement::{AcceptedOrder, EndorsementVersion, EndorsementState};
 //! let mutation = EndorsementVersion::FIRST;
 //! let expected = AcceptedOrder::FIRST;
 //! let state = EndorsementState::INITIAL;

@@ -48,7 +48,7 @@ pub struct AuthorRef {
 }
 
 impl AuthorRef {
-    pub(crate) fn new(pen_name: String, handle: String) -> Self {
+    pub fn new(pen_name: String, handle: String) -> Self {
         Self {
             href: Self::href_for(&handle),
             pen_name,

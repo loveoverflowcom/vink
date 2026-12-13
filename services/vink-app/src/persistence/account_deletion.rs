@@ -6,6 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{PgStore, moderation_write, postgres::classify, principal::locked_standing};
+use crate::application::account::AccountDeletion;
 use crate::application::ports::StoreError;
 use crate::application::social_retirement::{SocialRetirement, SocialRetirementError};
 use crate::domain::endorsement::EndorsementDelta;
@@ -14,7 +15,6 @@ use crate::domain::notification::{
     ThamFacts, UngFacts, principal_standing_changed, tham_changed, ung_changed,
 };
 use crate::domain::publication::Lifecycle;
-use crate::identity::client::AccountDeletion;
 
 pub(super) const NATIVE_AUTHORITY: &str = "vink-identity";
 

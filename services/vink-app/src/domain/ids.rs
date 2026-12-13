@@ -3,12 +3,12 @@
 //! version restriction is imposed (existing fixtures use v4 and new works use v7).
 //!
 //! ```compile_fail
-//! use vink_app::domain::ids::{PrincipalId, WorkId};
+//! use vink_app_core::domain::ids::{PrincipalId, WorkId};
 //! let actor = PrincipalId::parse("11111111-1111-4111-8111-111111111111").unwrap();
 //! let work: WorkId = actor;
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::ids::{RevisionId, WorkId};
+//! use vink_app_core::domain::ids::{RevisionId, WorkId};
 //! let work = WorkId::parse("33333333-3333-4333-8333-333333333333").unwrap();
 //! let revision: RevisionId = work;
 //! ```
@@ -16,7 +16,7 @@
 //! their setup would also "fail to compile". The same setup must compile, leaving the
 //! substitution as the only error.
 //! ```
-//! use vink_app::domain::ids::{PrincipalId, RevisionId, WorkId};
+//! use vink_app_core::domain::ids::{PrincipalId, RevisionId, WorkId};
 //! let actor = PrincipalId::parse("11111111-1111-4111-8111-111111111111").unwrap();
 //! let work = WorkId::parse("33333333-3333-4333-8333-333333333333").unwrap();
 //! let (_actor, _work): (PrincipalId, WorkId) = (actor, work);

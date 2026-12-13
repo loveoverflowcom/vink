@@ -7,13 +7,13 @@
 //!
 //! A [`VerifiedAuthority`] is evidence of one check and has no public constructor:
 //! ```compile_fail
-//! use vink_app::domain::moderation::authority::VerifiedAuthority;
+//! use vink_app_core::domain::moderation::authority::VerifiedAuthority;
 //! let authority: VerifiedAuthority = serde_json::from_str("{}").unwrap();
 //! ```
 //! Lawful twin (stable rustdoc ignores compile-fail error codes):
 //! ```
-//! use vink_app::domain::ids::{PrincipalId, WorkId};
-//! use vink_app::domain::moderation::authority::{
+//! use vink_app_core::domain::ids::{PrincipalId, WorkId};
+//! use vink_app_core::domain::moderation::authority::{
 //!     DirectoryFacts, ModerationDirectory, ReviewCapability, ReviewTarget,
 //! };
 //! let raw: serde_json::Value = serde_json::from_str("{}").unwrap();

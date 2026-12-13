@@ -101,13 +101,13 @@ fn is_label_char(c: char) -> bool {
 /// Display text of a tag: trimmed, NFC, internal whitespace collapsed to one space, case and
 /// marks kept. Curated, so the character set is deliberately narrow (see [`LabelError`]).
 /// ```compile_fail
-/// use vink_app::domain::taxonomy::TagLabel;
+/// use vink_app_core::domain::taxonomy::TagLabel;
 /// let label: TagLabel = serde_json::from_str(r#""Ký ức""#).unwrap();
 /// ```
 /// Lawful twin (stable rustdoc does not check `compile_fail` error codes): raw text must pass
 /// [`TagLabel::parse`].
 /// ```
-/// use vink_app::domain::taxonomy::TagLabel;
+/// use vink_app_core::domain::taxonomy::TagLabel;
 /// let raw: String = serde_json::from_str(r#""Ký ức""#).unwrap();
 /// let label: TagLabel = TagLabel::parse(&raw).unwrap();
 /// assert_eq!(label.as_str(), "Ký ức");

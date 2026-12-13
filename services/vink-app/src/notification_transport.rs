@@ -13,9 +13,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use axum::body::Bytes;
-use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::Bytes;
+use hyper::{HeaderMap, Method, Request, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use prost::Message;
 use serde::{Deserialize, Serialize};
@@ -32,8 +32,7 @@ use crate::notification_relay::{
     BoxFuture, IngestReceipt, NotificationSink, Outgoing, RelaySettings, SinkFailure,
 };
 
-/// `sun_path` is 104 bytes on macOS and 108 on Linux, including the terminator.
-pub const MAX_SOCKET_PATH: usize = 100;
+pub use crate::config::MAX_SOCKET_PATH;
 /// A full batch of results is ~10 KiB.
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
@@ -563,7 +562,7 @@ mod tests {
 
         let router = axum::Router::new().route(
             "/v1/ingest",
-            axum::routing::post(move |headers: axum::http::HeaderMap, body: Bytes| {
+            axum::routing::post(move |headers: hyper::HeaderMap, body: Bytes| {
                 let recorded = recorded.clone();
                 let stall_flag = stall_flag.clone();
                 async move {

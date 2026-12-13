@@ -72,13 +72,13 @@ pub struct DocumentData {
 /// A validated document. Only the raw [`DocumentData`] shape deserializes; callers must use
 /// [`Document::parse`] or [`Document::new`] to cross that trust boundary.
 /// ```compile_fail
-/// use vink_app::domain::document::Document;
+/// use vink_app_core::domain::document::Document;
 /// let document: Document = serde_json::from_str(r#"{"format":"default","source":""}"#).unwrap();
 /// ```
 /// Lawful twin (stable rustdoc does not check `compile_fail` error codes): the raw shape
 /// deserializes and only [`Document::parse`] turns it into a document.
 /// ```
-/// use vink_app::domain::document::{Document, DocumentData, DocumentFormat};
+/// use vink_app_core::domain::document::{Document, DocumentData, DocumentFormat};
 /// let data: DocumentData = serde_json::from_str(r#"{"format":"default","source":""}"#).unwrap();
 /// let document: Document = Document::parse(data).unwrap();
 /// assert_eq!(document, Document::empty(DocumentFormat::Default));
@@ -174,12 +174,12 @@ fn is_forbidden_in_source(c: char) -> bool {
 
 /// A work title. Working drafts may be untitled; revisions require a title.
 /// ```compile_fail
-/// use vink_app::domain::document::Title;
+/// use vink_app_core::domain::document::Title;
 /// let title: Title = serde_json::from_str(r#""a\nb""#).unwrap();
 /// ```
 /// Lawful twin: the same raw text must pass [`Title::parse`], which rejects the line break.
 /// ```
-/// use vink_app::domain::document::Title;
+/// use vink_app_core::domain::document::Title;
 /// let raw: String = serde_json::from_str(r#""a\nb""#).unwrap();
 /// assert!(Title::parse(&raw).is_err());
 /// let _title: Title = Title::parse("Mưa").unwrap();
@@ -225,13 +225,13 @@ fn is_forbidden_in_title(c: char) -> bool {
 /// pair, so source and title cannot drift apart within one save, revision or read.
 ///
 /// ```compile_fail
-/// use vink_app::domain::document::{Document, DocumentFormat, Title, TitledDocument};
+/// use vink_app_core::domain::document::{Document, DocumentFormat, Title, TitledDocument};
 /// let content = TitledDocument { title: Title::parse("x").unwrap(),
 ///     document: Document::empty(DocumentFormat::Markdown) };
 /// ```
 /// Lawful twin: Markdown takes its title from the source and refuses a separate one.
 /// ```
-/// use vink_app::domain::document::{Document, DocumentFormat, TitleAuthorityError, TitledDocument};
+/// use vink_app_core::domain::document::{Document, DocumentFormat, TitleAuthorityError, TitledDocument};
 /// let markdown = Document::new(DocumentFormat::Markdown, "# Mưa\n\nThân bài.").unwrap();
 /// let content = TitledDocument::author(markdown.clone(), None).unwrap();
 /// assert_eq!(content.title().as_str(), "Mưa");

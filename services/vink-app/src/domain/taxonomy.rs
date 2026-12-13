@@ -16,14 +16,14 @@
 //!
 //! Identities cannot stand in for one another:
 //! ```compile_fail
-//! use vink_app::domain::ids::{TagId, WorkId};
+//! use vink_app_core::domain::ids::{TagId, WorkId};
 //! let tag = TagId::parse("a1111111-1111-4111-8111-111111111111").unwrap();
 //! let work: WorkId = tag;
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes): the same setup
 //! compiles; only the substitution fails.
 //! ```
-//! use vink_app::domain::ids::{TagId, WorkId};
+//! use vink_app_core::domain::ids::{TagId, WorkId};
 //! let tag = TagId::parse("a1111111-1111-4111-8111-111111111111").unwrap();
 //! let work: WorkId = WorkId::from_uuid(tag.as_uuid());
 //! assert_eq!(work.as_uuid(), tag.as_uuid());

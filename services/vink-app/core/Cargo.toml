@@ -1,0 +1,32 @@
+[package]
+name = "vink-app-core"
+version = "0.1.0"
+description = "Shared App business rules, use cases and PostgreSQL adapter"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vink-store-postgres = { path = "../../../packages/store-postgres" }
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+time = { workspace = true, features = ["serde", "formatting", "parsing", "macros"] }
+thiserror.workspace = true
+sha2 = "0.11.3"
+hmac = "0.13.0"
+unicode-segmentation = "1.13.3"
+unicode-normalization = "0.1.26"
+vink-markdown-text = { path = "../../../packages/markdown-text" }
+vink-work-view-policy = { path = "../../../packages/work-view-policy" }
+tokio = { workspace = true, features = ["time", "sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+proptest = "1.12.0"

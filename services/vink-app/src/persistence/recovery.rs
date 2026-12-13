@@ -30,11 +30,11 @@ use uuid::Uuid;
 
 use super::postgres::{classify, integrity};
 use super::{PgStore, moderation_write, publication};
+use crate::application::account::AccountDeletion;
 use crate::application::ports::StoreError;
 use crate::application::social_retirement::{SocialRetirementError, SocialRetirementProgress};
 use crate::domain::ids::{PrincipalId, RevisionId, WorkId};
 use crate::domain::publication::{DeletionProvenance, IntentGeneration, Lifecycle, PublicPointer};
-use crate::identity::client::AccountDeletion;
 
 /// The export file format this binary reads and writes.
 pub const EXPORT_FORMAT: &str = "vink-app-deletions/v3";

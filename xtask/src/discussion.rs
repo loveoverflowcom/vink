@@ -110,7 +110,7 @@ pub fn verify(report: &mut Report) -> bool {
     }
     let replay = || {
         let mut command = cargo(&root);
-        command.args(["test", "--locked", "-p", "vink-app", "--lib", "--"]);
+        command.args(["test", "--locked", "-p", "vink-app-core", "--lib", "--"]);
         command.args(FILTERS);
         command
     };
