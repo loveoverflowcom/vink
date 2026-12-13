@@ -1,0 +1,38 @@
+version = 1
+id = "VDR-WRITING-HISTORY"
+revision = 1
+
+[content]
+kind = "product"
+domain = "editor"
+title = "R9 · Lịch sử sáng tác riêng của từng tác phẩm"
+resolution = """
+1. Chỉ tác giả có quyền với nháp hiện tại được bật, xem, khôi phục hoặc tắt lịch sử của tác phẩm còn hoạt động. Mặc định tắt, kể cả với bài cũ. Trước khi bật, giải thích việc giữ thêm toàn văn trên máy chủ, thời hạn và cách xóa. Bật tính từ nháp đã lưu lúc đó, không dựng lại quá khứ. Tắt sau xác nhận sẽ xóa toàn bộ mốc của tác phẩm và ngừng ghi. Bật lại bắt đầu trống. Nháp hiện tại và các bản đã gửi có vòng đời riêng.
+
+2. Mỗi mốc là một bản sao bất biến của nháp trên máy chủ ngay trước khi bị thay thế. Giữ tiêu đề theo định dạng, định dạng và nguồn nguyên văn. Không kèm thẻ, tùy chọn, trạng thái duyệt hay dữ liệu chưa lưu trên thiết bị. Chỉ ghi khi nội dung thay đổi. Bỏ qua bản trống ban đầu. Mốc thường lấy ở lần thay đổi đủ điều kiện đầu tiên mỗi ngày UTC và sau đó cách mốc thường trước ít nhất 15 phút. Trước khi đổi định dạng hoặc khôi phục phải giữ bản ngay trước thao tác trong nhóm an toàn riêng, thay cho mốc thường. Lỗi tạo mốc thường không được làm mất lần lưu nháp, cần báo thiếu mốc. Thiếu mốc an toàn thì không thay nháp.
+
+3. Tính riêng từng tác phẩm, mọi mốc hết hạn sau đúng 30 × 24 giờ từ lúc ghi mốc. Trong số còn hạn, giữ hợp của 12 mốc thường mới nhất và mốc thường đầu tiên của mỗi ngày trong tối đa 30 ngày UTC có mốc gần nhất, cộng 5 mốc an toàn mới nhất. Mốc trùng chỉ tính một lần. Tối đa 47 mốc, có thể ít hơn. Hết hạn hoặc ra ngoài hạn mức thì mất quyền xem và khôi phục ngay. Xem và dùng lại không gia hạn.
+
+4. Xem chỉ đọc. Khôi phục sau xác nhận thay nội dung của cùng tác phẩm bằng một phiên bản nháp mới, giữ nguyên thẻ và các tùy chọn hiện tại. Không ghi đè chữ chưa lưu, xung đột hoặc phiên bản mới hơn. Không thay bản đã gửi, ý định công khai, bản đang đăng, quyết định duyệt hay quyền đọc. Không cấp quyền cho kiểm duyệt, không đưa vào tìm kiếm công khai, bộ nhớ đệm công khai, log nội dung, AI hoặc chuyển thể.
+
+5. Khi tắt hoặc xóa tác phẩm, chặn đọc và ghi lịch sử ngay trong giao dịch. Khi xóa tài khoản, áp dụng DEL-04 và DEL-08 kể cả cho tác phẩm đã xóa trước đó. Dọn dữ liệu chính của mốc ngay khi có thể, tối đa 24 giờ từ khi mất hiệu lực vì bất kỳ lý do nào, kể cả hết hạn hoặc vượt hạn mức. Bản sao lưu hạ tầng theo vòng đời hiện có, phải áp lại các lần xóa và giới hạn trước khi phục vụ. Quy tắc dọn này chỉ cấp phạm vi cho dữ liệu mới của Lịch sử sáng tác. Không đổi O-08, O-10 hoặc cấp quyền dọn dữ liệu khác hay phục hồi tác phẩm đã xóa.
+"""
+rationale = """
+Giúp tác giả tìm lại đoạn đã sửa sau khi đóng trình soạn thảo, kể cả khi chưa từng gửi duyệt. Tác giả chủ động quyết định việc lưu thêm toàn văn. Hạn mức riêng bảo vệ bản trước khi khôi phục khỏi việc bị đẩy ra bởi một buổi viết dài. Lấy mẫu có thể bỏ lỡ sửa đổi giữa hai mốc. Thời hạn và số lượng là đề xuất để cân bằng khả năng tìm lại với lượng bản riêng được giữ, chưa có số đo tải thực tế.
+"""
+requires = [
+    "USER-02@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-DOCUMENT-SOURCE-FORMAT@r2",
+]
+related_ids = [
+    "DEL-04",
+    "DEL-08",
+    "INV-08",
+    "MOD-05",
+    "PUB-02",
+    "WR-01",
+    "WR-02",
+    "WR-03",
+    "WR-06",
+]

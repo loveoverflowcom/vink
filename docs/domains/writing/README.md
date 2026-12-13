@@ -25,6 +25,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Tiêu đề theo định dạng — #263](title-authority.md)
 - [Hợp nhất trạng thái–hành động lưu trong Bàn viết — #217 (PR 1/2)](unified-save-design.md)
 - [HOW · Bàn viết tìm, đọc và khôi phục danh sách](writing-desk-design.md)
+- [R9 · Lịch sử sáng tác](writing-history.md)
 
 ## Quyết định theo revision
 
@@ -40,6 +41,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 | [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Projection lưu thống nhất chữ và thẻ, thành công yên lặng](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) · `VDR-EDITOR-SAVE-PROJECTION@r2` | Kiến trúc | PENDING | Lịch sử |
 | [Projection lưu thống nhất chữ và thẻ, thành công yên lặng, lỗi nêu rõ loại sự cố](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml) · `VDR-EDITOR-SAVE-PROJECTION@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [R9 · Lịch sử sáng tác riêng của từng tác phẩm](../../../docs/decisions/proposals/editor/VDR-WRITING-HISTORY.r1.toml) · `VDR-WRITING-HISTORY@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/editor/VDR-WRITING-HISTORY.r1.toml) | Hiệu lực · mới nhất |
 
 ## 3. Viết và bản thảo
 
@@ -86,6 +88,16 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 
 - **Ưu tiên** — Should
 - **Nghiệm thu** — Có thể xuất revisions, metadata và schema version trong phạm vi quyền/retention; phân biệt dữ liệu tác giả với audit nội bộ
+
+<a name="wr-07"></a>
+
+### WR-07 · Lịch sử sáng tác riêng của từng tác phẩm
+
+**VDR-WRITING-HISTORY@r1 · PRODUCT_CONFIRMED** — Hợp của 12 mốc thường gần nhất, mốc thường đầu tiên của tối đa 30 ngày UTC có mốc gần nhất và 5 mốc an toàn. Thời hạn dọn riêng chỉ áp dụng cho mốc sáng tác.
+
+Chỉ tác giả có quyền với bản nháp được bật, xem, khôi phục và tắt lịch sử. Mặc định tắt. Mỗi mốc giữ nguyên tiêu đề, định dạng và nguồn của nháp đã lưu trước khi bị thay thế.
+
+- **Nghiệm thu** — Giữ tối đa 47 mốc trong 30 ngày theo VDR-WRITING-HISTORY@r1. Khôi phục có xác nhận, giữ mốc an toàn và tạo phiên bản nháp mới, bảo toàn thẻ, bản đang đăng và bản đã gửi. Không ghi đè chữ chưa lưu hay phiên bản mới hơn. Hết hạn, vượt hạn mức, tắt lịch sử hoặc xóa thì chặn truy cập ngay và dọn dữ liệu chính của mốc trong tối đa 24 giờ.
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
