@@ -57,12 +57,12 @@ import { readerBeforeHydration, readerGuestHistory } from './reader-ssr-boundary
 import { workViewsE2E } from './work-views-smoke.mjs';
 import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 import { deskEmptyState, deskGuest } from './desk-empty-smoke.mjs';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   MANIFEST_SCHEMA_VERSION,
-  buildLaneSummary,
+  createCaptureWriter,
   buildModalInspectionScript,
   buildNavIndicatorInspectionScript,
   buildNavInspectionScript,
@@ -87,6 +87,7 @@ const SAMPLE_WORK = '33333333-3333-4333-8333-333333333333';
 const BUILD_SHA = process.env.GITHUB_SHA ?? execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const BUILD_DIRTY = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim();
 const SOURCE_IDENTITY = collectSourceIdentity({ buildSha: BUILD_SHA });
+const writeCapture = createCaptureWriter();
 const EVIDENCE_STATE = {
   lanes: {
     appAppearanceControl: 'NOT_RUN',
@@ -1005,23 +1006,7 @@ class Page {
       captured_at: new Date().toISOString(),
       evidence: { build: BUILD_SHA, dirty: BUILD_DIRTY, ...evidence, textScaleLane },
     };
-    const manifest = join(dir, 'contexts.json');
-    const contexts = readdirSync(dir).includes('contexts.json') ? JSON.parse(readFileSync(manifest, 'utf8')) : {};
-    contexts[name] = record;
-    writeFileSync(manifest, JSON.stringify(contexts, null, 2));
-    writeFileSync(
-      join(dir, 'evidence-summary.json'),
-      JSON.stringify(
-        buildLaneSummary({
-          phase: args.phase,
-          captures: contexts,
-          lanes: EVIDENCE_STATE.lanes,
-          negativeControls: EVIDENCE_STATE.negativeControls,
-        }),
-        null,
-        2,
-      ),
-    );
+    writeCapture(dir, name, record, { phase: args.phase, ...EVIDENCE_STATE });
     if (captureStatus !== 'CAPTURED' && !evidence.allowIncomplete) {
       throw new Error(`capture incomplete for ${name}: ${targetError}`);
     }

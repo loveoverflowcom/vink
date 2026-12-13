@@ -4,7 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const MANIFEST_SCHEMA_VERSION = 2;
@@ -1091,5 +1091,42 @@ export function buildLaneSummary({
       screenReader: { status: 'NOT_RUN', prerequisite: 'real VoiceOver / NVDA / TalkBack; Chrome AX tree covers structural AX names only' },
       realDevice: { status: 'NOT_RUN', prerequisite: 'physical mobile device or native host' },
     },
+  };
+}
+
+// Preserve a complete checkpoint after every PNG, including failed captures.
+// Reuse encoded entries only when the previous file still matches byte for byte.
+export function createCaptureWriter() {
+  let previous;
+  let captures;
+  let entries;
+  const separator = Buffer.from(',\n');
+  function update(name, record) {
+    // Strip just the enclosing "{\n" and "\n}" to preserve pretty-print indentation.
+    const json = JSON.stringify({ [name]: record }, null, 2);
+    entries[name] = Buffer.from(json.slice(2, -2));
+    captures[name] = JSON.parse(json)[name];
+  }
+  return (dir, name, record, options) => {
+    const path = join(dir, 'contexts.json');
+    const disk = existsSync(path) ? readFileSync(path) : null;
+    if (!previous || !disk?.equals(previous)) {
+      previous = null;
+      captures = Object.create(null);
+      entries = Object.create(null);
+      if (disk) {
+        for (const [key, value] of Object.entries(JSON.parse(disk))) update(key, value);
+      }
+    }
+    update(name, record);
+    const parts = [Buffer.from('{\n')];
+    for (const entry of Object.values(entries)) parts.push(entry, separator);
+    parts[parts.length - 1] = Buffer.from('\n}');
+    const manifest = Buffer.concat(parts);
+    previous = null;
+    writeFileSync(path, manifest);
+    previous = manifest;
+    const summary = buildLaneSummary({ ...options, captures });
+    writeFileSync(join(dir, 'evidence-summary.json'), JSON.stringify(summary, null, 2));
   };
 }

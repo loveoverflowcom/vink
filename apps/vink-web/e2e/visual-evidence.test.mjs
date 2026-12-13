@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 import {
   MANIFEST_SCHEMA_VERSION,
   buildLaneSummary,
+  createCaptureWriter,
   classifyTextScaleLane,
   collectSourceIdentity,
   evaluateAccessibleElement,
@@ -441,4 +445,38 @@ test('geometry-only capture still rejects a wrong viewport, theme or scale', () 
     }), /capture scene mismatch/);
   }
   assert.throws(() => validateCaptureScene(input), /invalid PNG dimensions/);
+});
+
+test('each capture checkpoints the full manifest and current lane summary', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'web-evidence-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'contexts.json');
+  const options = { phase: 'desk', lanes: {}, negativeControls: {} };
+  let writer = createCaptureWriter();
+  let captures = { existing: { captureStatus: 'CAPTURED' } };
+  writeFileSync(path, JSON.stringify(captures));
+  function check(name, record) {
+    captures[name] = structuredClone(record);
+    writer(dir, name, record, options);
+    assert.equal(readFileSync(path, 'utf8'), JSON.stringify(captures, null, 2));
+    assert.equal(readFileSync(join(dir, 'evidence-summary.json'), 'utf8'),
+      JSON.stringify(buildLaneSummary({ ...options, captures }), null, 2));
+  }
+  const record = { captureStatus: 'INCOMPLETE', targetError: 'Thiếu nút', evidence: { widths: [360, 412] } };
+  check('bài "mới"', record);
+  record.evidence.widths.push(768);
+  options.lanes.appAppearanceControl = 'PASS';
+  check('2', record);
+  check('bài "mới"', { captureStatus: 'CAPTURED' });
+  writer = createCaptureWriter();
+  check('next', record);
+  captures.next.targetError = 'Thiếu ảnh';
+  writeFileSync(path, JSON.stringify(captures, null, 2));
+  check('after-edit', record);
+  writeFileSync(path, '{');
+  assert.throws(() => writer(dir, 'bad', record, options), SyntaxError);
+  assert.equal(readFileSync(path, 'utf8'), '{');
+  rmSync(path);
+  captures = {};
+  check('fresh', record);
 });
