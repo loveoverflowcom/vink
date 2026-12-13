@@ -16,6 +16,7 @@ Các yêu cầu vận hành mô tả khả năng phục hồi, sao lưu và quan
 - [Hướng dẫn kỹ thuật Protobuf (dịch vụ & Web)](protobuf-guide.md)
 - [Chạy và kiểm đúng phạm vi (#184)](scoped-workflows.md)
 - [Nền tảng Tailwind CSS v4 cho Web và Leptos preview (#417 / #418)](tailwind-web-foundation.md)
+- [Chi phí kiểm chứng Web và phân công kiểm thử](web-ci-audit.md)
 - [Web Performance #234 — baseline Khám phá → Reader → Back](web-performance-baseline.md)
 - [Ranh giới Web production, Preview và Test](web-preview-boundary.md)
 - [Semantic UI trên Leptos Web](web-semantics.md)
