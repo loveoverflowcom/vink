@@ -7,18 +7,18 @@
 //! when `following` flips, so reachable states preserve `following == (version % 2 == 1)`.
 //!
 //! ```compile_fail
-//! use vink_app::domain::follow::{FollowOrder, FollowVersion};
+//! use vink_app_core::domain::follow::{FollowOrder, FollowVersion};
 //! let version = FollowVersion::FIRST;
 //! let expected: FollowOrder = version;
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::follow::FollowState;
+//! use vink_app_core::domain::follow::FollowState;
 //! let mut state = FollowState::INITIAL;
 //! state.following = true;
 //! ```
 //! Lawful twin: the same public setup compiles; token substitution and field mutation do not.
 //! ```
-//! use vink_app::domain::follow::{FollowOrder, FollowState, FollowVersion};
+//! use vink_app_core::domain::follow::{FollowOrder, FollowState, FollowVersion};
 //! let version = FollowVersion::FIRST;
 //! let expected = FollowOrder::INITIAL;
 //! let state = FollowState::INITIAL;

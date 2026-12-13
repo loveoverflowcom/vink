@@ -18,7 +18,7 @@ pub struct ModeratorCapabilities {
     pub comments: bool,
 }
 
-pub(crate) struct AccountIdentity {
+pub struct AccountIdentity {
     pub display_name: String,
     pub avatar: Option<AvatarRef>,
     pub moderation: Option<ModeratorCapabilities>,
@@ -85,7 +85,7 @@ impl AvatarChoice {
     }
 }
 
-pub(crate) fn avatar_choices() -> Vec<AvatarChoice> {
+pub fn avatar_choices() -> Vec<AvatarChoice> {
     avatar::catalogue()
         .iter()
         .filter(|preset| preset.selectable)

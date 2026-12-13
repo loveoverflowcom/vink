@@ -1463,7 +1463,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
             .map_err(Failure::Usage)?;
     let search_samples = search_settings.samples();
     let evaluator =
-        vink_app::evaluation_worker::EvaluationSettings::from_lookup(config.profile, |key| {
+        vink_app::evaluation_settings::EvaluationSettings::from_lookup(config.profile, |key| {
             std::env::var(key).ok()
         })
         .map_err(Failure::Usage)?

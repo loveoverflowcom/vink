@@ -39,7 +39,7 @@ impl ClassificationAuthority {
         Self(Classifier::Operator)
     }
 
-    pub(crate) const fn scratch(actor: PrincipalId) -> Self {
+    pub const fn scratch(actor: PrincipalId) -> Self {
         Self(Classifier::Scratch(actor))
     }
     pub(crate) const fn scratch_actor(self) -> Option<PrincipalId> {

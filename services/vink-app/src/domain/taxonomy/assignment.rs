@@ -97,12 +97,12 @@ impl TagSelection {
 /// A work's tags as the catalog accepted them: at most one form, at most
 /// [`MAX_THEMES_PER_WORK`] distinct root themes in the author's order, no identity in both slots.
 /// ```compile_fail
-/// use vink_app::domain::taxonomy::WorkTags;
+/// use vink_app_core::domain::taxonomy::WorkTags;
 /// let tags = WorkTags { form: None, themes: Vec::new() };
 /// ```
 /// Lawful twin: the same empty value comes from the constant or the checked restore.
 /// ```
-/// use vink_app::domain::taxonomy::WorkTags;
+/// use vink_app_core::domain::taxonomy::WorkTags;
 /// let tags: WorkTags = WorkTags::restore(None, Vec::new()).unwrap();
 /// assert_eq!(tags, WorkTags::EMPTY);
 /// ```
@@ -154,12 +154,12 @@ impl WorkTags {
 
 /// A validated save: the version it replaces and the desired tags. No `Deserialize`.
 /// ```compile_fail
-/// use vink_app::domain::taxonomy::{TagChange, TagSelection};
+/// use vink_app_core::domain::taxonomy::{TagChange, TagSelection};
 /// let change = TagChange::new(1, TagSelection::new(None, &[]).unwrap());
 /// ```
 /// Lawful twin: the expected version must be a [`MetadataVersion`].
 /// ```
-/// use vink_app::domain::taxonomy::{MetadataVersion, TagChange, TagSelection};
+/// use vink_app_core::domain::taxonomy::{MetadataVersion, TagChange, TagSelection};
 /// let change = TagChange::new(MetadataVersion::FIRST, TagSelection::new(None, &[]).unwrap());
 /// assert_eq!(change.expected(), MetadataVersion::FIRST);
 /// ```

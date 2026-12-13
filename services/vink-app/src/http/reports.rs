@@ -563,8 +563,8 @@ mod tests {
                 .unwrap()
                 .submission()
                 .unwrap();
-            assert_eq!(cmd.subject.id(), target);
-            assert_eq!(cmd.reason, reason);
+            assert_eq!(cmd.subject_id(), target);
+            assert_eq!(cmd.reason(), reason);
         }
         assert_eq!(
             json!(ReportReceipt { report_id: REPORT }),

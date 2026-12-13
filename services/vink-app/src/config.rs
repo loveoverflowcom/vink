@@ -36,9 +36,9 @@ pub struct Config {
     pub public_origin: String,
     /// Directory containing `pkg/` (wasm, JS and CSS built by `cargo xtask build`).
     pub site_root: PathBuf,
-    /// Local-profile identity fixture; see [`crate::identity`].
+    /// Local-profile identity fixture; see `crate::identity`.
     pub dev_principal: Option<PrincipalId>,
-    /// The separate Identity process, when configured; see [`crate::identity::IdentityService`].
+    /// The separate Identity process, when configured; see `crate::identity::IdentityService`.
     pub identity: Option<IdentitySettings>,
     /// `VINK_AUTH_SIGN_IN`: whether the sign-in routes may start new sessions. Default `enabled`
     /// in the local profile and `disabled` in production, where D-05 is Provisional: production
@@ -151,7 +151,7 @@ pub struct IdentitySettings {
 }
 
 /// `sun_path` is 104 bytes on macOS and 108 on Linux, including the terminator.
-const MAX_SOCKET_PATH: usize = 100;
+pub const MAX_SOCKET_PATH: usize = 100;
 
 impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -527,7 +527,7 @@ fn traffic_url_problem(raw: &str) -> Option<&'static str> {
     if raw.len() > MAX_TRAFFIC_URL {
         return Some("longer than 512 bytes");
     }
-    let Ok(uri) = raw.parse::<axum::http::Uri>() else {
+    let Ok(uri) = raw.parse::<hyper::Uri>() else {
         return Some("not a URL");
     };
     if uri.scheme_str() != Some("https") {

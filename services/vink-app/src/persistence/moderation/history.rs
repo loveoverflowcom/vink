@@ -18,7 +18,7 @@ use crate::persistence::postgres::{classify, integrity};
 use crate::persistence::{abuse, appeals, publication};
 
 #[derive(sqlx::FromRow)]
-pub(crate) struct HistoryEvent {
+pub struct HistoryEvent {
     pub revision_id: Option<Uuid>,
     pub decision_version: Option<i64>,
     pub case_id: Option<Uuid>,
@@ -42,7 +42,7 @@ pub(crate) struct HistoryEvent {
     pub occurred_at: OffsetDateTime,
 }
 
-pub(crate) async fn work(
+pub async fn work(
     pool: &PgPool,
     actor: PrincipalId,
     work: WorkId,
@@ -61,7 +61,7 @@ pub(crate) async fn work(
     Ok(events)
 }
 
-pub(crate) async fn comment(
+pub async fn comment(
     pool: &PgPool,
     actor: PrincipalId,
     comment: CommentId,
@@ -85,7 +85,7 @@ pub(crate) async fn comment(
     Ok((work, events))
 }
 
-pub(crate) async fn correct_work(
+pub async fn correct_work(
     pool: &PgPool,
     actor: PrincipalId,
     correction: WorkCorrection,

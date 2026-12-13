@@ -52,7 +52,7 @@ const TARGETS: &[&str] = &[
 const CURSOR_BYTES: usize = 67;
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct AuditPosition {
+pub struct AuditPosition {
     pub at: OffsetDateTime,
     pub source_order: i16,
     pub id: Uuid,
@@ -60,7 +60,7 @@ pub(crate) struct AuditPosition {
 }
 
 #[derive(Default)]
-pub(crate) struct AuditFilters<'a> {
+pub struct AuditFilters<'a> {
     pub actor: Option<&'a str>,
     pub action_kind: Option<&'a str>,
     pub target_type: Option<&'a str>,
@@ -70,7 +70,7 @@ pub(crate) struct AuditFilters<'a> {
     pub cursor: Option<&'a str>,
 }
 
-pub(crate) struct AuditQuery<'a> {
+pub struct AuditQuery<'a> {
     pub actor: Option<Uuid>,
     pub action_kind: Option<&'a str>,
     pub target_type: Option<&'a str>,

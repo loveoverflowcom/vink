@@ -16,17 +16,17 @@
 //!
 //! A raw number is not a generation and the mode is not a writable field:
 //! ```compile_fail
-//! use vink_app::domain::discussion::settings::SettingsGeneration;
+//! use vink_app_core::domain::discussion::settings::SettingsGeneration;
 //! let generation = SettingsGeneration(0);
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::discussion::settings::{CommentsMode, DiscussionSettings};
+//! use vink_app_core::domain::discussion::settings::{CommentsMode, DiscussionSettings};
 //! let mut settings = DiscussionSettings::INITIAL;
 //! settings.mode = CommentsMode::Closed;
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes):
 //! ```
-//! use vink_app::domain::discussion::settings::{
+//! use vink_app_core::domain::discussion::settings::{
 //!     CommentsMode, DiscussionSettings, ModeChange, SettingsGeneration,
 //! };
 //! assert_eq!(SettingsGeneration::new(0), None);

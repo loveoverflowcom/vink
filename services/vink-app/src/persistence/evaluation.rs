@@ -42,7 +42,7 @@ pub struct ClaimedJob {
 
 impl ClaimedJob {
     /// A reclaim can take a lease to route an exhausted job, but spends no more evaluator calls.
-    pub(crate) fn exceeded_attempt_budget(&self) -> bool {
+    pub fn exceeded_attempt_budget(&self) -> bool {
         self.attempts > self.max_attempts
     }
 }

@@ -29,6 +29,10 @@ impl PgStore {
         self
     }
 
+    pub fn evaluator(&self) -> EvaluatorReadiness {
+        self.evaluator
+    }
+
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }

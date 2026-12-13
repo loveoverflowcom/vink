@@ -19,7 +19,7 @@ pub mod ports;
 pub mod post_review;
 pub mod profile;
 pub mod publication;
-pub(crate) mod reports;
+pub mod reports;
 pub mod reputation;
 pub mod saved_works;
 pub mod social_retirement;

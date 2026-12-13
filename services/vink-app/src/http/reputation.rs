@@ -31,18 +31,28 @@ pub(super) fn routes() -> Router<AppState> {
 pub(super) struct Withheld {
     pub state: &'static str,
 }
-impl IntoResponse for ReadError {
+struct ReadFailure(ReadError);
+
+impl From<ReadError> for ReadFailure {
+    fn from(error: ReadError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for ReadFailure {
     fn into_response(self) -> Response {
-        let (code, state) = match self {
-            Self::Store(_) | Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
-            Self::Disabled => (StatusCode::SERVICE_UNAVAILABLE, "disabled"),
-            Self::Incomplete => (StatusCode::CONFLICT, "incomplete"),
-            Self::Expired => (StatusCode::GONE, "expired"),
-            Self::Deleted => (StatusCode::GONE, "deleted"),
-            Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
-            Self::Missing => (StatusCode::NOT_FOUND, "not_found"),
-            Self::Invalid => (StatusCode::BAD_REQUEST, "invalid_query"),
-            Self::StaleCursor => (StatusCode::CONFLICT, "stale_cursor"),
+        let (code, state) = match self.0 {
+            ReadError::Store(_) | ReadError::Unavailable => {
+                (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+            }
+            ReadError::Disabled => (StatusCode::SERVICE_UNAVAILABLE, "disabled"),
+            ReadError::Incomplete => (StatusCode::CONFLICT, "incomplete"),
+            ReadError::Expired => (StatusCode::GONE, "expired"),
+            ReadError::Deleted => (StatusCode::GONE, "deleted"),
+            ReadError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            ReadError::Missing => (StatusCode::NOT_FOUND, "not_found"),
+            ReadError::Invalid => (StatusCode::BAD_REQUEST, "invalid_query"),
+            ReadError::StaleCursor => (StatusCode::CONFLICT, "stale_cursor"),
         };
         (code, Wired(Withheld { state })).into_response()
     }
@@ -51,15 +61,15 @@ async fn score(
     State(s): State<AppState>,
     Path(handle): Path<String>,
     RawQuery(query): RawQuery,
-) -> Result<Wired<CurrentScore>, ReadError> {
+) -> Result<Wired<CurrentScore>, ReadFailure> {
     if !s.reputation_reads {
-        return Err(ReadError::Disabled);
+        return Err(ReadError::Disabled.into());
     }
     if query.as_ref().is_some_and(|s| !s.is_empty()) {
-        return Err(ReadError::Invalid);
+        return Err(ReadError::Invalid.into());
     }
     if !crate::domain::handle::valid(&handle) {
-        return Err(ReadError::Missing);
+        return Err(ReadError::Missing.into());
     }
     Ok(Wired(s.vink.store().reputation_score(&handle).await?))
 }
@@ -74,16 +84,16 @@ async fn board_page(
     State(s): State<AppState>,
     Path((board, cal)): Path<(String, String)>,
     OriginalUri(uri): OriginalUri,
-) -> Result<Wired<BoardPage>, ReadError> {
+) -> Result<Wired<BoardPage>, ReadFailure> {
     if !s.reputation_reads {
-        return Err(ReadError::Disabled);
+        return Err(ReadError::Disabled.into());
     }
     if uri.query().is_some_and(|s| s.len() > 512) {
-        return Err(ReadError::Invalid);
+        return Err(ReadError::Invalid.into());
     }
     let Query(q) = Query::<PageQuery>::try_from_uri(&uri).map_err(|_| ReadError::Invalid)?;
     if q.cursor.as_ref().is_some_and(|s| s.len() > 192) {
-        return Err(ReadError::Invalid);
+        return Err(ReadError::Invalid.into());
     }
     let board = Board::parse(&board).ok_or(ReadError::Invalid)?;
     let calendar = Calendar::parse(&cal).ok_or(ReadError::Invalid)?;

@@ -626,7 +626,7 @@ async fn root_for_replies(
 impl PgStore {
     /// One public, still-visible comment in its real two-tier thread. Exact links should
     /// not scan all older roots and replies to land on a notification.
-    pub(crate) async fn linked_public_comment(
+    pub async fn linked_public_comment(
         &self,
         work_id: WorkId,
         comment_id: CommentId,

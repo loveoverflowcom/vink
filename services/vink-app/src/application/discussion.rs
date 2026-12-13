@@ -729,7 +729,7 @@ where
         .await
     }
 
-    pub(crate) async fn review_comment(
+    pub async fn review_comment(
         &self,
         actor: ReviewActor,
         comment_id: CommentId,

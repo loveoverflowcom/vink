@@ -8,11 +8,15 @@ use std::time::Instant;
 
 pub fn binary(artifact: Artifact, release: bool) -> Result<(), String> {
     process::run(
-        &mut binary_command(artifact, release)?,
+        &mut binary_command(artifact, release, false)?,
         &format!("build {artifact:?}"),
     )
 }
-fn binary_command(artifact: Artifact, release: bool) -> Result<std::process::Command, String> {
+fn binary_command(
+    artifact: Artifact,
+    release: bool,
+    api_only: bool,
+) -> Result<std::process::Command, String> {
     let (package, bin) = match artifact {
         Artifact::App => ("vink-app", "vink-app"),
         Artifact::Notifications => ("vink-notifications", "vink-notifications"),
@@ -34,8 +38,14 @@ fn binary_command(artifact: Artifact, release: bool) -> Result<std::process::Com
         command.env_remove(key);
     }
     command.args(["build", "--locked", "-p", package, "--bin", bin]);
-    if artifact == Artifact::Worker {
-        command.arg("--no-default-features");
+    let feature = match artifact {
+        Artifact::App if api_only => Some("api"),
+        Artifact::App => Some("legacy-ssr"),
+        Artifact::Worker => Some("worker"),
+        _ => None,
+    };
+    if let Some(feature) = feature {
+        command.args(["--no-default-features", "--features", feature]);
     }
     if release {
         command.arg("--release");
@@ -59,8 +69,7 @@ pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(
 }
 
 pub fn api(release: bool) -> Result<(), String> {
-    let mut command = binary_command(Artifact::App, release)?;
-    command.arg("--no-default-features");
+    let mut command = binary_command(Artifact::App, release, true)?;
     process::run(&mut command, "build API without SSR")
 }
 
@@ -482,7 +491,7 @@ pub fn legacy(env: &env::Env, release: bool) -> Result<(), String> {
         .map(|_| static_digests(&root()))
         .transpose()?;
     for artifact in [Artifact::App, Artifact::Worker, Artifact::Identity] {
-        let mut command = binary_command(artifact, release)?;
+        let mut command = binary_command(artifact, release, false)?;
         match &static_digests {
             Some(digests) => command.env(STATIC_DIGESTS_ENV, digests),
             None => command.env_remove(STATIC_DIGESTS_ENV),
@@ -560,17 +569,36 @@ pub(crate) fn check_empty_artwork(root: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn api_build_leaves_both_worker_and_ssr_off() {
+        let cmd = binary_command(Artifact::App, true, true).unwrap();
+        assert!(cmd.get_args().eq([
+            "build",
+            "--locked",
+            "-p",
+            "vink-app",
+            "--bin",
+            "vink-app",
+            "--no-default-features",
+            "--features",
+            "api",
+            "--release"
+        ]));
+    }
+
+    #[test]
     fn builds_exactly_one_requested_binary_without_frontend_commands() {
         for (artifact, package, bin) in [
             (Artifact::App, "vink-app", "vink-app"),
             (Artifact::Worker, "vink-app", "vink-worker"),
             (Artifact::Identity, "vink-identity", "vink-identity"),
         ] {
-            let cmd = binary_command(artifact, false).unwrap();
+            let cmd = binary_command(artifact, false, false).unwrap();
             let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
             let mut expected = vec!["build", "--locked", "-p", package, "--bin", bin];
             if artifact == Artifact::Worker {
-                expected.push("--no-default-features");
+                expected.extend(["--no-default-features", "--features", "worker"]);
+            } else if artifact == Artifact::App {
+                expected.extend(["--no-default-features", "--features", "legacy-ssr"]);
             }
             assert_eq!(args, expected);
         }

@@ -16,20 +16,20 @@
 //!
 //! Validated structure has no deserialization bypass or public mutation:
 //! ```compile_fail
-//! use vink_app::domain::discussion::CommentPlacement;
+//! use vink_app_core::domain::discussion::CommentPlacement;
 //! let placement: CommentPlacement = serde_json::from_str("{}").unwrap();
 //! ```
 //! ```compile_fail
-//! use vink_app::domain::discussion::RootCommentId;
-//! use vink_app::domain::ids::CommentId;
+//! use vink_app_core::domain::discussion::RootCommentId;
+//! use vink_app_core::domain::ids::CommentId;
 //! let comment = CommentId::parse("11111111-1111-4111-8111-111111111111").unwrap();
 //! let root: RootCommentId = comment;
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes): the same imports and
 //! IDs compile, and a placement exists only after a thread decision.
 //! ```
-//! use vink_app::domain::discussion::{CommentPlacement, DiscussionThread, RootCommentId};
-//! use vink_app::domain::ids::{CommentId, ThreadId};
+//! use vink_app_core::domain::discussion::{CommentPlacement, DiscussionThread, RootCommentId};
+//! use vink_app_core::domain::ids::{CommentId, ThreadId};
 //! let comment = CommentId::parse("11111111-1111-4111-8111-111111111111").unwrap();
 //! let thread = ThreadId::parse("22222222-2222-4222-8222-222222222222").unwrap();
 //! let _: serde_json::Value = serde_json::from_str("{}").unwrap();

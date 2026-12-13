@@ -58,13 +58,13 @@ fn target_error(error: StoreError) -> ModerationActionError {
     }
 }
 
-pub(crate) enum Appointment {
+pub enum Appointment {
     Appoint(Option<OffsetDateTime>),
     Renew(Option<OffsetDateTime>),
     Revoke,
 }
 
-pub(crate) async fn change_appointment(
+pub async fn change_appointment(
     pool: &PgPool,
     actor: PrincipalId,
     until: OffsetDateTime,
@@ -107,7 +107,7 @@ pub(crate) async fn change_appointment(
     Ok(id)
 }
 
-pub(crate) async fn seats(
+pub async fn seats(
     pool: &PgPool,
     actor: PrincipalId,
 ) -> Result<Vec<AdminSeatRecord>, ModerationActionError> {
@@ -117,7 +117,7 @@ pub(crate) async fn seats(
     Ok(rows)
 }
 
-pub(crate) enum SeatChange {
+pub enum SeatChange {
     Add,
     Remove {
         confirmed: bool,
@@ -126,7 +126,7 @@ pub(crate) enum SeatChange {
     },
 }
 
-pub(crate) async fn change_seat(
+pub async fn change_seat(
     pool: &PgPool,
     actor: PrincipalId,
     until: OffsetDateTime,
@@ -199,7 +199,7 @@ pub(crate) async fn change_seat(
     commit_recent(tx, until).await
 }
 
-pub(crate) async fn is_only_seat(
+pub async fn is_only_seat(
     pool: &PgPool,
     actor: PrincipalId,
 ) -> Result<bool, ModerationActionError> {
@@ -212,7 +212,7 @@ pub(crate) async fn is_only_seat(
     Ok(only)
 }
 
-pub(crate) async fn begin_last_seat_intent(
+pub async fn begin_last_seat_intent(
     pool: &PgPool,
     actor: PrincipalId,
     target: PrincipalId,
@@ -239,7 +239,7 @@ pub(crate) async fn begin_last_seat_intent(
     Ok(())
 }
 
-pub(crate) async fn pending_last_seat(
+pub async fn pending_last_seat(
     pool: &PgPool,
     actor: PrincipalId,
     target: PrincipalId,
@@ -258,13 +258,13 @@ pub(crate) async fn pending_last_seat(
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-pub(crate) struct Group {
+pub struct Group {
     pub group_id: Uuid,
     pub name: String,
     pub members: Vec<Uuid>,
 }
 
-pub(crate) async fn groups(
+pub async fn groups(
     pool: &PgPool,
     actor: PrincipalId,
     id: Option<Uuid>,
@@ -278,7 +278,7 @@ pub(crate) async fn groups(
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-pub(crate) struct Member {
+pub struct Member {
     pub principal_id: Uuid,
     pub display_name: String,
     pub handle: Option<String>,
@@ -292,7 +292,7 @@ pub(crate) struct Member {
     pub group_ids: Vec<Uuid>,
 }
 
-pub(crate) async fn members(
+pub async fn members(
     pool: &PgPool,
     actor: PrincipalId,
     q: Option<&str>,

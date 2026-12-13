@@ -203,7 +203,7 @@ impl PgStore {
         })
     }
 
-    pub(crate) async fn account_identity(
+    pub async fn account_identity(
         &self,
         owner: PrincipalId,
     ) -> Result<AccountIdentity, crate::application::ports::StoreError> {

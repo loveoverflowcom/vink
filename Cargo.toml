@@ -14,6 +14,7 @@ members = [
     "packages/web-auth",
     "packages/work-view-policy",
     "services/vink-app",
+    "services/vink-app/core",
     "services/vink-identity",
     "services/vink-notifications",
     "xtask",

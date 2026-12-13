@@ -1,6 +1,6 @@
 //! Search samples (#1035, Epic #971; ANL-08, ANL-M-13, ANL-11; CHOICE-02 A;
 //! `migrations/20270101000000_analytics_search.sql`): the rollup of the bounded in-memory tally
-//! that `vink-app serve` keeps ([`crate::analytics_search`]). Unlike the job's sources, nothing
+//! that `vink-app serve` keeps (`analytics_search`). Unlike the job's sources, nothing
 //! here is recomputed from an owner table: the rows are the only copy of the counts.
 //!
 //! - [`open`] starts a serving process's run. If the previous run did not stop cleanly, or

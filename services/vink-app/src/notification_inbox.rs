@@ -33,10 +33,10 @@ use proto::common_pb;
 pub(crate) use proto::inbox_pb;
 pub(crate) mod web_push;
 
+use crate::config::MAX_SOCKET_PATH;
 pub use crate::config::RpcCodec;
 use crate::config::parse_rpc_codec;
 use crate::domain::ids::PrincipalId;
-use crate::notification_transport::MAX_SOCKET_PATH;
 
 /// A page of 50 comment groups with their contributions is ~150 KiB.
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;

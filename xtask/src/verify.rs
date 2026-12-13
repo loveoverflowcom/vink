@@ -286,6 +286,7 @@ pub fn unit_args<'a>(
 ) -> Vec<&'a str> {
     let targets: Vec<&str> = match (test, owner) {
         (Some(name), _) => vec!["--test", name],
+        (None, UnitOwner::App) => vec!["-p", "vink-app-core", "--lib", "--bins"],
         (None, UnitOwner::Web) => vec!["--lib", "--features", "ssr"],
         (None, _) => owner.test_targets().to_vec(),
     };
@@ -466,7 +467,15 @@ fn quick(report: &mut Report) -> bool {
         ),
         (
             "literary core type-boundary doctests",
-            &["test", "--locked", "-p", "vink-app", "--doc"],
+            &[
+                "test",
+                "--locked",
+                "-p",
+                "vink-app",
+                "-p",
+                "vink-app-core",
+                "--doc",
+            ],
         ),
         (
             "Reader SSR boundary (isolated public-read fixture, no database)",

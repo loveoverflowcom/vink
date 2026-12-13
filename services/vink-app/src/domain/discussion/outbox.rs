@@ -31,12 +31,12 @@
 //! Generations and states are not writable fields; a stored row is restored only through
 //! [`DeliveryFacts`], and only these decisions produce the next state:
 //! ```compile_fail
-//! use vink_app::domain::discussion::outbox::ClaimGeneration;
+//! use vink_app_core::domain::discussion::outbox::ClaimGeneration;
 //! let generation = ClaimGeneration(7);
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes):
 //! ```
-//! use vink_app::domain::discussion::outbox::ClaimGeneration;
+//! use vink_app_core::domain::discussion::outbox::ClaimGeneration;
 //! let generation = ClaimGeneration::restore(7).unwrap();
 //! assert_eq!(generation.get(), 7);
 //! assert_eq!(ClaimGeneration::restore(-1), None);

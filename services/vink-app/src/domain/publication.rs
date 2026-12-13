@@ -172,13 +172,13 @@ pub struct PublicationFacts<C = RevisionContent> {
 /// Validated metadata for owner reads. A stored hash is a binding, not proof that a body
 /// matches it. This type has no author/review/promotion methods and cannot become Publication.
 /// ```compile_fail
-/// use vink_app::domain::publication::{Publication, PublicationState};
+/// use vink_app_core::domain::publication::{Publication, PublicationState};
 /// fn authority(read: PublicationState) -> Publication { read }
 /// ```
 /// Lawful twin:
 /// ```
-/// use vink_app::domain::publication::{Publication, PublicationFacts, PublicationState};
-/// use vink_app::domain::revision::ContentHash;
+/// use vink_app_core::domain::publication::{Publication, PublicationFacts, PublicationState};
+/// use vink_app_core::domain::revision::ContentHash;
 /// fn inspect(read: &PublicationState) -> &PublicationFacts<ContentHash> { read.facts() }
 /// fn authority(full: Publication) -> Publication { full }
 /// ```
@@ -365,12 +365,12 @@ impl<C> PublicationFacts<C> {
 
 /// Validated aggregate, with no writable fields or deserialization bypass.
 /// ```compile_fail
-/// use vink_app::domain::publication::Publication;
+/// use vink_app_core::domain::publication::Publication;
 /// let state: Publication = serde_json::from_str("{}").unwrap();
 /// ```
 /// Lawful twin (stable rustdoc ignores compile-fail error codes):
 /// ```
-/// use vink_app::domain::{ids::{PrincipalId, WorkId}, publication::Publication};
+/// use vink_app_core::domain::{ids::{PrincipalId, WorkId}, publication::Publication};
 /// let raw: serde_json::Value = serde_json::from_str("{}").unwrap();
 /// let state = Publication::new(
 ///     WorkId::parse("33333333-3333-4333-8333-333333333333").unwrap(),

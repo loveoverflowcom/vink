@@ -2,12 +2,23 @@
 //! provision one on first sign-in. Authentication is Identity's; this module only decides which
 //! Vink principal acts and never grants a role.
 
+use serde::Deserialize;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::Vink;
 use super::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
 use crate::domain::ids::PrincipalId;
 use crate::domain::principal::{PenName, SubjectKey};
+
+/// Durable deletion receipt accepted by Identity and replayed by App recovery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct AccountDeletion {
+    pub account_id: Uuid,
+    pub operation_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub accepted_at: OffsetDateTime,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AccountError {

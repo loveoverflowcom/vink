@@ -918,7 +918,7 @@ async fn get_automation_state(
         moderation_store::read_automation_for_admin(state.vink.store().pool(), actor).await?;
     Ok(Wired(AutomationStateDto::new(
         automation,
-        state.vink.store().evaluator,
+        state.vink.store().evaluator(),
     )))
 }
 
@@ -977,12 +977,12 @@ async fn set_automation_mode(
         change,
         reason,
         recent_until,
-        state.vink.store().evaluator,
+        state.vink.store().evaluator(),
     )
     .await?;
     Ok(Wired(AutomationStateDto::new(
         next,
-        state.vink.store().evaluator,
+        state.vink.store().evaluator(),
     )))
 }
 

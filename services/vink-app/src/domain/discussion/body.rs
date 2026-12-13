@@ -7,12 +7,12 @@
 //! (D2T-INV-11); stickers are references to a manifest (#25), never text.
 //!
 //! ```compile_fail
-//! use vink_app::domain::discussion::body::CommentBody;
+//! use vink_app_core::domain::discussion::body::CommentBody;
 //! let body: CommentBody = serde_json::from_str("\"x\"").unwrap();
 //! ```
 //! Lawful twin (stable rustdoc does not check `compile_fail` error codes):
 //! ```
-//! use vink_app::domain::discussion::body::CommentBody;
+//! use vink_app_core::domain::discussion::body::CommentBody;
 //! let raw: String = serde_json::from_str("\"x\"").unwrap();
 //! let body: CommentBody = CommentBody::parse(&raw).unwrap();
 //! assert_eq!(body.as_str(), "x");
