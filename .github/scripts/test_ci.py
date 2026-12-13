@@ -1,6 +1,12 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from ci import FULL, FullVerification, event_base, lane_commands, with_full_baseline
+from ci import FULL, FullVerification, diff_base, lane_commands, plan_workflow, with_full_baseline
 
 
 BASE = "a" * 40
@@ -127,13 +133,9 @@ class LaneSelection(unittest.TestCase):
                 self.selected(value)
 
     def test_full_event_requests(self):
-        for event_name, payload in (
-            ("schedule", {}),
-            ("workflow_dispatch", {}),
-            ("push", {"before": BASE, "forced": True}),
-        ):
+        for event_name in ("schedule", "workflow_dispatch"):
             with self.subTest(event_name=event_name), self.assertRaises(FullVerification):
-                event_base(event_name, payload, HEAD)
+                diff_base(event_name, {}, HEAD)
 
     def test_full_baseline_never_drops_scoped_opt_ins(self):
         scoped = lane_commands(plan(
@@ -145,3 +147,67 @@ class LaneSelection(unittest.TestCase):
         self.assertTrue(all(full.values()))
         self.assertEqual(full["web"], FULL["web"] + scoped["web"])
         self.assertEqual(full["ui_preview"], FULL["ui_preview"])
+
+
+class DesktopPreviewSelection(unittest.TestCase):
+    def test_desktop_diff_controls_macos_independently_of_full_fallback(self):
+        cases = (
+            ("Cargo.lock", False),
+            ("apps/vink-preview/cmp/build.gradle.kts", True),
+            ("apps/vink-web/assets/fonts/provenance.json", True),
+            ("apps/vink-mobile/shared/src/iosMain/Screen.kt", False),
+        )
+        for path, expected in cases:
+            with self.subTest(path=path), TemporaryDirectory() as temp:
+                root = Path(temp)
+
+                def git(*args):
+                    return subprocess.check_output(["git", "-C", temp, *args], text=True).strip()
+
+                git("init", "--quiet")
+
+                def commit():
+                    git("add", ".")
+                    git("-c", "user.name=Fixture", "-c", "user.email=ci@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Fixture")
+                    return git("rev-parse", "HEAD")
+
+                base = commit()
+                (root / "Cargo.lock").write_text("workspace change")
+                changed = root / path
+                changed.parent.mkdir(parents=True, exist_ok=True)
+                changed.write_text("fixture")
+                head = commit()
+                event = root / "event.json"
+                event.write_text(json.dumps({"before": base, "forced": False}))
+                env = {
+                    "GIT_DIR": str(root / ".git"),
+                    "GIT_WORK_TREE": temp,
+                    "GITHUB_EVENT_NAME": "push",
+                    "GITHUB_EVENT_PATH": str(event),
+                    "GITHUB_OUTPUT": str(root / "outputs"),
+                    "GITHUB_SHA": head,
+                    "RUNNER_TEMP": temp,
+                }
+                check_output = subprocess.check_output
+
+                def planner_fallback(args, **kwargs):
+                    if args[0] == "cargo":
+                        return json.dumps({
+                            **plan(path), "base": base, "merge_base": base, "head": head,
+                            "fallback": {"workspace": ["Cargo.lock"]},
+                        })
+                    return check_output(args, **kwargs)
+
+                with (
+                    patch.dict(os.environ, env),
+                    patch("ci.subprocess.check_output", side_effect=planner_fallback),
+                    patch("builtins.print"),
+                ):
+                    plan_workflow()
+
+                report = json.loads((root / "vink-ci-plan.json").read_text())
+                self.assertEqual(report["mode"], "full")
+                self.assertEqual(report["reason"], "changed-verification planner requested fallback")
+                self.assertEqual(report["commands"]["ui_cmp"], FULL["ui_cmp"])
+                self.assertEqual(report["commands"]["ui_cmp_macos"], FULL["ui_cmp"] if expected else [])

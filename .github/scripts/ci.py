@@ -16,8 +16,24 @@ FULL = {
     "web": [["verify", "web"]],
     "ui_preview": [["ui-preview", "leptos", "verify"]],
     "ui_cmp": [["ui-preview", "cmp", "verify"]],
-    "ui_cmp_macos": [["ui-preview", "cmp", "verify"]],
 }
+
+# Inputs to Desktop verification, including the shared modules and test resources it reads.
+CMP_DESKTOP_PATHS = (
+    "apps/vink-preview/cmp/",
+    "packages/ui-system/cmp/",
+    "packages/ui-system/shared/",
+    "apps/vink-mobile/core/",
+    "apps/vink-mobile/shared/",
+    "apps/vink-web/assets/fonts/",
+    "apps/vink-web/assets/empty/",
+    ":(glob)apps/vink-web/behavior/read-lifecycle-*.json",
+    "xtask/src/ui_preview.rs",
+    ":(exclude)packages/ui-system/cmp/androidDiagnostic/",
+    ":(exclude)packages/ui-system/cmp/iosDiagnostic/",
+    ":(exclude,glob)**/src/android*/**",
+    ":(exclude,glob)**/src/ios*/**",
+)
 
 
 class FullVerification(Exception):
@@ -34,29 +50,52 @@ def ancestor(base, head):
     )
 
 
-def event_base(event_name, event, head):
+def diff_base(event_name, event, head):
     if event_name in ("schedule", "workflow_dispatch"):
         raise FullVerification(event_name)
     if event_name == "push":
-        if event.get("forced") is not False:
-            raise FullVerification("forced push or missing push metadata")
         base = event["before"]
     elif event_name == "pull_request":
         pr = event["pull_request"]
-        if event["action"] == "synchronize" and not ancestor(event.get("before"), event.get("after")):
-            raise FullVerification("non-fast-forward PR update or missing update range")
         base = pr["base"]["sha"]
     else:
         raise FullVerification("unrecognized event")
 
-    if not ancestor(base, head) or base == head:
-        raise FullVerification("event base is not an ancestor of the checked-out head")
+    if (
+        not isinstance(base, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", base)
+        or base == head
+        or subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"]).returncode != 0
+    ):
+        raise FullVerification("event base is unavailable or equals the checked-out head")
     if event_name == "pull_request":
         # Jobs test GitHub's merge commit. The diff starts at the exact base used to make it.
         parents = subprocess.check_output(["git", "show", "-s", "--format=%P", head], text=True).split()
         if parents != [base, pr["head"]["sha"]]:
             raise FullVerification("pull request merge commit differs from the event")
     return base
+
+
+def validate_planner_range(event_name, event, base, head):
+    if event_name == "push" and event.get("forced") is not False:
+        raise FullVerification("forced push or missing push metadata")
+    if event_name == "pull_request" and event["action"] == "synchronize" and not ancestor(
+        event.get("before"), event.get("after")
+    ):
+        raise FullVerification("non-fast-forward PR update or missing update range")
+    if not ancestor(base, head):
+        raise FullVerification("event base is not an ancestor of the checked-out head")
+
+
+def cmp_desktop_commands(base, head):
+    result = subprocess.run([
+        "git", "diff", "--quiet", "--no-ext-diff", "--no-renames", base, head,
+        "--", *CMP_DESKTOP_PATHS,
+    ])
+    if result.returncode == 1:
+        return FULL["ui_cmp"]
+    result.check_returncode()
+    return []
 
 
 def lane_commands(plan, base, head):
@@ -82,8 +121,7 @@ def lane_commands(plan, base, head):
     for check in plan["checks"]:
         args = check["args"]
         if args == ["ui-preview", "cmp", "verify"]:
-            for lane in ("ui_cmp", "ui_cmp_macos"):
-                lanes[lane].append(args)
+            lanes["ui_cmp"].append(args)
         elif args == ["verify", "preview"]:
             # Keep the same preview command and capture as the former CI Web step.
             lanes["ui_preview"].extend(FULL["ui_preview"])
@@ -114,13 +152,16 @@ def with_full_baseline(scoped):
 
 def plan_workflow():
     plan = None
+    cmp_macos = []
     try:
         head = os.environ["GITHUB_SHA"]
         if subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != head:
             raise FullVerification("checkout does not match GITHUB_SHA")
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         event_name = os.environ["GITHUB_EVENT_NAME"]
-        base = event_base(event_name, event, head)
+        base = diff_base(event_name, event, head)
+        cmp_macos = cmp_desktop_commands(base, head)
+        validate_planner_range(event_name, event, base, head)
         plan = json.loads(subprocess.check_output(
             ["cargo", "xtask", "verify", "changed", "--base", base, "--head", head, "--plan", "--json"],
             text=True,
@@ -138,6 +179,7 @@ def plan_workflow():
         print(f"Could not compute a scoped CI plan: {error}", file=sys.stderr)
         commands, mode, reason = FULL, "full", "planner or event input error"
 
+    commands = {**commands, "ui_cmp_macos": cmp_macos}
     report = {"mode": mode, "reason": reason, "commands": commands, "changed_plan": plan}
     Path(os.environ["RUNNER_TEMP"], "vink-ci-plan.json").write_text(json.dumps(report, indent=2) + "\n")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as outputs:
