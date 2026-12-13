@@ -15,7 +15,7 @@ import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { checkSelectGeometry, selectCharacter } from '../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
-import { discoveryReading, discoveryCorpus, tagRecovery, searchTagHistoryAcrossDocuments } from './discovery-smoke.mjs';
+import { discoveryReading, discoveryCorpus, publicFilterRecovery, tagRecovery, searchTagHistoryAcrossDocuments } from './discovery-smoke.mjs';
 import { authorSearch } from './author-search-smoke.mjs';
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
 import { endorsementAsAuthor, endorsementAsReader } from './endorsement-smoke.mjs';
@@ -7907,6 +7907,7 @@ async function prepareRestartPhase(page) {
 async function afterRestartPhase(page) {
   const state = JSON.parse(readFileSync(args.state, 'utf8'));
   console.log('after server restart:');
+  await publicFilterRecovery(page, { args, check }, 'đô-thị', 'retired');
   await page.goto(`${args.base}/ban-viet/${state.workId}`);
   await page.waitFor(`${EDITOR_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor');
   check((await page.body()) === state.text, 'confirmed text survived the restart');
