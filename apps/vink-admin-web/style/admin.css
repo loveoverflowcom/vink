@@ -28,9 +28,16 @@ body {
     max-inline-size: 100%;
     overflow-wrap: anywhere;
     text-align: center;
-    font-size: min(1rem, 28cqi);
+    font-size: min(1rem, 23cqi);
     line-height: 1.3;
   }
+  #admin-account {
+    flex-direction: column;
+    padding-inline: 0;
+    font-size: var(--vk-text-rail-label);
+    text-align: center;
+  }
+  #admin-account .vk-admin-account__name { max-inline-size: 100%; }
 }
 
 .vk-admin-centered {
@@ -447,7 +454,7 @@ body {
 }
 
 @container (min-width: 55rem) {
-  .vk-admin-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vk-admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) 24rem; }
   .vk-admin-filters > .vk-ui-field:first-child,
   .vk-admin-filters > .vk-admin-actions { grid-column: auto; }
   .vk-admin-audit-dates { grid-column: span 2; }
