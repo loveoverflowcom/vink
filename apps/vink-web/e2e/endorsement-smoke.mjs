@@ -101,6 +101,42 @@ function writeGate(page, args) {
   };
 }
 
+// Runs in Chrome. Composite the digits over the first opaque surface behind the control.
+function measureCounts(controls) {
+  const rgb = color => color.match(/[\d.]+/g).map(Number);
+  const luminance = channels => channels.reduce((sum, value, i) => {
+    const c = value / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  return controls.map(({ id, region }) => {
+    const button = document.getElementById(id);
+    const count = button.querySelector('[data-count="known"]');
+    if (!count) return { region, ordered: false };
+    const glyph = button.querySelector('.vk-ui-toggle__glyph').getBoundingClientRect();
+    const label = button.querySelector('.vk-ui-toggle__label').getBoundingClientRect();
+    const rule = getComputedStyle(count, '::before');
+    const box = count.getBoundingClientRect();
+    const digit = count.firstElementChild;
+    const style = getComputedStyle(digit);
+    const alpha = Number(style.opacity);
+    let surface = button;
+    while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+    const bg = rgb(getComputedStyle(surface).backgroundColor);
+    const fg = rgb(style.color).map((c, i) => c * alpha + bg[i] * (1 - alpha));
+    const [low, high] = [luminance(bg), luminance(fg)].sort((a, b) => a - b);
+    const gap = region === 'work' ? 10 : 8;
+    return {
+      region, digits: digit.textContent, contrast: (high + 0.05) / (low + 0.05),
+      ordered: Math.abs(label.left - glyph.right - (gap - 2)) < 0.5 &&
+        Math.abs(box.left - label.right - gap) < 0.5 &&
+        Math.abs(digit.getBoundingClientRect().left - box.left - gap - 1) < 0.5 &&
+        rule.width === '1px' && rule.height === (gap + 6) + 'px' && rule.opacity === '0.28' &&
+        alpha === 0.78 && style.fontWeight === '400' && style.fontVariantNumeric === 'tabular-nums',
+      fits: button.scrollWidth <= button.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+    };
+  });
+}
+
 /** Endorsement phase, fixture = a second principal with a moderator grant. */
 export async function endorsementAsReader(page, { args, check, captureMatrix }) {
   console.log('LVE #73 (reader fixture): the author comments, the moderator fixture approves:');
@@ -239,15 +275,25 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     }
   }
   await checkControls('ready at 1440px');
-  check(await page.eval(`(() => {
-    const button = document.getElementById('endorse-work');
-    const count = button.querySelector('.vk-ui-toggle__count');
-    const glyph = button.querySelector('.vk-ui-toggle__glyph');
-    const label = button.querySelector('.vk-ui-toggle__label');
-    return count.textContent.trim().startsWith('0')
-      && count.getBoundingClientRect().right <= glyph.getBoundingClientRect().left
-      && glyph.getBoundingClientRect().right <= label.getBoundingClientRect().left;
-  })()`), '#860 the confirmed zero precedes the Pen Flight icon and visible label');
+  async function countMatrix(selected) {
+    for (const width of [320, 390, 1280]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+      await page.viewport(width);
+      await page.eval(`document.documentElement.dataset.theme = '${theme}';
+        document.documentElement.style.fontSize = '${scale}%'`);
+      await page.eval('document.fonts.ready.then(() => Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished.catch(() => {}))))');
+      const rows = await page.eval(`(${measureCounts})(${JSON.stringify(controls)})`);
+      const key = '992-' + (selected ? 'on' : 'off') + '-' + width + '-' + theme + '-' + scale;
+      check(rows.every(r => r.ordered && r.fits && r.contrast >= 4.5 &&
+        r.digits === (selected && r.region !== 'root' ? '1' : '0')), key + ' ' + JSON.stringify(rows));
+      if (scale === 100 && width === 1280) {
+        await page.eval("document.getElementById('endorse-work').scrollIntoView({block:'start', behavior:'instant'})");
+        await page.capture(key, { requiredTargets: controls.map(({ id }) => '#' + id), boundary: 'real-reader-endorsement' });
+      }
+    }
+    await page.viewport(1440);
+    await page.eval("document.documentElement.style.fontSize = ''; document.documentElement.dataset.theme = 'light'");
+  }
+  await countMatrix(false);
   await page.viewport(390);
   await checkControls('ready at 390px', true);
   await page.viewport(1440);
@@ -411,6 +457,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart-outline'`), '#359 pending Ưng keeps the outline heart (no optimistic glyph)');
     await gate.release(useful);
     await page.waitFor(`${button(`endorse-comment-${reply}`)}.dataset.pressed==='true' && ${count(`endorse-comment-${reply}`)}.startsWith('1')`, 'reply endorsement confirmed');
+    await countMatrix(true);
     await sameTarget(`endorse-comment-${reply}`, 'confirmed Ưng');
     check(await page.eval(`${button(`endorse-comment-${reply}`)}.querySelector('[data-icon]')?.dataset.icon==='heart' && ${button(`endorse-comment-${reply}`)}.getAttribute('aria-pressed')==='true'`), '#359 confirmed Ưng shows the filled heart and announces the pressed state');
     check(await page.eval(`document.activeElement?.id===${JSON.stringify(`endorse-comment-${reply}`)}`), 'focus stays on the same action after confirmation');

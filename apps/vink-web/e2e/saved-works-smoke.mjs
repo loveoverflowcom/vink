@@ -113,7 +113,10 @@ async function geometryMatrix(page, check, base) {
       await page.viewport(width, 844);
       await page.eval(`document.documentElement.dataset.theme = 'light';
         document.documentElement.style.fontSize = ${JSON.stringify(scale === '100' ? '' : scale + '%')};
-        { const shown = ${q('#endorse-work .vk-ui-toggle__count')}?.firstElementChild; if (shown) shown.textContent = ${JSON.stringify(digits)}; }`);
+        { const shown = ${q('#endorse-work .vk-ui-toggle__count')}?.firstElementChild; if (shown) {
+          shown.textContent = ${JSON.stringify(digits)};
+          shown.parentElement.toggleAttribute('data-count-grouped', shown.textContent.includes('.'));
+        } }`);
       if (!await page.eval(`${q('#endorse-work .vk-ui-toggle__count')}?.firstElementChild?.textContent === ${JSON.stringify(digits)}`)) {
         longFail.push(`${digits}: no visible Thấm count to measure`);
         continue;

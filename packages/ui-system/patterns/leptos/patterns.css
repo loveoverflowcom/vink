@@ -163,14 +163,34 @@
   min-block-size: max(48px, var(--vk-density-control-height));
   min-inline-size: max(48px, var(--vk-density-control-height));
 }
-/* R4 (#359): inline heart · count for comment Ưng. */
+/* A2 (#992). Keep the count with its decorative rule even when the control wraps. */
+.vk-endorsement .vk-ui-toggle__count[data-count="known"] {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 2px;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.vk-endorsement .vk-ui-toggle__count[data-count="known"]::before {
+  content: "";
+  inline-size: 1px;
+  block-size: 16px;
+  background: currentColor;
+  opacity: .28;
+}
+.vk-endorsement .vk-ui-toggle__count > :first-child { opacity: .78; }
+/* The button still references the unavailable description via aria-describedby. */
+.vk-endorsement .vk-ui-toggle__count[data-count="unavailable"] { display: none; }
 .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.vk-endorsement[data-kind="comment"] .vk-ui-toggle__count { font-weight: inherit; }
-.vk-endorsement[data-kind="comment"] .vk-ui-toggle__count[data-count="known"]::before { content: "·\00a0"; }
+.vk-endorsement[data-kind="comment"] .vk-ui-toggle__count[data-count="known"] {
+  gap: 8px;
+  color: var(--vk-on-surface);
+}
+.vk-endorsement[data-kind="comment"] .vk-ui-toggle__count[data-count="known"]::before { block-size: 14px; }
 .vk-endorsement[data-kind="comment"] .vk-ui-toggle__control[data-pressed="true"]:not([data-state="disabled"]) {
   color: var(--vk-primary);
   background-color: transparent;
@@ -210,6 +230,8 @@
  * other ToggleAction keep theirs. The host is the inline-size container, so the pair stacks
  * before “Thấm + số” would be cut. */
 .vk-action-pair-host { container-type: inline-size; inline-size: 100%; min-inline-size: 0; }
+/* A grouped count needs the stacked measure even on a wide Reader. */
+.vk-action-pair-host:has([data-count-grouped]) { max-inline-size: 20rem; }
 .vk-action-pair {
   --vk-action-pair-border: 0px;
   --vk-action-pair-control-height: max(48px,
@@ -259,7 +281,7 @@
 .vk-action-pair .vk-ui-toggle__control {
   justify-content: center;
   flex-wrap: wrap;
-  column-gap: var(--vk-space-2);
+  column-gap: 8px;
   row-gap: 0;
   inline-size: 100%;
   min-inline-size: 0;
@@ -297,11 +319,6 @@
   outline-offset: var(--vk-size-focus-offset);
 }
 .vk-action-pair :is(.vk-ui-toggle__label, .vk-ui-toggle__count) { white-space: nowrap; }
-/* “Thấm 12.480”: one word space between label and count, so five digits stay on one line. */
-.vk-action-pair .vk-ui-toggle__count {
-  margin-inline-start: calc(var(--vk-space-1) - var(--vk-space-2));
-  font-variant-numeric: tabular-nums;
-}
 .vk-action-pair .vk-ui-toggle__glyph { inline-size: var(--vk-size-icon); }
 .vk-action-pair .vk-ui-toggle__glyph > .vk-ui-icon { inline-size: var(--vk-size-icon); block-size: var(--vk-size-icon); }
 /* The reserved check/arc slot pulls back a little so the unselected content reads centred. */

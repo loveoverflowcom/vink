@@ -3688,11 +3688,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.vk-reader-endorsement #endorse-work .vk-ui-toggle__count {
-  order: -1;
-  margin-inline-start: 0;
-  margin-inline-end: calc(var(--vk-space-1) - var(--vk-space-2));
-}
 /* The link sits beside the capped pair. Its reserved column keeps the pair's
    full responsive container while preventing overlap when space is narrow. */
 .vk-reader-endorsers {

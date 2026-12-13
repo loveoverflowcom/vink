@@ -3,7 +3,7 @@
 Ngày 16/11/2026 · [Issue #226](https://github.com/loveoverflowcom/vink/issues/226).
 Base review đã fetch: `11c6a9c` (gồm #228 và #244).
 Baseline thực thi cũ: `a81333c71faf6033014a00ec26c9f7b90109d1d9`.
-Đây là LayoutSpec và bản đồ tích hợp, **chưa triển khai presentation mới**.
+LayoutSpec gốc mô tả hướng thiết kế. Phần số đếm Thấm và Ưng trên Product Web đã triển khai theo A2 (#992).
 
 ## Ý định, trạng thái và nguồn
 
@@ -77,7 +77,19 @@ Actions và reason dài wrap theo nghĩa, nhãn nguyên dấu, không ellipsis/s
 hiện có, CMP ≥48dp; một focus perimeter; không nested interactive; không thêm tầng replies.
 Contrast/forced-colors đo trên render, không suy từ tên token. Glyph nhỏ của Ưng là 20px.
 Khi Thấm nằm trong [cặp Thấm · Lưu #388](../domains/saved-works/design.md#cặp-thấm--lưu), Pen Flight dùng
-24px ở vùng rộng và 20px ở vùng hẹp. Reader đặt số đã xác nhận trước Pen Flight và nhãn.
+24px ở vùng rộng và 20px ở vùng hẹp. Trên Product Web, [A2 #992](https://github.com/loveoverflowcom/vink/issues/992)
+áp dụng cho Thấm và Ưng ở cả nhận xét gốc lẫn phản hồi, kể cả vùng hẹp.
+
+| Nút | Icon → nhãn 14/500 | Nhãn → vạch trang trí → số 14/400 |
+| --- | --- | --- |
+| Thấm | cách 8 px | 10 px · 1 × 16 px · 10 px |
+| Ưng | cách 6 px | 8 px · 1 × 14 px · 8 px |
+
+Vạch dùng 28% màu chữ, số dùng 78% và chữ số tabular. Ưng dùng màu `on-surface` cho cụm số để giữ tương phản ở cả hai trạng thái. Chỉ hiện vạch khi có số đã xác nhận,
+kể cả `0`. Phân nhóm nghìn bằng dấu chấm, ví dụ `1.248`. Theo CHOICE-01 A, khi chưa có dữ liệu
+(`Unavailable`), ẩn vạch và số, giữ mô tả “chưa có số liệu” cho trình đọc màn hình.
+`Hidden` không tạo phần tử số đếm. Giữ nguyên hợp đồng ToggleAction chung cho CMP.
+
 Icon mở danh sách người đã Thấm nằm ngoài cặp, có tên truy cập và vùng chạm tối thiểu 48 CSS px.
 Đo glyph và vùng chạm riêng tại mỗi caller.
 

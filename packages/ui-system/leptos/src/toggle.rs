@@ -467,7 +467,8 @@ pub fn ToggleAction(
                         let unavailable = fact == CountFact::Unavailable;
                         let kind = if unavailable { "unavailable" } else { "known" };
                         view! {
-                            <span class="vk-ui-toggle__count" id=count_id.clone() data-count=kind>
+                            <span class="vk-ui-toggle__count" id=count_id.clone() data-count=kind
+                                data-count-grouped=matches!(fact, CountFact::Known(1_000..)).then_some("")>
                                 <span aria-hidden=unavailable.then_some("true")>{shown}</span>
                                 <span class="vk-ui-visually-hidden">{unit}</span>
                             </span>
@@ -674,6 +675,7 @@ mod tests {
             !b.contains("aria-pressed"),
             "action-named, not a pressed toggle: {b}"
         );
+        assert!(html.contains("data-count-grouped"), "{html}");
         assert!(html.contains("1.234") && html.contains("lượt"), "{html}");
 
         let html = sample(

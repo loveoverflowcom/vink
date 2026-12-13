@@ -7127,6 +7127,12 @@ async function discussionReadingAndWrites(page) {
         && endorse?.getAttribute('aria-describedby')?.split(' ').includes('${reasonId}')
         && document.getElementById('reply-to-${replyId}')?.checkVisibility();
     })()`, 'the fixture reply is visible beside the confirmed unavailable endorsement');
+    await page.waitFor(`(() => {
+      const count = document.getElementById('endorse-comment-${replyId}-count');
+      return count?.dataset.count === 'unavailable' && count.getClientRects().length === 0
+        && count.textContent.includes('chưa có số liệu')
+        && document.getElementById('endorse-comment-${replyId}').getAttribute('aria-describedby').split(' ').includes(count.id);
+    })()`, '#992 unavailable reply hides the mark and separator but keeps the count description');
     // The projection is intercepted in this part of the scenario. Existing focus,
     // visibility and draft assertions below independently observe the actual composer.
     const rootReply = `#feedback-region #reply-to-${rootId}`;
