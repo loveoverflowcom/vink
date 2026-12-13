@@ -21,7 +21,10 @@ def main():
     app_url = f"postgres://vink_app_runtime:{passwords['app_runtime']}@{host}/vink"
     files = {
         "postgres-bootstrap-password": passwords["bootstrap"],
-        "app-runtime.env": f"DATABASE_URL={app_url}\n",
+        "app-runtime.env": (
+            f"DATABASE_URL={app_url}\n"
+            f"VINK_WORK_VIEW_DIGEST_KEY={secrets.token_hex(32)}\n"
+        ),
         "worker-runtime.env": f"DATABASE_URL={app_url}\n",
         "identity-runtime.env": (
             f"VINK_IDENTITY_DATABASE_URL=postgres://vink_identity_runtime:"

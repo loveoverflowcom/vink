@@ -122,6 +122,12 @@ compose+=(-f "$root/password-test.yaml")
 "${compose[@]}" up -d --wait identity app
 base=http://127.0.0.1:3000/api/v1
 auth=(-H 'Origin: https://vink.forum' -H 'Content-Type: application/json')
+# A nonexistent work still exercises the production digest key and the guest-cookie path.
+# No public work or real reader is needed in the disposable database.
+app --fail -D - -o /dev/null "${auth[@]}" \
+    --data '{"event_id":"018fff00-0000-7000-8000-000000000001"}' \
+    "$base/works/018fff00-0000-7000-8000-000000000002/views" |
+    grep -i '^set-cookie: __Host-vink_guest=' >/dev/null
 # Sign in through the local inbox. Neither proof nor session appears in the command line.
 app --fail -D - -o /dev/null "${auth[@]}" --data '{"email":"smoke-inbox@example.test"}' "$base/auth/sign-in/challenges" |
     sed -nE 's/^[Ss]et-[Cc]ookie: (__Host-vink_sign_in=[^;]+);.*/Cookie: \1/p' > "$root/proof"

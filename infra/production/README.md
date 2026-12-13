@@ -39,6 +39,11 @@ Các bước DNS/Caddy trực tiếp bên dưới mô tả nền #304. Khi chuy�
    không dùng secrets Cantos/test. Giữ các file env ngoài Git, owner root. Bootstrap file có mode
    0444 để UID PostgreSQL bên trong container đọc được qua bind mount duy nhất, parent trên host
    mode 0700. `compose config` có thể in credentials, không lưu hoặc chia sẻ output.
+   Script tạo riêng `VINK_WORK_VIEW_DIGEST_KEY` trong `app-runtime.env` (32 byte ngẫu nhiên,
+   64 ký tự hex). Giữ nguyên khóa qua các lần phát hành để tránh đếm trùng. Với hệ thống
+   cũ thiếu khóa, cấp một lần trên host, giữ mode 0600 rồi tạo lại App với đúng overlay.
+   Xác minh [API lượt xem](../../docs/domains/work-views/implementation.md) trả 204 và cấp
+   cookie khách cho yêu cầu hợp lệ đầu tiên không có cookie.
 3. Tạo external volume `vink-prod-postgres` sau khi xác minh tên trống. Tạo hai bridge Podman với
    `--internal --disable-dns`, `--interface-name` là `vinkpdb0` và `vinkping0`, `--subnet` là
    `10.89.3.0/24` và `10.89.4.0/24`, tên là `vink-prod-db` và `vink-prod-ingress`.
@@ -83,7 +88,7 @@ Phát hành Service Worker độc lập với việc bật provider. Dùng [runb
 
 ## Kích hoạt Ấn
 
-Ấn có trong release nhưng producer, consumer và cửa đọc mặc định tắt. Bật theo
+Producer và cửa đọc mặc định tắt. Worker mặc định bật và chờ nạp dữ liệu ban đầu. Bật theo
 [runbook kích hoạt Ấn](../../docs/domains/reputation/activation.md): cờ đọc và consumer nằm trong
 `app-runtime.env`/`worker-runtime.env`, không sửa `compose.yaml`. Mỗi bước bật cần phê duyệt riêng ghi trong runbook.
 
