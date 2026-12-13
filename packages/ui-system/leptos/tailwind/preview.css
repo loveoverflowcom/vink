@@ -13,6 +13,7 @@
 @import "../style/tokens.css" layer(base);
 @import "../style/vink-ui.css" layer(legacy);
 @import "../../patterns/leptos/patterns.css" layer(legacy);
+@import "../../patterns/leptos/writing-history.css" layer(legacy);
 @import "../../../../apps/vink-preview/leptos/style/preview.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 

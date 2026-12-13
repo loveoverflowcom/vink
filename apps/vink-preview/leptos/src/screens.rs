@@ -236,6 +236,7 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                     } /> }).collect_view()}
                 </Surface>
             }.into_any(),
+            "screen.editor" if scenario == "default" => view! { <super::writing_history::HistorySample /> }.into_any(),
             "screen.editor" => {
                 let sample_token = match scenario.as_str() {
                     "dirty" => "unsaved",

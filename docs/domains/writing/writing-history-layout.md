@@ -8,7 +8,7 @@ Tài liệu này chỉ quy định cách Editor trên Product Web trình bày v�
 | Chiều | Phạm vi |
 | --- | --- |
 | Thiết kế | Ngày 13/12/2026, chủ sản phẩm chọn “Chốt hướng B với các chỉnh sửa này rồi soạn LayoutSpec”. Đây là lựa chọn hướng giao diện, không phải signoff một revision quyết định. Chưa có mốc hình được duyệt. |
-| Triển khai | `NOT_IMPLEMENTED`. Chưa có API, thành phần dialog lớn, Preview hay màn hình. |
+| Triển khai | Đã có [thành phần Leptos](../../../packages/ui-system/patterns/leptos/src/writing_history.rs) và [Preview](../../../apps/vink-preview/leptos/src/writing_history.rs). App và Product Web vẫn ở mức `NOT_IMPLEMENTED`. |
 | Mốc tham chiếu | [Concept trên Claude design](https://claude.ai/artifact/M4CBi5pMXWU7YqYSXN7z2H): Editor Tập trung, điểm vào, dialog đọc, xác nhận nội tuyến, chữ chưa lưu, xung đột, lịch sử tắt, danh sách và chi tiết trên màn hẹp. Concept định hướng, chưa duyệt, dữ liệu mẫu. |
 | Bằng chứng | Đối chiếu nguồn tại [93e40e08](https://github.com/loveoverflowcom/vink/commit/93e40e08ae1e1c9c793cdb449df1acd1b51e1c46). Các ca ở cuối là kế hoạch kiểm. |
 
@@ -171,10 +171,20 @@ Tên dưới đây là tạm, chốt ở hợp đồng JSON/Protobuf theo [đặ
 
 | Thành phần | Owner | Hiện trạng |
 | --- | --- | --- |
-| Dialog lớn hai vùng, toàn màn hình dưới 760 CSS px, có bước danh sách → chi tiết | `packages/ui-system/leptos` | Đề xuất. `DialogKind` hiện chỉ có `Dialog` và `Sheet`. Không tự dựng trong `desk.rs`. |
-| Slot nội dung phụ và chấm cảnh báo của Chi tiết lưu | `EditorToolbar` trong `packages/ui-system/patterns` | Đề xuất. Disclosure hiện chỉ nhận `status_detail`. |
-| Segmented “Bản trình bày / Nguyên văn” | ui-system | Kiểm thành phần hiện có trước khi đề xuất mới. |
+| Dialog lớn hai vùng, toàn màn hình dưới 760 CSS px, có bước danh sách → chi tiết | `packages/ui-system/leptos` | `DialogKind::Large` giữ tiêu đề và vùng nội dung co giãn. `WritingHistory` điều khiển hai vùng theo bước mà host cung cấp. |
+| Slot nội dung phụ và chấm cảnh báo của Chi tiết lưu | `EditorToolbar` trong `packages/ui-system/patterns` | Slot `details_action` và tín hiệu `checkpoint_missing` độc lập với trạng thái lưu. |
+| Segmented “Bản trình bày / Nguyên văn” | ui-system | Nhóm nút `aria-pressed` trong vùng đọc của `WritingHistory`. |
 | Icon `History`, `ArrowBack`, `Close`, `MoreVert`, `Warning` | `IconName` | Có sẵn. |
+
+Chạy `cargo xtask dev preview`, mở `#screen.editor/default`, chọn tình huống mẫu rồi mở
+**Chi tiết lưu → Lịch sử sáng tác**. Nút **Tập trung** thu gọn khung Preview. Đổi kích thước
+cửa sổ để kiểm tra dialog toàn màn hình. Chọn mốc 20:10 để đối chiếu concept và 09:45 để
+đọc Markdown. Phần giải thích hạn mức mở ngay dưới danh sách.
+
+[Kiểm tra Chrome](../../../apps/vink-preview/leptos/e2e/writing-history.mjs) chạy trong
+`cargo xtask verify preview`. Mẫu dùng ô văn bản và các kết quả giả lập. Việc bảo toàn Undo
+của CodeMirror, IME thật, quyền truy cập, đồng bộ hai tab và giao dịch khôi phục còn cần
+kiểm tra khi tích hợp App. Stylesheet của mẫu chỉ được nạp qua entry Preview.
 
 ## Nghiệm thu dự kiến
 

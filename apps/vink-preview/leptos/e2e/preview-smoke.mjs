@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { checkSelectGeometry, selectCharacter, selectGeometry } from '../../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
 import { captureTransaction, captureSpecimen, sourceIdentity } from './focus-capture.mjs';
 import { overlayCaptures } from './overlay-capture.mjs';
+import { writingHistory } from './writing-history.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, value, i, all) => {
@@ -2536,7 +2537,7 @@ try {
   const literaryOnly = args['literary-only'] === '1';
   const reputationOnly = args['reputation-only'] === '1';
   const verificationOnly = args['verification-code-only'] === '1';
-  const fullSuite = !literaryOnly && !reputationOnly && !verificationOnly &&
+  const fullSuite = args['history-only'] !== '1' && !literaryOnly && !reputationOnly && !verificationOnly &&
     args['overlays-only'] !== '1' && args['actions-only'] !== '1' && args['selects-only'] !== '1';
   if (fullSuite) {
     await mediaHydration(page);
@@ -2547,7 +2548,8 @@ try {
   // The debug WASM can be large after the separate hydration fixture. Give bootstrap its own
   // bounded wait; interaction assertions retain the shorter default timeout.
   await page.waitFor(`document.documentElement.dataset.ready === 'true' && document.getElementById('specimen-scope')`, 'preview mounted', 60000);
-  if (verificationOnly) await verificationCodeFields(page);
+  if (args['history-only'] === '1') await writingHistory(page, check, lowestContrast);
+  else if (verificationOnly) await verificationCodeFields(page);
   else if (reputationOnly) await discoveryReputation(page);
   else if (literaryOnly) await literarySpecimens(page);
   else if (args['selects-only'] === '1') { await selectChevron(page); await formatSelect(page); }
@@ -2573,6 +2575,7 @@ try {
     await underlineFields(page);
     await verificationCodeFields(page);
     await screenPatterns(page);
+    await writingHistory(page, check, lowestContrast);
     await reflow(page);
     await captures(page);
     if (args.focus === '1') await focusedCaptures(page, version);
