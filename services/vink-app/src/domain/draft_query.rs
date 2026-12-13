@@ -42,6 +42,35 @@ pub enum DraftSort {
     Title,
 }
 
+/// Labels on an active author work can overlap (e.g. published and pending).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorWorkStatus {
+    Published,
+    Private,
+    Unpublished,
+    Hidden,
+    Changed,
+    Pending,
+    NeedsAdmin,
+    Rejected,
+}
+
+impl AuthorWorkStatus {
+    fn parse(value: &str) -> Result<Self, DraftQueryError> {
+        match value {
+            "published" => Ok(Self::Published),
+            "private" => Ok(Self::Private),
+            "unpublished" => Ok(Self::Unpublished),
+            "hidden" => Ok(Self::Hidden),
+            "changed" => Ok(Self::Changed),
+            "pending" => Ok(Self::Pending),
+            "needs_admin" => Ok(Self::NeedsAdmin),
+            "rejected" => Ok(Self::Rejected),
+            _ => Err(DraftQueryError::Status),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DraftPosition {
     Recent {
@@ -60,6 +89,8 @@ pub enum DraftQueryError {
     Query,
     #[error("sort must be recent or title")]
     Sort,
+    #[error("invalid author work status")]
+    Status,
     #[error("limit must be an integer between 1 and 100")]
     Limit,
     #[error("cursor is invalid or belongs to another search; start from the first page")]
@@ -71,6 +102,7 @@ impl DraftQueryError {
         match self {
             Self::Query => "q",
             Self::Sort => "sort",
+            Self::Status => "status",
             Self::Limit => "limit",
             Self::Cursor => "cursor",
         }
@@ -82,6 +114,7 @@ pub struct DraftSearch {
     query_key: String,
     sort: DraftSort,
     size: usize,
+    status: Option<AuthorWorkStatus>,
     scope: [u8; 32],
     after: Option<DraftPosition>,
 }
@@ -94,11 +127,20 @@ impl DraftSearch {
         limit: Option<&str>,
         cursor: Option<&str>,
     ) -> Result<Self, DraftQueryError> {
-        Self::parse_scoped(owner, query, sort, limit, cursor, b"vink-private-drafts-v1")
+        Self::parse_scoped(
+            owner,
+            query,
+            sort,
+            limit,
+            cursor,
+            b"vink-private-drafts-v1",
+            None,
+        )
     }
 
     pub fn parse_author_works(
         owner: PrincipalId,
+        status: Option<&str>,
         query: &str,
         sort: Option<&str>,
         limit: Option<&str>,
@@ -110,7 +152,12 @@ impl DraftSearch {
             sort,
             limit,
             cursor,
-            b"vink-private-author-works-v1",
+            if status.is_some() {
+                b"vink-filtered-author-works-v1"
+            } else {
+                b"vink-private-author-works-v1"
+            },
+            status.map(AuthorWorkStatus::parse).transpose()?,
         )
     }
 
@@ -121,6 +168,7 @@ impl DraftSearch {
         limit: Option<&str>,
         cursor: Option<&str>,
         namespace: &[u8],
+        status: Option<AuthorWorkStatus>,
     ) -> Result<Self, DraftQueryError> {
         if query.len() > MAX_QUERY_BYTES
             || query.contains('\0')
@@ -145,6 +193,10 @@ impl DraftSearch {
         };
         let mut digest = Sha256::new();
         digest.update(namespace);
+        // Preserve both legacy namespaces verbatim when there is no filter.
+        if let Some(status) = status {
+            digest.update([0, status as u8]);
+        }
         digest.update(owner.as_uuid().as_bytes());
         digest.update([sort as u8, size as u8]);
         digest.update(query_key.as_bytes());
@@ -154,6 +206,7 @@ impl DraftSearch {
             sort,
             size,
             scope,
+            status,
             after: None,
         };
         if let Some(raw) = cursor {
@@ -164,6 +217,9 @@ impl DraftSearch {
 
     pub fn query_key(&self) -> &str {
         &self.query_key
+    }
+    pub fn status(&self) -> Option<AuthorWorkStatus> {
+        self.status
     }
     pub fn sort(&self) -> DraftSort {
         self.sort

@@ -14,7 +14,7 @@ use crate::application::{
 };
 use crate::domain::{
     draft::DraftVersion,
-    draft_query::{DraftPosition, DraftSearch, DraftSort},
+    draft_query::{AuthorWorkStatus, DraftPosition, DraftSearch, DraftSort},
     ids::{PrincipalId, RevisionId, WorkId},
     work_view::count::{FirstPublic, ViewCount, ViewCountFacts, read_view_count},
 };
@@ -22,8 +22,53 @@ use sqlx::{Acquire, AssertSqlSafe, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+// Used for both the card and the optional pre-page predicate. Unknown metadata stays NULL.
+const DRAFT_CHANGES: &str = r#"CASE WHEN d.work_id IS NULL OR pr.id IS NULL THEN NULL ELSE
+           d.title IS DISTINCT FROM pr.title OR d.document IS DISTINCT FROM pr.document OR
+           CASE WHEN pr.metadata_snapshot_id IS NULL THEN NULL ELSE
+             ARRAY(SELECT slot::text || ':' || tag_id::text FROM work_draft_tags WHERE work_id = d.work_id ORDER BY slot)
+             IS DISTINCT FROM
+             ARRAY(SELECT slot::text || ':' || tag_id::text FROM work_metadata_snapshot_tags WHERE snapshot_id = pr.metadata_snapshot_id ORDER BY slot)
+           END END"#;
+
+/// Only filtered reads need publication facts before LIMIT. All SQL fragments are
+/// closed choices, never the original query text.
+fn status_filter(status: Option<AuthorWorkStatus>) -> (&'static str, String) {
+    use AuthorWorkStatus::*;
+    let Some(status) = status else {
+        return ("", String::new());
+    };
+    let joins = "LEFT JOIN work_publications wp ON wp.work_id = w.id
+                 LEFT JOIN publications p ON p.work_id = w.id";
+    // Match Row::summary's consistency check, including the legacy private default.
+    let consistent = "wp.pointer_revision_id IS NOT DISTINCT FROM p.revision_id
+        AND (p.revision_id IS NULL OR wp.audience = 'public')";
+    let predicate = match status {
+        Published => "p.revision_id IS NOT NULL".into(),
+        Hidden => "p.revision_id IS NULL AND wp.review_withdrawn_revision_id IS NOT NULL".into(),
+        Private => "coalesce(wp.audience, 'private') = 'private' AND wp.review_withdrawn_revision_id IS NULL".into(),
+        Unpublished => "wp.audience = 'public' AND p.revision_id IS NULL AND wp.review_withdrawn_revision_id IS NULL".into(),
+        Changed => format!("EXISTS (SELECT 1 FROM revisions pr
+            WHERE pr.work_id = w.id AND pr.id = p.revision_id AND ({DRAFT_CHANGES}))"),
+        Pending | NeedsAdmin | Rejected => {
+            let decision = match status {
+                Pending => "pending",
+                NeedsAdmin => "needs_admin",
+                _ => "rejected",
+            };
+            format!("EXISTS (SELECT 1 FROM work_revision_moderation m
+                WHERE m.work_id = w.id AND m.moderation = '{decision}'
+                  AND m.revision_id IS DISTINCT FROM p.revision_id
+                  AND m.revision_id = coalesce(wp.intent_revision_id,
+                      (SELECT id FROM revisions WHERE work_id = w.id ORDER BY created_at DESC, id DESC LIMIT 1)))")
+        }
+    };
+    (joins, format!("AND {consistent} AND {predicate}"))
+}
+
 /// Exactly the production page SQL, exposed for reproducible EXPLAIN evidence.
-pub fn author_page_sql(sort: DraftSort) -> String {
+pub fn author_page_sql(sort: DraftSort, status: Option<AuthorWorkStatus>) -> String {
+    let (joins, filter) = status_filter(status);
     let (after, order) = match sort {
         DraftSort::Recent => (
             "($3::timestamptz IS NULL OR updated_at < $3 OR (updated_at = $3 AND work_id > $4::uuid))",
@@ -43,7 +88,9 @@ WITH candidates AS NOT MATERIALIZED (
       FROM works w LEFT JOIN working_drafts d ON d.work_id = w.id
       LEFT JOIN LATERAL (SELECT r.title FROM revisions r WHERE r.work_id = w.id AND d.work_id IS NULL
                          ORDER BY r.created_at DESC, r.id DESC LIMIT 1) fallback ON true
+      {joins}
      WHERE w.owner_id = $1
+       {filter}
        AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
        AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
 ), page AS MATERIALIZED (
@@ -60,13 +107,7 @@ SELECT page.work_id, page.version, page.title, page.updated_at,
            SELECT 1 FROM work_revision_moderation m WHERE m.work_id = page.work_id
         )) AS has_review_context,
        p.revision_id AS public_revision_id, pr.title AS public_title,
-       CASE WHEN d.work_id IS NULL OR pr.id IS NULL THEN NULL ELSE
-           d.title IS DISTINCT FROM pr.title OR d.document IS DISTINCT FROM pr.document OR
-           CASE WHEN pr.metadata_snapshot_id IS NULL THEN NULL ELSE
-             ARRAY(SELECT slot::text || ':' || tag_id::text FROM work_draft_tags WHERE work_id = page.work_id ORDER BY slot)
-             IS DISTINCT FROM
-             ARRAY(SELECT slot::text || ':' || tag_id::text FROM work_metadata_snapshot_tags WHERE snapshot_id = pr.metadata_snapshot_id ORDER BY slot)
-           END END AS has_draft_changes
+       {DRAFT_CHANGES} AS has_draft_changes
   FROM page
   LEFT JOIN working_drafts d ON d.work_id = page.work_id
   LEFT JOIN work_publications wp ON wp.work_id = page.work_id
@@ -217,9 +258,12 @@ async fn search(
     search: &DraftSearch,
 ) -> Result<Vec<AuthorWorkSummary>, StoreError> {
     let mut tx = read_snapshot(pool).await?;
-    let query = sqlx::query_as::<_, Row>(AssertSqlSafe(author_page_sql(search.sort())))
-        .bind(owner.as_uuid())
-        .bind(search.query_key());
+    let query = sqlx::query_as::<_, Row>(AssertSqlSafe(author_page_sql(
+        search.sort(),
+        search.status(),
+    )))
+    .bind(owner.as_uuid())
+    .bind(search.query_key());
     let query = match search.after() {
         Some(DraftPosition::Recent {
             updated_at,

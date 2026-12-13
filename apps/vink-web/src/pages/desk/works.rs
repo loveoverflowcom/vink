@@ -10,7 +10,7 @@ use vink_ui::{
 };
 
 use super::{CreateDraftControls, CreateNotice, DeskAccess, DeskHeading, DeskLoading, blocked};
-use crate::author_works::read_state::AuthorWorkReads;
+use crate::author_works::{StatusFilter, read_state::AuthorWorkReads};
 #[cfg(feature = "browser")]
 use crate::author_works::{paging::PAGE_SIZE, read_state::Settled};
 use crate::contract::{ApiError, DocumentFormatDto};
@@ -32,6 +32,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     // The text being typed (and composed) stays apart from the submitted query.
     let query = RwSignal::new(String::new());
     let applied = RwSignal::new(String::new());
+    let status = RwSignal::new(StatusFilter::ALL);
     let sort = RwSignal::new(DraftSort::Recent);
     let composing = RwSignal::new(false);
     let dock_open = RwSignal::new(false);
@@ -40,9 +41,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let create_format = RwSignal::new(DocumentFormatDto::Default);
     let recovery_focus = RwSignal::new(false);
     let list = RwSignal::new(AuthorWorkReads::new());
-    let first_use = Signal::derive(move || applied.with(|q| list.with(|s| s.first_use(q))));
-    let no_results = Signal::derive(move || applied.with(|q| list.with(|s| s.no_results(q))));
-    let filtered = Signal::derive(move || applied.with(|q| !search_key(q).is_empty()));
+    let has_title = Signal::derive(move || applied.with(|q| !search_key(q).is_empty()));
+    let filtered = Signal::derive(move || has_title.get() || status.get() != StatusFilter::ALL);
+    let first_use = Signal::derive(move || list.with(|s| s.first_use(filtered.get())));
+    let no_results = Signal::derive(move || list.with(|s| s.no_results(filtered.get())));
     let access_error = Memo::new(move |_| list.with(|s| s.access_error.clone()));
     let show_tools =
         Signal::derive(move || !first_use.get() || query.with(|text| !text.trim().is_empty()));
@@ -96,7 +98,11 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         on_cleanup(move || guard.clear_overlay(registration));
     }
     let scope = StoredValue::new(scope);
-    let reads = StoredValue::new(ReadOwner::new((String::new(), DraftSort::Recent)));
+    let reads = StoredValue::new(ReadOwner::new((
+        String::new(),
+        DraftSort::Recent,
+        StatusFilter::ALL,
+    )));
     let wake = StoredValue::new(crate::read_events::WakePolicy::default());
     #[cfg(feature = "browser")]
     let in_scope = move || {
@@ -133,6 +139,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     let answer = crate::api::search_author_works(
                         &ticket.scope.0,
                         ticket.scope.1,
+                        ticket.scope.2,
                         PAGE_SIZE,
                         ticket.cursor.as_deref(),
                     )
@@ -146,7 +153,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     // Read focus before the commit, which can hide the tools or the list.
                     let active = document().active_element();
                     let focused_tool = active.clone().filter(|element| {
-                        matches!(element.id().as_str(), "open-draft-search" | "draft-sort")
+                        matches!(
+                            element.id().as_str(),
+                            "open-draft-search" | "draft-sort" | "draft-status"
+                        )
                     });
                     let focus_in_desk = active
                         .as_ref()
@@ -215,7 +225,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     #[cfg(feature = "browser")]
     {
         Effect::new(move |_| {
-            let requested = (applied.get(), sort.get());
+            let requested = (applied.get(), sort.get(), status.get());
             reads.update_value(|r| r.change_scope(requested));
             list.update(AuthorWorkReads::change_scope);
             read_list.run(Intent::Initial);
@@ -275,6 +285,13 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             applied.set(String::new());
         }
         focus_search_or_heading();
+    });
+    let clear_all = Callback::new(move |()| {
+        if !composing.get_untracked() {
+            close_if_empty.set_value(dock_open.get_untracked());
+            status.set(StatusFilter::ALL);
+            clear.run(());
+        }
     });
     let can_create = Signal::derive(move || {
         list.with(AuthorWorkReads::may_create) && creation.with(CreateState::can_begin)
@@ -374,19 +391,20 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::VIEWS_DESCRIPTION_VI} " Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
                 <div class="vk-desk-works gap-vk-3 [min-inline-size:0]" data-testid="draft-content"
                     aria-busy=move || if loading.get() { "true" } else { "false" }>
-                    <Show when=move || filtered.get()>
+                    <Show when=move || has_title.get()>
                         <div id="draft-filter" class="flex flex-wrap items-center gap-x-vk-2">
                             <span class="wrap-anywhere">"Đang lọc theo “"{move || applied.get()}"”"</span>
-                            <Button id="clear-draft-filter" variant=ButtonVariant::Text on_press=move |_| clear.run(())>"Bỏ lọc"</Button>
+                            <Button id="clear-draft-filter" variant=ButtonVariant::Text on_press=move |_| clear.run(())>"Bỏ lọc tên"</Button>
                         </div>
                     </Show>
                     <CreateNotice creation=creation.into() loading=loading.into() refresh />
                     // The tools/input retain one owner through loading, empty, query and error.
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
+                        status=status.into() on_status=Callback::new(move |picked: StatusFilter| status.set(picked))
                         sort=sort.into() on_sort=Callback::new(move |picked: DraftSort| sort.set(picked))
                         creation=creation.into() can_create create
                         create_format=create_format.into() on_format=Callback::new(move |picked: DocumentFormatDto| create_format.set(picked))
-                        clear more refresh refresh_disabled open_review review_pointer />
+                        clear=clear_all more refresh refresh_disabled open_review review_pointer />
                 </div>
             </section>
             <DeskReview session review_pointer />
@@ -488,6 +506,8 @@ fn AuthorWorkListView(
     no_results: Signal<bool>,
     show_tools: Signal<bool>,
     filtered: Signal<bool>,
+    status: Signal<StatusFilter>,
+    on_status: Callback<StatusFilter>,
     sort: Signal<DraftSort>,
     on_sort: Callback<DraftSort>,
     creation: Signal<CreateState>,
@@ -535,7 +555,15 @@ fn AuthorWorkListView(
                         </span>
                     </p>
                 </div>
-                <div id="draft-tools" class="vk-draft-tools ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                <div id="draft-tools" class="vk-draft-tools flex flex-wrap justify-end gap-vk-2 ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                    <Select id="draft-status" label="Trạng thái" required=true variant=SelectVariant::Inset16
+                        options=StatusFilter::OPTIONS.into_iter().map(|item| ChoiceOption::new(item.value, item.label)).collect()
+                        value=Signal::derive(move || Some(status.get().value.to_string()))
+                        on_change={move |value: Option<String>| {
+                            if let Some(picked) = StatusFilter::OPTIONS.into_iter().find(|item| Some(item.value) == value.as_deref()) {
+                                on_status.run(picked);
+                            }
+                        }} />
                     <Select id="draft-sort" label="Sắp xếp" required=true variant=SelectVariant::Inset16
                         options=vec![ChoiceOption::new("recent", "Mới nhất"), ChoiceOption::new("title", "Tên A–Z")]
                         value=Signal::derive(move || Some(if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string()))
@@ -557,7 +585,7 @@ fn AuthorWorkListView(
             </Show>
             <Show when=move || no_results.get()>
                 <div data-testid="draft-no-results">
-                    <EmptyState artwork=EmptyArtwork::NoResults message="Thử tìm theo tên khác hoặc xem tất cả tác phẩm.">
+                    <EmptyState artwork=EmptyArtwork::NoResults message="Thử đổi tên tìm kiếm hoặc trạng thái.">
                         <Button variant=ButtonVariant::Tonal id="clear-draft-search" on_press=move |_| clear.run(())>"Xem tất cả tác phẩm"</Button>
                     </EmptyState>
                 </div>

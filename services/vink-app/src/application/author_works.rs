@@ -61,6 +61,7 @@ impl<S: AuthorWorkStore> Vink<S> {
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
         let search = DraftSearch::parse_author_works(
             owner,
+            input.status.as_deref(),
             input.query.as_deref().unwrap_or_default(),
             input.sort.as_deref(),
             input.limit.as_deref(),

@@ -4,7 +4,6 @@
 use crate::contract::ApiError;
 use crate::contract::author_works::AuthorWorkList;
 use crate::read_lifecycle::{Intent, ReadOwner, ReadTicket};
-use crate::search::search_key;
 
 use super::paging::AuthorWorkPages;
 
@@ -66,7 +65,7 @@ impl AuthorWorkReads {
         }
     }
 
-    /// A new query or sort starts without results. Readiness and refusal belong to the
+    /// A new query, status or sort starts without results. Readiness and refusal belong to the
     /// mounted session scope and stay.
     pub fn change_scope(&mut self) {
         self.pages = AuthorWorkPages::default();
@@ -195,7 +194,7 @@ impl AuthorWorkReads {
     /// Emptiness needs a successful head page; a failed or unanswered read never establishes
     /// it. A retained empty head stays while the same scope refreshes (UIS-03 `Empty +
     /// Loading`); a new scope resets the pages, so its stale answer cannot show as the new one.
-    fn empty_head(&self) -> bool {
+    pub(crate) fn empty_head(&self) -> bool {
         self.load_error.is_none()
             && self.pages.loaded
             && self.pages.part == 1
@@ -203,16 +202,13 @@ impl AuthorWorkReads {
     }
 
     /// Only an unfiltered head without continuation describes an empty corpus.
-    pub fn first_use(&self, applied: &str) -> bool {
-        self.ready
-            && self.empty_head()
-            && search_key(applied).is_empty()
-            && self.pages.chain.next_cursor.is_none()
+    pub fn first_use(&self, filtered: bool) -> bool {
+        self.ready && self.empty_head() && !filtered && self.pages.chain.next_cursor.is_none()
     }
 
     /// A filtered miss says nothing about whether this owner has works.
-    pub fn no_results(&self, applied: &str) -> bool {
-        !self.first_use(applied) && self.empty_head()
+    pub fn no_results(&self, filtered: bool) -> bool {
+        !self.first_use(filtered) && self.empty_head()
     }
 }
 
@@ -328,7 +324,7 @@ mod tests {
         );
         assert_eq!(state.pages.works.len(), 2 * PAGE_SIZE);
         assert!(state.stale() && state.load_error.is_some());
-        assert!(!state.first_use("") && !state.no_results(""));
+        assert!(!state.first_use(false) && !state.no_results(false));
 
         let head = Ok(page(0, PAGE_SIZE, true));
         assert_eq!(
@@ -406,7 +402,7 @@ mod tests {
             ),
             (None, None)
         );
-        assert!(!state.first_use("") && !state.no_results(""));
+        assert!(!state.first_use(false) && !state.no_results(false));
 
         for error in [ApiError::Unauthenticated, ApiError::Forbidden] {
             let mut owner = Owner::new(scope(""));
@@ -437,22 +433,22 @@ mod tests {
     fn a_search_miss_and_a_new_account_have_distinct_empty_states() {
         let mut owner = Owner::new(scope(""));
         let mut state = AuthorWorkReads::new();
-        assert!(!state.first_use("") && !state.no_results(""));
+        assert!(!state.first_use(false) && !state.no_results(false));
         let empty = Ok(page(0, 0, false));
         assert!(read(&mut state, &mut owner, Intent::Initial, empty).is_some_and(Settled::loaded));
-        assert!(state.first_use("") && state.first_use("  ") && !state.no_results(""));
-        assert!(!state.first_use("biển") && state.no_results("biển"));
+        assert!(state.first_use(false) && !state.no_results(false));
+        assert!(!state.first_use(true) && state.no_results(true));
 
         // The retained empty head stays through a refresh of the same scope.
         let ticket = owner.begin(Intent::Refresh, None).unwrap();
         state.begin(Intent::Refresh);
-        assert!(state.first_use("") && state.refreshing());
+        assert!(state.first_use(false) && state.refreshing());
         assert_eq!(
             state.settle(&mut owner, &ticket, Err(ApiError::NotFound)),
             Some(Settled::Failed { restart: false })
         );
         // A missing owner is neither an empty corpus nor a search miss.
         assert!(!state.ready && state.load_error == Some(ApiError::NotFound));
-        assert!(!state.first_use("") && !state.no_results("") && !state.no_results("biển"));
+        assert!(!state.first_use(false) && !state.no_results(false) && !state.no_results(true));
     }
 }

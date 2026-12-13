@@ -618,7 +618,7 @@ fn AddWorksBody(
                 return view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" /> }.into_any();
             }
             let query = applied.get_untracked();
-            (s.first_use(&query) || s.no_results(&query))
+            s.empty_head()
                 .then(|| view! { <p class="vk-collections__pick-empty" role="status">{pick_empty(&query)}</p> })
                 .into_any()
         }}

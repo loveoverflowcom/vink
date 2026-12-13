@@ -11,6 +11,7 @@ Screen #desk — tìm lại và viết tiếp
   Region #heading — Bàn viết, Tạo bản thảo
   Region #drafts
     Region #draft-controls — tìm tiêu đề, Recent/Title, Tải lại
+      Row #draft-tools — Trạng thái, Sắp xếp
     Region #draft-scope — phạm vi toàn bộ bản thảo; số mục đang hiển thị
     Region #draft-results — các hàng theo thứ tự server, key=work_id
     Region #draft-continuation — Tải thêm / thử lại / hết / xem phần tiếp
@@ -23,6 +24,15 @@ Tìm vẫn gập dấu/case/NFC–NFD/Đ/whitespace, giữ dấu câu và “Ch�
 chỉ được bật khi consumer dùng API server. Input đang gõ khác query đã áp dụng: Enter hoặc
 submit commit cùng intent, composition không commit. Clear xóa và áp query rỗng khi không
 composing. Sort áp ngay với query đã commit; không nuốt chữ đang nhập.
+
+Delta [#1080](https://github.com/loveoverflowcom/vink/issues/1080) cho danh sách tác phẩm.
+Hai Select gốc dùng cùng kiểu trên nền sáng và tối, tự xuống hàng khi hẹp. Đổi “Trạng thái”
+bằng bàn phím hoặc chạm giữ focus trên ô chọn và đọc trang đầu theo tên đã gửi, thứ tự
+hiện tại và [trạng thái](../../../services/vink-app/contracts/http/v1/README.md#author-work-summaries-214).
+Giữ nguyên chữ đang soạn. Chọn “Mọi trạng thái” bỏ riêng điều kiện này. Xóa chữ trong ô
+tìm hoặc “Bỏ lọc tên” cạnh cụm từ chỉ bỏ điều kiện tên. “Xem tất cả tác phẩm” ở kết quả rỗng
+bỏ cả hai. Không khớp vẫn thấy công cụ, kể cả khi chỉ lọc trạng thái. Phản hồi của bộ lọc
+cũ không được nối vào danh sách mới.
 
 Mỗi trang 24 summaries, tối đa 10 trang trong phần đang hiển thị (240). Trước giới hạn là
 “Tải thêm”; khi còn cursor ở giới hạn là “Xem phần tiếp theo”: một intent rõ thay danh sách

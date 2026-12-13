@@ -979,15 +979,32 @@ pub fn drafts_path(
     path
 }
 
+#[cfg(any(feature = "browser", test))]
+fn author_works_path(
+    q: &str,
+    sort: crate::draft_list::DraftSort,
+    status: crate::author_works::StatusFilter,
+    limit: usize,
+    cursor: Option<&str>,
+) -> String {
+    let mut path =
+        drafts_path(q, sort, limit, cursor).replacen("/api/v1/drafts?", "/api/v1/author/works?", 1);
+    if status != crate::author_works::StatusFilter::ALL {
+        path.push_str("&status=");
+        path.push_str(status.value);
+    }
+    path
+}
+
 #[cfg(feature = "browser")]
 pub async fn search_author_works(
     q: &str,
     sort: crate::draft_list::DraftSort,
+    status: crate::author_works::StatusFilter,
     limit: usize,
     cursor: Option<&str>,
 ) -> Result<crate::contract::author_works::AuthorWorkList, ApiError> {
-    let path =
-        drafts_path(q, sort, limit, cursor).replacen("/api/v1/drafts?", "/api/v1/author/works?", 1);
+    let path = author_works_path(q, sort, status, limit, cursor);
     product_get(
         &crate::contract::proto::operations::PRODUCT_DRAFTS_LIST_AUTHOR_WORKS,
         &path,
@@ -1011,6 +1028,25 @@ pub async fn search_drafts(
 
 #[cfg(test)]
 mod private_draft_paths {
+    #[test]
+    fn author_status_is_optional_and_independent_of_title_and_cursor() {
+        use crate::{author_works::StatusFilter, draft_list::DraftSort};
+        let path = |status| {
+            super::author_works_path(
+                "&status=private",
+                DraftSort::Recent,
+                status,
+                24,
+                Some("abc"),
+            )
+        };
+        let base = "/api/v1/author/works?q=%26status%3Dprivate&sort=recent&limit=24&cursor=abc";
+        assert_eq!(path(StatusFilter::ALL), base);
+        for filter in &StatusFilter::OPTIONS[1..] {
+            assert_eq!(path(*filter), format!("{base}&status={}", filter.value));
+        }
+    }
+
     #[test]
     fn query_and_cursor_cannot_add_an_owner_or_change_the_page_size() {
         assert_eq!(
