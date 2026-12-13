@@ -114,6 +114,7 @@ pub enum Reason {
     SourceTimeout,
     SourceLock,
     SourceStorage,
+    IdentityUnavailable,
     ReadTimeout,
     ReadFailed,
     ReadCapacity,
@@ -132,6 +133,7 @@ impl Reason {
         match self {
             Self::SourceTimeout => "source_timeout",
             Self::SourceLock => "source_lock",
+            Self::IdentityUnavailable => "identity_unavailable",
             Self::SourceStorage => "source_storage",
             Self::ReadTimeout => "read_timeout",
             Self::ReadFailed => "read_failed",
@@ -149,6 +151,7 @@ impl Reason {
         match wire::Reason::try_from(value) {
             Ok(wire::Reason::SourceTimeout) => Self::SourceTimeout,
             Ok(wire::Reason::SourceLock) => Self::SourceLock,
+            Ok(wire::Reason::IdentityUnavailable) => Self::IdentityUnavailable,
             Ok(wire::Reason::SourceStorage) => Self::SourceStorage,
             Ok(wire::Reason::ReadTimeout) => Self::ReadTimeout,
             Ok(wire::Reason::ReadFailed) => Self::ReadFailed,
@@ -675,10 +678,7 @@ pub(crate) mod tests {
         assert_eq!(endorsed.len(), 1);
         assert_eq!(endorsed[0].title, "[Mẫu] Mưa trên phố cũ");
         assert_eq!((endorsed[0].value, endorsed[0].replies), (12, None));
-        assert_eq!(
-            json.members.new_accounts.status.state,
-            State::NotImplemented
-        );
+        assert_eq!(json.members.new_accounts.shown(), Some(14));
         let groups: Vec<_> = json
             .views
             .by_form

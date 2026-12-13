@@ -409,6 +409,10 @@ async fn search_rows(pool: &PgPool) {
 }
 
 async fn fixture_rows(pool: &PgPool) {
+    sqlx::raw_sql("DELETE FROM analytics_account_days;
+        INSERT INTO analytics_account_days SELECT date '2026-12-10' - n, CASE WHEN n <= 7 THEN 2 ELSE 1 END FROM generate_series(0,39) n;
+        UPDATE analytics_source_state SET disabled_at=NULL, watermark='2026-12-10 04:56Z', coverage_from='2026-11-01 00:00Z' WHERE source='identity_accounts'")
+        .execute(pool).await.unwrap();
     let catalog: i64 = sqlx::query_scalar("SELECT count(*) FROM tags WHERE id = $1")
         .bind(tag(1))
         .fetch_one(pool)
@@ -751,17 +755,13 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
             site["status"]["reason"].as_str().map(str::to_owned),
         )
     };
-    let unshipped = |body: &Value| {
-        let cell = &body["members"]["new_accounts"];
-        assert_eq!(cell["status"]["state"], "not_implemented", "{cell}");
-        assert!(cell["value"].is_null());
-        assert_eq!(body["traffic"]["dashboard_url"], TRAFFIC);
-    };
-
     // Before the first pass: not collected, never 0; the content block shares the source.
     let body = week(&app).await;
     assert_eq!(state(&body), ("not_collected".into(), None));
-    unshipped(&body);
+    assert_eq!(
+        body["members"]["new_accounts"]["status"]["state"],
+        "not_collected"
+    );
     // #1035: search samples have their own state, written by the serving process.
     let search = &body["search"]["empty_results"];
     assert_eq!(search["status"]["state"], "not_collected", "{search}");
@@ -859,7 +859,7 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         state(&body),
         ("unavailable".into(), Some("read_failed".into()))
     );
-    unshipped(&body);
+    assert_eq!(body["members"]["new_accounts"]["value"], 14);
     assert_eq!(body["responses"]["root_comments"]["value"], 21);
     assert_eq!(body["search"]["empty_results"]["denominator"], 500);
     assert_eq!(
@@ -899,4 +899,58 @@ async fn staff_analytics_overview_keeps_each_source_state_in_its_block(pool: PgP
         week(&app).await["views"]["site"]["status"]["state"],
         "partial"
     );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn identity_outage_hides_only_registrations_and_recovery_replaces_the_window(pool: PgPool) {
+    use rollup::accounts;
+    seed(&pool).await;
+    seat(&pool, ADMIN).await;
+    fixture_rows(&pool).await;
+    let app = analytics_app(&pool, at_now());
+    let mut before = week(&app).await;
+    assert_eq!(before["members"]["new_accounts"]["value"], 14);
+    assert_eq!(before["members"]["contributors_day"]["value"], 6);
+    // Keep the fixture independent of the host clock when the database dates precede NOW.
+    sqlx::query("UPDATE analytics_source_state SET watermark=now()-interval '1 minute' WHERE source='identity_accounts'")
+        .execute(&pool).await.unwrap();
+    let previous = accounts::read(&pool, 2000).await.unwrap().source.watermark;
+    accounts::request(&pool, Bounds::default()).await.unwrap();
+    let stopped = vink_app::identity::IdentityClient::new(
+        std::env::temp_dir().join(Uuid::new_v4().to_string()),
+        0,
+    );
+    vink_app::analytics_accounts::refresh(&pool, Some(&stopped))
+        .await
+        .unwrap();
+    let after = week(&app).await;
+    let cell = &after["members"]["new_accounts"];
+    assert_eq!(cell["status"]["state"], "unavailable");
+    assert_eq!(cell["status"]["reason"], "identity_unavailable");
+    assert!(cell["value"].is_null());
+    before["members"]["new_accounts"] = cell.clone();
+    assert_eq!(before, after);
+    assert_eq!(
+        accounts::read(&pool, 2000).await.unwrap().source.watermark,
+        previous
+    );
+    assert!(accounts::claim(&pool).await.unwrap().is_none());
+
+    accounts::request(&pool, Bounds::default()).await.unwrap();
+    let claim = accounts::claim(&pool).await.unwrap().unwrap();
+    assert!(accounts::claim(&pool).await.unwrap().is_none());
+    let first = claim.range().first();
+    claim.finish(&pool, Some(vec![3; 90])).await.unwrap();
+    let recovered = accounts::read(&pool, 2000).await.unwrap();
+    assert_eq!(recovered.source.failure, None);
+    assert_eq!(recovered.days.len(), 90);
+    assert_eq!(recovered.days[&first], 3);
+
+    accounts::request(&pool, Bounds::default()).await.unwrap();
+    let late = accounts::claim(&pool).await.unwrap().unwrap();
+    rollup::mark_disabled(&pool).await.unwrap();
+    late.finish(&pool, Some(vec![99; 90])).await.unwrap();
+    let disabled = accounts::read(&pool, 2000).await.unwrap();
+    assert!(disabled.source.job_disabled);
+    assert_eq!(disabled.days, recovered.days);
 }

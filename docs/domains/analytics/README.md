@@ -84,7 +84,7 @@ Mức tăng tuyệt đối và % 7 ngày so với 7 ngày trước của nhóm h
 
 ### ANL-06 · Tài khoản mới và người đóng góp
 
-“Tài khoản mới” là số tổng theo ngày Identity xuất qua hợp đồng private. “Thành viên có đóng góp” là số principal khác nhau có ít nhất một bài công khai lần đầu hoặc một nhận xét/phản hồi công khai hợp lệ trong kỳ, đo ở App. DAU/WAU/MAU của người đóng góp là DISTINCT trên toàn cửa sổ 1/7/30 ngày, không cộng ngày. Đọc thầm, refresh, login, autosave và thao tác Staff không phải đóng góp. Không cộng hai tập để ra unique. Thiếu nguồn Identity thì ô đó báo chưa có nguồn, phần App chạy độc lập.
+“Tài khoản mới” là số tổng theo ngày Identity xuất qua hợp đồng private. “Thành viên có đóng góp” là số principal khác nhau có ít nhất một bài công khai lần đầu hoặc một nhận xét/phản hồi công khai hợp lệ trong kỳ, đo ở App. DAU/WAU/MAU của người đóng góp là DISTINCT trên toàn cửa sổ 1/7/30 ngày, không cộng ngày. Đọc thầm, refresh, login, autosave và thao tác Staff không phải đóng góp. Không cộng hai tập để ra unique. Khi RPC thống kê Identity lỗi, ô tài khoản mới báo `unavailable` và phần App chạy độc lập.
 
 - **Nghiệm thu** — Một người nhiều tương tác nhiều ngày cho DISTINCT đúng; Identity mất kết nối thì các khối App còn dùng được.
 - **Phạm vi lát triển khai gốc** — #1033 (App), #1034 (Identity)
@@ -248,7 +248,7 @@ Số nhận xét gốc và phản hồi hiện còn công khai có `created_at` 
 
 ### ANL-M-10 · Tài khoản mới
 
-Số tài khoản Identity đã commit có `created_at` thuộc ngày Việt Nam, do Identity tổng hợp và xuất qua hợp đồng private. Đơn vị: tài khoản. Quy tắc với tài khoản đã vô hiệu chờ ANL-OD-01.
+Số tài khoản Identity đã commit có `created_at` thuộc ngày Việt Nam, do Identity tổng hợp và xuất qua hợp đồng private. Đơn vị: tài khoản. Theo phương án R1 của ANL-OD-01, giữ số đăng ký lịch sử kể cả khi tài khoản về sau bị vô hiệu hóa hoặc xóa.
 
 - **Nghiệm thu** — Bucket khớp tài khoản đã commit qua nửa đêm Việt Nam; Identity mất kết nối thì ô báo `unavailable`.
 - **Phạm vi lát triển khai gốc** — #1034

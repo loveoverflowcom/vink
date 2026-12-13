@@ -239,12 +239,12 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Nguồn sự thật | `accounts.created_at` ([migration](../../../services/vink-identity/migrations/20261107000000_email_code_authority.sql#L7-L11)) |
 | Owner | Identity |
 | Quần thể | Tài khoản đã commit. Identity không biết ghế Staff, nên số này gồm cả tài khoản sau đó được bổ nhiệm Staff. |
-| Loại trừ | Hàng bị xóa trong cùng transaction đăng ký (đã có ở owner). Tài khoản đã vô hiệu: chờ **ANL-OD-01**. |
+| Loại trừ | Hàng bị xóa trong cùng transaction đăng ký (đã có ở owner). Giữ đăng ký lịch sử khi về sau tài khoản bị vô hiệu hóa hoặc xóa theo **ANL-OD-01**. Dữ liệu mẫu chỉ nạp ở local, không suy loại tài khoản từ principal. |
 | Mốc thời gian | `created_at` (giờ bắt đầu transaction tạo tài khoản) |
 | Múi giờ | Identity cắt ngày theo `Asia/Ho_Chi_Minh` |
 | Chống trùng | Một hàng mỗi tài khoản |
 | Kỳ so sánh | Chung |
-| Thiếu dữ liệu | Identity không trả lời → `unavailable`; App chưa có client → `not_implemented`. |
+| Thiếu dữ liệu | Identity không trả lời → `unavailable`. Trước lần thu đầu tiên → `not_collected`. |
 | Riêng tư / ẩn ô | Chỉ số theo ngày, không account/session; không ẩn ô |
 | Độ trễ | Watermark riêng; mục tiêu như nguồn App |
 | Backfill | 90 ngày qua RPC theo cửa sổ giới hạn |
@@ -321,7 +321,7 @@ Ví dụ, ngày 10/12/2026, kỳ 7 ngày trọn từ 03 đến 09/12 lấy D7 c�
 | --- | --- | --- |
 | ANL-M-01, M-04, M-05, M-06, M-07, M-08, M-09, M-11, M-12 | Làm được từ dữ liệu có sẵn | Bảng owner hiện có trong DB App; chỉ cần job và rollup `analytics_*` |
 | ANL-M-02, M-03 | Có sẵn, cần chốt quy tắc gán | Taxonomy V2 có `form`/`theme`; quy tắc gán ghi ở [#1031](implementation.md#nhóm-và-xu-hướng-nội-dung-1031) |
-| ANL-M-10 | Cần hợp đồng mới | App không đọc DB Identity; cần RPC private số theo ngày (#1034) |
+| ANL-M-10 | RPC private | App nhận số theo ngày từ Identity (#1034) |
 | ANL-M-13 | Cần tín hiệu mới | Không có nguồn bền; cần bộ đếm thụ động (#1035) |
 | Traffic (ANL-09) | Không đủ quyền / chưa xác minh | Zone/dataset Cloudflare `UNKNOWN`; R1 chỉ là liên kết tùy chọn |
 | Lượt xem theo tên tác phẩm, Thấm/xem từng bài | Không đủ quyền | VIEW-07 dành số từng bài cho tác giả; cần delta quyền |
@@ -331,7 +331,7 @@ Ví dụ, ngày 10/12/2026, kỳ 7 ngày trọn từ 03 đến 09/12 lấy D7 c�
 
 | ID | Câu hỏi | Phương án | Trạng thái |
 | --- | --- | --- | --- |
-| ANL-OD-01 | “Tài khoản mới” có tính tài khoản về sau bị vô hiệu/xóa không? Identity xóa tài khoản bằng `disabled_at` và giữ hàng ([deletion.rs](../../../services/vink-identity/src/accounts/deletion.rs#L222)). | Giữ số đăng ký lịch sử: đếm theo `created_at`, không trừ tài khoản vô hiệu về sau. Số này chỉ là số tổng nên không giữ thêm dữ liệu cá nhân. Không dùng số tài khoản còn hiệu lực thay cho số đăng ký. | Nhãn và chú thích của ô ở #1034; không chặn RPC hay các lát khác |
+| ANL-OD-01 | “Tài khoản mới” có tính tài khoản về sau bị vô hiệu/xóa không? Identity xóa tài khoản bằng `disabled_at` và giữ hàng ([deletion.rs](../../../services/vink-identity/src/accounts/deletion.rs#L222)). | Giữ số đăng ký lịch sử: đếm theo `created_at`, không trừ tài khoản vô hiệu về sau. Số này chỉ là số tổng nên không giữ thêm dữ liệu cá nhân. Không dùng số tài khoản còn hiệu lực thay cho số đăng ký. | Áp dụng ở #1034 theo phương án R1. VDR vẫn chờ ký. |
 | ANL-OD-02 | Loại seed/test thế nào khi `principals` không có metadata nhận diện ([migration](../../../services/vink-app/migrations/20261030000000_literary_core.sql#L6-L10))? | R1 không loại theo từng principal và không suy từ email, tên hay ID. [Lệnh `dev-seed`](../../../services/vink-app/src/main.rs#L663-L670) từ chối chạy ngoài profile local. Ở local, đóng góp công khai hợp lệ từ dữ liệu mẫu vẫn được tính và Admin ghi rõ giới hạn này. | Áp dụng cho #1033 theo phương án R1. VDR vẫn chờ ký. |
 
 CHOICE-01 (nguồn lượt xem, #1026) và CHOICE-02 (bộ đếm Search, #1035) là lựa chọn kỹ thuật, chốt bằng số đo trong lát tương ứng. CHOICE-02 chọn A, bộ đếm hữu hạn trong bộ nhớ ([số đo](implementation.md#choice-02--bộ-đếm-search)).

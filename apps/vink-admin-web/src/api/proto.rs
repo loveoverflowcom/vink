@@ -257,12 +257,9 @@ mod tests {
             .map(|row| (row.rank, row.value, row.root_comments, row.replies))
             .collect();
         assert_eq!(top, [(1, 13, Some(4), Some(9))]);
-        let unshipped = overview.members.unwrap().new_accounts.unwrap();
-        assert_eq!(
-            unshipped.status.unwrap().state(),
-            analytics::State::NotImplemented
-        );
-        assert_eq!(unshipped.value, None);
+        let accounts = overview.members.unwrap().new_accounts.unwrap();
+        assert_eq!(accounts.status.unwrap().state(), analytics::State::Observed);
+        assert_eq!(accounts.value, Some(14));
         assert!(overview.traffic.unwrap().dashboard_url.is_some());
     }
 }

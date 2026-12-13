@@ -447,6 +447,7 @@ async fn upgraded_s04_database_starts_at_separate_full_boundaries(pool: PgPool) 
             ANALYTICS_RESPONSES_MIGRATION,
             ANALYTICS_CONTRIBUTORS_MIGRATION,
             ANALYTICS_SEARCH_MIGRATION,
+            ANALYTICS_ACCOUNTS_MIGRATION,
         ]
     );
     let from: OffsetDateTime =

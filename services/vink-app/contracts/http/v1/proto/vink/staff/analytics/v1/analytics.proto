@@ -65,6 +65,7 @@ enum Reason {
   REASON_NOT_COMPUTED = 10;
   // The App runs with search sampling switched off (`VINK_ANALYTICS_SEARCH=disabled`, #1035).
   REASON_COLLECTION_DISABLED = 11;
+  REASON_IDENTITY_UNAVAILABLE = 12;
 }
 
 message Status {

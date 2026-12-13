@@ -38,6 +38,7 @@ impl From<ReasonDto> for pb::Reason {
         match reason {
             ReasonDto::SourceTimeout => Self::SourceTimeout,
             ReasonDto::SourceLock => Self::SourceLock,
+            ReasonDto::IdentityUnavailable => Self::IdentityUnavailable,
             ReasonDto::SourceStorage => Self::SourceStorage,
             ReasonDto::ReadTimeout => Self::ReadTimeout,
             ReasonDto::ReadFailed => Self::ReadFailed,

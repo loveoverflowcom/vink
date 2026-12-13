@@ -58,6 +58,7 @@ pub(crate) enum ReasonDto {
     SourceTimeout,
     SourceLock,
     SourceStorage,
+    IdentityUnavailable,
     ReadTimeout,
     ReadFailed,
     ReadCapacity,
@@ -128,10 +129,6 @@ impl StatusDto {
             covered_until: covered.map(|span| instant(span.end)),
             reason: facts.reason.filter(|_| explains),
         }
-    }
-
-    pub(crate) fn not_implemented() -> Self {
-        Self::new(Status::NotImplemented, SourceFacts::default())
     }
 }
 
@@ -223,15 +220,6 @@ impl CountDto {
             status: StatusDto::new(cell.status(), facts),
             value: None,
             change,
-        }
-    }
-
-    /// A number whose slice has not shipped. Compared numbers say why they are not compared.
-    pub(crate) fn not_implemented(compared: Option<ComparisonDto>) -> Self {
-        Self {
-            status: StatusDto::not_implemented(),
-            value: None,
-            change: compared.map(ChangeDto::reason),
         }
     }
 }

@@ -356,6 +356,7 @@ pub enum Reason {
     NotComputed = 10,
     /// The App runs with search sampling switched off (`VINK_ANALYTICS_SEARCH=disabled`, #1035).
     CollectionDisabled = 11,
+    IdentityUnavailable = 12,
 }
 impl Reason {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -376,6 +377,7 @@ impl Reason {
             Self::JobDisabled => "REASON_JOB_DISABLED",
             Self::NotComputed => "REASON_NOT_COMPUTED",
             Self::CollectionDisabled => "REASON_COLLECTION_DISABLED",
+            Self::IdentityUnavailable => "REASON_IDENTITY_UNAVAILABLE",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -393,6 +395,7 @@ impl Reason {
             "REASON_JOB_DISABLED" => Some(Self::JobDisabled),
             "REASON_NOT_COMPUTED" => Some(Self::NotComputed),
             "REASON_COLLECTION_DISABLED" => Some(Self::CollectionDisabled),
+            "REASON_IDENTITY_UNAVAILABLE" => Some(Self::IdentityUnavailable),
             _ => None,
         }
     }

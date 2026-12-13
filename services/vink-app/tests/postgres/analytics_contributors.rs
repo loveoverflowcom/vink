@@ -658,6 +658,12 @@ async fn the_contributors_migration_rolls_back_and_reapplies_over_populated_data
         .await
         .unwrap();
     sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20270102000000_analytics_accounts.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
         "../../migrations-rollback/20261231000000_analytics_contributors.down.sql"
     ))
     .execute(&pool)

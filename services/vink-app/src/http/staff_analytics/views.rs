@@ -71,6 +71,7 @@ pub(super) const fn source_reason(failure: Failure) -> ReasonDto {
     match failure {
         Failure::Timeout => ReasonDto::SourceTimeout,
         Failure::Lock => ReasonDto::SourceLock,
+        Failure::Identity => ReasonDto::IdentityUnavailable,
         Failure::Storage => ReasonDto::SourceStorage,
     }
 }

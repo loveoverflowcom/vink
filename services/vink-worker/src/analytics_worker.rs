@@ -81,6 +81,11 @@ impl AnalyticsWorker {
                 break;
             }
             let started = tokio::time::Instant::now();
+            // Only App mounts the Identity socket. Request its pass independently of views.
+            let accounts = analytics::accounts::request(&self.pool, self.settings.bounds).await;
+            if let Err(failure) = accounts {
+                tracing::warn!(%failure, "analytics account request failed");
+            }
             let views = analytics::pass(&self.pool, self.settings.bounds, Clock::Database).await;
             match &views {
                 Ok(Pass::Done(report)) => tracing::info!(
@@ -145,7 +150,11 @@ impl AnalyticsWorker {
                     "analytics contributors pass failed; numbers keep their last watermark"
                 ),
             }
-            let wait = if views.is_err() || responses.is_err() || contributed.is_err() {
+            let wait = if accounts.is_err()
+                || views.is_err()
+                || responses.is_err()
+                || contributed.is_err()
+            {
                 let wait = retry;
                 retry = (retry * 2).min(self.settings.interval);
                 wait

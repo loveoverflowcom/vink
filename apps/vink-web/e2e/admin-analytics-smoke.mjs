@@ -187,14 +187,15 @@ function sourceContent(first, last) {
 }
 
 const sourceState = () => {
-  const [failure, watermark, disabled, responses, contributors] = sql(
+  const [failure, watermark, disabled, responses, contributors, accounts] = sql(
     `SELECT coalesce(failure, ''), coalesce(watermark::text, ''), disabled_at IS NOT NULL,
             (SELECT coalesce(watermark::text, '') FROM analytics_source_state WHERE source = 'responses'),
-            (SELECT coalesce(watermark::text, '') FROM analytics_source_state WHERE source = 'contributors')
+            (SELECT coalesce(watermark::text, '') FROM analytics_source_state WHERE source = 'contributors'),
+            (SELECT coalesce(watermark::text, '') FROM analytics_source_state WHERE source = 'identity_accounts')
        FROM analytics_source_state WHERE source = 'views';`,
   ).split('|');
   // #1032/#1033: the watermarks of the job's other sources, which run after the views.
-  return { failure, watermark, disabled: disabled === 't', responses, contributors };
+  return { failure, watermark, disabled: disabled === 't', responses, contributors, accounts };
 };
 
 // ---- the real worker ---------------------------------------------------------------------------
@@ -245,7 +246,7 @@ async function failedPass(logDir) {
                               AND l.relation = 'analytics_view_days'::regclass;`) === '1', 'lock holder');
     // The other sources run after the failed views pass in the same tick, each on its own lease.
     return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' },
-      (s) => s.failure === 'lock' && s.responses !== '' && s.contributors !== '', 'a pass failed on the lock');
+      (s) => s.failure === 'lock' && s.responses !== '' && s.contributors !== '' && s.accounts !== '', 'a pass failed on the lock');
   } finally {
     sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
     await stop(holder);
@@ -325,8 +326,7 @@ const vnTime = (instant) => {
 };
 const viCount = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const VALUE_STATES = ['observed', 'partial', 'stale'];
-// #1033: the members block has numbers except new accounts (#1034).
-const UNSHIPPED = ['analytics-members-new-accounts'];
+const ACCOUNTS = 'analytics-members-new-accounts';
 // #1035: the serving App samples its own searches; the search block has its own source.
 const SEARCH_TILES = ['analytics-search-empty', 'analytics-search-dropped'];
 const searchGroupRows = (page) => page.eval("document.getElementById('analytics-search-groups')?.dataset.rows ?? null");
@@ -563,13 +563,13 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       ui['analytics-views-site'].value_text === 'Không đọc được nguồn' &&
       ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.'),
     '#1030 AC-03: a source that failed before any pass reads “Không đọc được nguồn” with its reason');
-    check(UNSHIPPED.every((id) => ui[id]?.state === 'not_implemented' && ui[id].value_text === 'Chưa có nguồn') &&
+    check(ui[ACCOUNTS]?.state === 'observed' && ui[ACCOUNTS].value === String(api.members.new_accounts.value) &&
       BLOCK_TILES.content.every((id) => ui[id]?.state === 'unavailable' && ui[id].value_text === 'Không đọc được nguồn') &&
       BLOCK_TILES.responses.every((id) => ui[id]?.state === 'observed') &&
       CONTRIBUTOR_COUNTS.every((id) => ui[id]?.state === 'observed') &&
       CONTRIBUTOR_RATES.every((id) => !['not_implemented', 'unavailable', 'disabled'].includes(ui[id]?.state)) &&
       SEARCH_TILES.every((id) => !['not_implemented', 'unavailable', 'disabled'].includes(ui[id]?.state)),
-      '#1030–#1035 AC-03: the content block shares the failed source; responses, contributors and search have their own sources, which passed; the numbers without a source still render, each “Chưa có nguồn”');
+      '#1030–#1035 AC-03: the content block shares the failed source; responses, contributors and search have their own sources, which passed; Identity registrations are independent');
     {
       const shown = VALUE_STATES.includes(api.search.empty_results.status.state);
       const rows = await searchGroupRows(staff);
@@ -734,7 +734,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     // The App names a source's failure only beside a number it left old or missing; this one is fresh.
     check(api.views.site.status.state === 'partial' && !api.views.site.status.reason &&
       ui['analytics-views-site'].value === String(monthTotal) &&
-      UNSHIPPED.every((id) => ui[id].state === 'not_implemented') &&
+      ui[ACCOUNTS].state === 'observed' &&
       BLOCK_TILES.responses.every((id) => VALUE_STATES.includes(ui[id].state)) &&
       CONTRIBUTOR_COUNTS.every((id) => VALUE_STATES.includes(ui[id].state)),
     '#1030 AC-03: after a failed pass the last numbers stay, still fresh so without a reason; other blocks unchanged');

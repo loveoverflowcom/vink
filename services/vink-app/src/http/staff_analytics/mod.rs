@@ -13,6 +13,7 @@
 //! `unavailable` with a finite reason. `VINK_STAFF_ANALYTICS=disabled` stops serving numbers
 //! without reading the database.
 
+mod accounts;
 mod content;
 mod dto;
 mod groups;
@@ -34,9 +35,9 @@ pub(crate) use dto::*;
 
 use super::wire::Wired;
 use super::{ApiError, AppState, StaffAdmin};
-use crate::domain::analytics::compare::compare;
+
 use crate::domain::analytics::period::Period;
-use crate::domain::analytics::reading::{Cell, Status};
+use crate::persistence::analytics::accounts::AccountsRead;
 use crate::persistence::analytics::{self, Failure};
 use content::ContentInput;
 use members::ContributorsInput;
@@ -176,7 +177,12 @@ async fn overview(
         Read::Failed(reason) => SearchInput::Failed(reason),
         Read::Done(read) => SearchInput::Read(read),
     };
+    let accounts_input = read_block(analytics, "identity_accounts", || {
+        analytics::accounts::read(pool, STATEMENT_TIMEOUT_MS)
+    })
+    .await;
     let inputs = Inputs {
+        accounts: &accounts_input,
         views: &views_input,
         content: &content_input,
         responses: &responses_input,
@@ -228,6 +234,7 @@ where
 /// What each block's read obtained.
 #[derive(Clone, Copy)]
 struct Inputs<'a> {
+    accounts: &'a Read<AccountsRead>,
     views: &'a ViewsInput,
     content: &'a ContentInput,
     responses: &'a ResponsesInput,
@@ -251,9 +258,6 @@ fn overview_dto(
         Some(Period::Whole(range)) => Some(range),
         _ => None,
     };
-    let unshipped = Cell::<u64>::without_value(Status::NotImplemented);
-    let compared = ChangeDto::new(compare(period, &unshipped, &unshipped))
-        .map_or(ComparisonDto::Unavailable, |change| change.comparison);
     OverviewDto {
         period: period_dto,
         first_day: day(first),
@@ -263,7 +267,12 @@ fn overview_dto(
         views: views::block(period, inputs.views, now),
         content: content::block(period, inputs.content, now),
         responses: responses::block(period, inputs.responses, now),
-        members: members::block(period, compared, inputs.contributors, now),
+        members: members::block(
+            period,
+            accounts::count(period, inputs.accounts, now),
+            inputs.contributors,
+            now,
+        ),
         search: search::block(period, inputs.search, now),
         traffic: TrafficLinkDto {
             dashboard_url: traffic_url.map(str::to_owned),

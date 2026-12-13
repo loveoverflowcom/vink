@@ -41,6 +41,7 @@ pub fn reason_label(reason: Reason) -> &'static str {
     match reason {
         Reason::SourceTimeout => "Lượt tổng hợp gần nhất chạy quá thời gian cho phép.",
         Reason::SourceLock => "Lượt tổng hợp gần nhất không lấy được khóa kịp.",
+        Reason::IdentityUnavailable => "Không đọc được số tài khoản từ Identity.",
         Reason::SourceStorage => "Lượt tổng hợp gần nhất không dùng được cơ sở dữ liệu.",
         Reason::ReadTimeout => "Lần đọc này quá thời gian cho phép.",
         Reason::ReadFailed => "Lần đọc này không dùng được cơ sở dữ liệu.",
@@ -176,7 +177,8 @@ pub fn rate_shown_or(rate: &Rate, empty: &'static str) -> Shown {
 }
 
 /// What the members block counts (#1033; ANL-M-11/12, ANL-OD-02), under its tiles.
-pub const MEMBERS_NOTES: [&str; 2] = [
+pub const MEMBERS_NOTES: [&str; 3] = [
+    "Tài khoản mới tính theo ngày đăng ký ở Việt Nam, kể cả tài khoản về sau bị vô hiệu hóa, bị xóa hoặc được bổ nhiệm Staff. Một người có thể vừa đăng ký vừa đóng góp nên không cộng hai số này.",
     "Mỗi ngày, một người được tính một lần nếu có tác phẩm công khai lần đầu hoặc có nhận xét, \
      phản hồi viết trong ngày còn công khai. Lượt đọc, Thấm, lưu bài và thao tác Staff không tính \
      là đóng góp. Ở môi trường thử nghiệm, số liệu gồm cả đóng góp từ dữ liệu mẫu.",
@@ -883,7 +885,7 @@ mod tests {
             return_notes(Period::Last7Days, &members.return_day_30)[0],
             "Thiếu một phần: chỉ phủ từ 00:00, 06/12/2026 đến trước 00:00, 10/12/2026 (giờ Việt Nam)"
         );
-        assert_eq!(members.new_accounts.status.state, State::NotImplemented);
+        assert_eq!(members.new_accounts.shown(), Some(14));
         // #1032: one Top row per table; the comments split into roots and replies.
         let commented = &overview.responses.top_commented.shown_top()[0];
         assert_eq!(
@@ -962,7 +964,8 @@ mod tests {
 
     #[test]
     fn members_explain_exclusions_sample_data_and_the_return_period() {
-        let [activity, returns] = MEMBERS_NOTES;
+        let [accounts, activity, returns] = MEMBERS_NOTES;
+        assert!(accounts.contains("không cộng"));
         assert!(
             activity.contains("Lượt đọc, Thấm, lưu bài và thao tác Staff không tính là đóng góp")
         );

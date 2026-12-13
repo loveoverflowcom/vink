@@ -230,3 +230,16 @@ The product server keeps these private operations closed (`501 authority_not_con
 App kiểm ghế trước khi gọi và đọc lại ghế cùng snapshot trả kết quả. Identity xác minh credential
 Staff và chỉ trả subject của email đã xác minh trùng khớp, hoặc `null`. Cookie Product bị từ chối.
 [Fixture subject](fixtures/staff.member.subject.json).
+
+## Tài khoản mới theo ngày Việt Nam (#1034)
+
+`GET /identity/v1/statistics/accounts-created?from=2026-12-01&until=2026-12-04`
+dùng socket và UID của App như các phép đọc v1, với hạn 2 giây và `no-store`.
+Hai ngày ISO bắt buộc tạo khoảng nửa mở từ `from` đến trước `until`, dài 1–90 ngày.
+Sai UID trả 401, sai khoảng trả 400. Lỗi phụ thuộc và quá hạn dùng lỗi v1.
+
+[JSON](fixtures/accounts_created.json) và [Protobuf](fixtures/accounts_created.pb)
+trả đúng một cặp ngày và số cho từng ngày tăng dần, kể cả ngày có 0 đăng ký.
+Một truy vấn đếm các hàng đã commit theo `accounts.created_at` ở `Asia/Ho_Chi_Minh`,
+kể cả khi tài khoản về sau bị vô hiệu hóa hoặc xóa. Không gửi định danh, phiên hay
+quyền Staff. App từ chối cửa sổ thiếu ngày, sai thứ tự hoặc thiếu số.

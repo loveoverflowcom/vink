@@ -150,3 +150,66 @@ async fn an_app_history_in_the_database_is_diverged_not_current(pool: PgPool) {
         "a foreign history is never migrated"
     );
 }
+
+#[sqlx::test]
+async fn accounts_created_by_vietnam_day(pool: PgPool) {
+    let mut rollback = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO accounts (id, created_at) VALUES (gen_random_uuid(), '2026-12-02 17:00Z')",
+    )
+    .execute(&mut *rollback)
+    .await
+    .unwrap();
+    rollback.rollback().await.unwrap();
+    sqlx::query("WITH created AS (INSERT INTO accounts (id, created_at, disabled_at) VALUES
+        (gen_random_uuid(), '2026-12-01 16:59:59.999999Z', now()),
+        (gen_random_uuid(), '2026-12-01 17:00Z', NULL),
+        (gen_random_uuid(), '2026-12-02 16:59Z', NULL),
+        (gen_random_uuid(), '2026-12-03 17:00Z', NULL) RETURNING *) INSERT INTO account_emails SELECT id, id::text || '@example.test', created_at FROM created")
+        .execute(&pool).await.unwrap();
+    let get = |uid, until: &str, accept: &'static str| {
+        let uri = format!("/identity/v1/statistics/accounts-created?from=2026-12-01&until={until}");
+        app(pool.clone(), Some(uid)).oneshot(
+            Request::get(uri)
+                .header("accept", accept)
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    let json = "application/json";
+    assert_eq!(
+        get(CALLER + 1, "2026-12-04", json).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    for until in [
+        "2026-12-01",
+        "2027-03-02",
+        "2026-12-32",
+        "2026-12-02&email=a",
+    ] {
+        assert_eq!(
+            get(CALLER, until, json).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    for accept in [json, "application/protobuf"] {
+        let response = get(CALLER, "2026-12-04", accept).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        if accept == json {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&bytes).unwrap(),
+                serde_json::from_str::<Value>(include_str!(
+                    "../contracts/rpc/v1/fixtures/accounts_created.json"
+                ))
+                .unwrap()
+            );
+        } else {
+            assert_eq!(
+                &bytes[..],
+                include_bytes!("../contracts/rpc/v1/fixtures/accounts_created.pb")
+            );
+        }
+    }
+}

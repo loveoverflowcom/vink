@@ -3986,6 +3986,27 @@ proto_fixtures = ["account_deletion.pending.pb", "error.caller_unauthenticated.p
 cacheable = false
 
 [[operation]]
+operation_id = "identity-rpc.identity.accounts_created"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "GET"
+path = "/identity/v1/statistics/accounts-created"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["accounts_created.json", "error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "accounts_created_by_vietnam_day"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_response = "vink.identity.rpc.v1.AccountsCreatedResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["accounts_created.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+cacheable = false
+
+[[operation]]
 operation_id = "identity-rpc.identity.account_deletion_finish"
 domain = "identity"
 owner = "services/vink-identity/src/http.rs"

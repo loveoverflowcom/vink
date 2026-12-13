@@ -456,6 +456,23 @@ pub struct ProductSessionReferenceResponse {
     #[prost(string, optional, tag = "1")]
     pub subject: ::core::option::Option<::prost::alloc::string::String>,
 }
+/// GET /identity/v1/statistics/accounts-created?from=YYYY-MM-DD&until=YYYY-MM-DD
+/// Vietnam days [from, until), including explicit zeros.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct AccountsCreatedResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub days: ::prost::alloc::vec::Vec<accounts_created_response::Day>,
+}
+/// Nested message and enum types in `AccountsCreatedResponse`.
+pub mod accounts_created_response {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Day {
+        #[prost(string, tag = "1")]
+        pub day: ::prost::alloc::string::String,
+        #[prost(uint64, optional, tag = "2")]
+        pub count: ::core::option::Option<u64>,
+    }
+}
 /// Purpose for which an Identity session is issued or verified (#744).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]

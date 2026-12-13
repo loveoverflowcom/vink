@@ -11,6 +11,8 @@ pub use vink_app_runtime::{config, evaluation_settings, runtime};
 #[cfg(feature = "api")]
 pub mod account_deletion;
 #[cfg(feature = "api")]
+pub mod analytics_accounts;
+#[cfg(feature = "api")]
 pub mod analytics_search;
 #[cfg(feature = "api")]
 pub mod dev_seed;

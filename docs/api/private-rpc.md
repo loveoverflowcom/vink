@@ -178,6 +178,14 @@ Unix peer UID của App và credential Staff hiện hành. Tra đúng email đã
 - Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
 - Fixture: [staff.member.subject.json](../../services/vink-identity/contracts/rpc/v1/fixtures/staff.member.subject.json)
 
+## Identity · `GET /identity/v1/statistics/accounts-created`
+
+Unix socket; UID caller được cấu hình; no-store.
+
+- `identity-rpc.identity.accounts_created` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http.rs)
+- Bộ lọc test: `accounts_created_by_vietnam_day`
+- Fixture: [accounts_created.json](../../services/vink-identity/contracts/rpc/v1/fixtures/accounts_created.json), [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
 ## Identity · `POST /identity/v1/verify-credential`
 
 Unix socket; UID caller được cấu hình; no-store.

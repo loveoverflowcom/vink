@@ -16,6 +16,7 @@ use super::views::{self, ViewsInput};
 use super::*;
 use crate::domain::analytics::contributors::{Cohorts, Partition, oldest_kept};
 use crate::domain::analytics::period::{PeriodKind, Span, day_start};
+use crate::domain::analytics::reading::Status;
 use crate::domain::analytics::window::Window;
 use crate::persistence::analytics::contributors::{
     ContributorWindow, ContributorsRead, ReturnSample,
@@ -417,6 +418,17 @@ fn overview_searched(
 ) -> OverviewDto {
     let resolved = Period::resolve(period.kind(), NOW).unwrap();
     let inputs = Inputs {
+        accounts: &Read::Done(AccountsRead {
+            source: fresh(),
+            days: (0..40)
+                .map(|n| {
+                    (
+                        date!(2026 - 12 - 10) - Duration::days(n),
+                        if n <= 7 { 2 } else { 1 },
+                    )
+                })
+                .collect(),
+        }),
         views: input,
         content,
         responses,
@@ -822,34 +834,11 @@ fn a_thirty_day_period_reads_sixty_days() {
 }
 
 #[test]
-fn unshipped_blocks_are_not_implemented_and_never_zero() {
-    let overview = fixture_overview();
-    let json = serde_json::to_value(&overview).unwrap();
-    for (block, value) in [("members", &json["members"]["new_accounts"])] {
-        let mut stack = vec![value];
-        let mut cells = 0;
-        while let Some(value) = stack.pop() {
-            let Some(object) = value.as_object() else {
-                continue;
-            };
-            if let Some(status) = object.get("status") {
-                cells += 1;
-                assert_eq!(status["state"], "not_implemented", "{block}: {value}");
-                for key in ["value", "numerator", "denominator"] {
-                    assert!(
-                        object.get(key).is_none_or(|v| v.is_null()),
-                        "{block}: {value}"
-                    );
-                }
-            }
-            stack.extend(object.values());
-        }
-        assert!(cells > 0, "{block}");
-    }
-    assert_eq!(
-        overview.members.new_accounts.change.unwrap().comparison,
-        ComparisonDto::Unavailable
-    );
+fn registrations_are_summed_and_compared_separately() {
+    let members = fixture_overview().members;
+    assert_eq!(members.new_accounts.value, Some(14));
+    assert_eq!(members.new_accounts.change.unwrap().absolute, Some(7));
+    assert_eq!(members.contributors_day.value, Some(6));
 }
 
 #[test]
@@ -1499,7 +1488,7 @@ fn contributors_are_the_windows_of_the_last_day_and_never_compared() {
             assert_eq!(count.value, Some(value), "{period:?}");
             assert_eq!(count.change, None, "{period:?}");
         }
-        assert_eq!(block.new_accounts.status.state, StateDto::NotImplemented);
+        assert_eq!(block.new_accounts.status.state, StateDto::Observed);
     }
     // A window the pass did not compute is not 0.
     let mut windows = contributor_windows();

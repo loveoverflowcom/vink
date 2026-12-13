@@ -25,6 +25,7 @@ pub use crate::config::RpcCodec;
 
 mod deletion;
 mod recovery;
+mod statistics;
 pub use deletion::{AccountDeletion, AccountDeletionProof, DeletionError};
 pub use recovery::RecoveryError;
 
@@ -1408,6 +1409,31 @@ mod tests {
             .join("../vink-identity/contracts/rpc/v1/fixtures")
             .join(name);
         std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    #[test]
+    fn account_days_require_the_complete_ordered_window() {
+        use crate::domain::analytics::period::DayRange;
+        use time::macros::date;
+        let range = DayRange::new(date!(2026 - 12 - 01), date!(2026 - 12 - 03)).unwrap();
+        for (codec, file) in [
+            (RpcCodec::Json, "accounts_created.json"),
+            (RpcCodec::Protobuf, "accounts_created.pb"),
+        ] {
+            let bytes = fixture(file);
+            assert_eq!(
+                statistics::decode(range, codec, &bytes),
+                Some(vec![1, 2, 0])
+            );
+            assert_eq!(
+                statistics::decode(range.previous().unwrap(), codec, &bytes),
+                None
+            );
+            assert_eq!(
+                statistics::decode(range, codec, &bytes[..bytes.len() / 2]),
+                None
+            );
+        }
     }
 
     #[test]
