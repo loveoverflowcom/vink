@@ -25,6 +25,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Tiêu đề theo định dạng — #263](title-authority.md)
 - [Hợp nhất trạng thái–hành động lưu trong Bàn viết — #217 (PR 1/2)](unified-save-design.md)
 - [HOW · Bàn viết tìm, đọc và khôi phục danh sách](writing-desk-design.md)
+- [LayoutSpec R9 · Lịch sử sáng tác trong Editor](writing-history-layout.md)
 - [R9 · Lịch sử sáng tác](writing-history.md)
 
 ## Quyết định theo revision

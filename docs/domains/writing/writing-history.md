@@ -9,6 +9,7 @@ ngay trước lần khôi phục. Các câu gõ rồi bỏ giữa hai mốc có 
 | --- | --- |
 | Sản phẩm | [VDR-WRITING-HISTORY@r1](../../decisions/proposals/editor/VDR-WRITING-HISTORY.r1.toml) đã được [chủ sản phẩm duyệt ngày 13/12/2026](../../decisions/signoffs/editor/VDR-WRITING-HISTORY.r1.toml) (`PRODUCT_CONFIRMED`). |
 | Kiến trúc | Đề xuất trong tài liệu này. Dùng App và PostgreSQL hiện có. |
+| Giao diện | [LayoutSpec R9](writing-history-layout.md): Chi tiết lưu → dialog lớn hai vùng, toàn màn hình khi hẹp. Hướng đã chọn, chưa có mốc hình được duyệt. |
 | Triển khai | `NOT_IMPLEMENTED`. Chưa có API, bảng, tác vụ dọn hay màn hình lịch sử nháp. |
 | Bằng chứng | Đối chiếu tài liệu và mã tại [e620c2ac](https://github.com/loveoverflowcom/vink/commit/e620c2ac71b1c131e954e52a3bd76d861920ebcb). Các ca ở cuối là kế hoạch kiểm. |
 
