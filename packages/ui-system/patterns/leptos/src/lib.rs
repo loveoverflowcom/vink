@@ -5,6 +5,8 @@ use leptos::prelude::*;
 use vink_intl::format_vi_count;
 use vink_ui::*;
 
+pub mod writing_history;
+
 mod notification;
 pub use notification::{
     NotificationGroup, NotificationLeading, NotificationRow, NotificationRowFacts, NotificationTime,
@@ -488,6 +490,10 @@ pub fn EditorToolbar(
     #[prop(optional, into)] status_problem: Option<Signal<Option<String>>>,
     #[prop(into)] status_detail: Signal<String>,
     #[prop(optional)] save_action: Option<ChildrenFn>,
+    #[prop(optional, into)] details_action: Option<ViewFn>,
+    /// Independent of save success. Only the caller can observe a failed checkpoint.
+    #[prop(optional, into)]
+    checkpoint_missing: Signal<bool>,
 ) -> impl IntoView {
     let problem = move || status_problem.and_then(|value| value.get());
     let quiet = move || status.with(String::is_empty).then_some("true");
@@ -540,9 +546,21 @@ pub fn EditorToolbar(
             // an ACK (#217), so focus has somewhere to land. The info glyph keeps it apart from
             // the ⋮ of Quản lý and from “…” (#1007): it explains, it does not open a menu.
             <details id="editor-save-details" class="vk-editor-tools [min-inline-size:0]">
-                <summary aria-label="Chi tiết lưu" title="Chi tiết lưu"><Icon name=IconName::InfoOutline /></summary>
+                <summary aria-label="Chi tiết lưu" title="Chi tiết lưu">
+                    <Icon name=IconName::InfoOutline />
+                    <Show when=move || checkpoint_missing.get()>
+                        <span class="vk-editor-tools__dot" aria-hidden="true"></span>
+                    </Show>
+                </summary>
                 <div class="vk-editor-tools__content p-vk-3">
-                    <p><strong>"Trạng thái lưu. "</strong>{move || status_detail.get()}</p>
+                    <p id="save-details-status"><strong>"Trạng thái lưu. "</strong>{move || status_detail.get()}</p>
+                    <Show when=move || checkpoint_missing.get()>
+                        <p id="save-details-checkpoint-note">
+                            <Icon name=IconName::Warning size=IconSize::Small />
+                            "Đã lưu bản nháp, nhưng chưa tạo được mốc lịch sử."
+                        </p>
+                    </Show>
+                    {details_action.map(|action| action.run())}
                 </div>
             </details>
         </div>

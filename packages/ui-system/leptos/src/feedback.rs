@@ -782,6 +782,7 @@ pub fn Dialog(
             class=match kind {
                 DialogKind::Dialog => "vk-ui-dialog",
                 DialogKind::Sheet => "vk-ui-dialog vk-ui-dialog--sheet",
+                DialogKind::Large => "vk-ui-dialog vk-ui-dialog--large",
             }
             role=match role {
                 DialogRole::Dialog => None,
