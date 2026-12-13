@@ -175,56 +175,61 @@ async function measure(page, selector, ready, operation, path, samples) {
 }
 
 async function captureAdmin(page, scene, check) {
+  // Keep the same Staff session and data for each viewport, including the sections
+  // below the fold on a phone. Text size is a DOM override, not an OS setting.
+  const sections = [['', '#admin-page-title']];
+  if (scene === 'he-thong') sections.push(['-van-hanh', '#system-status']);
+  if (scene === 'nhat-ky') sections.push(['-ngay', '#audit-until'], ['-su-kien', '#audit-list li']);
   try {
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 834, 1440]) {
       await page.viewport(width, 900);
-      await page.eval('window.scrollTo(0, 0)');
-      const surfaces = [];
-      for (const theme of ['light', 'dark']) {
-        await page.send('Emulation.setEmulatedMedia', {
-          features: [{ name: 'prefers-color-scheme', value: theme }],
-        });
-        await frame(page);
-        const context = await page.capture(`admin-883-${scene}-${width}x900-${theme}`, {
-          scenario: '#883-admin-cross-group',
-          state: 'active-staff',
-          requestedScene: { width, height: 900, scale: 100, theme: 'system' },
-          emulatedColorScheme: theme,
-          target: '#admin-page-title',
-          boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
-        });
-        surfaces.push(await page.eval('getComputedStyle(document.body).backgroundColor'));
-        check(context.effectiveTheme === theme, `#883 ${scene} uses ${theme} at ${width}px`);
+      let titleSize;
+      for (const scale of [100, 200]) {
+        await page.eval(scale === 200
+          ? "document.documentElement.style.fontSize = '200%'"
+          : "document.documentElement.style.removeProperty('font-size')");
+        const surfaces = [];
+        for (const theme of ['light', 'dark']) {
+          await page.send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: theme },
+              { name: 'prefers-reduced-motion', value: 'reduce' }],
+          });
+          await frame(page);
+          surfaces.push(await page.eval('getComputedStyle(document.body).backgroundColor'));
+          for (const [suffix, target] of sections) {
+            await page.eval(suffix
+              ? `document.querySelector(${JSON.stringify(target)}).scrollIntoView({block: 'center', behavior: 'instant'})`
+              : 'window.scrollTo(0, 0)');
+            await frame(page);
+            const variant = scale === 200 ? 'text200-' : '';
+            const context = await page.capture(`admin-883-${scene}${suffix}-${width}x900-${variant}${theme}`, {
+              scenario: '#883-admin-cross-group',
+              state: scale === 200 ? 'active-staff-text200' : 'active-staff',
+              requestedScene: { width, height: 900, scale, theme: 'system' },
+              emulatedColorScheme: theme,
+              target,
+              ...(scale === 200 ? { textScaleLane: 'dom-override-geometry-only' } : {}),
+              boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+            });
+            check(context.effectiveTheme === theme, `#929 ${scene}${suffix} uses ${theme} at ${width}px/${scale}%`);
+          }
+        }
+        check(surfaces[0] !== surfaces[1], `#883 ${scene} renders different surfaces at ${width}px/${scale}%`);
+        const layout = await page.eval(`(() => {
+          const root = document.documentElement;
+          const title = document.querySelector('#admin-page-title');
+          return { title: Boolean(title?.getClientRects().length),
+            titleSize: title ? parseFloat(getComputedStyle(title).fontSize) : null,
+            rootFont: getComputedStyle(root).fontSize, width: innerWidth, scrollWidth: root.scrollWidth };
+        })()`);
+        if (scale === 100) titleSize = layout.titleSize;
+        check(layout.title && layout.scrollWidth <= layout.width &&
+          (scale === 100 || (layout.rootFont === '32px' && layout.titleSize > titleSize)),
+        `#883 ${scene} ${width}px at ${scale}% root text (heading ${layout.titleSize}px, scroll width ${layout.scrollWidth}px)`);
       }
-      check(surfaces[0] !== surfaces[1], `#883 ${scene} renders different surfaces in light and dark at ${width}px`);
-      const titleSize = await page.eval("parseFloat(getComputedStyle(document.querySelector('#admin-page-title')).fontSize)");
-      await page.eval("document.documentElement.style.fontSize = '200%'");
-      await frame(page);
-      const layout = await page.eval(`(() => {
-        const root = document.documentElement;
-        const title = document.querySelector('#admin-page-title');
-        return { title: Boolean(title?.getClientRects().length),
-          titleSize: title ? parseFloat(getComputedStyle(title).fontSize) : null,
-          rootFont: getComputedStyle(root).fontSize, width: innerWidth, scrollWidth: root.scrollWidth };
-      })()`);
-      // The display token combines rem and vw, so changing the root size at a fixed viewport
-      // enlarges the heading without necessarily doubling its computed size.
-      check(layout.title && layout.rootFont === '32px' && layout.titleSize > titleSize
-        && layout.scrollWidth <= layout.width,
-      `#883 ${scene} ${width}px at 200% root text (heading ${titleSize} → ${layout.titleSize}px, scroll width ${layout.scrollWidth}px)`);
-      await page.capture(`admin-883-${scene}-${width}x900-text200-dark`, {
-        scenario: '#883-admin-cross-group',
-        state: 'active-staff-text200',
-        requestedScene: { width, height: 900, scale: 200, theme: 'system' },
-        emulatedColorScheme: 'dark',
-        target: '#admin-page-title',
-        textScaleLane: 'dom-override-geometry-only',
-        boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
-      });
-      await page.eval("document.documentElement.style.removeProperty('font-size')");
     }
   } finally {
-    await page.eval("document.documentElement.style.removeProperty('font-size')");
+    await page.eval("document.documentElement.style.removeProperty('font-size'); window.scrollTo(0, 0)");
     await page.send('Emulation.setEmulatedMedia', { features: [] });
     await page.viewport(1440, 900);
     await frame(page);
