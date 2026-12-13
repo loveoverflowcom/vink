@@ -960,7 +960,11 @@ async fn author_delete_restore_stays_closed_until_newer_receipts_are_reapplied(p
     )
     .await
     .unwrap();
-    assert!(vink_app::taxonomy_worker::process_one(&pool).await.unwrap());
+    assert!(
+        vink_worker::taxonomy_worker::process_one(&pool)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         jobs::snapshot(&pool, REVISION, AUTHOR)
             .await

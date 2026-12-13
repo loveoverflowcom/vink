@@ -20,7 +20,7 @@ fn binary_command(
     let (package, bin) = match artifact {
         Artifact::App => ("vink-app", "vink-app"),
         Artifact::Notifications => ("vink-notifications", "vink-notifications"),
-        Artifact::Worker => ("vink-app", "vink-worker"),
+        Artifact::Worker => ("vink-worker", "vink-worker"),
         Artifact::Identity => ("vink-identity", "vink-identity"),
         _ => return Err("expected a server binary".into()),
     };
@@ -41,7 +41,6 @@ fn binary_command(
     let feature = match artifact {
         Artifact::App if api_only => Some("api"),
         Artifact::App => Some("legacy-ssr"),
-        Artifact::Worker => Some("worker"),
         _ => None,
     };
     if let Some(feature) = feature {
@@ -589,15 +588,13 @@ mod tests {
     fn builds_exactly_one_requested_binary_without_frontend_commands() {
         for (artifact, package, bin) in [
             (Artifact::App, "vink-app", "vink-app"),
-            (Artifact::Worker, "vink-app", "vink-worker"),
+            (Artifact::Worker, "vink-worker", "vink-worker"),
             (Artifact::Identity, "vink-identity", "vink-identity"),
         ] {
             let cmd = binary_command(artifact, false, false).unwrap();
             let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
             let mut expected = vec!["build", "--locked", "-p", package, "--bin", bin];
-            if artifact == Artifact::Worker {
-                expected.extend(["--no-default-features", "--features", "worker"]);
-            } else if artifact == Artifact::App {
+            if artifact == Artifact::App {
                 expected.extend(["--no-default-features", "--features", "legacy-ssr"]);
             }
             assert_eq!(args, expected);

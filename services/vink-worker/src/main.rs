@@ -1,19 +1,19 @@
 //! `vink-worker` — background process entrypoint.
 //!
-//! Jobs: the discussion outbox (DISC-04, #120; `vink_app::outbox_worker`), with separate consumers
+//! Jobs: the discussion outbox (DISC-04, #120; `vink_worker::outbox_worker`), with separate consumers
 //! for shadow admission observations and explicit operator post-review (never approval), and
 //! an hourly housekeeping pass: expired sign-in rate-limit windows (D-05) and discussion events
 //! whose deliveries all finished more than [`EVENT_RETENTION_DAYS`] days ago and owe no review
 //! finalization. Admission post-review has no producer; no AI provider is configured. The work
-//! evaluation consumer (`vink_app::evaluation_worker`) runs the scripted mock approve by default
+//! evaluation consumer (`vink_worker::evaluation_worker`) runs the scripted mock approve by default
 //! (#536); `VINK_EVALUATOR=manual` routes every job to people instead.
 //! Acknowledged Notifications v1 events (#346) are pruned after their replay horizon, and work
 //! view windows and receipts (#341) once older than 24 hours (VIEW-11). The Ấn consumer
-//! (`vink_app::reputation_worker`, #646) applies `reputation_events` once a backfill set readiness
+//! (`vink_worker::reputation_worker`, #646) applies `reputation_events` once a backfill set readiness
 //! (`VINK_WORKER_REPUTATION=disabled` stops it). The Staff analytics job
-//! (`vink_app::analytics_worker`, #1028) rolls site-wide views up per Vietnam day every five
+//! (`vink_worker::analytics_worker`, #1028) rolls site-wide views up per Vietnam day every five
 //! minutes (`VINK_WORKER_ANALYTICS=disabled` stops it); a failed pass only delays its numbers. The
-//! notification relay (`vink_app::notification_relay`, T-02 CHOICE-16 A) is a loop of this
+//! notification relay (`vink_worker::notification_relay`, T-02 CHOICE-16 A) is a loop of this
 //! process; it starts when `VINK_NOTIFICATIONS_INGEST_SOCKET` and `VINK_NOTIFICATIONS_SERVER_UID`
 //! name the Notification Service's ingest socket (#347, T-07 CHOICE-21 A) and is supervised like
 //! the outbox loop.
@@ -31,16 +31,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::watch;
-use vink_app::application::Vink;
-use vink_app::config::{Config, Profile};
-use vink_app::notification_relay::{NotificationRelay, RelaySettings};
-use vink_app::notification_transport::{RelayTransport, SocketSink};
-use vink_app::outbox_worker::{OutboxSettings, OutboxWorker};
-use vink_app::persistence::{
+use vink_worker::application::Vink;
+use vink_worker::config::{Config, Profile};
+use vink_worker::notification_relay::{NotificationRelay, RelaySettings};
+use vink_worker::notification_transport::{RelayTransport, SocketSink};
+use vink_worker::outbox_worker::{OutboxSettings, OutboxWorker};
+use vink_worker::persistence::{
     PgStore, SchemaState, lazy_pool, notification, outbox, recovery, role_is_privileged,
     schema_state,
 };
-use vink_app::runtime;
+use vink_worker::runtime;
 
 const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
 /// How often a running worker rereads the restore fence (#691 AC-06).
@@ -65,17 +65,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let evaluation =
-        match vink_app::evaluation_worker::EvaluationSettings::from_lookup(config.profile, |key| {
-            std::env::var(key).ok()
-        }) {
-            Ok(settings) => settings,
-            Err(error) => {
-                eprintln!("vink-worker: invalid configuration: {error}");
-                return ExitCode::from(2);
-            }
-        };
-    let reputation = match vink_app::reputation_worker::ReputationSettings::from_lookup(|key| {
+    let evaluation = match vink_worker::evaluation_worker::EvaluationSettings::from_lookup(
+        config.profile,
+        |key| std::env::var(key).ok(),
+    ) {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("vink-worker: invalid configuration: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let reputation = match vink_worker::reputation_worker::ReputationSettings::from_lookup(|key| {
         std::env::var(key).ok()
     }) {
         Ok(settings) => settings,
@@ -84,7 +84,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let analytics = match vink_app::analytics_worker::AnalyticsSettings::from_lookup(|key| {
+    let analytics = match vink_worker::analytics_worker::AnalyticsSettings::from_lookup(|key| {
         std::env::var(key).ok()
     }) {
         Ok(settings) => settings,
@@ -143,9 +143,9 @@ async fn outbox_status(
 async fn run(
     config: Config,
     settings: OutboxSettings,
-    eval_settings: vink_app::evaluation_worker::EvaluationSettings,
-    reputation_settings: vink_app::reputation_worker::ReputationSettings,
-    analytics_settings: vink_app::analytics_worker::AnalyticsSettings,
+    eval_settings: vink_worker::evaluation_worker::EvaluationSettings,
+    reputation_settings: vink_worker::reputation_worker::ReputationSettings,
+    analytics_settings: vink_worker::analytics_worker::AnalyticsSettings,
     relay_transport: Option<RelayTransport>,
 ) -> ExitCode {
     // Listen for SIGINT/SIGTERM before any probe, so a signal during startup is a clean stop.
@@ -187,7 +187,7 @@ async fn run(
         },
         evaluator = eval_settings.evaluator.as_str(),
         evaluation_mock = eval_settings.default_scenario().unwrap_or("none"),
-        consumers = vink_app::domain::discussion::outbox::Consumer::ALL
+        consumers = vink_worker::domain::discussion::outbox::Consumer::ALL
             .map(|consumer| consumer.code())
             .join(","),
         jobs = "discussion_outbox,rate_limit_prune,outbox_retention,notification_retention,work_view_retention,work_evaluation,reputation,analytics",
@@ -258,7 +258,7 @@ async fn run(
         let mut stop = stopped.clone();
         tokio::spawn(async move {
             while !*stop.borrow() {
-                match vink_app::taxonomy_worker::process_one(&pool).await {
+                match vink_worker::taxonomy_worker::process_one(&pool).await {
                     Ok(true) => continue,
                     Err(_) => tracing::warn!("taxonomy scratch worker could not finish a step"),
                     Ok(false) => {}
@@ -269,17 +269,19 @@ async fn run(
     });
     let mut evaluation = eval_settings.enabled.then(|| {
         let worker =
-            vink_app::evaluation_worker::EvaluationWorker::new(pool.clone(), eval_settings);
+            vink_worker::evaluation_worker::EvaluationWorker::new(pool.clone(), eval_settings);
         tokio::spawn(worker.run(stopped.clone()))
     });
     let mut reputation = reputation_settings.enabled.then(|| {
-        let worker =
-            vink_app::reputation_worker::ReputationWorker::new(pool.clone(), reputation_settings);
+        let worker = vink_worker::reputation_worker::ReputationWorker::new(
+            pool.clone(),
+            reputation_settings,
+        );
         tokio::spawn(worker.run(stopped.clone()))
     });
     // Disabled, the job only records that it is off and ends.
     let mut analytics = Some(tokio::spawn(
-        vink_app::analytics_worker::AnalyticsWorker::new(pool.clone(), analytics_settings)
+        vink_worker::analytics_worker::AnalyticsWorker::new(pool.clone(), analytics_settings)
             .run(stopped.clone()),
     ));
     let mut relay = match relay_transport {

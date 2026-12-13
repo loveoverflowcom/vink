@@ -18,8 +18,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use vink_app::domain::ids::{CaseId, PrincipalId, RevisionId};
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::moderation::add_admin_seat;
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::*;
 
@@ -2572,8 +2572,8 @@ async fn conclude_human_policy_rereview(pool: PgPool, use_work_grant: bool) {
 
 fn production_settings(
     pairs: &'static [(&'static str, &'static str)],
-) -> vink_app::evaluation_worker::EvaluationSettings {
-    let mut settings = vink_app::evaluation_worker::EvaluationSettings::from_lookup(
+) -> vink_worker::evaluation_worker::EvaluationSettings {
+    let mut settings = vink_worker::evaluation_worker::EvaluationSettings::from_lookup(
         vink_app::config::Profile::Production,
         |key| {
             pairs

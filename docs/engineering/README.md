@@ -155,11 +155,13 @@ packages/ui-system/       tokens.json, catalog, fixtures; crate vink-ui; Gradle 
 packages/ui-system/patterns/   composition Vink không DTO cho Web và Preview
 packages/expressions/     manifest Noto, policy, Kani manifest
 packages/store-postgres/  pool, vòng đời migration, phân loại lỗi kết nối
-services/vink-app/        composition root, bin vink-app và vink-worker
+services/vink-app/        composition root của API, bin vink-app
   core/                   crate vink-app-core biên dịch ba mô-đun dưới đây và nhúng migrations/
+  runtime/                cấu hình tiến trình, evaluator và vòng đời dùng chung với Worker
   src/domain/             luật thuần; src/application/ use case và port; src/persistence/ SQLx;
   src/http/ Axum; src/identity/ resolver phiên; migrations/; contracts/http/v1/; behavior/ Quint;
   kani/; bench/ (benchmark PostgreSQL tái lập)
+services/vink-worker/     bin vink-worker, các consumer và relay tới socket Notifications
 services/vink-identity/   bin riêng trên Unix socket, database vink_identity
 services/vink-notifications/ bin riêng, database vink_notifications
 services/postgres/        container, provision.sh, runbook
@@ -179,13 +181,12 @@ service/web/framework HTTP. `vink-app` phụ thuộc `vink-web` (feature `ssr`) 
 
 API và Worker dùng chung `vink-app-core`. Crate này biên dịch trực tiếp ba cây nguồn của App để
 giữ nguyên đường dẫn Kani, fixture và kiểm tra kiến trúc. App vẫn sở hữu schema, quyền ghi và
-migration. `cargo xtask verify unit app` chạy cả hai package. Khi gọi Cargo trực tiếp để lọc
+migration. `cargo xtask verify unit app` chạy unit test của App, Worker, runtime và core. Khi gọi Cargo trực tiếp để lọc
 test nghiệp vụ, dùng `cargo test --locked -p vink-app-core --lib -- <bộ-lọc>`.
 
 Dùng từng lệnh `cargo xtask build api`, `cargo xtask build worker` hoặc `cargo xtask build web`.
-Mỗi lệnh chọn riêng feature `api`, `worker` hoặc `legacy-ssr` của App. Build mặc định vẫn bật
-cả hai adapter để test tích hợp. Khi đo độc lập, tránh gộp hai feature trong cùng một lệnh
-vì Cargo sẽ hợp nhất chúng.
+API chọn feature `api` của `vink-app`, Web chọn `legacy-ssr`. Worker build từ package
+`vink-worker`. Bộ test PostgreSQL của App dùng Worker làm dependency kiểm thử.
 
 Trên Linux có GNU time, chạy từ gốc repo với registry đã tải và thư mục đích mới. Lượt đầu
 đo thời gian biên dịch bốn binary với một job. Lượt sau đo khi nguồn không đổi. RSS là đỉnh
@@ -199,16 +200,16 @@ export CARGO_TARGET_DIR="$(mktemp -d "$PWD/target/backend.XXXXXX")"
 export CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 for pass in cold warm; do
   /usr/bin/time -f "$pass %e s %M KiB" cargo build --locked --no-default-features \
-    -p vink-app --features api,worker -p vink-identity -p vink-notifications --bins || exit 1
+    -p vink-app --features api -p vink-worker -p vink-identity -p vink-notifications --bins || exit 1
 done
 )
 ```
 
 Để kiểm tra biên dịch lại, build riêng từng adapter vào cùng thư mục đích. Sau khi sửa
 `services/vink-app/src/http/api.rs`, build Worker phải giữ nguyên artifact. Sau khi sửa
-`services/vink-app/src/analytics_worker.rs`, build API cũng phải giữ nguyên artifact. Kiểm tra cả hai file `target/debug/vink-{app,worker}.d`
+`services/vink-worker/src/analytics_worker.rs`, build API cũng phải giữ nguyên artifact. Kiểm tra cả hai file `target/debug/vink-{app,worker}.d`
 có nguồn nghiệp vụ, persistence và migration, mỗi file chỉ có adapter tương ứng.
-Dùng `cargo tree --locked -e normal -p vink-app --no-default-features --features worker`
+Dùng `cargo tree --locked -e normal -p vink-worker`
 để kiểm tra các dependency mà Worker dùng khi chạy.
 
 [Containerfile](../../infra/Containerfile) biên dịch Worker, Identity và Notifications tuần tự
@@ -251,7 +252,7 @@ biên dịch manifest này. Chạy một harness:
 | Lựa chọn | Xem lại khi |
 | --- | --- |
 | [vink-app-core](../../services/vink-app/core/src/lib.rs) dùng chung nghiệp vụ và PostgreSQL | Có consumer cần nghiệp vụ mà không cần SQLx |
-| Worker là binary thứ hai trong `vink-app` | Job cần deploy/scale riêng |
+| Worker dùng chung schema của App qua `vink-app-core` | Job cần một owner dữ liệu riêng |
 | REST JSON v1 cho browser, SSR đọc trong tiến trình qua `PublicReads` | Frontend thay thế (D-04) cần transport khác |
 | Bàn viết chỉ render khung ở server, tải nháp bằng API | Cần render nháp cho chủ sở hữu ở server |
 | Một document canonical `{format, source}` nguyên văn (#255) | Cần dialect Markdown khác |

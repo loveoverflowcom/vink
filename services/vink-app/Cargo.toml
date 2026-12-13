@@ -1,7 +1,7 @@
 [package]
 name = "vink-app"
 version = "0.1.0"
-description = "Vink composition root: HTTP adapters, SSR host and worker"
+description = "Vink composition root: HTTP adapters, SSR host"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,9 +13,8 @@ workspace = true
 
 [features]
 recovery-fixture = []
-default = ["legacy-ssr", "worker"]
+default = ["legacy-ssr"]
 api = ["dep:axum", "dep:tower", "dep:tower-http", "dep:form_urlencoded", "dep:hmac", "dep:sha2", "dep:vink-markdown-text"]
-worker = []
 legacy-ssr = ["api", "dep:vink-web", "dep:leptos", "dep:leptos_axum", "vink-web/ssr"]
 
 [[bin]]
@@ -23,12 +22,8 @@ name = "vink-app"
 path = "src/main.rs"
 required-features = ["api"]
 
-[[bin]]
-name = "vink-worker"
-path = "src/bin/vink-worker.rs"
-required-features = ["worker"]
-
 [dependencies]
+vink-app-runtime = { path = "runtime" }
 vink-app-core = { path = "core" }
 vink-web = { path = "../../apps/vink-web", optional = true }
 leptos = { workspace = true, features = ["ssr"], optional = true }
@@ -38,7 +33,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "
 tower = { workspace = true, optional = true }
 tower-http = { workspace = true, features = ["fs", "trace", "set-header"], optional = true }
 tracing.workspace = true
-tracing-subscriber = { workspace = true, features = ["env-filter", "json", "fmt"] }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -56,6 +50,8 @@ form_urlencoded = { version = "1.2.2", optional = true }
 vink-markdown-text = { path = "../../packages/markdown-text", optional = true }
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
+vink-worker = { path = "../vink-worker" }
 axum.workspace = true
 unicode-normalization = "0.1.26"
 vink-store-postgres = { path = "../../packages/store-postgres" }

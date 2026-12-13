@@ -22,8 +22,8 @@ use vink_app::domain::work_view::count::ViewCount;
 use vink_app::domain::work_view::{
     EventDigest, GuestToken, ViewDigestKey, ViewEventId, ViewRefusal, ViewSkip, ViewVerdict,
 };
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::work_view::{EVENT_LOCK_SEED, EVENT_LOCK_SQL, erase_work};
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::work_view_reads::{author_views, first_published_at, started_at};
 use super::*;

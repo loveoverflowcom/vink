@@ -1,0 +1,19 @@
+[package]
+name = "vink-app-runtime"
+version = "0.1.0"
+description = "Shared process configuration and lifecycle"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vink-app-core = { path = "../core" }
+hyper = "1.13.0"
+tokio = { workspace = true, features = ["macros", "signal"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter", "json", "fmt"] }
+sqlx.workspace = true

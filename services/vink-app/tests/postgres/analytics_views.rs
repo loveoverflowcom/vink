@@ -8,11 +8,11 @@ use sqlx::PgPool;
 use time::macros::datetime;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
-use vink_app::analytics_worker::{AnalyticsSettings, AnalyticsWorker};
 use vink_app::domain::analytics::period::{self, RETAINED_DAYS};
 use vink_app::domain::ids::WorkId;
 use vink_app::persistence::analytics::{self, Bounds, Clock, Failure, Pass, PassReport};
 use vink_app::persistence::work_view;
+use vink_worker::analytics_worker::{AnalyticsSettings, AnalyticsWorker};
 
 use super::analytics_fixture::{SMALL, load};
 

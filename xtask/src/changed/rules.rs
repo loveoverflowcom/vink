@@ -1344,6 +1344,11 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
     use UnitOwner as U;
     let Some(owner) = package.owner else { return };
     match owner {
+        U::App if package.name == "vink-worker" => sel.add(
+            "verify postgres",
+            "worker/relay processes across App, Notifications and recovery",
+            path,
+        ),
         U::App => app_lanes(sel, local, path),
         U::Web => sel.web_all("Web crate renders every SSR/hydrated/CSR route", path),
         U::Identity => {

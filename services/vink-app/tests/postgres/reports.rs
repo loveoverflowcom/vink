@@ -4,8 +4,8 @@ use vink_app::application::discussion::SubmitComment;
 use vink_app::domain::abuse::Network;
 use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::ids::CommentId;
-use vink_app::evaluation_worker::EvaluationWorker;
 use vink_app::persistence::{GrantOutcome, appoint_moderator, moderation};
+use vink_worker::evaluation_worker::EvaluationWorker;
 
 use super::*;
 

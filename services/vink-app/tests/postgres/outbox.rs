@@ -24,11 +24,11 @@ use vink_app::domain::discussion::outbox::{
 };
 use vink_app::domain::ids::CommentId;
 use vink_app::domain::principal::SuspensionReason;
-use vink_app::outbox_worker::{OutboxSettings, OutboxWorker};
 use vink_app::persistence::outbox::{
     self, AdmissionShadow, BoxFuture, Claimed, EffectHandler, OutboxEvent, RequeueOutcome,
 };
 use vink_app::persistence::{MIGRATOR, appoint_moderator, suspend_principal};
+use vink_worker::outbox_worker::{OutboxSettings, OutboxWorker};
 
 use super::*;
 
@@ -43,7 +43,7 @@ fn policy() -> OutboxPolicy {
 
 fn settings() -> OutboxSettings {
     OutboxSettings {
-        concurrency: vink_app::outbox_worker::MAX_CONCURRENCY,
+        concurrency: vink_worker::outbox_worker::MAX_CONCURRENCY,
         policy: policy(),
         ..OutboxSettings::default()
     }
@@ -1556,7 +1556,7 @@ pub(super) fn database_url(pool: &PgPool) -> String {
 }
 
 pub(super) fn spawn_worker(database_url: &str, profile: &str) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_vink-worker"))
+    Command::new(crate::worker_binary())
         .env_clear()
         .env("DATABASE_URL", database_url)
         .env("VINK_PROFILE", profile)

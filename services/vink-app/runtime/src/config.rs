@@ -8,9 +8,9 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use crate::domain::abuse::TrustedProxies;
-use crate::domain::ids::PrincipalId;
-use crate::domain::work_view::ViewDigestKey;
+use vink_app_core::domain::abuse::TrustedProxies;
+use vink_app_core::domain::ids::PrincipalId;
+use vink_app_core::domain::work_view::ViewDigestKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Profile {
@@ -36,9 +36,9 @@ pub struct Config {
     pub public_origin: String,
     /// Directory containing `pkg/` (wasm, JS and CSS built by `cargo xtask build`).
     pub site_root: PathBuf,
-    /// Local-profile identity fixture; see `crate::identity`.
+    /// Local-profile identity fixture; see `vink_app::identity`.
     pub dev_principal: Option<PrincipalId>,
-    /// The separate Identity process, when configured; see `crate::identity::IdentityService`.
+    /// The separate Identity process, when configured; see `vink_app::identity::IdentityService`.
     pub identity: Option<IdentitySettings>,
     /// `VINK_AUTH_SIGN_IN`: whether the sign-in routes may start new sessions. Default `enabled`
     /// in the local profile and `disabled` in production, where D-05 is Provisional: production

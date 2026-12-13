@@ -20,7 +20,7 @@ Locate domain specs in [docs/domains/README.md](../../../docs/domains/README.md)
 | Use cases & ports | `services/vink-app/src/application/` | Actor checks + orchestration; handlers call use cases, never stores |
 | SQLx & migrations | `services/vink-app/src/persistence/`, `migrations/`, [`vink-store-postgres`](../../../packages/store-postgres/README.md) | Returns typed outcomes, not wire errors/DTOs; `store-postgres` has zero business SQL |
 | HTTP v1, SSR, auth | `services/vink-app/src/http/` (`auth/staff.rs`: `StaffAdmin`, `SensitiveOperation`), `contracts/http/v1/`, `src/identity/` | Provider owns schema/fixtures; async principal resolver (`principal`/`anonymous`/`unavailable`) and [Staff router isolation](../../../docs/domains/moderation/staff-router.md) |
-| Workers & services | `src/bin/vink-worker.rs`, [`vink-identity`](../../../services/vink-identity/README.md), [`vink-notifications`](../../../services/vink-notifications/README.md), [`postgres`](../../../services/postgres/README.md) | Separate DBs/roles; services never import each other or query another owner's tables |
+| Workers & services | `services/vink-worker/src/main.rs`, [`vink-identity`](../../../services/vink-identity/README.md), [`vink-notifications`](../../../services/vink-notifications/README.md), [`postgres`](../../../services/postgres/README.md) | Separate DBs/roles; services never import each other or query another owner's tables |
 | Shared crates & Web | `packages/{web-auth,read-lifecycle,vink-intl,markdown-text,work-view-policy,expressions,ui-system}`, `apps/{vink-web,vink-admin-web}/` | Add a crate only for a concrete consumer; Web and Admin never import services or SQLx |
 
 `verify quick` enforces `domain/`/`application/` import rules and Web isolation. State the rule,

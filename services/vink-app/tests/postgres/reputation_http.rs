@@ -94,7 +94,7 @@ async fn snapshot_debt_producer_interruption_and_independent_recovery(pool: PgPo
             json!({"state":"unavailable"})
         );
     }
-    vink_app::reputation_worker::ReputationWorker::pass(&pool, 5)
+    vink_worker::reputation_worker::ReputationWorker::pass(&pool, 5)
         .await
         .unwrap();
     read(&app, &score, None, StatusCode::OK).await;
@@ -331,7 +331,7 @@ async fn profile_board_privacy_status_pagination_and_visibility(pool: PgPool) {
             json!({"state":"unavailable"})
         );
     }
-    vink_app::reputation_worker::ReputationWorker::pass(&pool, 50)
+    vink_worker::reputation_worker::ReputationWorker::pass(&pool, 50)
         .await
         .unwrap();
     assert_eq!(

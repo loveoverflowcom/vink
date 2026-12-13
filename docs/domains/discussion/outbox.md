@@ -27,7 +27,7 @@ bằng chứng vẫn thuộc tài liệu này.
 | Đường gửi + admission + provenance | `persistence/discussion.rs::submit_comment`, `domain/discussion/submission.rs` | Có (#127): admission trước receipt, fence đình chỉ, `admission_policy/reason` | Thêm `outbox::enqueue` trong cùng transaction, sau INSERT bình luận |
 | Đọc public/overlay riêng | DISC-02/03 phần 2 (#144) | Có; không chạm queue | Không đổi; kiểm không rò dữ liệu queue (T11) |
 | Hậu kiểm (`PostReviewTicket`) | `admission.rs` | Contract thuần; ticket chỉ sinh khi admission **approved** | Không dùng: dưới `premoderation.v1` không có ticket hợp lệ nào (§3 CHOICE-03) |
-| Worker | `src/bin/vink-worker.rs` | Chỉ prune rate limit mỗi giờ; không job thảo luận | Vòng outbox có giám sát + retention; prune cũ giữ nguyên |
+| Worker | `services/vink-worker/src/main.rs` | Chỉ prune rate limit mỗi giờ; không job thảo luận | Vòng outbox có giám sát + retention; prune cũ giữ nguyên |
 | Outbox/delivery/receipt | — | Không có trong App (Identity có `mail_deliveries` riêng, #143) | Bảng mới của App (§4) |
 | Fence đình chỉ tại commit | `persistence/principal.rs` (#143/#127) | Có cho gửi, gỡ, bật/tắt, kiểm duyệt | Worker không viết thay người dùng nên không cần; consumer **đọc** standing hiện tại |
 
@@ -109,7 +109,7 @@ chu trình vì các đường đó không bao giờ chờ delivery. Producer ch�
 khóa được; FK `discussion_events → comments` lấy `FOR KEY SHARE` trên hàng vừa chèn trong cùng
 transaction. Test T11 giữ khóa mọi delivery và vẫn đọc/gửi/gỡ < 2 s.
 
-**Worker** — `src/outbox_worker.rs`, chạy trong `vink-worker` (không binary thứ hai): tối đa
+**Worker** — `services/vink-worker/src/outbox_worker.rs`, chạy trong `vink-worker` (không binary thứ hai): tối đa
 `VINK_WORKER_OUTBOX_CONCURRENCY` (1..=6, mặc định 4; pool worker có 10 kết nối và claim/heartbeat/retention cần phần còn lại) delivery cùng lúc; claim đúng số slot trống;
 mỗi delivery là một task có timeout 10 s (< lease 30 s). Panic của handler bị giữ trong task và ghi
 `retry/panic`; panic hay kết thúc bất thường của chính vòng lặp làm process thoát `1` để service
