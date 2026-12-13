@@ -12,25 +12,25 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    dùng `DeskAccess` cho khách, người thiếu bút danh, phiên bị khóa hoặc không kiểm tra được. Khi
    xác nhận scope riêng, `DeskIndex` mount `DeskWorks` theo scope và mới phát GET danh sách.
 2. [DeskWorks](../../../apps/vink-web/src/pages/desk/works.rs#L29) giữ `query` của ô nhập, `applied`
-   của danh sách và `sort` trong scope phiên. Adapter này giữ transport, focus, IME và dock; trạng
+   của danh sách, trạng thái và `sort` trong scope phiên. Adapter này giữ transport, focus, IME và dock; trạng
    thái đọc thuộc [`author_works`](../../../apps/vink-web/src/author_works.rs). Theo [delta #531](../../design-system/application-layout.md#51-header-tìm-và-phục-hồi),
    mở dock đưa focus vào `#draft-search` ở hàng riêng. Nút mở/đóng, chọn định dạng, tạo và sort
    vẫn ở vị trí cũ. Form đóng thu về hàng cao 0 và dùng `inert` để giữ node, buffer và thứ tự Tab. Submit sau composition
    mới đổi scope đọc hoặc refresh cùng scope. Nút đóng, Escape và Back giữ nguyên hai chuỗi.
    `#draft-filter` hiện cụm đã áp dụng dù người dùng đang sửa ô nhập hoặc đã thu gọn.
-   “Bỏ lọc” trả danh sách về đầu với sort đang chọn. Sau “Xem tất cả tác phẩm”, ô tìm
+   “Bỏ lọc tên” giữ trạng thái và thứ tự đã chọn. Sau “Xem tất cả tác phẩm”, cả hai điều kiện được bỏ và ô tìm
    đang mở giữ focus nếu còn tác phẩm. Khi danh sách không lọc xác nhận thư viện trống,
    ô tìm đóng và focus về H1, trừ khi người viết đã nhập tiếp hoặc bắt đầu tổ hợp ký tự.
    Khi form đã đóng, focus phục hồi về
    launcher, hoặc H1 nếu công cụ bị ẩn. Một thao tác lấy focus sau đó được ưu tiên.
-3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L111) nhận ticket `ReadOwner` cho
-   scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L983) gửi GET tới
-   `/api/v1/author/works`. [HTTP](../../../services/vink-app/src/http/api.rs#L397) lấy owner
+3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L117) nhận ticket `ReadOwner` cho
+   scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L1000) gửi GET tới
+   `/api/v1/author/works`. [HTTP](../../../services/vink-app/src/http/api.rs#L421) lấy owner
    từ phiên, parse query, gọi [application](../../../services/vink-app/src/application/author_works.rs#L55)
-   rồi [PostgreSQL](../../../services/vink-app/src/persistence/author_works.rs#L205). HTTP dùng
+   rồi [PostgreSQL](../../../services/vink-app/src/persistence/author_works.rs#L255). HTTP dùng
    no-store với dữ kiện riêng. Cursor là vị trí đọc chứ không cấp quyền. Đổi account hoặc scope
-   làm kết quả muộn mất hiệu lực. Tìm/sắp xếp và phân trang vẫn do provider thực hiện.
-4. [AuthorWorkListView](../../../apps/vink-web/src/pages/desk/works.rs#L485) nhận projection chỉ đọc
+   làm kết quả muộn mất hiệu lực. Máy chủ lọc theo tên và trạng thái trước khi sắp xếp và phân trang.
+4. [AuthorWorkListView](../../../apps/vink-web/src/pages/desk/works.rs#L503) nhận projection chỉ đọc
    cùng callback, render danh sách đã đọc và `AuthorWorkRow` key bằng Work ID. Trang 24 mục, tối đa 240 mục mỗi phần.
    Khi tác phẩm còn hoạt động và server xác nhận audience riêng tư, hàng hiện ổ khóa cùng
    “Chỉ mình tôi” kể cả ngay lúc vừa tạo. Phiên bản nháp xác định đích mở Editor. Bản đang đăng,

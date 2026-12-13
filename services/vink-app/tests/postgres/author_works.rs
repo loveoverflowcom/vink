@@ -14,6 +14,68 @@ async fn page(vink: &Vink<PgStore>) -> AuthorWorkSummary {
         .unwrap()
 }
 
+async fn matches_status(vink: &Vink<PgStore>, work: WorkId, status: &str) -> bool {
+    vink.search_author_works(
+        author(),
+        SearchDrafts {
+            status: Some(status.into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .works
+    .iter()
+    .any(|row| row.work_id == work)
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn author_status_requires_consistent_publication_and_distinguishes_withdrawal(pool: PgPool) {
+    let vink = seeded(&pool).await;
+    let work = sample_work();
+    // The same revision under review is not a second, newer submission.
+    sqlx::query(
+        "UPDATE work_revision_moderation SET moderation='needs_admin',decision_version=3,
+        provenance_kind='ai_needs_admin',needs_admin_cause='uncertain' WHERE work_id=$1",
+    )
+    .bind(work.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!matches_status(&vink, work, "needs_admin").await);
+    sqlx::query("DELETE FROM publications WHERE work_id=$1")
+        .bind(work.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(page(&vink).await.publication.is_none());
+    for status in ["private", "published", "unpublished", "needs_admin"] {
+        assert!(!matches_status(&vink, work, status).await);
+    }
+    sqlx::query(
+        "UPDATE work_publications SET pointer_revision_id=NULL,pointer_intent_generation=NULL,
+        review_withdrawn_revision_id=$1,review_withdrawn_intent_generation=2 WHERE work_id=$2",
+    )
+    .bind(dev_seed::SAMPLE_REVISION)
+    .bind(work.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(matches_status(&vink, work, "hidden").await);
+    assert!(matches_status(&vink, work, "needs_admin").await);
+    assert!(!matches_status(&vink, work, "unpublished").await);
+    sqlx::query(
+        "UPDATE work_revision_moderation SET moderation='rejected',decision_version=4,
+        provenance_kind='ai_rejected',needs_admin_cause=NULL,policy_reason_code='safety_policy' WHERE work_id=$1",
+    )
+    .bind(work.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(matches_status(&vink, work, "rejected").await);
+    assert!(!matches_status(&vink, work, "needs_admin").await);
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
     let app = app(&pool).await;
@@ -100,6 +162,65 @@ async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
     assert_eq!(decoded.works.len(), 24);
     assert!(!body.contains("document") && !body.contains("actor_id"));
     let cursor = decoded.next_cursor.unwrap();
+    // Filtering must precede both the page and the lookahead row. Ensure
+    // even recent ordering puts the only published work outside page one.
+    sqlx::query("UPDATE working_drafts SET updated_at='2025-01-01' WHERE work_id=$1")
+        .bind(dev_seed::SAMPLE_WORK)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let actor = Some(dev_seed::SAMPLE_AUTHOR);
+    for sort in ["recent", "title"] {
+        let path = format!("/api/v1/author/works?status=published&limit=1&sort={sort}");
+        let (code, cache, body) = call(&app, "GET", &path, actor, None, None).await;
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(cache.as_deref(), Some("no-store"));
+        let result: vink_web::contract::author_works::AuthorWorkList =
+            serde_json::from_str(&body).unwrap();
+        assert_eq!(result.works.len(), 1);
+        assert_eq!(result.works[0].work_id, sample_work().to_string());
+        assert!(result.next_cursor.is_none());
+
+        let base = format!("/api/v1/author/works?q=duong+ve&limit=2&sort={sort}");
+        let path = format!("{base}&status=private");
+        let mut next = path.clone();
+        let mut seen = std::collections::HashSet::new();
+        loop {
+            let (code, _, body) = call(&app, "GET", &next, actor, None, None).await;
+            assert_eq!(code, StatusCode::OK);
+            let result: vink_web::contract::author_works::AuthorWorkList =
+                serde_json::from_str(&body).unwrap();
+            for row in result.works {
+                assert_eq!(row.title, "ĐƯỜNG VỀ");
+                assert!(seen.insert(row.work_id));
+            }
+            let Some(token) = result.next_cursor else {
+                break;
+            };
+            for suffix in ["", "&status=published"] {
+                let wrong = format!("{base}{suffix}&cursor={token}");
+                assert_eq!(
+                    call(&app, "GET", &wrong, actor, None, None).await.0,
+                    StatusCode::UNPROCESSABLE_ENTITY
+                );
+            }
+            next = format!("{path}&cursor={token}");
+        }
+        assert_eq!(seen.len(), 175 / 14);
+    }
+    for bad in [
+        "/api/v1/author/works?status=",
+        "/api/v1/author/works?status=bogus",
+        "/api/v1/author/works?status=private&status=published",
+        "/api/v1/drafts?status=private",
+        &format!("/api/v1/author/works?limit=24&status=private&cursor={cursor}"),
+    ] {
+        let (code, cache, body) = call(&app, "GET", bad, actor, None, None).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(cache.as_deref(), Some("no-store"));
+        assert_eq!(json(&body)["error"]["code"], "validation_failed");
+        assert!(!body.contains("bogus"));
+    }
     let old_route = format!("/api/v1/drafts?limit=24&cursor={cursor}");
     assert_eq!(
         call(
@@ -118,7 +239,7 @@ async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
     for (actor, path, expected) in [
         (
             None,
-            "/api/v1/author/works".into(),
+            "/api/v1/author/works?status=private".into(),
             StatusCode::UNAUTHORIZED,
         ),
         (
@@ -201,6 +322,9 @@ async fn author_work_review_context_survives_a_newer_unsent_snapshot(pool: PgPoo
     vink.request_public(author(), work, "author-desk-submit", unsent, 1)
         .await
         .unwrap();
+    assert!(matches_status(&vink, work, "unpublished").await);
+    assert!(matches_status(&vink, work, "pending").await);
+    assert!(!matches_status(&vink, work, "private").await);
     vink.set_private(author(), work, "author-desk-private", 2)
         .await
         .unwrap();
@@ -210,6 +334,8 @@ async fn author_work_review_context_survives_a_newer_unsent_snapshot(pool: PgPoo
     )
     .await
     .unwrap();
+    assert!(matches_status(&vink, work, "private").await);
+    assert!(matches_status(&vink, work, "pending").await);
     let newer = vink
         .capture_snapshot(author(), work, "author-desk-newer", 3, 1)
         .await
@@ -229,6 +355,7 @@ async fn author_work_review_context_survives_a_newer_unsent_snapshot(pool: PgPoo
         Some(newer.to_string().as_str())
     );
     assert!(projection.latest_moderation.is_none());
+    assert!(!matches_status(&vink, work, "pending").await);
     assert!(projection.intent_revision_id.is_none());
     assert!(projection.current_public.is_none());
     assert!(!projection.review_withdrawn);
@@ -297,6 +424,18 @@ async fn author_work_revision_counts_public_projection_and_content_metadata_chan
     let w = page(&vink).await;
     let p = w.publication.unwrap();
     assert_eq!(p.intent_moderation.as_deref(), Some("pending"));
+    for status in ["published", "pending"] {
+        assert!(matches_status(&vink, sample_work(), status).await);
+    }
+    for status in [
+        "private",
+        "hidden",
+        "unpublished",
+        "needs_admin",
+        "rejected",
+    ] {
+        assert!(!matches_status(&vink, sample_work(), status).await);
+    }
     let public = p.current_public.unwrap();
     assert_eq!(public.revision_id.as_uuid(), dev_seed::SAMPLE_REVISION);
     assert_eq!(public.tham, Some(1));
@@ -358,6 +497,7 @@ async fn author_work_revision_counts_public_projection_and_content_metadata_chan
     let p = page(&vink).await.publication.unwrap();
     assert_eq!(p.has_draft_changes, Some(false));
     assert_eq!(p.current_public.unwrap().tham, Some(0));
+    assert!(!matches_status(&vink, sample_work(), "changed").await);
     // Metadata-only change is independent of content version and public metadata.
     use vink_app::application::catalog::{CatalogRequest, ChangeCatalog, CuratorAuthority};
     use vink_app::application::taxonomy::SaveWorkTags;
@@ -424,6 +564,7 @@ async fn author_work_revision_counts_public_projection_and_content_metadata_chan
         page(&vink).await.publication.unwrap().has_draft_changes,
         Some(true)
     );
+    assert!(matches_status(&vink, sample_work(), "changed").await);
     // Same revision republished retains its count, while withdrawal hides metrics.
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("UPDATE publications SET revision_id=$2,generation=4,metadata_snapshot_id=NULL WHERE work_id=$1")
@@ -545,7 +686,7 @@ async fn author_work_query_plans_and_fixed_statement_count(pool: PgPool) {
         for sort in [DraftSort::Recent, DraftSort::Title] {
             let sql = format!(
                 "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) {}",
-                vink_app::persistence::author_page_sql(sort)
+                vink_app::persistence::author_page_sql(sort, None)
             );
             let query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
                 .bind(owner)

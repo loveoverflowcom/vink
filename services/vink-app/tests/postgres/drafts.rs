@@ -244,6 +244,7 @@ async fn draft_paging_searches_all_owned_titles_with_exact_order_and_ties(pool: 
                             sort: Some(sort.into()),
                             limit: Some("7".into()),
                             cursor,
+                            ..Default::default()
                         },
                     )
                     .await

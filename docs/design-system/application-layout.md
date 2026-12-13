@@ -130,7 +130,7 @@ có tên.
 
 **Tìm trong kho riêng (#531, lựa chọn triển khai).** Khi mở, kính lúp đổi thành nút
 “Đóng ô tìm tác phẩm” ở cùng vị trí. H1, khóa, Select định dạng và nút tạo giữ
-nguyên vị trí (sai số 1 CSS px tại cùng viewport và cỡ chữ). Sort vẫn ở vùng danh sách.
+nguyên vị trí (sai số 1 CSS px tại cùng viewport và cỡ chữ). [Trạng thái và Sắp xếp](../domains/writing/desk-pagination-design.md) ở vùng danh sách.
 Form ở hàng kế dưới header, căn cuối, rộng tối đa 32rem và thu theo bề rộng còn lại.
 Áp dụng cho 320/390/834/1440 px, sáng/tối, cỡ chữ 100%/150% và stress 200%. Nền tonal
 dùng token hiện hành. Focus ở phần nhập có gạch dưới 2 px hoặc viền hệ thống khi forced colors.
@@ -141,7 +141,7 @@ Dock đổi chiều cao và độ mờ theo `duration.short` (160 ms, reduced mo
 | Đóng, chưa lọc | Nút kính lúp mở và đưa focus vào ô. Lần đầu đã xác nhận kho rỗng và ô trống thì ẩn công cụ theo §5.2. |
 | Mở, trống hoặc đang gõ | Giữ một node nhập. Enter/nút Tìm gửi khi đã kết thúc IME. Chữ đang gõ ở lại khi đóng/mở. |
 | Đã gửi, đang tải hoặc đã trả kết quả | Danh sách ghi “Đang lọc theo …” với cụm đã gửi, kể cả sau khi thu gọn. Trạng thái tải, số kết quả, kết quả rỗng và lỗi vẫn do vùng danh sách báo. |
-| Xóa hoặc bỏ lọc | Xóa chữ đang gõ và bộ lọc, giữ sort. Nếu đã áp dụng query, đọc lại đầu danh sách một lần. Nút trong ô giữ dock mở. |
+| Xóa hoặc bỏ lọc tên | Xóa chữ đang gõ và điều kiện tên, giữ trạng thái và thứ tự đã chọn. Nếu đã áp dụng query, đọc lại đầu danh sách một lần. Nút trong ô giữ dock mở. |
 | Đóng bằng nút, Escape trong ô hoặc Back | Giữ query và sort. Back ưu tiên lớp phủ đang mở. Focus quay về kính lúp nếu cần, hoặc H1 khi kho rỗng ẩn công cụ. |
 
 [Delta #408](https://github.com/loveoverflowcom/vink/issues/408#issuecomment-7102205637)

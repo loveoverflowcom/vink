@@ -30,9 +30,24 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.send('Input.insertText', { text: q });
   };
   const search = async q => { await type(q); await page.key('Enter'); await settled(); };
+  const pickStatus = value => page.eval(`(() => {
+    const select = document.querySelector('#draft-status');
+    select.focus();
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
   await page.goto(args.base + '/ban-viet');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
+  // A status-only miss must leave the filter usable, even before a title search.
+  await pickStatus('hidden');
+  await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'no hidden works in the seed');
+  check(await page.eval(`document.activeElement.id==='draft-status' &&
+    !document.querySelector('[data-testid=draft-empty]') && document.querySelector('#draft-status').checkVisibility()`),
+    '#1080 a status miss is not an empty library and keeps keyboard focus');
+  await page.click('#clear-draft-search');
+  await page.waitFor(`document.querySelector('#draft-status').value==='all' &&
+    document.querySelectorAll('[data-testid=draft-row]').length===24`, 'show all clears the status');
   await page.click('#open-draft-search');
   await search('  Đường  về xa  '.normalize('NFD'));
   check(JSON.stringify(await rows()) === JSON.stringify([corpus[0].work_id]), 'browser finds the old draft without loading intermediate pages');
@@ -73,6 +88,37 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   const gate = new DraftGate(page); gate.holdWhen = url => new URL(url).searchParams.get('limit') === '24';
   await gate.enable();
   try {
+    // Switch status while the filtered append is pending, then deliver it last.
+    await type('Chữ chưa gửi');
+    gate.holdGets = true;
+    await pickStatus('private');
+    const head = await gate.next('gets');
+    const params = id => new URL(gate.getURLs.get(id)).searchParams;
+    check(params(head).get('status') === 'private' && params(head).get('sort') === 'title' &&
+      params(head).get('q') === '[Paging201]' && !params(head).has('cursor'),
+      '#1080 filter combines with submitted title and sort on the first page');
+    await gate.answerGet(head); await settled();
+    await page.click('#load-more-drafts');
+    const oldPage = await gate.next('gets');
+    check(params(oldPage).get('status') === 'private' && params(oldPage).has('cursor'),
+      '#1080 append retains status');
+    await pickStatus('published');
+    const miss = await gate.next('gets');
+    check(!params(miss).has('cursor') && params(miss).get('status') === 'published',
+      '#1080 changing status discards cursor');
+    gate.holdGets = false;
+    await gate.answerGet(miss); await settled();
+    await gate.answerGet(oldPage).catch(() => {});
+    await sleep(150);
+    check((await rows()).length === 0 && await page.eval(`!!document.querySelector('[data-testid=draft-no-results]') &&
+      document.querySelector('#draft-search').value==='Chữ chưa gửi' && !document.querySelector('#draft-page-error')`),
+      '#1080 late private page cannot replace a published miss or unsubmitted text');
+    await pickStatus('all'); await settled();
+    check((await rows()).length === 24, '#1080 clearing only status restores the applied title results');
+
+    // The refresh below submits the input. Restore the applied title after the buffer check.
+    await type('[Paging201]');
+
     // Failed append leaves the exact cursor and cards available for explicit retry.
     const initial = await rows(); gate.holdGets = true;
     await page.click('#load-more-drafts');

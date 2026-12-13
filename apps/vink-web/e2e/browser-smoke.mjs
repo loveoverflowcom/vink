@@ -3717,7 +3717,14 @@ async function draftDashboard(page) {
   check(await page.eval(`document.querySelector('#draft-scope').textContent.trim()==='Hiển thị 24 tác phẩm' && document.querySelector('#draft-search-help').textContent === 'Theo tên bản thảo; gồm cả tác phẩm đã đăng'`), 'scope counts the visible page while search retains its description');
   check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every((row, i) => row.querySelector('a').getAttribute('href') === '/ban-viet/' + ${JSON.stringify(cards)}[i].work_id && !row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime === '2026-11-01T08:30:00Z')`), 'every row keeps the provider work_id and raw update instant, with no visible version');
   check(manuscriptRequests === 0, 'list never fetches full manuscripts (no N+1)');
-  check(await page.eval(`!document.querySelector('#desk').textContent.match(/Chưa đăng|Đã đăng|góp ý|thể loại|D-05|VINK_DEV_PRINCIPAL/)`), 'no invented publication/profile/feedback state or implementation copy');
+  // “Đã đăng” is a filter choice, not a claim about any row in this private fixture.
+  check(await page.eval(`(() => {
+    const desk = document.querySelector('#desk').cloneNode(true);
+    const published = desk.querySelector('#draft-status option[value="published"]');
+    if (published?.textContent !== 'Đã đăng' || document.querySelector('#draft-status').value !== 'all') return false;
+    published.remove();
+    return !desk.textContent.match(/Chưa đăng|Đã đăng|góp ý|thể loại|D-05|VINK_DEV_PRINCIPAL/);
+  })()`), 'no invented publication/profile/feedback state or implementation copy');
   await page.eval(`document.querySelector('#open-draft-search').focus()`);
   await page.key('Enter');
   await page.waitFor(`document.activeElement.id==='draft-search'`, 'keyboard opens the search dock');
@@ -3780,9 +3787,9 @@ async function draftDashboard(page) {
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
     await page.capture(`desk-long-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
-      const ids = ['open-draft-search', 'create-draft-format', 'create-draft', 'draft-sort'];
-      const [search, format, create, sort] = ids.map(id => document.getElementById(id));
-      const rects = [search, format, create, sort].map(control => control.getBoundingClientRect());
+      const ids = ['open-draft-search', 'create-draft-format', 'create-draft', 'draft-sort', 'draft-status'];
+      const [search, format, create, sort, statusFilter] = ids.map(id => document.getElementById(id));
+      const rects = [search, format, create, sort, statusFilter].map(control => control.getBoundingClientRect());
       const label = format.labels[0];
       const labelBox = label.getBoundingClientRect();
       const [searchBox, formatBox, createBox] = rects;
@@ -3801,7 +3808,7 @@ async function draftDashboard(page) {
         searchStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && searchStyle.borderTopColor === 'rgba(0, 0, 0, 0)' &&
         searchStyle.boxShadow === 'none' && search.getAttribute('aria-expanded') === 'false' &&
         create.textContent === 'Viết' && !!create.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
-        [format, create, sort].every(control => {
+        [format, create, sort, statusFilter].every(control => {
           const style = getComputedStyle(control);
           return parseFloat(style.borderTopLeftRadius) >= control.getBoundingClientRect().height / 2 &&
             style.borderTopWidth === '0px' && style.boxShadow === 'none';
@@ -3812,7 +3819,7 @@ async function draftDashboard(page) {
           (${width} < 834 || createAligned && aligned(title) && aligned(lock)) &&
           formatBox.top >= heading.bottom - 1 && createBox.top >= heading.bottom - 1 &&
           (!createAligned || Math.abs(createBox.left - formatBox.right - 12) <= 1));
-    })()`), `#522 Desk ${theme} ${width}/${scale}: native format label, flat Search and three 48px-minimum pills below the heading (#614)`);
+    })()`), `#522 Desk ${theme} ${width}/${scale}: native format label, flat Search and four 48px-minimum pills below the heading (#614)`);
     check(await page.eval(DESK_FORMAT_LABEL), `#1010 Desk ${theme} ${width}/${scale}: visible “Định dạng” before the create format Select, apart from sort`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
@@ -3857,14 +3864,14 @@ async function draftDashboard(page) {
     await page.capture(`desk-list-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), arrow=row.querySelector('.vk-draft-row__open');
-      const targets=['#draft-sort','#open-draft-search'].map(s=>document.querySelector(s).getBoundingClientRect());
+      const targets=['#draft-status','#draft-sort','#open-draft-search'].map(s=>document.querySelector(s).getBoundingClientRect());
       return !arrow && targets.every(r=>r.left>=0 && r.right<=innerWidth && r.width>=48 && r.height>=48);
-    })()`), `#213 ${width}/${scale}: sort/search targets fit without shrinking`);
+    })()`), `#213 ${width}/${scale}: status/sort/search targets fit without shrinking`);
     check(await page.eval(`(() => {
       const create=document.querySelector('#create-draft');
       const r=create.getBoundingClientRect(), label=create.querySelector('.vk-ui-button__label');
       const range=document.createRange(); range.selectNodeContents(label);
-      const picks=['#create-draft-format','#draft-sort'].map(s=>document.querySelector(s));
+      const picks=['#create-draft-format','#draft-status','#draft-sort'].map(s=>document.querySelector(s));
       return document.querySelectorAll('#create-draft').length===1 && create.type==='button' && create.closest('.vk-draft-controls') &&
         document.querySelectorAll('#desk h1').length===1 && document.querySelector('#drafts h2#draft-list-title')?.textContent==='Tác phẩm của bạn' &&
         picks.every(p=>getComputedStyle(p).appearance==='none' && getComputedStyle(p).backgroundImage==='none' && p.parentElement.dataset.selectVariant==='inset-16' && p.parentElement.querySelectorAll('svg[data-icon=expand-more]').length===1) &&

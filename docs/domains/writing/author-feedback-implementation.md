@@ -31,10 +31,13 @@ Không có draft thì không có `draft_version`/link sửa. API `/drafts` cũ g
 Cùng `DraftSearch` chuẩn hóa query, sort, owner-bound cursor, limit 1..100, `limit+1`;
 namespace cursor riêng ngăn dùng nhầm cursor `/drafts` sang corpus tác phẩm và ngược lại;
 Web dùng lại `AuthorWorkPages`/`ReadOwner`, 24/page, 240/part, không cache/coordinator thứ hai.
+Khi lọc theo trạng thái, cursor và lượt đọc của Web gắn thêm điều kiện này.
+Chỉ truy vấn “Có bản sửa” cần so sánh nội dung và thẻ trước khi cắt trang. Việc đối chiếu
+dùng cùng biểu thức với nhãn trên thẻ tác phẩm. Xem [LayoutSpec](desk-pagination-design.md).
 
 CHOICE-02 B: tối đa hai SELECT (aggregate chỉ khi có public anchor) trong cùng transaction `REPEATABLE READ, READ ONLY`:
 
-1. Owner/query/order/keyset → page CTE MATERIALIZED → publication axes, intent moderation,
+1. Owner/query/[trạng thái tùy chọn](../../../services/vink-app/contracts/http/v1/README.md#author-work-summaries-214)/order/keyset → page CTE MATERIALIZED → publication axes, intent moderation,
    latest moderation, current public anchor/title và diff nội dung/metadata; không body ra port.
 2. Batch anchors của trang → hai aggregate độc lập (selected work endorsements của đúng
    revision; approved/present comments theo thread). Không fan-out, không loop query theo card.

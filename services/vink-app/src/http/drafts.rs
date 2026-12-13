@@ -43,6 +43,7 @@ pub(super) fn query(raw: Option<&str>) -> Result<SearchDrafts, ApiError> {
         let key = decode(key)?;
         let slot = match key.as_str() {
             "q" => &mut search.query,
+            "status" => &mut search.status,
             "sort" => &mut search.sort,
             "limit" => &mut search.limit,
             "cursor" => &mut search.cursor,
@@ -64,6 +65,7 @@ mod tests {
         for raw in [
             "q=a&q=b",
             "sort=recent&sort=title",
+            "status=private&%73tatus=pending",
             "limit=1&limit=1",
             "cursor=x&cursor=x",
             "owner_id=x",

@@ -915,9 +915,30 @@ Owner publication state includes `can_appeal` and `decision_reason` per revision
 
 ## Author work summaries (#214)
 
-`GET /api/v1/author/works?q=&sort=recent|title&limit=1..100&cursor=…` là read-model riêng tư
+`GET /api/v1/author/works?q=&status=…&sort=recent|title&limit=1..100&cursor=…` là read-model riêng tư
 của session hiện hành; query/parser/cursor kế thừa `/drafts` (owner/query/sort/limit scoped),
 `Cache-Control: no-store` cả lỗi. Không nhận owner ID từ client. `/drafts` cũ không đổi.
+
+Bỏ `status` để xem tất cả và dùng được cursor cũ. Nếu có, gửi đúng một giá trị trong bảng.
+Máy chủ kết hợp với tìm tên trước khi cắt trang. Cursor gắn cả trạng thái, đổi hoặc bỏ lọc
+phải đọc lại từ đầu. Giá trị rỗng, lạ, tham số lặp hoặc cursor khác phạm vi trả 422
+`validation_failed`. Khách chưa đăng nhập nhận 401. Triển khai App trước Web vì App cũ
+từ chối khóa lạ. Không đổi biểu diễn JSON hoặc Protobuf.
+
+| `status` | Điều kiện khớp nhãn trên thẻ |
+| --- | --- |
+| `published` | Đã đăng, có bản đang công khai |
+| `private` | Chỉ mình tôi, gồm tác phẩm mới mặc định riêng tư, trừ bài đã ẩn |
+| `unpublished` | Chọn công khai nhưng chưa có bản công khai và không bị ẩn |
+| `hidden` | Đã ẩn sau kiểm duyệt, không còn bản công khai |
+| `changed` | Đã đăng và xác nhận có bản sửa |
+| `pending`, `needs_admin`, `rejected` | Bản mới chờ duyệt, cần người duyệt hoặc không được duyệt, tương ứng |
+
+Ưu tiên revision của ý định hiện tại, nếu vắng mới xét revision mới nhất. Không tính
+quyết định của chính bản đang đăng là trạng thái bản mới. Một bài đã đăng có thể khớp
+thêm bộ lọc bản sửa và kiểm duyệt. Dữ kiện xuất bản bất nhất chỉ hiện trong danh sách
+không lọc trạng thái. Không suy ra có bản sửa từ giá trị chưa biết.
+
 Response `works` + `next_cursor` (null ở cuối); [fixture](fixtures/author.works.page.json).
 Mỗi work có title, draft_version nullable, updated_at và publication summary nullable (unknown).
 Summary giữ audience/lifecycle/generation, intent/latest revision + moderation,
