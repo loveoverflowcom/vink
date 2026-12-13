@@ -72,21 +72,6 @@ fn recreate_scratch_database(url: &str) -> Result<String, String> {
     with_database(url, SCRATCH_DATABASE)
 }
 
-fn drop_scratch_database(url: &str) {
-    let admin = url.to_string();
-    if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        runtime.block_on(async move {
-            use sqlx::{Connection, Executor};
-            if let Ok(mut connection) = sqlx::PgConnection::connect(&admin).await {
-                let _ = connection.execute(DROP_SCRATCH).await;
-            }
-        });
-    }
-}
-
 /// Everything served under `/pkg/` is public. Server settings and throwaway passwords must not
 /// appear in it.
 fn bundle_secrets(dir: &Path) -> Result<(), String> {
@@ -349,10 +334,20 @@ fn smoke_with_env(
                 .filter(|(k, _)| k != "VINK_MIGRATE_DATABASE_URL")
                 .map(|(k, v)| (k, v)),
         );
-    crate::process::run(
+    let started = Instant::now();
+    let result = crate::process::run(
         &mut command,
         &format!("browser smoke {}", node_args.join(" ")),
-    )
+    );
+    println!(
+        "==> browser {}: {} ms",
+        node_args
+            .windows(2)
+            .find(|pair| pair[0] == "--phase")
+            .map_or("smoke", |pair| pair[1]),
+        started.elapsed().as_millis()
+    );
+    result
 }
 
 fn standalone_perf_pair() -> bool {
@@ -463,7 +458,7 @@ fn auth_web(
         .map(|d| d.subsec_nanos())
         .unwrap_or_default();
     let password = format!("verify-{:x}-{nonce:x}", std::process::id());
-    drop_identity_scratch(admin_url);
+    drop_identity_scratch(admin_url)?;
     for statement in [
         format!("CREATE DATABASE {IDENTITY_DATABASE}"),
         format!("CREATE ROLE {IDENTITY_ROLE} LOGIN PASSWORD '{password}'"),
@@ -904,9 +899,11 @@ fn auth_web(
             )
         }
     };
-    let _ = guard.terminate(Duration::from_secs(15));
-    let _ = identity.terminate(Duration::from_secs(10));
+    let stopped = guard.terminate(Duration::from_secs(15));
+    let identity_stopped = identity.terminate(Duration::from_secs(10));
     result
+        .and(stopped.map(|_| ()))
+        .and(identity_stopped.map(|_| ()))
 }
 
 /// PUB-AUTHOR-WEB-01 on its own App database: created, migrated, seeded with the operator CLI
@@ -929,7 +926,7 @@ fn publication_author(
         _ => PUBLICATION_DATABASE,
     };
     let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
-    let _ = crate::identity::sql(admin_url, &drop);
+    crate::identity::sql(admin_url, &drop)?;
     crate::identity::sql(admin_url, &format!("CREATE DATABASE {database}"))
         .map_err(|e| format!("publication scratch database: {e}"))?;
     let result = (|| {
@@ -945,8 +942,7 @@ fn publication_author(
         }
         auth_web(root, &own, admin_url, chrome, state, phase)
     })();
-    let _ = crate::identity::sql(admin_url, &drop);
-    result
+    result.and(crate::identity::sql(admin_url, &drop).map(|_| ()))
 }
 
 fn initialize_scratch_reputation(root: &Path, app: &Server, note: &str) -> Result<(), String> {
@@ -971,7 +967,7 @@ fn native_auth_scratch(
     phase: IdentityPhase,
 ) -> Result<(), String> {
     let drop = format!("DROP DATABASE IF EXISTS {PASSWORD_AUTH_DATABASE} WITH (FORCE)");
-    let _ = crate::identity::sql(admin_url, &drop);
+    crate::identity::sql(admin_url, &drop)?;
     crate::identity::sql(
         admin_url,
         &format!("CREATE DATABASE {PASSWORD_AUTH_DATABASE}"),
@@ -1031,17 +1027,16 @@ fn native_auth_scratch(
         };
         auth_web(root, &app, admin_url, chrome, state, phase)
     })();
-    let _ = crate::identity::sql(admin_url, &drop);
-    result
+    result.and(crate::identity::sql(admin_url, &drop).map(|_| ()))
 }
 
-fn drop_identity_scratch(admin_url: &str) {
-    for statement in [
-        format!("DROP DATABASE IF EXISTS {IDENTITY_DATABASE} WITH (FORCE)"),
-        format!("DROP ROLE IF EXISTS {IDENTITY_ROLE}"),
-    ] {
-        let _ = crate::identity::sql(admin_url, &statement);
-    }
+fn drop_identity_scratch(admin_url: &str) -> Result<(), String> {
+    let database = crate::identity::sql(
+        admin_url,
+        &format!("DROP DATABASE IF EXISTS {IDENTITY_DATABASE} WITH (FORCE)"),
+    );
+    let role = crate::identity::sql(admin_url, &format!("DROP ROLE IF EXISTS {IDENTITY_ROLE}"));
+    database.and(role).map(|_| ())
 }
 
 pub fn visual_evidence_unit_tests(root: &Path) -> Result<(), String> {
@@ -1087,10 +1082,6 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
     let url = env
         .get(crate::TEST_DATABASE_URL)
         .expect("preflight checked");
-    let chrome = Browser {
-        chrome: doctor::chrome_binary(env).expect("preflight checked"),
-        capture: plan.request.capture,
-    };
     let _scratch_lock = match crate::lifecycle::ScratchLock::acquire(&url) {
         Ok(lock) => lock,
         Err(e) => {
@@ -1133,6 +1124,47 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
     }) {
         return false;
     }
+    // Keep both locks through the last teardown. Share only the validated
+    // artifacts, never a runtime role, output directory or browser fixture.
+    let started = Instant::now();
+    let passed = run_fixtures(plan, |scenarios| {
+        verify_fixtures(report, env, plan, &url, scenarios)
+    });
+    println!(
+        "==> Web fixtures and browser: {} ms",
+        started.elapsed().as_millis()
+    );
+    passed
+}
+
+fn run_fixtures(plan: &Plan, mut run: impl FnMut(&[Scenario]) -> bool) -> bool {
+    if !plan.isolated_web_batch() {
+        return run(&plan.scenarios);
+    }
+    for (index, scenario) in plan.scenarios.iter().enumerate() {
+        println!("==> Web fixture {}", scenario.name());
+        if !run(std::slice::from_ref(scenario)) {
+            for skipped in &plan.scenarios[index + 1..] {
+                println!("  NOT_RUN  scenario {}", skipped.name());
+            }
+            return false;
+        }
+    }
+    true
+}
+
+fn verify_fixtures(
+    report: &mut Report,
+    env: &Env,
+    plan: &Plan,
+    url: &str,
+    scenarios: &[Scenario],
+) -> bool {
+    let root = root();
+    let chrome = Browser {
+        chrome: doctor::chrome_binary(env).expect("preflight checked"),
+        capture: plan.request.capture,
+    };
     let out = match crate::lifecycle::run_directory(&root, "verify-web") {
         Ok(out) => out,
         Err(e) => {
@@ -1141,17 +1173,16 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
         }
     };
     println!("==> Web run evidence: {}", out.display());
-    let primary = plan
-        .scenarios
+    let primary = scenarios
         .iter()
         .any(|s| !s.identity() || matches!(s, Scenario::Auth | Scenario::Review));
     let result = (|| -> Result<bool, String> {
         let scratch_url = if primary {
-            recreate_scratch_database(&url)?
+            recreate_scratch_database(url)?
         } else {
-            with_database(&url, SCRATCH_DATABASE)?
+            with_database(url, SCRATCH_DATABASE)?
         };
-        crate::identity::sql(&url, &format!("DROP ROLE IF EXISTS {APP_ROLE}"))?;
+        crate::identity::sql(url, &format!("DROP ROLE IF EXISTS {APP_ROLE}"))?;
         let password = format!(
             "web-{}-{}",
             std::process::id(),
@@ -1161,11 +1192,11 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                 .as_nanos()
         );
         crate::identity::sql(
-            &url,
+            url,
             &format!("CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{password}'"),
         )?;
         let runtime_url =
-            crate::pgurl::PgUrl::parse(&url)?.with(APP_ROLE, &password, SCRATCH_DATABASE);
+            crate::pgurl::PgUrl::parse(url)?.with(APP_ROLE, &password, SCRATCH_DATABASE);
         let port = free_port()?;
         let origin = format!("http://127.0.0.1:{port}");
         let server = Server {
@@ -1191,18 +1222,16 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
         if primary {
             prepare_app(&root, &server, true)?;
         }
-        let fixture: Vec<_> = plan
-            .scenarios
+        let fixture: Vec<_> = scenarios
             .iter()
             .copied()
             .filter(|s| !s.identity() || *s == Scenario::Review)
             .collect();
         let mut ok = fixture.is_empty()
             || run_web_checks(
-                report, &root, &server, &url, &chrome, &origin, &state, &fixture,
+                report, &root, &server, url, &chrome, &origin, &state, &fixture,
             );
-        for scenario in plan
-            .scenarios
+        for scenario in scenarios
             .iter()
             .filter(|s| s.identity() && **s != Scenario::Review)
         {
@@ -1214,7 +1243,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                 &format!("scenario {} (real Identity/local outbox)", scenario.name()),
                 || match scenario {
                     Scenario::Auth => {
-                        auth_web(&root, &server, &url, &chrome, &state, IdentityPhase::Auth)?;
+                        auth_web(&root, &server, url, &chrome, &state, IdentityPhase::Auth)?;
                         // A real deployment with the sign-in gate off, not a fabricated refusal.
                         let guest = server.as_guest();
                         let mut guard = guest.start(&root)?;
@@ -1225,13 +1254,12 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             &origin,
                             &scenario_state(&state, "reader-auth-closed"),
                         );
-                        let _ = guard.terminate(Duration::from_secs(15));
-                        result
+                        result.and(guard.terminate(Duration::from_secs(15)).map(|_| ()))
                     }
                     Scenario::Standalone => native_auth_scratch(
                         &root,
                         &server,
-                        &url,
+                        url,
                         &chrome,
                         &state,
                         IdentityPhase::Standalone,
@@ -1242,7 +1270,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                     | Scenario::Reputation => native_auth_scratch(
                         &root,
                         &server,
-                        &url,
+                        url,
                         &chrome,
                         &state,
                         match scenario {
@@ -1256,7 +1284,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                         publication_author(
                             &root,
                             &server,
-                            &url,
+                            url,
                             &chrome,
                             &state,
                             IdentityPhase::PublicationAuthor,
@@ -1275,7 +1303,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             publication_author(
                                 &root,
                                 &server,
-                                &url,
+                                url,
                                 &chrome,
                                 &phase_dir.join("state.json"),
                                 phase,
@@ -1297,7 +1325,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             publication_author(
                                 &root,
                                 &server,
-                                &url,
+                                url,
                                 &chrome,
                                 &phase_dir.join("state.json"),
                                 IdentityPhase::AdminAnalytics { serving },
@@ -1313,7 +1341,7 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
                             Scenario::TaxonomyPlayground => IdentityPhase::TaxonomyPlayground,
                             _ => IdentityPhase::EvaluatorMessage,
                         };
-                        publication_author(&root, &server, &url, &chrome, &state, phase)
+                        publication_author(&root, &server, url, &chrome, &state, phase)
                     }
                     _ => unreachable!(),
                 },
@@ -1321,43 +1349,45 @@ pub fn verify_selected(report: &mut Report, env: &Env, plan: &Plan) -> bool {
         }
         Ok(ok)
     })();
-    // Only fixed, reserved scratch names, while holding the shared DB lock. Never DATABASE_URL.
-    if plan.scenarios.iter().any(|scenario| scenario.identity()) {
-        drop_identity_scratch(&url);
-    }
-    if plan
-        .scenarios
-        .iter()
-        .any(|s| matches!(s, Scenario::Publication | Scenario::Collections))
-    {
-        let _ = crate::identity::sql(
-            &url,
-            &format!("DROP DATABASE IF EXISTS {PUBLICATION_DATABASE} WITH (FORCE)"),
-        );
-    }
-    if plan.scenarios.iter().any(|scenario| {
-        matches!(
-            scenario,
-            Scenario::Password
-                | Scenario::AccountDeletion
-                | Scenario::AuthorSearch
-                | Scenario::Reputation
-                | Scenario::Standalone
-        )
-    }) {
-        let _ = crate::identity::sql(
-            &url,
-            &format!("DROP DATABASE IF EXISTS {PASSWORD_AUTH_DATABASE} WITH (FORCE)"),
-        );
-    }
-    if primary {
-        drop_scratch_database(&url);
-    }
-    let _ = crate::identity::sql(&url, &format!("DROP ROLE IF EXISTS {APP_ROLE}"));
+    // Try every cleanup even after a failure. A failed teardown must stop
+    // the batch rather than leaking scratch resources into the next case.
+    let scope = match scenarios {
+        [only] => only.name(),
+        _ => "Web",
+    };
+    let cleaned = report.step(&format!("{scope} scratch cleanup"), || {
+        let mut cleanup = Ok(());
+        if scenarios.iter().any(|scenario| scenario.identity()) {
+            cleanup = drop_identity_scratch(url);
+        }
+        // Retain the final sweep for interrupted setup/failed per-phase drops.
+        if !matches!(result, Ok(true)) {
+            for scenario in scenarios {
+                let database = match scenario {
+                    Scenario::Publication | Scenario::Collections | Scenario::EvaluatorMessage => {
+                        PUBLICATION_DATABASE
+                    }
+                    Scenario::Password
+                    | Scenario::AccountDeletion
+                    | Scenario::AuthorSearch
+                    | Scenario::Reputation
+                    | Scenario::Standalone => PASSWORD_AUTH_DATABASE,
+                    _ => continue,
+                };
+                let drop = format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)");
+                cleanup = cleanup.and(crate::identity::sql(url, &drop).map(|_| ()));
+            }
+        }
+        if primary {
+            cleanup = cleanup.and(crate::identity::sql(url, DROP_SCRATCH).map(|_| ()));
+        }
+        cleanup
+            .and(crate::identity::sql(url, &format!("DROP ROLE IF EXISTS {APP_ROLE}")).map(|_| ()))
+    });
     match result {
-        Ok(ok) => ok,
+        Ok(ok) => ok && cleaned,
         Err(e) => {
-            report.fail("scenario setup/execution", &e);
+            report.fail(&format!("{scope} setup/execution"), &e);
             false
         }
     }
@@ -1990,6 +2020,33 @@ fn run_web_checks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn isolated_fixtures_stop_on_failure_and_default_lane_stays_together() {
+        let parsed = crate::cli::parse(&[
+            "verify",
+            "web",
+            "--scenario",
+            "reputation",
+            "--scenario",
+            "collections",
+            "--scenario",
+            "account-deletion",
+        ])
+        .unwrap()
+        .unwrap();
+        let mut seen = Vec::new();
+        assert!(!run_fixtures(&parsed.plan, |scenarios| {
+            seen.push(scenarios.to_vec());
+            scenarios != [Scenario::Collections]
+        }));
+        assert_eq!(
+            seen,
+            [vec![Scenario::AccountDeletion], vec![Scenario::Collections]]
+        );
+        let default = crate::cli::parse(&["verify", "web"]).unwrap().unwrap();
+        assert!(run_fixtures(&default.plan, |scenarios| scenarios == Scenario::ALL));
+    }
 
     #[test]
     fn replaces_only_the_database_name() {

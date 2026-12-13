@@ -1105,6 +1105,121 @@ fn web_merge_uses_canonical_order_and_full_lane_names() {
     }
 }
 
+fn web_plan(command: &str) -> crate::plan::Plan {
+    let args: Vec<_> = command.split_whitespace().collect();
+    crate::cli::parse(&args).unwrap().unwrap().plan
+}
+
+#[test]
+fn every_hydrate_subset_preserves_fixtures_and_the_union_of_build_inputs() {
+    use crate::plan::Capture;
+    let names = [
+        "account-deletion",
+        "admin-analytics",
+        "collections",
+        "evaluator-message",
+        "reputation",
+        "taxonomy-playground",
+    ];
+    for mask in 1..1 << names.len() {
+        let mut selected = rules::Selection::default();
+        let mut singles = Vec::new();
+        for (index, name) in names.iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                selected.scenario(Scenario::parse(name).unwrap(), name, name);
+                singles.push(web_plan(&format!("verify web --scenario {name}")));
+            }
+        }
+        let commands = selected.commands();
+        assert_eq!(commands.len(), 1);
+        let (command, entry) = commands.first_key_value().unwrap();
+        let batch = web_plan(command);
+        assert_eq!(batch.isolated_web_batch(), singles.len() > 1);
+        assert_eq!(batch.request.capture, Capture::Full);
+        assert!(!batch.request.release);
+        assert_eq!(
+            batch.scenarios,
+            singles.iter().map(|p| p.scenarios[0]).collect::<Vec<_>>()
+        );
+        for scenario in &batch.scenarios {
+            assert!(entry.paths.contains(scenario.name()));
+            assert!(
+                entry
+                    .reasons
+                    .contains(&format!("{0}: {0}", scenario.name()))
+            );
+        }
+        macro_rules! same_union {
+            ($field:ident) => {{
+                let mut union = Vec::new();
+                for item in singles.iter().flat_map(|p| &p.$field) {
+                    if !union.contains(item) {
+                        union.push(*item);
+                    }
+                }
+                assert_eq!(batch.$field.len(), union.len(), "{command}");
+                assert!(
+                    union.iter().all(|item| batch.$field.contains(item)),
+                    "{command}"
+                );
+            }};
+        }
+        same_union!(artifacts);
+        same_union!(services);
+        same_union!(tools);
+        same_union!(migrations);
+        same_union!(databases);
+    }
+}
+
+#[test]
+fn shared_and_unknown_web_changes_keep_default_csr_and_release_separate() {
+    use crate::plan::{Artifact, Capture};
+    for (path, release) in [
+        ("apps/vink-web/style/vink.css", false),
+        ("packages/read-lifecycle/src/lib.rs", false),
+        ("unknown-1076/new.rs", true),
+        (BROWSER_DISPATCHER, true),
+    ] {
+        let (_, commands) = select(&[path]);
+        let plans: Vec<_> = commands
+            .iter()
+            .filter(|c| c.starts_with("verify web"))
+            .map(|c| web_plan(c))
+            .collect();
+        assert_eq!(plans.len(), if release { 4 } else { 3 }, "{path}");
+        assert!(plans.iter().all(|p| p.request.capture == Capture::Full));
+        assert!(
+            plans
+                .iter()
+                .any(|p| p.scenarios == Scenario::ALL && !p.request.release)
+        );
+        assert!(plans.iter().any(|p| p.scenarios == [Scenario::Standalone]
+            && p.artifacts == [Artifact::Spa, Artifact::App, Artifact::Identity]
+            && !p.request.release));
+        assert_eq!(
+            plans.iter().filter(|p| p.request.release).count(),
+            usize::from(release)
+        );
+        if release {
+            assert!(plans.iter().any(|p| p.request.release
+                && p.scenarios == [Scenario::PerfBaseline, Scenario::ReturnPosition]));
+        }
+        for scenario in Scenario::selectable().filter(|s| *s != Scenario::Main) {
+            let should_run =
+                release || !matches!(scenario, Scenario::PerfBaseline | Scenario::ReturnPosition);
+            assert_eq!(
+                plans
+                    .iter()
+                    .filter(|p| p.scenarios.contains(&scenario))
+                    .count(),
+                usize::from(should_run),
+                "{path}: {scenario:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn raw_records_fail_closed() {
     let ok = b":100644 100644 0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 R087\0old\0new\0";
@@ -1167,7 +1282,8 @@ fn account_deletion_opt_in_is_selected_for_its_fixture_and_identity_contract() {
             select(&[input])
                 .1
                 .iter()
-                .any(|cmd| cmd == "verify web --scenario account-deletion"),
+                .filter(|cmd| cmd.starts_with("verify web"))
+                .any(|cmd| web_plan(cmd).scenarios.contains(&Scenario::AccountDeletion)),
             "{input}"
         );
     }

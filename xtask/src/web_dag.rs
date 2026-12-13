@@ -131,6 +131,8 @@ const WEB_BOUNDARY_SPEC: WebArtifactSpec = WebArtifactSpec {
         "apps/vink-web/Cargo.toml",
         "packages/expressions/Cargo.toml",
         "packages/markdown-text/Cargo.toml",
+        "packages/read-lifecycle/Cargo.toml",
+        "packages/web-auth/Cargo.toml",
         "packages/store-postgres/Cargo.toml",
         "packages/ui-system/leptos/Cargo.toml",
         "apps/vink-preview/leptos/Cargo.toml",
@@ -169,6 +171,8 @@ pub(crate) const RUST_WASM_SPEC: WebArtifactSpec = WebArtifactSpec {
         "packages/ui-system/leptos/Cargo.toml",
         "packages/ui-system/patterns/leptos/Cargo.toml",
         "packages/markdown-text/Cargo.toml",
+        "packages/read-lifecycle/Cargo.toml",
+        "packages/web-auth/Cargo.toml",
         "packages/work-view-policy/Cargo.toml",
         "packages/vink-intl/Cargo.toml",
     ],
@@ -177,6 +181,8 @@ pub(crate) const RUST_WASM_SPEC: WebArtifactSpec = WebArtifactSpec {
         "packages/ui-system/leptos/src/",
         "packages/ui-system/patterns/leptos/src/",
         "packages/markdown-text/src/",
+        "packages/read-lifecycle/src/",
+        "packages/web-auth/src/",
         "packages/work-view-policy/src/",
         "packages/vink-intl/src/",
     ],
@@ -640,11 +646,22 @@ mod tests {
             ])
         );
 
-        let non_ui_rust = affected_artifacts(&["packages/markdown-text/src/lib.rs"], false);
-        assert_eq!(
-            non_ui_rust.closure,
-            BTreeSet::from([WebArtifactId::RustWasm, WebArtifactId::WasmBindgen])
-        );
+        for package in ["markdown-text", "read-lifecycle", "web-auth"] {
+            for input in ["Cargo.toml", "src/lib.rs"] {
+                let path = format!("packages/{package}/{input}");
+                let impact = affected_artifacts(&[&path], false);
+                assert!(
+                    impact.direct.contains_key(&WebArtifactId::RustWasm),
+                    "{path}"
+                );
+                let mut expected =
+                    BTreeSet::from([WebArtifactId::RustWasm, WebArtifactId::WasmBindgen]);
+                if input == "Cargo.toml" {
+                    expected.insert(WebArtifactId::WebBoundary);
+                }
+                assert_eq!(impact.closure, expected, "{path}");
+            }
+        }
 
         let tokens = affected_artifacts(&["packages/ui-system/shared/tokens.json"], false);
         assert_eq!(

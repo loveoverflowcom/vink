@@ -413,6 +413,20 @@ impl Scenario {
             .ok_or_else(|| format!("unknown/empty Web scenario `{name}`"))
     }
 
+    /// Only opt-ins with a normal hydrate bundle, SSR App and self-contained
+    /// Identity fixtures. New scenarios stay separate until explicitly reviewed.
+    pub fn isolated_hydrate(self) -> bool {
+        matches!(
+            self,
+            Self::AccountDeletion
+                | Self::AdminAnalytics
+                | Self::Collections
+                | Self::EvaluatorMessage
+                | Self::Reputation
+                | Self::TaxonomyPlayground
+        )
+    }
+
     pub fn identity(self) -> bool {
         matches!(
             self,
@@ -649,26 +663,30 @@ impl Plan {
             plan.databases.push("VINK_TEST_DATABASE_URL");
             plan.migrations.push("App scratch");
             plan.services.push(S::App);
-            if plan.scenarios.contains(&Scenario::Reputation) {
-                plan.artifacts.push(A::Worker);
-                plan.services.push(S::Worker);
-                plan.tools.push(P::Psql);
-            }
-            if plan.scenarios.contains(&Scenario::AdminAnalytics) {
+            if plan.scenarios.iter().any(|s| {
+                matches!(
+                    s,
+                    Scenario::Reputation
+                        | Scenario::AdminAnalytics
+                        | Scenario::TaxonomyPlayground
+                        | Scenario::EvaluatorMessage
+                )
+            }) {
                 plan.artifacts.push(A::Worker);
                 plan.services.push(S::Worker);
                 plan.tools.push(P::Psql);
             }
             if plan.scenarios.contains(&Scenario::TaxonomyPlayground) {
-                plan.artifacts.extend([A::Worker, A::Preview]);
-                plan.services.push(S::Worker);
-                plan.tools.push(P::Psql);
+                plan.artifacts.push(A::Preview);
             }
             if plan.scenarios.contains(&Scenario::EvaluatorMessage) {
-                plan.artifacts.extend([A::Worker, A::Notifications]);
-                plan.services.extend([S::Worker, S::Notifications]);
+                plan.artifacts.push(A::Notifications);
+                plan.services.push(S::Notifications);
                 plan.migrations.push("Notifications scratch");
-                plan.tools.push(P::Psql);
+            }
+            if plan.isolated_web_batch() {
+                // The old per-selector commands ran in lexical order.
+                plan.scenarios.sort_by_key(|s| s.name());
             }
             if plan.scenarios.iter().any(|s| s.identity()) {
                 plan.artifacts.push(A::Identity);
@@ -723,6 +741,10 @@ impl Plan {
         }
         plan
     }
+    pub fn isolated_web_batch(&self) -> bool {
+        self.scenarios.len() > 1 && self.scenarios.iter().all(|s| s.isolated_hydrate())
+    }
+
     pub fn describe(&self) -> String {
         if let Target::ApiVerify(scope) = self.request.target {
             return crate::api_verify::describe(scope, self.request.filter.as_deref());
@@ -803,6 +825,9 @@ impl Plan {
                     "functional, a11y and DOM geometry checks; PNG/visual evidence NOT_RUN"
                 },
             ));
+            if self.isolated_web_batch() {
+                fixtures.push_str("shared build, separate scratch and evidence per scenario\n");
+            }
             for scenario in &self.scenarios {
                 fixtures.push_str(&format!("  {}: {}\n", scenario.name(), scenario.fixture()));
             }

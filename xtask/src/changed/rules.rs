@@ -153,8 +153,8 @@ impl Selection {
         );
     }
 
-    /// Selected root commands. Web scenarios merge into one dev invocation (or the full
-    /// default lane), separate functional opt-ins and one release performance invocation.
+    /// Keep the default lane, opt-in hydrate, standalone API-only and release
+    /// performance variants distinct, even when they visit the same routes.
     pub fn commands(&self) -> BTreeMap<String, Entry> {
         let mut out = self.checks.clone();
         let mut merge = |cmd: String, names: &[&str]| {
@@ -176,22 +176,30 @@ impl Selection {
                 .collect()
         };
         let dev = picked(&|s| Scenario::ALL.contains(&s));
-        if dev.len() == Scenario::ALL.len() {
-            merge("verify web".into(), &dev);
-        } else if !dev.is_empty() {
-            let flags: Vec<_> = dev.iter().map(|n| format!("--scenario {n}")).collect();
-            merge(format!("verify web {}", flags.join(" ")), &dev);
+        let mut hydrate = picked(&Scenario::isolated_hydrate);
+        hydrate.sort_unstable();
+        let perf = picked(&|s| matches!(s, Scenario::PerfBaseline | Scenario::ReturnPosition));
+        for (names, suffix, default_lane) in [
+            (&dev, "", dev.len() == Scenario::ALL.len()),
+            (&hydrate, "", false),
+            (&perf, " --release", false),
+        ] {
+            if names.is_empty() {
+                continue;
+            }
+            if default_lane {
+                merge("verify web".into(), names);
+            } else {
+                let flags: Vec<_> = names.iter().map(|n| format!("--scenario {n}")).collect();
+                merge(format!("verify web {}{suffix}", flags.join(" ")), names);
+            }
         }
         for name in picked(&|s| {
             !Scenario::ALL.contains(&s)
+                && !s.isolated_hydrate()
                 && !matches!(s, Scenario::PerfBaseline | Scenario::ReturnPosition)
         }) {
             merge(format!("verify web --scenario {name}"), &[name]);
-        }
-        let perf = picked(&|s| matches!(s, Scenario::PerfBaseline | Scenario::ReturnPosition));
-        if !perf.is_empty() {
-            let flags: Vec<_> = perf.iter().map(|n| format!("--scenario {n}")).collect();
-            merge(format!("verify web {} --release", flags.join(" ")), &perf);
         }
         out
     }
