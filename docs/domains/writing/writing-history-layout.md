@@ -83,8 +83,10 @@ và giữ safe-area. Tiêu đề dài xuống dòng, không cắt dấu.
 ngang ở 320 CSS px với chữ 200%. Dòng thơ dài xuống dòng theo `pre-wrap`, kể cả ở Nguyên văn.
 
 **Phân cấp.** Nội dung bản đang đọc là vùng nhấn duy nhất. Danh sách dùng chữ giao diện cỡ body,
-nhóm ngày dùng label `on-surface-variant`. Nút “Khôi phục bản này” là nút Filled duy nhất. Khi xác
-nhận, nút Filled chuyển sang “Khôi phục” hoặc “Tắt và xóa lịch sử”. Hủy là nút Text đứng trước.
+nhóm ngày dùng label `on-surface-variant`. Mỗi trạng thái chỉ có một nút Filled hoạt động. Khi đang
+đọc, đó là “Khôi phục bản này”. Khi chưa thể khôi phục, đó là hành động gỡ chặn (“Lưu” hoặc “Xử lý
+xung đột”), còn “Khôi phục bản này” ở trạng thái disabled. Khi xác nhận, đó là “Khôi phục” hoặc “Tắt
+và xóa lịch sử”, với Hủy là nút Text đứng trước.
 
 **Màu và hình khối.** Sáng và tối dùng chung cấu trúc.
 
@@ -93,7 +95,8 @@ nhận, nút Filled chuyển sang “Khôi phục” hoặc “Tắt và xóa l�
 | Nền dialog | `surface-container-high` theo `Dialog` hiện có |
 | Cột danh sách | Nằm thẳng trên nền dialog, không viền, không thẻ |
 | Vùng đọc | `bg-content` như mặt giấy Editor, bo `radius-card`, tách khỏi nền dialog bằng sắc độ |
-| Mốc đang chọn | `secondary-container` / `on-secondary-container`, `radius-full` ở cạnh trong, kèm chỉ báo không chỉ dựa vào màu (`aria-current`, vạch đầu dòng) |
+| Mốc đang chọn | `primary-fixed` / `on-primary-fixed`, `radius-full`, vạch đầu dòng `on-primary-fixed` và `aria-current`. Không dùng `secondary-container`: ở theme sáng nó chỉ đạt 1,02:1 so với nền dialog. `primary-fixed` đạt 1,21:1, nên vạch đầu dòng là chỉ báo chính |
+| Vùng xác nhận | Nền `primary-fixed`, chữ và nút Hủy `on-primary-fixed`. Chữ `primary` trên nền này chỉ đạt 4,48:1 |
 | Chữ phụ, nhóm ngày, hạn | `on-surface-variant` |
 | Cảnh báo khác định dạng, thiếu mốc | icon `Warning` cỡ nhỏ và chữ, không đổi nền |
 | Bo góc dialog | `radius-xl` khi rộng, 0 khi toàn màn hình |
@@ -116,7 +119,7 @@ nội dung, giữ vị trí cuộn của danh sách.
 | Có mốc | Chọn mốc mới nhất khi mở trên màn rộng. Màn hẹp mở ở bước danh sách. |
 | Mốc khác định dạng | Dòng danh sách có chữ “Markdown” hoặc “Mặc định” đứng sau giờ. Vùng đọc có cảnh báo “Bản này dùng định dạng Markdown. Khôi phục sẽ đổi cả định dạng của bản nháp.” |
 | Mốc giống nháp hiện tại | Editor so tài liệu của mốc với nháp đã lưu. Hiện “Bản này giống bản nháp hiện tại”, tắt nút Khôi phục kèm lý do. Kết quả `unchanged` từ App hiện cùng câu này. |
-| Chưa thể khôi phục: IME đang soạn, chữ hoặc thẻ chưa lưu, đang lưu | Thanh cuối hiện “Lưu bản đang viết trước khi khôi phục.” · nút “Lưu” gọi đúng owner lưu hiện có, kết quả hiện ngay trong dialog. Đang lưu thì nút ở trạng thái chờ. |
+| Chưa thể khôi phục: IME đang soạn, chữ hoặc thẻ chưa lưu, đang lưu | Thanh cuối hiện “Lưu bản đang viết trước khi khôi phục.” · nút Filled “Lưu” gọi đúng owner lưu hiện có, kết quả hiện ngay trong dialog. Đang lưu thì nút ở trạng thái chờ. |
 | Chưa thể khôi phục: xung đột chữ hoặc thẻ | “Bản nháp đã thay đổi ở nơi khác.” · nút “Xử lý xung đột” đóng lịch sử rồi chuyển sang luồng xung đột hiện có. |
 | Xác nhận khôi phục | `#history-footer-confirm`: “Thay nội dung và định dạng của bản nháp? Bản đang viết sẽ được giữ trong lịch sử. Thẻ và bản đang đăng vẫn giữ nguyên.” · Hủy · Khôi phục. |
 | Đang khôi phục | Chặn đóng dialog (`block_dismiss`), chặn đổi mốc và chặn ⋮. Editor vẫn bất động sau modal. |
