@@ -204,7 +204,7 @@ Ba trục độc lập, adapter của caller chiếu từ nguồn của nó:
 | Giá trị đã xác nhận | `ToggleValue`: `Off` · `On` · `Unknown` | Không optimistic. `Unknown` (khách, chưa đọc, đọc lỗi, đích không còn) không bao giờ mặc định thành `Off` |
 | Ý định mới nhất | `TogglePhase`: `Idle` · `Pending { desired }` · `Uncertain { desired }` · `Failed` | Reducer có ticket/order của caller. `Failed` = biết chắc không đổi; mất phản hồi/timeout = `Uncertain` |
 | Khả dụng | `blocked: Option<String>` | `Some(lý do)` chặn bấm và hiện lý do bằng chữ (không chỉ hover); chuỗi trắng = chặn không lý do |
-| Số đếm | `CountFact`: `Hidden` · `Unavailable` · `Known(n)` | Chỉ số của chính đích này; `Unavailable` hiện “–” + “chưa có số liệu”, không thành 0 |
+| Số đếm | `CountFact`: `Hidden` · `Unavailable` · `Known(n)` | Chỉ số của chính đích này; `Unavailable` mặc định hiện “–” + “chưa có số liệu”, không thành 0. [Thấm và Ưng trên Web](../../../docs/design-system/reader-and-discussion-actions.md) ẩn dấu “–”, giữ mô tả truy cập |
 
 `ToggleView::resolve` (thứ tự ưu tiên pending → uncertain → chặn → chưa rõ → thất bại → idle) trả
 `pressed`, `busy`, `dispatch` (trạng thái mong muốn phát khi bấm), `note`, `reconcile`. 36 tổ hợp

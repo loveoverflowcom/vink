@@ -984,6 +984,21 @@ mod tests {
     }
 
     #[test]
+    fn comment_count_requires_an_available_summary_for_that_comment() {
+        let mut c = EndorsementController::new(scope(None));
+        let key = TargetKey::comment("c1");
+        for (entries, expected) in [
+            (vec![("other", Some(0))], CountFact::Unavailable),
+            (vec![("c1", None)], CountFact::Unavailable),
+            (vec![("c1", Some(0))], CountFact::Known(0)),
+        ] {
+            let read = c.begin_summaries(vec![key.clone()]);
+            c.apply_summaries(&read, Some(&summaries(0, entries)));
+            assert_eq!(facts(&c, &key).count, expected);
+        }
+    }
+
+    #[test]
     fn lve_web_unread_or_failed_own_state_reconciles_by_reading_never_as_off() {
         let mut c = EndorsementController::new(scope(Some("fixture-a")));
         let read = c.begin_summaries(vec![work()]);
@@ -991,7 +1006,7 @@ mod tests {
         assert_eq!(
             facts(&c, &work()).count,
             CountFact::Unavailable,
-            "a failed first read is –, not 0"
+            "a failed first read is unavailable, not 0"
         );
         assert_eq!(facts(&c, &work()).value, ToggleValue::Unknown);
         assert!(
