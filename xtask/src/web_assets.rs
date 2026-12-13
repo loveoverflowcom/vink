@@ -1,8 +1,8 @@
 //! Checkout-local publication, per-artifact manifest, and provenance for the product Web package.
 use crate::web_dag::WebArtifactId;
 use crate::{checks, lifecycle, process, tailwind};
+use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -216,6 +216,8 @@ impl Package {
         let initial_cargo_ms = freshness.elapsed_ms;
         let hashing = Instant::now();
         let mut raw = digest_and_check_bindgen_manifest(wasm)?;
+        let raw_ms = hashing.elapsed().as_millis();
+        let inventory_started = Instant::now();
         let mut parts = BTreeMap::new();
         parts.insert("profile".into(), self.next_manifest.profile.clone());
         parts.insert("feature".into(), self.next_manifest.feature.clone());
@@ -256,6 +258,7 @@ impl Package {
         }
         parts.insert("workspace_inputs".into(), inventory_digest(&files)?);
         let key = combine_parts(&parts)?;
+        let inventory_ms = inventory_started.elapsed().as_millis();
         // Cargo normally checks output existence and freshness. Reject a changed raw
         // output when the last successful build and the compiler agree on these inputs.
         if freshness.rebuilt_units == 0
@@ -292,7 +295,7 @@ impl Package {
             "MISS"
         };
         let detail = format!(
-            "Cargo fresh={} rebuilt={}",
+            "Cargo fresh={} rebuilt={} initial={initial_cargo_ms} ms raw+scan={raw_ms} ms inputs={inventory_ms} ms",
             freshness.fresh_units, freshness.rebuilt_units
         );
         let elapsed_ms = initial_cargo_ms + hashing.elapsed().as_millis() as u64;
@@ -1305,7 +1308,7 @@ fn digest(path: &Path) -> Result<String, String> {
         return Err(format!("expected regular file {}", path.display()));
     }
     let mut file = fs::File::open(path).map_err(|e| path_error(path, e))?;
-    let mut hash = Sha256::new();
+    let mut hash = Context::new(&SHA256);
     let mut buffer = [0; 64 * 1024];
     loop {
         let count = file.read(&mut buffer).map_err(|e| path_error(path, e))?;
@@ -1315,7 +1318,8 @@ fn digest(path: &Path) -> Result<String, String> {
         hash.update(&buffer[..count]);
     }
     Ok(hash
-        .finalize()
+        .finish()
+        .as_ref()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect())
@@ -1331,7 +1335,7 @@ fn digest_and_check_bindgen_manifest(wasm: &Path) -> Result<(String, bool), Stri
         return Err(format!("expected regular file {}", wasm.display()));
     }
     let mut file = fs::File::open(wasm).map_err(|e| path_error(wasm, e))?;
-    let mut hash = Sha256::new();
+    let mut hash = Context::new(&SHA256);
     let mut buf = vec![0u8; OVERLAP + 256 * 1024];
     let mut carry = 0usize;
     let finder = memchr::memmem::Finder::new(NEEDLE);
@@ -1359,7 +1363,8 @@ fn digest_and_check_bindgen_manifest(wasm: &Path) -> Result<(String, bool), Stri
         }
     }
     let hex: String = hash
-        .finalize()
+        .finish()
+        .as_ref()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -1942,19 +1947,24 @@ mod tests {
         let fixture = Fixture::new();
         let clean = fixture.0.join("clean.wasm");
         let dirty = fixture.0.join("dirty.wasm");
-        let mut payload = vec![b'x'; 256 * 1024 + 32];
+        let payload = vec![b'x'; 256 * 1024 + 32];
         fs::write(&clean, &payload).unwrap();
         let (clean_hash, clean_ok) = digest_and_check_bindgen_manifest(&clean).unwrap();
         assert!(clean_ok);
         assert_eq!(clean_hash, digest(&clean).unwrap());
+        assert_eq!(clean_hash, checks::sha256_hex(&payload));
 
-        // Span `package.json` exactly across the 256 KiB chunk boundary (after OVERLAP=11).
-        let boundary = 256 * 1024 - 5;
-        payload[boundary..boundary + 12].copy_from_slice(b"package.json");
-        fs::write(&dirty, &payload).unwrap();
-        let (dirty_hash, dirty_ok) = digest_and_check_bindgen_manifest(&dirty).unwrap();
-        assert!(!dirty_ok);
-        assert_eq!(dirty_hash, digest(&dirty).unwrap());
+        // Exercise both the nominal 256 KiB boundary and the first read,
+        // which can also fill the 11-byte overlap.
+        for boundary in [256 * 1024, 256 * 1024 + 11] {
+            let mut payload = payload.clone();
+            payload[boundary - 5..boundary + 7].copy_from_slice(b"package.json");
+            fs::write(&dirty, &payload).unwrap();
+            let (dirty_hash, dirty_ok) = digest_and_check_bindgen_manifest(&dirty).unwrap();
+            assert!(!dirty_ok);
+            assert_eq!(dirty_hash, digest(&dirty).unwrap());
+            assert_eq!(dirty_hash, checks::sha256_hex(&payload));
+        }
     }
 
     #[test]
