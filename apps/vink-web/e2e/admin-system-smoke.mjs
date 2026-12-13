@@ -497,12 +497,17 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       '#882 AC-03: Hệ thống shows the operational facts the App reports');
     check(binaryAnswer(reads, STATUS, 200), '#882 AC-03: system status negotiates Protobuf with no-store');
 
+    // Complete sign-in timestamps the response locally. Reload so both sides use
+    // Identity's persisted authentication time from the same Staff session.
+    await staff.goto(origin + '/he-thong');
+    await staff.waitFor(q('#system-status-facts'), 'Hệ thống with the persisted session');
     const { session } = (await call(staff, '/api/v1/staff/auth/session')).body;
     const deadlines = await staff.eval(`['staff-recent-until', 'staff-expires-at'].map(id =>
       document.getElementById(id)?.querySelector('time')?.dateTime)`);
     check(Date.parse(deadlines[0]) === Date.parse(session.recent_until) &&
       Date.parse(deadlines[1]) === Date.parse(session.expires_at) && Date.parse(deadlines[0]) < Date.parse(deadlines[1]),
-      '#929 sensitive actions and session expiry show their own server timestamps');
+      '#929 sensitive actions and session expiry show their own server timestamps ' +
+      JSON.stringify({ deadlines, recent: session.recent_until, expiry: session.expires_at }));
 
     await staff.click('#system-audit-link');
     await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && " + auditLoaded, 'Nhật ký first page');

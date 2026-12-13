@@ -23,6 +23,16 @@ body {
   text-decoration: none;
 }
 
+@container vk-ui-rail (max-width: 100px) {
+  .vk-admin-brand {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    text-align: center;
+    font-size: min(1rem, 28cqi);
+    line-height: 1.3;
+  }
+}
+
 .vk-admin-centered {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -463,7 +473,9 @@ body {
 
 @container (max-width: 22rem) {
   .vk-admin-filters { padding-inline: min(12px, var(--vk-space-3)); }
-  .vk-admin-filters .vk-ui-input { padding-inline-start: 0; }
+  #audit-filters input.vk-ui-input { padding-inline: 0; }
+  #audit-filters select.vk-ui-input { padding-inline-start: 0; }
+  .vk-admin-filters > .vk-admin-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .vk-admin-audit-dates .vk-ui-input { font-size: var(--vk-type-label-size); }
   .vk-admin-filters .vk-ui-button { inline-size: 100%; padding-inline: var(--vk-space-2); }
 }

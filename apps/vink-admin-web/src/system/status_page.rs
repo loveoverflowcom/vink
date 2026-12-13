@@ -67,7 +67,7 @@ fn SessionCard() -> impl IntoView {
                                 <dd><Timestamp instant=times.authenticated_at mode=TimeMode::Absolute /></dd>
                             </div>
                             <div class="vk-admin-deadline">
-                                <dt>"Xác thực lại từ"</dt>
+                                <dt>"Xác thực lại sau"</dt>
                                 <dd id="staff-recent-until"><Timestamp instant=times.recent_until mode=TimeMode::Absolute /></dd>
                             </div>
                             <div class="vk-admin-deadline">
