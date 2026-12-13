@@ -5405,7 +5405,9 @@ async function deskPhase(page) {
 async function writingFocusLayout(page, markdown) {
   const toggle = '#editor-focus-toggle';
   const view = "document.querySelector('.cm-content').cmTile.root.view";
-  const raw = await page.body();
+  // Live Preview changes rendered punctuation as the selection moves between lines.
+  const source = () => page.eval(`${view}.state.doc.toString()`);
+  const raw = await source();
   await page.eval(`(() => {
     window.__focusView = ${view};
     window.__focusOptions = document.querySelector('#work-options');
@@ -5426,7 +5428,7 @@ async function writingFocusLayout(page, markdown) {
       !document.querySelector('#editor-work-actions-toggle') &&
       document.querySelector('${toggle}').textContent.trim() === 'Thoát tập trung' &&
       document.querySelector('#save').checkVisibility();
-  })()`) && await page.body() === raw, '#1077 Enter centers the same selected manuscript and keeps save available');
+  })()`) && await source() === raw, '#1077 Enter centers the same selected manuscript and keeps save available');
   if (markdown) {
     await page.click('#back-to-desk');
     await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
@@ -5437,7 +5439,7 @@ async function writingFocusLayout(page, markdown) {
   check(await page.eval(`${intact} && document.querySelector('#navigation').checkVisibility() &&
     __focusOptions.checkVisibility() && document.querySelector('${toggle}').textContent.trim() === 'Tập trung' &&
     Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility()) === ${markdown}`) &&
-    await page.body() === raw, '#1077 exit restores tools without replacing the view, selection or options');
+    await source() === raw, '#1077 exit restores tools without replacing the view, selection or options');
   await page.eval('delete window.__focusView; delete window.__focusOptions');
 }
 

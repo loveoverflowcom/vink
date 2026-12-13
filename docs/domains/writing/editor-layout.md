@@ -76,7 +76,7 @@ nút nằm cùng nhóm với Quản lý. Thứ tự Tab đặt nút trước tha
 
 ```text
 Screen /ban-viet/{id} — Mặc định hoặc Markdown
-  Row thanh đầu — Bàn viết, tên màn, Thoát tập trung, thanh lưu và Chi tiết lưu
+  Row thanh đầu — Bàn viết, tên màn dành cho trình đọc màn hình, Thoát tập trung, thanh lưu và Chi tiết lưu
   Column mặt giấy — tiêu đề Mặc định nếu có, nội dung và lỗi nhập
 ```
 
