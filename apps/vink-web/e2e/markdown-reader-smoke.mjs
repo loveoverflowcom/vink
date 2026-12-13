@@ -443,7 +443,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       groups.every(text => text.includes('Đã duyệt') && text.includes('Quyết định lúc') && text.includes('Xem bản này') &&
         ![work, r1.data.revision_id, r2.data.revision_id, privateTitle, poem.title].some(value => text.includes(value)) && !/Quyết định\s+\d/.test(text)),
       `#894/#1003 AC-02 history marks the actual public revision and links each row to its own revision without raw IDs ${JSON.stringify(entries)}`);
-    for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+    for (const width of [320, 390, 834, 1024, 1280, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
       await page.viewport(width, 900);
       await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
       check(await page.eval(`(() => { const h=document.querySelector('${deskHistory}'); const dialog=document.querySelector('#desk-review'); const item=h.querySelector('.vk-review-history__entry'); return !h.hidden && dialog.scrollWidth <= dialog.clientWidth+1 && h.scrollWidth <= h.clientWidth+1 && item.innerText.includes(${JSON.stringify(longReason)}); })()`),

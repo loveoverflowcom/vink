@@ -68,7 +68,7 @@ export async function discoveryReturnPosition(page, { args, check }) {
     await page.click('#public-next');
     await page.waitFor(`${ROWS}>12`, 'in-place append adds the second page');
     // Also exercise the canonical cursor URL directly so the 50-cycle return checks keep
-    // testing the exact bounded 12-row page-two document and `observers === 3`.
+    // testing the exact bounded 12-row page-two document and its mounted readers.
     await page.goto(args.base + secondPageHref);
     await page.waitFor(`${READY} && new URLSearchParams(location.search).has('cursor') && ${ROWS}===12`, 'bounded second page with a real cursor');
     const scope = await page.eval('location.pathname+location.search');
@@ -79,6 +79,9 @@ export async function discoveryReturnPosition(page, { args, check }) {
     const read = `location.pathname===${JSON.stringify(readerPath)} && !!document.querySelector('#reader-paper')`;
     const arrived = `location.pathname+location.search+location.hash===${JSON.stringify(href)} && !!document.querySelector(${JSON.stringify(link)})`;
     const settle = async () => { await page.eval('document.fonts.ready.then(()=>true)'); await page.eval(frames); };
+    const readOwner = () => page.eval("import('/pkg/vink.js').then(m=>m.public_read_counts ? JSON.parse(m.public_read_counts()) : null)");
+    await settle();
+    raw.initial_owner = await readOwner();
     const timeOrigin = await page.eval('performance.timeOrigin');
     const geometry = () => page.eval(`(() => {
       const anchor = document.getElementById(${JSON.stringify(anchor)});
@@ -207,21 +210,22 @@ export async function discoveryReturnPosition(page, { args, check }) {
         await page.send('HeapProfiler.collectGarbage');
         raw.post_gc.push({ iteration: i, ...await page.send('Memory.getDOMCounters'),
           heap: await page.send('Runtime.getHeapUsage'),
-          read_owner: await page.eval("import('/pkg/vink.js').then(m=>m.public_read_counts ? JSON.parse(m.public_read_counts()) : null)") });
+          read_owner: await readOwner() });
         flush();
       }
     }
     result('repeat-50-no-retained-views', raw.cycles.every(cycle => cycle.pass));
 
     const owners = raw.post_gc.map(sample => sample.read_owner);
-    raw.read_owner_status = owners.every(Boolean) ? 'MEASURED' : 'NOT_RUN';
+    raw.read_owner_status = raw.initial_owner && owners.every(Boolean) ? 'MEASURED' : 'NOT_RUN';
     if (raw.read_owner_status === 'MEASURED') {
-      const counts = ['observers','resource_tickets','read_event_subscriptions','scheduler_timers','waiters','flights'];
-      result('bounded-read-owner', counts.every(k => owners.every(o => o[k] === owners[0][k])) &&
-        // Three mounted consumers call follow_works on the same query in pages/discovery.rs.
-        owners[0].observers === 3 && owners[0].resource_tickets === 1 &&
-        owners[0].read_event_subscriptions === 1 && owners[0].scheduler_timers === 1 &&
-        owners[0].waiters === 0 && owners[0].flights === 0);
+      // DiscoveryHeader and WorkResults follow the query. AppliedFilters shares the results signal.
+      // Check lifecycle hooks against the fresh page too, before the first trip to Reader.
+      const mounted = o => o.observers === 2 && o.read_event_subscriptions === 2 &&
+        o.scheduler_timers === 1 && o.waiters === 0 && o.flights === 0;
+      // SSR seeds the page. The first client read adds a single resource ticket.
+      result('bounded-read-owner', mounted(raw.initial_owner) && raw.initial_owner.resource_tickets === 0 &&
+        owners.every(o => mounted(o) && o.resource_tickets === 1));
     }
 
     const listed = await (await fetch(args.base + '/api/v1/works' + scope.slice(1))).json();

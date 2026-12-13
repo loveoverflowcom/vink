@@ -1345,6 +1345,10 @@ async function twoTabs({ author, mod, work, base, check, openPage, reopen, edito
   await waitPhase(author, 'reconciled', 'sent again on purpose', 30000);
   const resumed = await stateOf(author, work);
   check(resumed.audience === 'public' && resumed.intent.revision_id === captured && resumed.revisions.length === rev0 + 1, 'it sent the same captured revision against the generation now shown; no new snapshot was taken');
+  // restore_lost_focus runs on the next frame after the reconciled DOM removes Gửi lại.
+  // A response from stateOf can arrive before that frame on loopback.
+  await author.waitFor(`Boolean(document.activeElement?.closest('${PUBLICATION}'))`,
+    'focus returns to the publication region after Gửi lại', 1000);
   const afterResume = await focusKept(author);
   check(afterResume.kept, `the control that was pressed is gone, focus stays in the region (focus: ${afterResume.at})`);
   await matrix(author, 'resumed', check);

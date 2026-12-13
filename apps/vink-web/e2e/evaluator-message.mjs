@@ -71,23 +71,27 @@ async function reviewHeadings(page, exact) {
 }
 
 async function reviewRecovery(page, base, path, reviewPath, message, label) {
+  const surface = label === 'Desk' ? 'desk' : 'exact';
+
   const held = await holdAnswer(page, 'GET', reviewPath);
   await page.goto(`${base}${path}`);
   assert.equal(await held.held(), 200, `${label}: authoritative review response was held`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Đang tải chi tiết kiểm duyệt')`, `${label}: loading`);
   assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content .vk-review-history'))`), false);
   assert.ok(!(await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('chưa có bản gửi'));
+  await page.capture(`review-${surface}-loading`, {requiredTargets:['#desk-review-content']});
   await held.finish(true, true);
   await page.waitFor(`document.querySelector('#desk-review-content [role=alert]') && document.querySelector('#desk-review-retry')`, `${label}: recoverable error`);
   assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content .vk-review-history'))`), false);
   assert.ok(!(await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('chưa có bản gửi'));
+  await page.capture(`review-${surface}-error`, {requiredTargets:['#desk-review-retry']});
   await page.click('#desk-review-retry');
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, `${label}: retry restores the decision`);
   console.log(`  #706 ${label}: loading and error are not empty history; retry restores the decision`);
 }
 
 async function reflow(page, message, title, surface, outcome, textContrast) {
-  for (const theme of ['light','dark']) for (const width of [320,390,834,1280,1440]) for (const scale of [100,150,200]) {
+  for (const theme of ['light','dark']) for (const width of [320,390,834,1024,1280,1440]) for (const scale of [100,150,200]) {
     await page.viewport(width, 900);
     await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:theme}]});
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
@@ -101,7 +105,7 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
       const painted = innerWidth === ${width} && matchMedia('(prefers-color-scheme: ${theme})').matches
         && Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 * 100) === ${scale};
       resolve({ painted, message:text?.innerText, clipped:box?.scrollWidth > box?.clientWidth+1,
-        overflow:sheet?.scrollWidth > sheet?.clientWidth+1, title:heading?.textContent,
+        overflow:sheet?.scrollWidth > sheet?.clientWidth+1 || document.documentElement.scrollWidth > innerWidth+1, title:heading?.textContent,
         titleClipped:heading?.scrollHeight > heading?.clientHeight+1, lines });
     })))`);
     if (geometry.overflow) {
@@ -120,7 +124,7 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
         '.vk-review-message__text', '#review-revision', '.vk-review-message__label',
       ]);
     }
-    if (scale !== 150) {
+    if (scale !== 150 || width === 1024) {
       await page.capture(`evaluator-${outcome}-${surface}-${width}-${theme}-${scale}`, {
         boundary: 'real-app-identity-postgresql-with-provider-fixture',
         scenario: 'publication-r7-review-reflow',
@@ -755,6 +759,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await page.goto(`${base}/ban-viet?review=${emptyWork}`);
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Tác phẩm này chưa có bản gửi để xem.')`, '#706 Desk with no revision');
     await assertEmptyHistory('no revision');
+    await page.capture('review-desk-no-revision', {requiredTargets:['#desk-review-content']});
     const unsubmittedSnapshot = await page.eval(`fetch(${JSON.stringify(`/api/v1/works/${emptyWork}/snapshots`)}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command_key:crypto.randomUUID(),expected_draft_version:${emptyDraft.version},expected_metadata_version:${emptyTags.body.version}})}).then(async r => ({status:r.status, body:await r.json()}))`);
     assert.equal(unsubmittedSnapshot.status, 201);
     const onlyUnsubmitted = uuid(unsubmittedSnapshot.body.revision_id);

@@ -44,12 +44,72 @@ async function appliedFiltersLoading(page, args, check, tag) {
   await page.click(scope);
   check(await held.held() === 200, '#860 held the tagged work result');
   await page.waitFor('document.querySelector("#community-stream [data-testid=discovery-loading]")', 'Works stream mounts while it waits for tag facts');
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
+  check(await page.eval(`(() => {
+    const pill = document.querySelector('#applied-filters a');
+    const placeholder = pill?.querySelector('.vk-applied-tag__placeholder');
+    return placeholder && getComputedStyle(placeholder).animationName === 'none' &&
+      !pill.innerText.trim() && pill.getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc ' + tag)};
+  })()`), 'the pending filter is removable and static under reduced motion');
+  await page.capture('tag-filter-loading', { requiredTargets: ['.vk-applied-tag', '.vk-tag-loading-card'] });
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
   const before = await page.eval('window.vink860Stream = document.querySelector("#community-stream"); window.vink860Stream.getBoundingClientRect().top + scrollY');
   await held.finish(false, true);
   await page.waitFor('!!document.querySelector("#applied-filters a") && !!document.querySelector("#public-results")', 'applied filters and matching result render');
   const after = await page.eval('({ y: window.vink860Stream.getBoundingClientRect().top + scrollY, same: window.vink860Stream === document.querySelector("#community-stream"), containsFilters: !!window.vink860Stream.querySelector("#applied-filters") })');
   check(after.same && after.containsFilters && Math.abs(before - after.y) <= 1,
     '#860 resolved filter labels stay within the mounted results region ' + JSON.stringify({ before, after }));
+}
+
+/** A real missing slug, or the tag retired by the restart scenario. */
+export async function publicFilterRecovery(page, { args, check }, slug, status) {
+  const path = '/?search=works&q=mua&tag=' + encodeURIComponent(slug);
+  const html = await (await fetch(args.base + path)).text();
+  check(html.includes('public-tag-unavailable') && !html.includes('vk-applied-tag__placeholder'),
+    status + ' SSR renders the settled filter immediately');
+  await page.goto(args.base + path);
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
+    document.querySelector('.vk-applied-filter[data-status="${status}"]') && document.querySelector('#clear-public-tags')`,
+  status + ' public filter hydrated');
+  for (const width of [360, 390, 1024]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
+    await page.viewport(width, 900);
+    const measured = await page.eval(`(async () => {
+      document.documentElement.dataset.theme = '${theme}';
+      document.documentElement.style.fontSize = '${scale}%';
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const pill = document.querySelector('.vk-applied-tag');
+      const note = document.getElementById(pill.getAttribute('aria-describedby'));
+      const clear = document.querySelector('#clear-public-tags');
+      const box = pill.getBoundingClientRect();
+      const close = pill.querySelector('[data-icon="close"]').getBoundingClientRect();
+      const panel = clear.closest('[data-testid="public-tag-unavailable"]');
+      const rect = panel.getBoundingClientRect(), action = clear.getBoundingClientRect();
+      const results = document.querySelector('#public-results').getBoundingClientRect();
+      const aligned = [panel.querySelector('h2'), panel.querySelector('p'), clear]
+        .every(element => Math.abs(element.getBoundingClientRect().left - results.left) < 2);
+      const href = new URL(clear.href);
+      return {
+        pill: box.height >= 44 && parseFloat(getComputedStyle(pill).borderRadius) >= box.height / 2 &&
+          close.right <= box.right && close.top >= box.top && close.bottom <= box.bottom,
+        note: note.innerText, below: note.getBoundingClientRect().top >= box.bottom,
+        recovery: clear.classList.contains('vk-ui-button--tonal') && action.height >= 44 &&
+          aligned && rect.top >= note.getBoundingClientRect().bottom &&
+          !!panel.querySelector('[role=status]') && !panel.querySelector('img, svg'),
+        url: href.searchParams.get('q') === 'mua' && !href.searchParams.has('tag') && !href.searchParams.has('cursor'),
+        fits: document.documentElement.scrollWidth <= innerWidth && [pill, panel, note].every(n => n.scrollWidth <= n.clientWidth + 1),
+      };
+    })()`);
+    const key = `tag-${status}-${width}-${theme}-${scale}`;
+    check(measured.pill && measured.below && measured.recovery && measured.url && measured.fits &&
+      measured.note === (status === 'retired' ? 'Thẻ này đã ngừng dùng.' : 'Không tìm thấy thẻ này.'),
+    key + ' ' + JSON.stringify(measured));
+    await page.capture(key, { requiredTargets: ['.vk-applied-tag', '#clear-public-tags'] });
+  }
+  await page.eval("delete document.documentElement.dataset.theme; document.documentElement.style.fontSize = ''");
+  await page.viewport(1440, 900);
+  await page.click('#clear-public-tags');
+  await page.waitFor("!document.querySelector('#applied-filters') && new URL(location.href).searchParams.get('q') === 'mua' && !new URL(location.href).searchParams.has('tag')", 'clear tags preserves search');
 }
 
 async function invalidCursorRecovery(page, args, check) {
@@ -1334,6 +1394,7 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   const catalog = await load('/api/v1/tags');
   const form = catalog.tags.find(t=>t.label==='Thơ'), theme = catalog.tags.find(t=>t.label==='Ký ức');
   await appliedFiltersLoading(page, args, check, form.slug);
+  await publicFilterRecovery(page, { args, check }, 'khong-co-the-nay', 'problem');
   const initial = await load('/api/v1/works');
   check(initial.works.length === 12 && initial.next_cursor, 'real corpus has a bounded first page and a real cursor');
   const found = await load('/api/v1/works?q=ben%20hiem%20sau%20trang%20dau');

@@ -17,7 +17,7 @@ use crate::ui::search_dock::SearchDockBack;
 use crate::ui::{
     adapters,
     empty_state::{EmptyArtwork, EmptyState},
-    patterns::{AuthorIdentity, TagChip, TagFacts},
+    patterns::AuthorIdentity,
 };
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
@@ -1352,11 +1352,17 @@ fn WorkResults(
             }),
         );
     }
+    let pending = context.clone();
+    let loading_tags = !context.query.tags.is_empty();
     view! {
         <section node_ref=stream id="community-stream"
             aria-label=if combined { "Kết quả tìm kiếm" } else { "Tác phẩm khám phá" } tabindex="-1">
             <Suspense fallback=move || view! {
+                <AppliedFilters context=pending.clone() read=FilterRead::Loading />
                 {combined.then(work_group_heading)}
+                {loading_tags.then(|| view! {
+                    <div class="vk-tag-loading-card" aria-hidden="true"><span></span><span></span></div>
+                })}
                 <crate::ui::PendingRead label="Đang tải kết quả…"
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
             }>
@@ -1364,20 +1370,21 @@ fn WorkResults(
                     let context = context.clone();
                     Suspend::new(async move {
                         let (_, result) = works.await;
-                        // Commit the filter row with its results inside the enduring stream.
-                        // Resolved labels then cannot insert a new row above the focus anchor.
-                        let filters = view! { <AppliedFilters context=context.clone() list=result.as_ref().ok().cloned() /> };
-                        let body = match result {
+                        // The row and the results must describe the same public snapshot.
+                        match result {
                             Ok(list) => {
                                 let live = public_reads::follow_works(context.query.clone(), list);
-                                view! { <PublicResults context live combined_author_read /> }.into_any()
+                                view! {
+                                    <AppliedFilters context=context.clone() read=FilterRead::Ready(live.data) />
+                                    <PublicResults context live combined_author_read />
+                                }.into_any()
                             }
                             Err(error) => view! {
+                                <AppliedFilters context=context.clone() read=FilterRead::Failed />
                                 {combined.then(work_group_heading)}
                                 <DiscoveryFailure context error on_retry=Callback::new(move |()| works.refetch()) />
                             }.into_any(),
-                        };
-                        view! { {filters}{body} }
+                        }
                     })
                 }}
             </Suspense>
@@ -1507,8 +1514,15 @@ fn DiscoveryHeader(
     }.into_any()
 }
 
+#[derive(Clone, Copy)]
+enum FilterRead {
+    Loading,
+    Ready(Signal<WorkList>),
+    Failed,
+}
+
 #[component]
-fn AppliedFilters(context: ExploreContext, list: Option<WorkList>) -> AnyView {
+fn AppliedFilters(context: ExploreContext, read: FilterRead) -> AnyView {
     let tags = context
         .query
         .tags
@@ -1519,7 +1533,7 @@ fn AppliedFilters(context: ExploreContext, list: Option<WorkList>) -> AnyView {
     if tags.is_empty() {
         return ().into_any();
     }
-    let live = list.map(|list| public_reads::follow_works(context.query.clone(), list));
+    let loading = matches!(read, FilterRead::Loading);
     let mut cleared = context.clone();
     cleared
         .query
@@ -1529,43 +1543,62 @@ fn AppliedFilters(context: ExploreContext, list: Option<WorkList>) -> AnyView {
     let clear_all = cleared.href(None);
     let several = tags.len() > 1;
     view! {
-        <div data-nosnippet="" id="applied-filters" class="vk-applied-filters flex flex-wrap items-center gap-vk-2 [margin-block:0_var(--vk-space-3)]">
+        <div data-nosnippet="" id="applied-filters" class="vk-applied-filters flex flex-wrap items-start gap-vk-2 [margin-block:0_var(--vk-space-3)]">
             {move || {
-                let resolved = live.as_ref().map(|live| live.data.with(|list| list.filters.tags.clone())).unwrap_or_default();
+                let resolved = match read {
+                    FilterRead::Ready(data) => data.with(|list| list.filters.tags.clone()),
+                    FilterRead::Loading | FilterRead::Failed => Vec::new(),
+                };
                 let filter_of = |slug: &str| resolved.iter().find(|filter| filter.requested == requested_slug(slug));
                 // A form plus one branch is the V2 shape; anything else is an older AND link
                 // and keeps every label with the clear-all recovery.
                 let selection = Selection::classify(&tags, |slug| filter_of(slug).and_then(|f| f.tag.as_ref()));
-                let legacy = several && !selection.structured();
+                let legacy = matches!(read, FilterRead::Ready(_)) && several && !selection.structured();
                 let chips = tags.iter().map(|slug| {
                     let filter = filter_of(slug);
                     let label = filter.and_then(|filter| filter.tag.as_ref().map(|tag| tag.label.clone())).unwrap_or_else(|| slug.clone());
                     let parent = selection.parent_of(slug).map(|parent| parent.label.clone());
                     let mut without = context.clone();
                     without.query = without.query.without_tag(slug);
-                    let mut facts = TagFacts::active(slug, &label);
-                    if let Some(filter) = filter {
-                        facts.retired = filter.resolution == "retired";
-                        if filter.resolution == "not_found" { facts.problem = Some("Không tìm thấy thẻ này.".into()); }
-                    }
+                    // TagChip's retired note belongs to drafts. Public filters only explain search.
+                    let (status, note) = match filter.map(|f| f.resolution.as_str()) {
+                        Some("not_found") => ("problem", Some((IconName::Error, "Không tìm thấy thẻ này."))),
+                        Some("retired") => ("retired", Some((IconName::Info, "Thẻ này đã ngừng dùng."))),
+                        None if loading => ("loading", None),
+                        None if matches!(read, FilterRead::Failed) => ("failed", None),
+                        None => ("unknown", None),
+                        _ => ("active", None),
+                    };
                     // × on a child drops its whole branch: the URL never holds the inferred root.
                     let remove = match &parent {
                         Some(parent) => format!("Bỏ lọc {label}, nhánh {parent}"),
                         None => format!("Bỏ lọc {label}"),
                     };
-                    let aria = remove.clone();
-                    view! { <a class="vk-applied-tag inline-flex items-center min-w-0 max-w-full" href=without.href(None) aria-label=aria>
-                        {parent.map(|parent| view! { <span class="vk-applied-tag__context" aria-hidden="true">{format!("{parent} ›")}</span> })}
-                        <TagChip id=format!("applied-{}", crate::discovery::encode(slug)) tag=facts remove_label=remove />
-                        <Icon name=IconName::Close />
-                    </a> }
+                    let id = format!("applied-{}", crate::discovery::encode(slug));
+                    let note_id = format!("note-{id}");
+                    view! {
+                        <span class="vk-applied-filter" data-status=status>
+                            <a class="vk-applied-tag" id=id href=without.href(None) aria-label=remove
+                                aria-describedby=note.map(|_| note_id.clone())>
+                                {note.map(|(icon, _)| view! { <Icon name=icon /> })}
+                                <span class="vk-applied-tag__label">
+                                    {parent.map(|parent| view! { <span class="vk-applied-tag__context">{format!("{parent} ›")}</span>" " })}
+                                    {if loading {
+                                        view! { <span class="vk-applied-tag__placeholder" aria-hidden="true"></span> }.into_any()
+                                    } else { label.into_any() }}
+                                </span>
+                                <Icon name=IconName::Close />
+                            </a>
+                            {note.map(|(_, text)| view! { <span class="vk-applied-tag__note" id=note_id>{text}</span> })}
+                        </span>
+                    }
                 }).collect_view();
                 view! {
                     {legacy.then(|| view! { <span>"Bộ lọc cũ · khớp tất cả thẻ"</span> })}
                     {chips}
                 }
             }}
-            {several.then(|| view! { <a id="clear-applied-tags" class="vk-ui-link vk-applied-filters__clear inline-flex items-center px-vk-2 [min-block-size:var(--vk-size-hit-target)]" href=clear_all>"Xóa lọc"</a> })}
+            {several.then(|| view! { <a id="clear-applied-tags" class="vk-ui-link vk-applied-filters__clear inline-flex items-center px-vk-2" href=clear_all>"Xóa lọc"</a> })}
         </div>
     }.into_any()
 }
@@ -2269,9 +2302,16 @@ fn PublicResults(
                             let mut no_tags = empty_context.clone(); no_tags.query.tags.clear(); no_tags.query.cursor = None; no_tags.tag_page = None;
                             let show_clear_tags = has_tags && (empty_context.tag_page.is_none() || has_query || page_empty);
                             if unavailable_tag.get() {
-                                view! { <div data-nosnippet="" data-testid="public-tag-unavailable">
-                                    <p role="status" aria-atomic="true">"Không thể tìm tác phẩm theo thẻ này."</p>
-                                    <a id="clear-public-tags" class="vk-ui-link" href=no_tags.href(None)>"Bỏ lọc thẻ"</a>
+                                view! { <div class="vk-tag-recovery" data-nosnippet="" data-testid="public-tag-unavailable">
+                                    <div role="status" aria-atomic="true">
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Không thể tìm tác phẩm theo thẻ này."</Heading>
+                                    </div>
+                                    <p>{if has_query {
+                                        "Bỏ lọc thẻ để tìm tiếp với từ khóa hiện tại."
+                                    } else {
+                                        "Bỏ lọc thẻ để xem các tác phẩm khác."
+                                    }}</p>
+                                    <a id="clear-public-tags" class=ButtonVariant::Tonal.classes() href=no_tags.href(None)>"Bỏ lọc thẻ"</a>
                                 </div> }.into_any()
                             } else {
                                 let clear_tags = show_clear_tags.then(|| view! {
@@ -2928,6 +2968,60 @@ mod tests {
         assert!(tail.contains("id=\"public-first\""));
     }
     #[test]
+    fn pending_filters_keep_removal_links_but_never_present_failure_as_loading() {
+        Owner::new().with(|| {
+            let mut query = context("mua", Some("page-2"));
+            query.query.tags.push("tho".into());
+            let filters = |read| view! { <AppliedFilters context=query.clone() read /> }.to_html();
+            let pending = filters(FilterRead::Loading);
+            assert!(pending.contains("vk-applied-tag__placeholder"));
+            assert!(pending.contains("Bỏ lọc tho"));
+            assert!(!pending.contains(">tho<") && !pending.contains("cursor="));
+            for read in [
+                FilterRead::Failed,
+                FilterRead::Ready(Signal::stored(empty())),
+            ] {
+                let settled = filters(read);
+                assert!(
+                    !settled.contains("vk-applied-tag__placeholder"),
+                    "{settled}"
+                );
+                assert!(!settled.contains("vk-applied-tag__note"));
+                assert!(settled.contains("Bỏ lọc tho"));
+            }
+        });
+    }
+
+    #[test]
+    fn public_filter_notes_describe_the_pill_without_draft_instructions() {
+        for (resolution, note) in [
+            ("not_found", "Không tìm thấy thẻ này."),
+            ("retired", "Thẻ này đã ngừng dùng."),
+        ] {
+            let mut list = empty();
+            list.filters.tags.push(TagFilter {
+                requested: "tho".into(),
+                resolution: resolution.into(),
+                tag: None,
+            });
+            let mut query = context("mua", None);
+            query.query.tags.push("tho".into());
+            let html = Owner::new().with(|| {
+                view! { <AppliedFilters context=query read=FilterRead::Ready(Signal::stored(list)) /> }.to_html()
+            });
+            let (pill, description) = html.split_once("</a>").unwrap();
+            assert!(
+                pill.contains("vk-applied-tag") && pill.contains("Bỏ lọc tho"),
+                "{html}"
+            );
+            assert!(pill.contains(r#"aria-describedby="note-applied-tho""#));
+            assert!(pill.contains(r#"data-icon="close""#) && pill.contains("q=mua"));
+            assert!(description.contains(note) && description.contains(r#"id="note-applied-tho""#));
+            assert!(!html.contains("bản nháp") && !html.contains("vk-applied-tag__placeholder"));
+        }
+    }
+
+    #[test]
     fn unknown_and_retired_tags_have_recovery_without_empty_artwork() {
         for resolution in ["not_found", "retired"] {
             let mut list = empty();
@@ -2941,6 +3035,7 @@ mod tests {
             scope.tag_page = Some("tho".into());
             let html = render(scope, list, false, false);
             assert!(html.contains("Không thể tìm tác phẩm theo thẻ này."));
+            assert!(html.contains("vk-tag-recovery") && html.contains("vk-ui-button--tonal"));
             assert!(html.contains("id=\"clear-public-tags\""));
             assert!(!html.contains("/pkg/empty/"));
         }
