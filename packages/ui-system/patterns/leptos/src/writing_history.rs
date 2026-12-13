@@ -135,19 +135,19 @@ fn Timeline(
         <nav id="history-list" aria-label="Các mốc">
             <div class="vk-history-items">{items}</div>
             <details id="history-list-note">
-                <summary>"Giữ tối đa 30 ngày, có thể ít hơn. "<span>"Cách lịch sử được giữ"</span></summary>
-                <p>"Giữ 12 mốc thường mới nhất, mốc thường đầu ngày của tối đa 30 ngày theo giờ UTC và 5 mốc an toàn gần nhất. Mốc có thể bị loại sớm khi vượt hạn mức."</p>
+                <summary>"Giữ tối đa 30 ngày"</summary>
+                <p>"Mốc có thể mất sớm hơn. Vink giữ 12 mốc thường gần nhất, mốc thường đầu mỗi ngày (UTC) và 5 mốc an toàn gần nhất."</p>
             </details>
         </nav>
     }
 }
 
 #[component]
-fn Reader(page: Page, unchanged: Signal<bool>) -> impl IntoView {
+fn Reader(page: Page) -> impl IntoView {
     let raw = RwSignal::new(false);
     let label = format!("Nội dung bản lưu lúc {}", page.row.time);
     let when = format!(
-        "Bản lưu lúc {} {} · giữ lại khi sửa lúc {} · Giữ tối đa đến {}",
+        "Lưu {} {} · Tạo mốc {} · Giữ tối đa đến {}",
         page.row.time,
         page.row.day.to_lowercase(),
         page.captured,
@@ -166,10 +166,9 @@ fn Reader(page: Page, unchanged: Signal<bool>) -> impl IntoView {
                 <p>{when}</p>
                 {page.row.different_format.map(|format| view! {
                     <p class="vk-history-warning"><Icon name=IconName::Warning size=IconSize::Small />
-                        {format!("Bản này dùng định dạng {format}. Khôi phục sẽ đổi cả định dạng của bản nháp.")}
+                        {format!("Khôi phục sẽ đổi định dạng nháp sang {format}.")}
                     </p>
                 })}
-                <Show when=move || unchanged.get()><p>"Bản này giống bản nháp hiện tại"</p></Show>
                 {modes}
             </div>
             <div id="history-reader-text" role="region" tabindex="0" aria-label=label>
@@ -208,15 +207,15 @@ fn Footer(
             let (id, question, explanation, label, intent) = match choice {
                 Confirmation::Disable => (
                     "history-footer-disable",
-                    "Xóa toàn bộ lịch sử sáng tác của bài này?",
-                    " Bản nháp hiện tại và các bản đã gửi vẫn giữ nguyên.",
+                    "Xóa lịch sử của bài này?",
+                    " Bản nháp và các bản đã gửi vẫn giữ nguyên.",
                     "Tắt và xóa lịch sử",
                     Intent::Disable,
                 ),
                 Confirmation::Restore(k) if key == Some(k) && state == Gate::Ready => (
                     "history-footer-confirm",
-                    "Thay nội dung và định dạng của bản nháp?",
-                    " Bản đang viết sẽ được giữ trong lịch sử. Thẻ và bản đang đăng vẫn giữ nguyên.",
+                    "Thay nội dung và định dạng nháp?",
+                    " Lịch sử sẽ giữ bản hiện tại. Thẻ và bản đang đăng không đổi.",
                     "Khôi phục",
                     Intent::Restore(k),
                 ),
@@ -236,18 +235,25 @@ fn Footer(
         }
         let Some(k) = key else { return ().into_any() };
         let (note, action) = match state {
-            Gate::Ready => ("Bản đang viết sẽ được giữ trong lịch sử.", None),
-            Gate::Unchanged => ("Bản này giống bản nháp hiện tại", None),
-            Gate::Dirty | Gate::Saving => (
-                "Lưu bản đang viết trước khi khôi phục.",
-                Some(("Lưu", Intent::Save)),
-            ),
+            Gate::Ready => {
+                return view! {
+                    <div id="history-footer-restore">
+                        <Button id="history-restore" on_press=move |_| {
+                            confirm.set(Some(Confirmation::Restore(k)));
+                            focus("#history-cancel");
+                        }>"Khôi phục bản này"</Button>
+                    </div>
+                }
+                .into_any();
+            }
+            Gate::Unchanged => ("Trùng với bản nháp hiện tại.", None),
+            Gate::Dirty | Gate::Saving => ("Cần lưu nháp trước.", Some(("Lưu", Intent::Save))),
             Gate::Conflict => (
                 "Bản nháp đã thay đổi ở nơi khác.",
                 Some(("Xử lý xung đột", Intent::Resolve)),
             ),
             Gate::RestoreConflict => (
-                "Bản nháp vừa thay đổi ở nơi khác. Chưa khôi phục.",
+                "Nháp đã thay đổi ở nơi khác. Chưa khôi phục.",
                 Some(("Xử lý xung đột", Intent::Resolve)),
             ),
             Gate::Restoring | Gate::Checking => unreachable!(),
@@ -260,12 +266,7 @@ fn Footer(
                     <Button id="history-unblock" state=if state==Gate::Saving { ActionState::pending("Đang lưu…") } else { ActionState::Enabled }
                         on_press=move |_| send.run(intent)>{label}</Button>
                 })}
-                <Button id="history-restore" described_by="history-reason"
-                    state=if state==Gate::Ready { ActionState::Enabled } else { disabled }
-                    on_press=move |_| {
-                        confirm.set(Some(Confirmation::Restore(k)));
-                        focus("#history-cancel");
-                    }>"Khôi phục bản này"</Button>
+                <Button id="history-restore" described_by="history-reason" state=disabled>"Khôi phục bản này"</Button>
             </div>
         }.into_any()
     }
@@ -372,13 +373,12 @@ pub fn WritingHistory(
                         HistoryList::Disabled => view! {
                             <div id="history-enable">
                                 <h3>"Giữ lại những bản viết trước"</h3>
-                                <p>"Bật để giữ các bản nháp cũ trên máy chủ tối đa 30 ngày. Chỉ bạn xem được. Tắt sẽ xóa lịch sử của bài này."</p>
-                                <p>"Lịch sử bắt đầu từ bản đã lưu lúc bật, không dựng lại các lần sửa trước đó."</p>
+                                <p>"Máy chủ giữ bản nháp cũ tối đa 30 ngày. Chỉ bạn xem được. Tắt sẽ xóa lịch sử bài này."</p>
                                 <Button on_press=move |_| send.run(Intent::Enable)>"Bật lịch sử sáng tác"</Button>
                             </div>
                         }.into_any(),
                         HistoryList::Ready(rows) if rows.is_empty() => view! {
-                            <div><h3>"Chưa có bản lưu trước"</h3><p>"Khi bạn sửa bản nháp đã lưu, bản trước đó sẽ xuất hiện ở đây."</p></div>
+                            <div><h3>"Chưa có bản lưu trước"</h3></div>
                         }.into_any(),
                         HistoryList::Ready(rows) => view! {
                             <Timeline rows selected=Memo::new(move |_| current.get()) locked on_select=Callback::new(move |intent| {
@@ -386,7 +386,7 @@ pub fn WritingHistory(
                                 send.run(intent);
                             }) />
                             {move || page.get().map(|p| view! {
-                                <Reader page=p unchanged=Signal::derive(move || gate.get()==Gate::Unchanged) />
+                                <Reader page=p />
                             })}
                         }.into_any(),
                     }}

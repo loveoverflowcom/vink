@@ -226,8 +226,7 @@ pub fn HistorySample() -> impl IntoView {
         }
         Intent::Resolve => {
             steps.go(0);
-            result
-                .set("Mẫu · Đã chuyển sang xử lý xung đột. Chữ đang viết được giữ nguyên.".into());
+            result.set("Đã giữ bản đang viết.".into());
         }
         Intent::Save => {
             gate.set(Gate::Saving);
@@ -237,7 +236,7 @@ pub fn HistorySample() -> impl IntoView {
                         saved.set(draft.get_untracked());
                         gate.set(Gate::Ready);
                         missing.set(false);
-                        status.set("Đã lưu bản nháp mẫu.".into());
+                        status.set("Đã lưu nháp.".into());
                     }
                 },
                 std::time::Duration::from_millis(600),
@@ -389,7 +388,7 @@ pub fn HistorySample() -> impl IntoView {
     .map(|(id, label)| ChoiceOption::new(id, label))
     .collect::<Vec<_>>();
     view! {
-        <Select id="history-scenario" label="Lịch sử sáng tác · Tình huống mẫu" options
+        <Select id="history-scenario" label="Lịch sử sáng tác" variant=vink_ui::SelectVariant::Underline options
             value=Signal::derive(move || Some(scenario.get())) on_change=choose />
         <div class="vkp-history-editor" class:vkp-writing-focus=move || focused.get()
             on:compositionstart=move |_| composing.set(true) on:compositionend=move |_| {
@@ -406,14 +405,19 @@ pub fn HistorySample() -> impl IntoView {
                 Gate::Conflict | Gate::RestoreConflict => "conflict",
                 _ => "saved",
             }.to_string())
-                status_detail="Mẫu · Chưa nối dữ liệu máy chủ." checkpoint_missing=missing
+                status_detail=Signal::derive(move || match gate.get() {
+                    Gate::Dirty => "Chưa lưu.",
+                    Gate::Saving => "Đang lưu…",
+                    Gate::Conflict | Gate::RestoreConflict => "Có xung đột.",
+                    _ => "Đã lưu.",
+                }.to_string()) checkpoint_missing=missing
                 details_action=move || view! {
                     <Button id="writing-history-entry" variant=ButtonVariant::Text leading=IconName::History has_popup="dialog"
                         on_press=move |_| show()>"Lịch sử sáng tác"</Button>
                 } />
             </div>
             <h2>{TITLE}</h2>
-            <TextArea id="sample-body" label="Bản nháp mẫu" rows=6 value=draft on_input=move |input: TextInput| {
+            <TextArea id="sample-body" label="Bản nháp" variant=vink_ui::FieldVariant::Underline rows=6 value=draft on_input=move |input: TextInput| {
                 draft.set(input.value);
                 if !matches!(gate.get_untracked(),Gate::Conflict | Gate::RestoreConflict) { gate.set(Gate::Dirty); }
             } />

@@ -711,12 +711,14 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
 .vkp-history-editor .vk-editor-toolbar { max-inline-size: 100%; }
 .vkp-history-editor h2 { font-family: var(--vk-font-reading); }
 .vkp-page:has(.vkp-writing-focus) :is(.vkp-header, .vkp-nav, .vkp-controls, .vkp-specimen__head, .vkp-inspector) {
-  display: none;
+  /* Override the gallery's display utilities only in focus mode. */
+  display: none !important;
 }
+.vkp-frame:has(.vkp-history-editor) { outline: none; }
+.vkp-page:has(.vkp-writing-focus) .vk-ui-field:has(#history-scenario) { display: none; }
 .vkp-page:has(.vkp-writing-focus) .vkp-frame {
   width: min(100%, var(--vk-measure-wide));
   justify-self: center;
-  outline: none;
 }
 .vkp-writing-focus :is(h2, .vk-ui-field) {
   max-inline-size: var(--vk-measure);
