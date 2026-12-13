@@ -22,30 +22,20 @@ pub fn SystemPage() -> impl IntoView {
     view! {
         <section id="system-page" class="vk-admin-page" aria-labelledby="admin-page-title">
             <PageHeader title="Hệ thống" summary=GROUPS[3].summary />
-            <SessionCard />
-            <StatusCard />
-            <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Thống kê">
-                <Stack gap=vink_ui::Space::S2>
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Thống kê"</Heading>
-                    <Text role=TypeRole::Body tone=TextTone::Muted>
-                        "Lượt xem, nội dung, phản hồi, thành viên và tìm kiếm toàn site theo 7 ngày, 30 ngày hoặc hôm nay."
-                    </Text>
-                    <p class="vk-admin-more">
-                        <a class="vk-ui-link vk-ui-link--standalone" id="system-analytics-link" href="/he-thong/thong-ke">"Xem thống kê"</a>
-                    </p>
-                </Stack>
-            </Surface>
-            <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Md label="Nhật ký">
-                <Stack gap=vink_ui::Space::S2>
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Nhật ký"</Heading>
-                    <Text role=TypeRole::Body tone=TextTone::Muted>
-                        "Tra cứu thao tác quản trị và kiểm duyệt qua nhiều ca, đối tượng và người thực hiện."
-                    </Text>
-                    <p class="vk-admin-more">
-                        <a class="vk-ui-link vk-ui-link--standalone" id="system-audit-link" href="/he-thong/nhat-ky">"Xem nhật ký quản trị"</a>
-                    </p>
-                </Stack>
-            </Surface>
+            <div class="vk-admin-system-grid">
+                <SessionCard />
+                <div class="vk-admin-system-tools">
+                    <a class="vk-admin-system-link" id="system-audit-link" href="/he-thong/nhat-ky">
+                        "Nhật ký quản trị"
+                        <vink_ui::Icon name=IconName::ExpandMore />
+                    </a>
+                    <StatusCard />
+                    <a class="vk-admin-system-link" id="system-analytics-link" href="/he-thong/thong-ke">
+                        "Xem thống kê"
+                        <vink_ui::Icon name=IconName::ExpandMore />
+                    </a>
+                </div>
+            </div>
         </section>
     }
 }
@@ -68,20 +58,28 @@ fn SessionCard() -> impl IntoView {
                 {move || match session.gate.get() {
                     Gate::Active { staff, times } => view! {
                         <dl class="vk-admin-facts" id="staff-session-facts">
-                            <dt>"Người quản trị"</dt>
-                            <dd id="staff-display-name">{staff.display_name}</dd>
-                            <dt>"Đăng nhập lúc"</dt>
-                            <dd><Timestamp instant=times.authenticated_at mode=TimeMode::Absolute /></dd>
-                            <dt>"Thao tác nhạy cảm không cần xác thực lại đến"</dt>
-                            <dd><Timestamp instant=times.recent_until mode=TimeMode::Absolute /></dd>
-                            <dt>"Phiên hết hạn lúc"</dt>
-                            <dd><Timestamp instant=times.expires_at mode=TimeMode::Absolute /></dd>
+                            <div>
+                                <dt>"Người quản trị"</dt>
+                                <dd id="staff-display-name">{staff.display_name}</dd>
+                            </div>
+                            <div>
+                                <dt>"Xác thực gần nhất"</dt>
+                                <dd><Timestamp instant=times.authenticated_at mode=TimeMode::Absolute /></dd>
+                            </div>
+                            <div class="vk-admin-deadline">
+                                <dt>"Xác thực lại sau"</dt>
+                                <dd id="staff-recent-until"><Timestamp instant=times.recent_until mode=TimeMode::Absolute /></dd>
+                            </div>
+                            <div class="vk-admin-deadline">
+                                <dt>"Phiên hết hạn lúc"</dt>
+                                <dd id="staff-expires-at"><Timestamp instant=times.expires_at mode=TimeMode::Absolute /></dd>
+                            </div>
                         </dl>
                     }.into_any(),
                     _ => ().into_any(),
                 }}
                 <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Phiên quản trị kéo dài 8 giờ và độc lập với phiên trên vink.forum. Thay đổi quyền, nhóm, bật lại tự động duyệt, chọn chế độ AI hoặc Kết hợp và kết luận phản đối cần đăng nhập trong 5 phút gần nhất. Dừng khẩn cấp không cần."
+                    "Xác thực lại chỉ cần cho thao tác nhạy cảm như cấp quyền hoặc bật lại tự động duyệt. Bạn vẫn có thể xem dữ liệu và dừng khẩn cấp khi phiên còn hiệu lực."
                 </Text>
                 <div class="vk-admin-actions">
                     <Button id="staff-reauthenticate" variant=ButtonVariant::Tonal leading=IconName::Key
@@ -184,22 +182,26 @@ fn StatusCard() -> impl IntoView {
                         <dl class="vk-admin-facts" id="system-status-facts"
                             data-mode=automation.mode.clone() data-version=automation.version
                             data-outbox-dead=dead>
-                            <dt>"Tự động duyệt (MOD-14)"</dt>
-                            <dd id="system-automation-mode">{mode_label(&automation.mode)}</dd>
-                            <dt>"Chế độ duyệt Works"</dt>
+                            <dt>"Tự động duyệt"</dt>
+                            <dd id="system-automation-mode">
+                                <span class="vk-admin-pill" data-kind=if automation.mode == "paused" { "warn" } else { "neutral" }>
+                                    {mode_label(&automation.mode)}
+                                </span>
+                            </dd>
+                            <dt>"Chế độ duyệt tác phẩm"</dt>
                             <dd id="system-automation-policy"
                                 data-policy=automation.work_review_policy.map_or("unknown", policy_key)>
                                 {automation.work_review_policy
                                     .map_or_else(|| "Máy chủ chưa báo".to_owned(), |p| policy_label(p).to_owned())}
                             </dd>
-                            <dt>"Evaluator"</dt>
+                            <dt>"Bộ đánh giá"</dt>
                             <dd id="system-automation-readiness"
                                 data-readiness=readiness_key(automation.evaluator_readiness)>
                                 {readiness_label(automation.evaluator_readiness)}
                             </dd>
-                            <dt>"Lượt gửi Works mới đi tới"</dt>
-                            <dd>{routing_label(automation.work_routing.as_deref())}</dd>
-                            <dt>"Việc nền thất bại cần xem (outbox)"</dt>
+                            <dt>"Nơi nhận bài mới"</dt>
+                            <dd id="system-routing">{routing_label(automation.work_routing.as_deref())}</dd>
+                            <dt>"Việc nền cần xử lý (outbox)"</dt>
                             <dd id="system-outbox-dead">
                                 {if dead > 0 {
                                     view! { <span class="vk-admin-pill" data-kind="warn">{format!("{dead} việc")}</span> }.into_any()
@@ -207,12 +209,12 @@ fn StatusCard() -> impl IntoView {
                                     view! { <span class="vk-admin-pill" data-kind="ok">"Không có"</span> }.into_any()
                                 }}
                             </dd>
-                            <dt>"Đăng nhập Staff mới"</dt>
+                            <dt>"Đăng nhập quản trị mới"</dt>
                             <dd id="system-staff-sign-in"
                                 data-enabled=if status.staff.sign_in_enabled { "true" } else { "false" }>
                                 {if status.staff.sign_in_enabled { "Đang mở" } else { "Đang đóng trên máy chủ này" }}
                             </dd>
-                            <dt>"Cửa sổ xác thực lại"</dt>
+                            <dt>"Hiệu lực xác thực cho thao tác nhạy cảm"</dt>
                             <dd id="system-reauth-window">
                                 {window_label(status.staff.reauthentication_window_seconds)}
                             </dd>
