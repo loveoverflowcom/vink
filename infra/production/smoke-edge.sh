@@ -165,20 +165,31 @@ fetch "$apex" https /api/v1/__vink_edge_probe__ 404 application/json
 fetch "$apex" https /__vink_edge_probe__ 404 text/html
 fetch "$apex" https /tac-pham/00000000-0000-0000-0000-000000000000 404 text/html
 fetch "$apex" https /pkg/__vink_edge_probe__.js 404 ''
-if [ "$mode" = edge ]; then
-  fetch "$apex" https /robots.txt 404,200 ''
-  if [ "$actual_status" = 200 ]; then
-    # Cloudflare Free can return a comment-only Content Signals notice for an origin 404.
-    content_type=$(header Content-Type)
-    [ "${content_type%%;*}" = text/plain ] &&
-      grep -Fqi 'content signals' "$tmp/body" &&
-      ! grep -Eq '^[[:space:]]*[^#[:space:]]' "$tmp/body" ||
-      fail 'edge robots.txt has unexpected content or crawling directives'
-  fi
-else
-  fetch "$apex" https /robots.txt 404 ''
-fi
-fetch "$apex" https /sitemap.xml 404 ''
+fetch "$apex" https /robots.txt 200 text/plain
+grep -Fxq 'Sitemap: https://vink.forum/sitemap.xml' "$tmp/body" || fail 'canonical sitemap missing'
+grep -Fxq 'Allow: /' "$tmp/body" || fail 'public crawling rule missing'
+fetch "$apex" https /sitemap.xml 200 application/xml
+[ "$(header Cache-Control)" = no-store ] || fail 'sitemap cached'
+cp "$tmp/body" "$tmp/index.xml"
+fetch "$apex" https /sitemap-works.xml 200 application/xml
+[ "$(header Cache-Control)" = no-store ] || fail 'works sitemap cached'
+python3 - "$tmp/index.xml" "$tmp/body" <<'PYXML'
+import sys
+from xml.etree import ElementTree as ET
+
+ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+origin = "https://vink.forum/"
+index, works = (ET.parse(path).getroot() for path in sys.argv[1:])
+allowed = {origin + "sitemap-" + name + ".xml" for name in ("works", "profiles", "tags", "collections")}
+sections = {node.text for node in index.iter(ns + "loc")}
+if index.tag != ns + "sitemapindex" or origin + "sitemap-works.xml" not in sections or not sections <= allowed:
+    sys.exit("unexpected sitemap index")
+urls = [node.text or "" for node in works.iter(ns + "loc")]
+if works.tag != ns + "urlset" or origin not in urls or any(
+    url != origin and not url.startswith(origin + "tac-pham/") for url in urls
+):
+    sys.exit("unexpected works sitemap")
+PYXML
 
 # Without brotli support curl cannot decode br; the br variant is then checked by headers only.
 curl_br=
@@ -204,6 +215,14 @@ for asset in 'vink.js text/javascript' 'vink.css text/css' 'vink_bg.wasm applica
     expected= expected_cache=$asset_cache
     if [ -n "$compressed" ] && [ "$encoding" != identity ]; then expected=$encoding; fi
     if [ -n "$compressed" ] && [ "$encoding" = br ]; then expected_cache="$asset_cache, no-transform"; fi
+    # The zone may send identity to a gzip-capable client. Keep checking the decoded
+    # digest, ETag and Vary below. Brotli and already compressed fonts stay exact.
+    if [ -n "$compressed" ] && [ "$encoding" != br ] && [ -z "$(header Content-Encoding)" ]; then
+      expected=
+      if [ "$(header Cache-Control)" = "$asset_cache, no-transform" ]; then
+        expected_cache="$asset_cache, no-transform"
+      fi
+    fi
     [ "$(header Content-Encoding)" = "$expected" ] ||
       fail "Content-Encoding '$(header Content-Encoding)' for $encoding, expected '$expected'"
     [ "$(header Cache-Control)" = "$expected_cache" ] || fail "unexpected Cache-Control for $encoding"
