@@ -74,7 +74,7 @@ const TAGS = [
   ['theme-gia-dinh', 'theme', 'Gia đình 1031', 'gia-đình-1031'],
   ['theme-ky-uc', 'theme', 'Ký ức 1031', 'ký-ức-1031'],
 ];
-const SEED = `
+const seed = (works = 16, lookback = 10) => `
 BEGIN;
 CREATE FUNCTION pg_temp.id(k text) RETURNS uuid LANGUAGE sql IMMUTABLE AS
   $$ SELECT md5('vink-1030:' || k)::uuid $$;
@@ -94,7 +94,7 @@ CREATE TEMP TABLE fx ON COMMIT DROP AS
          CASE WHEN n <= 5 OR n = 16 THEN ARRAY[pg_temp.id('theme-gia-dinh')]
               WHEN n <= 10 THEN ARRAY[pg_temp.id('theme-gia-dinh'), pg_temp.id('theme-ky-uc')]
               ELSE ARRAY[pg_temp.id('theme-ky-uc')] END AS themes
-    FROM generate_series(1, 16) AS n;
+    FROM generate_series(1, ${works}) AS n;
 INSERT INTO principals (id, display_name, created_at)
   SELECT pg_temp.id('author' || a), 'Tác giả 1030 ' || a, now() - interval '90 days'
     FROM generate_series(1, 3) AS a;
@@ -103,7 +103,11 @@ ALTER TABLE publications DISABLE TRIGGER record_first_publication;
 INSERT INTO works (id, owner_id, created_at) SELECT work_id, owner_id, pub_at - interval '1 day' FROM fx;
 INSERT INTO revisions (id, work_id, title, document, content_hash, created_by, created_at)
   SELECT revision_id, work_id, 'Tác phẩm 1030 số ' || n, '{"format":"default","source":"Một dòng."}'::jsonb,
-         md5('h1030:' || n) || md5('i1030:' || n), owner_id, pub_at - interval '1 hour' FROM fx;
+         encode(sha256(convert_to('vink-document-content', 'UTF8') ||
+           int8send(octet_length('default')::bigint) || convert_to('default', 'UTF8') ||
+           int8send(octet_length('Tác phẩm 1030 số ' || n)::bigint) || convert_to('Tác phẩm 1030 số ' || n, 'UTF8') ||
+           int8send(octet_length('Một dòng.')::bigint) || convert_to('Một dòng.', 'UTF8')), 'hex'),
+         owner_id, pub_at - interval '1 hour' FROM fx;
 INSERT INTO work_metadata_snapshots (id, work_id, metadata_version, digest)
   SELECT snapshot_id, work_id, 1, work_metadata_digest(form, themes) FROM fx;
 INSERT INTO work_metadata_snapshot_tags (snapshot_id, slot, tag_id, facet)
@@ -127,10 +131,10 @@ ALTER TABLE works ENABLE TRIGGER initialize_first_publication;
 ALTER TABLE publications ENABLE TRIGGER record_first_publication;
 DELETE FROM work_view_counting;
 INSERT INTO work_view_counting (singleton, started_at)
-  VALUES (true, ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 10 + time '15:17') AT TIME ZONE 'Asia/Ho_Chi_Minh');
+  VALUES (true, ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - ${lookback} + time '15:17') AT TIME ZONE 'Asia/Ho_Chi_Minh');
 INSERT INTO work_view_days (work_id, day, views)
   SELECT work_id, d::date, 1 + (n * 7 + extract(day FROM d)::int * 3) % 11
-    FROM fx, generate_series((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 10,
+    FROM fx, generate_series((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - ${lookback},
                              (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, interval '1 day') AS d;
 COMMIT;`;
 
@@ -204,7 +208,7 @@ function startWorker(logDir, settings) {
   const fd = openSync(join(logDir, 'worker-1030.log'), 'a', 0o600);
   try {
     return spawn(process.env.VINK_E2E_WORKER_BIN, [], {
-      // Only the analytics job: the other consumers have nothing to do on this scratch.
+      // The lock test also enables the reputation consumer to prove independent progress.
       env: {
         ...process.env, VINK_LOG_FORMAT: 'text', VINK_WORKER_REPUTATION: 'disabled',
         VINK_WORKER_EVALUATION: 'disabled', VINK_WORKER_OUTBOX: 'disabled', ...settings,
@@ -236,7 +240,7 @@ async function workerUntil(logDir, settings, done, what) {
 
 /** A pass made to fail on a real lock: another session holds `analytics_view_days` exclusively,
  * so the worker's recompute waits past its `lock_timeout` and records `lock`. */
-async function failedPass(logDir) {
+async function failedPass(logDir, drain = false) {
   const holder = spawn('psql', ['-XAtq', '-c',
     'BEGIN; LOCK TABLE analytics_view_days IN EXCLUSIVE MODE; SELECT pg_sleep(60); COMMIT;'],
   { env: { ...scratch(), PGAPPNAME: LOCK_APP }, stdio: 'ignore' });
@@ -245,8 +249,9 @@ async function failedPass(logDir) {
                             WHERE a.application_name = '${LOCK_APP}' AND l.granted
                               AND l.relation = 'analytics_view_days'::regclass;`) === '1', 'lock holder');
     // The other sources run after the failed views pass in the same tick, each on its own lease.
-    return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' },
-      (s) => s.failure === 'lock' && s.responses !== '' && s.contributors !== '' && s.accounts !== '', 'a pass failed on the lock');
+    return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled', VINK_WORKER_REPUTATION: drain ? 'enabled' : 'disabled' },
+      (s) => s.failure === 'lock' && s.responses !== '' && s.contributors !== '' && s.accounts !== '' &&
+        (!drain || sql('SELECT count(*) FROM reputation_events') === '0'), 'a pass failed on the lock');
   } finally {
     sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
     await stop(holder);
@@ -521,7 +526,7 @@ async function signedInStaff(page, openPage, ctx, label) {
   await staff.viewport(1440, 900);
   await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
   await staffSignInFull(staff, account, ctx, `staff ${label}`);
-  return { staff, account, principal, browserContextId, cli };
+  return { product, staff, account, principal, browserContextId, cli };
 }
 
 async function openFromSystem(staff) {
@@ -539,20 +544,167 @@ export async function adminAnalyticsPhase(page, { args, check, openPage, serving
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-analytics needs VINK_E2E_APP_BIN');
   if (serving && !process.env.VINK_E2E_WORKER_BIN) throw new Error('phase admin-analytics needs VINK_E2E_WORKER_BIN');
   const ctx = { args, base: args.base, seen: new Set() };
+  if (serving && process.env.ANALYTICS_BENCH === '1') return measureProduct({ page, args, openPage, ctx, check });
   if (serving) await servingPhase({ page, args, check, openPage, ctx });
   else await offPhase({ page, check, openPage, ctx });
+}
+
+// Opt-in on the same throwaway cluster, with pg_stat_statements in template1.
+// Only aggregate counts and elapsed times leave the probe. No SQL text or request bodies.
+async function measureProduct({ page, args, openPage, ctx, check }, baseline = false) {
+  const logDir = dirname(args.state);
+  sql(seed(1000, 89));
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'backfill-handles'], { stdio: 'pipe' });
+  const { product, staff } = await signedInStaff(page, openPage, ctx, 'tai');
+  const work = sql("SELECT md5('vink-1030:work16')::uuid");
+  const draft = await call(product, '/api/v1/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ format: 'default' }) });
+  assert.equal(draft.status, 201);
+  let version = draft.body.version;
+  const operations = {
+    reader: () => call(product, `/api/v1/works/${work}/reader`),
+    search: () => call(product, '/api/v1/works?q=1030'),
+    save: async () => {
+      const result = await call(product, '/api/v1/drafts/' + draft.body.work_id, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expected_version: version, title: 'Đo tải ' + version, document: { format: 'default', source: 'Một dòng.' } }),
+      });
+      if (result.status === 200) version = result.body.version;
+      return result;
+    },
+  };
+  // Isolate App calls before the mixed workload starts. Identity has its own database.
+  const count = () => Number(sql(`SELECT coalesce(sum(calls),0) FROM pg_stat_statements
+    WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+      AND userid='vink_verify_web_runtime'::regrole AND toplevel`));
+  for (const [name, run] of Object.entries(operations)) {
+    const counts = [];
+    for (let i = 0; i < 6; i++) {
+      const before = count();
+      assert.equal((await run()).status, 200, name);
+      counts.push(count() - before);
+    }
+    assert.ok(counts.every(n => n > 0));
+    console.log('SQL1036', name, counts.join(','));
+  }
+  // A predates Analytics. Compare the same system endpoint there and on B with the job
+  // disabled or running (control). Then add actual overview reads under normal and catch-up load.
+  const status = () => call(staff, '/api/v1/staff/system/status');
+  const overview = () => call(staff, OVERVIEW + '?period=7d');
+  for (const mode of ['disabled', 'backlog', 'normal', 'control']) {
+    for (let round = 1; round <= 3; round++) {
+      if (!baseline && mode === 'backlog') {
+        sql('TRUNCATE analytics_view_days, analytics_view_group_days, analytics_view_atom_days, analytics_content_windows');
+      }
+      const prior = baseline ? null : sourceState();
+      const worker = baseline ? null : startWorker(logDir, { VINK_WORKER_ANALYTICS: mode === 'disabled' ? 'disabled' : 'enabled' });
+      try {
+        const start = performance.now();
+        const admin = baseline || mode === 'disabled' || mode === 'control' ? status : overview;
+        const rows = await Promise.all(Object.entries({ ...operations, admin })
+          .map(async ([name, run]) => {
+            const samples = [];
+            let errors = 0;
+            for (let i = 0; i < 100; i++) {
+              const t = performance.now();
+              const result = await run();
+              if (result.status !== 200) errors++;
+              samples.push(performance.now() - t);
+            }
+            samples.sort((a, b) => a - b);
+            return [name, ...[49, 94, 98].map(i => +samples[i].toFixed(2)), errors];
+          }));
+        const rate = rows.length * 100 * 1000 / (performance.now() - start);
+        console.log('LOAD1036', mode, round, rate.toFixed(1), JSON.stringify(rows));
+        check(rows.every(row => !row[4]), `#1036 ${mode} ${round}: all four callers successful`);
+        if (worker) {
+          await until(() => {
+            const state = sourceState();
+            return mode === 'disabled' ? state.disabled : state.watermark && state.watermark !== prior.watermark &&
+              state.contributors !== prior.contributors && !state.failure;
+          }, mode);
+          const metrics = sql(`SELECT round(extract(epoch FROM now()-watermark)::numeric,3),
+            (SELECT sum(pg_total_relation_size(oid)) FROM pg_class WHERE relkind='r' AND relname LIKE 'analytics_%'),
+            (SELECT count(*) FROM analytics_view_days), (SELECT sum(views) FROM analytics_view_days),
+            (SELECT sum(views) FROM work_view_days) FROM analytics_source_state WHERE source='views'`).split('|');
+          console.log('PG1036', mode, metrics.join('|'));
+          if (mode !== 'disabled') {
+            assert.equal(metrics[2], '90', 'retained days');
+            assert.equal(metrics[3], metrics[4], 'rollup matches the public corpus');
+          }
+        }
+      } finally { await stop(worker); }
+    }
+  }
+}
+
+async function endorse(product, path, revision) {
+  const write = await call(product, path + '/endorsement/me', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision_id: revision, command_key: crypto.randomUUID(), expected_order: 1, endorsed: true }),
+  });
+  assert.equal(write.status, 200);
+}
+
+// #1036: the seed supplies a readable work, never the endorsement or its rollup.
+async function productToStaff(product, staff, logDir, cli, check) {
+  const work = sql("SELECT md5('vink-1030:work16')::uuid");
+  const revision = sql("SELECT md5('vink-1030:rev16')::uuid");
+  const path = `/api/v1/works/${work}`;
+  cli('reputation', 'activate', 'verify web #1036');
+  cli('reputation', 'backfill', 'apply');
+  const before = sourceState().responses;
+  await endorse(product, path, revision);
+  const candidate = () => sql(`SELECT value FROM analytics_top_works WHERE board='endorsed' AND work_id='${work}'`);
+  check(sql(`SELECT count(*) FROM work_endorsements WHERE work_id='${work}' AND revision_id='${revision}' AND selected`) === '1'
+    && !candidate(), '#1036: Product committed one Thấm before any candidate existed');
+  assert.ok(Number(sql('SELECT count(*) FROM reputation_events')) > 0, 'pending reputation event');
+
+  await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' },
+    (s) => s.responses && s.responses !== before && candidate() === '1', 'the new endorsement rollup');
+  const row = () => staff.eval(`document.querySelector('#analytics-responses-top-endorsed tr[data-work="${work}"]')?.dataset.value ?? null`);
+  await readAgain(staff, '30d');
+  check(await row() === '1', '#1036: Admin renders the Product endorsement after the worker pass');
+
+  // Stop the worker first. Keep a stale candidate and the publication pointer deliberately.
+  sql(`UPDATE work_publications SET lifecycle='removed', audience='private',
+       intent_revision_id=NULL, intent_generation=NULL, pointer_revision_id=NULL,
+       pointer_intent_generation=NULL, generation=generation+1 WHERE work_id='${work}'`);
+  await readAgain(staff, '30d');
+  const overview = async () => (await call(staff, OVERVIEW + '?period=30d')).body;
+  const hidden = (await overview()).responses.top_endorsed;
+  check(candidate() === '1' && hidden.status.state === 'observed' && !hidden.top.some((r) => r.work_id === work)
+    && await row() === null && (await call(product, path + '/publication')).status === 404,
+  '#1036: Reader and Staff exclude the hidden work even with its old candidate still stored');
+
+  const holder = spawn('psql', ['-XAtq', '-c',
+    'BEGIN; LOCK TABLE analytics_top_works IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(60);'],
+  { env: { ...scratch(), PGAPPNAME: LOCK_APP }, stdio: 'ignore' });
+  try {
+    await until(() => sql(`SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid)
+      WHERE application_name='${LOCK_APP}' AND granted AND relation='analytics_top_works'::regclass`) === '1', 'Staff lock');
+    const start = performance.now();
+    const result = await overview();
+    check(result.responses.top_endorsed.status.reason === 'read_timeout' &&
+      result.responses.top_endorsed.status.state === 'unavailable' && result.views.site.value != null,
+    `#1036: only the locked block times out (${Math.round(performance.now() - start)} ms)`);
+  } finally {
+    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
+    await stop(holder);
+  }
 }
 
 async function servingPhase({ page, args, check, openPage, ctx }) {
   console.log('Vink Admin Thống kê (#1030, real API + worker + PostgreSQL):');
   const logDir = dirname(args.state);
-  sql(SEED);
+  sql(seed());
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'backfill-handles'], { stdio: 'pipe' });
 
   // A first pass that fails on a held lock: no complete pass yet, so the source is unavailable.
   const failed = await failedPass(logDir);
   check(failed.failure === 'lock' && failed.watermark === '', '#1030 setup: the first worker pass failed on a real lock, before any watermark');
 
-  const { staff, account, principal, cli, browserContextId } = await signedInStaff(page, openPage, ctx, 'mot');
+  const { product, staff, account, principal, cli, browserContextId } = await signedInStaff(page, openPage, ctx, 'mot');
   const wire = new Wire(staff);
   try {
     await wire.enable(['*' + OVERVIEW + '*']);
@@ -725,7 +877,10 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     check(await storageIsEmpty(staff), '#1030 AC-04: localStorage, sessionStorage and IndexedDB of the Admin origin stay empty');
 
     // ---- AC-03: a late source keeps its last numbers and says why; the job switched off -------
-    const late = await failedPass(logDir);
+    await productToStaff(product, staff, logDir, cli, check);
+    assert.ok(Number(sql('SELECT count(*) FROM reputation_events')) > 0, 'event still pending before held lock');
+    const late = await failedPass(logDir, true);
+    check(sql('SELECT count(*) FROM reputation_events') === '0', '#1036: the reputation worker drained its event despite the analytics lock');
     check(late.failure === 'lock' && Boolean(late.watermark), '#1030 setup: a later pass failed on a lock, keeping its watermark');
     await readAgain(staff, '30d');
     api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
@@ -761,6 +916,14 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
 
     const off = await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'disabled' }, (s) => s.disabled, 'the job switched off');
     check(off.disabled, '#1030 setup: the worker recorded the analytics job as switched off');
+    const other = sql("SELECT md5('vink-1030:work15')::uuid");
+    const path = `/api/v1/works/${other}`;
+    assert.equal((await call(product, path + '/reader')).status, 200);
+    await endorse(product, path, sql("SELECT md5('vink-1030:rev15')::uuid"));
+    assert.ok(Number(sql('SELECT count(*) FROM reputation_events')) > 0);
+    await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'disabled', VINK_WORKER_REPUTATION: 'enabled' },
+      (s) => s.disabled && sql('SELECT count(*) FROM reputation_events') === '0', 'independent reputation consumer');
+    check(sourceState().watermark === off.watermark, '#1036: Reader, endorsement and reputation progress with analytics disabled');
     await choose(staff, '30d');
     api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
     ui = await tiles(staff);
