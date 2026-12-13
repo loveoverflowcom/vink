@@ -504,6 +504,9 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
     });
   }
   await page.eval("delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text; window.scrollTo(0, 0)");
+  // Let the ranking controls re-enter the observer before resizing or jumping
+  // to rank 100. Otherwise the previous scrolled scene can still be active.
+  await page.waitFor(`scrollY === 0 && !(${rankingContextVisible})`, 'top context settled after ranking scroll matrix');
 }
 
 export async function reputation(page, { args, check }) {
