@@ -343,9 +343,14 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
             {(scenario == "error").then(|| view! { <Button on_press=retry>"Thử lại"</Button> })}
         }.into_any()
     };
+    let sample_note = if id == "screen.editor" && scenario == "default" {
+        "Mẫu · Không lưu lên máy chủ"
+    } else {
+        "Mẫu · Dữ liệu cố định · Không kết nối dịch vụ"
+    };
     view! {
         <section class="vkp-screen grid gap-vk-4 [min-inline-size:0] wrap-anywhere" data-screen=id data-scenario=scenario>
-            <Text role=TypeRole::Caption tone=TextTone::Muted>"Mẫu · Dữ liệu cố định · Không kết nối dịch vụ"</Text>
+            <Text role=TypeRole::Caption tone=TextTone::Muted>{sample_note}</Text>
             {body}
             <p role="status" data-testid="sample-result">{move || message.get()}</p>
         </section>

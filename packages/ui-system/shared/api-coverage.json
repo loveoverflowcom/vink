@@ -388,6 +388,12 @@
     },
     {
       "renderer": "leptos",
+      "source": "packages/ui-system/patterns/leptos/src/writing_history.rs",
+      "symbol": "WritingHistory",
+      "entry": "screen.editor"
+    },
+    {
+      "renderer": "leptos",
       "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "ParticipantSummary",
       "entry": "composition.feedback"

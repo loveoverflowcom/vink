@@ -109,6 +109,7 @@ export async function writingHistory(page, check, lowestContrast) {
     check(await page.eval("document.querySelector('#history-reader-text').textContent.startsWith('# ')"), 'R9 Markdown source');
     check(await fits(), 'R9 detail fits ' + width);
     check(await page.css('#history-reader-mode','border-top-width') === '0px', 'R9 borderless mode switch');
+    check(await page.eval("document.querySelector('#history-reader-mode button:last-child').ariaPressed === 'true' && document.querySelector('#history-reader-mode button:first-child').ariaPressed === 'false'"), 'R9 exposes the selected mode');
     await capture('detail-' + width);
     await page.click('#history-restore');
     await focus('history-cancel');

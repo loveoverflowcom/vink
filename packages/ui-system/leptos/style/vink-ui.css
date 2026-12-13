@@ -2791,7 +2791,7 @@ a.vk-ui-byline__identity:focus-visible {
   padding: 0;
 }
 .vk-ui-dialog--large .vk-ui-dialog__title {
-  font: 600 1.375rem/1.3 var(--vk-font-ui);
+  font: var(--vk-type-page-title-weight) var(--vk-type-title-size)/var(--vk-type-title-line-height) var(--vk-font-ui);
   margin: 12px 0 8px min(7vw, 28px);
   overflow-wrap: anywhere;
 }

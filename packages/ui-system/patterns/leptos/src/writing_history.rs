@@ -155,8 +155,8 @@ fn Reader(page: Page) -> impl IntoView {
     );
     let modes = page.markdown_source.is_some().then(|| view! {
         <div id="history-reader-mode" role="group" aria-label="Cách đọc Markdown">
-            <button type="button" aria-pressed=move || !raw.get() on:click=move |_| raw.set(false)>"Bản trình bày"</button>
-            <button type="button" aria-pressed=move || raw.get() on:click=move |_| raw.set(true)>"Nguyên văn"</button>
+            <button type="button" aria-pressed=move || (!raw.get()).to_string() on:click=move |_| raw.set(false)>"Bản trình bày"</button>
+            <button type="button" aria-pressed=move || raw.get().to_string() on:click=move |_| raw.set(true)>"Nguyên văn"</button>
         </div>
     });
     view! {
