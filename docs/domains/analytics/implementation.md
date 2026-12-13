@@ -574,7 +574,15 @@ sau hai nguồn kia trong cùng nhịp của `vink-worker`, trong **một** tran
 | `http::staff_analytics::tests` (unit) | Cửa sổ của ngày cuối kỳ, không so, thiếu cửa sổ → `not_computed`; D1 hiện, D7 ẩn vì tuần 8 người, D30 `partial`; tuần ẩn khi phần còn lại nhỏ; tháng dưới 10 người ẩn cả hai kỳ; mẫu 0 là 0/0; dải thiếu hoặc mâu thuẫn → `unavailable`; mọi trạng thái nguồn chỉ đổi khối thành viên |
 | `analytics_contributors` (PostgreSQL) | AC-01: S(D), cửa sổ và mọi dải khớp oracle Rust trên fixture `small`; WAU < Σ DAU. AC-02: người quay lại đúng D+1, D+7, D+30 vào tử một lần, người quay lại D+6/D+8 không vào tử D7. AC-03: lệnh `dev-seed` bị từ chối ở production. Ở local, lần công khai đầu của tác giả mẫu được tính. Lượt xem đã ghi, thao tác Staff tạm dừng kiểm duyệt tự động, nhận xét chờ duyệt, bị từ chối, bị gỡ và Thấm đều không tạo ngày đóng góp. AC-04: biên 35 ngày và dịch theo ngày; xóa, retire tài khoản rồi replay hàng cũ không phục hồi số; phép đọc Staff chạy khi S(D) bị khóa; lỗi khóa chỉ ghi ở nguồn `contributors`; rollback/áp lại migration |
 | `staff_session::analytics` (PostgreSQL) | Fixture hợp đồng gồm khối thành viên; trên fixture `small`, DAU/WAU/MAU bằng hàng lưu |
-| Admin `system::analytics::tests` | Tử/mẫu người-ngày, nhãn ẩn, ghi chú `partial`, ghi chú hôm nay, “Không có cohort trong kỳ” |
+| Admin `system::analytics::tests` | Tử/mẫu người-ngày, nhãn ẩn, ghi chú `partial`, ghi chú hôm nay, “Không có cohort trong kỳ”, giải thích lượt đọc, thao tác Staff, dữ liệu mẫu và ngày quay lại |
+
+**Đo riêng nguồn `contributors`** trên PostgreSQL 17.11, macOS arm64, profile test, mã `0c7fce9a`.
+Chạy `DATABASE_URL="$VINK_TEST_DATABASE_URL" ./tools/local-budget run -- cargo test --locked -p vink-app --test postgres large_contributors_measurement -- --ignored --nocapture` trên cluster thử.
+Fixture `large` của #1026 khớp checksum `98d4fde0f42135d6ae5563579f10ce20`.
+Lượt đầu với bảng rỗng mất 236,9 ms. Trong 20 lượt lặp, p50 là 283,8 ms và p95 là 335,6 ms
+(hạng 10 và 19). Cả 28.434 người-ngày, 6 cửa sổ và 14 dải cohort đều khớp phép tính độc lập từ
+nguồn sau lượt đầu và lượt cuối. Thời gian chỉ tính `contributors::pass` với giới hạn mặc định,
+không gồm nạp dữ liệu hay đối chiếu. Phép đo tải Product thuộc #1036.
 
 ## Tìm kiếm không có kết quả (#1035)
 
