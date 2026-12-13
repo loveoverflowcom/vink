@@ -23,7 +23,71 @@
 | 9 · Người đóng góp, quay lại | [#1033](https://github.com/loveoverflowcom/vink/issues/1033) | Nguồn `contributors`, trung gian ≤ 35 ngày, `http/staff_analytics/members.rs` | `IMPLEMENTED`: DAU/WAU/MAU DISTINCT, quay lại D1/D7/D30 kèm tử/mẫu, ẩn mẫu dưới 10 người cùng phần làm lộ ([chi tiết](#người-đóng-góp-và-quay-lại-1033)) |
 | 10 · Tài khoản mới | [#1034](https://github.com/loveoverflowcom/vink/issues/1034) | RPC Identity, `analytics_account_days` | `IMPLEMENTED` · [Tài khoản mới](#tài-khoản-mới-1034) |
 | 11 · Search không kết quả, CHOICE-02 | [#1035](https://github.com/loveoverflowcom/vink/issues/1035) | `list_works`, `analytics_search`, `analytics_search_*`, `http/staff_analytics/search.rs` | `IMPLEMENTED`: mẫu trang đầu có `q` đếm trong bộ nhớ, flush mỗi phút; tỷ lệ kèm tử/mẫu, mẫu bị mất, nhóm từ 20 mẫu; khoảng thiếu phủ → `partial` ([chi tiết](#tìm-kiếm-không-có-kết-quả-1035)) |
-| 12 · A/B, E2E, suy giảm | [#1036](https://github.com/loveoverflowcom/vink/issues/1036) | Lane đo, E2E | `NOT_IMPLEMENTED` |
+| 12 · A/B, E2E, suy giảm | [#1036](https://github.com/loveoverflowcom/vink/issues/1036) | Lane đo, E2E | [Đã đo trên scratch](#kiểm-chứng-r1-1036), chưa kết luận p95 dưới 1 ms |
+
+## Kiểm chứng R1 (#1036)
+
+Đối chứng A `a4382f57af707f06b1c38f188386ef29620d53c6` là cha của #1048 (triển khai #1028).
+B `967319bec00c7b3ed9d82bb3eb9c24636f5901cd` gồm #1094 và #1095. Diff kiểm chứng chỉ đổi
+lane E2E và registry. Máy arm64 macOS, Rust 1.100.1, wasm-bindgen 0.2.130, Node 22.15.0,
+PostgreSQL 17.11 riêng trên loopback. Không nạp seed ngoài local. Không suy loại tài khoản từ principal.
+
+[#1036](https://github.com/loveoverflowcom/vink/issues/1036) có số đo ngân sách (AC-01), phân phối tải kèm dải nhiễu (AC-02), giới hạn và suy giảm PostgreSQL (AC-03), hành trình cuối (AC-04). Chưa đóng R1 hoặc duyệt VDR.
+
+### Đối chiếu Epic #971
+
+| AC | Kết luận | Bằng chứng và giới hạn |
+| --- | --- | --- |
+| AC-01 | PASS | [Từ điển](metric-dictionary.md), luật kỳ và trạng thái #1027, fixture Staff và bảng ngày trước mốc thu #1030. |
+| AC-02 | PASS | `analytics_views`, `analytics_groups` đối chiếu nguồn sau ẩn, công khai lại và đổi revision. Quy tắc chống trùng vẫn thuộc Lượt xem. |
+| AC-03 | PASS | `analytics_responses`, `analytics_groups`, kiểm provenance, hòa điểm, rút Thấm, gỡ nhận xét, không đọc SavedWork, kiểm ngưỡng #1027. |
+| AC-04 | PASS | `analytics_contributors`, #1094, #1095 và `identity_outage_hides_only_registrations_and_recovery_replaces_the_window`. Ngày quay lại D+n đã chốt trong kỳ, đăng ký lịch sử theo created_at. |
+| AC-05 | PASS | #1073 và `analytics_search` kiểm trang đầu, mất mẫu, dữ liệu riêng và số lệnh. |
+| AC-06 | PASS trên scratch | `overlapping_failed_and_restarted_passes_converge`, `retention_switch_and_failure_isolation`, replay và TTL người đóng góp. Consumer Ấn tiếp tục xử lý khi job Analytics lỗi khóa và khi tắt job. |
+| AC-07 | PASS | `staff_session::analytics`, kiểm ghế hiện tại, Protobuf no-store, bỏ kết quả cũ và kho trình duyệt #1030. |
+| AC-08 | PASS | Admin thật ở 390 px, cỡ chữ 200%, bàn phím và nguồn lỗi riêng. Không cấu hình Cloudflare. |
+| AC-09 | Đã đo, chưa kết luận p95 | Không tăng byte do mã Analytics, HTTP và SQL trùng. Nhiễu lấn ngưỡng 1 ms. |
+| AC-10 | PASS trên scratch | Lô, pool, TTL, timeout, số nguồn và hành vi suy giảm bên dưới. Chưa kiểm chứng trên hạ tầng triển khai. |
+| AC-11 | PASS trên scratch | Hành trình Thấm tới Admin, ẩn bài, dừng Worker. Contract #1029, LayoutSpec #1030, SSOT và registry đúng owner. |
+
+### Phương pháp và giới hạn
+
+- Chạy `cargo xtask build spa --release`, `cargo xtask verify web --scenario standalone --release --capture checks` và `cargo xtask verify web --scenario perf-baseline --release` ở A và B. Đo trên loopback với Chrome 158.0.8127.108. Build và perf đạt ở cả hai bản. Standalone A đạt 177 kiểm tra. Standalone B lỗi 3/3 lần ở phép kiểm chip ảnh đại diện thêm từ #1066 (`avatar-picker-smoke.mjs`, `before=true` sau khi đặt scrollLeft về 0). Các bước sau lỗi chưa chạy. Không sửa hoặc bỏ phép kiểm đó. Mỗi bản có database mới, corpus `web-perf-journey.sql` (200 tác phẩm, 1.000 nhận xét, SHA-256 bắt đầu bằng `4ad1c789`).
+- Cô lập phần Web bằng diff các commit #1048, #1049, #1065, #1067, #1069, #1070, #1073, #1094 và #1095. Chỉ E2E thay đổi dưới `apps/vink-web`, không đổi packages. Lockfile thêm phụ thuộc cho Admin. `cargo tree --locked -p vink-web --no-default-features --features csr,wasm-split --target wasm32-unknown-unknown -e normal,build --prefix none --format '{p} {f}'` sau khi bỏ đường dẫn local và `sort -u` cùng 271 dòng, SHA-256 `2fb6ef0b18e31e8c9a83539a37c58ebebfd2bc6651ab1ae6e0c1e3336d8db590`. Đóng góp trực tiếp của Analytics là 0 byte theo đầu vào build. Không quy toàn bộ delta A/B cho Analytics, vì giữa hai SHA có cả Auth, Reader, hạ tầng và tách Worker #1091.
+- B chạy `cargo xtask verify postgres app` (513 đạt, 25 bỏ qua) và `cargo xtask verify admin` (đạt). `cargo xtask verify web --scenario admin-analytics --release --capture checks` đạt 89 kiểm tra, dùng 16 bài, 3 tác giả, 11 ngày. PUT Thấm qua Product → 1 hàng đã chọn trong `work_endorsements` → Worker mới tạo ứng viên → Admin hiện 1. Dừng Worker, chuyển vòng đời bài sang removed bằng SQL, giữ ứng viên. Reader trả 404 và Staff loại bài ngay. Khóa độc quyền bảng Top làm riêng khối phản hồi trả `read_timeout` sau 2.015–2.022 ms, lượt xem còn số. Khóa bảng ngày gây lỗi job, consumer Ấn vẫn xử lý hết sự kiện. Đẩy lùi watermark 16 phút cho trạng thái cũ, tắt job cho trạng thái đang tắt. Khi tắt, đọc bài khác và ghi Thấm thành công, consumer Ấn xử lý sự kiện mới trong khi watermark giữ nguyên.
+- Trên scratch riêng đã nạp `pg_stat_statements` vào template1, chạy lại kịch bản Admin với `ANALYTICS_BENCH=1` thay cho pha có số. A chưa có overview nên dùng pha `admin-system` của lane publication trong bản sao scratch, truyền URL owner cùng kiểu và gọi hàm đo với `baseline=true`. Giữ nguyên mã chạy Product. Đếm câu lệnh top-level của role App trong database App trước và sau từng thao tác cô lập, 1 lần đầu và 5 lần lặp. Không gồm Identity. Dùng cluster riêng với `shared_preload_libraries=pg_stat_statements`, chỉ tạo extension trong template1 của cluster này. Độ trễ là thời gian gọi qua Chrome đến khi giải mã xong, gồm CDP, không dùng thay cho thời gian SQL.
+
+### Ngân sách Product
+
+Manifest CSR split theo đuôi tệp dưới `pkg`. Mỗi hàng ghi tổng byte gốc / gzip 6 / Brotli 11 bằng Node zlib, rồi 16 ký tự đầu SHA-256 của danh sách JSON sắp theo đường dẫn tương đối `[path,sha256,raw,gzip,br]` từng tệp. Bộ nén của xtask cho byte hơi khác, không trộn hai cách tính.
+
+| Loại | A | B |
+| --- | --- | --- |
+| WASM | 22 tệp · 9.688.957 / 2.786.725 / 2.080.477 · `3b0ebc18093591db` | 21 tệp · 9.766.792 / 2.808.131 / 2.093.363 · `4e1e9356ba0c0910` |
+| JS | 6 tệp · 512.250 / 150.486 / 126.956 · `d066c2746cc2bc62` | 6 tệp · 513.965 / 150.702 / 127.118 · `de97e573f0ff8e94` |
+
+CDP `transport` của cả hai bản đạt `MEASURED`. 10 lượt cold mỗi bản có 10 document, 150 bundle và 10 session. 10 lượt warm có 20 request Thấm, 10 bộ sưu tập, 10 thảo luận, 1 Reader. Trở lại danh sách thêm 10 catalog. Không lỗi, không request Analytics. p95 cold wall A/B là 128,97/129,14 ms, warm từ nhấn tới bài là 37,2/43,7 ms. Với n=10, p95 là max. SQL của A và B trùng từng mẫu, Reader `10,11,11,10,10,10`, tìm `12,12,12,11,11,11`, lưu `14,14,14,14,14,14`.
+
+Tải gồm 1.000 bài, 90.000 hàng ngày, 4 luồng Reader, tìm trang đầu, lưu nháp CAS và Admin. Mỗi lượt có 100 lần gọi liên tiếp mỗi luồng. Bảng lấy trung vị 3 lượt của p50/p95/p99 nearest-rank (ms) và thông lượng gộp, 0 lỗi HTTP trên 9.600 lần gọi. A chưa có job, dùng Admin trạng thái hệ thống trong cả 4 đợt. B tắt job và B đối chứng dùng cùng API đó, hai đợt còn lại đọc overview 7 ngày. Mỗi lượt khởi động lại Worker, bù tồn đọng bằng cách làm trống rollup lượt xem trước khi chạy.
+
+| Đợt | Reader | Tìm | Lưu | Admin | req/s |
+| --- | --- | --- | --- | --- | ---: |
+| A · đầu | 2,34/2,71/2,88 | 7,21/9,58/10,50 | 2,77/3,33/3,46 | 3,03/3,87/4,22 | 520 |
+| B · tắt job | 2,39/3,20/4,99 | 5,64/7,56/8,45 | 3,01/4,00/4,56 | 3,19/4,48/5,17 | 660 |
+| A · đợt 2 | 1,95/2,48/2,83 | 7,23/9,18/9,55 | 2,45/3,02/3,50 | 2,76/3,34/3,74 | 539 |
+| B · bù | 2,51/3,23/3,51 | 6,37/7,76/8,36 | 3,12/4,04/4,51 | 4,78/9,93/10,56 | 614 |
+| A · đợt 3 | 2,10/2,68/2,85 | 6,98/9,02/9,53 | 2,64/3,21/3,40 | 2,94/3,76/4,11 | 548 |
+| B · thường | 2,59/3,24/3,96 | 6,31/7,75/7,83 | 3,07/4,07/4,37 | 4,63/10,09/10,90 | 621 |
+| A · đợt 4 | 2,25/2,75/3,10 | 7,45/9,18/9,68 | 2,77/3,37/3,59 | 3,15/3,80/4,06 | 522 |
+| B · đối chứng job chạy | 2,68/3,31/3,71 | 5,83/7,95/8,89 | 3,21/4,23/4,44 | 3,55/4,96/5,27 | 632 |
+
+**Chưa kết luận mức tăng p95 dưới 1 ms.** Ví dụ lưu nháp khi bù tăng 1,02 ms theo trung vị A/B, dải p95 từng lượt là 2,83–3,15 và 3,91–4,18 ms. Trên riêng B, tắt job dao động 3,55–10,61 ms, bật job cùng API Admin 4,11–4,31 ms. Khác biệt gộp cả Auth, hạ tầng và Worker. Chưa đo tải kéo dài qua nhiều chu kỳ hoặc môi trường triển khai.
+
+### PostgreSQL và Worker
+
+- `analytics_views_measurement --ignored --nocapture` trên binary test PostgreSQL của B, `VINK_ANALYTICS_SIZE=medium VINK_ANALYTICS_RUNS=5`, 10.000 bài, 600 tác giả, checksum `950d3b51678cbfb81582dd85c7840577`. 90 ngày, 6 lô × 15 ngày, 9 cửa sổ. Lần đầu 607,5 ms, lặp p50/p95 595,7/605,3 ms. EXPLAIN ANALYZE BUFFERS hai lô 80,721/78,421 ms, 8.655/8.622 shared hit.
+- Cùng fixture tải 1.000 bài, chạy `EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)` trong transaction rollback sau tải. Thời gian ms / shared hit của `RECOMPUTE_SQL` 15 ngày là 8,004/18.378, cửa sổ nội dung 30 ngày 9,671/736, ngày người đóng góp 2,569/18.793, Top ghi 0,051/3 và đọc 0,018/6, ngày nhận xét 0,050/64, đọc tài khoản 0,002/22 và tìm 0,004/2. Top và nhận xét trống, tìm chưa qua nhịp flush, không ngoại suy các plan nhỏ sang tải thật.
+- Pool phục vụ tối đa 10 kết nối mỗi tiến trình, chờ 3 s. Staff tối đa 2 lượt đọc đồng thời, chờ 1 s, hạn mỗi khối 3 s. Hạn SQL 2 s, chờ khóa job 100 ms, lease 120 s, retry từ 30 s, chu kỳ 300 s, dọn tối đa 500 hàng mỗi lô lượt xem. TTL 90 ngày cho tổng ngày, 35 ngày cho trung gian người đóng góp, kiểm biên bằng test PostgreSQL. Khi tắt, 0 ngày rollup, bảng Analytics và index chiếm 204.800 byte. Sau 9 lượt bật, 1.228.800 byte trước khi thu hồi vùng trống. Mỗi lượt có đủ 90 ngày và khớp 539.990 lượt xem nguồn. Tuổi watermark khi lấy mẫu cuối tải 0,611–0,663 s. Chưa đo độ trễ tối đa của lịch 5 phút. Một lần chạy lại có thêm quan sát pg_stat_activity mỗi 50 ms ghi tối đa 12 kết nối của role runtime trong DB App (gộp App và Worker), 4 active, 2 active có câu lệnh chứa analytics_.
 
 ## Lựa chọn kỹ thuật
 
@@ -179,7 +243,7 @@ Kích thước ở `large`: heap `work_view_days` 60,8 MiB, khóa chính 53,9 Mi
 
 ### Baseline Product tại `develop@18956e8`
 
-Đây là base cho phép so A/B ở #1036. Điều kiện đo:
+Đây là mốc lịch sử của #1026. Phép A/B #1036 dùng cha trực tiếp của #1048. Điều kiện đo:
 - Cây sạch: `git status` rỗng lúc bắt đầu và lúc kết thúc.
 - Máy rảnh; ba lệnh chạy nối tiếp trong cùng phiên.
 - Toolchain: rustc 1.100.1, wasm-bindgen 0.2.130, Node 22.23.5, Chrome Headless 158.0.8127.88.
@@ -235,7 +299,7 @@ Theo [decision reading ANL-12](README.md), cách đo và mọi ngưỡng bổ su
 | --- | --- | --- |
 | Byte Product | 0 byte thêm (ANL-12): mọi tệp WASM/JS/CSS của hai gói trên cùng SHA-256 với base, khi khoảng base..head không có commit nào ngoài Analytics chạm `apps/vink-web` hay dependency của nó | Manifest như bảng trên. Hash khác vì commit ngoài Analytics thì dựng base mới ngay trước commit Analytics đầu tiên |
 | Request Product | Ledger cold/warm trùng base theo loại và số lượng | `transport` của `web-perf-baseline.json` |
-| SQL Product | 0 câu thêm mỗi lần đọc, ghi hay tìm (ANL-12) | Chưa đo ở base (`NOT_RUN`): cần bộ đếm SQL theo request ở #1036 |
+| SQL Product | 0 câu thêm mỗi lần đọc, ghi hay tìm (ANL-12) | Xem [số đo #1036](#ngân-sách-product) trên hai SHA |
 | Độ trễ Product | Tăng p95 dưới 1 ms (ANL-12) | Harness 10 mẫu không phân giải được 1 ms: ghi "chưa kết luận", trừ khi có phép đo nhiều mẫu hơn |
 | Job | Mỗi statement dưới `statement_timeout` 2 s ở `large`; chunk ≤ 30 ngày | `EXPLAIN` và thời gian lượt chạy của #1028 |
 
@@ -671,7 +735,7 @@ consumer dừng, B bỏ mọi mẫu sau 1.024 (đúng tình huống DB chậm ha
 88% mẫu khi dồn dập dù consumer vẫn chạy. A không cần task consumer hay vòng đời kênh riêng, nên là cách nhỏ nhất đạt
 phép đo. Giá của A là tranh chấp khóa khi nhiều luồng ghi dồn dập (p95 22 µs, đuôi tới ~1,5 ms khi luồng giữ khóa bị lịch
 CPU chen ngang); chia shard nếu tải thật chạm ngưỡng đó. Build debug chậm hơn khoảng 4 lần ở phần găng nhưng thứ tự
-kết luận không đổi. Chưa đo độ trễ end-to-end của `GET /api/v1/works` base/head; phép A/B Product của #1036 giữ phần đó.
+kết luận không đổi. Độ trễ đầu cuối của tìm kiếm nằm trong [phép A/B #1036](#ngân-sách-product).
 
 **Test.**
 
