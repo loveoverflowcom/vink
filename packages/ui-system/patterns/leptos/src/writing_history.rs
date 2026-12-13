@@ -143,7 +143,7 @@ fn Timeline(
 }
 
 #[component]
-fn Reader(page: Page) -> impl IntoView {
+fn Reader(page: Page, detail: Signal<bool>) -> impl IntoView {
     let raw = RwSignal::new(false);
     let label = format!("Nội dung bản lưu lúc {}", page.row.time);
     let when = format!(
@@ -153,17 +153,30 @@ fn Reader(page: Page) -> impl IntoView {
         page.captured,
         page.expires
     );
+    let source_has_title = page.markdown_source.as_deref().is_some_and(|source| {
+        source
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("# "))
+            == Some(page.title.as_str())
+    });
     let modes = page.markdown_source.is_some().then(|| view! {
         <div id="history-reader-mode" role="group" aria-label="Cách đọc Markdown">
-            <button type="button" aria-pressed=move || (!raw.get()).to_string() on:click=move |_| raw.set(false)>"Bản trình bày"</button>
-            <button type="button" aria-pressed=move || raw.get().to_string() on:click=move |_| raw.set(true)>"Nguyên văn"</button>
+            <button type="button" aria-pressed=move || (!raw.get()).to_string() aria-label=move || detail.get().then_some("Đọc bản trình bày")
+                on:click=move |_| raw.set(false)>{move || if detail.get() { "Đọc" } else { "Bản trình bày" }}</button>
+            <button type="button" aria-pressed=move || raw.get().to_string() aria-label=move || if detail.get() { "Gốc, nguyên văn Markdown" } else { "Nguyên văn Markdown" }
+                on:click=move |_| raw.set(true)>{move || if detail.get() { "Gốc" } else { "Nguyên văn" }}</button>
         </div>
     });
     view! {
         <section id="history-reader" aria-labelledby="history-reader-title">
             <div id="history-reader-meta" tabindex="-1">
-                <h3 id="history-reader-title">{page.title}</h3>
-                <p>{when}</p>
+                <h3 id="history-reader-title" class:vk-ui-visually-hidden=move || detail.get() && source_has_title && raw.get()>{page.title}</h3>
+                <p class="vk-history-when">{when}</p>
+                <details id="history-date">
+                    <summary>{page.row.day}<Icon name=IconName::ExpandMore size=IconSize::Small /></summary>
+                    <p>{format!("Tạo mốc {} · Giữ tối đa đến {}", page.captured, page.expires)}</p>
+                </details>
                 {page.row.different_format.map(|format| view! {
                     <p class="vk-history-warning"><Icon name=IconName::Warning size=IconSize::Small />
                         {format!("Khôi phục sẽ đổi định dạng nháp sang {format}.")}
@@ -188,6 +201,7 @@ enum Confirmation {
 fn Footer(
     gate: Signal<Gate>,
     selected: Memo<Option<u64>>,
+    format_change: Memo<Option<String>>,
     confirm: RwSignal<Option<Confirmation>>,
     cancel: Callback<()>,
     send: Callback<Intent>,
@@ -207,15 +221,18 @@ fn Footer(
             let (id, question, explanation, label, intent) = match choice {
                 Confirmation::Disable => (
                     "history-footer-disable",
-                    "Xóa lịch sử của bài này?",
+                    "Xóa lịch sử của bài này?".to_string(),
                     " Bản nháp và các bản đã gửi vẫn giữ nguyên.",
                     "Tắt và xóa lịch sử",
                     Intent::Disable,
                 ),
                 Confirmation::Restore(k) if key == Some(k) && state == Gate::Ready => (
                     "history-footer-confirm",
-                    "Thay nội dung và định dạng nháp?",
-                    " Lịch sử sẽ giữ bản hiện tại. Thẻ và bản đang đăng không đổi.",
+                    format_change.get().map_or_else(
+                        || "Khôi phục bản này?".to_string(),
+                        |format| format!("Khôi phục sang {format}?"),
+                    ),
+                    " Nháp cũ được giữ. Thẻ và bản đăng không đổi.",
                     "Khôi phục",
                     Intent::Restore(k),
                 ),
@@ -223,7 +240,7 @@ fn Footer(
             };
             return view! {
                 <div id=id class="vk-history-confirm" role="group" aria-labelledby="history-question">
-                    <p id="history-question"><strong>{question}</strong>{explanation}</p>
+                    <p id="history-question" tabindex="0"><strong>{question}</strong>{explanation}</p>
                     <Button id="history-cancel" variant=ButtonVariant::Text on_press=move |_| cancel.run(())>"Hủy"</Button>
                     <Button id="history-accept" on_press=move |_| {
                         if confirm.get_untracked() != Some(choice) { return; }
@@ -238,10 +255,15 @@ fn Footer(
             Gate::Ready => {
                 return view! {
                     <div id="history-footer-restore">
+                        {format_change.get().map(|format| view! {
+                            <span class="vk-history-format"><Icon name=IconName::Warning size=IconSize::Small />
+                                {format!("Đổi sang {format}")}
+                            </span>
+                        })}
                         <Button id="history-restore" on_press=move |_| {
                             confirm.set(Some(Confirmation::Restore(k)));
                             focus("#history-cancel");
-                        }>"Khôi phục bản này"</Button>
+                        }>"Khôi phục"<span class="vk-history-suffix">" bản này"</span></Button>
                     </div>
                 }
                 .into_any();
@@ -266,7 +288,7 @@ fn Footer(
                     <Button id="history-unblock" state=if state==Gate::Saving { ActionState::pending("Đang lưu…") } else { ActionState::Enabled }
                         on_press=move |_| send.run(intent)>{label}</Button>
                 })}
-                <Button id="history-restore" described_by="history-reason" state=disabled>"Khôi phục bản này"</Button>
+                <Button id="history-restore" described_by="history-reason" state=disabled>"Khôi phục"<span class="vk-history-suffix">" bản này"</span></Button>
             </div>
         }.into_any()
     }
@@ -287,6 +309,7 @@ pub fn WritingHistory(
 ) -> impl IntoView {
     let locked = Memo::new(move |_| gate.get().locked());
     let selected = Memo::new(move |_| page.with(|p| p.as_ref().map(|p| p.row.key)));
+    let format_change = Memo::new(move |_| page.with(|p| p.as_ref()?.row.different_format.clone()));
     let enabled =
         Memo::new(move |_| open.get() && list.with(|l| matches!(l, HistoryList::Ready(_))));
     let confirm = RwSignal::new(None);
@@ -347,8 +370,9 @@ pub fn WritingHistory(
             header_action=move || view! {
                 <div id="history-header">
                     <Show when=move || detail_step.get() && !locked.get()>
-                        <Button id="history-back" variant=ButtonVariant::Text leading=IconName::ArrowBack
-                            on_press=move |_| { confirm.set(None); send.run(Intent::List); }>"Danh sách"</Button>
+                        <IconButton id="history-back" icon=IconName::ArrowBack label="Về danh sách mốc"
+                            on_press=move |_| { confirm.set(None); send.run(Intent::List); } />
+                        <strong id="history-time"><span class="vk-ui-visually-hidden">"Lưu lúc "</span>{move || page.with(|p| p.as_ref().map(|p| p.row.time.clone()))}</strong>
                     </Show>
                     <Show when=move || enabled.get() && !locked.get()>
                         <Menu id="history-options" label="Tùy chọn lịch sử"
@@ -386,12 +410,12 @@ pub fn WritingHistory(
                                 send.run(intent);
                             }) />
                             {move || page.get().map(|p| view! {
-                                <Reader page=p />
+                                <Reader page=p detail=detail_step />
                             })}
                         }.into_any(),
                     }}
                 </div>
-                <Footer gate selected confirm cancel send />
+                <Footer gate selected format_change confirm cancel send />
                 <div id="history-status" role="status" aria-live="polite">{move || status.get()}</div>
             </Show>
         </Dialog>

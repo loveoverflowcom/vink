@@ -115,15 +115,38 @@ export async function writingHistory(page, check, lowestContrast) {
     check(await fits(), 'R9 slide fits ' + width);
     await page.eval(`document.querySelector('#pause-slide').remove();
       document.querySelector('#history-reader').getAnimations().forEach(a => a.finish())`);
+    check(await page.eval(`(() => {
+      const meta = document.querySelector('#history-reader-meta');
+      const body = document.querySelector('#history-reader-text');
+      const modes = [...document.querySelectorAll('#history-reader-mode button')];
+      return [meta, body].every(el => getComputedStyle(el).overflowY === 'visible') &&
+        modes.length === 2 && modes[0].offsetTop === modes[1].offsetTop &&
+        document.querySelector('#history-time').textContent.includes('09:45');
+    })()`), 'R9 one reading surface and one row of modes ' + width);
+    await page.click('#history-date summary');
+    await visible('#history-date p');
+    check(await fits(), 'R9 expanded checkpoint times fit ' + width);
+    await page.click('#history-date summary');
     await page.click('#history-reader-mode button:last-child');
     check(await page.eval("document.querySelector('#history-reader-text').textContent.startsWith('# ')"), 'R9 Markdown source');
     check(await fits(), 'R9 detail fits ' + width);
     check(await page.css('#history-reader-mode','border-top-width') === '0px', 'R9 borderless mode switch');
     check(await page.eval("document.querySelector('#history-reader-mode button:last-child').ariaPressed === 'true' && document.querySelector('#history-reader-mode button:first-child').ariaPressed === 'false'"), 'R9 exposes the selected mode');
+    check(await page.eval(`(() => {
+      const title = document.querySelector('#history-reader-title').getBoundingClientRect();
+      const action = document.querySelector('#history-restore');
+      return title.height <= 1 && action.innerText.trim() === 'Khôi phục' &&
+        document.querySelector('.vk-history-format').innerText.includes('Markdown');
+    })()`), 'R9 source avoids duplicate title and shows the format change ' + width);
     await capture('detail-' + width);
     await page.click('#history-restore');
     await focus('history-cancel');
     check(await fits(), 'R9 confirmation fits ' + width);
+    check(await page.eval(`(() => {
+      const buttons = ['#history-cancel', '#history-accept'].map(s => document.querySelector(s).getBoundingClientRect());
+      return buttons.every(b => b.top > 0 && b.bottom <= innerHeight && b.width >= 44) &&
+        buttons[0].right <= buttons[1].left && buttons[0].bottom > buttons[1].top;
+    })()`), 'R9 confirmation actions stay visible side by side ' + width);
     await page.key('Escape');
     if (width === 390) await page.click('#history-back');
     else await page.eval('history.back()');
