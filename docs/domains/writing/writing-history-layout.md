@@ -8,7 +8,7 @@ Tài liệu này chỉ quy định cách Editor trên Product Web trình bày v�
 | Chiều | Phạm vi |
 | --- | --- |
 | Thiết kế | Ngày 13/12/2026, chủ sản phẩm chọn “Chốt hướng B với các chỉnh sửa này rồi soạn LayoutSpec”. Đây là lựa chọn hướng giao diện, không phải signoff một revision quyết định. Chưa có mốc hình được duyệt. |
-| Triển khai | `NOT_IMPLEMENTED`. Chưa có API, thành phần dialog lớn, Preview hay màn hình. |
+| Triển khai | Đã có [thành phần Leptos](../../../packages/ui-system/patterns/leptos/src/writing_history.rs) và [Preview](../../../apps/vink-preview/leptos/src/writing_history.rs). App và Product Web vẫn ở mức `NOT_IMPLEMENTED`. |
 | Mốc tham chiếu | [Concept trên Claude design](https://claude.ai/artifact/M4CBi5pMXWU7YqYSXN7z2H): Editor Tập trung, điểm vào, dialog đọc, xác nhận nội tuyến, chữ chưa lưu, xung đột, lịch sử tắt, danh sách và chi tiết trên màn hẹp. Concept định hướng, chưa duyệt, dữ liệu mẫu. |
 | Bằng chứng | Đối chiếu nguồn tại [93e40e08](https://github.com/loveoverflowcom/vink/commit/93e40e08ae1e1c9c793cdb449df1acd1b51e1c46). Các ca ở cuối là kế hoạch kiểm. |
 
@@ -52,10 +52,10 @@ Overlay #writing-history — Dialog lớn (rộng) / toàn màn hình (hẹp), t
     Region #history-list — danh sách mốc theo ngày lưu (giờ địa phương)
       Region #history-group-{ngày} — tiêu đề nhóm: Hôm nay / Hôm qua / 12/12/2026
         Row #history-item-{CheckpointId} — giờ lưu · nhãn an toàn nếu có · chỉ báo định dạng khác
-      Region #history-list-note — “Giữ tối đa 30 ngày, có thể ít hơn.” + liên kết giải thích
+      Region #history-list-note — “Giữ tối đa 30 ngày” · mở để xem hạn mức
     Region #history-reader — bản đang xem, chỉ đọc
-      Region #history-reader-meta — tiêu đề bài của mốc · “Bản lưu lúc 20:10, giữ lại khi sửa lúc 20:40”
-        · “Giữ tối đa đến 12/01/2027” · cảnh báo khác định dạng · “Giống bản nháp hiện tại” khi trùng
+      Region #history-reader-meta — tiêu đề bài của mốc · “Lưu 20:10 hôm nay · Tạo mốc 20:40”
+        · “Giữ tối đa đến 12/01/2027” · cảnh báo khác định dạng
       Row #history-reader-mode — chỉ Markdown: segmented “Bản trình bày | Nguyên văn”
       Region #history-reader-text — chữ Literata, giữ khổ thơ, cuộn riêng, chọn/chép được
   Region #history-footer — một trong các dạng:
@@ -70,6 +70,12 @@ Overlay #writing-history — Dialog lớn (rộng) / toàn màn hình (hẹp), t
 Thứ tự DOM theo cây. Trên màn hẹp, `#history-list` và `#history-reader` là hai bước của cùng một
 bề mặt, không phải hai dialog.
 
+Ở bước chi tiết dưới 760 px, thanh đầu có mũi tên về danh sách, giờ lưu, ⋮ và nút đóng.
+Ngày lưu mở ra giờ tạo mốc và hạn lưu. Hai nút **Đọc / Gốc** nằm cùng hàng trong một nhóm bo tròn,
+không viền. Tên trợ năng cho biết đâu là bản trình bày và đâu là nguyên văn Markdown. Nếu dòng
+đầu của bản gốc đã là nhan đề, chỉ hiện nhan đề một lần. Cảnh báo đổi định dạng nằm cạnh nút
+**Khôi phục** khi có thể khôi phục. Khi xác nhận, câu hỏi nêu rõ định dạng mới.
+
 ## Bố cục
 
 **Kích thước.** Rộng từ 760 CSS px trở lên (breakpoint shell hiện có trong `vink-ui.css`), dialog rộng
@@ -80,7 +86,8 @@ và giữ safe-area. Tiêu đề dài xuống dòng, không cắt dấu.
 
 **Cuộn.** Danh sách và vùng đọc cuộn độc lập. Thanh đầu và thanh cuối đứng yên trong dialog. Vùng
 đọc có `tabindex=0` và tên trợ năng “Nội dung bản lưu lúc …” để bàn phím cuộn được. Không cuộn
-ngang ở 320 CSS px với chữ 200%. Dòng thơ dài xuống dòng theo `pre-wrap`, kể cả ở Nguyên văn.
+ngang ở 320 CSS px với chữ 200%. Trên màn hẹp, thông tin mốc và bản thảo dùng chung một
+vùng cuộn. Hai nút xác nhận luôn nằm cạnh nhau, bên dưới phần lời có thể cuộn. Dòng thơ dài xuống dòng theo `pre-wrap`, kể cả ở Nguyên văn.
 
 **Phân cấp.** Nội dung bản đang đọc là vùng nhấn duy nhất. Danh sách dùng chữ giao diện cỡ body,
 nhóm ngày dùng label `on-surface-variant`. Mỗi trạng thái chỉ có một nút Filled hoạt động. Khi đang
@@ -94,7 +101,7 @@ và xóa lịch sử”, với Hủy là nút Text đứng trước.
 | --- | --- |
 | Nền dialog | `surface-container-high` theo `Dialog` hiện có |
 | Cột danh sách | Nằm thẳng trên nền dialog, không viền, không thẻ |
-| Vùng đọc | `bg-content` như mặt giấy Editor, bo `radius-card`, tách khỏi nền dialog bằng sắc độ |
+| Vùng đọc | `bg-content` như mặt giấy Editor, bo `radius-card`, tách khỏi nền dialog bằng sắc độ. Dùng khoảng trắng dưới tiêu đề và nền màu cho chế độ đọc đang chọn. Giữ viền focus bàn phím |
 | Mốc đang chọn | `primary-fixed` / `on-primary-fixed`, `radius-full`, vạch đầu dòng `on-primary-fixed` và `aria-current`. Không dùng `secondary-container`: ở theme sáng nó chỉ đạt 1,02:1 so với nền dialog. `primary-fixed` đạt 1,21:1, nên vạch đầu dòng là chỉ báo chính |
 | Vùng xác nhận | Nền `primary-fixed`, chữ và nút Hủy `on-primary-fixed`. Chữ `primary` trên nền này chỉ đạt 4,48:1 |
 | Chữ phụ, nhóm ngày, hạn | `on-surface-variant` |
@@ -114,23 +121,23 @@ nội dung, giữ vị trí cuộn của danh sách.
 | --- | --- |
 | Bài chưa có WorkId | Không hiện `#writing-history-entry`. |
 | Đang tải danh sách | Giữ khung dialog, danh sách hiện chỉ báo tải nhẹ. Không dựng mốc giả. |
-| Lịch sử đang tắt | `#history-enable`: “Giữ lại những bản viết trước” · “Bật để giữ các bản nháp cũ trên máy chủ tối đa 30 ngày. Chỉ bạn xem được. Tắt sẽ xóa lịch sử của bài này.” · nút Filled “Bật lịch sử sáng tác”. Không minh họa lớn, không có ⋮. |
-| Đã bật, chưa có mốc | “Chưa có bản lưu trước” · “Khi bạn sửa bản nháp đã lưu, bản trước đó sẽ xuất hiện ở đây.” Vùng đọc trống, không có thanh cuối. |
+| Lịch sử đang tắt | `#history-enable`: “Giữ lại những bản viết trước” · “Máy chủ giữ bản nháp cũ tối đa 30 ngày. Chỉ bạn xem được. Tắt sẽ xóa lịch sử bài này.” · nút Filled “Bật lịch sử sáng tác”. Không minh họa lớn, không có ⋮. |
+| Đã bật, chưa có mốc | “Chưa có bản lưu trước”. Vùng đọc trống, không có thanh cuối. |
 | Có mốc | Chọn mốc mới nhất khi mở trên màn rộng. Màn hẹp mở ở bước danh sách. |
-| Mốc khác định dạng | Dòng danh sách có chữ “Markdown” hoặc “Mặc định” đứng sau giờ. Vùng đọc có cảnh báo “Bản này dùng định dạng Markdown. Khôi phục sẽ đổi cả định dạng của bản nháp.” |
-| Mốc giống nháp hiện tại | Editor so tài liệu của mốc với nháp đã lưu. Hiện “Bản này giống bản nháp hiện tại”, tắt nút Khôi phục kèm lý do. Kết quả `unchanged` từ App hiện cùng câu này. |
-| Chưa thể khôi phục: IME đang soạn, chữ hoặc thẻ chưa lưu, đang lưu | Thanh cuối hiện “Lưu bản đang viết trước khi khôi phục.” · nút Filled “Lưu” gọi đúng owner lưu hiện có, kết quả hiện ngay trong dialog. Đang lưu thì nút ở trạng thái chờ. |
+| Mốc khác định dạng | Dòng danh sách có chữ “Markdown” hoặc “Mặc định” đứng sau giờ. Vùng đọc có cảnh báo “Khôi phục sẽ đổi định dạng nháp sang Markdown.” Trên màn hẹp, cạnh nút khôi phục ghi “Đổi sang Markdown”. |
+| Mốc giống nháp hiện tại | Editor so tài liệu của mốc với nháp đã lưu. Hiện “Trùng với bản nháp hiện tại.” một lần cạnh nút Khôi phục bị vô hiệu hóa. Kết quả `unchanged` từ App hiện cùng câu này. |
+| Chưa thể khôi phục: IME đang soạn, chữ hoặc thẻ chưa lưu, đang lưu | Thanh cuối hiện “Cần lưu nháp trước.” · nút Filled “Lưu” gọi đúng owner lưu hiện có, kết quả hiện ngay trong dialog. Đang lưu thì nút ở trạng thái chờ. |
 | Chưa thể khôi phục: xung đột chữ hoặc thẻ | “Bản nháp đã thay đổi ở nơi khác.” · nút “Xử lý xung đột” đóng lịch sử rồi chuyển sang luồng xung đột hiện có. |
-| Xác nhận khôi phục | `#history-footer-confirm`: “Thay nội dung và định dạng của bản nháp? Bản đang viết sẽ được giữ trong lịch sử. Thẻ và bản đang đăng vẫn giữ nguyên.” · Hủy · Khôi phục. |
+| Xác nhận khôi phục | `#history-footer-confirm`: “Khôi phục bản này? Nháp cũ được giữ. Thẻ và bản đăng không đổi.” · Hủy · Khôi phục. |
 | Đang khôi phục | Chặn đóng dialog (`block_dismiss`), chặn đổi mốc và chặn ⋮. Editor vẫn bất động sau modal. |
 | Khôi phục xong | Đóng dialog và disclosure. Editor thay tài liệu bằng trạng thái CodeMirror mới (Undo mới), đặt con trỏ ở đầu nội dung hoặc ô tiêu đề Mặc định. Thông báo một lần “Đã khôi phục bản lưu lúc 20:10.” |
 | Chưa rõ kết quả (mất phản hồi) | `#history-footer-pending`: “Đang kiểm tra lại bản nháp…”. Editor đọc lại nháp. Nếu đúng phiên bản dự kiến cộng một thì coi là xong. Nếu không thì báo xung đột hoặc lỗi. Phản hồi đến muộn không thay chữ mới hơn. |
-| Xung đột khi khôi phục | “Bản nháp vừa thay đổi ở nơi khác. Chưa khôi phục.” · “Xử lý xung đột”. |
+| Xung đột khi khôi phục | “Nháp đã thay đổi ở nơi khác. Chưa khôi phục.” · “Xử lý xung đột”. |
 | Mốc hết hạn, ra ngoài hạn mức hoặc không tìm thấy | “Bản viết này không còn trong lịch sử.” Tải lại danh sách và chọn mốc mới nhất còn lại. |
 | Lịch sử bị tắt hoặc đổi thế hệ ở tab khác | “Lịch sử của bài này vừa thay đổi ở nơi khác.” Tải lại. Nếu đã tắt thì chuyển sang `#history-enable`. |
 | Lỗi tải danh sách hoặc mốc (`unavailable`) | “Chưa tải được lịch sử.” · “Thử lại”. Không hiện như danh sách rỗng. |
 | Phiên hết hạn hoặc mất quyền | Đóng dialog, bỏ dữ liệu lịch sử trong bộ nhớ, giao cho luồng phiên hiện có. |
-| Xác nhận tắt | Mở từ ⋮ → “Tắt lịch sử sáng tác”. `#history-footer-disable`: “Xóa toàn bộ lịch sử sáng tác của bài này? Bản nháp hiện tại và các bản đã gửi vẫn giữ nguyên.” · Hủy · Tắt và xóa lịch sử. Xong thì chuyển sang `#history-enable`. |
+| Xác nhận tắt | Mở từ ⋮ → “Tắt lịch sử sáng tác”. `#history-footer-disable`: “Xóa lịch sử của bài này? Bản nháp và các bản đã gửi vẫn giữ nguyên.” · Hủy · Tắt và xóa lịch sử. Xong thì chuyển sang `#history-enable`. |
 | Lưu được nhưng thiếu mốc (CHOICE-05) | Chấm trên icon Chi tiết lưu, dòng `#save-details-checkpoint-note`, thông báo một lần. Mất đi khi một lần lưu sau trả kết quả mốc không lỗi. Thanh lưu vẫn yên lặng. |
 
 ## Tương tác, bàn phím và IME
@@ -171,10 +178,20 @@ Tên dưới đây là tạm, chốt ở hợp đồng JSON/Protobuf theo [đặ
 
 | Thành phần | Owner | Hiện trạng |
 | --- | --- | --- |
-| Dialog lớn hai vùng, toàn màn hình dưới 760 CSS px, có bước danh sách → chi tiết | `packages/ui-system/leptos` | Đề xuất. `DialogKind` hiện chỉ có `Dialog` và `Sheet`. Không tự dựng trong `desk.rs`. |
-| Slot nội dung phụ và chấm cảnh báo của Chi tiết lưu | `EditorToolbar` trong `packages/ui-system/patterns` | Đề xuất. Disclosure hiện chỉ nhận `status_detail`. |
-| Segmented “Bản trình bày / Nguyên văn” | ui-system | Kiểm thành phần hiện có trước khi đề xuất mới. |
+| Dialog lớn hai vùng, toàn màn hình dưới 760 CSS px, có bước danh sách → chi tiết | `packages/ui-system/leptos` | `DialogKind::Large` giữ tiêu đề và vùng nội dung co giãn. `WritingHistory` điều khiển hai vùng theo bước mà host cung cấp. |
+| Slot nội dung phụ và chấm cảnh báo của Chi tiết lưu | `EditorToolbar` trong `packages/ui-system/patterns` | Slot `details_action` và tín hiệu `checkpoint_missing` độc lập với trạng thái lưu. |
+| Segmented “Bản trình bày / Nguyên văn” | ui-system | Nhóm nút `aria-pressed` trong vùng đọc của `WritingHistory`. |
 | Icon `History`, `ArrowBack`, `Close`, `MoreVert`, `Warning` | `IconName` | Có sẵn. |
+
+Chạy `cargo xtask dev preview`, mở `#screen.editor/default`, chọn tình huống mẫu rồi mở
+**Chi tiết lưu → Lịch sử sáng tác**. Nút **Tập trung** thu gọn khung Preview. Đổi kích thước
+cửa sổ để kiểm tra dialog toàn màn hình. Chọn mốc 20:10 để đối chiếu concept và 09:45 để
+đọc Markdown. Phần giải thích hạn mức mở ngay dưới danh sách.
+
+[Kiểm tra Chrome](../../../apps/vink-preview/leptos/e2e/writing-history.mjs) chạy trong
+`cargo xtask verify preview`. Mẫu dùng ô văn bản và các kết quả giả lập. Việc bảo toàn Undo
+của CodeMirror, IME thật, quyền truy cập, đồng bộ hai tab và giao dịch khôi phục còn cần
+kiểm tra khi tích hợp App. Stylesheet của mẫu chỉ được nạp qua entry Preview.
 
 ## Nghiệm thu dự kiến
 

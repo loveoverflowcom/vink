@@ -705,3 +705,27 @@ body:has(.vk-expression-fixture) { background: var(--vk-bg-page); color: var(--v
   background: var(--vk-surface-container-low);
   border-radius: var(--vk-radius-lg);
 }
+
+/* Same editor nodes in both layouts. Keep the example label visible in focus mode. */
+.vkp-history-editor > div:first-child { justify-content: flex-end; }
+.vkp-history-editor .vk-editor-toolbar { max-inline-size: 100%; }
+.vkp-history-editor h2 { font-family: var(--vk-font-reading); }
+.vkp-page:has(.vkp-writing-focus) :is(.vkp-header, .vkp-nav, .vkp-controls, .vkp-specimen__head, .vkp-inspector) {
+  /* Override the gallery's display utilities only in focus mode. */
+  display: none !important;
+}
+.vkp-frame:has(.vkp-history-editor) { outline: none; }
+.vkp-page:has(.vkp-writing-focus) .vk-ui-field:has(#history-scenario) { display: none; }
+.vkp-page:has(.vkp-writing-focus) .vkp-frame {
+  width: min(100%, var(--vk-measure-wide));
+  justify-self: center;
+}
+.vkp-writing-focus :is(h2, .vk-ui-field) {
+  max-inline-size: var(--vk-measure);
+  margin-inline: auto;
+}
+.vkp-writing-focus textarea {
+  font-family: var(--vk-font-reading);
+  line-height: var(--vk-type-reading-line-height);
+  min-block-size: 45dvh;
+}

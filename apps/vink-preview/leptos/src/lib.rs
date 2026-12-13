@@ -20,6 +20,7 @@ mod states;
 mod tags;
 #[cfg(feature = "csr")]
 mod taxonomy_playground;
+mod writing_history;
 
 use leptos::prelude::*;
 use unicode_normalization::UnicodeNormalization;

@@ -618,6 +618,8 @@ pub enum DialogKind {
     Dialog,
     /// Same anatomy, anchored to the bottom edge on narrow screens.
     Sheet,
+    /// Expansive reading surface with a fixed header, full screen below the shell breakpoint.
+    Large,
 }
 
 /// Which gestures may close a dialog without choosing an action.
