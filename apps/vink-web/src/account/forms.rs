@@ -65,6 +65,7 @@ fn instant(at: Millis) -> String {
 struct InputValue {
     node: NodeRef<Input>,
     composing: RwSignal<bool>,
+    blocked: RwSignal<bool>,
     missing: RwSignal<bool>,
     revision: StoredValue<u64>,
 }
@@ -74,6 +75,7 @@ impl InputValue {
         let this = Self {
             node: NodeRef::new(),
             composing: RwSignal::new(false),
+            blocked: RwSignal::new(false),
             missing: RwSignal::new(false),
             revision: StoredValue::new(0),
         };
@@ -86,9 +88,13 @@ impl InputValue {
     // Read the native value on submit: autofill need not send an input event. Values are not
     // mirrored into reactive state or into the HTML value attribute.
     fn read(self) -> Option<String> {
-        (!self.composing.get_untracked())
-            .then(|| self.node.get_untracked().map(|node| node.value()))
-            .flatten()
+        if self.composing.get_untracked() {
+            self.missing.set(false);
+            self.blocked.set(true);
+            self.focus();
+            return None;
+        }
+        self.node.get_untracked().map(|node| node.value())
     }
 
     fn record_edit(self, input: TextInput) {
@@ -96,6 +102,7 @@ impl InputValue {
         self.composing.set(input.composing);
         if !input.composing {
             self.missing.set(false);
+            self.blocked.set(false);
         }
     }
 
@@ -207,10 +214,14 @@ pub(super) fn focus_within(selector: &str) -> bool {
 }
 
 fn field_error(
+    input: InputValue,
     error: RwSignal<Option<AuthError>>,
     matches: impl Fn(&AuthError) -> bool + Send + Sync + 'static,
 ) -> Signal<Option<String>> {
     Signal::derive(move || {
+        if input.blocked.get() {
+            return Some("Hãy nhập xong ký tự đang gõ hoặc sửa lại ô này rồi gửi lại.".into());
+        }
         error.with(|e| {
             e.as_ref()
                 .filter(|error| matches(error))
@@ -246,6 +257,19 @@ fn code_error(error: &AuthError) -> bool {
 
 fn password_field_error(error: &AuthError) -> bool {
     username_error(error) || secret_error(error) || code_error(error)
+}
+
+// A field revision is enough to reject a stale answer. Never retain another copy of
+// the submitted password or code to compare against the edited DOM.
+#[component]
+fn EditedNotice(edited: RwSignal<bool>) -> impl IntoView {
+    move || {
+        edited.get().then(|| view! {
+            <p class="vk-account-error" role="alert">
+                "Lần gửi trước chưa thành công. Bạn đã sửa thông tin trong lúc chờ. Hãy kiểm tra rồi gửi lại."
+            </p>
+        })
+    }
 }
 
 #[component]
@@ -356,8 +380,8 @@ fn PasswordFields(
     };
     let help = registration.then_some("3–30 ký tự: chữ không dấu, số, _ hoặc dấu chấm.");
     let password_help = registration.then_some("10–128 ký tự.");
-    let user_error = field_error(error, username_error);
-    let password_error = field_error(error, secret_error);
+    let user_error = field_error(username, error, username_error);
+    let password_error = field_error(password, error, secret_error);
     let mut user = vink_ui::TextFieldProps::builder()
         .id(user_id)
         .name("username")
@@ -468,6 +492,7 @@ fn GuestPassword(
         username.focus_on_mount(focus);
     }
     let error = RwSignal::new(None);
+    let edited = RwSignal::new(false);
     let result = RwSignal::new(GuestResult::Ready);
     let state = session.action(operation, now);
     let can_submit = move || {
@@ -481,6 +506,7 @@ fn GuestPassword(
                 .with(|proof| proof.expires.map(|_| proof.revision));
             if previous.is_some_and(|before| before != issued) {
                 digits.clear();
+                edited.set(false);
                 if issued.is_some() {
                     error.set(None);
                     result.set(GuestResult::Ready);
@@ -496,13 +522,15 @@ fn GuestPassword(
             on:submit=move |event| {
                 event.prevent_default();
                 if result.get_untracked() != GuestResult::Ready { return; }
-                let (Some(user), Some(secret)) = (username.read(), password.read()) else { return; };
+                edited.set(false);
+                error.set(None);
+                let Some(user) = username.read() else { return; };
+                let Some(secret) = password.read() else { return; };
                 // Whitespace in a password can be significant, including for legacy credentials.
                 let (no_user, no_secret) = (user.trim().is_empty(), secret.is_empty());
                 username.missing.set(no_user);
                 password.missing.set(no_secret);
                 if no_user || no_secret {
-                    error.set(None);
                     if no_user {
                         username.focus();
                     } else {
@@ -558,7 +586,11 @@ fn GuestPassword(
                             } else {
                                 true
                             };
-                            if current { error.set(Some(error_value)); }
+                            if current {
+                                error.set(Some(error_value));
+                            } else {
+                                edited.set(true);
+                            }
                             GuestResult::Ready
                         }
                     };
@@ -572,7 +604,7 @@ fn GuestPassword(
                 })}
                 <TextField id="registration-code" label="Mã xác minh" name="code" autocomplete="one-time-code"
                     required=true variant=FieldVariant::Underline input_ref=digits.node value=empty_value()
-                    on_input=digits.edit_error(error, code_error) error=field_error(error, code_error) />
+                    on_input=digits.edit_error(error, code_error) error=field_error(digits, error, code_error) />
             })}
             <PasswordFields purpose username password error />
             {(!is_register && crate::api::password_recovery_open()).then(|| view! {
@@ -581,6 +613,7 @@ fn GuestPassword(
                         on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
                 </div>
             })}
+            <EditedNotice edited />
             <FormError error operation password_fields=true waiting=session.retry_wait(operation, now) />
             {move || match result.get() {
                 GuestResult::Ready => ().into_any(),
@@ -694,12 +727,14 @@ fn EmailSignIn(
     let focus_code = StoredValue::new(false);
     let address = RwSignal::new(String::new());
     let error = RwSignal::new(None);
+    let edited = RwSignal::new(false);
     let result = RwSignal::new(GuestResult::Ready);
     let email = InputValue::new();
     let code = InputValue::new();
     email.focus_on_mount(focus);
     let entered_code = Memo::new(move |_| challenge.with(Option::is_some));
     let request = move |value: String| {
+        edited.set(false);
         let value = value.trim().to_owned();
         if !value.contains('@') {
             error.set(Some(AuthError::InvalidEmail));
@@ -725,6 +760,8 @@ fn EmailSignIn(
                     }
                     Err(failure) => {
                         if failure == AuthError::InvalidEmail && !email.show_error(revision) {
+                            error.set(None);
+                            edited.set(true);
                             return;
                         }
                         if failure.uncertain() {
@@ -752,6 +789,7 @@ fn EmailSignIn(
                     on:submit=move |event| {
                         event.prevent_default();
                         if result.get_untracked() != GuestResult::Ready { return; }
+                        edited.set(false);
                         let Some(value) = code_value(code, error) else {
                             if !code.composing.get_untracked() { code.focus(); }
                             return;
@@ -777,6 +815,9 @@ fn EmailSignIn(
                                     }
                                     if !code_error(&failure) || code.show_error(revision) {
                                         error.set(Some(failure));
+                                    } else {
+                                        error.set(None);
+                                        edited.set(true);
                                     }
                                 }
                             }
@@ -790,7 +831,8 @@ fn EmailSignIn(
                     <TextField id="sign-in-digits" label="Mã 6 chữ số" name="code"
                         autocomplete="one-time-code" required=true variant=FieldVariant::Underline
                         input_ref=code.node value=empty_value() on_input=code.edit_error(error, code_error)
-                        error=field_error(error, code_error) />
+                        error=field_error(code, error, code_error) />
+                    <EditedNotice edited />
                     <FormError error operation=Operation::EmailCode password_fields=true
                         waiting=session.retry_wait(Operation::EmailCode, now) />
                     {move || match result.get() {
@@ -826,6 +868,7 @@ fn EmailSignIn(
                             on_press=move |_| {
                                 code.clear();
                                 challenge.set(None);
+                                edited.set(false);
                                 error.set(None);
                                 result.set(GuestResult::Ready);
                             }>"Dùng email khác"</Button>
@@ -846,7 +889,8 @@ fn EmailSignIn(
                         autocomplete="email" required=true max_length=254 variant=FieldVariant::Underline
                         input_ref=email.node value=first_value
                         on_input=email.edit_error(error, |e| *e == AuthError::InvalidEmail)
-                        error=field_error(error, |e| *e == AuthError::InvalidEmail) />
+                        error=field_error(email, error, |e| *e == AuthError::InvalidEmail) />
+                    <EditedNotice edited />
                     <FormError error operation=Operation::EmailChallenge email_field=true
                         waiting=session.retry_wait(Operation::EmailChallenge, now) />
                     <div class="vk-account-actions">
@@ -934,7 +978,7 @@ pub(super) fn PenName(epoch: u64, focus: bool) -> impl IntoView {
                 required=true max_length=80 variant=FieldVariant::Underline
                 help="Tên hiển thị cùng bài viết và nhận xét của bạn. Bút danh không dùng để đăng nhập."
                 input_ref=pen_name.node value=empty_value() on_input=pen_name.edit()
-                error=field_error(error, |e| *e == AuthError::InvalidPenName) />
+                error=field_error(pen_name, error, |e| *e == AuthError::InvalidPenName) />
             {move || error.get().filter(|e| *e != AuthError::InvalidPenName).map(|e| view! {
                 <p class="vk-account-error" role="alert">{action_error(Operation::PenName, &e)}</p>
             })}

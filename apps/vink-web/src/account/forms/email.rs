@@ -11,6 +11,7 @@ pub(super) fn RegistrationForm(
     let email = InputValue::new();
     email.focus_on_mount(focus);
     let error = RwSignal::new(None);
+    let edited = RwSignal::new(false);
     let step = RegistrationStep {
         address: RwSignal::new(String::new()),
         proof: RwSignal::new(RegistrationProof::default()),
@@ -21,6 +22,7 @@ pub(super) fn RegistrationForm(
     let waiting = session.retry_wait(Operation::RegistrationChallenge, now);
     let in_cooldown = Memo::new(move |_| waiting.with(Option::is_some));
     let send = move |address: String| {
+        edited.set(false);
         let address = address.trim().to_owned();
         if address.is_empty() {
             error.set(Some(AuthError::InvalidEmail));
@@ -51,6 +53,8 @@ pub(super) fn RegistrationForm(
                     }
                     Err(e) => {
                         if e == AuthError::InvalidEmail && !email.show_error(email_revision) {
+                            error.set(None);
+                            edited.set(true);
                             return;
                         }
                         if e.uncertain() {
@@ -106,7 +110,8 @@ pub(super) fn RegistrationForm(
                         kind=TextKind::Email required=true max_length=254 variant=FieldVariant::Underline
                         input_ref=email.node value=Signal::stored(step.address.get_untracked())
                         on_input=email.edit_error(error, |e| *e == AuthError::InvalidEmail)
-                        error=field_error(error, |e| *e == AuthError::InvalidEmail) />
+                        error=field_error(email, error, |e| *e == AuthError::InvalidEmail) />
+                    <EditedNotice edited />
                     {problem}
                     <div class="vk-account-actions">
                         <Button id="registration-send" variant=ButtonVariant::Filled kind=ButtonKind::Submit

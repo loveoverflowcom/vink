@@ -269,12 +269,27 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                     aria-describedby=move || described.get()
                     placeholder=p.placeholder
                     autocomplete=p.autocomplete
-                    on:compositionstart=move |_| composing.set_value(true)
+                    on:compositionstart=move |ev| {
+                        composing.set_value(true);
+                        emit(&ev, true);
+                    }
                     on:compositionend=move |ev| {
                         composing.set_value(false);
                         emit(&ev, false);
                     }
-                    on:input=move |ev| emit(&ev, composing.get_value())
+                    on:input=move |ev: leptos::ev::Event| {
+                        use leptos::wasm_bindgen::JsCast;
+                        // A fresh, committed edit can recover a lost compositionend. Blur alone
+                        // is not a commit, nor is a plain Event from autofill.
+                        if let Some(input) = ev.dyn_ref::<leptos::web_sys::InputEvent>() {
+                            if input.is_composing() {
+                                composing.set_value(true);
+                            } else if input.is_trusted() && input.input_type() != "insertCompositionText" {
+                                composing.set_value(false);
+                            }
+                        }
+                        emit(&ev, composing.get_value());
+                    }
                     on:keydown:capture=move |ev| {
                         use leptos::wasm_bindgen::JsCast;
                         // Chromium autofill can emit a plain Event named "keydown".

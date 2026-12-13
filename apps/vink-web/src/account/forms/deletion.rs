@@ -226,7 +226,7 @@ fn DeletionForm(
                         <TextField id="account-delete-code" name="code" label="Mã 6 chữ số" required=true
                             autocomplete="one-time-code" variant=FIELD_VARIANT
                             input_ref=code.node value=empty_value() on_input=code.edit()
-                            error=field_error(error, |e| matches!(e, AuthError::CodeRejected | AuthError::InvalidCode)) />
+                            error=field_error(code, error, |e| matches!(e, AuthError::CodeRejected | AuthError::InvalidCode)) />
                         <div class="vk-account-actions">
                             <Button id="confirm-account-deletion-code" variant=ButtonVariant::Danger kind=ButtonKind::Submit
                                 state=confirm_action>"Xóa vĩnh viễn"</Button>
@@ -242,7 +242,7 @@ fn DeletionForm(
                         <TextField id="account-delete-email" name="email" label="Email đã xác minh"
                             kind=TextKind::Email required=true autocomplete="email" max_length=254
                             variant=FIELD_VARIANT input_ref=email.node value=empty_value()
-                            on_input=email.edit() error=field_error(error, |e| *e == AuthError::InvalidEmail) />
+                            on_input=email.edit() error=field_error(email, error, |e| *e == AuthError::InvalidEmail) />
                         <Button id="send-account-deletion-code" variant=ButtonVariant::Tonal kind=ButtonKind::Submit
                             state=challenge_action>"Gửi mã xác minh"</Button>
                     </form>

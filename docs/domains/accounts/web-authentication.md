@@ -119,6 +119,11 @@ mất phiên, khóa/đình chỉ, giới hạn lượt thử, phương thức ch
 khả dụng có cách xử lý riêng. `429` có `Retry-After` chặn thao tác tương ứng tới hết thời gian chờ
 kể cả khi đổi form; `501 authority_not_configured` chỉ áp dụng cho phương thức vừa dùng.
 
+- **Bộ gõ đang ghép ký tự.** Bấm gửi sẽ đưa tiêu điểm về ô đang gõ và hiện hướng dẫn.
+  Kết thúc ghép hoặc sửa bằng một lần nhập đã xác nhận sẽ bỏ hướng dẫn. Web chờ người dùng gửi lại.
+- **Sửa ô trong lúc chờ.** Nếu lỗi trả về thuộc giá trị trước khi sửa, biểu mẫu vẫn mở sẽ báo lần
+  gửi trước chưa thành công và mời kiểm tra lại. Web so phiên bản của ô nên gõ lại đúng ký tự cũ
+  cũng có phản hồi. Không lưu bản sao mật khẩu hoặc mã để so sánh.
 - **Đăng ký mất ACK:** có thể tài khoản đã được tạo dù GET phiên còn là khách. Có thể kiểm tra
   phiên hoặc chuyển sang đăng nhập với tên vừa chọn; không lặp POST tự động.
 - **Đăng nhập mất ACK:** đọc lại phiên; nếu vẫn là khách, người dùng có thể chủ động thử lại sau

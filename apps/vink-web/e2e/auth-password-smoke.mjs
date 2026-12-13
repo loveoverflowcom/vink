@@ -57,6 +57,47 @@ async function credentials(page, form, username, password) {
   await fill(page, `${form}-password`, password);
 }
 
+// Exercise a missing compositionend on pointer submit, then a real delayed refusal.
+// Keep all comparisons in the page. Never print a field value or the response body.
+async function checkSubmitFeedback(page, check, form, field, path, status, value) {
+  const posts = captureRequest(page, 'POST', path);
+  const input = q(field);
+  await page.eval(`(() => {
+    const el = ${input};
+    el.focus();
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+  })()`);
+  await page.click(form + '-submit');
+  await page.waitFor(`${contains('Hãy nhập xong ký tự')} && ${input}.getAttribute('aria-invalid') === 'true' &&
+    document.activeElement === ${input}`, form + ' explains the interrupted composition at the field');
+  check(posts.count() === 0 && await page.eval(`${input}.value === ${JSON.stringify(value)}`),
+    form + ' blocked submit preserves input and sends no POST');
+  if (form === LOGIN) {
+    // The missing end event never arrives. Resume with a committed native edit.
+    await fill(page, field, value);
+  } else {
+    await page.eval(`${input}.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))`);
+  }
+  await page.waitFor(`!${contains('Hãy nhập xong ký tự')}`, form + ' committed edit clears the hint');
+  check(posts.count() === 0, form + ' commit does not replay submit');
+  const late = await holdAnswer(page, 'POST', path);
+  await page.click(form + '-submit');
+  check(await late.held() === status, form + ' held the real HTTP ' + status);
+  await page.eval(`${input}.focus()`);
+  await page.lineEnd();
+  await page.key('Backspace');
+  await page.send('Input.insertText', { text: value.slice(-1) });
+  await late.finish(false, true);
+  await page.waitFor(`${q(form + ' [role=alert]')}?.innerText.includes('Bạn đã sửa thông tin')`,
+    form + ' late refusal explains that the input was edited');
+  check(posts.count() === 1 && await page.eval(`${input}.value === ${JSON.stringify(value)} &&
+    document.activeElement === ${input} && !${q(form + ' [aria-invalid=true]')} &&
+    !${contains('Mã chưa đúng')} && !${contains('Tên đăng nhập hoặc mật khẩu chưa đúng')}`),
+    form + ' keeps the retyped value without stale errors, focus change or replay');
+  posts.close();
+}
+
 async function setPenName(page, penName, { returnToDesk = false } = {}) {
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name')}`, 'pen name');
   await fill(page, '#pen-name', penName);
@@ -1032,6 +1073,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   } finally {
     await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = ''`);
   }
+  const incorrectCode = registrationCode === '000000' ? '111111' : '000000';
+  await fill(page, '#registration-code', incorrectCode);
+  await credentials(page, REGISTER, userA, SECRET_A);
+  await checkSubmitFeedback(page, check, REGISTER, '#registration-code', `${API}/register`, 422, incorrectCode);
   await fill(page, '#registration-code', registrationCode);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await page.viewport(1280);
@@ -1244,6 +1289,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.viewport(desktop.width, desktop.height);
   await openAccount(page, base, 'anonymous');
   await credentials(page, LOGIN, userA, SECRET_A.trim());
+  await checkSubmitFeedback(page, check, LOGIN, LOGIN + '-username', LOGIN_URL, 401, userA);
   const readbacks = captureRequest(page, 'GET', '/api/v1/auth/session');
   await page.click(LOGIN + '-submit');
   await page.waitFor(contains('Tên đăng nhập hoặc mật khẩu chưa đúng'), 'invalid credentials');
