@@ -2,7 +2,7 @@
 
 Trang này là nguồn chi tiết cho các ID `ANL-*` trong [đặc tả miền](domain-specification.toml) (README sinh từ TOML). Nó cho người làm các lát #1026–#1036 tra một số trên trang **Hệ thống → Thống kê**: tính từ đâu, ai được xem, giữ bao lâu và hiển thị gì khi thiếu. Phạm vi gốc là [Epic #971](https://github.com/loveoverflowcom/vink/issues/971), Q01–Q11. Proposal [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) đang `PENDING`; trang này không biến hướng của epic thành quyết định đã ký.
 
-Mốc nguồn: `develop@4003dc3c`, 10/12/2026. Mọi bảng `analytics_*` và module được nêu dưới đây là **thiết kế cho các lát sau**, chưa có trong code.
+Thiết kế gốc dựa trên `develop@4003dc3c` ngày 10/12/2026. Xem [registry triển khai](implementation.md) để tra phần đã có trong mã và bằng chứng từng lát.
 
 ## Trạng thái dữ liệu
 
@@ -276,21 +276,23 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Thuộc tính | Giá trị |
 | --- | --- |
 | Ý nghĩa | Người đã đóng góp ngày D có đóng góp lại đúng ngày D+n không. |
-| Công thức | Với các D trong kỳ mà D+n đã chốt: `Σ_D |S(D) ∩ S(D+n)| / Σ_D |S(D)|`, n ∈ {1, 7, 30}. |
+| Công thức | Với n ∈ {1, 7, 30}, chọn D còn dữ liệu sao cho **ngày quay lại D+n đã chốt và nằm trong kỳ**. Tỷ lệ bằng tổng số người thuộc cả S(D) và S(D+n) chia tổng số người trong S(D) trên cùng các ngày D. |
 | Đơn vị | % kèm tử, mẫu |
 | Nguồn sự thật | Trung gian của ANL-M-11 |
 | Owner | Analytics (tính), Xuất bản và Thảo luận (nguồn) |
-| Quần thể | Cohort S(D) |
+| Quần thể | Mỗi người được tính một lần cho mỗi ngày D có đóng góp (người-ngày). |
 | Loại trừ | Như ANL-M-11 |
 | Mốc thời gian | Ngày D và đúng ngày D+n (không phải “trong vòng n ngày”) |
 | Múi giờ | Chung |
 | Chống trùng | Một người nhiều hành động trong một ngày tính một lần |
-| Kỳ so sánh | Chung, trên cohort đủ tuổi |
-| Thiếu dữ liệu | Không D nào đủ tuổi → `not_collected` kèm ngày đầu đọc được; mẫu 0 → lý do “không có cohort” |
-| Riêng tư / ẩn ô | Mẫu < 10 → `suppressed`, ẩn kèm ô lân cận có thể suy ngược |
+| Kỳ so sánh | R1 chỉ hiện tỷ lệ của kỳ chọn, không tính chênh lệch |
+| Thiếu dữ liệu | Ngày quay lại chưa chốt → `not_collected` kèm lý do và ngày đầu đọc được nếu đã biết. Thiếu đầu kỳ do giới hạn 35 ngày → `partial` kèm khoảng ngày quay lại được phủ. Mẫu 0 → “Không có cohort trong kỳ”. |
+| Riêng tư / ẩn ô | Mẫu có từ 1 đến 9 người khác nhau → `suppressed`. Ẩn cả ô lân cận có thể suy ngược. |
 | Độ trễ | Cohort lưu gộp ngay khi D+n chốt |
 | Backfill | Cohort D30 cần D và D+30 trong 35 ngày trung gian |
 | Giới hạn | Không suy quay lại đọc hay quay lại sau đăng ký. |
+
+Ví dụ, ngày 10/12/2026, kỳ 7 ngày trọn từ 03 đến 09/12 lấy D7 của những người đóng góp từ 26/11 đến 02/12. Người đóng góp ngày 01/12 chỉ vào tử D7 nếu quay lại ngày 08/12. Với D30, dữ liệu giữ từ 06/11 nên chỉ tính được các ngày quay lại từ 06 đến 09/12, kể cả khi chọn kỳ 30 ngày.
 
 ### ANL-M-13 · Tìm tác phẩm không có kết quả
 
@@ -325,12 +327,12 @@ Ngưỡng tươi đề xuất là ba nhịp job (15 phút) cho nguồn App; Iden
 | Lượt xem theo tên tác phẩm, Thấm/xem từng bài | Không đủ quyền | VIEW-07 dành số từng bài cho tác giả; cần delta quyền |
 | Funnel, độ sâu đọc, khách quay lại | Ngoài R1 | R2/R3 của epic |
 
-## Quyết định còn chờ chủ sản phẩm
+## Các lựa chọn triển khai R1
 
-| ID | Câu hỏi | Đề xuất kỹ thuật | Chặn |
+| ID | Câu hỏi | Phương án | Trạng thái |
 | --- | --- | --- | --- |
 | ANL-OD-01 | “Tài khoản mới” có tính tài khoản về sau bị vô hiệu/xóa không? Identity xóa tài khoản bằng `disabled_at` và giữ hàng ([deletion.rs](../../../services/vink-identity/src/accounts/deletion.rs#L222)). | Giữ số đăng ký lịch sử: đếm theo `created_at`, không trừ tài khoản vô hiệu về sau. Số này chỉ là số tổng nên không giữ thêm dữ liệu cá nhân. Không dùng số tài khoản còn hiệu lực thay cho số đăng ký. | Nhãn và chú thích của ô ở #1034; không chặn RPC hay các lát khác |
-| ANL-OD-02 | Loại seed/test thế nào khi `principals` không có metadata nhận diện ([migration](../../../services/vink-app/migrations/20261030000000_literary_core.sql#L6-L10))? | R1 không loại theo từng principal và không suy từ email, tên hay ID. Dữ liệu `dev-seed` chỉ được áp ở profile local ([dev_seed.rs](../../../services/vink-app/src/dev_seed.rs#L1-L4)), nên production không có seed. Môi trường thử nghiệm có seed thì số của nó gồm seed. | Chú thích của #1033; không chặn triển khai |
+| ANL-OD-02 | Loại seed/test thế nào khi `principals` không có metadata nhận diện ([migration](../../../services/vink-app/migrations/20261030000000_literary_core.sql#L6-L10))? | R1 không loại theo từng principal và không suy từ email, tên hay ID. [Lệnh `dev-seed`](../../../services/vink-app/src/main.rs#L663-L670) từ chối chạy ngoài profile local. Ở local, đóng góp công khai hợp lệ từ dữ liệu mẫu vẫn được tính và Admin ghi rõ giới hạn này. | Áp dụng cho #1033 theo phương án R1. VDR vẫn chờ ký. |
 
 CHOICE-01 (nguồn lượt xem, #1026) và CHOICE-02 (bộ đếm Search, #1035) là lựa chọn kỹ thuật, chốt bằng số đo trong lát tương ứng. CHOICE-02 chọn A, bộ đếm hữu hạn trong bộ nhớ ([số đo](implementation.md#choice-02--bộ-đếm-search)).
 
@@ -361,11 +363,11 @@ Analytics không ghi vào bảng owner và không đổi luật đếm của own
 services/vink-app
   domain/analytics/            luật thuần; chỉ phụ thuộc `time` và std          (#1027)
   persistence/analytics/       adapter theo nguồn + bảng analytics_*; sqlx     (#1028, #1031–#1035)
-  analytics_worker.rs          vòng job; gọi persistence::analytics             (#1028)
   http/staff_analytics/        handler theo khối; StaffAdmin; DTO đã lọc       (#1029, #1031–#1035)
   identity/client/             thêm lời gọi số tài khoản theo ngày              (#1034)
 contracts/http/v1/proto/vink/staff/analytics/v1/analytics.proto                 (#1029)
   -> binding sinh cho vink-app và apps/vink-admin-web (callers), không cho vink-web
+services/vink-worker/src/analytics_worker.rs  vòng job gọi persistence::analytics (#1028, #1091)
 services/vink-identity         RPC số tài khoản theo ngày                       (#1034)
 apps/vink-admin-web/src/system/ trang Thống kê                                   (#1030)
 apps/vink-web                  không đổi
