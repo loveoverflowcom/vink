@@ -22,7 +22,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Selector định dạng bản thảo — #262](format-picker-design.md)
 - [Ranh giới nội dung văn học và lưu nháp — RUST-CORE-01](literary-domain-core.md)
 - [Bàn viết Markdown Live Preview (#256), Mục lục Cách 1 (#257), Chọn/Đổi định dạng (#262) & Nút Gửi/Lưu](live-preview-design.md)
-- [Tiêu đề theo định dạng — #263](title-authority.md)
+- [Tên tác phẩm theo định dạng — #263, #1106](title-authority.md)
 - [Hợp nhất trạng thái–hành động lưu trong Bàn viết — #217 (PR 1/2)](unified-save-design.md)
 - [HOW · Bàn viết tìm, đọc và khôi phục danh sách](writing-desk-design.md)
 - [LayoutSpec R9 · Lịch sử sáng tác trong Editor](writing-history-layout.md)
@@ -36,7 +36,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 | --- | --- | --- | --- |
 | [Giữ JSONB nguyên khối cho document v1 sau thử nghiệm #231](../../../docs/decisions/proposals/content/VDR-CONTENT-STORAGE.r1.toml) · `VDR-CONTENT-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Hợp đồng nguồn văn bản v2 theo định dạng và tương thích ngược v1](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r1.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r1` | Kiến trúc | PENDING | Lịch sử |
-| [Một document canonical không version, title theo định dạng](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | Hiệu lực · mới nhất |
+| [Một document canonical không version, title theo định dạng](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | Hiệu lực |
+| [Một document canonical không version, tên Markdown là H1 mở đầu và nhãn tự suy](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Editor R4: bỏ hộp thoại xem trước bản nháp](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) · `VDR-EDITOR-R4@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Editor R4: mặt viết liền mạch và xem trước trong Markdown](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) · `VDR-EDITOR-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |

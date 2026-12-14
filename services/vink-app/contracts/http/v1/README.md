@@ -142,15 +142,18 @@ xóa nháp và thẻ tác phẩm khỏi cache giao diện. Đọc Reader để l
 
 `GET /api/v1/drafts` luôn xác thực actor từ session; không nhận owner từ URL/cursor.
 Mọi response API (kể cả lỗi) là `Cache-Control: no-store`, không có body bản thảo.
-Chỉ trả `work_id`, `title`, `version`, `updated_at` trong `drafts`; thêm `next_cursor`
+Chỉ trả `work_id`, `title`, `label`, `version`, `updated_at` trong `drafts`; thêm `next_cursor`
 khi còn trang. Thiếu/null `next_cursor` là đã hết; không có tổng đếm. Decoder cũ bỏ qua
 field thêm, decoder mới nhận cả fixture cũ. Không tham số vẫn Recent, tối đa 100 nháp.
 
 - `q`: tối đa 200 ký tự sau NFC, 3200 byte UTF-8 thô, không NUL. Mặc định/rỗng là tất cả.
   Tìm **chuỗi con nguyên văn** của tiêu đề hiển thị sau NFD, bỏ combining marks, lowercase
   từng ký tự, Đ/đ → d, trim/gộp Unicode whitespace. Giữ dấu câu, `%` và `_` là ký tự thường.
-  Tiêu đề rỗng hiển thị “Chưa đặt tên”. Không tìm nội dung; không dùng semantics word-prefix
-  hoặc bỏ dấu câu của discovery công khai. Chuỗi tác giả lưu không bị thay bởi khóa so sánh.
+  Tên hiển thị là tiêu đề; khi tiêu đề rỗng là `label` đã lưu (#1106), khi nhãn rỗng hoặc chưa
+  biết là “Bản nháp mới”. `label` là nhãn tự suy từ đúng phiên bản nháp, `""` khi nguồn không có
+  chữ, `null` khi hàng được lưu trước #1106 (chưa biết, hết sau lần lưu kế tiếp). Không tìm nội
+  dung; không dùng semantics word-prefix hoặc bỏ dấu câu của discovery công khai. Chuỗi tác giả lưu
+  không bị thay bởi khóa so sánh. Nhãn không phải tiêu đề và không được gửi lại khi lưu.
 - `sort`: `recent` (mặc định): `updated_at DESC, work_id ASC`; `title`:
   folded display-title ASC theo byte UTF-8 (`COLLATE "C"`), rồi `work_id ASC`.
 - `limit`: số nguyên ASCII `1..=100`, mặc định 100. Web mới gửi giới hạn tường minh.
@@ -940,7 +943,9 @@ thêm bộ lọc bản sửa và kiểm duyệt. Dữ kiện xuất bản bất 
 không lọc trạng thái. Không suy ra có bản sửa từ giá trị chưa biết.
 
 Response `works` + `next_cursor` (null ở cuối); [fixture](fixtures/author.works.page.json).
-Mỗi work có title, draft_version nullable, updated_at và publication summary nullable (unknown).
+Mỗi work có title, `label` nullable (#1106, cùng nghĩa với `/drafts`; null khi không có nháp hoặc
+chưa biết), draft_version nullable, updated_at và publication summary nullable (unknown). Tìm,
+sắp xếp và cursor dùng tên hiển thị của `/drafts`.
 Summary giữ audience/lifecycle/generation, intent/latest revision + moderation,
 `review_withdrawn`, `has_draft_changes` nullable và `current_public` nullable.
 `has_review_context` cho biết có ý định gửi duyệt, pointer, revision bị rút hoặc một lần gửi duyệt

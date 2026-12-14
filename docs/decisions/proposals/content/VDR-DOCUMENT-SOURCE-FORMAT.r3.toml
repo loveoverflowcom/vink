@@ -1,0 +1,36 @@
+version = 1
+id = "VDR-DOCUMENT-SOURCE-FORMAT"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "478a09f823816984d5f92228046c9cf30ab23b78ffae70febf272dbc49643738"
+
+[content]
+kind = "architecture"
+domain = "content"
+title = "Một document canonical không version, tên Markdown là H1 mở đầu và nhãn tự suy"
+resolution = """
+Giữ nguyên r2: một shape {"format": "default" | "markdown", "source": "<chuỗi UTF-8 nguyên văn>"}, giới hạn nguồn, asciidoc DEFERRED, content hash (format, title hiệu lực, source) và cutover forward-only. Revision này chỉ đổi title authority của Markdown và thêm nhãn tự suy (EPIC #1106).
+Tên Markdown: chỉ H1 có chữ ở khối đầu cấp ngoài cùng sau dòng trắng (ATX hoặc Setext, CommonMark 0.31.2 lõi không extension) là tên tác phẩm. H1 rỗng không nhảy tới H1 sau. H1 trong trích dẫn/danh sách, mã, HTML, dấu # đã escape, hashtag và H1 sau đoạn mở không phải tên. Default giữ tên riêng và thân literal.
+Dữ liệu r2: tên đã lưu theo quy tắc H1 đầu tiên ở bất kỳ đâu vẫn được đọc như nhân chứng; from_stored nhận tên lưu nếu bằng projection mới hoặc projection r2 của cùng source. Khi tên khác rỗng, khối tên luôn là H1 đầu tiên theo thứ tự nguồn dưới cả hai quy tắc. Hash, URL, snapshot và revision lịch sử không đổi, không rehash. Lần lưu kế tiếp của một nháp áp quy tắc mới mà không sửa nguồn: nháp có H1 muộn hoặc lồng trở thành chưa đặt tên.
+Nhãn tự suy: một projection hiển thị và tìm kiếm khi tên rỗng, không phải tên, không vào nguồn, hash, lịch sử hay tên gửi kiểm duyệt. Đọc theo thứ tự, không quét heading phía sau: bỏ khối trống hoặc chỉ có markup; đề mục mở đầu cho chữ của nó; khổ có xuống dòng tác giả nhập cho dòng có chữ đầu tiên; đoạn một dòng cho câu đầu hoặc cả dòng. Giữ chữ link, bỏ URL đích. NFC, tối đa 64 grapheme (256 scalar), ưu tiên biên từ, chỉ một dấu … khi chính ứng viên bị cắt. Default dùng cùng thứ tự trên văn bản literal.
+Lưu (CHOICE-01 A của #1106): working_drafts.label được ghi cùng title và document trong một UPDATE … WHERE version = expected; NULL là hàng trước revision này (chưa biết). desk_title_key = tên, rồi nhãn, rồi "Bản nháp mới". Tìm, sắp xếp và cursor của /api/v1/drafts và /api/v1/author/works dùng giá trị đã lưu. HTTP API v1 thêm trường label (JSON và Protobuf, tùy chọn, null = chưa biết); không có trường ghi nhãn.
+Đổi tên (CHOICE-02 A của #1106): client tải nháp có version và lưu lại qua PUT hiện có. Phép đặt tên viết lại H1 mở đầu thành một dòng ATX có escape hoặc chèn H1 trước khối đầu, giữ mọi byte còn lại; bỏ tên chỉ xóa H1 mở đầu và dòng trắng sau nó, báo khi H1 kế tiếp sẽ thành tên.
+Gửi bài không tên chưa mở trong revision này: RevisionContent và CHECK revisions.title vẫn đòi tên cho tới khi Reader, kiểm duyệt, tìm kiếm và thẻ công khai đọc được snapshot không tên.
+Revision này thay VDR-DOCUMENT-SOURCE-FORMAT@r2 ở phần title authority Markdown; phần còn lại của r2 giữ nguyên. VDR-CONTENT-STORAGE@r1 không đổi.
+"""
+rationale = """
+Hướng sản phẩm do chủ sản phẩm giao trong EPIC #1106 ngày 14/12/2026: tác giả gõ ngay câu đầu, tìm lại bằng chính câu ấy, đặt tên sau qua Đổi tên bài và một bài thơ có thể không có tên. EPIC không phải chữ ký cho revision kiến trúc này. Quy tắc H1 mở đầu tách tên chủ động khỏi đề mục trong bài; nhân chứng r2 giữ đọc, hash và lịch sử bất biến mà không cần cột đánh dấu hay rehash; nhãn vật chất hóa cùng CAS giữ danh sách đúng phiên bản và không parse bản thảo khi liệt kê. Đánh đổi cần chủ sản phẩm xác nhận: nháp r2 có H1 muộn hoặc lồng mất tên ở lần lưu kế tiếp (nguồn giữ nguyên, có thể đặt lại tên); backout App cũ không đọc được nháp chưa đặt tên có H1 muộn đã lưu bởi App mới. Bằng chứng: packages/markdown-text/src/name.rs, docs/domains/writing/title-authority.md, corpus tests/fixtures/title-authority/{markdown,names,rename}.json và migration 20270103110600_draft_label.
+"""
+requires = ["D-02-CONTENT@r1"]
+related_ids = [
+    "D-02-CONTENT",
+    "PUB-01",
+    "PUB-02",
+    "UX-03",
+    "VDR-CONTENT-STORAGE",
+    "WR-01",
+    "WR-03",
+    "WR-04",
+]
