@@ -5,7 +5,7 @@
 **Bốn chiều trạng thái (tách biệt độc lập):**
 - **Quyết định sản phẩm:** `OPEN` cho chính sách hiển thị dữ liệu cũ (`max_display_age = 15 phút` là giả định kỹ thuật v1, chưa chốt với chủ sản phẩm), `POLICY-02` (clearing khi logout/đổi tài khoản) và UX hết hạn; `VDR-PUBLIC-OFFLINE-AGE@r1` (cửa sổ 24 giờ cho persistence) hiện `current = none`, `head r1 PENDING` (chưa signoff); `PRODUCT_CONFIRMED` cho `O-17@r2` (trang thay thế khi rút bài sau kiểm duyệt; `head r3 PENDING`), `O-03@r2`, `USER-02@r1`, `USER-09@r1` và `PUB-07` (ẩn tác phẩm).
 - **Quyết định kiến trúc:** `DESIGN_PROPOSED` cho `READ-01-CHOICE-01..04@r1`, `READ-02-CHOICE-01..04@r1` (chỉ áp dụng ở Web pilot; không tự nâng lên `Accepted` khi test xanh) và `WEB-PERF-07 CHOICE-01 = B`; `VDR-PUBLIC-SNAPSHOT-STORAGE@r1` và `VDR-WEB-READ-LIFECYCLE@r1` hiện `PENDING`. Tương thích với cập nhật CHOICE-01 = A (adapter lỗi có kiểu theo `status + error.code + error.field`) và CHOICE-02 = A (tách `mark_stale` giữ backoff khỏi `mutation_confirmed` wake ngay).
-- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,read_cache,read_lifecycle,contract,api}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); CMP/native là `NOT_IMPLEMENTED`.
+- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,read_cache,read_lifecycle,contract,api}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); lớp mạng và cache CMP/native là `NOT_IMPLEMENTED`.
 - **Bằng chứng kiểm chứng (`verification evidence`):** các bảng ở mục [Bằng chứng](#bằng-chứng), [Lifecycle Web #202](#lifecycle-web-202) và [IndexedDB #203](#indexeddb-203) giữ nguyên SHA, target, môi trường và giới hạn lịch sử của từng lượt chạy; không gán `PASS` lịch sử cho `HEAD`.
 
 Mục tiêu: có snapshot được phép thì hiển thị ngay, làm mới phía sau, không xóa nội dung đang đọc
@@ -198,8 +198,8 @@ Phân biệt rạch ròi bốn khái niệm dễ nhầm lẫn:
   full-library mirror:** trình duyệt không tải toàn bộ thư viện hay đồng bộ bảng tìm kiếm offline.
 - **Soft cap (`16` entry) vs ngân sách byte RAM (#237) vs disk quota (#203):** READ-02 giới hạn đồng thời `max_entries = 16` (`retain_unobserved = 5 phút`) ở `Store` và trọng số logic `READ_CACHE_BUDGET` (`max_total_bytes = 2 MiB`, `max_entry_bytes = 1 MiB` proxy UTF-8 + cấu trúc) ở `InMemoryCache`. Ngưỡng này tách biệt hoàn toàn với disk quota IndexedDB `4 MiB / 512 KiB` (`ENABLED=false`) và **không** bảo đảm trần RSS cấp tiến trình OS hoặc bộ nhớ GPU trình duyệt.
 - **Runtime vs model:** **Top 100 (`TOP`)** và ranking/recommendations vẫn chỉ là model đích trong
-  `services/vink-app/behavior/target` (`NOT_IMPLEMENTED` trong runtime/UI); **CMP/native** chưa có
-  product owner hay network layer (`NOT_IMPLEMENTED`).
+  `services/vink-app/behavior/target` (`NOT_IMPLEMENTED` trong runtime/UI); **CMP/native** đã có
+  model và vòng đời đọc thuần, chưa có lớp mạng sản phẩm.
 
 | Endpoint / Owner | Phạm vi actor & cache HTTP (READ-01) | Con trỏ / Giới hạn dữ liệu | Cache client (READ-02) & Key | Vòng đời & Hủy / Rút |
 | --- | --- | --- | --- | --- |
@@ -249,24 +249,21 @@ Bản sửa từ base `origin/develop@afb4020` đo và chọn **`WEB-PERF-07 CHO
 
 ## CMP và native
 
-**NOT_IMPLEMENTED / NOT_RUN.** Không có product app hay product owner cho CMP; `packages/ui-system/cmp`
-và các diagnostic host không có network owner; không thêm Ktor hay scheduler vào UI/pattern packages
-(phải DTO-free). Khi có product app, hợp đồng hành vi cần giữ (conformance, không phải thư viện
-dùng chung):
+[EPIC #1052](https://github.com/loveoverflowcom/vink/issues/1052) đặt model và
+[ReadOwner](../../../apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/lifecycle/ReadOwner.kt)
+ở `:core` Kotlin. Ticket so sánh theo giá trị, phân biệt từng lần mount. Test JVM replay phần
+vòng đời đọc một bài của [vector Web](../../../apps/vink-web/behavior/README.md).
 
-- Một owner/query key, một owner validator (Ktor `HttpCache` ứng với phương án A).
-- `stale_after` ≠ retention ≠ max display age; đọc không gia hạn; mốc từ lúc bắt đầu request.
-- Lỗi tạm giữ last-success với trạng thái riêng; 404 xóa ngay; không resurrect sau
-  invalidate/reset scope; một request/key; nền/ẩn không polling.
-- Các case trong `freshness::tests` là vector tham chiếu cho test native; diagnostic host compile
-  được không phải bằng chứng HTTP/lifecycle native.
+Lớp mạng và runtime sản phẩm vẫn `NOT_IMPLEMENTED`. Theo [phân lớp mobile](../../../apps/vink-mobile/AGENTS.md),
+`:shared` sẽ gọi `/reader` qua adapter Ktor và chỉ giữ dữ liệu trong RAM phiên này. Không đưa HTTP
+vào UI, patterns hoặc host chẩn đoán. Không áp dụng mặc định thời hạn cache thử nghiệm của Web.
 
-Chưa chọn giữa Kotlin repository + StateFlow + Ktor (A của issue) và Rust core qua FFI (B).
-
-Riêng ticket và fence thuần đã có ở mobile `:core` ([`ReadOwner.kt`](../../../apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/lifecycle/ReadOwner.kt),
-#1057): ticket so sánh theo giá trị, phân biệt từng lần mount, chỉ head read; test JVM replay phép
-chiếu lifecycle của [vector Web](../../../apps/vink-web/behavior/README.md). Network owner, cache,
-freshness và runtime native vẫn `NOT_IMPLEMENTED`.
+- Một request cho mỗi owner hiện hành. Đổi bài hay hủy phải chặn phản hồi cũ. Không polling khi ẩn.
+- Lỗi tạm có thể giữ bản còn được phép hiển thị với trạng thái lỗi riêng. Control hoặc 404 hiện hành
+  gỡ ngay nội dung cũ và bản chờ. Kiểm riêng các ca này ngoài vector vòng đời.
+- Khi đánh giá freshness, phân biệt mốc cần kiểm lại, thời gian giữ và tuổi tối đa được hiển thị.
+  Đọc không gia hạn, mốc tính từ lúc bắt đầu request. Tham khảo `freshness::tests` và kiểm
+  HTTP/lifecycle trên target sản phẩm, tách riêng bằng chứng compile host chẩn đoán.
 
 ## Rút lại
 

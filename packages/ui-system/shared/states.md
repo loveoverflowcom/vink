@@ -257,8 +257,9 @@ Vectors chung (lawful combinations, intent, placement, `LoadingGate`) ở
 medium; giảm chuyển động thì mọi slot là `snap`. Cả 15 slot chữ và 15 slot emphasized của Material
 trỏ tới một vai trò Vink (`MaterialTypeRoles`); emphasized lặp vai trò gốc vì chưa có token nhấn mạnh.
 Đây là API stable của Material3 1.13.0, không opt-in Expressive experimental (LoadingIndicator,
-MaterialShapes). `VinkButton` Enabled đổi viên thuốc → `radius.md` khi nhấn qua `ButtonShapes`;
-giảm chuyển động vẫn thấy ngay hình nhấn, Pending/Disabled không đổi hình.
+MaterialShapes). `VinkButton` Enabled dùng `ButtonShapes` để đổi từ viên thuốc (nhãn một dòng)
+hoặc `radius.xl` (nhiều dòng) sang `radius.md` khi nhấn. Giảm chuyển động vẫn thấy ngay hình
+nhấn, Pending/Disabled không đổi hình.
 
 `VinkContentRegion` CMP vẽ EdgeProgress phủ mép trên như Web: bắt đầu hay kết thúc làm mới không
 xê dịch thân bài (trước đây đẩy xuống 16dp). Thử lại sau lỗi đọc: caller truyền

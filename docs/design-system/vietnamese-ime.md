@@ -107,8 +107,9 @@ field và giá trị request trả cho IME trùng nhau, và không có lần kh�
    [VDR-DOCUMENT-SOURCE-FORMAT@r2](../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml).
 2. **Chỉ đọc chữ đã chốt để lưu hay gửi.** Autosave và gửi đọc `value.text` khi
    `composition == null`. Phản hồi lưu đến muộn không được ghi đè giá trị đang soạn.
-3. **Blur là commit.** Mở overlay, đổi focus, recreation đều chốt phần đang soạn thành chữ thường
-   (ví dụ `khi` chưa xong). Không mất chữ, nhưng Editor phải coi đó là chữ của tác giả.
+3. **Mất focus khi mở overlay.** Replay Desktop ghi nhận phần đang soạn trở thành chữ thường
+   (ví dụ `khi` chưa xong). Editor cần giữ phần chữ này. Việc khôi phục sau recreation trên
+   Android vẫn là `NOT_RUN`. Không suy từ mất focus rằng hệ điều hành đã chốt từ.
 4. **Undo của field thô.** Trong phép đo, lệnh IME không tạo mốc undo riêng: Ctrl+Z (Cmd+Z trên macOS) bỏ cả hai từ
    gõ bằng IME và về mốc của phím Enter trước đó. Nếu Bàn viết cần undo theo từ hoặc theo câu,
    Editor phải tự giữ lịch sử.

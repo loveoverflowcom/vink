@@ -47,12 +47,14 @@ Mỗi đề xuất thêm hoặc thay đổi dependency bắt buộc phải lập
 
 1. **Vấn đề cụ thể và Consumer thực tế:**
    - Vấn đề nghiệp vụ hoặc kỹ thuật cần giải quyết là gì?
-   - Thành phần nào trong `packages/ui-system/cmp/ui`, `packages/ui-system/cmp/patterns` hoặc host nào sẽ
+   - Thành phần nào trong [sản phẩm mobile](product-mobile.md), `:ui`, `:patterns` hoặc host nào sẽ
      trực tiếp tiêu thụ (consumer)? Từ chối thêm dependency "để sẵn đó" hoặc chỉ để làm mẫu minh họa.
 2. **Artifact ID và Phiên bản tương thích với Checkout hiện tại:**
    - Ghi rõ tọa độ Maven (`group:artifact:version`).
-   - Phải tương thích với phiên bản Kotlin (2.2.20), Compose Multiplatform (1.9.0) và Gradle (8.14.3)
-     của checkout hiện hành.
+   - Đối chiếu Kotlin, Compose, AGP ở [build gốc](../../../../packages/ui-system/cmp/build.gradle.kts),
+     [Material3](../../../../packages/ui-system/cmp/ui/build.gradle.kts) và
+     [Gradle wrapper](../../../../packages/ui-system/cmp/gradle/wrapper/gradle-wrapper.properties)
+     với dependency thực tế của từng target ở checkout hiện hành.
 3. **API khả dụng ở commonMain và từng Target:**
    - API nào có thể gọi trực tiếp trong `commonMain`?
    - Có đòi hỏi cấu hình hay phụ thuộc nền tảng nào ở `androidMain`, `iosMain`, hoặc `desktopMain` không?
@@ -84,7 +86,7 @@ Dưới đây là các ứng viên phổ biến trong hệ sinh thái Compose Mu
 
 | Ứng viên | Ngữ cảnh xem xét | Điều kiện và Ranh giới áp dụng |
 | --- | --- | --- |
-| **MotionScheme / M3 Expressive** | Cấu hình chuyển động theo chuẩn M3 Expressive | Chỉ áp dụng khi Material3 CMP chính thức cung cấp API ổn định tương thích phiên bản hiện tại mà không ép nâng toàn bộ Kotlin/Gradle toolchain. Hiện tại Vink quản lý chuyển động thông qua `VinkTokens` và `VinkMotion`. |
+| **MotionScheme / M3 Expressive** | Cấu hình chuyển động theo chuẩn M3 Expressive | [VinkTheme](../../../../packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkTheme.kt) đã dùng `VinkMotion.material` và `VinkButton` dùng `ButtonShapes`. Chỉ mở rộng bằng API stable, giữ reduced motion. |
 | **Navigation Compose / Navigation 3** | Điều hướng màn hình trong ứng dụng native | Thuộc về tầng Application/Host (`apps/vink-mobile` hoặc diagnostic hosts), **không** nằm trong thư viện primitive `packages/ui-system/cmp/ui`. Hiện tại thư viện UI dùng pure policy `VinkNavigation.kt` độc lập với framework điều hướng. |
 | **Coil 3** | Tải và giải mã hình ảnh từ mạng/disk | Thuộc về tầng Data Adapter hoặc Host Application. **Không** đưa Coil vào làm dependency mặc định của module `:ui` dùng chung để tránh ép mọi consumer phải mang theo network client. Module `:ui` nhận `Painter` hoặc `ImageBitmap` trừu tượng. |
 | **Compose Unstyled** | Các control headless/unstyled | Chỉ xem xét khi các component chuẩn của Material3 có giới hạn cấu trúc không thể tùy biến để khớp với Anatomy, Token hoặc khả năng trợ năng của Vink. |

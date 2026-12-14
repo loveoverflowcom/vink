@@ -1,6 +1,6 @@
 ---
 name: vink-cmp-mobile
-description: Build, fix or review Vink Kotlin Compose Multiplatform UI (:ui, :patterns, :diagnostics, Desktop preview and opt-in Android/iOS diagnostic hosts). Use for immutable/hoisted Compose state, controlled TextFieldValue input, tokens, lifecycle, dependency evaluation and target-specific CMP evidence; browser routes and CSS belong to vink-leptos-web.
+description: Build, fix or review Vink product mobile in apps/vink-mobile (Kotlin :core Reader state and tickets, :shared Wire, HTTP, runtime and UI), Compose Multiplatform libraries, Preview and Android/iOS diagnostics. Use for state hoisting, TextFieldValue, IME, tokens, dependencies and target-specific verification.
 ---
 
 # Vink CMP mobile
@@ -9,15 +9,15 @@ Keep this skill primary; open references and sibling skills only by trigger.
 
 ## 1. Scope and actual owners
 
-Vink has shared `:ui`/`:patterns` libraries, `:diagnostics` specimens, JVM Desktop `:preview`
-(`apps/vink-preview/cmp`) and opt-in `androidDiagnostic`/`iosDiagnostic` hosts. There is **no native
-product app** shell, account/session, draft persistence or service-backed native editor; `[Mẫu]`
-recipes remain samples. Never scaffold a native app or copy Web/Cantos services. Product
-`:core`/`:shared` (`apps/vink-mobile`, #1052) follow their [guide](../../../apps/vink-mobile/AGENTS.md).
+For **product mobile** (#1052), read [apps/vink-mobile/AGENTS.md](../../../apps/vink-mobile/AGENTS.md)
+and [Reader ownership, ticket protocol, fixtures and checks](references/product-mobile.md).
+The CMP build already hosts both libraries. App shells come later.
 
-When a native product caller exists, its network adapter consumes the provider's versioned
-Protobuf schema and binary fixtures. Keep generated messages and HTTP dependencies out of
-`:ui` and `:patterns`. [API contracts](../vink-engineering/references/api-contracts.md)
+- `:core` owns pure Kotlin models, Reader state and `ReadOwner`. Keep tickets in memory per mount.
+- `:shared` UI calls runtime, which calls data. Only data uses Wire, generated messages and HTTP
+  ([API contracts](../vink-engineering/references/api-contracts.md)).
+
+For **reusable UI and diagnostics**, keep Desktop `:preview` and native `[Mẫu]` recipes out of product code.
 
 - `:ui` (`packages/ui-system/cmp/ui`): primitives, tokens, theme, pure state/navigation/toggle rules.
 - `:patterns` (`packages/ui-system/cmp/patterns`): DTO-free compositions (`:patterns → :ui`, never `:preview`).
@@ -62,8 +62,8 @@ StateFlow, Decompose/Circuit or extra libraries:
 
 ## 3. Platform, token and visual invariants
 
-- **`commonMain` purity:** zero `java.*`, `javax.*`, `android.*`, `platform.*`, HTTP, SQL, auth or
-  DTO imports. Inject platform facts/effects from `androidMain`/`iosMain`/host; use `expect`/`actual`
+- **`commonMain` portability:** no `java.*`, `javax.*`, `android.*` or `platform.*`. Keep HTTP, SQL,
+  auth and transport DTOs out of core and UI. Inject platform facts/effects from `androidMain`/`iosMain`/host. Use `expect`/`actual`
   only for real ports. Verify pinned Gradle artifacts/docs—AndroidX ≠ CMP `commonMain` or iOS.
 - **Tokens, Material3, insets & fonts:** use generated `VinkTokens.kt`, `VinkTheme`/`VinkScope` and
   `LocalVink` from [tokens.json](../../../packages/ui-system/shared/tokens.json) (never hand-edit

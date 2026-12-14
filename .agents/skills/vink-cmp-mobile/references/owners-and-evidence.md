@@ -1,10 +1,11 @@
 # CMP owners and evidence
 
-Verified against `develop@52f3e9ac` (02/12/2026); re-read manifests and call sites before editing.
+Read manifests and call sites at the checkout before editing.
 
 | Concern | Source |
 | --- | --- |
 | Targets, inclusion, pins | [settings](../../../../packages/ui-system/cmp/settings.gradle.kts), [root build](../../../../packages/ui-system/cmp/build.gradle.kts), [UI build](../../../../packages/ui-system/cmp/ui/build.gradle.kts) |
+| Product `:core` and `:shared` | [Mobile guide](../../../../apps/vink-mobile/AGENTS.md) and [Reader checks](product-mobile.md#kiểm-chứng) |
 | Primitives, motion, generated values | [UI commonMain](../../../../packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui) — `Vink{Theme,Values,Motion,Layout,Actions,Fields,Identity,Media}.kt`, `NotoExpressions.kt` (+ generated `VinkTokens`/`VinkCatalog`/`VinkIcons`/`*_Vectors`) |
 | State, toggle, navigation | Same dir: `Vink{State,Feedback,Navigation,Toggle}.kt`; [states](../../../../packages/ui-system/shared/states.md), [navigation](../../../../packages/ui-system/shared/navigation.md) |
 | Literary compositions | [patterns CMP](../../../../packages/ui-system/cmp/patterns), [pattern contract](../../../../packages/ui-system/patterns/README.md) |
@@ -14,15 +15,22 @@ Verified against `develop@52f3e9ac` (02/12/2026); re-read manifests and call sit
 | iOS simulator host | [iosDiagnostic](../../../../packages/ui-system/cmp/iosDiagnostic) (`project.yml`, `Sources/App.swift`, `Tests/DiagnosticTests.swift`, `iosMain` controller) |
 
 Gradle owns `:patterns` (`:patterns → :ui`); `:ui`, `:patterns`, `:diagnostics` never depend on
-`:preview` (`apps/vink-preview/cmp`). `verify quick` rejects `java.*`, `javax.*`, `android.*` and
-`platform.*` in `commonMain`; NFC and image decoding stay in target adapters.
+`:preview` (`apps/vink-preview/cmp`). `verify static repo` checks platform imports in their
+`commonMain` sources. NFC and image decoding stay in target adapters.
 
 ## Select checks and artifacts
 
 Commands and prerequisites live in [development guide](../../../../docs/engineering/README.md#host-chẩn-đoán-ui-native)
-and [CMP README](../../../../packages/ui-system/cmp/README.md). Verified pins: Kotlin `2.2.20`,
-CMP `1.9.0`, Material3 `1.8.2`, AGP `8.11.1`, Gradle `8.14.3`/JDK `17+`, Android SDK `36`, Xcode
-for iOS (manifests win on drift).
+and [CMP README](../../../../packages/ui-system/cmp/README.md). Use the builds above and the
+[wrapper](../../../../packages/ui-system/cmp/gradle/wrapper/gradle-wrapper.properties) for pins.
+
+For new desktop Compose tests prefer `androidx.compose.ui.test.v2.runComposeUiTest` as in
+[VietnameseImeReplayTest](../../../../apps/vink-preview/cmp/src/desktopTest/kotlin/vink/ui/preview/VietnameseImeReplayTest.kt).
+The pinned build deprecates v1. The v2 default `StandardTestDispatcher` queues coroutines,
+so recheck clock, focus and input sequencing when migrating. Keep desktop-specific capture
+tests on their own harness. Keep experimental test opt-ins local to tests.
+The [IME replay](../../../../docs/design-system/vietnamese-ime.md) drives the field's input session.
+Report actual keyboards separately.
 
 | Claim | Boundary & command | Limits / artifacts |
 | --- | --- | --- |
