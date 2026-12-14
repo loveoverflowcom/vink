@@ -12,10 +12,11 @@ pub(super) fn RegistrationForm(
     email.focus_on_mount(focus);
     let error = RwSignal::new(None);
     let edited = RwSignal::new(false);
-    let step = RegistrationStep {
-        address: RwSignal::new(String::new()),
-        proof: RwSignal::new(RegistrationProof::default()),
-    };
+    let current_address = RwSignal::new(String::new());
+    let current_proof = RwSignal::new(RegistrationProof::default());
+    session
+        .auth
+        .update(|gate| gate.forget_hint(Operation::RegistrationChallenge));
     let verifying = RwSignal::new(false);
     let generation = StoredValue::new(0u64);
     let state = session.action(Operation::RegistrationChallenge, now);
@@ -24,7 +25,7 @@ pub(super) fn RegistrationForm(
     let send = move |address: String| {
         edited.set(false);
         let address = address.trim().to_owned();
-        if address.is_empty() {
+        if !valid_email(&address) {
             error.set(Some(AuthError::InvalidEmail));
             email.focus();
             return;
@@ -35,14 +36,19 @@ pub(super) fn RegistrationForm(
             epoch,
             Command::RequestRegistrationCode(address.clone()),
             move |result| {
-                if generation.try_get_value() != Some(previous_step) {
+                if generation.try_get_value() != Some(previous_step)
+                    || email.revision.try_get_value() != Some(email_revision)
+                {
+                    session
+                        .auth
+                        .try_update(|gate| gate.forget_hint(Operation::RegistrationChallenge));
                     return;
                 }
                 match result {
                     Ok(Reply::Challenge(expires)) => {
                         error.set(None);
-                        step.address.set(address);
-                        step.proof.update(|proof| {
+                        current_address.set(address);
+                        current_proof.update(|proof| {
                             proof.revision += 1;
                             proof.expires = Some(expires);
                         });
@@ -60,7 +66,7 @@ pub(super) fn RegistrationForm(
                         if e.uncertain() {
                             // The browser may already have replaced the proof cookie. Keep
                             // the verification form mounted and require another explicit request.
-                            step.proof.update(|proof| proof.expires = None);
+                            current_proof.update(|proof| proof.expires = None);
                         }
                         error.set(Some(e));
                     }
@@ -68,6 +74,23 @@ pub(super) fn RegistrationForm(
                 }
             },
         );
+    };
+    let step = RegistrationStep {
+        address: current_address,
+        proof: current_proof,
+        resend: Callback::new(move |_| send(current_address.get_untracked())),
+        change: Callback::new(move |_| {
+            generation.update_value(|value| *value += 1);
+            current_address.set(String::new());
+            current_proof.set(RegistrationProof::default());
+            session
+                .auth
+                .update(|gate| gate.forget_hint(Operation::RegistrationChallenge));
+            error.set(None);
+            edited.set(false);
+            email.focus_on_mount(true);
+            verifying.set(false);
+        }),
     };
     move || {
         let problem = move || {
@@ -87,19 +110,6 @@ pub(super) fn RegistrationForm(
             true => view! {
                 <GuestPassword epoch now focus=true switch mode=Mode::Register registration=step />
                 {problem}
-                <div class="vk-account-actions">
-                    <Button id="registration-resend" variant=ButtonVariant::Text
-                        leading=IconName::Mail pending_in_leading=true state=state
-                        on_press=move |_| send(step.address.get_untracked())>"Gửi lại mã"</Button>
-                    <Button id="registration-back" variant=ButtonVariant::Text
-                        on_press=move |_| {
-                            generation.update_value(|value| *value += 1);
-                            step.proof.update(|proof| proof.expires = None);
-                            error.set(None);
-                            email.focus_on_mount(true);
-                            verifying.set(false);
-                        }>"Dùng email khác"</Button>
-                </div>
             }.into_any(),
             false => view! {
                 <AuthHeading title="Tạo tài khoản" />
@@ -109,7 +119,7 @@ pub(super) fn RegistrationForm(
                 }>
                     <TextField id="registration-address" name="email" label="Email" autocomplete="email"
                         kind=TextKind::Email required=true max_length=254 variant=FieldVariant::Underline
-                        input_ref=email.node value=Signal::stored(step.address.get_untracked())
+                        input_ref=email.node value=Signal::stored(current_address.get_untracked())
                         on_input=email.edit_error(error, |e| *e == AuthError::InvalidEmail)
                         error=field_error(email, error, |e| *e == AuthError::InvalidEmail) />
                     <EditedNotice edited />

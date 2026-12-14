@@ -234,10 +234,11 @@ async function chooseAppearance(page, group, value) {
 
 async function matrix(page, scenario, anchor, check) {
   const path = JSON.stringify(anchor);
-  const authMode = ['login', 'registration', 'email'].includes(scenario);
+  const authMode = ['login', 'registration', 'registration-complete', 'email'].includes(scenario);
   const actions = ({
     login: ['#password-login-submit', '#use-email-code', '#use-registration'],
     registration: ['#registration-send', '#use-password'],
+    'registration-complete': ['#registration-back', '#registration-resend', '#password-register-submit', '#use-password'],
     email: ['#sign-in-send', '#use-password'],
     'pen-name': ['#pen-name-save'],
     closed: [],
@@ -247,7 +248,7 @@ async function matrix(page, scenario, anchor, check) {
     'native Identity + App + scratch PostgreSQL';
   const widths = guest ? [320, 390, 834, 1440] : [320, 390, 1280];
   for (const width of widths) for (const theme of ['light', 'dark']) for (const scale of authMode ? [100, 150, 200] : [100, 200]) {
-    await page.viewport(width, width === 834 ? 600 : 900);
+    await page.viewport(width, width === 834 ? 600 : width === 390 && scenario === 'registration-complete' ? 844 : 900);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await page.eval("document.documentElement.style.fontSize = ''");
     if (guest) await expectDefaultAppearance(page, check, scenario);
@@ -265,7 +266,8 @@ async function matrix(page, scenario, anchor, check) {
       const clipped = [...panel.querySelectorAll('input,button,.vk-ui-field__help,.vk-ui-field__error,[role=alert]')]
         .filter(el => !el.classList.contains('vk-ui-visually-hidden'))
         .some(el => {
-          const r = el.getBoundingClientRect();
+          // OtpField reserves a clipped trailing advance for the native caret.
+          const r = (el.closest('[data-otp] .vk-ui-field__control') ?? el).getBoundingClientRect();
           return r.width > 1 && (r.left < -1 || r.right > document.documentElement.clientWidth + 1 ||
             el.scrollWidth > el.clientWidth + 1 && el.tagName !== 'INPUT');
         });
@@ -301,6 +303,8 @@ async function matrix(page, scenario, anchor, check) {
         partial: (target?.getBoundingClientRect().bottom ?? rect.bottom) > barTop };
     })()`);
     check(measured.ok, `${scenario} at ${width}px / ${theme} / text ${scale}%: no horizontal clipping, Be Vietnam Pro loaded (${JSON.stringify(measured)})`);
+    if (scenario === 'registration-complete' && width === 390 && scale === 100)
+      check(!measured.partial, 'registration fits above the bottom bar at 390×844');
     if (measured.minContrast !== null) check(measured.minContrast >= 4.5, `${scenario}: measured label/help/error contrast ≥ 4.5:1`);
     if (guest) check(measured.logoVisible && measured.logoAsset.includes(`/brand/vpen-r1-lockup-${theme}.svg`) &&
       measured.singleColumn && measured.ordered, `#327 ${scenario} ${width}/${theme}/${scale}: theme asset and one-column reading order`);
@@ -1060,6 +1064,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await fill(page, '#registration-code', '');
   await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = 'hidden'`);
   try {
+    await matrix(page, 'registration-complete', REGISTER, check);
+    await page.viewport(834, 1112);
     for (const theme of ['light', 'dark']) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await page.waitFor(APPEARANCE_SETTLED, 'Registration screenshot appearance ready');
@@ -1072,6 +1078,23 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   } finally {
     await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = ''`);
   }
+  const localPosts = captureRequest(page, 'POST', API + '/register');
+  await credentials(page, REGISTER, userA, SECRET_A);
+  for (const code of ['', '123', '12x456']) {
+    await fill(page, '#registration-code', code);
+    await page.click(REGISTER + '-submit');
+    await page.waitFor("document.activeElement.id === 'registration-code' && document.activeElement.getAttribute('aria-invalid') === 'true'", 'local OTP validation');
+  }
+  await fill(page, '#registration-code', '012 345');
+  check(await page.eval("document.querySelector('#registration-code').value === '012345'"), 'grouped OTP preserves leading zero');
+  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'short', SECRET_A]]) {
+    await fill(page, REGISTER + suffix, bad);
+    await page.click(REGISTER + '-submit');
+    await page.waitFor(`document.activeElement === ${q(REGISTER + suffix)} && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'local ' + suffix);
+    await fill(page, REGISTER + suffix, good);
+  }
+  check(localPosts.count() === 0, 'no registration POST for local errors or paste');
+  localPosts.close();
   const incorrectCode = registrationCode === '000000' ? '111111' : '000000';
   await fill(page, '#registration-code', incorrectCode);
   await credentials(page, REGISTER, userA, SECRET_A);
@@ -1157,9 +1180,12 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(await page.eval(`!${q(REGISTER + '-password')} && !${q('#password-credential')} &&
     document.querySelectorAll('.vk-auth-entry form').length === 1 && ${q('#pen-name-save')}.textContent.trim() === 'Lưu bút danh'`),
     '#327 the server-confirmed needs_principal replaces the credentials with one pen-name form; no credential remains');
+  check(await page.eval("!document.querySelector('#sign-out').checkVisibility() && !document.querySelector('.vk-auth-entry #sign-out')"),
+    'onboarding keeps logout outside the form and collapsed');
+  await page.click('.vk-auth-exit summary');
   check((await snapshotAuthAction(page, '#sign-out')).icon === 'logout' &&
-    await page.eval("document.querySelector('#sign-out').classList.contains('vk-ui-button--tonal')"),
-    '#625 pen-name gate offers Tonal Logout');
+    await page.eval("document.querySelector('#sign-out').checkVisibility()"), 'account disclosure exposes logout');
+  await page.click('.vk-auth-exit summary');
   await matrix(page, 'pen-name', '#pen-name-form', check);
   const unbound = captureRequest(page, 'GET', '/api/v1/author/works');
   await page.goto(base+'/ban-viet');
@@ -1438,7 +1464,9 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(`${q('#registration-use-email-code')} && ${contains('Không thể dùng mã này')}`,
     '#848 occupied mailbox has sign-in recovery');
   check(await page.eval(`${q(REGISTER + '-username')}.value === 'other.writer' &&
-    ${q('#registration-code')}.value === ''`) &&
+    ${q('#registration-code')}.value === '' && ${q('#registration-code')}.readOnly &&
+    ${q('#registration-code-error')}.textContent.includes('Không thể dùng mã này') &&
+    ${q('#registration-resend')}.dataset.state === 'enabled'`) &&
     (await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
     '#848 a refused proof is cleared, keeps the attempted username and grants no session');
   await page.click('#use-password');
@@ -1782,7 +1810,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('#registration-address'), 'choose another mailbox while resend is pending');
   await resend.finish();
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  check(await page.eval("Boolean(document.querySelector('#registration-address')) && !document.querySelector('#registration-code')"),
+  check(await page.eval("document.querySelector('#registration-address')?.value === '' && !document.querySelector('#registration-code')"),
     'the delayed answer cannot reopen the abandoned mailbox');
   await page.goto(base + '/toi');
   await page.waitFor(q('#use-registration'), 'guest after late registration resend');
@@ -1868,9 +1896,9 @@ export async function standalone(page, {args, check, openPage}) {
   // journey below the same real per-network limit it exercises.
   await credentials(page, REGISTER, username, '𐐷'.repeat(1025));
   await page.click(REGISTER + '-submit');
-  await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true'`, 'server raw limit on registration');
+  await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true'`, 'local raw limit on registration');
   check(await page.eval(`[...${q(REGISTER + '-password')}.value].length === 1025`),
-    'browser preserves the oversized raw value for the server to refuse, with no truncation');
+    'browser rejects oversized input locally without truncating the value');
   await credentials(page, REGISTER, username, SECRET_A);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người viết SPA');

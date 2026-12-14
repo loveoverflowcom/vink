@@ -133,6 +133,15 @@ impl AuthGate {
         self.lane.checked();
     }
 
+    // End only the presentation hint. Retry-After lives in AuthLane.
+    pub(super) fn forget_hint(&mut self, op: Operation) {
+        match op {
+            Operation::EmailChallenge => self.resend_until[0] = 0,
+            Operation::RegistrationChallenge => self.resend_until[1] = 0,
+            _ => {}
+        }
+    }
+
     fn hint(&self, op: Operation) -> Millis {
         match op {
             Operation::EmailChallenge => self.resend_until[0],
@@ -230,6 +239,7 @@ mod tests {
             }),
             0
         ));
+        gate.forget_hint(Operation::RegistrationChallenge);
         assert_eq!(gate.wait(Operation::RegistrationChallenge, 60_001), Some(1));
         assert!(
             gate.begin(Operation::RegistrationChallenge, 0, 60_001)

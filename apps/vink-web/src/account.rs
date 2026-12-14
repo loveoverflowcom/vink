@@ -501,7 +501,10 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                     Standing::Anonymous => ().into_any(),
                     // Signing out abandons onboarding; it is a page utility, not a form action.
                     Standing::NeedsPrincipal => view! {
-                        <div class="vk-auth-exit"><SignOut epoch /></div>
+                        <details class="vk-auth-exit">
+                            <summary>"Tài khoản"</summary>
+                            <SignOut epoch />
+                        </details>
                     }.into_any(),
                     Standing::Suspended => view! {
                         <p role="status">"Tài khoản đang bị tạm khóa trên Vink."</p>

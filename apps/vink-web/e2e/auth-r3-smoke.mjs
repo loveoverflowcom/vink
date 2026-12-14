@@ -41,6 +41,8 @@ function inspectAuth(mode, contrast) {
   const dialog = entry.closest('dialog');
   const find = (selector) => entry.querySelector(selector);
   const inputs = mode.inputs.map(find);
+  const compact = mode.form === '#password-register';
+  const fieldSpace = compact ? 1 : 1.5;
   const fields = inputs.map(input => input.closest('.vk-ui-field__control'));
   const labels = inputs.map(input => input.labels[0]);
   const buttons = [mode.primary, mode.method].filter(Boolean).map(([selector]) => find(selector));
@@ -83,11 +85,14 @@ function inspectAuth(mode, contrast) {
     noDeletion: !(dialog ?? document.querySelector('#account-session'))
       .querySelector('#open-account-deletion, #account-deletion-settings-link, #account-deletion-link, #delete-account-form'),
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
-    submitGap: Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * 1.5) <= 1,
+    submitGap: Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * fieldSpace) <= 1,
     actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
     // The underline above a label stays farther away than the label's own line (#952).
     fieldGap: inputs.slice(1).every((input, i) =>
-      Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * 1.5) <= 1),
+      compact && i === 0
+        ? box(inputs[i]).bottom <= box(find('#registration-resend')).top &&
+          box(find('#registration-resend')).bottom <= box(input).top
+        : Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * fieldSpace) <= 1),
     account: account && accountRow ? {
       text: account.textContent.trim(), prompt: accountRow.firstElementChild.textContent.trim(),
       leading: leading(account),
@@ -96,9 +101,9 @@ function inspectAuth(mode, contrast) {
       contrast: contrast(getComputedStyle(account).color, host),
       promptContrast: contrast(getComputedStyle(accountRow.firstElementChild).color, host),
       fits: accountRow.scrollWidth <= accountRow.clientWidth + 1 && account.scrollWidth <= account.clientWidth + 1,
-      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - 1.5 * unit) <= 1,
+      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - (compact ? 1.25 : 1.5) * unit) <= 1,
     } : null,
-    heading: Math.abs(gap(lead ?? heading, form) - 2 * unit) <= 1 &&
+    heading: Math.abs(gap(lead ?? heading, form) - (compact ? 1 : 2) * unit) <= 1 &&
       getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
       (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center'),
     columnWidth: bounds.width,
@@ -125,14 +130,19 @@ function inspectAuth(mode, contrast) {
       const reveal = el.querySelector('.vk-ui-field__reveal button');
       // Chrome serializes the computed inset shadow as color, offsets, blur, spread, inset.
       const line = /^(.*) 0px -(\d+)px 0px 0px inset$/.exec(paint.boxShadow);
+      const cells = [...el.querySelectorAll('.vk-ui-otp__indicators > span')];
+      const otp = input.id === 'registration-code';
+      const cell = cells.length && getComputedStyle(cells[0]);
       const clear = 'rgba(0, 0, 0, 0)';
       return { height: box(input).height, focused,
-        underline: el.parentElement.classList.contains('vk-ui-field--underline') &&
+        underline: otp ? cells.length === 6 && input.inputMode === 'numeric' &&
+          input.autocomplete === 'one-time-code' && cells.every(c => box(c).width > 0 &&
+            box(c).left >= box(el).left - 1 && box(c).right <= box(el).right + 1) : el.parentElement.classList.contains('vk-ui-field--underline') &&
           style.backgroundColor === clear && (autofill ? paint.backgroundClip === 'text' : paint.backgroundColor === clear) &&
           [style, paint].every(s => s.borderWidth === '0px' && (s.outlineStyle === 'none' || s.outlineWidth === '0px') &&
             s.borderRadius === '0px' && s.backgroundImage === 'none') && style.boxShadow === 'none' &&
           sameColumn(input),
-        lineWidth: Number(line?.[2]), lineContrast: line ? contrast(line[1], host) : 0,
+        lineWidth: cell ? parseFloat(cell.borderBottomWidth) : Number(line?.[2]), lineContrast: cell ? contrast(cell.borderBottomColor, host) : line ? contrast(line[1], host) : 0,
         textContrast: contrast(getComputedStyle(label).color, host),
         inputContrast: contrast(autofill ? paint.webkitTextFillColor : paint.color, host),
         placeholderContrast: focused ? contrast(getComputedStyle(input, '::placeholder').color, host) : null,

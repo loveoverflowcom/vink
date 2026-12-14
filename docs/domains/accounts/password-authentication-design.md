@@ -18,9 +18,9 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
     #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → Đăng nhập (Filled)
                              Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text)
     #registration-email      Email → Gửi mã xác minh (Filled)
-    #password-register       Mã xác minh → Tên đăng nhập → Mật khẩu → Tạo tài khoản (Filled)
+    #password-register       Email / Đổi email → Mã xác minh → Hạn mã / Gửi lại mã
+                             Tên đăng nhập → Mật khẩu → Tạo tài khoản (Filled)
                              Đã có tài khoản? Đăng nhập (Text)
-                             Gửi lại mã / Dùng email khác
     #sign-in-email           Email → Gửi mã đăng nhập (Filled) → Dùng mật khẩu (Tonal, khóa)
     #sign-in-code            Mã → Đăng nhập → Gửi lại mã / Dùng email khác → Dùng mật khẩu
     #pen-name-form           chỉ khi máy chủ yêu cầu: Bút danh + trợ giúp → Lưu bút danh
@@ -36,7 +36,7 @@ Nút Filled và Tonal cùng trục, mỗi nút một hàng toàn chiều rộng,
 Hai trường mật khẩu khách dùng biểu tượng người/khóa và nút hiện/ẩn riêng ở cuối ô mật khẩu.
 Từ đăng ký, chọn Đăng nhập để về Login rồi chọn Dùng mã email khi cần.
 Từ [#576](https://github.com/loveoverflowcom/vink/issues/576), vùng Auth chỉ trình bày các tác vụ
-đăng nhập, tạo tài khoản và bút danh hiện có. Bút danh giữ thao tác thoát phiên ngoài form.
+đăng nhập, tạo tài khoản và bút danh hiện có. Khi chọn bút danh, mở mục Tài khoản ngoài form để đăng xuất.
 Cuộn theo trang; ở 200% ưu tiên reflow, lỗi và hành động tới được bằng bàn phím.
 
 **Biểu tượng hành động · R5 (#625, #699).** Key (chìa khóa) đứng trước Đăng nhập, bao gồm gửi mật khẩu/mã,
@@ -67,6 +67,17 @@ Trường xác nhận trong [luồng xóa tài khoản](account-deletion-design.
 Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi tên đăng nhập, mật khẩu
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
+
+**Đăng ký và mã email.** Bước hoàn tất đăng ký dùng khoảng cách 16 px sau tiêu đề,
+giữa tên đăng nhập và mật khẩu và trước nút chính. Hàng chuyển tài khoản cách nút chính 20 px ở cỡ mặc định.
+Chỉ hiện hướng dẫn cho trường có lỗi. Đổi email mở trường trống và bỏ đếm ngược cục bộ
+của lượt cũ. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút Gửi lại mã hiển thị số giây.
+Mã sai còn lượt cho sửa ngay. Nếu phiên xác minh đã đóng, khóa ô mã, chuyển focus tới
+Lấy mã mới và giữ đường đăng nhập. Phản hồi chung không xác nhận email đã đăng ký.
+
+Đăng ký và đăng nhập bằng email dùng OtpField gồm sáu ô viền riêng và một input
+cho bàn phím, tự điền, chọn chữ và dán cả mã. Bỏ khoảng trắng khi dán, giữ số 0 đầu.
+Không áp dụng thay đổi này cho khôi phục mật khẩu hoặc xóa tài khoản.
 
 **Interaction và accessibility.** `GuestAuth` dùng chung cho `/toi` và Reader. Nút Text và
 Tonal đổi mode tới đích xác định, đưa focus tới ô đầu. Các mode cùng một URL.
