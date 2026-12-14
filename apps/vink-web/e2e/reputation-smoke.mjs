@@ -552,6 +552,8 @@ async function pendingBoards(page, args, check) {
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
   for (const [board, calendar] of [['rating','week'], ['growth','week'], ['growth','month']]) {
     const path = '/api/v1/reputation/boards/' + board + '/' + calendar;
+    const controlsTop = "document.querySelector('.vk-ranking-metrics').getBoundingClientRect().top";
+    let pendingTop;
     const held = await holdAnswer(page, 'GET', path);
     try {
       const query = board === 'rating' ? '' : '&board=growth' + (calendar === 'month' ? '&calendar=month' : '');
@@ -579,9 +581,11 @@ async function pendingBoards(page, args, check) {
     } finally {
       await page.eval('delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text');
       await page.viewport(1440,820);
+      pendingTop = await page.eval(controlsTop);
       await held.finish(false,true);
     }
     await page.waitFor(rows + ' > 0 && !document.querySelector(".vk-rep-board [role=progressbar]")', 'pending board resolves');
+    check(Math.abs(await page.eval(controlsTop) - pendingTop) <= 1, 'controls stay in place after loading');
   }
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors', value:'active'}]});
   check(await page.eval(`(() => {

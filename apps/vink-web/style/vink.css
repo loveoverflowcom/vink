@@ -2168,6 +2168,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   flex: 1 0 auto;
 }
 .vk-main:has(.vk-rep-board__state:not([data-footer])) > .vk-discovery { inline-size: 100%; }
+/* Flex siblings do not collapse margins. The mode row already supplies the full gap. */
+.vk-discovery-mode-row + .vk-ranking-controls { margin-block-start: 0; }
 .vk-rep-sentinel { block-size: 1px; }
 .vk-search-scopes a {
   min-inline-size: 0;
