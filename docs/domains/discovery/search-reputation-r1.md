@@ -179,6 +179,9 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
     (không đổi mặc định URL `/?mode=ranking` -> Rating).
   - Hai ô metric dùng cùng kích thước/bo góc (`min-block-size: 60px`, `radius-lg` 20 px, gap `space-3` 12 px),
     nền tonal dịu hơn baseline và không viền tím nặng khi chọn/hover (giữ `:focus-visible` và `forced-colors`).
+    Khi màn hình thấp (cao tối đa 720px) và nhóm hẹp (tối đa 23em), giữ hai ô cạnh nhau,
+    cách nhau tối đa 8px. Căn giữa biểu tượng và nhãn trong mỗi ô, đệm dọc 8px và ngang 6px
+    để chữ 200% ở 320px vẫn đủ chỗ cho hai dòng.
   - Căn trái chữ tab “Tất cả” thẳng trục với H1 “Khám phá” trong hàng chế độ Khám phá (giữ target ≥ 48 px,
     không ảnh hưởng `.vk-profile-modes`).
   - Bộ chọn kỳ “Tuần này / Tháng này” (chỉ hiện ở Đang lên) dùng capsule tonal bo tròn liền mép (`radius-full`,

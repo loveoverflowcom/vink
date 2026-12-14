@@ -2160,9 +2160,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #profile-an-help-dialog .vk-ui-dialog__actions,
 #ranking-growth-help-dialog .vk-ui-dialog__actions { padding-block-start: 0; }
 /* Let the rowless board use the space left by the actual controls, including wrapped periods. */
-.vk-main:has(.vk-rep-board__state:not([data-footer])),
-.vk-discovery:has(.vk-rep-board__state:not([data-footer])),
-.vk-rep-board:has(> .vk-rep-board__state:not([data-footer])) {
+:is(.vk-main, .vk-discovery, .vk-rep-board):has(.vk-rep-board__state:not([data-footer])) {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;

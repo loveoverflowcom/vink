@@ -156,7 +156,7 @@ async function rankingVisuals(page, args, check, view) {
     const expectColumns = width >= 834 && scale === '100';
     const expectWeek = view === 'growth-week';
     const expectGrowth = view !== 'rating';
-    const results = await page.eval(`(${inspectRanking})(${expectGrowth}, ${expectWeek}, ${expectColumns})`);
+    const results = await page.eval(`(${inspectRanking})(${expectGrowth}, ${expectWeek}, ${expectColumns}, (${rankingColors})())`);
     const scene = [view, width, theme, scale].join('-');
     for (const [assertion, result] of Object.entries(results)) check(result, scene + ': ' + assertion);
     const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -166,7 +166,25 @@ async function rankingVisuals(page, args, check, view) {
   await page.eval('delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme');
 }
 
-function inspectRanking(growth, week, wide) {
+function rankingColors() {
+  const parseChannels = (css) => {
+    const srgb = css.match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255];
+    return (css.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+  };
+  const luminance = (css) => parseChannels(css).reduce((sum, channel, index) => {
+    const value = channel / 255;
+    return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
+      [0.2126, 0.7152, 0.0722][index];
+  }, 0);
+  const contrast = (ink, paper) => {
+    const colors = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
+    return (colors[0] + 0.05) / (colors[1] + 0.05);
+  };
+  return { luminance, contrast };
+}
+
+function inspectRanking(growth, week, wide, { luminance, contrast }) {
   const growthTile = document.querySelector('#ranking-metric-growth');
   const ratingTile = document.querySelector('#ranking-metric-rating');
   const tile = growth ? growthTile : ratingTile;
@@ -198,20 +216,6 @@ function inspectRanking(growth, week, wide) {
     const color = style(probe).color;
     probe.remove();
     return color;
-  };
-  const parseChannels = (css) => {
-    const srgb = css.match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
-    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255];
-    return (css.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
-  };
-  const luminance = (css) => parseChannels(css).reduce((sum, channel, index) => {
-    const value = channel / 255;
-    return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
-      [0.2126, 0.7152, 0.0722][index];
-  }, 0);
-  const contrast = (ink, paper) => {
-    const colors = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
-    return (colors[0] + 0.05) / (colors[1] + 0.05);
   };
   const h1 = document.querySelector('#explore-heading h1');
   const allTab = document.querySelector('#explore-mode-works');
@@ -356,6 +360,10 @@ async function assertRankingHelpKeyboard(page, check, args) {
           check(contrast.every(v=>v.ratio>=4.5) && contrast.some(v=>v.focused && v.outline==='solid' && v.outlineWidth>=2), 'short viewport '+theme+' text contrast and focused outline '+JSON.stringify(contrast));
         }
         await page.eval(`if (${JSON.stringify(savedTheme)} === null) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=${JSON.stringify(savedTheme)}`);
+        check(typography.every(({link, lines, icon}) => [icon, ...lines].every(rect =>
+          rect.left >= link.left + 5 && rect.right <= link.right - 5 &&
+          rect.top >= link.top + 7 && rect.bottom <= link.bottom - 7)),
+          'short viewport keeps text and icons clear of rounded edges');
         console.log('ranking short typography '+JSON.stringify(typography));
         check(typography.length===2 && Math.abs(typography[0].link.width-typography[1].link.width)<1 && Math.abs(typography[0].link.top-typography[1].link.top)<1 && typography.every(v=>v.fontSize==='32px' && v.icon.width>0 && v.icon.height>0 && v.scrollWidth<=v.clientWidth+1 && v.lines.length===2 && v.lines.every(r=>r.left>=v.link.left && r.right<=v.link.right && r.top>=v.link.top && r.bottom<=v.link.bottom)), 'short viewport equal tiles retain whole labels and glyphs without overflow '+JSON.stringify(typography));
       }
@@ -510,7 +518,7 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
   await page.waitFor(`scrollY === 0 && !(${rankingContextVisible})`, 'top context settled after ranking scroll matrix');
 }
 
-function pendingGeometry() {
+function pendingGeometry({ contrast }) {
   const board = document.querySelector('.vk-rep-board');
   const slot = board.querySelector('.vk-rep-board__state').getBoundingClientRect();
   const arcs = board.querySelectorAll('[role=progressbar]');
@@ -525,25 +533,18 @@ function pendingGeometry() {
     iterations: getComputedStyle(arcs[0].querySelector('svg')).animationIterationCount,
   };
   if (track) {
-    const canvas = document.createElement('canvas').getContext('2d');
-    function luminance(color) {
-      canvas.fillStyle = color;
-      canvas.fillRect(0, 0, 1, 1);
-      const [r,g,b] = Array.from(canvas.getImageData(0,0,1,1).data, c => {
-        const v = c / 255;
-        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
-      });
-      return .2126*r + .7152*g + .0722*b + .05;
-    }
-    const contrast = (a,b) => Math.max(a/b,b/a);
     const active = getComputedStyle(track.querySelector('[aria-current=page]'));
     const other = getComputedStyle(track.querySelector('a:not([aria-current])'));
     let surface = track.parentElement;
     while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)' && surface.parentElement) surface = surface.parentElement;
-    const bg = luminance(getComputedStyle(surface).backgroundColor);
-    const bar = luminance(getComputedStyle(track).backgroundColor);
-    const pill = luminance(active.backgroundColor);
-    result.ratios = [contrast(bar,bg), contrast(pill,bar), contrast(pill,luminance(active.color)), contrast(bar,luminance(other.color))];
+    const bar = getComputedStyle(track).backgroundColor;
+    const pill = active.backgroundColor;
+    result.ratios = {
+      track: contrast(bar, getComputedStyle(surface).backgroundColor),
+      selected: contrast(pill, bar),
+      activeText: contrast(active.color, pill),
+      inactiveText: contrast(other.color, bar),
+    };
   }
   return result;
 }
@@ -567,13 +568,13 @@ async function pendingBoards(page, args, check) {
           await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.dataset.text='${scale}'; scrollTo(0,0)`);
           const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
           writeFileSync(join(dirname(args.state), 'pending-' + scene + '.png'), Buffer.from(data, 'base64'));
-          const g = await page.eval(`(${pendingGeometry})()`);
+          const g = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
           console.log('pending ' + scene + ' ' + JSON.stringify(g));
           check(g.count === 1 && g.name === 'Đang tải bảng xếp hạng' && g.iterations === '0' &&
             g.size.every(v => v === 36) && g.height >= 88 && Math.abs(g.dx) <= 1 && Math.abs(g.dy) <= 1,
             scene + ' single static loader centered in results');
           if (board === 'growth') {
-            const [,selected,activeText,inactiveText] = g.ratios;
+            const { selected, activeText, inactiveText } = g.ratios;
             check(selected >= 3 && activeText >= 4.5 && inactiveText >= 4.5, scene + ' period contrast');
           }
         }
@@ -673,7 +674,7 @@ export async function reputation(page, { args, check }) {
       await page.click('.vk-rep-board button');
       check(await append.held() === 200, 'cursor retry held');
       pendingScroll = await page.eval('scrollY');
-      const footer = await page.eval(`(${pendingGeometry})()`);
+      const footer = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
       check(footer.count === 1 && footer.name === 'Đang tải thêm tác giả' && footer.size.every(v => v === 24) &&
         footer.height <= 64 && Math.abs(footer.dx) <= 1 && Math.abs(footer.dy) <= 1 &&
         JSON.stringify(await page.eval(links)) === JSON.stringify(before), 'compact append retains ranked authors');
