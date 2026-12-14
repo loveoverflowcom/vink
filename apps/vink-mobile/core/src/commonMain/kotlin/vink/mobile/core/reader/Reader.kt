@@ -4,12 +4,15 @@ import vink.mobile.core.Document
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
 
+/** A completed read, including failures without an answer about visibility. */
+sealed interface ReaderResult
+
 /**
  * The four answers of `GET /api/v1/works/{work_id}/reader` (`ReaderResponse.status`). The
  * backend owns visibility: this model records which answer came back and never decides it.
  * A request that produced no answer is a [ReadFailure], not one of these.
  */
-sealed interface ReaderOutcome {
+sealed interface ReaderOutcome : ReaderResult {
     val workId: WorkId
 
     /** The public revision, with its document and author projection as the contract sends them. */
@@ -37,7 +40,7 @@ sealed interface ReaderOutcome {
  * Why a Reader request produced no [ReaderOutcome]. A failure says nothing about the work's
  * visibility, so it never stands in for [ReaderOutcome.Hidden] or another replacement page.
  */
-sealed interface ReadFailure {
+sealed interface ReadFailure : ReaderResult {
     /** `404`: no public work lives at this id (never public, removed, or deleted while private). */
     data object NotFound : ReadFailure
 

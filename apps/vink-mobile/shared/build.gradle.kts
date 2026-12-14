@@ -15,6 +15,31 @@ plugins {
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
 if (nativeTargets) apply(plugin = "com.android.library")
 
+// Use the compiler only at build time. Limit generation to Reader and its transitive types.
+val wireVersion = "7.2.2"
+val wireCompiler by configurations.creating { isCanBeConsumed = false }
+dependencies { wireCompiler("com.squareup.wire:wire-compiler:$wireVersion") }
+
+val contract = layout.projectDirectory.dir("../../../services/vink-app/contracts/http/v1")
+val generateReaderProtos by tasks.registering(JavaExec::class) {
+    val schema = contract.dir("proto")
+    val output = layout.buildDirectory.dir("generated/reader")
+    inputs.files(schema.asFileTree.matching { include("**/*.proto") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(output)
+    classpath = wireCompiler
+    mainClass.set("com.squareup.wire.WireCompiler")
+    args(
+        "--proto_path=${schema.asFile}",
+        "--kotlin_out=${output.get().asFile}",
+        "--includes=vink.product.publication.v1.ReaderResponse",
+        "vink/product/publication/v1/publication.proto",
+        "vink/product/common/v1/common.proto",
+        "vink/product/writing/v1/writing.proto",
+    )
+    doFirst { output.get().asFile.deleteRecursively() }
+}
+
 kotlin {
     jvm("desktop") { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     if (nativeTargets) {
@@ -23,7 +48,9 @@ kotlin {
         iosSimulatorArm64()
     }
     sourceSets {
+        commonMain { kotlin.srcDir(generateReaderProtos) }
         commonMain.dependencies {
+            implementation("com.squareup.wire:wire-runtime:$wireVersion")
             api(project(":core"))
             implementation(project(":ui"))
         }
@@ -101,3 +128,10 @@ val verifyDependencyGraph by tasks.registering {
 }
 
 tasks.named("check") { dependsOn(verifyDependencyGraph) }
+
+tasks.named<Test>("desktopTest") {
+    val fixtures = contract.dir("fixtures")
+    inputs.files(fixtures.asFileTree.matching { include("reader.*.pb") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("vink.readerFixtures", fixtures.asFile.absolutePath)
+}
