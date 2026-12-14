@@ -182,10 +182,18 @@ từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. L
 luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không
 chứng minh phép kiểm đã chạy.
 
-`ui-cmp-macos` được chọn riêng theo diff Git của PR hoặc push. Job chạy khi
-diff chạm CMP Desktop Preview, module dùng chung, tài nguyên hoặc fixture mà
-phép kiểm Desktop đọc. Các lượt `full` do fallback, nhãn, lịch hoặc chạy thủ công
-vẫn áp dụng điều kiện diff này. Lịch và lượt chạy thủ công không có diff nên bỏ qua job.
+[Planner](../../xtask/src/changed/rules.rs) chọn `ui-preview cmp verify` (job `ui-cmp`)
+cho `apps/vink-mobile/**`, `packages/ui-system/cmp/**`, `apps/vink-preview/cmp/**` và
+`apps/vink-web/behavior/read-lifecycle-*.json`. Mobile còn chọn `verify static repo` để
+kiểm ranh giới package. [Lane CMP](../../xtask/src/ui_preview.rs) chạy test Desktop/JVM
+và hai guard Gradle của `:core` và `:shared`.
+
+[CI](../../.github/scripts/ci.py) chọn riêng `ui-cmp-macos` theo diff Git của PR hoặc push.
+Job chạy lại lane Desktop cho hai thư mục CMP, `apps/vink-mobile/{core,shared}/`, tài nguyên
+và fixture liên quan. Chỉ sửa hướng dẫn ở gốc mobile, host diagnostic native hay mã trong
+`src/android*/`, `src/ios*/` thì không kích hoạt job này. Các lượt `full` cũng áp dụng điều
+kiện diff. Lịch và lượt chạy thủ công không có diff nên bỏ qua job. Khi cần bằng chứng
+native, chạy thêm [lệnh theo target](../../apps/vink-mobile/AGENTS.md#fastest-local-verify).
 
 Job Web trên GitHub đặt `CARGO_PROFILE_DEV_DEBUG=0` và
 `CARGO_PROFILE_DEV_INCREMENTAL=false`. Binary và WASM dev nhẹ hơn, đổi lại

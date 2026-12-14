@@ -1,35 +1,34 @@
 ## Entry points
 
-Sản phẩm mobile gồm hai module thư viện, chưa có app shell Android/iOS. [`:core`](core/src/commonMain/kotlin/vink/mobile/core)
-giữ định danh, model và state thuần Kotlin; model Đọc công khai ở [Reader.kt](core/src/commonMain/kotlin/vink/mobile/core/reader/Reader.kt),
-ticket và vòng đời đọc ở [ReadOwner.kt](core/src/commonMain/kotlin/vink/mobile/core/lifecycle/ReadOwner.kt). [`:shared`](shared/build.gradle.kts)
-giữ adapter (`vink.mobile.shared.data`), runtime (`.runtime`) và UI Compose (`.ui`), mỗi lớp một package. Chỉ có một build Gradle ở [packages/ui-system/cmp](../../packages/ui-system/cmp/settings.gradle.kts),
-nơi `projectDir` trỏ về đây.
+[Gradle chung](../../packages/ui-system/cmp/settings.gradle.kts) trỏ tới hai thư viện sản phẩm, chưa có app shell.
+- `:core` giữ [model và state Đọc](core/src/commonMain/kotlin/vink/mobile/core/reader) cùng [ReadOwner](core/src/commonMain/kotlin/vink/mobile/core/lifecycle/ReadOwner.kt).
+- App → [`:shared`](shared/build.gradle.kts) → `:core`. Trong `vink.mobile.shared`, UI gọi runtime, runtime gọi data.
+  Chỉ `.data` dùng Wire, message sinh và HTTP. `.ui` dùng `:ui` và khi cần `:patterns`. Xem [hướng dẫn từng PR](../../.agents/skills/vink-cmp-mobile/references/product-mobile.md).
 
 ## Authoritative contracts
 
-Chiều phụ thuộc: app → `:shared` → `:core`; UI của `:shared` → `:patterns`/`:ui` và chỉ đọc data qua runtime.
-Model Reader theo [ReaderResponse](../../services/vink-app/contracts/http/v1/proto/vink/product/publication/v1/publication.proto)
-và [VDR-DOCUMENT-SOURCE-FORMAT@r2](../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml).
-Backend sở hữu quyền công khai; trang thay thế chỉ mang dữ kiện hợp đồng cho phép ([Xuất bản](../../docs/domains/publication/README.md)).
-Vòng đời đọc theo [vector Quint của Web](../vink-web/behavior/README.md) và `ReadOwner` Rust; không thêm paging vào Reader một bài.
+Dùng [ReaderResponse](../../services/vink-app/contracts/http/v1/proto/vink/product/publication/v1/publication.proto)
+và [fixture nhị phân](../../services/vink-app/contracts/http/v1/fixtures) tại nguồn. Giữ nguyên [source](../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml).
+[Backend](../../docs/domains/publication/README.md) quyết định quyền công khai và dữ liệu trang thay thế.
+
+Mỗi mount tạo owner riêng. Chỉ `Started` phát request, lưu owner mới trước khi gửi. `Joined` giữ intent gốc.
+Gọi `finish(ticket)` trên owner hiện hành, bỏ qua nếu trả `null`. Trong cùng lần cập nhật, giữ owner
+trả về và kiểm [isAnsweredBy](core/src/commonMain/kotlin/vink/mobile/core/reader/ReaderTicket.kt) trước khi áp dụng outcome.
+Sai bài là lỗi hợp đồng. Chỉ giữ owner, ticket và nội dung trong RAM, không dùng `rememberSaveable`
+hay lưu ra đĩa. Sau process death, mount mới và đọc lại.
 
 ## Do not hand-edit & boundaries
 
-`:core` không dùng Compose, HTTP, Protobuf, `:ui`/`:shared`, và ngoài test không gọi API nền tảng.
-UI không đi tắt tới data, message sinh ra hay HTTP, kể cả bằng tên fully qualified. Package phải khớp thư mục.
-[checks::mobile](../../xtask/src/checks/mobile.rs) kiểm mã nguồn. `verifyDependencyGraph` của từng module kiểm đồ thị đã resolve:
-`:core` chỉ có thư viện chuẩn Kotlin; `:shared` tới `:core` và `:ui`, không kéo Preview hay diagnostics.
-Thêm field cho trang thay thế cần quyết định về dữ liệu công khai.
+Package khớp đường dẫn. Mã sản phẩm `:core` chỉ dùng Kotlin stdlib, không gọi API nền tảng.
+[Guard nguồn](../../xtask/src/checks/mobile.rs) kiểm cả tên đầy đủ. `verifyDependencyGraph` kiểm classpath
+đã resolve, chặn thư viện ngoài ở `:core` và Preview/diagnostics ở `:shared`.
 
 ## Fastest local verify
-
-Từ gốc repo: test JVM và guard đồ thị chỉ cần JDK 17+; guard mã nguồn chạy cùng `verify static repo`.
 
 ```sh
 packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :core:check :shared:check
 ./tools/local-budget run -- cargo xtask verify static repo
 ```
 
-Trên macOS thêm `-Pvink.ui.nativeTargets=true` và các task `:core:iosSimulatorArm64Test`, `:core:compileKotlinIosArm64`,
-`:shared:compileTestKotlinIosSimulatorArm64`; Android cần SDK cho `:shared:compileDebugKotlinAndroid`.
+Chạy từ gốc repo với JDK 17+ và Python 3.13+ cho launcher trên macOS. [Kiểm iOS và Android](../../.agents/skills/vink-cmp-mobile/references/product-mobile.md#kiểm-chứng)
+dùng `-Pvink.ui.nativeTargets=true`. Ghi SHA, lệnh, target và kết quả. Thiếu SDK/Xcode ghi `NOT_RUN` cùng điều kiện chạy lại.
