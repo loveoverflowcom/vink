@@ -306,6 +306,7 @@ async function fileFromReview(page, appDb, {work, revision, version, reason, exe
     await page.eval(`document.querySelector('${field}').scrollIntoView({block:'center'})`);
     await page.capture('appeal-reason-390-dark-200', {requiredTargets:[field, submit]});
     await fill(page, field, 'ế'.repeat(2001));
+    await page.waitFor("document.querySelector('#review-reason-count')?.textContent.includes('2.001 / 2.000')", 'reason counter shows the overrun without truncating input');
     await touchClick(page, submit);
     await page.waitFor("document.querySelector('#desk-review-feedback')?.textContent.includes('Lý do chưa hợp lệ')", 'validation feedback from App after Chrome emulated touch');
     await page.send('Emulation.clearDeviceMetricsOverride');
@@ -853,6 +854,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'attention', 'needs_admin uses attention tone');
     assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content :is([id^=file-appeal],[id^=start-appeal])'))"), false, 'no appeal action for needs_admin');
     assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
+    assert.ok(await page.eval("document.querySelector('#review-verdict').innerText.includes('Chưa có quyết định')"));
     await page.capture('evaluator-needs-admin-desk');
     await page.eval("document.documentElement.dataset.theme='dark'");
     await page.capture('review-needs-admin-dark', {requiredTargets:['#review-work']});

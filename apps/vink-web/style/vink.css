@@ -4353,6 +4353,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-review__appeal { display: grid; gap: var(--vk-space-2); }
 .vk-review__appeal .vk-review-appeal { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
 .vk-review-field { min-inline-size: 0; }
+.vk-review-field__count { margin: 0; text-align: end; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
 /* Actions are as wide as their labels, on one row, the main action first; they stack full width
    only when the card is narrow, which a 200% text size also reaches (rem scales with it). */
 .vk-review-actions { --vk-ui-control-radius: var(--vk-radius-control-48); display: flex; flex-wrap: wrap; gap: var(--vk-space-3); min-inline-size: 0; }
