@@ -996,7 +996,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       const button = ${q('#sign-in-complete')};
       const note = document.getElementById(button.getAttribute('aria-describedby'));
       return button.getAttribute('aria-busy') === 'true' && !!button.querySelector('.vk-ui-arc') &&
-        note?.textContent.includes('Đang kiểm tra mã') && getComputedStyle(note).clipPath !== 'none';
+        note?.textContent.includes('Đang xác minh mã') && getComputedStyle(note).clipPath !== 'none';
     })()`), 'F-18 Reader uses the shared pending spinner with a visually hidden description');
     await page.click('#reader-auth-close');
     await page.waitFor(`!${isOpen} && ${active(REPLY_SEND.slice(1))}`, 'dismiss the live request; focus returns to the reply trigger');
