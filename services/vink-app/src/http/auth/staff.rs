@@ -663,7 +663,9 @@ async fn complete_sign_in(
     let session = match client.complete_staff_sign_in(&handle, &code).await {
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
-        Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed) | SignIn::RegistrationRequired(_)) => {
+        Ok(
+            SignIn::Refused(ChallengeRefusal::ChallengeClosed) | SignIn::RegistrationRequired(_),
+        ) => {
             return Ok(cleared(ApiError::ChallengeClosed));
         }
         Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {

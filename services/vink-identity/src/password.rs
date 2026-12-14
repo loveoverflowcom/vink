@@ -390,7 +390,11 @@ mod tests {
     async fn legacy_ten_character_passwords_still_verify_on_sign_in() {
         let legacy = Password::parse_for_sign_in("mậtkhẩuđẹp").unwrap();
         let hash = hash_password(&legacy).unwrap();
-        assert!(verify_sign_in(Some(hash.clone()), "mậtkhẩuđẹp").await.unwrap());
+        assert!(
+            verify_sign_in(Some(hash.clone()), "mậtkhẩuđẹp")
+                .await
+                .unwrap()
+        );
         let nfd: String = "mậtkhẩuđẹp".nfd().collect();
         assert!(verify_sign_in(Some(hash.clone()), &nfd).await.unwrap());
         assert!(!verify_sign_in(Some(hash), "mậtkhẩusai").await.unwrap());

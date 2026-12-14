@@ -621,7 +621,12 @@ fn GuestLogin(
 #[component]
 fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
     let (prompt, id, label, leading) = if to_login {
-        ("Đã có tài khoản?", "use-password", "Đăng nhập", IconName::Key)
+        (
+            "Đã có tài khoản?",
+            "use-password",
+            "Đăng nhập",
+            IconName::Key,
+        )
     } else {
         (
             "Chưa có tài khoản?",
@@ -1031,15 +1036,15 @@ mod registration_tests {
 
     #[test]
     fn registration_counts_normalized_characters_and_keeps_spaces() {
-        assert_eq!(validate_registration(" A.1_ ", "  Mùa hạ bên hiên  "), Ok(()));
+        assert_eq!(
+            validate_registration(" A.1_ ", "  Mùa hạ bên hiên  "),
+            Ok(())
+        );
         assert_eq!(
             validate_registration("a.b", &"e\u{301}".repeat(14)),
             Err(AuthError::InvalidPassword)
         );
-        assert_eq!(
-            validate_registration("a.b", &"e\u{301}".repeat(15)),
-            Ok(())
-        );
+        assert_eq!(validate_registration("a.b", &"e\u{301}".repeat(15)), Ok(()));
         assert_eq!(validate_registration("a.b", &"ế".repeat(128)), Ok(()));
         assert_eq!(
             validate_registration("a.b", &"ế".repeat(129)),

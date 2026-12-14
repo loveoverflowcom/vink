@@ -755,7 +755,8 @@ impl IdentityClient {
                 serde_json::from_slice::<WireVerifyRegistration>(&bytes).map_err(|_| malformed)?
             }
             Some(RpcCodec::Protobuf) => {
-                let pb = rpc_pb::VerifyRegistrationResponse::decode(bytes).map_err(|_| malformed)?;
+                let pb =
+                    rpc_pb::VerifyRegistrationResponse::decode(bytes).map_err(|_| malformed)?;
                 wire_verify_registration_from_proto(pb).ok_or(malformed)?
             }
             None => return Err(malformed),

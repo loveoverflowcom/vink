@@ -776,13 +776,12 @@ async fn revoke_registration(
         .await?;
         let authority = &state.inner.authority;
         authority.require(Method::EmailCodeAndPassword)?;
-        let revoked = if let Some(token) =
-            RegistrationToken::parse(request.registration_token.expose())
-        {
-            authority.revoke_registration(&token).await?
-        } else {
-            false
-        };
+        let revoked =
+            if let Some(token) = RegistrationToken::parse(request.registration_token.expose()) {
+                authority.revoke_registration(&token).await?
+            } else {
+                false
+            };
         let answer = RevokeRegistrationResponse { revoked };
         Ok(wire::encode_success(
             StatusCode::OK,

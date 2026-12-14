@@ -278,29 +278,33 @@ fn RegistrationVerifyStage(
     let resend = move |_| {
         resend_error.set(None);
         let email = address.get_untracked();
-        session.dispatch(epoch, Command::RequestRegistrationCode(email), move |outcome| {
-            if challenge.try_get_untracked().is_none() {
-                return;
-            }
-            match outcome {
-                Ok(Reply::Challenge(expires)) => {
-                    error.set(None);
-                    resend_error.set(None);
-                    challenge.update(|state| {
-                        state.revision += 1;
-                        state.expires = Some(expires);
-                    });
+        session.dispatch(
+            epoch,
+            Command::RequestRegistrationCode(email),
+            move |outcome| {
+                if challenge.try_get_untracked().is_none() {
+                    return;
                 }
-                Err(failure) => {
-                    if failure.uncertain() {
-                        challenge.update(|state| state.expires = None);
-                        digits.clear();
+                match outcome {
+                    Ok(Reply::Challenge(expires)) => {
+                        error.set(None);
+                        resend_error.set(None);
+                        challenge.update(|state| {
+                            state.revision += 1;
+                            state.expires = Some(expires);
+                        });
                     }
-                    resend_error.set(Some(failure));
+                    Err(failure) => {
+                        if failure.uncertain() {
+                            challenge.update(|state| state.expires = None);
+                            digits.clear();
+                        }
+                        resend_error.set(Some(failure));
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
-        });
+            },
+        );
     };
 
     let code_problem = field_error(digits, error, code_error);
@@ -488,9 +492,7 @@ fn RegistrationAccountStage(
     let resend_waiting = session.retry_wait(Operation::RegistrationChallenge, now);
 
     let can_submit = move || {
-        result.get() == GuestResult::Ready
-            && reverify.get().is_none()
-            && !already_registered.get()
+        result.get() == GuestResult::Ready && reverify.get().is_none() && !already_registered.get()
     };
 
     let send_reverify = move || {
@@ -500,33 +502,37 @@ fn RegistrationAccountStage(
             on_change_email.run(());
             return;
         }
-        session.dispatch(epoch, Command::RequestRegistrationCode(email), move |outcome| {
-            if reverify.try_get_untracked().is_none() {
-                return;
-            }
-            match outcome {
-                Ok(Reply::Challenge(expires)) => {
-                    reverify_code.clear();
-                    reverify_error.set(None);
-                    let next_rev = match reverify.get_untracked() {
-                        Some(ReverifyState::EnterCode { revision, .. }) => revision + 1,
-                        _ => 1,
-                    };
-                    reverify.set(Some(ReverifyState::EnterCode {
-                        expires: Some(expires),
-                        revision: next_rev,
-                    }));
+        session.dispatch(
+            epoch,
+            Command::RequestRegistrationCode(email),
+            move |outcome| {
+                if reverify.try_get_untracked().is_none() {
+                    return;
                 }
-                Err(failure) => {
-                    if failure.uncertain() {
+                match outcome {
+                    Ok(Reply::Challenge(expires)) => {
                         reverify_code.clear();
-                        reverify.set(Some(ReverifyState::Prompt));
+                        reverify_error.set(None);
+                        let next_rev = match reverify.get_untracked() {
+                            Some(ReverifyState::EnterCode { revision, .. }) => revision + 1,
+                            _ => 1,
+                        };
+                        reverify.set(Some(ReverifyState::EnterCode {
+                            expires: Some(expires),
+                            revision: next_rev,
+                        }));
                     }
-                    reverify_error.set(Some(failure));
+                    Err(failure) => {
+                        if failure.uncertain() {
+                            reverify_code.clear();
+                            reverify.set(Some(ReverifyState::Prompt));
+                        }
+                        reverify_error.set(Some(failure));
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
-        });
+            },
+        );
     };
 
     let submit_reverify = move || {
@@ -537,44 +543,46 @@ fn RegistrationAccountStage(
             }
             return;
         };
-        session.dispatch(epoch, Command::VerifyRegistrationCode(code), move |outcome| {
-            if reverify.try_get_untracked().is_none() {
-                return;
-            }
-            match outcome {
-                Ok(Reply::RegistrationVerified {
-                    masked_email, ..
-                }) => {
-                    reverify_code.clear();
-                    masked_address.set(masked_email);
-                    reverify_error.set(None);
-                    error.set(None);
-                    reverified_notice.set(true);
-                    // Clearing `reverify` re-enables `#password-register-submit`; the Effect above
-                    // returns focus to it without auto-submitting account creation.
-                    reverify.set(None);
+        session.dispatch(
+            epoch,
+            Command::VerifyRegistrationCode(code),
+            move |outcome| {
+                if reverify.try_get_untracked().is_none() {
+                    return;
                 }
-                Err(AuthError::EmailAlreadyRegistered) => {
-                    reverify_code.clear();
-                    reverify.set(None);
-                    reverify_error.set(None);
-                    error.set(None);
-                    already_registered.set(true);
-                }
-                Err(failure) => {
-                    if failure == AuthError::ChallengeClosed {
+                match outcome {
+                    Ok(Reply::RegistrationVerified { masked_email, .. }) => {
                         reverify_code.clear();
-                        reverify.update(|state| {
-                            if let Some(ReverifyState::EnterCode { expires, .. }) = state {
-                                *expires = None;
-                            }
-                        });
+                        masked_address.set(masked_email);
+                        reverify_error.set(None);
+                        error.set(None);
+                        reverified_notice.set(true);
+                        // Clearing `reverify` re-enables `#password-register-submit`; the Effect above
+                        // returns focus to it without auto-submitting account creation.
+                        reverify.set(None);
                     }
-                    reverify_error.set(Some(failure));
+                    Err(AuthError::EmailAlreadyRegistered) => {
+                        reverify_code.clear();
+                        reverify.set(None);
+                        reverify_error.set(None);
+                        error.set(None);
+                        already_registered.set(true);
+                    }
+                    Err(failure) => {
+                        if failure == AuthError::ChallengeClosed {
+                            reverify_code.clear();
+                            reverify.update(|state| {
+                                if let Some(ReverifyState::EnterCode { expires, .. }) = state {
+                                    *expires = None;
+                                }
+                            });
+                        }
+                        reverify_error.set(Some(failure));
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
-        });
+            },
+        );
     };
 
     let display_masked = move || {

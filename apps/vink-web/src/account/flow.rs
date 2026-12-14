@@ -53,9 +53,7 @@ impl Operation {
             Self::EmailChallenge | Self::EmailCode => {
                 "Vink chưa mở đăng nhập bằng mã email trên hệ thống này."
             }
-            Self::RegistrationChallenge
-            | Self::RegistrationVerify
-            | Self::RegistrationRevoke => {
+            Self::RegistrationChallenge | Self::RegistrationVerify | Self::RegistrationRevoke => {
                 "Vink chưa mở đăng ký bằng email trên hệ thống này."
             }
             Self::DeletionChallenge | Self::ConfirmDeletion | Self::DeletionStatus => {
@@ -306,7 +304,9 @@ mod tests {
         let verify = gate.begin(Operation::RegistrationVerify, 0, 1_000).unwrap();
         assert!(gate.finish(verify, Some(&AuthError::ChallengeClosed), 2_000));
         assert_eq!(gate.wait(Operation::RegistrationChallenge, 2_000), None);
-        let issued_again = gate.begin(Operation::RegistrationChallenge, 0, 2_000).unwrap();
+        let issued_again = gate
+            .begin(Operation::RegistrationChallenge, 0, 2_000)
+            .unwrap();
         assert!(gate.finish(issued_again, None, 2_000));
         let submit = gate.begin(Operation::PasswordRegister, 0, 3_000).unwrap();
         assert!(gate.finish(submit, Some(&AuthError::RegistrationSessionExpired), 4_000));

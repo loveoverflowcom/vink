@@ -159,7 +159,12 @@ async fn cutover_fences_pending_mail_and_preserves_accounts_and_sessions(pool: P
     tx.commit().await.unwrap();
     assert_eq!(
         migration.await.unwrap().unwrap().applied,
-        [20261209000000, 20261210000000, 20261211000000, 20261214000000]
+        [
+            20261209000000,
+            20261210000000,
+            20261211000000,
+            20261214000000
+        ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
     assert_eq!(h.worker.run_once().await.unwrap(), 0);

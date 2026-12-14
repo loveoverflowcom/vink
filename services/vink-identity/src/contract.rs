@@ -240,7 +240,9 @@ impl ContractError {
             Self::CredentialRejected => "the session credential is not valid; nothing was changed",
             Self::AddressUnavailable => "the address cannot be used for this account",
             Self::InvalidUsername => "the username must be 3-30 ASCII characters (a-z, 0-9, _, .)",
-            Self::InvalidPassword => "the password must be 15-128 characters and not a common password",
+            Self::InvalidPassword => {
+                "the password must be 15-128 characters and not a common password"
+            }
             Self::UsernameTaken => "the username is already taken",
             Self::InvalidCredentials => "the current password was not verified",
             Self::InvalidCode => "the code did not verify",

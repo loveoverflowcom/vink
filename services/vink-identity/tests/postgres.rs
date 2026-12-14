@@ -75,6 +75,7 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261209000000,
             20261210000000,
             20261211000000,
+            20261214000000,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
@@ -119,6 +120,7 @@ async fn identity_owns_only_credential_and_session_tables(pool: PgPool) {
             "email_challenges",
             "mail_deliveries",
             "password_login_attempts",
+            "registration_sessions",
             "sessions"
         ]
     );

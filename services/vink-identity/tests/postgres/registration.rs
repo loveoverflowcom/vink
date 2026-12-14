@@ -164,17 +164,18 @@ pub(super) async fn register(
 #[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
 async fn deletion_rpc_rolls_back_a_valid_proof_and_returns_the_committed_receipt(pool: PgPool) {
     let rig = Rig::new(&pool);
+    // Provision an existing email-only account directly through the legacy store helper,
+    // since native HTTP sign-in routes new emails to Stage 3 password setup.
     let (login, login_code) = rig.sign_in_proof(EMAIL).await;
-    let (status, session) = rig
-        .rpc(
-            "/identity/v1/sign-in/complete",
-            json!({
-                "challenge": login.encode(), "code": login_code.expose()
-            }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    let account = session["subject"]["id"].as_str().unwrap();
+    let vink_identity::outcome::SignInOutcome::Authenticated(session) = rig
+        .store
+        .complete_sign_in(&login, &login_code)
+        .await
+        .unwrap()
+    else {
+        panic!("expected legacy email-only account sign-in");
+    };
+    let account = session.account_id.to_string();
     let (status, challenge) = rig
         .rpc(
             "/identity/v1/account-deletion/challenges",
@@ -347,17 +348,14 @@ async fn registration_proof_recovery_preserves_accounts_and_attempt_limits(pool:
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(refusal["error"]["code"], "challenge_closed");
 
+    // Provision a legacy email-only account directly through the store helper.
     let mail_only = "mail-only@example.test";
     let (login, answer) = rig.sign_in_proof(mail_only).await;
-    let (status, mail_owner) = rig
-        .rpc(
-            "/identity/v1/sign-in/complete",
-            json!({
-                "challenge": login.encode(), "code": answer.expose()
-            }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK);
+    let vink_identity::outcome::SignInOutcome::Authenticated(mail_owner) =
+        rig.store.complete_sign_in(&login, &answer).await.unwrap()
+    else {
+        panic!("expected legacy email-only account sign-in");
+    };
     let (mail_proof, answer) = prove(mail_only).await;
     let (status, refusal) = rig
         .rpc(
@@ -369,7 +367,7 @@ async fn registration_proof_recovery_preserves_accounts_and_attempt_limits(pool:
     assert_eq!(refusal["error"]["code"], "challenge_closed");
     let password_rows: i64 =
         sqlx::query_scalar("SELECT count(*) FROM account_passwords WHERE account_id = $1")
-            .bind(Uuid::parse_str(mail_owner["subject"]["id"].as_str().unwrap()).unwrap())
+            .bind(mail_owner.account_id)
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -1029,7 +1027,11 @@ async fn three_stage_registration_issues_30m_session_preserves_on_username_colli
     let otp = rig.code(&handle, "register_password").await;
 
     // Stage 2: wrong OTP is rejected without closing the challenge.
-    let wrong_code = if otp.expose() == "000000" { "000001" } else { "000000" };
+    let wrong_code = if otp.expose() == "000000" {
+        "000001"
+    } else {
+        "000000"
+    };
     let (status, bad) = rig
         .rpc(
             &format!("{PREFIX}/verify"),
@@ -1139,7 +1141,10 @@ async fn registration_session_expiry_and_revocation_refuse_completion_and_stage2
     assert_eq!(status, StatusCode::ACCEPTED);
     let challenge = issued["challenge"].as_str().unwrap().to_owned();
     let otp = rig
-        .code(&ChallengeHandle::parse(&challenge).unwrap(), "register_password")
+        .code(
+            &ChallengeHandle::parse(&challenge).unwrap(),
+            "register_password",
+        )
         .await;
     let (_, verified) = rig
         .rpc(
@@ -1181,7 +1186,10 @@ async fn registration_session_expiry_and_revocation_refuse_completion_and_stage2
     assert_eq!(status, StatusCode::ACCEPTED);
     let challenge = issued["challenge"].as_str().unwrap().to_owned();
     let otp = rig
-        .code(&ChallengeHandle::parse(&challenge).unwrap(), "register_password")
+        .code(
+            &ChallengeHandle::parse(&challenge).unwrap(),
+            "register_password",
+        )
         .await;
     let (_, verified) = rig
         .rpc(
@@ -1234,7 +1242,10 @@ async fn registration_session_expiry_and_revocation_refuse_completion_and_stage2
     assert_eq!(status, StatusCode::ACCEPTED);
     let challenge = issued["challenge"].as_str().unwrap().to_owned();
     let otp = rig
-        .code(&ChallengeHandle::parse(&challenge).unwrap(), "register_password")
+        .code(
+            &ChallengeHandle::parse(&challenge).unwrap(),
+            "register_password",
+        )
         .await;
     let (status, verify_existing) = rig
         .rpc(
@@ -1270,7 +1281,10 @@ async fn email_otp_sign_in_for_new_email_requires_stage3_in_native_mode_while_le
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(accounts_count, 0, "no passwordless account should be created");
+    assert_eq!(
+        accounts_count, 0,
+        "no passwordless account should be created"
+    );
 
     // That registration token completes Stage 3 cleanly.
     let (status, completed) = rig
@@ -1295,12 +1309,14 @@ async fn email_otp_sign_in_for_new_email_requires_stage3_in_native_mode_while_le
         .execute(&mut *tx)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO account_emails (account_id, address, verified_at) VALUES ($1, $2, now())")
-        .bind(legacy_id)
-        .bind(legacy_email)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO account_emails (account_id, address, verified_at) VALUES ($1, $2, now())",
+    )
+    .bind(legacy_id)
+    .bind(legacy_email)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let (handle, otp) = rig.sign_in_proof(legacy_email).await;

@@ -136,9 +136,9 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
                 masked_email: verified.masked_email,
             })
         }
-        Command::RevokeRegistrationSession => {
-            api::revoke_registration_session().await.map(|()| Reply::Done)
-        }
+        Command::RevokeRegistrationSession => api::revoke_registration_session()
+            .await
+            .map(|()| Reply::Done),
         Command::PenName(name) => api::provision_principal(name).await.map(|_| Reply::Done),
         Command::RequestRecovery(email, previous) => {
             let sent = api::start_recovery(email, previous).await?;
