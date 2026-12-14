@@ -1,5 +1,6 @@
-//! One owner-scoped statement, filter/order before limit+1. No body and no per-card reads.
-use super::postgres::{classify, integrity, title};
+//! One owner-scoped statement, filter/order before limit+1. No body and no per-card reads: the
+//! name of an untitled row is its stored label (#1106), never a parse of the manuscript.
+use super::postgres::{classify, integrity, label, title};
 use crate::application::ports::StoreError;
 use crate::domain::draft::{DraftSummary, DraftVersion};
 use crate::domain::draft_query::{DraftPosition, DraftSearch, DraftSort};
@@ -11,7 +12,7 @@ use uuid::Uuid;
 // Kept public for EXPLAIN of exactly the production SQL. The caller always binds owner from
 // authenticated session; position and search key never grant access to another owner's data.
 pub const DRAFT_RECENT_SQL: &str = "
-    SELECT d.work_id, d.version, d.title, d.updated_at
+    SELECT d.work_id, d.version, d.title, d.label, d.updated_at
       FROM works w JOIN working_drafts d ON d.work_id = w.id
      WHERE w.owner_id = $1
        AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
@@ -23,7 +24,7 @@ pub const DRAFT_RECENT_SQL: &str = "
      LIMIT $5";
 
 pub const DRAFT_TITLE_SQL: &str = "
-    SELECT d.work_id, d.version, d.title, d.updated_at
+    SELECT d.work_id, d.version, d.title, d.label, d.updated_at
       FROM works w JOIN working_drafts d ON d.work_id = w.id
      WHERE w.owner_id = $1
        AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
@@ -42,7 +43,7 @@ pub(super) async fn search(
         DraftSort::Recent => DRAFT_RECENT_SQL,
         DraftSort::Title => DRAFT_TITLE_SQL,
     };
-    let query = sqlx::query_as::<_, (Uuid, i64, String, OffsetDateTime)>(sql)
+    let query = sqlx::query_as::<_, (Uuid, i64, String, Option<String>, OffsetDateTime)>(sql)
         .bind(owner.as_uuid())
         .bind(search.query_key());
     let query = match search.after() {
@@ -64,12 +65,13 @@ pub(super) async fn search(
         .await
         .map_err(classify)?
         .into_iter()
-        .map(|(id, raw_version, raw_title, updated_at)| {
+        .map(|(id, raw_version, raw_title, raw_label, updated_at)| {
             Ok(DraftSummary {
                 work_id: WorkId::from_uuid(id),
                 version: DraftVersion::new(raw_version)
                     .ok_or_else(|| integrity("stored draft version", raw_version))?,
                 title: title(&raw_title)?,
+                label: label(raw_label.as_deref())?,
                 updated_at,
             })
         })

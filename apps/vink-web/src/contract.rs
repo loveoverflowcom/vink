@@ -192,6 +192,10 @@ pub struct DraftList {
 pub struct DraftCard {
     pub work_id: String,
     pub title: String,
+    /// Label inferred while untitled (#1106). `None` = unknown (older provider or a row saved
+    /// before labels); `Some("")` = no visible text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub version: i64,
     pub updated_at: String,
 }
@@ -200,6 +204,9 @@ pub struct DraftCard {
 pub struct Draft {
     pub work_id: String,
     pub title: String,
+    /// Label the provider inferred from this source (#1106); never sent back as a title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub version: i64,
     pub updated_at: String,
     pub document: DocumentDto,

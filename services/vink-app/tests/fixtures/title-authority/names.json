@@ -1,0 +1,205 @@
+[
+  {
+    "id": "empty",
+    "format": "markdown",
+    "source": "",
+    "expected_title": "",
+    "expected_label": ""
+  },
+  {
+    "id": "whitespace-only",
+    "format": "markdown",
+    "source": " \n\t\n   \n",
+    "expected_title": "",
+    "expected_label": ""
+  },
+  {
+    "id": "issue-leading-h1",
+    "format": "markdown",
+    "source": "# Bếp chiều\n\nCon về khi bếp đã nguội\nMẹ ngồi hong lại chiều đông\n",
+    "expected_title": "Bếp chiều",
+    "expected_label": "Bếp chiều"
+  },
+  {
+    "id": "issue-poem-two-lines",
+    "format": "markdown",
+    "source": "Con về khi bếp đã nguội\nMẹ ngồi hong lại chiều đông\n",
+    "expected_title": "",
+    "expected_label": "Con về khi bếp đã nguội"
+  },
+  {
+    "id": "issue-prose-first-sentence",
+    "format": "markdown",
+    "source": "Mẹ về. Căn nhà lại sáng.\n",
+    "expected_title": "",
+    "expected_label": "Mẹ về."
+  },
+  {
+    "id": "issue-paragraph-before-h1",
+    "format": "markdown",
+    "source": "Tôi trở về.\n\n# Chương 1\n\nCăn nhà cũ.\n",
+    "expected_title": "",
+    "expected_label": "Tôi trở về."
+  },
+  {
+    "id": "issue-leading-h2",
+    "format": "markdown",
+    "source": "## Bến cũ\n\nNước lớn rồi.\n",
+    "expected_title": "",
+    "expected_label": "Bến cũ"
+  },
+  {
+    "id": "issue-khong-de-is-a-title",
+    "format": "markdown",
+    "source": "# Không đề\n",
+    "expected_title": "Không đề",
+    "expected_label": "Không đề"
+  },
+  {
+    "id": "empty-h1-does-not-jump",
+    "format": "markdown",
+    "source": "#\n\n# Tên sau\n\nThân.\n",
+    "expected_title": "",
+    "expected_label": "Tên sau"
+  },
+  {
+    "id": "setext-leading",
+    "format": "markdown",
+    "source": "Mưa\ncuối phố\n===\n\nThân.\n",
+    "expected_title": "Mưa cuối phố",
+    "expected_label": "Mưa cuối phố"
+  },
+  {
+    "id": "quote-h1-is-not-a-title",
+    "format": "markdown",
+    "source": "> # Trích\n\n# Tên ngoài\n",
+    "expected_title": "",
+    "expected_label": "Trích"
+  },
+  {
+    "id": "list-h1-is-not-a-title",
+    "format": "markdown",
+    "source": "- # Mục\n",
+    "expected_title": "",
+    "expected_label": "Mục"
+  },
+  {
+    "id": "hashtag",
+    "format": "markdown",
+    "source": "#mưa chiều nay\n",
+    "expected_title": "",
+    "expected_label": "#mưa chiều nay"
+  },
+  {
+    "id": "escaped-hash",
+    "format": "markdown",
+    "source": "\\# Không phải tên. Câu sau.\n",
+    "expected_title": "",
+    "expected_label": "# Không phải tên."
+  },
+  {
+    "id": "code-before-h1",
+    "format": "markdown",
+    "source": "```\nlet x = 1;\n```\n\n# Tên\n",
+    "expected_title": "",
+    "expected_label": "let x = 1;"
+  },
+  {
+    "id": "markup-only-blocks-skipped",
+    "format": "markdown",
+    "source": "---\n\n> \n\n<div>ẩn</div>\n\n![ảnh](a.jpg)\n\nMưa rơi.\n",
+    "expected_title": "",
+    "expected_label": "Mưa rơi."
+  },
+  {
+    "id": "link-label-not-destination",
+    "format": "markdown",
+    "source": "Đọc [bài thơ](https://vink.example/a) *này* nhé\n",
+    "expected_title": "",
+    "expected_label": "Đọc bài thơ này nhé"
+  },
+  {
+    "id": "decimal-and-abbreviation",
+    "format": "markdown",
+    "source": "Ở TP. Hồ Chí Minh giá 3.5 triệu. Đắt.\n",
+    "expected_title": "",
+    "expected_label": "Ở TP. Hồ Chí Minh giá 3.5 triệu."
+  },
+  {
+    "id": "closing-quote",
+    "format": "markdown",
+    "source": "Mẹ nói: “Về đi.” Rồi khóc.\n",
+    "expected_title": "",
+    "expected_label": "Mẹ nói: “Về đi.”"
+  },
+  {
+    "id": "nfd-emoji",
+    "format": "markdown",
+    "source": "Việt Nam 👩🏽‍💻\n",
+    "expected_title": "",
+    "expected_label": "Việt Nam 👩🏽‍💻"
+  },
+  {
+    "id": "label-63-graphemes",
+    "format": "markdown",
+    "source": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ\n",
+    "expected_title": "",
+    "expected_label": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ"
+  },
+  {
+    "id": "label-64-graphemes",
+    "format": "markdown",
+    "source": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ\n",
+    "expected_title": "",
+    "expected_label": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ"
+  },
+  {
+    "id": "label-65-graphemes",
+    "format": "markdown",
+    "source": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ\n",
+    "expected_title": "",
+    "expected_label": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ…"
+  },
+  {
+    "id": "label-word-boundary",
+    "format": "markdown",
+    "source": "mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa\n",
+    "expected_title": "",
+    "expected_label": "mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa…"
+  },
+  {
+    "id": "long-title-is-not-cut",
+    "format": "markdown",
+    "source": "# mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa\n",
+    "expected_title": "mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa",
+    "expected_label": "mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa mưa…"
+  },
+  {
+    "id": "default-literal-hash",
+    "format": "default",
+    "source": "# Không phải đề mục. Sau.\n",
+    "expected_title": "",
+    "expected_label": "# Không phải đề mục."
+  },
+  {
+    "id": "default-stanza",
+    "format": "default",
+    "source": "\n\n   Con về khi bếp đã nguội.\nMẹ ngồi hong lại chiều đông\n\nKhổ hai.\n",
+    "expected_title": "",
+    "expected_label": "Con về khi bếp đã nguội."
+  },
+  {
+    "id": "default-numbered-line",
+    "format": "default",
+    "source": "1. Mở đầu. Sau đó.\n",
+    "expected_title": "",
+    "expected_label": "1. Mở đầu."
+  },
+  {
+    "id": "default-invisible-only",
+    "format": "default",
+    "source": "​\n \n",
+    "expected_title": "",
+    "expected_label": ""
+  }
+]

@@ -74,6 +74,7 @@ impl TryFrom<writing_pb::DraftList> for DraftList {
                 .map(|card| DraftCard {
                     work_id: card.work_id,
                     title: card.title,
+                    label: card.label,
                     version: card.version,
                     updated_at: card.updated_at_rfc3339,
                 })
@@ -93,6 +94,7 @@ impl TryFrom<writing_pb::Draft> for Draft {
         Ok(Self {
             work_id: pb.work_id,
             title: pb.title,
+            label: pb.label,
             version: pb.version,
             updated_at: pb.updated_at_rfc3339,
             document: required(pb.document, "missing draft document")?.try_into()?,
@@ -201,6 +203,7 @@ impl TryFrom<writing_pb::AuthorWorkList> for AuthorWorkList {
                     Ok(AuthorWorkCard {
                         work_id: card.work_id,
                         title: card.title,
+                        label: card.label,
                         draft_version: card.draft_version,
                         updated_at: card.updated_at_rfc3339,
                         publication: card.publication.map(TryInto::try_into).transpose()?,

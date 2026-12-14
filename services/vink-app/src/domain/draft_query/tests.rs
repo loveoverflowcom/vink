@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::document::Title;
+use crate::domain::document::{Label, Title};
 use crate::domain::draft::DraftVersion;
 use time::macros::datetime;
 
@@ -10,6 +10,7 @@ fn card(title: &str) -> DraftSummary {
     DraftSummary {
         work_id: WorkId::generate(),
         title: Title::parse(title).unwrap(),
+        label: None,
         version: DraftVersion::FIRST,
         updated_at: datetime!(2026-11-15 00:00:00.123456 UTC),
     }
@@ -26,7 +27,14 @@ fn draft_search_keeps_web_semantics_including_punctuation_and_untitled() {
     ] {
         assert_eq!(search_key(raw), key);
     }
-    assert_eq!(title_key(""), "chua dat ten");
+    let untitled = Title::parse("").unwrap();
+    assert_eq!(name_key(&untitled, None), "ban nhap moi");
+    let label = Label::parse_stored("Mẹ về.").unwrap();
+    assert_eq!(name_key(&untitled, Some(&label)), "me ve.");
+    let empty = Label::parse_stored("").unwrap();
+    assert_eq!(name_key(&untitled, Some(&empty)), "ban nhap moi");
+    let named = Title::parse("Bếp chiều").unwrap();
+    assert_eq!(name_key(&named, Some(&label)), "bep chieu");
     let original = card("Đường về");
     assert_eq!(original.title.as_str(), "Đường về");
 }

@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use super::principal::require_active;
 use crate::application::ports::{DraftStore, SaveOutcome, StoreError};
-use crate::domain::document::{Document, DocumentData, DocumentFormat, Title, TitledDocument};
+use crate::domain::document::{
+    Document, DocumentData, DocumentFormat, Label, Title, TitledDocument,
+};
 use crate::domain::draft::{DraftChange, DraftVersion, WorkingDraft};
 use crate::domain::ids::{PrincipalId, WorkId};
 use crate::domain::moderation::automation::EvaluatorReadiness;
@@ -87,8 +89,15 @@ pub(super) fn title(raw: &str) -> Result<Title, StoreError> {
     Title::parse(raw).map_err(|e| integrity("stored title", e))
 }
 
+/// A stored label (#1106); `None` stays unknown (a row saved before labels were stored).
+pub(super) fn label(raw: Option<&str>) -> Result<Option<Label>, StoreError> {
+    raw.map(|raw| Label::parse_stored(raw).map_err(|e| integrity("stored label", e)))
+        .transpose()
+}
+
 /// The one stored-content reader: canonical document shape plus the title its format authorizes
-/// (a Markdown title column must equal the first-H1 projection of the stored source).
+/// (a Markdown title column must equal the leading-H1 projection of the stored source, or the r2
+/// first-H1 projection it was written with).
 pub(super) fn content(
     Json(data): Json<DocumentData>,
     stored_title: &str,
@@ -149,8 +158,8 @@ impl DraftStore for PgStore {
             .await
             .map_err(classify)?;
         let row: DraftRow = sqlx::query_as(
-            "INSERT INTO working_drafts (work_id, version, title, document)
-             VALUES ($1, $2, '', $3)
+            "INSERT INTO working_drafts (work_id, version, title, label, document)
+             VALUES ($1, $2, '', '', $3)
              RETURNING work_id, version, title, document, updated_at",
         )
         .bind(work_id.as_uuid())
@@ -193,12 +202,14 @@ impl DraftStore for PgStore {
     ) -> Result<SaveOutcome, StoreError> {
         // Standing fence, then owner and version in the UPDATE predicate, so the check and the
         // write are one atomic statement; a concurrent save that commits first makes this one
-        // match no row.
+        // match no row. Title, label and document of one version are written together (#1106).
+        let label = change.content().label();
         let mut tx = self.pool.begin().await.map_err(classify)?;
         require_active(&mut tx, owner).await?;
         let saved: Option<(i64, OffsetDateTime)> = sqlx::query_as(
             "UPDATE working_drafts d
-                SET title = $4, document = $5, version = d.version + 1, updated_at = now()
+                SET title = $4, label = $6, document = $5, version = d.version + 1,
+                    updated_at = now()
                FROM works w
               WHERE w.id = d.work_id AND d.work_id = $1 AND w.owner_id = $2 AND d.version = $3
                 AND NOT EXISTS (SELECT 1 FROM work_publications p
@@ -210,6 +221,7 @@ impl DraftStore for PgStore {
         .bind(change.expected_version().get())
         .bind(change.content().title().as_str())
         .bind(Json(change.content().document().to_data()))
+        .bind(label.as_str())
         .fetch_optional(&mut *tx)
         .await
         .map_err(classify)?;

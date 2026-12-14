@@ -357,7 +357,7 @@ pub(super) async fn project_cards(
             Ok(PublicCardFacts {
                 work_id: WorkId::from_uuid(row.work_id),
                 title: published.title().clone(),
-                excerpt: public_excerpt(published.document()),
+                excerpt: public_excerpt(&published),
                 author: AuthorAttribution::project_with_avatar(
                     row.display_name,
                     row.handle,

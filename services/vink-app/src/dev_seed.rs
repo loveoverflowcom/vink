@@ -136,12 +136,13 @@ pub async fn apply(pool: &PgPool) -> Result<(), sqlx::Error> {
         .await?;
     }
     sqlx::query(
-        "INSERT INTO working_drafts (work_id, version, title, document)
-         VALUES ($1, 1, $2, $3) ON CONFLICT (work_id) DO NOTHING",
+        "INSERT INTO working_drafts (work_id, version, title, label, document)
+         VALUES ($1, 1, $2, $4, $3) ON CONFLICT (work_id) DO NOTHING",
     )
     .bind(SAMPLE_WORK)
     .bind(draft.title().as_str())
     .bind(Json(draft.document().to_data()))
+    .bind(draft.label().as_str())
     .execute(&mut *tx)
     .await?;
     tx.commit().await

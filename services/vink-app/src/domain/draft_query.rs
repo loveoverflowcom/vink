@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
+use super::document::{Label, Title, display_name};
 use super::draft::DraftSummary;
 use super::ids::{PrincipalId, WorkId};
 
@@ -27,12 +28,10 @@ pub fn search_key(text: &str) -> String {
         .join(" ")
 }
 
-pub fn title_key(title: &str) -> String {
-    search_key(if title.is_empty() {
-        "Chưa đặt tên"
-    } else {
-        title
-    })
+/// Search, sort and cursor key of a private list row: the key of [`display_name`], exactly as the
+/// generated `working_drafts.desk_title_key` column computes it in PostgreSQL.
+pub fn name_key(title: &Title, label: Option<&Label>) -> String {
+    search_key(display_name(title, label))
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -285,10 +284,15 @@ impl DraftSearch {
     }
 
     fn cursor(&self, last: &DraftSummary) -> String {
-        self.cursor_after(last.work_id, last.title.as_str(), last.updated_at)
+        self.cursor_after(
+            last.work_id,
+            &name_key(&last.title, last.label.as_ref()),
+            last.updated_at,
+        )
     }
 
-    pub fn cursor_after(&self, work_id: WorkId, title: &str, updated_at: OffsetDateTime) -> String {
+    /// `key` is the row's [`name_key`]; a position only, never authority.
+    pub fn cursor_after(&self, work_id: WorkId, key: &str, updated_at: OffsetDateTime) -> String {
         let mut bytes = vec![1];
         bytes.extend_from_slice(&self.scope);
         bytes.extend_from_slice(work_id.as_uuid().as_bytes());
@@ -297,7 +301,7 @@ impl DraftSearch {
             DraftSort::Recent => bytes.extend_from_slice(
                 &((updated_at.unix_timestamp_nanos() / 1000) as i64).to_be_bytes(),
             ),
-            DraftSort::Title => bytes.extend_from_slice(title_key(title).as_bytes()),
+            DraftSort::Title => bytes.extend_from_slice(key.as_bytes()),
         }
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     }

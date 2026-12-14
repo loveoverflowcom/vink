@@ -1,0 +1,114 @@
+[
+  {
+    "id": "insert-into-empty",
+    "action": "set",
+    "source": "",
+    "title": "Mưa",
+    "expected_source": "# Mưa\n\n"
+  },
+  {
+    "id": "insert-before-poem-equal-first-line",
+    "action": "set",
+    "source": "Mưa\nrơi trên mái\n",
+    "title": "Mưa",
+    "expected_source": "# Mưa\n\nMưa\nrơi trên mái\n"
+  },
+  {
+    "id": "insert-before-paragraph-and-later-h1",
+    "action": "set",
+    "source": "Tôi trở về.\n\n# Chương 1\n",
+    "title": "Trở về",
+    "expected_source": "# Trở về\n\nTôi trở về.\n\n# Chương 1\n"
+  },
+  {
+    "id": "insert-before-quoted-h1",
+    "action": "set",
+    "source": "> # Trích\n",
+    "title": "Tên",
+    "expected_source": "# Tên\n\n> # Trích\n"
+  },
+  {
+    "id": "rewrite-atx-with-closing",
+    "action": "set",
+    "source": "# Cũ ##\n\nThân.\n# Sau\n",
+    "title": "Mới",
+    "expected_source": "# Mới\n\nThân.\n# Sau\n"
+  },
+  {
+    "id": "rewrite-setext",
+    "action": "set",
+    "source": "Cũ\nhai dòng\n===\nThân.\n",
+    "title": "Mới",
+    "expected_source": "# Mới\nThân.\n"
+  },
+  {
+    "id": "rewrite-empty-leading-h1",
+    "action": "set",
+    "source": "#\n\nThân.\n",
+    "title": "Mới",
+    "expected_source": "# Mới\n\nThân.\n"
+  },
+  {
+    "id": "keep-leading-blank-lines-and-indent-cut",
+    "action": "set",
+    "source": "\n\n  # Cũ\nThân.\n",
+    "title": "Mới",
+    "expected_source": "\n\n# Mới\nThân.\n"
+  },
+  {
+    "id": "same-title-keeps-inline-format",
+    "action": "set",
+    "source": "# *Bếp* chiều\n\nThơ.\n",
+    "title": "Bếp chiều",
+    "expected_source": "# *Bếp* chiều\n\nThơ.\n"
+  },
+  {
+    "id": "escape-markdown-characters",
+    "action": "set",
+    "source": "Thân.\n",
+    "title": "#1 *Mưa* [phố] <b> & `mã` \\ !",
+    "expected_source": "# \\#1 \\*Mưa\\* \\[phố\\] \\<b\\> \\& \\`mã\\` \\\\ \\!\n\nThân.\n"
+  },
+  {
+    "id": "crlf-source-keeps-crlf",
+    "action": "set",
+    "source": "Thân\r\nhai\r\n",
+    "title": "Mới",
+    "expected_source": "# Mới\r\n\r\nThân\r\nhai\r\n"
+  },
+  {
+    "id": "drop-keeps-poem",
+    "action": "drop",
+    "source": "# Tên\n\n\nCon về\nMẹ ngồi\n",
+    "expected_source": "Con về\nMẹ ngồi\n",
+    "expected_promotes_next_h1": false
+  },
+  {
+    "id": "drop-warns-next-h1",
+    "action": "drop",
+    "source": "# Tên\n\n# Chương 1\n\nThân.\n",
+    "expected_source": "# Chương 1\n\nThân.\n",
+    "expected_promotes_next_h1": true
+  },
+  {
+    "id": "drop-next-h2-is-not-promoted",
+    "action": "drop",
+    "source": "Tên\n===\n\n## Mục\n",
+    "expected_source": "## Mục\n",
+    "expected_promotes_next_h1": false
+  },
+  {
+    "id": "drop-without-leading-h1",
+    "action": "drop",
+    "source": "Thân.\n\n# Sau\n",
+    "expected_source": null,
+    "expected_promotes_next_h1": false
+  },
+  {
+    "id": "drop-title-only",
+    "action": "drop",
+    "source": "# Tên\n",
+    "expected_source": "",
+    "expected_promotes_next_h1": false
+  }
+]

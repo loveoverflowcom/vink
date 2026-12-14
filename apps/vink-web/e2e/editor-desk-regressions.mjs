@@ -110,7 +110,7 @@ export async function firstDraftFormat(page, { args, check }) {
   };
 
   await page.click('.vk-editor-heading__back');
-  await expectPrivate('Chưa đặt tên', 1, 'created');
+  await expectPrivate('Bản nháp mới', 1, 'created');
   await page.click(link);
   await page.waitFor(CM, 'opens the private work from its Desk row');
   if (format === 'markdown') await markdownPlaceholderComposition(page, { check });

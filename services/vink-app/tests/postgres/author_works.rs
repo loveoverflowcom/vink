@@ -118,13 +118,18 @@ async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
             }
         }
         assert_eq!(ids.len(), 176);
-        let mut expected:Vec<(Uuid,String,time::OffsetDateTime)>=sqlx::query_as("SELECT w.id,coalesce(d.title,''),coalesce(d.updated_at,w.created_at) FROM works w LEFT JOIN working_drafts d ON d.work_id=w.id WHERE w.owner_id=$1").bind(dev_seed::SAMPLE_AUTHOR).fetch_all(&pool).await.unwrap();
+        let mut expected:Vec<(Uuid,String,Option<String>,time::OffsetDateTime)>=sqlx::query_as("SELECT w.id,coalesce(d.title,''),d.label,coalesce(d.updated_at,w.created_at) FROM works w LEFT JOIN working_drafts d ON d.work_id=w.id WHERE w.owner_id=$1").bind(dev_seed::SAMPLE_AUTHOR).fetch_all(&pool).await.unwrap();
+        let key = |title: &str, label: &Option<String>| {
+            use vink_app::domain::document::{Label, Title};
+            let label = label.as_deref().map(|l| Label::parse_stored(l).unwrap());
+            vink_app::domain::draft_query::name_key(&Title::parse(title).unwrap(), label.as_ref())
+        };
         expected.sort_by(|a, b| {
             if sort == "recent" {
-                b.2.cmp(&a.2).then(a.0.cmp(&b.0))
+                b.3.cmp(&a.3).then(a.0.cmp(&b.0))
             } else {
-                vink_app::domain::draft_query::title_key(&a.1)
-                    .cmp(&vink_app::domain::draft_query::title_key(&b.1))
+                key(&a.1, &a.2)
+                    .cmp(&key(&b.1, &b.2))
                     .then(a.0.cmp(&b.0))
             }
         });

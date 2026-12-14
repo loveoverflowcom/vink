@@ -135,7 +135,7 @@ async fn save_passes_one_validated_change_to_the_store() {
 #[tokio::test]
 async fn markdown_title_is_derived_by_the_server_and_never_written_by_the_client() {
     let vink = app();
-    let source = "Lời đề.\n\n# *Mưa* trên phố\n\n# Tên sau\n";
+    let source = "# *Mưa* trên phố\n\nLời đề.\n\n# Tên sau\n";
     let markdown = SaveDraft {
         title: None,
         document: data("markdown", source),
@@ -150,6 +150,20 @@ async fn markdown_title_is_derived_by_the_server_and_never_written_by_the_client
         let saves = vink.store().saves.lock().unwrap();
         assert_eq!(saves[0].title, "Mưa trên phố");
         assert_eq!(saves[0].document, data("markdown", source));
+    }
+    // #1106: an H1 after an opening paragraph is a heading; the draft is untitled, not renamed.
+    let vink = app();
+    let preface = "Lời đề.\n\n# *Mưa* trên phố\n";
+    let untitled = SaveDraft {
+        title: None,
+        document: data("markdown", preface),
+        ..command()
+    };
+    assert!(vink.save_draft(Some(actor()), untitled).await.is_ok());
+    {
+        let saves = vink.store().saves.lock().unwrap();
+        assert_eq!(saves[0].title, "");
+        assert_eq!(saves[0].document, data("markdown", preface));
     }
 
     let vink = app();

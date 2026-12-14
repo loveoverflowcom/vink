@@ -92,7 +92,7 @@ pub fn publication_author(publication: &Publication, unverified: bool) -> Author
 
 pub fn draft_summary(draft: &DraftCard) -> DraftSummary {
     DraftSummary {
-        title: crate::draft_list::display_title(&draft.title),
+        title: crate::draft_list::display_name(&draft.title, draft.label.as_deref()),
         version: draft.version,
         updated_at: draft.updated_at.clone(),
         href: format!("/ban-viet/{}", draft.work_id),
@@ -617,7 +617,7 @@ pub fn author_work_summary(
         None => AuthorWorkViews::Unavailable,
     };
     super::patterns::AuthorWorkSummary {
-        title: crate::draft_list::display_title(&work.title),
+        title: crate::draft_list::display_name(&work.title, work.label.as_deref()),
         untitled: work.title.is_empty(),
         updated_at: work.updated_at.clone(),
         editor_href: work

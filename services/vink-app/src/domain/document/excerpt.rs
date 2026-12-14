@@ -3,7 +3,7 @@
 use unicode_normalization::UnicodeNormalization;
 use vink_markdown_text::{Event, HeadingLevel, Tag, TagEnd, commonmark};
 
-use super::{Document, DocumentFormat};
+use super::{DocumentFormat, TitledDocument};
 
 /// Maximum number of lines (including blank stanza breaks) shown on a discovery card.
 pub const MAX_EXCERPT_LINES: usize = 4;
@@ -71,9 +71,9 @@ impl Excerpt {
         }
     }
 
-    fn markdown(&mut self, source: &str) {
+    fn markdown(&mut self, source: &str, title_block: bool) {
         let mut skip_title = false;
-        let mut found_title = false;
+        let mut found_title = !title_block;
         for event in commonmark(source) {
             if skip_title {
                 if matches!(event, Event::End(TagEnd::Heading(HeadingLevel::H1))) {
@@ -120,13 +120,18 @@ impl Excerpt {
     }
 }
 
-/// Project text from the publication's immutable revision. Markdown's first H1 has already
-/// supplied the title. Image and link labels are text; their destinations are metadata.
-pub fn public_excerpt(document: &Document) -> Option<String> {
+/// Project text from the publication's immutable revision. When the title is non-empty, its
+/// block is Markdown's first H1 (under the current and r2 rules) and is not repeated; an untitled
+/// document keeps every heading as body text. Image and link labels are text; their destinations
+/// are metadata.
+pub fn public_excerpt(content: &TitledDocument) -> Option<String> {
+    let document = content.document();
     let mut excerpt = Excerpt::default();
     match document.format() {
         DocumentFormat::Default => excerpt.push_text(document.source()),
-        DocumentFormat::Markdown => excerpt.markdown(document.source()),
+        DocumentFormat::Markdown => {
+            excerpt.markdown(document.source(), !content.title().is_empty());
+        }
     }
     if excerpt.text.is_empty() {
         return None;
@@ -181,13 +186,29 @@ fn truncate_with_ellipsis(text: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::document::Document;
 
-    fn default_doc(source: &str) -> Document {
-        Document::new(DocumentFormat::Default, source.to_string()).unwrap()
+    fn default_doc(source: &str) -> TitledDocument {
+        let document = Document::new(DocumentFormat::Default, source.to_string()).unwrap();
+        TitledDocument::author(document, Some("Tên riêng")).unwrap()
     }
 
-    fn markdown_doc(source: &str) -> Document {
-        Document::new(DocumentFormat::Markdown, source.to_string()).unwrap()
+    fn markdown_doc(source: &str) -> TitledDocument {
+        let document = Document::new(DocumentFormat::Markdown, source.to_string()).unwrap();
+        TitledDocument::author(document, None).unwrap()
+    }
+
+    #[test]
+    fn untitled_markdown_keeps_every_heading_and_r2_titles_skip_their_block() {
+        let untitled = markdown_doc("Lời mở.\n\n# Chương 1\nThân.");
+        assert!(untitled.title().is_empty());
+        assert_eq!(
+            public_excerpt(&markdown_doc("Lời mở.\n\n# Chương 1")).as_deref(),
+            Some("Lời mở.\n\nChương 1")
+        );
+        // A revision stored under r2: its title is that first H1, which is not repeated.
+        let r2 = TitledDocument::from_stored(untitled.document().clone(), "Chương 1").unwrap();
+        assert_eq!(public_excerpt(&r2).as_deref(), Some("Lời mở.\n\nThân."));
     }
 
     #[test]

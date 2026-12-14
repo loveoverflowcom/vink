@@ -125,12 +125,29 @@ mod tests {
             default("Tên riêng", "# Tên trong thân\nĐoạn sau.").as_str(),
             DEFAULT
         );
-        // Markdown, NFD source with blank, whitespace-only and CRLF lines; title from the first H1.
+        // Markdown, NFD source with blank, whitespace-only and CRLF lines; title from the leading H1.
         const MARKDOWN: &str = "8ba939c87570af370209535a832b9b86d550eaf5a5f59f3c1f135647c8061769";
         let source = "# Tie\u{0302}\u{0301}ng mưa\r\n\r\n\r\n  \r\n\u{0110}oa\u{0323}n hai\t\u{1f9d1}\u{200d}\u{1f33e}\n";
         let content = titled(DocumentFormat::Markdown, None, source);
         assert_eq!(content.title().as_str(), "Tiếng mưa");
         assert_eq!(ContentHash::of(&content).as_str(), MARKDOWN);
+    }
+
+    #[test]
+    fn r2_revision_with_a_nested_h1_keeps_its_title_and_hash() {
+        // #1106: a revision captured under r2 named itself after an H1 inside a quote. It still
+        // reads as stored, and its digest is the independent Python vector of those exact bytes.
+        const R2: &str = "c43f4c9871c299e502c37ec01747a5838e61f2c9d9dcea957fb28eb8800465b6";
+        let document = Document::new(DocumentFormat::Markdown, "Lời mở.\n\n> # Tên cũ\n").unwrap();
+        let stored = TitledDocument::from_stored(document.clone(), "Tên cũ").unwrap();
+        let revision = RevisionContent::new(stored).unwrap();
+        assert_eq!(revision.hash().as_str(), R2);
+        // The same source authored today is untitled, so it cannot become a revision yet.
+        let authored = TitledDocument::author(document, None).unwrap();
+        assert_eq!(
+            RevisionContent::new(authored),
+            Err(RevisionError::MissingTitle)
+        );
     }
 
     #[test]

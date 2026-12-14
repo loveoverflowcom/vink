@@ -62,6 +62,7 @@ impl From<&DraftCard> for writing_pb::DraftCard {
         Self {
             work_id: card.work_id.clone(),
             title: card.title.clone(),
+            label: card.label.clone(),
             version: card.version,
             updated_at_rfc3339: rfc3339(card.updated_at),
         }
@@ -84,6 +85,7 @@ impl ToProto for Draft {
         writing_pb::Draft {
             work_id: self.work_id.clone(),
             title: self.title.clone(),
+            label: Some(self.label.clone()),
             version: self.version,
             updated_at_rfc3339: rfc3339(self.updated_at),
             document: Some((&self.document).into()),
@@ -158,6 +160,7 @@ impl From<&AuthorWorkCard> for writing_pb::AuthorWorkCard {
         Self {
             work_id: card.work_id.clone(),
             title: card.title.clone(),
+            label: card.label.clone(),
             draft_version: card.draft_version,
             updated_at_rfc3339: rfc3339(card.updated_at),
             publication: card.publication.as_ref().map(Into::into),

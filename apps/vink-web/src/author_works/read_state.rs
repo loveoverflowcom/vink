@@ -231,6 +231,7 @@ mod tests {
                 .map(|id| AuthorWorkCard {
                     work_id: id.to_string(),
                     title: format!("Tác phẩm {id}"),
+                    label: None,
                     draft_version: Some(1),
                     publication: None,
                     views: None,

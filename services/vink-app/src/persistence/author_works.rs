@@ -6,7 +6,7 @@
 use super::{
     PgStore,
     discussion::read_snapshot,
-    postgres::{classify, integrity, title},
+    postgres::{classify, integrity, label, title},
 };
 use crate::application::{
     author_works::{AuthorWorkSummary, CurrentPublicSummary, PublicationSummary},
@@ -82,9 +82,9 @@ pub fn author_page_sql(sort: DraftSort, status: Option<AuthorWorkStatus>) -> Str
     format!(
         r#"
 WITH candidates AS NOT MATERIALIZED (
-    SELECT w.id AS work_id, d.version, coalesce(d.title, fallback.title, '') AS title,
+    SELECT w.id AS work_id, d.version, coalesce(d.title, fallback.title, '') AS title, d.label,
            coalesce(d.updated_at, w.created_at) AS updated_at,
-           coalesce(d.desk_title_key, vink_desk_key(coalesce(fallback.title, 'Chưa đặt tên'))) AS title_key
+           coalesce(d.desk_title_key, vink_desk_key(coalesce(fallback.title, 'Bản nháp mới'))) AS title_key
       FROM works w LEFT JOIN working_drafts d ON d.work_id = w.id
       LEFT JOIN LATERAL (SELECT r.title FROM revisions r WHERE r.work_id = w.id AND d.work_id IS NULL
                          ORDER BY r.created_at DESC, r.id DESC LIMIT 1) fallback ON true
@@ -97,7 +97,7 @@ WITH candidates AS NOT MATERIALIZED (
     SELECT * FROM candidates WHERE ($2 = '' OR strpos(title_key, $2) > 0) AND {after}
      ORDER BY {order} LIMIT $5
 )
-SELECT page.work_id, page.version, page.title, page.updated_at,
+SELECT page.work_id, page.version, page.title, page.label, page.updated_at,
        wp.audience, wp.lifecycle, wp.generation, wp.pointer_revision_id,
        wp.intent_revision_id, im.moderation AS intent_moderation,
        latest.id AS latest_revision_id, lm.moderation AS latest_moderation,
@@ -187,6 +187,7 @@ struct Row {
     work_id: Uuid,
     version: Option<i64>,
     title: String,
+    label: Option<String>,
     updated_at: OffsetDateTime,
     audience: Option<String>,
     lifecycle: Option<String>,
@@ -232,6 +233,7 @@ impl Row {
         Ok(AuthorWorkSummary {
             work_id: WorkId::from_uuid(self.work_id),
             title: title(&self.title)?,
+            label: label(self.label.as_deref())?,
             draft_version: self
                 .version
                 .map(|v| DraftVersion::new(v).ok_or_else(|| integrity("stored draft version", v)))

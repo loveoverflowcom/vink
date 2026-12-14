@@ -551,8 +551,9 @@ fn Editor(draft: Draft) -> impl IntoView {
             DocumentFormatDto::Default => {
                 title.with_untracked(|t| check_submission(t, SubmissionBody::Literal(&source)))
             }
+            // The App's rule (#1106): only a leading H1 names the work.
             DocumentFormatDto::Markdown => check_submission(
-                &vink_markdown_text::first_h1_projection(&source),
+                &vink_markdown_text::leading_h1_projection(&source),
                 SubmissionBody::Markdown(&source),
             ),
         }

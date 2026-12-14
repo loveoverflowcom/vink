@@ -16,13 +16,15 @@ impl SubmissionIssues {
     }
 }
 
-/// The caller supplies the authoritative format-specific title, never a display fallback.
+/// The caller supplies the authoritative format-specific title, never a display fallback or an
+/// inferred label. A Markdown body excludes the title block, which exists exactly when that title
+/// is non-empty (it is then the first H1 in source order under the current and legacy rules).
 pub fn check_submission(title: &str, body: SubmissionBody<'_>) -> SubmissionIssues {
     SubmissionIssues {
         title_missing: !title.nfc().any(|c| !invisible(c) && !is_combining_mark(c)),
         body_missing: !match body {
             SubmissionBody::Literal(text) => has_body_text(text),
-            SubmissionBody::Markdown(source) => markdown_body_has_text(source),
+            SubmissionBody::Markdown(source) => markdown_body_has_text(source, !title.is_empty()),
         },
     }
 }
@@ -38,7 +40,7 @@ pub fn has_visible_comment_text(text: &str) -> bool {
     text.chars().any(|c| !invisible(c) && !is_combining_mark(c))
 }
 
-fn invisible(c: char) -> bool {
+pub(crate) fn invisible(c: char) -> bool {
     c.is_whitespace()
         || c.is_control()
         || matches!(c,
@@ -85,8 +87,8 @@ fn has_body_text(text: &str) -> bool {
     })
 }
 
-fn markdown_body_has_text(source: &str) -> bool {
-    let mut saw_title = false;
+fn markdown_body_has_text(source: &str, title_block: bool) -> bool {
+    let mut saw_title = !title_block;
     let mut skip_depth = 0usize;
     let mut line = String::new();
     for event in commonmark(source) {
@@ -186,6 +188,12 @@ mod tests {
         ] {
             assert!(check_submission("Chưa đặt tên", Literal(source)).body_missing);
         }
+        // An untitled document (#1106) keeps every heading as body text.
+        for source in ["Mưa\n\n# Đêm", "#\n\n# Đêm", "> # Đêm"] {
+            let issues = check_submission("", Markdown(source));
+            assert!(issues.title_missing && !issues.body_missing, "{source:?}");
+        }
+        assert!(check_submission("", Markdown("#\n\n---")).body_missing);
         assert!(check_submission("\u{3164}", Literal("Mưa")).title_missing);
         assert!(check_submission("🌙", Literal("# Mưa")).is_empty());
         assert!(check_submission("Chưa đặt tên", Literal("ơ")).is_empty());

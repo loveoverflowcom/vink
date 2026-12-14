@@ -20,6 +20,10 @@ pub struct DraftCard {
     pub version: i64,
     #[prost(string, tag = "4")]
     pub updated_at_rfc3339: ::prost::alloc::string::String,
+    /// Label inferred while untitled (#1106). Absent = unknown (a row saved before labels or an
+    /// older provider); empty = the source has no visible text.
+    #[prost(string, optional, tag = "5")]
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/drafts`.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -43,6 +47,9 @@ pub struct Draft {
     pub updated_at_rfc3339: ::prost::alloc::string::String,
     #[prost(message, optional, tag = "5")]
     pub document: ::core::option::Option<Document>,
+    /// Label inferred from this source (#1106); absent only from an older provider. Never a title.
+    #[prost(string, optional, tag = "6")]
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `POST /api/v1/drafts`. Absent `format` means `default`, like an empty JSON body.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -51,7 +58,8 @@ pub struct CreateDraftRequest {
     pub format: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Request of `PUT /api/v1/drafts/{work_id}`. `title` is required for a `default` document and
-/// absent for a `markdown` one, exactly as in JSON; presence is explicit.
+/// absent for a `markdown` one (its title is the leading H1), exactly as in JSON; presence is
+/// explicit. There is no label field: the provider derives it.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SaveDraftRequest {
     #[prost(int64, optional, tag = "1")]
@@ -139,6 +147,9 @@ pub struct AuthorWorkCard {
     pub publication: ::core::option::Option<PublicationSummary>,
     #[prost(message, optional, tag = "6")]
     pub views: ::core::option::Option<WorkViews>,
+    /// The draft's label while untitled (#1106). Absent = unknown; empty = no visible text.
+    #[prost(string, optional, tag = "7")]
+    pub label: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// Answer of `GET /api/v1/author/works`.
 #[derive(Clone, PartialEq, ::prost::Message)]
