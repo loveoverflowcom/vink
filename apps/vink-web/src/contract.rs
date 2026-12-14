@@ -788,7 +788,7 @@ pub struct CurrentAccount {
 /// The server's decision about a presented or newly issued session, decoded by the auth
 /// package with Product's [`CurrentAccount`] as the projection from the same answer (#733).
 pub type SessionState = vink_web_auth::SessionAnswer<CurrentAccount>;
-pub use vink_web_auth::SessionStateKind;
+pub use vink_web_auth::{RegistrationRequired, SessionStateKind};
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(Deserialize))]
@@ -805,6 +805,20 @@ pub struct ChallengeSent {
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(Deserialize))]
+pub struct VerifyRegistrationCodeRequest {
+    pub code: String,
+}
+
+/// `200` of Stage 2 email verification. The 30-minute registration token stays in an HttpOnly cookie.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegistrationVerified {
+    /// RFC 3339.
+    pub expires_at: String,
+    pub masked_email: String,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct CompleteSignInRequest {
     pub code: String,
 }
@@ -816,8 +830,10 @@ pub use vink_web_auth::PasswordCredentials;
 #[derive(Serialize)]
 #[cfg_attr(test, derive(Deserialize))]
 pub struct Registration {
-    pub email: String,
-    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     #[serde(flatten)]
     pub credentials: PasswordCredentials,
 }

@@ -160,7 +160,7 @@ impl AuthCopy for AuthError {
         match self {
             Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu chưa đúng.".into(),
             Self::InvalidUsername => "Tên đăng nhập cần 3–30 ký tự: chữ cái không dấu, số, dấu _ hoặc dấu chấm.".into(),
-            Self::InvalidPassword => "Mật khẩu cần 10–128 ký tự sau khi chuẩn hóa Unicode và dữ liệu nhập không quá 4.096 byte.".into(),
+            Self::InvalidPassword => "Mật khẩu cần 15–128 ký tự (hỗ trợ tiếng Việt) và không dùng mật khẩu quá phổ biến.".into(),
             Self::UsernameTaken => "Tên đăng nhập này đã được dùng. Hãy chọn tên khác.".into(),
             Self::AlreadySignedIn => "Bạn đang có một phiên đăng nhập. Hãy kiểm tra tài khoản hiện tại.".into(),
             Self::Forbidden => "Vink chưa thể thực hiện thao tác này.".into(),
@@ -170,6 +170,14 @@ impl AuthCopy for AuthError {
             Self::RecoveryContextChanged => "Yêu cầu đã thay đổi trên trình duyệt này. Hãy bắt đầu lại.".into(),
             Self::ChallengeClosed => {
                 "Mã đã hết hạn hoặc không còn dùng được. Hãy xin mã mới.".into()
+            }
+            Self::RegistrationSessionExpired => {
+                "Phiên xác minh đã hết hạn. Bạn cần xác minh lại email để tiếp tục. Thông tin vừa nhập vẫn được giữ."
+                    .into()
+            }
+            Self::EmailAlreadyRegistered => {
+                "Email này đã có tài khoản trên Vink. Hãy đăng nhập bằng mật khẩu hoặc mã email."
+                    .into()
             }
             Self::AccountDisabled => {
                 "Tài khoản đang bị khóa đăng nhập. Hãy liên hệ Vink để được hỗ trợ."

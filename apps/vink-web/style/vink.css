@@ -422,6 +422,7 @@ a {
 /* The button's reserved spinner and aria-describedby carry progress without moving the form. */
 /* A concurrent submit also disables resend. Keep its explanation accessible
    without adding a line above the pending submit button. */
+#registration-verify:has(#registration-verify-submit[aria-busy="true"]) #registration-resend-note,
 #password-register:has(#password-register-submit[aria-busy="true"]) #registration-resend-note,
 :is(.vk-account, .vk-auth-entry) .vk-ui-action:has(> [aria-busy="true"]) > .vk-ui-action__note {
   position: absolute;
@@ -452,6 +453,14 @@ a {
   inline-size: min(100%, 24rem);
 }
 .vk-auth-heading { gap: var(--vk-space-4); }
+.vk-auth-step {
+  margin: 0;
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
+  color: var(--vk-on-surface-variant);
+  text-align: center;
+}
+.vk-auth-heading:has(.vk-auth-step) { gap: var(--vk-space-2); }
+.vk-auth-heading:has(.vk-auth-step) > .vk-auth-brand { margin-block-end: var(--vk-space-2); }
 .vk-auth-brand {
   --vk-auth-brand-height: 2.5rem;
   block-size: var(--vk-auth-brand-height);
@@ -546,8 +555,30 @@ a {
 .vk-code-row > span:first-child { min-inline-size: 0; flex: 1 1 9rem; }
 .vk-code-row .vk-ui-action { margin-inline-start: auto; }
 .vk-code-row .vk-ui-button { min-block-size: 48px; padding-inline: var(--vk-space-2); }
-.vk-auth-entry:has(#password-register) { gap: var(--vk-space-2); }
-.vk-me .vk-account-session:has(#password-register) { padding-block-start: var(--vk-space-6); }
+/* Inline Stage 3 re-verification when the 30-minute registration session expires. */
+.vk-registration-reverify {
+  display: grid;
+  gap: var(--vk-space-3);
+  margin-block: var(--vk-space-3);
+  padding-block: var(--vk-space-4);
+  border-block: 1px solid var(--vk-outline-variant);
+}
+.vk-registration-reverify__title {
+  margin: 0;
+  font: var(--vk-type-section-weight) var(--vk-type-body-size)/var(--vk-type-body-line-height) var(--vk-type-body-font);
+  color: var(--vk-on-surface);
+}
+.vk-registration-reverify__lead {
+  margin: 0;
+  font-size: var(--vk-type-label-size);
+  color: var(--vk-on-surface-variant);
+}
+.vk-registration-reverify__email {
+  margin: 0;
+  font-size: var(--vk-type-label-size);
+  color: var(--vk-on-surface);
+  overflow-wrap: anywhere;
+}
 #password-register { gap: var(--vk-space-2); }
 #password-register > .vk-ui-field + .vk-ui-field,
 #password-register > .vk-account-actions { margin-block-start: var(--vk-space-2); }

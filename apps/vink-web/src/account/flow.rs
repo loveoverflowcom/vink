@@ -13,6 +13,8 @@ pub(super) enum Operation {
     EmailChallenge,
     EmailCode,
     RegistrationChallenge,
+    RegistrationVerify,
+    RegistrationRevoke,
     PenName,
     DeletionChallenge,
     RecoveryChallenge,
@@ -30,7 +32,8 @@ impl Operation {
             Self::PasswordLogin => "Đang đăng nhập…",
             Self::PasswordRegister => "Đang tạo tài khoản…",
             Self::EmailChallenge | Self::RegistrationChallenge => "Đang xin mã…",
-            Self::EmailCode => "Đang kiểm tra mã…",
+            Self::EmailCode | Self::RegistrationVerify => "Đang xác minh mã…",
+            Self::RegistrationRevoke => "Đang hủy phiên xác minh…",
             Self::PenName => "Đang lưu bút danh…",
             Self::RecoveryChallenge => "Đang xin mã…",
             Self::CompleteRecovery => "Đang đặt lại mật khẩu…",
@@ -50,7 +53,11 @@ impl Operation {
             Self::EmailChallenge | Self::EmailCode => {
                 "Vink chưa mở đăng nhập bằng mã email trên hệ thống này."
             }
-            Self::RegistrationChallenge => "Vink chưa mở đăng ký bằng email trên hệ thống này.",
+            Self::RegistrationChallenge
+            | Self::RegistrationVerify
+            | Self::RegistrationRevoke => {
+                "Vink chưa mở đăng ký bằng email trên hệ thống này."
+            }
             Self::DeletionChallenge | Self::ConfirmDeletion | Self::DeletionStatus => {
                 "Tính năng xóa tài khoản hiện chưa khả dụng."
             }
@@ -184,9 +191,14 @@ impl AuthGate {
                 (None, Some(slot)) => self.resend_until[slot] = now + RESEND_COOLDOWN_MS,
                 (Some(AuthError::ChallengeClosed), _) => match ticket.operation() {
                     Operation::EmailCode => self.resend_until[0] = 0,
-                    Operation::PasswordRegister => self.resend_until[1] = 0,
+                    Operation::PasswordRegister | Operation::RegistrationVerify => {
+                        self.resend_until[1] = 0;
+                    }
                     _ => {}
                 },
+                (Some(AuthError::RegistrationSessionExpired), _) => {
+                    self.resend_until[1] = 0;
+                }
                 _ => {}
             }
         }
@@ -283,6 +295,22 @@ mod tests {
         let complete = gate.begin(Operation::PasswordRegister, 0, 3).unwrap();
         assert!(gate.finish(complete, Some(&AuthError::ChallengeClosed), 4));
         assert_eq!(gate.wait(Operation::RegistrationChallenge, 4), Some(90));
+    }
+
+    #[test]
+    fn stage2_verify_and_stage3_expiry_lift_only_local_challenge_hint() {
+        let mut gate = AuthGate::default();
+        let issued = gate.begin(Operation::RegistrationChallenge, 0, 0).unwrap();
+        assert!(gate.finish(issued, None, 0));
+        assert_eq!(gate.wait(Operation::RegistrationChallenge, 1_000), Some(59));
+        let verify = gate.begin(Operation::RegistrationVerify, 0, 1_000).unwrap();
+        assert!(gate.finish(verify, Some(&AuthError::ChallengeClosed), 2_000));
+        assert_eq!(gate.wait(Operation::RegistrationChallenge, 2_000), None);
+        let issued_again = gate.begin(Operation::RegistrationChallenge, 0, 2_000).unwrap();
+        assert!(gate.finish(issued_again, None, 2_000));
+        let submit = gate.begin(Operation::PasswordRegister, 0, 3_000).unwrap();
+        assert!(gate.finish(submit, Some(&AuthError::RegistrationSessionExpired), 4_000));
+        assert_eq!(gate.wait(Operation::RegistrationChallenge, 4_000), None);
     }
 
     #[test]

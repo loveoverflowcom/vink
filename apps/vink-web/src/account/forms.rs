@@ -250,7 +250,12 @@ fn field_error(
 fn action_error(operation: Operation, error: &AuthError) -> String {
     match error {
         AuthError::NotOpen => operation.unavailable().into(),
-        AuthError::ChallengeClosed if operation == Operation::PasswordRegister => {
+        AuthError::ChallengeClosed
+            if matches!(
+                operation,
+                Operation::PasswordRegister | Operation::RegistrationVerify
+            ) =>
+        {
             "Không thể dùng mã này. Hãy lấy mã mới.".into()
         }
         error if operation == Operation::RegistrationChallenge && error.uncertain() => {
@@ -305,8 +310,16 @@ fn FormError(
                     <p class="vk-ui-visually-hidden" role="alert">"Có quá nhiều yêu cầu."</p>
                 }.into_any());
             }
-            // The registration code owns its closed-proof message and recovery.
-            if operation == Operation::PasswordRegister && error == AuthError::ChallengeClosed {
+            // The registration code/session steps own their closed/expired messages and recovery.
+            if matches!(
+                operation,
+                Operation::PasswordRegister | Operation::RegistrationVerify
+            ) && matches!(
+                error,
+                AuthError::ChallengeClosed
+                    | AuthError::RegistrationSessionExpired
+                    | AuthError::EmailAlreadyRegistered
+            ) {
                 return Some(view! {
                     <p class="vk-ui-visually-hidden" role="alert">{action_error(operation, &error)}</p>
                 }.into_any());
@@ -323,23 +336,40 @@ fn FormError(
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct VerifiedRegistrationSeed {
+    pub(super) email: String,
+    pub(super) masked_email: String,
+    pub(super) session_expires: Millis,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 enum Mode {
     Recovery,
     Login,
-    Register,
+    Register(Option<VerifiedRegistrationSeed>),
     Email,
 }
 
-/// Visual header only. It does not own a session, a step counter or an input.
+/// Visual header only. It does not own a session or an input.
+/// An optional small step label (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) appears only during
+/// registration; Onboarding (`PenName`) never passes `step`.
 #[component]
-pub(super) fn AuthHeading(title: &'static str) -> impl IntoView {
+pub(super) fn AuthHeading(
+    title: &'static str,
+    #[prop(optional)] step: Option<&'static str>,
+) -> impl IntoView {
     if use_context::<ReaderPresentation>().is_some() {
-        view! { <h2 id="reader-auth-title" class="vk-auth-title">{title}</h2> }.into_any()
+        view! {
+            {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
+            <h2 id="reader-auth-title" class="vk-auth-title">{title}</h2>
+        }
+        .into_any()
     } else {
         view! {
             <header class="vk-auth-heading grid justify-items-center">
                 <span class="vk-brand__lockup vk-auth-brand" role="img" aria-label="Vink"></span>
+                {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
                 <h2 class="vk-auth-title">{title}</h2>
             </header>
         }
@@ -353,11 +383,10 @@ pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
     let now = use_clock();
     let switch = Callback::new(move |next| mode.set((next, true)));
     move || match mode.get() {
-        (Mode::Login, focus) => {
-            view! { <GuestPassword epoch now focus switch mode=Mode::Login /> }.into_any()
-        }
-        (Mode::Register, focus) => {
-            view! { <email::RegistrationForm epoch now focus switch /> }.into_any()
+        (Mode::Login, focus) => view! { <GuestLogin epoch now focus switch /> }.into_any(),
+        (Mode::Register(seed), focus) => {
+            view! { <email::RegistrationForm epoch now focus switch initial_stage3=seed /> }
+                .into_any()
         }
         (Mode::Recovery, _) => view! { <recovery::RecoveryForm epoch now switch /> }.into_any(),
         (Mode::Email, focus) => view! { <EmailSignIn epoch now focus switch /> }.into_any(),
@@ -446,7 +475,7 @@ fn PasswordFields(
                 && !password.blocked.get()
                 && error.get() == Some(AuthError::InvalidPassword)
             {
-                Some("Mật khẩu cần từ 10 đến 128 ký tự.".to_owned())
+                Some("Mật khẩu cần 15–128 ký tự (hỗ trợ tiếng Việt) và không dùng mật khẩu quá phổ biến.".to_owned())
             } else {
                 password_error.get()
             }
@@ -463,109 +492,38 @@ enum GuestResult {
     Uncertain,
 }
 
-#[derive(Clone, Copy, Default)]
-struct RegistrationProof {
-    // Each accepted issuance replaces the code, even if its advisory expiry is unchanged.
-    revision: u64,
-    expires: Option<Millis>,
-}
-
-#[derive(Clone, Copy)]
-struct RegistrationStep {
-    address: RwSignal<String>,
-    proof: RwSignal<RegistrationProof>,
-    resend: Callback<()>,
-    change: Callback<()>,
-}
-
 #[component]
-fn GuestPassword(
+fn GuestLogin(
     epoch: u64,
     now: ReadSignal<Millis>,
     focus: bool,
     switch: Callback<Mode>,
-    mode: Mode,
-    #[prop(optional)] registration: Option<RegistrationStep>,
 ) -> impl IntoView {
     let session = Session::current();
-    let (operation, purpose, title, form_id, submit_id, glyph) = match mode {
-        Mode::Register => (
-            Operation::PasswordRegister,
-            PasswordUse::Register,
-            "Tạo tài khoản",
-            "password-register",
-            "password-register-submit",
-            IconName::PersonAdd,
-        ),
-        _ => (
-            Operation::PasswordLogin,
-            PasswordUse::Login,
-            "Đăng nhập",
-            "password-login",
-            "password-login-submit",
-            IconName::Key,
-        ),
-    };
-    let is_register = mode == Mode::Register;
-    let reader = use_context::<ReaderPresentation>().filter(|_| !is_register);
-    let heading = reader.map_or(title, |reader| reader.title);
+    let operation = Operation::PasswordLogin;
+    let reader = use_context::<ReaderPresentation>();
+    let heading = reader.map_or("Đăng nhập", |reader| reader.title);
     let lead = reader.and_then(|reader| reader.lead);
     let username = InputValue::new();
     let password = InputValue::new();
-    let digits = InputValue::new();
-    if is_register {
-        digits.focus_on_mount(focus);
-    } else {
-        username.focus_on_mount(focus);
-    }
+    username.focus_on_mount(focus);
     let error = RwSignal::new(None);
     let edited = RwSignal::new(false);
     let result = RwSignal::new(GuestResult::Ready);
     let state = session.action(operation, now);
-    let can_submit = move || {
-        result.get() == GuestResult::Ready
-            && registration.is_none_or(|step| step.proof.with(|proof| proof.expires.is_some()))
-    };
-    if let Some(step) = registration {
-        Effect::new(move |previous: Option<Option<u64>>| {
-            let issued = step
-                .proof
-                .with(|proof| proof.expires.map(|_| proof.revision));
-            if previous.is_some_and(|before| before != issued) {
-                digits.clear();
-                edited.set(false);
-                if issued.is_some() {
-                    digits.focus();
-                    error.set(None);
-                    result.set(GuestResult::Ready);
-                }
-            }
-            issued
-        });
-    }
+    let can_submit = move || result.get() == GuestResult::Ready;
     view! {
         <AuthHeading title=heading />
         {lead.map(|lead| view! { <p id="reader-auth-lead" class="vk-reader-auth-lead m-0 wrap-anywhere">{lead}</p> })}
-        <form id=form_id class="vk-account-form" method="post" novalidate
+        <form id="password-login" class="vk-account-form" method="post" novalidate
             on:input=move |_| edited.set(false)
             on:submit=move |event| {
                 event.prevent_default();
                 if result.get_untracked() != GuestResult::Ready { return; }
                 edited.set(false);
-                if registration.is_some_and(|step| step.proof.with_untracked(|proof| proof.expires.is_none())) {
-                    self::focus("registration-resend");
-                    return;
-                }
                 error.set(None);
                 let Some(user) = username.read() else { return; };
                 let Some(secret) = password.read() else { return; };
-                let code = if let Some(step) = registration {
-                    let Some(code) = code_value(digits, error) else {
-                        digits.focus();
-                        return;
-                    };
-                    Some((step.address.get_untracked(), code))
-                } else { None };
                 // Whitespace in a password can be significant, including for legacy credentials.
                 let (no_user, no_secret) = (user.trim().is_empty(), secret.is_empty());
                 username.missing.set(no_user);
@@ -578,47 +536,23 @@ fn GuestPassword(
                     }
                     return;
                 }
-                if is_register && let Err(problem) = validate_registration(&user, &secret) {
-                    if username_error(&problem) { username.focus(); } else { password.focus(); }
-                    error.set(Some(problem));
-                    return;
-                }
                 let input = PasswordCredentials { username: user, password: secret };
-                let command = if let Some((email, code)) = code {
-                    Command::Register(crate::contract::Registration { credentials: input, email, code })
-                } else { Command::Login(input) };
                 let user_revision = username.revision.get_value();
                 let password_revision = password.revision.get_value();
-                let code_revision = digits.revision.get_value();
-                session.dispatch(epoch, command, move |outcome| {
+                session.dispatch(epoch, Command::Login(input), move |outcome| {
                     if result.try_get_untracked().is_none() { return; }
                     let next = match outcome {
                         Ok(_) | Err(AuthError::AlreadySignedIn) => {
                             username.clear();
                             password.clear();
-                            digits.clear();
                             GuestResult::CheckSession
                         }
-                        Err(error_value) if error_value.uncertain() => {
-                            if let Some(step) = registration {
-                                step.proof.update(|proof| proof.expires = None);
-                                digits.clear();
-                                password.clear();
-                            }
-                            GuestResult::Uncertain
-                        }
+                        Err(error_value) if error_value.uncertain() => GuestResult::Uncertain,
                         Err(error_value) => {
-                            if error_value == AuthError::ChallengeClosed && let Some(step) = registration {
-                                step.proof.update(|proof| proof.expires = None);
-                                digits.clear();
-                                self::focus("registration-resend");
-                            }
                             let current = if username_error(&error_value) {
                                 username.show_error(user_revision)
                             } else if secret_error(&error_value) {
                                 password.show_error(password_revision)
-                            } else if code_error(&error_value) {
-                                digits.show_error(code_revision)
                             } else if error_value == AuthError::InvalidCredentials {
                                 username.revision.get_value() == user_revision
                                     && password.revision.get_value() == password_revision
@@ -637,46 +571,8 @@ fn GuestPassword(
                     result.set(next);
                 });
             }>
-            {registration.map(|step| {
-                let waiting = session.retry_wait(Operation::RegistrationChallenge, now);
-                let resend = session.action(Operation::RegistrationChallenge, now);
-                let code_problem = field_error(digits, error, code_error);
-                let closed = move || step.proof.with(|proof| proof.expires.is_none());
-                view! {
-                    <div class="vk-code-row">
-                        <span role="status" class="wrap-anywhere"><strong>{step.address}</strong></span>
-                        <Button id="registration-back" variant=ButtonVariant::Text
-                            on_press=move |_| step.change.run(())>"Đổi email"</Button>
-                    </div>
-                    <OtpField id="registration-code" label="Mã xác minh" input_ref=digits.node
-                        mode=Signal::derive(move || if closed() { FieldMode::ReadOnly } else { FieldMode::Editable })
-                        on_input=digits.otp(error) error=Signal::derive(move || {
-                            if error.get() == Some(AuthError::ChallengeClosed) {
-                                Some(action_error(operation, &AuthError::ChallengeClosed))
-                            } else {
-                                code_problem.get()
-                            }
-                        }) />
-                    <div class="vk-code-row">
-                        <span>{move || step.proof.get().expires.map(instant)}</span>
-                        <Button id="registration-resend" variant=ButtonVariant::Text
-                            leading=IconName::Mail pending_in_leading=true
-                            state=Signal::derive(move || match (resend.get(), waiting.get()) {
-                                (ActionState::Disabled { .. }, Some(_)) => ActionState::Disabled { reason: None },
-                                (state, _) => state,
-                            })
-                            on_press=move |_| step.resend.run(())>
-                            {move || match waiting.get() {
-                                Some(seconds) => format!("Gửi lại ({seconds}s)"),
-                                None if closed() => "Lấy mã mới".to_owned(),
-                                None => "Gửi lại mã".to_owned(),
-                            }}
-                        </Button>
-                    </div>
-                }
-            })}
-            <PasswordFields purpose username password error />
-            {(!is_register && crate::api::password_recovery_open()).then(|| view! {
+            <PasswordFields purpose=PasswordUse::Login username password error />
+            {crate::api::password_recovery_open().then(|| view! {
                 <div class="vk-auth-forgot">
                     <Button id="forgot-password" variant=ButtonVariant::Text attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"
                         on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
@@ -688,24 +584,17 @@ fn GuestPassword(
                 GuestResult::CheckSession => view! {
                     <p role="status">"Hãy kiểm tra phiên đăng nhập để tiếp tục."</p>
                 }.into_any(),
-                GuestResult::Uncertain if is_register => view! {
-                    <p class="vk-account-error" role="alert">
-                        "Chưa xác nhận được việc tạo tài khoản. Tài khoản có thể đã được tạo. Hãy kiểm tra phiên hoặc thử đăng nhập bằng tên bạn vừa chọn."
-                    </p>
-                }.into_any(),
                 GuestResult::Uncertain => view! {
                     <p class="vk-account-error" role="alert">"Chưa xác nhận được việc đăng nhập. Hãy kiểm tra phiên trước khi thử lại."</p>
                 }.into_any(),
             }}
             <div class="vk-account-actions gap-vk-2">
-                <Button id=submit_id variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                    leading=glyph pending_in_leading=true state=Signal::derive(move || if can_submit() {
+                <Button id="password-login-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
+                    leading=IconName::Key pending_in_leading=true state=Signal::derive(move || if can_submit() {
                         state.get()
-                    } else if result.get() == GuestResult::Ready {
-                        ActionState::Disabled { reason: None }
                     } else {
                         ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
-                    })>{title}</Button>
+                    })>"Đăng nhập"</Button>
                 {move || (result.get() != GuestResult::Ready).then(|| view! {
                     <Button id="password-check-session" variant=ButtonVariant::Tonal
                         state=Signal::derive(move || if session.checking.get() {
@@ -713,46 +602,32 @@ fn GuestPassword(
                         } else { ActionState::Enabled })
                         on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
                 })}
-                {move || (!is_register && result.get() != GuestResult::Ready).then(|| view! {
+                {move || (result.get() != GuestResult::Ready).then(|| view! {
                     <Button id="password-login-retry" variant=ButtonVariant::Text leading=IconName::Key
                         state=Signal::derive(move || if session.checking.get() || session.auth.with(|g| g.needs_check()) {
                             ActionState::Disabled { reason: None }
                         } else { ActionState::Enabled })
                         on_press=move |_| result.set(GuestResult::Ready)>"Thử đăng nhập lại"</Button>
                 })}
-                {(!is_register).then(|| view! {
-                    <Button id="use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
-                        on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
-                })}
+                <Button id="use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
+                    on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
             </div>
             <EditedNotice edited />
-            {move || (is_register && (result.get() == GuestResult::Uncertain
-                || error.with(|error| *error == Some(AuthError::ChallengeClosed)))).then(|| view! {
-                <Button id="registration-use-email-code" variant=ButtonVariant::Text leading=IconName::Mail
-                    on_press=move |_| switch.run(Mode::Email)>"Đăng nhập bằng mã email"</Button>
-            })}
-            <AuthAccountSwitch to_login=is_register switch />
+            <AuthAccountSwitch to_login=false switch />
         </form>
     }
 }
 
 #[component]
 fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
-    let (prompt, id, label, leading, next) = if to_login {
-        (
-            "Đã có tài khoản?",
-            "use-password",
-            "Đăng nhập",
-            IconName::Key,
-            Mode::Login,
-        )
+    let (prompt, id, label, leading) = if to_login {
+        ("Đã có tài khoản?", "use-password", "Đăng nhập", IconName::Key)
     } else {
         (
             "Chưa có tài khoản?",
             "use-registration",
             "Tạo tài khoản",
             IconName::PersonAdd,
-            Mode::Register,
         )
     };
     view! {
@@ -760,7 +635,7 @@ fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
             <span>{prompt}</span>
             <Button id variant=ButtonVariant::Text leading
                 attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"
-                on_press=move |_| switch.run(next)>{label}</Button>
+                on_press=move |_| switch.run(if to_login { Mode::Login } else { Mode::Register(None) })>{label}</Button>
         </div>
     }
 }
@@ -796,7 +671,7 @@ fn validate_registration(username: &str, password: &str) -> Result<(), AuthError
     {
         return Err(AuthError::InvalidUsername);
     }
-    if password.len() > 4096 || !(10..=128).contains(&password.nfkc().count()) {
+    if password.len() > 4096 || !(15..=128).contains(&password.nfkc().count()) {
         return Err(AuthError::InvalidPassword);
     }
     Ok(())
@@ -908,6 +783,18 @@ fn EmailSignIn(
                         session.dispatch(epoch, Command::EmailCode(value), move |outcome| {
                             if challenge.try_get_untracked().is_none() { return; }
                             match outcome {
+                                Ok(Reply::RegistrationRequired {
+                                    expires,
+                                    masked_email,
+                                }) => {
+                                    code.clear();
+                                    error.set(None);
+                                    switch.run(Mode::Register(Some(VerifiedRegistrationSeed {
+                                        email: address.get_untracked(),
+                                        masked_email,
+                                        session_expires: expires,
+                                    })));
+                                }
                                 Ok(_) | Err(AuthError::AlreadySignedIn) => {
                                     code.clear();
                                     error.set(None);
@@ -1070,7 +957,7 @@ pub(super) fn PenName(epoch: u64, focus: bool) -> impl IntoView {
     let error = RwSignal::new(None);
     let state = session.action(Operation::PenName, now);
     view! {
-        <AuthHeading title="Chọn bút danh" />
+        <AuthHeading title="Bạn muốn mọi người gọi mình là gì?" />
         <form id="pen-name-form" class="vk-account-form" method="post" novalidate
             on:submit=move |event| {
                 event.prevent_default();
@@ -1085,7 +972,7 @@ pub(super) fn PenName(epoch: u64, focus: bool) -> impl IntoView {
                     error.try_set(result.err());
                 });
             }>
-            <TextField id="pen-name" label="Bút danh" name="pen_name" autocomplete="nickname"
+            <TextField id="pen-name" label="Họ tên hoặc bút danh" name="pen_name" autocomplete="nickname"
                 required=true max_length=80 variant=FieldVariant::Underline
                 help="Tên hiển thị cùng bài viết và nhận xét của bạn. Bút danh không dùng để đăng nhập."
                 input_ref=pen_name.node value=empty_value() on_input=pen_name.edit()
@@ -1094,7 +981,7 @@ pub(super) fn PenName(epoch: u64, focus: bool) -> impl IntoView {
                 <p class="vk-account-error" role="alert">{action_error(Operation::PenName, &e)}</p>
             })}
             <div class="vk-account-actions">
-                <Button id="pen-name-save" variant=ButtonVariant::Filled kind=ButtonKind::Submit state=state>"Lưu bút danh"</Button>
+                <Button id="pen-name-save" variant=ButtonVariant::Filled kind=ButtonKind::Submit state=state>"Tiếp tục"</Button>
             </div>
         </form>
     }
@@ -1144,10 +1031,14 @@ mod registration_tests {
 
     #[test]
     fn registration_counts_normalized_characters_and_keeps_spaces() {
-        assert_eq!(validate_registration(" A.1_ ", "123456789 "), Ok(()));
+        assert_eq!(validate_registration(" A.1_ ", "  Mùa hạ bên hiên  "), Ok(()));
         assert_eq!(
-            validate_registration("a.b", &"e\u{301}".repeat(9)),
+            validate_registration("a.b", &"e\u{301}".repeat(14)),
             Err(AuthError::InvalidPassword)
+        );
+        assert_eq!(
+            validate_registration("a.b", &"e\u{301}".repeat(15)),
+            Ok(())
         );
         assert_eq!(validate_registration("a.b", &"ế".repeat(128)), Ok(()));
         assert_eq!(
@@ -1155,7 +1046,7 @@ mod registration_tests {
             Err(AuthError::InvalidPassword)
         );
         assert_eq!(
-            validate_registration("tên", "1234567890"),
+            validate_registration("tên", "mật-khẩu-đủ-dài-15"),
             Err(AuthError::InvalidUsername)
         );
     }

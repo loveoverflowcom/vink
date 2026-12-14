@@ -85,12 +85,18 @@ export async function mailedCode(outbox, address, seen) {
   throw new Error(`no outbox message for ${address} within 15s`);
 }
 
-export async function registrationProof(page, outbox, address, seen = new Set()) {
+export async function registrationChallenge(page, outbox, address, seen = new Set()) {
   await fill(page, '#registration-address', address);
   await page.click('#registration-send');
   await page.waitFor(q('#registration-code'), 'registration challenge issued');
-  const code = await mailedCode(outbox, address, seen);
+  return mailedCode(outbox, address, seen);
+}
+
+export async function registrationProof(page, outbox, address, seen = new Set()) {
+  const code = await registrationChallenge(page, outbox, address, seen);
   await fill(page, '#registration-code', code);
+  await page.click('#registration-verify-submit');
+  await page.waitFor(q('#password-register'), 'registration email verified');
   return code;
 }
 

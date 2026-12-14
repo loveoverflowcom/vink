@@ -6,7 +6,8 @@ use super::auth_pb;
 use crate::contract::{
     ChallengeSent, CompleteSignInRequest, CurrentAccount, ModeratorCapabilities,
     PasswordCredentials, ProvisionPrincipalRequest, ProvisionedPrincipal, Registration,
-    SessionState, SessionStateKind, StartSignInRequest,
+    RegistrationRequired, RegistrationVerified, SessionState, SessionStateKind, StartSignInRequest,
+    VerifyRegistrationCodeRequest,
 };
 
 type Refusal = &'static str;
@@ -40,6 +41,10 @@ impl TryFrom<auth_pb::SessionState> for SessionState {
             state,
             principal_id: pb.principal_id,
             account: pb.account.map(Into::into),
+            registration_required: pb.registration_required.map(|req| RegistrationRequired {
+                expires_at: req.expires_at_rfc3339,
+                masked_email: req.masked_email,
+            }),
         })
     }
 }
@@ -48,6 +53,23 @@ impl From<auth_pb::ChallengeSent> for ChallengeSent {
     fn from(pb: auth_pb::ChallengeSent) -> Self {
         Self {
             expires_at: pb.expires_at_rfc3339,
+        }
+    }
+}
+
+impl From<auth_pb::RegistrationVerified> for RegistrationVerified {
+    fn from(pb: auth_pb::RegistrationVerified) -> Self {
+        Self {
+            expires_at: pb.expires_at_rfc3339,
+            masked_email: pb.masked_email,
+        }
+    }
+}
+
+impl From<&VerifyRegistrationCodeRequest> for auth_pb::VerifyRegistrationCodeRequest {
+    fn from(request: &VerifyRegistrationCodeRequest) -> Self {
+        Self {
+            code: Some(request.code.clone()),
         }
     }
 }
@@ -89,8 +111,8 @@ impl From<&PasswordCredentials> for auth_pb::LoginRequest {
 impl From<&Registration> for auth_pb::RegisterRequest {
     fn from(registration: &Registration) -> Self {
         Self {
-            email: Some(registration.email.clone()),
-            code: Some(registration.code.clone()),
+            email: registration.email.clone(),
+            code: registration.code.clone(),
             username: Some(registration.credentials.username.clone()),
             password: Some(registration.credentials.password.clone()),
         }
@@ -139,6 +161,7 @@ mod browser {
     }
 
     request!(StartSignInRequest, EmailChallengeRequest);
+    request!(VerifyRegistrationCodeRequest, VerifyRegistrationCodeRequest);
     request!(CompleteSignInRequest, CompleteSignInRequest);
     request!(PasswordCredentials, LoginRequest);
     request!(Registration, RegisterRequest);
@@ -208,6 +231,10 @@ mod browser {
 
     impl WireDecode for ChallengeSent {
         type Proto = auth_pb::ChallengeSent;
+    }
+
+    impl WireDecode for RegistrationVerified {
+        type Proto = auth_pb::RegistrationVerified;
     }
 
     impl WireDecode for ProvisionedPrincipal {

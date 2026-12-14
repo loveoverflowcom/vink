@@ -88,6 +88,33 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
         principal,
         json::<ProvisionedPrincipal>("auth.principal.response.json")
     );
+    let verified_json =
+        json::<crate::contract::RegistrationVerified>("auth.registration.verified.json");
+    let verified_pb =
+        crate::contract::RegistrationVerified::try_from(auth_pb::RegistrationVerified {
+            expires_at_rfc3339: verified_json.expires_at.clone(),
+            masked_email: verified_json.masked_email.clone(),
+        })
+        .unwrap();
+    assert_eq!(verified_pb, verified_json);
+    let reg_req = SessionState::try_from(auth_pb::SessionState {
+        state: auth_pb::SessionStateKind::Anonymous as i32,
+        principal_id: None,
+        account: None,
+        registration_required: Some(auth_pb::RegistrationRequired {
+            expires_at_rfc3339: verified_json.expires_at.clone(),
+            masked_email: verified_json.masked_email.clone(),
+        }),
+    })
+    .unwrap();
+    assert_eq!(reg_req.state, vink_web_auth::SessionStateKind::Anonymous);
+    assert_eq!(
+        reg_req.registration_required,
+        Some(vink_web_auth::RegistrationRequired {
+            expires_at: verified_json.expires_at,
+            masked_email: verified_json.masked_email,
+        })
+    );
     // An unknown session state is never read as anonymous.
     assert!(
         SessionState::try_from(auth_pb::SessionState {

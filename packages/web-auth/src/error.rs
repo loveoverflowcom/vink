@@ -20,6 +20,10 @@ pub enum AuthError {
     CodeRejected,
     /// `409 challenge_closed`: the current proof cannot be used. The reply does not identify why.
     ChallengeClosed,
+    /// `409 registration_session_expired`: the 30-minute Stage 3 registration session expired or was revoked.
+    RegistrationSessionExpired,
+    /// `409 email_already_registered`: mailbox proven via OTP already belongs to an account.
+    EmailAlreadyRegistered,
     RecoveryContextChanged,
     /// `403 account_disabled`.
     AccountDisabled,
@@ -61,6 +65,8 @@ impl AuthError {
             (403, ..) => Self::Forbidden,
             (409, Some("recovery_context_changed"), _) => Self::RecoveryContextChanged,
             (409, Some("challenge_closed"), _) => Self::ChallengeClosed,
+            (409, Some("registration_session_expired"), _) => Self::RegistrationSessionExpired,
+            (409, Some("email_already_registered"), _) => Self::EmailAlreadyRegistered,
             (409, Some("username_taken"), _) => Self::UsernameTaken,
             (409, Some("already_signed_in"), _) => Self::AlreadySignedIn,
             (422, Some("invalid_credentials"), _) => Self::InvalidCredentials,
@@ -144,6 +150,16 @@ mod tests {
                 "error.challenge_closed.json",
                 409,
                 AuthError::ChallengeClosed,
+            ),
+            (
+                "error.registration_session_expired.json",
+                409,
+                AuthError::RegistrationSessionExpired,
+            ),
+            (
+                "error.email_already_registered.json",
+                409,
+                AuthError::EmailAlreadyRegistered,
             ),
             (
                 "error.account_disabled.json",

@@ -50,6 +50,14 @@ pub enum SessionStateKind {
     Active,
 }
 
+/// Returned by `POST /auth/sign-in/complete` when a brand-new mailbox verified in native mode
+/// must finish Stage 3 account setup with its 30-minute registration session cookie.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegistrationRequired {
+    pub expires_at: String,
+    pub masked_email: String,
+}
+
 /// The server's decision about a presented or newly issued session, with the consumer's
 /// projection of the active account when the answer carries one. Never a credential.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +72,9 @@ pub struct SessionAnswer<P> {
         bound(deserialize = "P: Deserialize<'de>", serialize = "P: Serialize")
     )]
     pub account: Option<P>,
+    /// `POST /auth/sign-in/complete`: present when a new mailbox must complete Stage 3 setup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registration_required: Option<RegistrationRequired>,
 }
 
 /// `POST /auth/login` input. It exists only in the form and the request that
@@ -384,6 +395,7 @@ mod tests {
                 state,
                 principal_id: Some("a".into()),
                 account: Some(account("a")),
+                registration_required: None,
             };
             assert_eq!(
                 SessionRead::from_answer(answer),
