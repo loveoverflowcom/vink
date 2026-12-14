@@ -85,7 +85,7 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
 `PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
 
 - Ba bước đăng ký dùng chung URL `/toi` với dòng stepper chữ nhỏ (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) đặt giữa logo
-  và tiêu đề, cùng nhịp khoảng cách chuẩn `space-6` giữa các trường và trước nút chính. Màn hoàn thiện hồ sơ
+  và tiêu đề. Chỉ báo cách tiêu đề `space-2` ở cả Tôi và Reader. Giữ nhịp `space-6` giữa các trường và trước nút chính. Màn hoàn thiện hồ sơ
   (`needs_principal`: *Bạn muốn mọi người gọi mình là gì?*, ô *Họ tên hoặc bút danh* với `autocomplete="nickname"`,
   nút *Tiếp tục*) tách khỏi đăng ký và **không** hiển thị stepper.
 - **Chống dò email (anti-enumeration):** Bước 1 (*Tạo tài khoản*) luôn phản hồi thống nhất (`202`) dù email đã có
@@ -101,13 +101,14 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
   Sau khi xác minh lại thành công, khối này đóng lại và focus quay về nút *Tạo tài khoản* — **không tự động gửi tạo
   tài khoản**.
 - **Đổi email và khôi phục:** Đổi email ở Bước 2 hoặc Bước 3 hủy bằng chứng cũ (ở Bước 3 gọi thu hồi phiên đăng ký
-  phía server), xóa dữ liệu tạm và mở lại Bước 1 với ô trống. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút *Gửi lại
+  phía server). Chỉ xóa dữ liệu tạm và mở lại Bước 1 khi thu hồi thành công. Nếu mất phản hồi,
+  giữ nguyên form và cho thử lại. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút *Gửi lại
   mã* hiển thị số giây. Mã sai còn lượt cho sửa ngay; mã đã đóng khóa ô mã và chuyển focus tới *Lấy mã mới*.
 - **Tách tên đăng nhập và `@handle`:** Tên đăng nhập (`ACC-03`, `USER-08@r2`) là riêng tư, không tạo URL công khai;
   bút danh và `@handle` (`SOC-HDL-01`) thuộc hồ sơ công khai.
 - **Đăng nhập bằng mã email:** Giữ 2 bước (*Email* → *OTP*), không cho nhập `@handle` để suy ra email đã che. Trên
   deployment bật mật khẩu (`native`), email chưa có tài khoản sau khi xác minh OTP sẽ được chuyển thẳng sang Bước 3
-  (*Thiết lập tài khoản*) để đặt tên đăng nhập và mật khẩu thay vì tự tạo tài khoản không mật khẩu; tài khoản chỉ dùng
+  (*Thiết lập tài khoản*). Dòng dưới email giải thích vì sao cần chọn tên đăng nhập và mật khẩu. Tài khoản chỉ dùng
   mã email hiện có tiếp tục đăng nhập bình thường.
 
 Đăng ký (Bước 2 và xác minh lại ở Bước 3) và đăng nhập bằng email dùng `OtpField` gồm sáu vị trí có gạch chân riêng

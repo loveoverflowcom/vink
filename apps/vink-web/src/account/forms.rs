@@ -270,7 +270,10 @@ fn username_error(error: &AuthError) -> bool {
 }
 
 fn secret_error(error: &AuthError) -> bool {
-    *error == AuthError::InvalidPassword
+    matches!(
+        error,
+        AuthError::InvalidPassword | AuthError::InvalidPasswordLength
+    )
 }
 
 fn code_error(error: &AuthError) -> bool {
@@ -361,8 +364,10 @@ pub(super) fn AuthHeading(
 ) -> impl IntoView {
     if use_context::<ReaderPresentation>().is_some() {
         view! {
-            {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
-            <h2 id="reader-auth-title" class="vk-auth-title">{title}</h2>
+            <header class="vk-auth-heading grid justify-items-center">
+                {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
+                <h2 id="reader-auth-title" class="vk-auth-title">{title}</h2>
+            </header>
         }
         .into_any()
     } else {
@@ -471,16 +476,13 @@ fn PasswordFields(
         .error(Signal::derive(move || {
             if password.missing.get() {
                 Some("Hãy nhập mật khẩu.".to_owned())
-            } else if registering
-                && !password.blocked.get()
-                && error.get() == Some(AuthError::InvalidPassword)
-            {
-                Some("Mật khẩu cần 15–128 ký tự (hỗ trợ tiếng Việt) và không dùng mật khẩu quá phổ biến.".to_owned())
             } else {
                 password_error.get()
             }
         }))
         .build();
+    secret.help =
+        registering.then(|| "Dùng từ 15 đến 128 ký tự, có thể viết tiếng Việt.".to_owned());
     secret.leading = guest.then_some(IconName::LockOutline);
     view! { {TextField(user)} {TextField(secret)} }
 }
@@ -676,8 +678,12 @@ fn validate_registration(username: &str, password: &str) -> Result<(), AuthError
     {
         return Err(AuthError::InvalidUsername);
     }
+    validate_new_password_length(password)
+}
+
+fn validate_new_password_length(password: &str) -> Result<(), AuthError> {
     if password.len() > 4096 || !(15..=128).contains(&password.nfkc().count()) {
-        return Err(AuthError::InvalidPassword);
+        return Err(AuthError::InvalidPasswordLength);
     }
     Ok(())
 }
@@ -1042,13 +1048,13 @@ mod registration_tests {
         );
         assert_eq!(
             validate_registration("a.b", &"e\u{301}".repeat(14)),
-            Err(AuthError::InvalidPassword)
+            Err(AuthError::InvalidPasswordLength)
         );
         assert_eq!(validate_registration("a.b", &"e\u{301}".repeat(15)), Ok(()));
         assert_eq!(validate_registration("a.b", &"ế".repeat(128)), Ok(()));
         assert_eq!(
             validate_registration("a.b", &"ế".repeat(129)),
-            Err(AuthError::InvalidPassword)
+            Err(AuthError::InvalidPasswordLength)
         );
         assert_eq!(
             validate_registration("tên", "mật-khẩu-đủ-dài-15"),

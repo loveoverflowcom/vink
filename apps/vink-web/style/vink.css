@@ -558,6 +558,7 @@ a {
 /* Inline Stage 3 re-verification when the 30-minute registration session expires. */
 .vk-registration-reverify {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--vk-space-3);
   margin-block: var(--vk-space-3);
   padding-block: var(--vk-space-4);
@@ -579,9 +580,6 @@ a {
   color: var(--vk-on-surface);
   overflow-wrap: anywhere;
 }
-#password-register { gap: var(--vk-space-2); }
-#password-register > .vk-ui-field + .vk-ui-field,
-#password-register > .vk-account-actions { margin-block-start: var(--vk-space-2); }
 @media (max-width: 759px) {
   .vk-me .vk-account-session:has(.vk-auth-entry) {
     min-block-size: calc(100svh - var(--vk-ui-bar-height, 5rem));

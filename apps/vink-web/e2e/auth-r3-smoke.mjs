@@ -115,7 +115,8 @@ function inspectAuth(mode, contrast) {
       getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
       (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center') &&
       (mode.step
-        ? Boolean(stepEl) && stepEl.textContent.trim() === mode.step && centered(stepEl) && contrast(getComputedStyle(stepEl).color, host) >= 4.5
+        ? Boolean(stepEl) && stepEl.textContent.trim() === mode.step && centered(stepEl) &&
+          Math.abs(gap(stepEl, heading) - .5 * unit) <= 1 && contrast(getComputedStyle(stepEl).color, host) >= 4.5
         : !stepEl),
     columnWidth: bounds.width,
     brandHeight: box(logo).height,

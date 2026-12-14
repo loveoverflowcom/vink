@@ -16,7 +16,10 @@ impl Step {
             (self, error),
             (Self::Email, AuthError::InvalidEmail)
                 | (Self::Code, AuthError::InvalidCode | AuthError::CodeRejected)
-                | (Self::Password, AuthError::InvalidPassword)
+                | (
+                    Self::Password,
+                    AuthError::InvalidPassword | AuthError::InvalidPasswordLength
+                )
         )
     }
 }
@@ -142,8 +145,8 @@ pub(super) fn RecoveryForm(
         let Some(secret) = password.read() else {
             return;
         };
-        if secret.is_empty() {
-            error.set(Some(AuthError::InvalidPassword));
+        if let Err(problem) = validate_new_password_length(&secret) {
+            error.set(Some(problem));
             password.focus();
             return;
         }
@@ -252,7 +255,7 @@ pub(super) fn RecoveryForm(
                         <TextField id="recovery-password" name="password" label="Mật khẩu mới" kind=TextKind::Password
                             autocomplete="new-password" reveal_password=true required=true variant=FieldVariant::Underline
                             help="Dùng từ 15 đến 128 ký tự." leading=IconName::LockOutline input_ref=password.node value=empty_value()
-                            on_input=password.edit() error=field_error(password, error, |e| Step::Password.has_field_error(e))/>
+                            on_input=password.edit_error(error, secret_error) error=field_error(password, error, secret_error)/>
                         <p>"Sau khi đặt lại, bạn cần đăng nhập lại trên các thiết bị."</p>
                         <div class="vk-account-actions">
                             <Button id="recovery-complete" kind=ButtonKind::Submit variant=ButtonVariant::Filled leading=IconName::Lock pending_in_leading=true state=commit_state>"Đặt lại mật khẩu"</Button>

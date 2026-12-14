@@ -39,6 +39,7 @@ pub(super) fn RegistrationForm(
         .as_ref()
         .map(|s| s.masked_email.clone())
         .unwrap_or_default();
+    let from_sign_in = StoredValue::new(initial_stage3.is_some());
     let initial_stage = if initial_stage3.is_some() {
         Stage::Account
     } else {
@@ -127,12 +128,9 @@ pub(super) fn RegistrationForm(
         );
     };
 
-    let back_to_email = Callback::new(move |revoke_session: bool| {
+    let back_to_email = Callback::new(move |()| {
         generation.update_value(|value| *value += 1);
-        if revoke_session {
-            // Invalidate the 30-minute registration proof server-side when changing email.
-            session.dispatch(epoch, Command::RevokeRegistrationSession, |_| {});
-        }
+        from_sign_in.set_value(false);
         current_address.set(String::new());
         masked_address.set(String::new());
         challenge.set(ChallengeState::default());
@@ -217,7 +215,7 @@ pub(super) fn RegistrationForm(
                 challenge
                 switch
                 on_verified
-                on_change_email=Callback::new(move |_| back_to_email.run(false))
+                on_change_email=back_to_email
             />
         }
         .into_any(),
@@ -228,7 +226,8 @@ pub(super) fn RegistrationForm(
                 address=current_address
                 masked_address
                 switch
-                on_change_email=Callback::new(move |_| back_to_email.run(true))
+                on_change_email=back_to_email
+                from_sign_in=from_sign_in.get_value()
             />
         }
         .into_any(),
@@ -255,6 +254,11 @@ fn RegistrationVerifyStage(
     let edited = RwSignal::new(false);
     let already_registered = RwSignal::new(false);
 
+    Effect::new(move |_| {
+        if already_registered.get() {
+            self::focus("registration-existing-login");
+        }
+    });
     let verify_state = session.action(Operation::RegistrationVerify, now);
     let resend_state = session.action(Operation::RegistrationChallenge, now);
     let waiting = session.retry_wait(Operation::RegistrationChallenge, now);
@@ -375,8 +379,8 @@ fn RegistrationVerifyStage(
             </div>
             {move || if already_registered.get() {
                 view! {
-                    <p id="registration-already-registered" class="vk-account-error" role="alert">
-                        "Email này đã có tài khoản trên Vink. Hãy đăng nhập bằng mật khẩu hoặc mã email."
+                    <p id="registration-already-registered" role="status">
+                        {AuthError::EmailAlreadyRegistered.message()}
                     </p>
                     <div class="vk-account-actions gap-vk-2">
                         <Button id="registration-existing-login" variant=ButtonVariant::Filled leading=IconName::Key
@@ -427,9 +431,9 @@ fn RegistrationVerifyStage(
                                 ActionState::Disabled { reason: None }
                             })>"Xác minh"</Button>
                     </div>
+                    <AuthAccountSwitch to_login=true switch />
                 }.into_any()
             }}
-            <AuthAccountSwitch to_login=true switch />
         </form>
     }
 }
@@ -444,6 +448,7 @@ fn RegistrationAccountStage(
     now: ReadSignal<Millis>,
     address: RwSignal<String>,
     masked_address: RwSignal<String>,
+    from_sign_in: bool,
     switch: Callback<Mode>,
     on_change_email: Callback<()>,
 ) -> impl IntoView {
@@ -486,6 +491,25 @@ fn RegistrationAccountStage(
         }
     });
 
+    let revoke_failed = RwSignal::new(false);
+    let revoke_state = session.action(Operation::RegistrationRevoke, now);
+    let change_email = move |_| {
+        revoke_failed.set(false);
+        session.dispatch(epoch, Command::RevokeRegistrationSession, move |outcome| {
+            if revoke_failed.try_get_untracked().is_none() {
+                return;
+            }
+            if matches!(outcome, Ok(Reply::Done)) {
+                username.clear();
+                password.clear();
+                reverify_code.clear();
+                on_change_email.run(());
+            } else {
+                revoke_failed.set(true);
+                self::focus("registration-back");
+            }
+        });
+    };
     let submit_state = session.action(Operation::PasswordRegister, now);
     let reverify_send_state = session.action(Operation::RegistrationChallenge, now);
     let reverify_verify_state = session.action(Operation::RegistrationVerify, now);
@@ -498,10 +522,6 @@ fn RegistrationAccountStage(
     let send_reverify = move || {
         reverify_error.set(None);
         let email = address.get_untracked();
-        if !valid_email(&email) {
-            on_change_email.run(());
-            return;
-        }
         session.dispatch(
             epoch,
             Command::RequestRegistrationCode(email),
@@ -536,6 +556,16 @@ fn RegistrationAccountStage(
     };
 
     let submit_reverify = move || {
+        if !matches!(
+            reverify.get_untracked(),
+            Some(ReverifyState::EnterCode {
+                expires: Some(_),
+                ..
+            })
+        ) {
+            self::focus("registration-reverify-resend");
+            return;
+        }
         reverify_error.set(None);
         let Some(code) = code_value(reverify_code, reverify_error) else {
             if !reverify_code.composing.get_untracked() {
@@ -543,6 +573,7 @@ fn RegistrationAccountStage(
             }
             return;
         };
+        let revision = reverify_code.revision.get_value();
         session.dispatch(
             epoch,
             Command::VerifyRegistrationCode(code),
@@ -577,21 +608,16 @@ fn RegistrationAccountStage(
                                 }
                             });
                         }
-                        reverify_error.set(Some(failure));
+                        if !code_error(&failure) || reverify_code.show_error(revision) {
+                            reverify_error.set(Some(failure));
+                        } else {
+                            edited.set(true);
+                        }
                     }
                     _ => {}
                 }
             },
         );
-    };
-
-    let display_masked = move || {
-        let masked = masked_address.get();
-        if masked.is_empty() {
-            address.get()
-        } else {
-            masked
-        }
     };
 
     view! {
@@ -603,13 +629,18 @@ fn RegistrationAccountStage(
             }
             on:submit=move |event| {
                 event.prevent_default();
-                if result.get_untracked() != GuestResult::Ready {
+                if result.get_untracked() != GuestResult::Ready || already_registered.get_untracked() {
                     return;
                 }
-                if reverify.get_untracked().is_some() {
-                    self::focus("registration-reverify-send");
+                if let Some(step) = reverify.get_untracked() {
+                    match step {
+                        ReverifyState::Prompt => self::focus("registration-reverify-send"),
+                        ReverifyState::EnterCode { expires: None, .. } => self::focus("registration-reverify-resend"),
+                        ReverifyState::EnterCode { .. } => reverify_code.focus(),
+                    }
                     return;
                 }
+                revoke_failed.set(false);
                 edited.set(false);
                 reverified_notice.set(false);
                 error.set(None);
@@ -644,7 +675,7 @@ fn RegistrationAccountStage(
                 session.dispatch(
                     epoch,
                     Command::Register(crate::contract::Registration {
-                        email: None,
+                        email: Some(address.get_untracked()),
                         code: None,
                         credentials: input,
                     }),
@@ -703,23 +734,32 @@ fn RegistrationAccountStage(
             <div class="vk-code-row">
                 <span role="status" class="wrap-anywhere"><strong>{address}</strong></span>
                 <Button id="registration-back" variant=ButtonVariant::Text
-                    on_press=move |_| {
-                        username.clear();
-                        password.clear();
-                        reverify_code.clear();
-                        on_change_email.run(());
-                    }>"Đổi email"</Button>
+                    state=Signal::derive(move || match revoke_state.get() {
+                        ActionState::Disabled { .. } => ActionState::Disabled { reason: None },
+                        state => state,
+                    })
+                    on_press=change_email>"Đổi email"</Button>
             </div>
+            {move || revoke_failed.get().then(|| view! {
+                <p id="registration-revoke-error" class="vk-account-error" role="alert">
+                    "Chưa thể hủy phiên xác minh. Hãy chọn Đổi email để thử lại."
+                </p>
+            })}
+            {from_sign_in.then(|| view! {
+                <p id="registration-from-sign-in" class="m-0 text-vk-label text-vk-on-surface-variant">
+                    "Email này chưa có tài khoản Vink. Hãy chọn tên đăng nhập và mật khẩu để tạo tài khoản."
+                </p>
+            })}
             <PasswordFields purpose=PasswordUse::Register username password error />
             {move || reverify.get().map(|reverify_step| {
                 let reverify_code_problem = field_error(reverify_code, reverify_error, code_error);
                 view! {
                     <section id="registration-reverify" class="vk-registration-reverify" aria-labelledby="registration-reverify-title">
                         <h3 id="registration-reverify-title" class="vk-registration-reverify__title">"Xác minh lại email"</h3>
-                        <p class="vk-registration-reverify__lead" role="alert">
-                            "Phiên xác minh đã hết hạn. Bạn cần xác minh lại email để tiếp tục. Thông tin vừa nhập vẫn được giữ."
+                        <p class="vk-registration-reverify__lead" role="status">
+                            {AuthError::RegistrationSessionExpired.message()}
                         </p>
-                        <p class="vk-registration-reverify__email" role="status"><strong>{display_masked}</strong></p>
+                        <p class="vk-registration-reverify__email"><strong>{masked_address}</strong></p>
                         {match reverify_step {
                             ReverifyState::Prompt => view! {
                                 <FormError error=reverify_error operation=Operation::RegistrationChallenge
@@ -735,7 +775,7 @@ fn RegistrationAccountStage(
                                 let closed = expires.is_none();
                                 view! {
                                     <div on:keydown=move |ev: leptos::ev::KeyboardEvent| {
-                                        if ev.key() == "Enter" && !reverify_code.composing.get_untracked() {
+                                        if ev.key() == "Enter" && !ev.is_composing() && !reverify_code.composing.get_untracked() {
                                             ev.prevent_default();
                                             submit_reverify();
                                         }
@@ -793,7 +833,7 @@ fn RegistrationAccountStage(
             })}
             {move || already_registered.get().then(|| view! {
                 <p id="registration-already-registered" class="vk-account-error" role="alert">
-                    "Email này đã có tài khoản trên Vink. Hãy đăng nhập bằng mật khẩu hoặc mã email."
+                    {AuthError::EmailAlreadyRegistered.message()}
                 </p>
             })}
             <FormError error operation=Operation::PasswordRegister password_fields=true

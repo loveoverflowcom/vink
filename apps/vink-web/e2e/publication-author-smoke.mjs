@@ -189,7 +189,7 @@ export class Wire {
 
 export async function enter(page, ctx, address, penName) {
   await openAccount(page, ctx.base, 'anonymous');
-  await signIn(page, ctx, address);
+  await signIn(page, ctx, address, { newNativeAccount: true });
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name')}`, `pen-name step for ${address}`);
   await fill(page, '#pen-name', penName);
   await page.click('#pen-name-save');
@@ -1563,7 +1563,7 @@ async function sessions({ author, work, base, check, openPage, reopen, ctx }) {
   // Another account takes the browser: nothing of the author remains.
   const mail = `nguoi-khac-${Date.now().toString(36)}@vi-du.vn`;
   await openAccount(other, base, 'anonymous');
-  await signIn(other, ctx, mail);
+  await signIn(other, ctx, mail, { newNativeAccount: true });
   await other.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name')}`, 'pen name of the other account');
   await fill(other, '#pen-name', 'Người khác [Mẫu]');
   await other.click('#pen-name-save');

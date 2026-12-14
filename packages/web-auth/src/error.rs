@@ -8,6 +8,8 @@ pub enum AuthError {
     InvalidCredentials,
     InvalidUsername,
     InvalidPassword,
+    /// New password rejected locally before the server policy check.
+    InvalidPasswordLength,
     UsernameTaken,
     AlreadySignedIn,
     /// An ordinary `403`: this operation is refused, the session stays.

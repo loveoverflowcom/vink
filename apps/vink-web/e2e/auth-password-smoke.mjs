@@ -1494,7 +1494,9 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     'occupied mailbox guides user to sign in after OTP verification');
   check((await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
     'occupied mailbox refusal grants no session');
-  await page.click('#use-password');
+  check(await page.eval(`!${q('#use-password')} && document.activeElement?.id === 'registration-existing-login'`),
+    'occupied mailbox focuses one login action without a duplicate switch');
+  await page.click('#registration-existing-login');
   await page.click('#use-registration');
   // Stage 3 in-place re-verification when the 30-minute registration session expires.
   const reverifyEmail = 'reverify@example.test';
@@ -1517,7 +1519,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const freshCode = await mailedCode(args.outbox, reverifyEmail, ctx.seen);
   await fill(page, '#registration-reverify-code', freshCode);
   const autoRegister = captureRequest(page, 'POST', `${API}/register`);
-  await page.click('#registration-reverify-submit');
+  await page.eval(`${q('#registration-reverify-code')}.focus()`);
+  await page.key('Enter');
   await page.waitFor(`!${q('#registration-reverify')} && ${q('#registration-reverified')} &&
     document.activeElement?.id === 'password-register-submit'`,
     'successful inline re-verification closes panel and returns focus to Tạo tài khoản');
@@ -1526,8 +1529,19 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     (await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
     'inline re-verification does NOT auto-submit account creation and preserves typed credentials');
   autoRegister.close();
+  const revoke = await holdAnswer(page, 'DELETE', API + '/register/session');
+  await page.click('#registration-back');
+  check(await revoke.held() === 204 && await page.eval(`!${q('#registration-address')} &&
+    ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)} &&
+    ${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true'`),
+    'changing email waits for revocation before unmounting credentials');
+  await revoke.finish(true);
+  await page.waitFor(q('#registration-revoke-error'), 'lost revoke ACK offers retry');
+  check(await page.eval(`${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)}`),
+    'failed revocation preserves input');
   await page.click('#registration-back');
   await page.waitFor(q('#registration-address'), 'changing email from Stage 3 returns to Stage 1');
+  check(!(await cookies(page, base))[regSessionCookie], 'revocation retry clears the registration cookie');
   await registrationProof(page, args.outbox, 'collision@example.test', ctx.seen);
   await credentials(page, REGISTER, userA.toUpperCase(), SECRET_A);
   await page.click(REGISTER + '-submit');
@@ -1707,6 +1721,13 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
   await page.click('#sign-in-complete');
   await page.waitFor(q(REGISTER), 'new email OTP sign-in transitions to Stage 3 account setup');
+  check(await page.eval(`${q('#registration-from-sign-in')}?.innerText.includes('chưa có tài khoản') &&
+    ${q(REGISTER + ' strong')}.textContent === ${JSON.stringify(email)}`),
+    'setup explains the new mailbox and retains its address for re-verification');
+  await credentials(page, REGISTER, 'tacgia.email.xoa', 'passwordpassword');
+  await page.click(REGISTER + '-submit');
+  await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true' &&
+    ${contains('quá phổ biến hoặc dễ đoán')}`, 'blocked password has specific guidance after length validation');
   await credentials(page, REGISTER, 'tacgia.email.xoa', SECRET_B);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Tác giả dùng mã');

@@ -160,7 +160,8 @@ impl AuthCopy for AuthError {
         match self {
             Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu chưa đúng.".into(),
             Self::InvalidUsername => "Tên đăng nhập cần 3–30 ký tự: chữ cái không dấu, số, dấu _ hoặc dấu chấm.".into(),
-            Self::InvalidPassword => "Mật khẩu cần 15–128 ký tự (hỗ trợ tiếng Việt) và không dùng mật khẩu quá phổ biến.".into(),
+            Self::InvalidPasswordLength => "Hãy nhập mật khẩu từ 15 đến 128 ký tự.".into(),
+            Self::InvalidPassword => "Mật khẩu này quá phổ biến hoặc dễ đoán. Hãy chọn một cụm từ khác.".into(),
             Self::UsernameTaken => "Tên đăng nhập này đã được dùng. Hãy chọn tên khác.".into(),
             Self::AlreadySignedIn => "Bạn đang có một phiên đăng nhập. Hãy kiểm tra tài khoản hiện tại.".into(),
             Self::Forbidden => "Vink chưa thể thực hiện thao tác này.".into(),
@@ -172,7 +173,7 @@ impl AuthCopy for AuthError {
                 "Mã đã hết hạn hoặc không còn dùng được. Hãy xin mã mới.".into()
             }
             Self::RegistrationSessionExpired => {
-                "Phiên xác minh đã hết hạn. Bạn cần xác minh lại email để tiếp tục. Thông tin vừa nhập vẫn được giữ."
+                "Phiên xác minh không còn hiệu lực. Thông tin vừa nhập vẫn được giữ."
                     .into()
             }
             Self::EmailAlreadyRegistered => {

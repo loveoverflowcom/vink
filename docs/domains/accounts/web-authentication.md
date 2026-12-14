@@ -109,12 +109,13 @@ trong overlay đọc lại phần riêng và quyền, không tự làm rơi tran
      (hạn 10 phút, tối đa 5 lần thử). Nếu email đã có tài khoản, máy chủ trả `409 email_already_registered` sau khi
      chủ hộp thư đã chứng minh quyền truy cập để dẫn sang *Đăng nhập* / *Dùng mã email*. Nếu email chưa có tài khoản,
      máy chủ cấp phiên đăng ký cố định 30 phút qua cookie `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`).
-   - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `username` + `password` (15–128 ký tự
+   - *Bước 3/3 (Thiết lập tài khoản):* `POST /api/v1/auth/password/register` nhận `email`, `username` và `password` (15–128 ký tự
      sau NFKC theo đề xuất `O-12@r3`) cùng cookie `__Host-vink_reg_session`, tạo tài khoản, lưu credential, tiêu thụ
-     phiên đăng ký và cấp phiên đăng nhập trong cùng giao dịch PostgreSQL. Nếu phiên đăng ký hết hạn (`409
+     phiên đăng ký và cấp phiên đăng nhập trong cùng giao dịch PostgreSQL. Nếu phiên hết hạn hoặc cookie thuộc email khác do đổi tab (`409
      registration_session_expired`), form giữ tên đăng nhập và mật khẩu trong bộ nhớ DOM và cho xác minh lại email
      ngay tại chỗ rồi đưa focus về nút *Tạo tài khoản* (không tự gửi). Đổi email gọi
-     `DELETE /api/v1/auth/password/register/session` để hủy bằng chứng cũ phía máy chủ.
+     `DELETE /api/v1/auth/password/register/session` để hủy bằng chứng cũ phía máy chủ. Web chờ `204` rồi mới
+     xóa dữ liệu và mở lại Bước 1. Khi mất phản hồi, Web giữ form và cho thử lại.
    - **Đăng nhập** bằng mật khẩu dùng credential hiện có (`POST /api/v1/auth/login`). `already_signed_in` đọc lại phiên
      hiện có; `username_taken` gắn lỗi tại ô tên và giữ phiên đăng ký còn hạn; `invalid_credentials` là lỗi chung của
      form, không yêu cầu làm mới phiên.
@@ -224,7 +225,7 @@ và kiểm proof tại giao dịch. Việc đọc lại phiên dưới đây là
 | Mailbox đã thuộc tài khoản (phát hiện ở Bước 2 sau khi xác minh OTP) | Chỉ OTP hợp lệ mới đến bước kiểm email. Identity giữ chủ cũ, tiêu thụ OTP và trả `email_already_registered` → App trả `409 email_already_registered` → `EmailAlreadyRegistered` | Hiện thông báo rõ email đã có tài khoản kèm lựa chọn *Đăng nhập* hoặc *Dùng mã email*. Không cấp phiên hoặc nối lại tài khoản. |
 | Phiên đăng ký 30 phút hết hạn trước khi gửi Bước 3 | Cookie `__Host-vink_reg_session` thiếu hoặc hết hạn/đã dùng ở Identity → App trả `409 registration_session_expired` → `RegistrationSessionExpired` | Giữ nguyên tên đăng nhập và mật khẩu trong bộ nhớ form (không lưu storage), mở khối *Xác minh lại email* ngay tại Bước 3; xác minh lại xong đưa focus về *Tạo tài khoản* và không tự gửi. |
 | Tên đăng nhập trùng với email mới | `username_taken` từ Identity, giao dịch rollback (phiên đăng ký không bị tiêu thụ) → `409 username_taken` → `UsernameTaken` | Lỗi ở ô tên, giữ mật khẩu và phiên đăng ký còn hạn để sửa riêng tên. |
-| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (15–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Lỗi ở đúng trường. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
+| Tên/mật khẩu không đúng quy tắc đăng ký | `invalid_username` / `invalid_password` (15–128 ký tự sau NFKC, từ chối mật khẩu phổ biến) → `422 validation_failed` có field → `InvalidUsername` / `InvalidPassword` | Web kiểm tra độ dài trước khi gửi và hướng dẫn chọn cụm từ khác nếu máy chủ từ chối mật khẩu đủ dài. Lỗi phản hồi cũ không gắn vào giá trị đã sửa. |
 | Đăng nhập mật khẩu sai hoặc tên không tồn tại | Cùng refusal từ Identity → `401 invalid_credentials` → `InvalidCredentials` | Một lỗi chung ở form; người dùng sửa và tự gửi lại. |
 | Mã đăng nhập sai, proof đóng, hoặc email mới cần đặt mật khẩu | `invalid_code` / `challenge_closed` → `422 code_rejected` / `409 challenge_closed`; email mới trên deployment bật mật khẩu → `200 {state: "anonymous", registration_required}` + `__Host-vink_reg_session` | Báo ở ô mã khi còn lượt. Proof đóng quay lại bước xin mã. Tài khoản cũ đăng nhập bình thường; email mới chuyển thẳng sang Bước 3 (*Thiết lập tài khoản*). |
 | Đã có phiên hợp lệ, hoặc phiên cần xác minh lại | App trả `409 already_signed_in` ở đăng ký, hoặc `401 unauthenticated` khi thao tác cần phiên → `AlreadySignedIn` / `Unauthenticated` | Kiểm tra cookie thật. Khách có cookie cũ vẫn được xác minh lại theo guard hiện hành. |
