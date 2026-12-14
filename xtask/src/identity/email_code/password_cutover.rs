@@ -1,6 +1,6 @@
 //! Retired App and Identity operations over the real TCP and Unix sockets with both databases.
 
-use super::{Flow, OsStr, PermissionsExt, Reply, Run, exchange, sql};
+use super::{Client, Flow, OsStr, PermissionsExt, Reply, Run, exchange, sql};
 
 const ENROLL: &str = "/api/v1/auth/password/enroll";
 const CHALLENGES: &str = "/api/v1/auth/password/enroll/challenges";
@@ -57,9 +57,43 @@ impl Run<'_> {
 
 impl Flow<'_> {
     fn check_enrollment(&mut self) -> Result<(), String> {
-        let (reply, author) = self.sign_in(MAIL)?;
-        reply.expect("email-code sign-in", 200, "needs_principal")?;
-        let author = author.ok_or("missing original session")?;
+        let (reply, session) = self.sign_in(MAIL)?;
+        no_store(&reply)?.expect("new native mailbox", 200, "registration_required")?;
+        let proof = reply
+            .cookie("__Host-vink_reg_session")
+            .filter(|value| !value.is_empty())
+            .ok_or("missing registration proof")?;
+        if session.is_some() || reply.body.contains(proof) {
+            return Err("email verification issued a login session or exposed its proof".into());
+        }
+        self.secrets.push(proof.to_string());
+        let password = "enrollment-cutover-fixture";
+        self.secrets.push(password.to_owned());
+        let register = |email: &str| {
+            self.call(
+                "POST",
+                "/api/v1/auth/password/register",
+                Some(&format!("__Host-vink_reg_session={proof}")),
+                Some(&format!(
+                    r#"{{"email":"{email}","username":"cutover_writer","password":"{password}"}}"#
+                )),
+            )
+        };
+        no_store(&register("other@vi-du.vn")?)?.expect(
+            "mismatched mailbox",
+            409,
+            "registration_session_expired",
+        )?;
+        let created = register(MAIL)?;
+        no_store(&created)?.expect("account setup", 200, "needs_principal")?;
+        let author = Client {
+            session: created
+                .cookie("__Host-vink_session")
+                .filter(|value| !value.is_empty())
+                .ok_or("missing original session")?
+                .to_owned(),
+        };
+        self.secrets.push(author.session.clone());
         let session = author.cookie();
         let subject = self.subject_of(&author)?;
         let db = &self.run.scratch.admin_identity;

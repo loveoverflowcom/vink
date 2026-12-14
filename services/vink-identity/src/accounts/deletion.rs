@@ -224,11 +224,28 @@ async fn retire(
         .execute(&mut **tx)
         .await?;
 
-    // The account's old sign-in challenges must close before its address can be reused.
-    // Its mail outbox rows cascade from the challenges.
-    for statement in [
+    // Close all mailbox proofs before releasing the address. Offline legacy retirement
+    // also runs on schemas predating registration_sessions.
+    sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended(address, 0))
            FROM account_emails WHERE account_id = $1",
+    )
+    .bind(account)
+    .execute(&mut **tx)
+    .await?;
+    if sqlx::query_scalar::<_, bool>("SELECT to_regclass('registration_sessions') IS NOT NULL")
+        .fetch_one(&mut **tx)
+        .await?
+    {
+        sqlx::query(
+            "DELETE FROM registration_sessions WHERE address IN
+           (SELECT address FROM account_emails WHERE account_id = $1)",
+        )
+        .bind(account)
+        .execute(&mut **tx)
+        .await?;
+    }
+    for statement in [
         "DELETE FROM email_challenges WHERE account_id = $1 OR address IN
            (SELECT address FROM account_emails WHERE account_id = $1)",
         "DELETE FROM sessions WHERE account_id = $1",

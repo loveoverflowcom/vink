@@ -682,8 +682,8 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     let legacy = account_with_password(&pool, &rig, "phien_cu").await;
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261210000000, 20261211000000],
-        "only the purpose and second-factor migrations were pending"
+        [20261210000000, 20261211000000, 20261214000000],
+        "only the purpose, second-factor and registration-session migrations were pending"
     );
     assert_eq!(verify(&rig, &legacy, Product).await, Ok(legacy.account_id));
     assert_eq!(
@@ -795,7 +795,10 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
             .unwrap()
             .is_ok()
     );
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261211000000]);
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [20261211000000, 20261214000000]
+    );
     assert_eq!(
         rig.store.verify_for(&single.encode(), Staff).await.unwrap(),
         Err(CredentialRejection::Revoked)

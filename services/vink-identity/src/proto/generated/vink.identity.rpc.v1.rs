@@ -151,10 +151,19 @@ pub struct SignInRejected {
     #[prost(enumeration = "ChallengeRejection", tag = "1")]
     pub reason: i32,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SignInRegistrationRequired {
+    #[prost(string, tag = "1")]
+    pub registration_token: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub email: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+}
 /// Response payload for POST /identity/v1/sign-in/complete.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SignInResponse {
-    #[prost(oneof = "sign_in_response::Outcome", tags = "1, 2")]
+    #[prost(oneof = "sign_in_response::Outcome", tags = "1, 2, 3")]
     pub outcome: ::core::option::Option<sign_in_response::Outcome>,
 }
 /// Nested message and enum types in `SignInResponse`.
@@ -165,6 +174,8 @@ pub mod sign_in_response {
         Authenticated(super::SignInAuthenticated),
         #[prost(message, tag = "2")]
         Rejected(super::SignInRejected),
+        #[prost(message, tag = "3")]
+        RegistrationRequired(super::SignInRegistrationRequired),
     }
 }
 /// Request payload for POST /identity/v1/sessions/revoke.
@@ -244,6 +255,60 @@ pub struct StaffMemberByEmailResponse {
     #[prost(message, optional, tag = "1")]
     pub subject: ::core::option::Option<Subject>,
 }
+/// Request payload for POST /identity/v1/password/register/verify.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VerifyRegistrationRequest {
+    #[prost(string, optional, tag = "1")]
+    pub challenge: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "2")]
+    pub code: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VerifyRegistrationVerified {
+    #[prost(string, tag = "1")]
+    pub registration_token: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub email: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VerifyRegistrationAlreadyRegistered {}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VerifyRegistrationRejected {
+    #[prost(enumeration = "ChallengeRejection", tag = "1")]
+    pub reason: i32,
+}
+/// Response payload for POST /identity/v1/password/register/verify.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VerifyRegistrationResponse {
+    #[prost(oneof = "verify_registration_response::Outcome", tags = "1, 2, 3")]
+    pub outcome: ::core::option::Option<verify_registration_response::Outcome>,
+}
+/// Nested message and enum types in `VerifyRegistrationResponse`.
+pub mod verify_registration_response {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Outcome {
+        #[prost(message, tag = "1")]
+        Verified(super::VerifyRegistrationVerified),
+        #[prost(message, tag = "2")]
+        AlreadyRegistered(super::VerifyRegistrationAlreadyRegistered),
+        #[prost(message, tag = "3")]
+        Rejected(super::VerifyRegistrationRejected),
+    }
+}
+/// Request payload for POST /identity/v1/password/register/revoke.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RevokeRegistrationRequest {
+    #[prost(string, optional, tag = "1")]
+    pub registration_token: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Response payload for POST /identity/v1/password/register/revoke.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RevokeRegistrationResponse {
+    #[prost(bool, tag = "1")]
+    pub revoked: bool,
+}
 /// Request payload for POST /identity/v1/password/register.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RegisterPasswordRequest {
@@ -257,6 +322,8 @@ pub struct RegisterPasswordRequest {
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "5")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "6")]
+    pub registration_token: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct RegisterPasswordAuthenticated {
@@ -644,6 +711,8 @@ impl ChallengeRejection {
 pub enum RegisterPasswordRejection {
     Unspecified = 0,
     UsernameTaken = 1,
+    RegistrationSessionExpired = 2,
+    EmailAlreadyRegistered = 3,
 }
 impl RegisterPasswordRejection {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -654,6 +723,12 @@ impl RegisterPasswordRejection {
         match self {
             Self::Unspecified => "REGISTER_PASSWORD_REJECTION_UNSPECIFIED",
             Self::UsernameTaken => "REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN",
+            Self::RegistrationSessionExpired => {
+                "REGISTER_PASSWORD_REJECTION_REGISTRATION_SESSION_EXPIRED"
+            }
+            Self::EmailAlreadyRegistered => {
+                "REGISTER_PASSWORD_REJECTION_EMAIL_ALREADY_REGISTERED"
+            }
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -661,6 +736,12 @@ impl RegisterPasswordRejection {
         match value {
             "REGISTER_PASSWORD_REJECTION_UNSPECIFIED" => Some(Self::Unspecified),
             "REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN" => Some(Self::UsernameTaken),
+            "REGISTER_PASSWORD_REJECTION_REGISTRATION_SESSION_EXPIRED" => {
+                Some(Self::RegistrationSessionExpired)
+            }
+            "REGISTER_PASSWORD_REJECTION_EMAIL_ALREADY_REGISTERED" => {
+                Some(Self::EmailAlreadyRegistered)
+            }
             _ => None,
         }
     }

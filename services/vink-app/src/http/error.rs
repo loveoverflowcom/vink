@@ -84,6 +84,10 @@ pub enum ApiError {
     RecoveryContextChanged,
     /// The sign-in challenge is expired, used, exhausted or missing: request a new code.
     ChallengeClosed,
+    /// The 30-minute registration verification session expired, was revoked or is missing.
+    RegistrationSessionExpired,
+    /// Mailbox ownership was proven by OTP and the email already belongs to an existing account.
+    EmailAlreadyRegistered,
     /// The mailbox was proven but its Identity account is disabled.
     AccountDisabled,
     /// Wrong username or password on native password sign-in.
@@ -222,7 +226,10 @@ impl ApiError {
             Self::CodeRejected => StatusCode::UNPROCESSABLE_ENTITY,
             Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
             Self::UsernameTaken => StatusCode::CONFLICT,
-            Self::RecoveryContextChanged | Self::ChallengeClosed => StatusCode::CONFLICT,
+            Self::RecoveryContextChanged
+            | Self::ChallengeClosed
+            | Self::RegistrationSessionExpired
+            | Self::EmailAlreadyRegistered => StatusCode::CONFLICT,
             Self::AccountDisabled | Self::PrincipalSuspended => StatusCode::FORBIDDEN,
             Self::TagConflict { .. } | Self::TagRetired { .. } | Self::FollowConflict { .. } => {
                 StatusCode::CONFLICT
@@ -429,6 +436,18 @@ impl ApiError {
             Self::ChallengeClosed => (
                 "challenge_closed",
                 "this code can no longer be used; request a new one".to_string(),
+                None,
+                None,
+            ),
+            Self::RegistrationSessionExpired => (
+                "registration_session_expired",
+                "registration verification session expired; verify your email again".to_string(),
+                None,
+                None,
+            ),
+            Self::EmailAlreadyRegistered => (
+                "email_already_registered",
+                "this email already belongs to a Vink account; sign in instead".to_string(),
                 None,
                 None,
             ),

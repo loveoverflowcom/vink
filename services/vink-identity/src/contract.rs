@@ -23,7 +23,7 @@ pub const MAX_BODY_BYTES: usize = 8 * 1024;
 /// Longest credential accepted, in bytes.
 pub const MAX_CREDENTIAL_BYTES: usize = 4096;
 /// Longest raw password field accepted, in bytes: the O-12@r2 input bound
-/// ([`crate::password::MAX_PASSWORD_INPUT_BYTES`]). Policy (NFKC, 10-128 characters) is decided
+/// ([`crate::password::MAX_PASSWORD_INPUT_BYTES`]). New password policy is decided
 /// by `Password::parse`, never by this transport bound.
 pub const MAX_PASSWORD_FIELD_BYTES: usize = crate::password::MAX_PASSWORD_INPUT_BYTES;
 /// Allow six JSON bytes per raw password byte (e.g. a control character), plus credential,
@@ -240,7 +240,9 @@ impl ContractError {
             Self::CredentialRejected => "the session credential is not valid; nothing was changed",
             Self::AddressUnavailable => "the address cannot be used for this account",
             Self::InvalidUsername => "the username must be 3-30 ASCII characters (a-z, 0-9, _, .)",
-            Self::InvalidPassword => "the password must be at least 10 characters",
+            Self::InvalidPassword => {
+                "the password must be 15-128 characters and not a common password"
+            }
             Self::UsernameTaken => "the username is already taken",
             Self::InvalidCredentials => "the current password was not verified",
             Self::InvalidCode => "the code did not verify",
@@ -316,6 +318,14 @@ pub enum SignInResponse {
         /// that predates Staff MFA never sends it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         factors: Vec<AuthenticationFactor>,
+    },
+    /// Mailbox control proven for an address with no existing account (native mode): a 30-minute
+    /// registration session was issued so the user can complete Stage 3 account setup.
+    RegistrationRequired {
+        registration_token: String,
+        email: String,
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
     },
     Rejected {
         reason: ChallengeRejection,
@@ -408,15 +418,58 @@ pub enum EmailChangeResponse {
 
 // --- Password authority operations (added within v1; ACC-03, O-12). ---
 
+/// Body of `POST /identity/v1/password/register/verify` (Stage 2: verify OTP, issue 30m session).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerifyRegistrationRequest {
+    pub challenge: Bounded<256>,
+    pub code: Bounded<16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum VerifyRegistrationResponse {
+    Verified {
+        registration_token: String,
+        email: String,
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
+    },
+    AlreadyRegistered,
+    Rejected {
+        reason: ChallengeRejection,
+    },
+}
+
+/// Body of `POST /identity/v1/password/register/revoke` (invalidate Stage 3 session on email change).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RevokeRegistrationRequest {
+    pub registration_token: Bounded<256>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevokeRegistrationResponse {
+    pub revoked: bool,
+}
+
 /// Body of `POST /identity/v1/password/register`.
+/// Either `registration_token` (3-stage flow, Stage 3) or legacy `(email, challenge, code)`
+/// must be supplied together with `username` and `password`. In Stage 3 an optional
+/// `email` asserts the mailbox expected by the form. Only the token can prove it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegisterPasswordRequest {
-    pub email: Bounded<254>,
-    pub challenge: Bounded<256>,
-    pub code: Bounded<16>,
+    #[serde(default)]
+    pub email: Option<Bounded<254>>,
+    #[serde(default)]
+    pub challenge: Option<Bounded<256>>,
+    #[serde(default)]
+    pub code: Option<Bounded<16>>,
     pub username: Bounded<64>,
     pub password: Bounded<MAX_PASSWORD_FIELD_BYTES>,
+    #[serde(default)]
+    pub registration_token: Option<Bounded<256>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -437,6 +490,8 @@ pub enum RegisterPasswordResponse {
 #[serde(rename_all = "snake_case")]
 pub enum RegisterPasswordRejection {
     UsernameTaken,
+    RegistrationSessionExpired,
+    EmailAlreadyRegistered,
 }
 
 /// Body of `POST /identity/v1/password/sign-in`. `purpose` as in [`SignInCompleteRequest`]:

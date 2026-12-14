@@ -66,7 +66,8 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.quick != '[]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Cross-service PRs can spend over 30 minutes compiling the scoped API and unit targets.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned Rust toolchain (rust-toolchain.toml)

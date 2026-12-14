@@ -38,15 +38,15 @@ use crate::application::account::AccountError;
 use crate::application::ports::{RateLimitStore, StoreError};
 use crate::application::profile::ModeratorCapabilities;
 use crate::domain::abuse::{
-    Admission, Network, PASSWORD_LOGIN, PASSWORD_REGISTER, REGISTER_CHALLENGE, RateLimit,
-    SIGN_IN_CHALLENGE, SIGN_IN_COMPLETE,
+    Admission, Network, PASSWORD_LOGIN, PASSWORD_REGISTER, REGISTER_CHALLENGE, REGISTER_VERIFY,
+    RateLimit, SIGN_IN_CHALLENGE, SIGN_IN_COMPLETE,
 };
 use crate::domain::ids::PrincipalId;
 use crate::domain::principal::{Standing, SubjectKey};
 use crate::identity::client::{
     CallError, ChallengeRefusal, IssuedSession, MAX_CREDENTIAL_BYTES, PasswordLoginError,
     PasswordLoginOutcome, PasswordRegisterError, PasswordRegisterOutcome, SignIn, StartError,
-    Verification, VerifiedEmail, VerifiedEmailError, challenge_handle_id,
+    Verification, VerifiedEmail, VerifiedEmailError, VerifyRegistration, challenge_handle_id,
 };
 use crate::identity::{IdentityClient, Resolution, SESSION_COOKIE, bind, presented_credential};
 
@@ -58,8 +58,12 @@ pub(super) mod staff;
 /// completion is a same-origin request, so no cross-site navigation ever carries it.
 pub const CHALLENGE_COOKIE: &str = "__Host-vink_sign_in";
 
-/// Registration proof is scoped independently of login and deletion.
+/// Registration OTP proof is scoped independently of login and deletion.
 pub const REGISTER_COOKIE: &str = "__Host-vink_register";
+
+/// Independent 30-minute registration session issued after proving mailbox control (Stage 2 or
+/// new-mailbox email OTP sign-in). `Strict`, `Secure`, `HttpOnly`, fixed expiry, never a login session.
+pub const REGISTER_SESSION_COOKIE: &str = "__Host-vink_reg_session";
 // Allows a 4096-byte password even when JSON uses six bytes per byte of input. Also the
 // `max_request_bytes` of every negotiated auth command.
 pub(super) const AUTH_BODY_LIMIT: usize = 32 * 1024;
@@ -74,6 +78,11 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/auth/password/register/challenges",
             post(start_registration),
+        )
+        .route("/auth/password/register/verify", post(verify_registration))
+        .route(
+            "/auth/password/register/session",
+            axum::routing::delete(revoke_registration_session),
         )
         .route("/auth/password/reset/challenges", post(recovery::start))
         .route("/auth/password/reset/complete", post(recovery::complete))
@@ -117,11 +126,33 @@ pub struct CompleteSignInRequest {
     pub code: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerifyRegistrationCodeRequest {
+    pub code: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RegistrationVerified {
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+    pub masked_email: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RegistrationRequired {
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+    pub masked_email: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegisterRequest {
-    pub email: String,
-    pub code: String,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub code: Option<String>,
     pub username: String,
     pub password: String,
 }
@@ -167,6 +198,10 @@ pub struct SessionState {
     /// private page needs one round trip. Absent when it could not be read; `state` still holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<CurrentAccount>,
+    /// `POST /auth/sign-in/complete` only: present when a brand-new mailbox verified via OTP in
+    /// native mode must finish Stage 3 account setup with its 30-minute registration session cookie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registration_required: Option<RegistrationRequired>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -294,6 +329,24 @@ pub(super) async fn wire_json<T: serde::de::DeserializeOwned + FromProto>(
         Ok(WireBody(value)) => Ok(value),
         Err(WireBodyRejection::Json(rejection)) => json_body(Err(rejection)),
         Err(WireBodyRejection::Api(error)) => Err(error),
+    }
+}
+
+/// Masks a verified mailbox address (`minhan@example.com` → `m***@example.com`).
+/// Called *only* after the person has proven mailbox ownership via 6-digit OTP; never used for
+/// pre-verification lookups or `@handle` lookups.
+pub(crate) fn mask_email(address: &str) -> String {
+    let Some((local, domain)) = address.split_once('@') else {
+        return "***".to_owned();
+    };
+    let mut chars = local.chars();
+    let Some(first) = chars.next() else {
+        return format!("***@{domain}");
+    };
+    if chars.next().is_some() {
+        format!("{first}***@{domain}")
+    } else {
+        format!("***@{domain}")
     }
 }
 
@@ -434,6 +487,29 @@ async fn complete_sign_in(
     };
     let session = match client.complete_sign_in(handle, &code).await {
         Ok(SignIn::Authenticated(session)) => session,
+        Ok(SignIn::RegistrationRequired(reg)) => {
+            let set = cookie(
+                REGISTER_SESSION_COOKIE,
+                &reg.token,
+                "Strict",
+                seconds_until(reg.expires_at),
+            )
+            .ok_or(ApiError::DependencyUnavailable)?;
+            let mut response = Wired(SessionState {
+                state: SessionStateKind::Anonymous,
+                principal_id: None,
+                account: None,
+                registration_required: Some(RegistrationRequired {
+                    expires_at: reg.expires_at,
+                    masked_email: mask_email(&reg.email),
+                }),
+            })
+            .into_response();
+            let headers = response.headers_mut();
+            headers.append(header::SET_COOKIE, set);
+            headers.append(header::SET_COOKIE, clear(CHALLENGE_COOKIE));
+            return Ok(response);
+        }
         Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
         Ok(SignIn::Refused(ChallengeRefusal::ChallengeClosed)) => return Ok(closed()),
         Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {
@@ -444,7 +520,109 @@ async fn complete_sign_in(
     establish_session(&state, client, session, previous, true).await
 }
 
+/// `POST /auth/password/register/verify`: Stage 2 of 3-stage registration. Verifies the 6-digit
+/// OTP, consumes it immediately and either tells the verified mailbox owner that an account
+/// already exists (`409 email_already_registered`) or issues a 30-minute `SameSite=Strict`
+/// registration session cookie (`__Host-vink_reg_session`) for Stage 3.
+async fn verify_registration(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    let client = sign_in_client(&state)?;
+    let (parts, body) = request.into_parts();
+    admit(&state, &parts, &REGISTER_VERIFY).await?;
+    require_registration_guest(client, &parts).await?;
+    let handle = single_cookie(&parts.headers, REGISTER_COOKIE).map(str::to_owned);
+    let request: VerifyRegistrationCodeRequest = wire_json(parts, body).await?;
+    let code: String = request
+        .code
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ApiError::Validation {
+            field: "code",
+            message: "code must contain six digits".into(),
+        });
+    }
+    let Some(handle) = handle else {
+        let mut response = ApiError::ChallengeClosed.into_response();
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+        return Ok(response);
+    };
+    match client.verify_registration(&handle, &code).await {
+        Ok(VerifyRegistration::Verified(reg)) => {
+            let set = cookie(
+                REGISTER_SESSION_COOKIE,
+                &reg.token,
+                "Strict",
+                seconds_until(reg.expires_at),
+            )
+            .ok_or(ApiError::DependencyUnavailable)?;
+            let mut response = Wired(RegistrationVerified {
+                expires_at: reg.expires_at,
+                masked_email: mask_email(&reg.email),
+            })
+            .into_response();
+            let headers = response.headers_mut();
+            headers.append(header::SET_COOKIE, set);
+            headers.append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+            Ok(response)
+        }
+        Ok(VerifyRegistration::AlreadyRegistered) => {
+            let mut response = ApiError::EmailAlreadyRegistered.into_response();
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+            Ok(response)
+        }
+        Ok(VerifyRegistration::Refused(ChallengeRefusal::InvalidCode)) => {
+            Err(ApiError::CodeRejected)
+        }
+        Ok(VerifyRegistration::Refused(
+            ChallengeRefusal::ChallengeClosed | ChallengeRefusal::AccountDisabled,
+        )) => {
+            let mut response = ApiError::ChallengeClosed.into_response();
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+            Ok(response)
+        }
+        Err(error) => Err(unavailable(error)),
+    }
+}
+
+/// `DELETE /auth/password/register/session`: invalidates the active 30-minute registration
+/// session server-side (e.g. when changing email in Stage 3) and clears both registration cookies.
+async fn revoke_registration_session(
+    State(state): State<AppState>,
+    request: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    let (parts, _) = request.into_parts();
+    if let Some(token) = single_cookie(&parts.headers, REGISTER_SESSION_COOKIE) {
+        // A missing or unreachable authority cannot confirm revocation. Keep the cookie for retry.
+        let client = state
+            .sign_in
+            .as_ref()
+            .ok_or(ApiError::AuthorityNotConfigured)?;
+        client
+            .revoke_registration(token)
+            .await
+            .map_err(unavailable)?;
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    let headers = response.headers_mut();
+    headers.append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
+    headers.append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+    Ok(response)
+}
+
 /// `POST /auth/register` (and `/auth/password/register`): native username/password registration.
+/// Stage 3 uses the `__Host-vink_reg_session` cookie (30-minute fixed registration session);
+/// legacy `{email, code, username, password}` with `__Host-vink_register` stays supported during
+/// rolling rollout and always uses its own challenge.
 async fn register(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -453,32 +631,71 @@ async fn register(
     let (parts, body) = request.into_parts();
     admit(&state, &parts, &PASSWORD_REGISTER).await?;
     require_registration_guest(client, &parts).await?;
-    let handle = single_cookie(&parts.headers, REGISTER_COOKIE).map(str::to_owned);
+    let reg_session = single_cookie(&parts.headers, REGISTER_SESSION_COOKIE).map(str::to_owned);
+    let legacy_handle = single_cookie(&parts.headers, REGISTER_COOKIE).map(str::to_owned);
     let request: RegisterRequest = wire_json(parts, body).await?;
-    let handle = handle.ok_or(ApiError::ChallengeClosed)?;
-    let code: String = request
-        .code
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(ApiError::Validation {
+    // A legacy OTP request must never spend a registration cookie from another tab.
+    let outcome = if request.code.is_none() {
+        let Some(token) = reg_session else {
+            let mut response = ApiError::RegistrationSessionExpired.into_response();
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
+            return Ok(response);
+        };
+        client
+            .complete_registration_with_token(
+                &token,
+                request.email.as_deref(),
+                request.username.trim(),
+                &request.password,
+            )
+            .await
+    } else {
+        let handle = legacy_handle.ok_or(ApiError::ChallengeClosed)?;
+        let email = request.email.ok_or(ApiError::Validation {
+            field: "email",
+            message: "email must be a mailbox address".into(),
+        })?;
+        let raw_code = request.code.ok_or(ApiError::Validation {
             field: "code",
             message: "code must contain six digits".into(),
-        });
-    }
-    let session = match client
-        .register_password(
-            &request.email,
-            &handle,
-            &code,
-            request.username.trim(),
-            &request.password,
-        )
-        .await
-    {
+        })?;
+        let code: String = raw_code.chars().filter(|c| !c.is_whitespace()).collect();
+        if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(ApiError::Validation {
+                field: "code",
+                message: "code must contain six digits".into(),
+            });
+        }
+        client
+            .register_password(
+                &email,
+                &handle,
+                &code,
+                request.username.trim(),
+                &request.password,
+            )
+            .await
+    };
+
+    let session = match outcome {
         Ok(PasswordRegisterOutcome::Authenticated(session)) => session,
         Ok(PasswordRegisterOutcome::UsernameTaken) => return Err(ApiError::UsernameTaken),
+        Ok(PasswordRegisterOutcome::RegistrationSessionExpired) => {
+            let mut response = ApiError::RegistrationSessionExpired.into_response();
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
+            return Ok(response);
+        }
+        Ok(PasswordRegisterOutcome::EmailAlreadyRegistered) => {
+            let mut response = ApiError::EmailAlreadyRegistered.into_response();
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
+            return Ok(response);
+        }
         Err(PasswordRegisterError::InvalidCode) => return Err(ApiError::CodeRejected),
         Err(PasswordRegisterError::ChallengeClosed) => return Err(ApiError::ChallengeClosed),
         Err(PasswordRegisterError::InvalidEmail) => {
@@ -498,7 +715,7 @@ async fn register(
         Err(PasswordRegisterError::InvalidPassword) => {
             return Err(ApiError::Validation {
                 field: "password",
-                message: "password must be between 10 and 128 characters".into(),
+                message: "password must be 15-128 characters and not a common password".into(),
             });
         }
         Err(PasswordRegisterError::RateLimited) => {
@@ -509,9 +726,9 @@ async fn register(
         Err(PasswordRegisterError::Call(error)) => return Err(unavailable(error)),
     };
     let mut response = establish_session(&state, client, session, None, false).await?;
-    response
-        .headers_mut()
-        .append(header::SET_COOKIE, clear(REGISTER_COOKIE));
+    let headers = response.headers_mut();
+    headers.append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
+    headers.append(header::SET_COOKIE, clear(REGISTER_COOKIE));
     Ok(response)
 }
 
@@ -667,6 +884,7 @@ async fn establish_session(
         state: kind,
         principal_id: principal,
         account: None,
+        registration_required: None,
     })
     .into_response();
     let headers = response.headers_mut();
@@ -729,6 +947,7 @@ async fn session_state(
         state: kind,
         principal_id: principal.map(|id| id.to_string()),
         account,
+        registration_required: None,
     }))
 }
 
@@ -909,12 +1128,31 @@ impl FromProto for CompleteSignInRequest {
     }
 }
 
+impl FromProto for VerifyRegistrationCodeRequest {
+    type Proto = auth_pb::VerifyRegistrationCodeRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            code: required(pb.code, "code")?,
+        })
+    }
+}
+
+impl ToProto for RegistrationVerified {
+    type Proto = auth_pb::RegistrationVerified;
+    fn to_proto(&self) -> Self::Proto {
+        auth_pb::RegistrationVerified {
+            expires_at_rfc3339: rfc3339(self.expires_at),
+            masked_email: self.masked_email.clone(),
+        }
+    }
+}
+
 impl FromProto for RegisterRequest {
     type Proto = auth_pb::RegisterRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
         Ok(Self {
-            email: required(pb.email, "email")?,
-            code: required(pb.code, "code")?,
+            email: pb.email,
+            code: pb.code,
             username: required(pb.username, "username")?,
             password: required(pb.password, "password")?,
         })
@@ -983,6 +1221,12 @@ impl ToProto for SessionState {
             state: auth_pb::SessionStateKind::from(self.state) as i32,
             principal_id: self.principal_id.clone(),
             account: self.account.as_ref().map(ToProto::to_proto),
+            registration_required: self.registration_required.as_ref().map(|req| {
+                auth_pb::RegistrationRequired {
+                    expires_at_rfc3339: rfc3339(req.expires_at),
+                    masked_email: req.masked_email.clone(),
+                }
+            }),
         }
     }
 }
@@ -1035,11 +1279,20 @@ mod tests {
                 .unwrap(),
             ),
             (
+                "auth.registration.verified.json",
+                serde_json::to_value(RegistrationVerified {
+                    expires_at: datetime!(2026-11-07 10:30:00 UTC),
+                    masked_email: "t***@vi-du.vn".into(),
+                })
+                .unwrap(),
+            ),
+            (
                 "auth.session.needs_principal.json",
                 serde_json::to_value(SessionState {
                     state: SessionStateKind::NeedsPrincipal,
                     principal_id: None,
                     account: None,
+                    registration_required: None,
                 })
                 .unwrap(),
             ),
@@ -1049,6 +1302,7 @@ mod tests {
                     state: SessionStateKind::Active,
                     principal_id: Some("018f3c2e-0000-7000-8000-00000000c001".into()),
                     account: None,
+                    registration_required: None,
                 })
                 .unwrap(),
             ),
@@ -1064,6 +1318,7 @@ mod tests {
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
                     }),
+                    registration_required: None,
                 })
                 .unwrap(),
             ),
@@ -1083,6 +1338,7 @@ mod tests {
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
                     }),
+                    registration_required: None,
                 })
                 .unwrap(),
             ),
@@ -1163,6 +1419,16 @@ mod tests {
             (
                 "error.challenge_closed.json",
                 ApiError::ChallengeClosed,
+                409,
+            ),
+            (
+                "error.registration_session_expired.json",
+                ApiError::RegistrationSessionExpired,
+                409,
+            ),
+            (
+                "error.email_already_registered.json",
+                ApiError::EmailAlreadyRegistered,
                 409,
             ),
             (
@@ -1247,6 +1513,7 @@ mod tests {
                 state: SessionStateKind::NeedsPrincipal,
                 principal_id: None,
                 account: None,
+                registration_required: None,
             },
         );
         assert_pair(
@@ -1256,6 +1523,7 @@ mod tests {
                 state: SessionStateKind::Active,
                 principal_id: Some(active.into()),
                 account: None,
+                registration_required: None,
             },
         );
         assert_pair(
@@ -1265,6 +1533,7 @@ mod tests {
                 state: SessionStateKind::Active,
                 principal_id: Some(principal.into()),
                 account: Some(account(None, None)),
+                registration_required: None,
             },
         );
         assert_pair(
@@ -1280,6 +1549,7 @@ mod tests {
                     }),
                     Some("Sk0yXVvhXl4tW0kQ2c8n1g"),
                 )),
+                registration_required: None,
             },
         );
         assert_pair(
@@ -1392,5 +1662,34 @@ mod tests {
                 Err(ApiError::Validation { .. })
             ));
         }
+    }
+
+    #[test]
+    fn email_masking_hides_local_part_while_preserving_domain() {
+        assert_eq!(mask_email("minhan@example.com"), "m***@example.com");
+        assert_eq!(mask_email("a@example.com"), "***@example.com");
+        assert_eq!(mask_email("ánh@ví-dụ.vn"), "á***@ví-dụ.vn");
+    }
+
+    #[test]
+    fn stage3_register_request_accepts_username_and_password_without_email_or_code() {
+        let json: RegisterRequest = serde_json::from_value(serde_json::json!({
+            "username": "minhan_92",
+            "password": "một-mật-khẩu-đủ-dài-15",
+        }))
+        .unwrap();
+        assert_eq!(json.email, None);
+        assert_eq!(json.code, None);
+        assert_eq!(json.username, "minhan_92");
+        let pb = RegisterRequest::from_proto(auth_pb::RegisterRequest {
+            email: None,
+            code: None,
+            username: Some("minhan_92".into()),
+            password: Some("một-mật-khẩu-đủ-dài-15".into()),
+        })
+        .unwrap();
+        assert_eq!(pb.email, None);
+        assert_eq!(pb.code, None);
+        assert_eq!(pb.username, "minhan_92");
     }
 }

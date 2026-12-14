@@ -1720,7 +1720,7 @@ a.vk-ui-byline__identity:focus-visible {
   background-color: var(--vk-primary);
 }
 
-.vk-ui-edge[data-mode="indeterminate"] .vk-ui-edge__bar {
+.vk-ui-edge:where([data-mode="indeterminate"]) .vk-ui-edge__bar {
   animation: vk-ui-slide var(--vk-duration-loop) var(--vk-ease-emphasized) var(--vk-loop-iterations);
 }
 

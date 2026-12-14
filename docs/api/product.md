@@ -54,11 +54,11 @@ Tên đăng nhập và mật khẩu, cửa đăng nhập mở. Tương thích bu
 
 ## `POST /api/v1/auth/password/register`
 
-Chưa đăng nhập, cookie xác minh đăng ký và mã email.
+Chưa đăng nhập, cookie phiên đăng ký 30 phút (hoặc cookie thử thách đăng ký cũ).
 
 - `product.auth.password_register` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
-- Fixture: [auth.register.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.register.request.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.username_taken.json](../../services/vink-app/contracts/http/v1/fixtures/error.username_taken.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
+- Fixture: [auth.register.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.register.request.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.username_taken.json](../../services/vink-app/contracts/http/v1/fixtures/error.username_taken.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.registration_session_expired.json](../../services/vink-app/contracts/http/v1/fixtures/error.registration_session_expired.json), [error.email_already_registered.json](../../services/vink-app/contracts/http/v1/fixtures/error.email_already_registered.json)
 
 ## `POST /api/v1/auth/password/register/challenges`
 
@@ -67,6 +67,22 @@ Chưa đăng nhập, địa chỉ email.
 - `product.auth.registration_challenge` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.challenge.response.json](../../services/vink-app/contracts/http/v1/fixtures/auth.challenge.response.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json)
+
+## `DELETE /api/v1/auth/password/register/session`
+
+Hủy phiên đăng ký 30 phút hiện tại khi đổi email, xóa cookie sau xác nhận.
+
+- `product.auth.registration_session_revoke` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
+- Fixture: [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
+
+## `POST /api/v1/auth/password/register/verify`
+
+Chưa đăng nhập, cookie thử thách đăng ký và mã 6 số.
+
+- `product.auth.registration_verify` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
+- Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [auth.registration.verified.json](../../services/vink-app/contracts/http/v1/fixtures/auth.registration.verified.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.email_already_registered.json](../../services/vink-app/contracts/http/v1/fixtures/error.email_already_registered.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json)
 
 ## `POST /api/v1/auth/password/reset/challenges`
 
@@ -102,11 +118,11 @@ Tài khoản đã xác thực, kiểm standing và liên kết hiện hành.
 
 ## `POST /api/v1/auth/register`
 
-Chưa đăng nhập, cookie xác minh đăng ký và mã email.
+Chưa đăng nhập, cookie phiên đăng ký 30 phút (hoặc cookie thử thách đăng ký cũ).
 
 - `product.auth.register` · auth · DEPRECATE · [mã nguồn](../../services/vink-app/src/http/auth.rs)
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
-- Fixture: [auth.register.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.register.request.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.username_taken.json](../../services/vink-app/contracts/http/v1/fixtures/error.username_taken.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
+- Fixture: [auth.register.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.register.request.json), [auth.session.needs_principal.json](../../services/vink-app/contracts/http/v1/fixtures/auth.session.needs_principal.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json), [error.username_taken.json](../../services/vink-app/contracts/http/v1/fixtures/error.username_taken.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.registration_session_expired.json](../../services/vink-app/contracts/http/v1/fixtures/error.registration_session_expired.json), [error.email_already_registered.json](../../services/vink-app/contracts/http/v1/fixtures/error.email_already_registered.json)
 
 ## `DELETE /api/v1/auth/session`
 

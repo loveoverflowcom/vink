@@ -71,7 +71,8 @@ mod browser {
         ChallengeSent, CompleteSignInRequest, CurrentAccount, DeletionChallenge, DeletionProof,
         DeletionReceipt, DeletionStatus, PasswordCredentials, ProvisionPrincipalRequest,
         ProvisionedPrincipal, RecoveryChallenge, RecoveryProof, RecoveryReceipt, RecoveryStart,
-        Registration, SessionState, StartSignInRequest, VerifiedEmail, proto::operations::*,
+        Registration, RegistrationVerified, SessionState, StartSignInRequest, VerifiedEmail,
+        VerifyRegistrationCodeRequest, proto::operations::*,
     };
 
     // #892: keep the prior Auth default until the cross-version and performance gates pass.
@@ -180,6 +181,22 @@ mod browser {
             &[],
         )
         .await
+    }
+
+    pub(crate) async fn verify_registration_code(
+        code: String,
+    ) -> Result<RegistrationVerified, AuthError> {
+        call(
+            &PRODUCT_AUTH_REGISTRATION_VERIFY,
+            &[200],
+            Some(&VerifyRegistrationCodeRequest { code }),
+            &[],
+        )
+        .await
+    }
+
+    pub(crate) async fn revoke_registration_session() -> Result<(), AuthError> {
+        call::<(), ()>(&PRODUCT_AUTH_REGISTRATION_SESSION_REVOKE, &[204], None, &[]).await
     }
 
     pub(crate) async fn provision_principal(

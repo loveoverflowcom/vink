@@ -10,10 +10,12 @@ use crate::contract::{
     ChallengeRejection, ContractError, Credential, CredentialRejection,
     EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse, ErrorEnvelope,
     IssuedSession, Operations, RegisterPasswordRejection, RegisterPasswordRequest,
-    RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse, SessionFacts,
-    SessionPurpose, SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection,
-    SignInPasswordRequest, SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest,
-    Subject, VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
+    RegisterPasswordResponse, RevokeRegistrationRequest, RevokeRegistrationResponse,
+    RevokeSessionRequest, RevokeSessionResponse, SessionFacts, SessionPurpose,
+    SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
+    SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest, Subject, VerifiedEmail,
+    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
+    VerifyRegistrationResponse,
 };
 
 #[allow(clippy::all, dead_code)]
@@ -69,6 +71,13 @@ pub(crate) fn req_bounded<const N: usize>(
     opt: Option<String>,
 ) -> Result<Bounded<N>, ContractError> {
     Bounded::try_from(req_str(opt)?).map_err(|_| ContractError::MalformedRequest)
+}
+
+pub(crate) fn opt_bounded<const N: usize>(
+    opt: Option<String>,
+) -> Result<Option<Bounded<N>>, ContractError> {
+    opt.map(|raw| Bounded::try_from(raw).map_err(|_| ContractError::MalformedRequest))
+        .transpose()
 }
 
 pub(crate) fn req_credential(opt: Option<String>) -> Result<Credential, ContractError> {
@@ -129,6 +138,10 @@ impl From<RegisterPasswordRejection> for rpc_pb::RegisterPasswordRejection {
     fn from(reason: RegisterPasswordRejection) -> Self {
         match reason {
             RegisterPasswordRejection::UsernameTaken => Self::UsernameTaken,
+            RegisterPasswordRejection::RegistrationSessionExpired => {
+                Self::RegistrationSessionExpired
+            }
+            RegisterPasswordRejection::EmailAlreadyRegistered => Self::EmailAlreadyRegistered,
         }
     }
 }
@@ -294,6 +307,15 @@ impl From<&SignInResponse> for rpc_pb::SignInResponse {
                     .map(|f| rpc_pb::AuthenticationFactor::from(f) as i32)
                     .collect(),
             }),
+            SignInResponse::RegistrationRequired {
+                registration_token,
+                email,
+                expires_at,
+            } => Outcome::RegistrationRequired(rpc_pb::SignInRegistrationRequired {
+                registration_token: registration_token.clone(),
+                email: email.clone(),
+                expires_at_rfc3339: format_rfc3339(*expires_at),
+            }),
             SignInResponse::Rejected { reason } => Outcome::Rejected(rpc_pb::SignInRejected {
                 reason: rpc_pb::ChallengeRejection::from(*reason) as i32,
             }),
@@ -391,16 +413,74 @@ impl From<Option<&Subject>> for rpc_pb::StaffMemberByEmailResponse {
     }
 }
 
+impl TryFrom<rpc_pb::VerifyRegistrationRequest> for VerifyRegistrationRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::VerifyRegistrationRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            challenge: req_bounded(req.challenge)?,
+            code: req_bounded(req.code)?,
+        })
+    }
+}
+
+impl From<&VerifyRegistrationResponse> for rpc_pb::VerifyRegistrationResponse {
+    fn from(res: &VerifyRegistrationResponse) -> Self {
+        use rpc_pb::verify_registration_response::Outcome;
+        let outcome = match res {
+            VerifyRegistrationResponse::Verified {
+                registration_token,
+                email,
+                expires_at,
+            } => Outcome::Verified(rpc_pb::VerifyRegistrationVerified {
+                registration_token: registration_token.clone(),
+                email: email.clone(),
+                expires_at_rfc3339: format_rfc3339(*expires_at),
+            }),
+            VerifyRegistrationResponse::AlreadyRegistered => {
+                Outcome::AlreadyRegistered(rpc_pb::VerifyRegistrationAlreadyRegistered {})
+            }
+            VerifyRegistrationResponse::Rejected { reason } => {
+                Outcome::Rejected(rpc_pb::VerifyRegistrationRejected {
+                    reason: rpc_pb::ChallengeRejection::from(*reason) as i32,
+                })
+            }
+        };
+        Self {
+            outcome: Some(outcome),
+        }
+    }
+}
+
+impl TryFrom<rpc_pb::RevokeRegistrationRequest> for RevokeRegistrationRequest {
+    type Error = ContractError;
+
+    fn try_from(req: rpc_pb::RevokeRegistrationRequest) -> Result<Self, Self::Error> {
+        Ok(Self {
+            registration_token: req_bounded(req.registration_token)?,
+        })
+    }
+}
+
+impl From<&RevokeRegistrationResponse> for rpc_pb::RevokeRegistrationResponse {
+    fn from(res: &RevokeRegistrationResponse) -> Self {
+        Self {
+            revoked: res.revoked,
+        }
+    }
+}
+
 impl TryFrom<rpc_pb::RegisterPasswordRequest> for RegisterPasswordRequest {
     type Error = ContractError;
 
     fn try_from(req: rpc_pb::RegisterPasswordRequest) -> Result<Self, Self::Error> {
         Ok(Self {
-            email: req_bounded(req.email)?,
-            challenge: req_bounded(req.challenge)?,
-            code: req_bounded(req.code)?,
+            email: opt_bounded(req.email)?,
+            challenge: opt_bounded(req.challenge)?,
+            code: opt_bounded(req.code)?,
             username: req_bounded(req.username)?,
             password: req_bounded(req.password)?,
+            registration_token: opt_bounded(req.registration_token)?,
         })
     }
 }

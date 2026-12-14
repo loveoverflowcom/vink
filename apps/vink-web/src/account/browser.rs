@@ -102,6 +102,14 @@ fn challenge_expiry(response: crate::contract::ChallengeSent) -> Result<Reply, A
 }
 
 fn accepted_session(state: crate::contract::SessionState) -> Result<Reply, AuthError> {
+    if let Some(req) = state.registration_required {
+        let expires = vink_intl::timestamp_millis(&req.expires_at)
+            .ok_or(AuthError::Unexpected { status: 200 })?;
+        return Ok(Reply::RegistrationRequired {
+            expires,
+            masked_email: req.masked_email,
+        });
+    }
     match (state.state, state.principal_id) {
         (Kind::Active, Some(_)) | (Kind::NeedsPrincipal, None) => Ok(Reply::Done),
         _ => Err(AuthError::Unexpected { status: 200 }),
@@ -119,6 +127,18 @@ async fn send(command: Command) -> Result<Reply, AuthError> {
         Command::RequestRegistrationCode(email) => {
             challenge_expiry(api::registration_code(email).await?)
         }
+        Command::VerifyRegistrationCode(code) => {
+            let verified = api::verify_registration_code(code).await?;
+            let expires = vink_intl::timestamp_millis(&verified.expires_at)
+                .ok_or(AuthError::Unexpected { status: 200 })?;
+            Ok(Reply::RegistrationVerified {
+                expires,
+                masked_email: verified.masked_email,
+            })
+        }
+        Command::RevokeRegistrationSession => api::revoke_registration_session()
+            .await
+            .map(|()| Reply::Done),
         Command::PenName(name) => api::provision_principal(name).await.map(|_| Reply::Done),
         Command::RequestRecovery(email, previous) => {
             let sent = api::start_recovery(email, previous).await?;
@@ -160,6 +180,8 @@ pub(super) fn dispatch(
         Operation::PasswordLogin
         | Operation::PasswordRegister
         | Operation::RegistrationChallenge
+        | Operation::RegistrationVerify
+        | Operation::RegistrationRevoke
         | Operation::EmailChallenge
         | Operation::RecoveryChallenge
         | Operation::CompleteRecovery
@@ -187,9 +209,13 @@ pub(super) fn dispatch(
     spawn_local(async move {
         let outcome = send(command).await;
         let error = outcome.as_ref().err().cloned();
-        let reread = operation.reread_session(error.as_ref());
-        let changed_cookie =
-            operation.changes_session() && error.as_ref().is_none_or(AuthError::uncertain);
+        // When email-code sign-in discovers a brand-new mailbox in native mode, no login session
+        // was issued: the browser stays Anonymous and transitions straight into Stage 3 setup.
+        let needs_registration = matches!(outcome, Ok(Reply::RegistrationRequired { .. }));
+        let reread = !needs_registration && operation.reread_session(error.as_ref());
+        let changed_cookie = !needs_registration
+            && operation.changes_session()
+            && error.as_ref().is_none_or(AuthError::uncertain);
         let revoked = outcome.is_ok()
             && matches!(
                 operation,

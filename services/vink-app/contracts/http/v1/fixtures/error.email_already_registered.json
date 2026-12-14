@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "email_already_registered",
+    "message": "this email already belongs to a Vink account; sign in instead"
+  }
+}

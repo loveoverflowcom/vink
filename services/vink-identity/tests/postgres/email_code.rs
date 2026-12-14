@@ -83,7 +83,7 @@ impl Harness {
             .unwrap()
         {
             SignInOutcome::Authenticated(session) => session,
-            SignInOutcome::Rejected(reason) => panic!("rejected: {reason:?}"),
+            other => panic!("unexpected sign-in outcome: {other:?}"),
         }
     }
 
@@ -298,6 +298,7 @@ async fn concurrent_completions_issue_one_session_per_challenge_and_one_account_
             SignInOutcome::Rejected(reason) => {
                 assert_eq!(reason, ChallengeRejection::ChallengeClosed);
             }
+            SignInOutcome::RegistrationRequired(_) => panic!("unexpected registration required"),
         }
     }
     assert_eq!(authenticated, 1);
@@ -317,7 +318,7 @@ async fn concurrent_completions_issue_one_session_per_challenge_and_one_account_
     for task in tasks {
         match task.await.unwrap() {
             SignInOutcome::Authenticated(session) => accounts.push(session.account_id),
-            SignInOutcome::Rejected(reason) => panic!("{reason:?}"),
+            other => panic!("{other:?}"),
         }
     }
     accounts.dedup();
@@ -380,6 +381,7 @@ async fn completions_queued_behind_a_row_lock_consume_the_challenge_once(pool: P
             SignInOutcome::Rejected(reason) => {
                 assert_eq!(reason, ChallengeRejection::ChallengeClosed);
             }
+            SignInOutcome::RegistrationRequired(_) => panic!("unexpected registration required"),
         }
     }
     assert_eq!(authenticated, 1);

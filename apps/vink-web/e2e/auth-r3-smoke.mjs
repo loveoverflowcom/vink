@@ -9,12 +9,20 @@ const modes = {
     account: ['#use-registration', 'Tạo tài khoản', 'Chưa có tài khoản?', 'person-add'] },
   registration: { form: '#registration-email', inputs: ['#registration-address'],
     icons: [null], primary: ['#registration-send', 'Gửi mã xác minh', 'mail'],
-    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'],
+    step: 'Bước 1/3' },
+  'registration-verify': { form: '#registration-verify',
+    inputs: ['#registration-code'],
+    icons: [null],
+    primary: ['#registration-verify-submit', 'Xác minh', 'check'],
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'],
+    step: 'Bước 2/3' },
   'registration-complete': { form: '#password-register',
-    inputs: ['#registration-code', '#password-register-username', '#password-register-password'],
-    icons: [null, 'person-outline', 'lock-outline'],
+    inputs: ['#password-register-username', '#password-register-password'],
+    icons: ['person-outline', 'lock-outline'],
     primary: ['#password-register-submit', 'Tạo tài khoản', 'person-add'],
-    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'] },
+    account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', 'key'],
+    step: 'Bước 3/3' },
   email: { form: '#sign-in-email', inputs: ['#sign-in-address'], icons: [null],
     primary: ['#sign-in-send', 'Gửi mã đăng nhập', 'mail'], method: ['#use-password', 'Dùng mật khẩu', 'key'] },
 };
@@ -41,14 +49,14 @@ function inspectAuth(mode, contrast) {
   const dialog = entry.closest('dialog');
   const find = (selector) => entry.querySelector(selector);
   const inputs = mode.inputs.map(find);
-  const compact = mode.form === '#password-register';
-  const fieldSpace = compact ? 1 : 1.5;
+  const fieldSpace = 1.5;
   const fields = inputs.map(input => input.closest('.vk-ui-field__control'));
   const labels = inputs.map(input => input.labels[0]);
   const buttons = [mode.primary, mode.method].filter(Boolean).map(([selector]) => find(selector));
   const account = mode.account && find(mode.account[0]);
   const accountRow = find('.vk-auth-account-switch');
   const logo = (dialog ?? entry).querySelector('.vk-brand__lockup');
+  const stepEl = (dialog ?? entry).querySelector('.vk-auth-step');
   const heading = (dialog ?? entry).querySelector('h2');
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
@@ -85,14 +93,14 @@ function inspectAuth(mode, contrast) {
     noDeletion: !(dialog ?? document.querySelector('#account-session'))
       .querySelector('#open-account-deletion, #account-deletion-settings-link, #account-deletion-link, #delete-account-form'),
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
-    submitGap: Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * fieldSpace) <= 1,
+    submitGap: mode.form === '#registration-verify'
+      ? box(inputs[0]).bottom <= box(find('#registration-resend')).top &&
+        box(find('#registration-resend')).bottom <= box(buttons[0]).top
+      : Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * fieldSpace) <= 1,
     actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
     // The underline above a label stays farther away than the label's own line (#952).
     fieldGap: inputs.slice(1).every((input, i) =>
-      compact && i === 0
-        ? box(inputs[i]).bottom <= box(find('#registration-resend')).top &&
-          box(find('#registration-resend')).bottom <= box(input).top
-        : Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * fieldSpace) <= 1),
+      Math.abs(gap(inputs[i].closest('.vk-ui-field'), input.closest('.vk-ui-field')) - unit * fieldSpace) <= 1),
     account: account && accountRow ? {
       text: account.textContent.trim(), prompt: accountRow.firstElementChild.textContent.trim(),
       leading: leading(account),
@@ -101,11 +109,15 @@ function inspectAuth(mode, contrast) {
       contrast: contrast(getComputedStyle(account).color, host),
       promptContrast: contrast(getComputedStyle(accountRow.firstElementChild).color, host),
       fits: accountRow.scrollWidth <= accountRow.clientWidth + 1 && account.scrollWidth <= account.clientWidth + 1,
-      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - (compact ? 1.25 : 1.5) * unit) <= 1,
+      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - 1.5 * unit) <= 1,
     } : null,
-    heading: Math.abs(gap(lead ?? heading, form) - (compact ? 1 : 2) * unit) <= 1 &&
+    heading: Math.abs(gap(lead ?? heading, form) - 2 * unit) <= 1 &&
       getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
-      (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center'),
+      (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center') &&
+      (mode.step
+        ? Boolean(stepEl) && stepEl.textContent.trim() === mode.step && centered(stepEl) &&
+          Math.abs(gap(stepEl, heading) - .5 * unit) <= 1 && contrast(getComputedStyle(stepEl).color, host) >= 4.5
+        : !stepEl),
     columnWidth: bounds.width,
     brandHeight: box(logo).height,
     sharedIdentity: bounds.width <= 24 * unit + 1 &&

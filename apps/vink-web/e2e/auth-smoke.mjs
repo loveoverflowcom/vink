@@ -14,6 +14,7 @@
 
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { contextualReaderAuth } from './reader-auth-smoke.mjs';
@@ -85,12 +86,18 @@ export async function mailedCode(outbox, address, seen) {
   throw new Error(`no outbox message for ${address} within 15s`);
 }
 
-export async function registrationProof(page, outbox, address, seen = new Set()) {
+export async function registrationChallenge(page, outbox, address, seen = new Set()) {
   await fill(page, '#registration-address', address);
   await page.click('#registration-send');
   await page.waitFor(q('#registration-code'), 'registration challenge issued');
-  const code = await mailedCode(outbox, address, seen);
+  return mailedCode(outbox, address, seen);
+}
+
+export async function registrationProof(page, outbox, address, seen = new Set()) {
+  const code = await registrationChallenge(page, outbox, address, seen);
   await fill(page, '#registration-code', code);
+  await page.click('#registration-verify-submit');
+  await page.waitFor(q('#password-register'), 'registration email verified');
   return code;
 }
 
@@ -118,7 +125,7 @@ export async function useEmail(page) {
 }
 
 /** Email → code through the form. Leaves the tab at the pen-name step or signed in. */
-export async function signIn(page, ctx, address) {
+export async function signIn(page, ctx, address, { newNativeAccount = false } = {}) {
   const { args, seen } = ctx;
   await useEmail(page);
   await fill(page, '#sign-in-address', address);
@@ -127,6 +134,12 @@ export async function signIn(page, ctx, address) {
   const code = await mailedCode(args.outbox, address, seen);
   await fill(page, '#sign-in-digits', code);
   await page.click('#sign-in-complete');
+  if (newNativeAccount) {
+    await page.waitFor(q('#registration-from-sign-in'), 'new native mailbox requires credentials');
+    await fill(page, '#password-register-username', 'writer_' + randomUUID().slice(0, 8));
+    await fill(page, '#password-register-password', randomUUID());
+    await page.click('#password-register-submit');
+  }
   await page.waitFor(`['needs_principal','active'].includes(${STANDING})`, `session for ${address}`);
   return code;
 }

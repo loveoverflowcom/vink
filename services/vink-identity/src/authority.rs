@@ -24,11 +24,11 @@ use crate::accounts::{AccountStore, StoreError};
 use crate::contract::{
     Availability, Credential, SessionFacts, SessionPurpose, Subject, VerifyCredentialResponse,
 };
-use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress};
+use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
 use crate::outcome::{
     ChallengeOutcome, DeletionReceipt, DeletionRejection, EmailChangeOutcome, EmailChangeStart,
     NewSession, PasswordRegistrationError, PasswordSignInRejection, SessionEmail, SignInOutcome,
-    StaffSignInRejection, StaffSignInStart,
+    StaffSignInRejection, StaffSignInStart, VerifyRegistrationOutcome,
 };
 use crate::password::{Password, Username};
 
@@ -255,6 +255,8 @@ impl Authority {
     }
 
     /// The code of a Product sign-in, or the second factor of a Staff sign-in (both methods).
+    /// When password auth is configured (native mode), a brand-new email does not auto-provision
+    /// a passwordless account; instead it receives a 30-minute registration session for Stage 3.
     pub(crate) async fn complete_sign_in(
         &self,
         handle: &ChallengeHandle,
@@ -265,9 +267,14 @@ impl Authority {
             SessionPurpose::Product => Method::EmailCode,
             SessionPurpose::Staff => Method::EmailCodeAndPassword,
         };
-        Ok(self
-            .native(method)?
-            .complete_sign_in_for(handle, code, purpose)
+        let (store, allow_passwordless_provision) = match &self.kind {
+            Kind::Native { store, methods } if serves(*methods, method) => {
+                (store, !methods.password)
+            }
+            _ => return Err(AuthorityError::NotConfigured),
+        };
+        Ok(store
+            .complete_sign_in_for_policy(handle, code, purpose, allow_passwordless_provision)
             .await?)
     }
 
@@ -353,6 +360,40 @@ impl Authority {
         Ok(self
             .native(Method::EmailCodeAndPassword)?
             .start_registration(address)
+            .await?)
+    }
+
+    pub(crate) async fn verify_registration(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+    ) -> Result<VerifyRegistrationOutcome, AuthorityError> {
+        Ok(self
+            .native(Method::EmailCodeAndPassword)?
+            .verify_registration_challenge(handle, code)
+            .await?)
+    }
+
+    pub(crate) async fn complete_registration(
+        &self,
+        token: &RegistrationToken,
+        expected_email: Option<&EmailAddress>,
+        username: &Username,
+        password: &Password,
+    ) -> Result<Result<NewSession, PasswordRegistrationError>, AuthorityError> {
+        Ok(self
+            .native(Method::EmailCodeAndPassword)?
+            .complete_registration_with_token(token, expected_email, username, password)
+            .await?)
+    }
+
+    pub(crate) async fn revoke_registration(
+        &self,
+        token: &RegistrationToken,
+    ) -> Result<bool, AuthorityError> {
+        Ok(self
+            .native(Method::EmailCodeAndPassword)?
+            .revoke_registration_session(token)
             .await?)
     }
 

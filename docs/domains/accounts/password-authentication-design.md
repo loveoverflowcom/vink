@@ -14,16 +14,27 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
 ```text
 #page-account / #account-session
   .vk-auth-entry             vùng phẳng, không có thẻ trạng thái khách
-    V-pen → tiêu đề          Đăng nhập / Tạo tài khoản / Đăng nhập bằng email / Chọn bút danh
+    V-pen → (Bước 1/3..3/3) → tiêu đề
+                             Đăng nhập / Tạo tài khoản / Xác minh email / Thiết lập tài khoản /
+                             Đăng nhập bằng email / Bạn muốn mọi người gọi mình là gì?
     #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → Đăng nhập (Filled)
                              Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text)
-    #registration-email      Email → Gửi mã xác minh (Filled)
-    #password-register       Email / Đổi email → Mã xác minh → Hạn mã / Gửi lại mã
-                             Tên đăng nhập → Mật khẩu → Tạo tài khoản (Filled)
+    #registration-email      (Bước 1/3) Email → Gửi mã xác minh (Filled)
+                             Đã có tài khoản? Đăng nhập (Text)
+    #registration-verify     (Bước 2/3) Email / Đổi email → Mã xác minh (OtpField 6 số) →
+                             Hạn mã / Gửi lại mã → Xác minh (Filled)
+                             (Nếu email đã có tài khoản sau khi chứng minh hộp thư: dẫn sang Đăng nhập / Dùng mã email)
+                             Đã có tài khoản? Đăng nhập (Text)
+    #password-register       (Bước 3/3) Email / Đổi email → Tên đăng nhập → Mật khẩu (15–128 ký tự) →
+                             [Khối #registration-reverify khi phiên đăng ký 30 phút hết hạn:
+                              Xác minh lại email → email đã che → Gửi mã mới → OtpField → Xác minh] →
+                             Tạo tài khoản (Filled)
                              Đã có tài khoản? Đăng nhập (Text)
     #sign-in-email           Email → Gửi mã đăng nhập (Filled) → Dùng mật khẩu (Tonal, khóa)
     #sign-in-code            Mã → Đăng nhập → Gửi lại mã / Dùng email khác → Dùng mật khẩu
-    #pen-name-form           chỉ khi máy chủ yêu cầu: Bút danh + trợ giúp → Lưu bút danh
+                             (Với email mới trên deployment bật mật khẩu: chuyển sang #password-register Bước 3/3)
+    #pen-name-form           chỉ khi máy chủ yêu cầu (`needs_principal`), KHÔNG hiện stepper đăng ký:
+                             Họ tên hoặc bút danh + trợ giúp → Tiếp tục
   Đã hoạt động               Quyền riêng tư → Email chỉ đọc → Giao diện → Đăng xuất → Xóa tài khoản
 ```
 
@@ -53,7 +64,7 @@ thanh cuộn dọc khi ghi chú chờ gửi lại mã thay đổi chiều cao tr
 bằng `aria-describedby`; reduced motion hiển thị arc tĩnh. Nút mở Auth từ một ý định như
 Gửi, Lưu hoặc Theo dõi giữ vai trò và biểu tượng của ý định đó.
 
-**Trường nhập · R6.** Đăng nhập, hai bước đăng ký, mã email, khôi phục và bút danh
+**Trường nhập · R6.** Đăng nhập, ba bước đăng ký, mã email, khôi phục và bút danh
 dùng chung `FieldVariant::Underline` với màn đăng nhập Admin. Vùng nhập trong suốt.
 Đường đáy chạy suốt chiều rộng, dày 1 px khi nghỉ và 2 px màu primary khi focus.
 Lỗi dùng đường đáy màu error kèm lời giải thích liên kết với input. Nhãn nằm trên
@@ -68,16 +79,44 @@ Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi 
 hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
 kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
 
-**Đăng ký và mã email.** Bước hoàn tất đăng ký dùng khoảng cách 16 px sau tiêu đề,
-giữa tên đăng nhập và mật khẩu và trước nút chính. Hàng chuyển tài khoản cách nút chính 20 px ở cỡ mặc định.
-Chỉ hiện hướng dẫn cho trường có lỗi. Đổi email mở trường trống và bỏ đếm ngược cục bộ
-của lượt cũ. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút Gửi lại mã hiển thị số giây.
-Mã sai còn lượt cho sửa ngay. Nếu phiên xác minh đã đóng, khóa ô mã, chuyển focus tới
-Lấy mã mới và giữ đường đăng nhập. Phản hồi chung không xác nhận email đã đăng ký.
+**Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** Theo đề xuất
+[VDR-AUTH-REGISTRATION-FLOW@r1](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) (`PENDING`) và
+[O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
+`PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
 
-Đăng ký và đăng nhập bằng email dùng OtpField gồm sáu vị trí có gạch chân riêng và một input
-cho bàn phím, tự điền, chọn chữ và dán cả mã. Bỏ khoảng trắng khi dán, giữ số 0 đầu.
-Không áp dụng thay đổi này cho khôi phục mật khẩu hoặc xóa tài khoản.
+- Ba bước đăng ký dùng chung URL `/toi` với dòng stepper chữ nhỏ (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) đặt giữa logo
+  và tiêu đề. Chỉ báo cách tiêu đề `space-2` ở cả Tôi và Reader. Giữ nhịp `space-6` giữa các trường và trước nút chính. Màn hoàn thiện hồ sơ
+  (`needs_principal`: *Bạn muốn mọi người gọi mình là gì?*, ô *Họ tên hoặc bút danh* với `autocomplete="nickname"`,
+  nút *Tiếp tục*) tách khỏi đăng ký và **không** hiển thị stepper.
+- **Chống dò email (anti-enumeration):** Bước 1 (*Tạo tài khoản*) luôn phản hồi thống nhất (`202`) dù email đã có
+  tài khoản hay chưa. Chỉ sau khi người dùng chứng minh quyền sở hữu hộp thư bằng OTP ở Bước 2 (*Xác minh email*),
+  nếu email đã thuộc tài khoản khác thì máy chủ tiêu thụ OTP và giao diện dẫn sang *Đăng nhập* hoặc *Dùng mã email*.
+  Nếu email vừa có tài khoản khi tạo hoặc xác minh lại ở Bước 3, hai lựa chọn này thay thế lời dẫn, các trường
+  và nút tạo tài khoản. Cả hai bước đặt focus vào *Đăng nhập* và bỏ hàng chuyển tài khoản trùng lặp.
+- **Vòng đời tách biệt:** OTP email có hạn 10 phút (tối đa 5 lần thử) và bị tiêu thụ ngay khi xác minh thành công ở
+  Bước 2. Máy chủ cấp phiên đăng ký cố định 30 phút (không trượt hạn) gắn riêng với email đã xác minh qua cookie
+  `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`); phiên đăng nhập chỉ được cấp khi tạo tài khoản
+  thành công ở cuối Bước 3.
+- **Xác minh lại tại chỗ ở Bước 3:** Nếu phiên đăng ký 30 phút hết hạn trước khi bấm *Tạo tài khoản*, biểu mẫu giữ
+  nguyên tên đăng nhập và mật khẩu trong bộ nhớ DOM hiện tại (không ghi xuống `localStorage`, `sessionStorage`, URL
+  hay log) và mở khối *Xác minh lại email* (`#registration-reverify`) cùng địa chỉ email đã che và nút *Gửi mã mới*.
+  Sau khi xác minh lại thành công, khối này đóng lại và focus quay về nút *Tạo tài khoản* — **không tự động gửi tạo
+  tài khoản**.
+- **Đổi email và khôi phục:** Đổi email ở Bước 2 hoặc Bước 3 hủy bằng chứng cũ (ở Bước 3 gọi thu hồi phiên đăng ký
+  phía server). Trong lúc chờ xác minh mã ở Bước 2, khóa *Đổi email* để phiên vừa được cấp vẫn đi qua bước thu hồi.
+  Chỉ xóa dữ liệu tạm và mở lại Bước 1 khi thu hồi thành công. Nếu mất phản hồi,
+  giữ nguyên form và cho thử lại. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút *Gửi lại
+  mã* hiển thị số giây. Mã sai còn lượt cho sửa ngay; mã đã đóng khóa ô mã và chuyển focus tới *Lấy mã mới*.
+- **Tách tên đăng nhập và `@handle`:** Tên đăng nhập (`ACC-03`, `USER-08@r2`) là riêng tư, không tạo URL công khai;
+  bút danh và `@handle` (`SOC-HDL-01`) thuộc hồ sơ công khai.
+- **Đăng nhập bằng mã email:** Giữ 2 bước (*Email* → *OTP*), không cho nhập `@handle` để suy ra email đã che. Trên
+  deployment bật mật khẩu (`native`), email chưa có tài khoản sau khi xác minh OTP sẽ được chuyển thẳng sang Bước 3
+  (*Thiết lập tài khoản*). Dòng dưới email giải thích vì sao cần chọn tên đăng nhập và mật khẩu. Tài khoản chỉ dùng
+  mã email hiện có tiếp tục đăng nhập bình thường.
+
+Đăng ký (Bước 2 và xác minh lại ở Bước 3) và đăng nhập bằng email dùng `OtpField` gồm sáu vị trí có gạch chân riêng
+và một input thật (`autocomplete="one-time-code"`) cho bàn phím, tự điền, chọn chữ và dán cả mã. Bỏ khoảng trắng khi
+dán, giữ số 0 đầu. Không áp dụng thay đổi này cho khôi phục mật khẩu hoặc xóa tài khoản.
 
 **Interaction và accessibility.** `GuestAuth` dùng chung cho `/toi` và Reader. Nút Text và
 Tonal đổi mode tới đích xác định, đưa focus tới ô đầu. Các mode cùng một URL.

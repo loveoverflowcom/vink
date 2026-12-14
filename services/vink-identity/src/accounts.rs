@@ -21,13 +21,13 @@ use crate::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
 use crate::delivery;
 use crate::email_code::{
     Attempt, ChallengeHandle, ChallengeState, Code, EmailAddress, Policy, RandomUnavailable,
-    SessionCredential, decide_attempt,
+    RegistrationToken, SessionCredential, decide_attempt,
 };
 use crate::mail::Purpose;
 use crate::outcome::{
-    ActiveSession, ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession,
-    PasswordRegistrationError, PasswordSignInRejection, SessionEmail, SignInOutcome,
-    StaffSignInRejection, StaffSignInStart, Throttle,
+    ActiveSession, ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewRegistrationSession,
+    NewSession, PasswordRegistrationError, PasswordSignInRejection, SessionEmail, SignInOutcome,
+    StaffSignInRejection, StaffSignInStart, Throttle, VerifyRegistrationOutcome,
 };
 use crate::password::{Password, Username};
 
@@ -80,6 +80,208 @@ pub struct AccountStore {
 impl AccountStore {
     pub fn new(pool: PgPool, policy: Policy, wake: Arc<Notify>) -> Self {
         Self { pool, policy, wake }
+    }
+
+    /// Stage 2 of 3-stage registration: verify the 6-digit email OTP, consume it immediately, and
+    /// either inform the verified mailbox owner that an account already exists or issue a fixed
+    /// 30-minute registration session for Stage 3 account setup.
+    pub async fn verify_registration_challenge(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+    ) -> Result<VerifyRegistrationOutcome, StoreError> {
+        let closed = Ok(VerifyRegistrationOutcome::Rejected(
+            ChallengeRejection::ChallengeClosed,
+        ));
+        let mut tx = self.pool.begin().await?;
+        let address: Option<String> = sqlx::query_scalar(
+            "SELECT address FROM email_challenges WHERE id = $1 AND purpose = 'register_password'",
+        )
+        .bind(handle.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(address) = address else {
+            return closed;
+        };
+        // Account-before-challenge lock order matches deletion, OTP sign-in and registration.
+        deletion::lock_email_owner(&mut tx, &address).await?;
+        let row = sqlx::query(
+            "SELECT code_hash, failed_attempts, consumed_at IS NOT NULL AS consumed,
+                    expires_at <= clock_timestamp() AS expired
+               FROM email_challenges WHERE id = $1 AND purpose = 'register_password' FOR UPDATE",
+        )
+        .bind(handle.id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = row else {
+            return closed;
+        };
+        if let Some(rejection) = self.attempt(&mut tx, handle, code, &row).await? {
+            tx.commit().await?;
+            return Ok(VerifyRegistrationOutcome::Rejected(rejection));
+        }
+        // Mailbox ownership is now proven and the OTP is consumed. Safe to report an existing owner.
+        let existing: Option<Uuid> =
+            sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
+                .bind(&address)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if existing.is_some() {
+            tx.commit().await?;
+            return Ok(VerifyRegistrationOutcome::AlreadyRegistered);
+        }
+        let reg_session = self.issue_registration_session(&mut tx, &address).await?;
+        tx.commit().await?;
+        Ok(VerifyRegistrationOutcome::Verified(reg_session))
+    }
+
+    /// Stage 3 of 3-stage registration: atomically verify the 30-minute registration session
+    /// (fixed absolute expiry, no sliding renewal), create the account + verified email + password
+    /// credentials, consume the registration session and issue a Product login session.
+    /// A username collision rolls back so the registration session stays valid for a retry.
+    pub async fn complete_registration_with_token(
+        &self,
+        token: &RegistrationToken,
+        expected_email: Option<&EmailAddress>,
+        username: &Username,
+        password: &Password,
+    ) -> Result<Result<NewSession, PasswordRegistrationError>, StoreError> {
+        // Run Argon2id before taking any database lock.
+        let password_hash = crate::password::hash_credential(password.clone())
+            .await
+            .map_err(|_| StoreError::Unavailable)?;
+        let token_hash = token.hash();
+        let mut tx = self.pool.begin().await?;
+        let expired = Ok(Err(PasswordRegistrationError::RegistrationSessionExpired));
+        let address: Option<String> =
+            sqlx::query_scalar("SELECT address FROM registration_sessions WHERE token_hash = $1")
+                .bind(token_hash.as_slice())
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some(address) = address else {
+            return expired;
+        };
+        // The HttpOnly cookie is shared by tabs. A form for a different mailbox must
+        // re-verify its own address, never bind its credentials to the other tab's proof.
+        if expected_email.is_some_and(|email| email.as_str() != address) {
+            return expired;
+        }
+        // Account -> mailbox -> proof, as in deletion. Without the mailbox lock two
+        // completions can each hold a different proof while the winner tries to revoke
+        // the loser's proof and the loser waits for the unique email insert.
+        deletion::lock_email_owner(&mut tx, &address).await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(&address)
+            .execute(&mut *tx)
+            .await?;
+        let row = sqlx::query(
+            "SELECT id, consumed_at IS NOT NULL AS consumed, revoked_at IS NOT NULL AS revoked,
+                    expires_at <= clock_timestamp() AS expired
+               FROM registration_sessions WHERE token_hash = $1 FOR UPDATE",
+        )
+        .bind(token_hash.as_slice())
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = row else {
+            return expired;
+        };
+        let reg_session_id: Uuid = row.try_get("id")?;
+        if row.try_get::<bool, _>("consumed")?
+            || row.try_get::<bool, _>("revoked")?
+            || row.try_get::<bool, _>("expired")?
+        {
+            return expired;
+        }
+        let account_id = Uuid::now_v7();
+        sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
+            .bind(account_id)
+            .execute(&mut *tx)
+            .await?;
+        let email = sqlx::query(
+            "INSERT INTO account_emails (account_id, address, verified_at)
+             VALUES ($1, $2, clock_timestamp()) ON CONFLICT (address) DO NOTHING",
+        )
+        .bind(account_id)
+        .bind(&address)
+        .execute(&mut *tx)
+        .await?;
+        if email.rows_affected() == 0 {
+            sqlx::query("DELETE FROM accounts WHERE id = $1")
+                .bind(account_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "UPDATE registration_sessions SET revoked_at = clock_timestamp()
+                  WHERE id = $1 AND consumed_at IS NULL AND revoked_at IS NULL",
+            )
+            .bind(reg_session_id)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            return Ok(Err(PasswordRegistrationError::EmailAlreadyOwned));
+        }
+        let insert_result = sqlx::query(
+            "INSERT INTO account_passwords (account_id, username, password_hash)
+             VALUES ($1, $2, $3)",
+        )
+        .bind(account_id)
+        .bind(username.as_str())
+        .bind(&password_hash)
+        .execute(&mut *tx)
+        .await;
+
+        match insert_result {
+            Ok(_) => {}
+            Err(error) if is_unique_violation(&error) => {
+                tx.rollback().await?;
+                return Ok(Err(PasswordRegistrationError::UsernameTaken));
+            }
+            Err(error) => return Err(error.into()),
+        }
+
+        // Recheck absolute expiry after any lock wait.
+        let consumed = sqlx::query(
+            "UPDATE registration_sessions SET consumed_at = clock_timestamp()
+              WHERE id = $1 AND consumed_at IS NULL AND revoked_at IS NULL
+                AND expires_at > clock_timestamp()",
+        )
+        .bind(reg_session_id)
+        .execute(&mut *tx)
+        .await?;
+        if consumed.rows_affected() != 1 {
+            tx.rollback().await?;
+            return expired;
+        }
+        // Close any other open registration sessions for the newly registered address.
+        sqlx::query(
+            "UPDATE registration_sessions SET revoked_at = clock_timestamp()
+              WHERE address = $1 AND consumed_at IS NULL AND revoked_at IS NULL",
+        )
+        .bind(&address)
+        .execute(&mut *tx)
+        .await?;
+
+        let session = self
+            .issue_session(&mut tx, account_id, SessionPurpose::Product)
+            .await?;
+        tx.commit().await?;
+        Ok(Ok(session))
+    }
+
+    /// Revokes an open registration session (e.g. when the person changes email in Stage 3).
+    pub async fn revoke_registration_session(
+        &self,
+        token: &RegistrationToken,
+    ) -> Result<bool, StoreError> {
+        let revoked: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE registration_sessions SET revoked_at = clock_timestamp()
+              WHERE token_hash = $1 AND consumed_at IS NULL AND revoked_at IS NULL
+             RETURNING id",
+        )
+        .bind(token.hash().as_slice())
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(revoked.is_some())
     }
 
     /// Consume a registration-only mailbox proof and create the complete credential set atomically.
@@ -504,6 +706,23 @@ impl AccountStore {
         code: &Code,
         purpose: SessionPurpose,
     ) -> Result<SignInOutcome, StoreError> {
+        self.complete_sign_in_for_policy(handle, code, purpose, true)
+            .await
+    }
+
+    /// Like [`Self::complete_sign_in_for`], with `allow_passwordless_provision`:
+    /// - `false` (native mode where every new account must set a password): existing accounts
+    ///   (including legacy OTP-only accounts) sign in normally; an unknown mailbox is NOT
+    ///   provisioned passwordlessly — instead a 30-minute registration session is issued so the
+    ///   person completes Stage 3 account setup.
+    /// - `true` (legacy `email-code`-only mode without password auth): preserves `provision_account`.
+    pub async fn complete_sign_in_for_policy(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+        purpose: SessionPurpose,
+        allow_passwordless_provision: bool,
+    ) -> Result<SignInOutcome, StoreError> {
         if purpose == SessionPurpose::Staff {
             return self.complete_staff_sign_in(handle, code).await;
         }
@@ -534,7 +753,23 @@ impl AccountStore {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(rejection));
         }
-        let account_id = provision_account(&mut tx, &address).await?;
+        let account_id = if allow_passwordless_provision {
+            provision_account(&mut tx, &address).await?
+        } else {
+            let existing: Option<Uuid> =
+                sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
+                    .bind(&address)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            match existing {
+                Some(account_id) => account_id,
+                None => {
+                    let reg_session = self.issue_registration_session(&mut tx, &address).await?;
+                    tx.commit().await?;
+                    return Ok(SignInOutcome::RegistrationRequired(reg_session));
+                }
+            }
+        };
         let disabled: bool =
             sqlx::query_scalar("SELECT disabled_at IS NOT NULL FROM accounts WHERE id = $1")
                 .bind(account_id)
@@ -965,6 +1200,32 @@ impl AccountStore {
         Ok(ChallengeOutcome::Issued { handle, expires_at })
     }
 
+    async fn issue_registration_session(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        address: &str,
+    ) -> Result<NewRegistrationSession, StoreError> {
+        let token = RegistrationToken::generate()?;
+        let session_id = Uuid::now_v7();
+        let expires_at: OffsetDateTime = sqlx::query_scalar(
+            "INSERT INTO registration_sessions (id, address, token_hash, expires_at)
+             VALUES ($1, $2, $3, clock_timestamp() + make_interval(secs => $4))
+             RETURNING expires_at",
+        )
+        .bind(session_id)
+        .bind(address)
+        .bind(token.hash().as_slice())
+        .bind(self.policy.registration_session_ttl.as_seconds_f64())
+        .fetch_one(&mut **tx)
+        .await?;
+        Ok(NewRegistrationSession {
+            session_id,
+            token,
+            email: address.to_owned(),
+            expires_at,
+        })
+    }
+
     async fn issue_session(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -1227,6 +1488,12 @@ pub async fn prune(pool: &PgPool, retention: Retention) -> Result<Pruned, StoreE
     .execute(pool)
     .await?
     .rows_affected();
+    sqlx::query(
+        "DELETE FROM registration_sessions WHERE expires_at < now() - make_interval(secs => $1)",
+    )
+    .bind(retention.challenges.as_seconds_f64())
+    .execute(pool)
+    .await?;
     let _ = sqlx::query(
         "DELETE FROM password_login_attempts WHERE created_at < now() - INTERVAL '1 day'",
     )

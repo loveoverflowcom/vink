@@ -133,6 +133,12 @@ export async function submittedRevision(page, { check, request, author, reviewer
   for (const width of [320, 390, 1280]) for (const theme of ['light', 'dark']) for (const scale of [100, 200]) {
     await page.viewport(width, 900);
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'`);
+    // Let the scaffold reserve the measured mobile bar before scrolling to the last tag.
+    await page.waitFor(`(() => {
+      const bar = document.getElementById('bottom-navigation');
+      return !bar.getClientRects().length || Math.abs(bar.getBoundingClientRect().height -
+        parseFloat(getComputedStyle(bar).getPropertyValue('--vk-ui-bar-height'))) < 1;
+    })()`, 'submitted revision has reserved the bottom navigation height');
     const cell = await page.eval(`(async () => {
       await document.fonts.ready;
       const html = document.documentElement, banner = document.querySelector('${banner}');

@@ -106,6 +106,22 @@ Unix socket; UID caller được cấu hình; no-store.
 - Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
 - Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json), [challenge.issued.json](../../services/vink-identity/contracts/rpc/v1/fixtures/challenge.issued.json), [sign_in.challenge.request.json](../../services/vink-identity/contracts/rpc/v1/fixtures/sign_in.challenge.request.json)
 
+## Identity · `POST /identity/v1/password/register/revoke`
+
+Unix socket; UID caller được cấu hình; no-store.
+
+- `identity-rpc.identity.password_register_revoke` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http.rs)
+- Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
+- Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
+## Identity · `POST /identity/v1/password/register/verify`
+
+Unix socket; UID caller được cấu hình; no-store.
+
+- `identity-rpc.identity.password_register_verify` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http.rs)
+- Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
+- Fixture: [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
 ## Identity · `POST /identity/v1/password/reset/challenges`
 
 Unix socket; UID caller được cấu hình; no-store.

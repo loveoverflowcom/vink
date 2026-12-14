@@ -30,6 +30,8 @@ enum Command {
     RequestEmailCode(String),
     EmailCode(String),
     RequestRegistrationCode(String),
+    VerifyRegistrationCode(String),
+    RevokeRegistrationSession,
     PenName(String),
     RequestRecovery(String, Option<String>),
     CompleteRecovery(RecoveryProof),
@@ -48,6 +50,8 @@ impl Command {
             Self::RequestEmailCode(_) => Operation::EmailChallenge,
             Self::EmailCode(_) => Operation::EmailCode,
             Self::RequestRegistrationCode(_) => Operation::RegistrationChallenge,
+            Self::VerifyRegistrationCode(_) => Operation::RegistrationVerify,
+            Self::RevokeRegistrationSession => Operation::RegistrationRevoke,
             Self::PenName(_) => Operation::PenName,
             Self::RequestRecovery(..) => Operation::RecoveryChallenge,
             Self::CompleteRecovery(_) => Operation::CompleteRecovery,
@@ -64,6 +68,14 @@ impl Command {
 enum Reply {
     Done,
     Challenge(Millis),
+    RegistrationVerified {
+        expires: Millis,
+        masked_email: String,
+    },
+    RegistrationRequired {
+        expires: Millis,
+        masked_email: String,
+    },
     RecoveryChallenge(String, Millis),
     RecoveryReceipt(bool),
     DeletionChallenge(String),

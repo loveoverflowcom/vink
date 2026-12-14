@@ -11,7 +11,7 @@ import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.m
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
 import { avatarPicker } from './avatar-picker-smoke.mjs';
-import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationChallenge, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
@@ -25,8 +25,10 @@ const API = '/api/v1/auth/password';
 const LOGIN_URL = '/api/v1/auth/login';
 const PANEL = '#account-session';
 const LOGIN = '#password-login';
+const REGISTER_VERIFY = '#registration-verify';
 const REGISTER = '#password-register';
 const sessionCookie = '__Host-vink_session';
+const regSessionCookie = '__Host-vink_reg_session';
 const SECRET_A = '  Mùa hạ bên hiên 𐐷  ';
 const SECRET_B = 'Những con đường qua phố 𐐷';
 const DRAFT_TEXT = 'Dòng đầu có dấu: ỹ ỷ ữ ợ Đ đ.\n\nDòng sau để đọc lại.';
@@ -99,7 +101,11 @@ async function checkSubmitFeedback(page, check, form, field, path, status, value
   posts.close();
   // This is the first real POST in each bucket. Isolate its single hit in the
   // disposable App database so the five existing registration attempts still fit.
-  const bucket = form === REGISTER ? 'password.register' : 'password.login';
+  const bucket = form === REGISTER_VERIFY
+    ? 'password.register.verify'
+    : form === REGISTER
+      ? 'password.register'
+      : 'password.login';
   const hit = authorFixtureSql(`DELETE FROM auth_rate_limits WHERE bucket = '${bucket}' AND hits = 1 RETURNING hits`);
   check(hit === '1', form + ' App counted exactly one submit in the fresh scratch bucket');
 }
@@ -234,11 +240,12 @@ async function chooseAppearance(page, group, value) {
 
 async function matrix(page, scenario, anchor, check) {
   const path = JSON.stringify(anchor);
-  const authMode = ['login', 'registration', 'registration-complete', 'email'].includes(scenario);
+  const authMode = ['login', 'registration', 'registration-verify', 'registration-complete', 'email'].includes(scenario);
   const actions = ({
     login: ['#password-login-submit', '#use-email-code', '#use-registration'],
     registration: ['#registration-send', '#use-password'],
-    'registration-complete': ['#registration-back', '#registration-resend', '#password-register-submit', '#use-password'],
+    'registration-verify': ['#registration-back', '#registration-resend', '#registration-verify-submit', '#use-password'],
+    'registration-complete': ['#registration-back', '#password-register-submit', '#use-password'],
     email: ['#sign-in-send', '#use-password'],
     'pen-name': ['#pen-name-save'],
     closed: [],
@@ -959,6 +966,36 @@ async function withJourneyTabs(cdp, openPage, journey) {
   }
 }
 
+// Client-only race fixture. Another tab takes the mailbox after OTP sign-in
+// opened setup. No server registration or session cookie is fabricated.
+async function occupiedDuringSetup(page, check) {
+  const respond = async (path, status, body, button) => {
+    const answered = await fabricate(page, 'POST', '/api/v1/auth/' + path, status, body);
+    await page.click(button);
+    await answered();
+  };
+  const expires_at = new Date(Date.now() + 600_000).toISOString();
+  await page.click('#use-email-code');
+  await page.waitFor(q('#sign-in-address'), 'race fixture starts from email sign-in');
+  await fill(page, '#sign-in-address', 'writer@example.test');
+  await respond('sign-in/challenges', 202, { expires_at }, '#sign-in-send');
+  await page.waitFor(q('#sign-in-digits'), 'race fixture opens OTP');
+  await fill(page, '#sign-in-digits', '123456');
+  await respond('sign-in/complete', 200, {
+    state: 'anonymous', registration_required: { expires_at, masked_email: 'w***@example.test' },
+  }, '#sign-in-complete');
+  await page.waitFor(q('#registration-from-sign-in'), 'race fixture opens new mailbox setup');
+  await credentials(page, REGISTER, 'writer.race', SECRET_B);
+  await respond('password/register', 409, { error: { code: 'email_already_registered' } }, REGISTER + '-submit');
+  await page.waitFor(`${q('#registration-already-registered')} &&
+    document.activeElement?.id === 'registration-existing-login'`, 'late mailbox conflict focuses login');
+  check(await page.eval(`${q('#registration-use-email-code')} &&
+    !${q('#registration-from-sign-in, #password-register-password, #password-register-submit, #use-password')}`),
+    'a late conflict replaces contradictory setup instructions and credentials with sign-in choices');
+  await page.key('Enter');
+  await page.waitFor(q(LOGIN), 'login is keyboard accessible after a late mailbox conflict');
+}
+
 export async function passwordAuth(page, { args, check, openPage, textContrast }) {
   const { base } = args;
   const ctx = { args, seen: new Set() };
@@ -1057,11 +1094,51 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       alert.textContent.trim() === error.textContent.trim() && alert.classList.contains('vk-ui-visually-hidden');
   })()`), '#559 registration email error is shown at the field once and announced by a live alert');
   const registrationEmail = 'nhap-da-luu@vi-du.vn';
-  const registrationCode = await registrationProof(page, args.outbox, registrationEmail, ctx.seen);
-  check(await page.eval(`!${q(LOGIN)} && ${q(REGISTER + '-password')}.autocomplete === 'new-password'`), 'proof completion accepts new credentials');
+  const registrationCode = await registrationChallenge(page, args.outbox, registrationEmail, ctx.seen);
   await page.viewport(834, 1112);
-  // Before any screenshot, remove the actual scratch proof from the visible control.
-  await fill(page, '#registration-code', '');
+  await page.eval(`${q(REGISTER_VERIFY + ' [role=status] strong')}.style.visibility = 'hidden'`);
+  try {
+    await matrix(page, 'registration-verify', REGISTER_VERIFY, check);
+    await page.viewport(834, 1112);
+    for (const theme of ['light', 'dark']) {
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await page.waitFor(APPEARANCE_SETTLED, 'Registration verify screenshot appearance ready');
+      await checkAuthR31(page, check, `registration stage 2 verify ${theme}`, 'registration-verify');
+    }
+  } finally {
+    await page.eval(`${q(REGISTER_VERIFY + ' [role=status] strong')}.style.visibility = ''`);
+  }
+  const verifyPosts = captureRequest(page, 'POST', API + '/register/verify');
+  for (const code of ['', '123', '12x456']) {
+    await fill(page, '#registration-code', code);
+    await page.click(REGISTER_VERIFY + '-submit');
+    await page.waitFor("document.activeElement.id === 'registration-code' && document.activeElement.getAttribute('aria-invalid') === 'true'", 'local OTP validation');
+  }
+  await fill(page, '#registration-code', '012 345');
+  check(await page.eval("document.querySelector('#registration-code').value === '012345'"), 'grouped OTP preserves leading zero');
+  check(verifyPosts.count() === 0, 'no registration verify POST for local errors or paste');
+  verifyPosts.close();
+  const incorrectCode = registrationCode === '000000' ? '111111' : '000000';
+  await fill(page, '#registration-code', incorrectCode);
+  await checkSubmitFeedback(page, check, REGISTER_VERIFY, '#registration-code', `${API}/register/verify`, 422, incorrectCode);
+  await fill(page, '#registration-code', registrationCode);
+  await page.waitFor(`!${contains('Bạn đã sửa thông tin')}`, 'typing the next code dismisses the previous attempt notice');
+  const verifying = await holdAnswer(page, 'POST', API + '/register/verify');
+  await page.click(REGISTER_VERIFY + '-submit');
+  check(await verifying.held() === 200, 'mailbox verification issued a registration session');
+  await page.eval(`${q('#registration-back')}.click()`);
+  check(await page.eval(`${q('#registration-back')}?.getAttribute('aria-disabled') === 'true' &&
+    ${q(REGISTER_VERIFY)} && !${q('#registration-address')}`),
+    'a pending proof cannot bypass Stage 3 revocation by changing email');
+  await verifying.finish();
+  await page.waitFor(q(REGISTER), 'Stage 2 verification advances to Stage 3');
+  const regSession = (await cookies(page, base))[regSessionCookie];
+  check(regSession?.httpOnly && regSession.secure && regSession.sameSite === 'Strict' &&
+    !(await page.eval(`document.cookie`)).includes('vink_reg_session'),
+    'Stage 2 issues an HttpOnly Secure SameSite=Strict registration session cookie');
+  check(await page.eval(`!${q(LOGIN)} && !${q('#registration-code')} && ${q(REGISTER + '-password')}.autocomplete === 'new-password'`),
+    'Stage 3 accepts new credentials without re-entering OTP');
+  await page.viewport(834, 1112);
   await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = 'hidden'`);
   try {
     await matrix(page, 'registration-complete', REGISTER, check);
@@ -1072,7 +1149,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       await checkAuthR31(page, check, `#848 registration completion ${theme}`, 'registration-complete');
       await page.capture(`auth-r5-register-credentials-834-${theme}-100`, {
         scenario: 'register-credentials', textScale: 100,
-        requiredTargets: ['#registration-code', REGISTER + '-username', REGISTER + '-password'],
+        requiredTargets: [REGISTER + '-username', REGISTER + '-password'],
       });
     }
   } finally {
@@ -1080,27 +1157,14 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   }
   const localPosts = captureRequest(page, 'POST', API + '/register');
   await credentials(page, REGISTER, userA, SECRET_A);
-  for (const code of ['', '123', '12x456']) {
-    await fill(page, '#registration-code', code);
-    await page.click(REGISTER + '-submit');
-    await page.waitFor("document.activeElement.id === 'registration-code' && document.activeElement.getAttribute('aria-invalid') === 'true'", 'local OTP validation');
-  }
-  await fill(page, '#registration-code', '012 345');
-  check(await page.eval("document.querySelector('#registration-code').value === '012345'"), 'grouped OTP preserves leading zero');
-  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'short', SECRET_A]]) {
+  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', 'muoi-bon-ky-tu', SECRET_A]]) {
     await fill(page, REGISTER + suffix, bad);
     await page.click(REGISTER + '-submit');
     await page.waitFor(`document.activeElement === ${q(REGISTER + suffix)} && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'local ' + suffix);
     await fill(page, REGISTER + suffix, good);
   }
-  check(localPosts.count() === 0, 'no registration POST for local errors or paste');
+  check(localPosts.count() === 0, 'no registration POST for local credential errors');
   localPosts.close();
-  const incorrectCode = registrationCode === '000000' ? '111111' : '000000';
-  await fill(page, '#registration-code', incorrectCode);
-  await credentials(page, REGISTER, userA, SECRET_A);
-  await checkSubmitFeedback(page, check, REGISTER, '#registration-code', `${API}/register`, 422, incorrectCode);
-  await fill(page, '#registration-code', registrationCode);
-  await page.waitFor(`!${contains('Bạn đã sửa thông tin')}`, 'typing the next code dismisses the previous attempt notice');
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await page.viewport(1280);
   // DOM autofill simulation: set the actual values, without input events.
@@ -1178,8 +1242,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.send('Emulation.setEmulatedMedia', { features: [] });
   await page.waitFor(`${STANDING} === 'needs_principal'`, 'registration needs pen name');
   check(await page.eval(`!${q(REGISTER + '-password')} && !${q('#password-credential')} &&
-    document.querySelectorAll('.vk-auth-entry form').length === 1 && ${q('#pen-name-save')}.textContent.trim() === 'Lưu bút danh'`),
-    '#327 the server-confirmed needs_principal replaces the credentials with one pen-name form; no credential remains');
+    !document.querySelector('.vk-auth-step') &&
+    document.querySelector('.vk-auth-heading h2')?.textContent.trim() === 'Bạn muốn mọi người gọi mình là gì?' &&
+    document.querySelectorAll('.vk-auth-entry form').length === 1 && ${q('#pen-name-save')}.textContent.trim() === 'Tiếp tục'`),
+    '#327 the server-confirmed needs_principal replaces the credentials with one pen-name form without stepper; no credential remains');
   check(await page.eval("!document.querySelector('#sign-out').checkVisibility() && !document.querySelector('.vk-auth-entry #sign-out')"),
     'onboarding keeps logout outside the form and collapsed');
   await page.click('.vk-auth-exit summary');
@@ -1455,22 +1521,65 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   loginLoss.close();
   if (actual.state === 'active') await signOut(page, base);
   await page.click('#use-registration');
-  await registrationProof(page, args.outbox, registrationEmail, ctx.seen);
-  await credentials(page, REGISTER, 'other.writer', SECRET_B);
-  const occupied = await holdAnswer(page, 'POST', `${API}/register`);
-  await page.click(REGISTER + '-submit');
-  check(await occupied.held() === 409, '#848 valid proof for an occupied email receives a neutral refusal with a new username');
+  const occupiedCode = await registrationChallenge(page, args.outbox, registrationEmail, ctx.seen);
+  await fill(page, '#registration-code', occupiedCode);
+  const occupied = await holdAnswer(page, 'POST', `${API}/register/verify`);
+  await page.click(REGISTER_VERIFY + '-submit');
+  check(await occupied.held() === 409, 'Stage 2 valid OTP for an already-registered email returns 409 after mailbox ownership is proved');
   await occupied.finish();
-  await page.waitFor(`${q('#registration-use-email-code')} && ${contains('Không thể dùng mã này')}`,
-    '#848 occupied mailbox has sign-in recovery');
-  check(await page.eval(`${q(REGISTER + '-username')}.value === 'other.writer' &&
-    ${q('#registration-code')}.value === '' && ${q('#registration-code')}.readOnly &&
-    ${q('#registration-code-error')}.textContent.includes('Không thể dùng mã này') &&
-    ${q('#registration-resend')}.dataset.state === 'enabled'`) &&
-    (await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
-    '#848 a refused proof is cleared, keeps the attempted username and grants no session');
-  await page.click('#use-password');
+  await page.waitFor(`${q('#registration-already-registered')} && ${q('#registration-existing-login')} && ${q('#registration-use-email-code')}`,
+    'occupied mailbox guides user to sign in after OTP verification');
+  check((await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
+    'occupied mailbox refusal grants no session');
+  check(await page.eval(`!${q('#use-password')} && document.activeElement?.id === 'registration-existing-login'`),
+    'occupied mailbox focuses one login action without a duplicate switch');
+  await page.click('#registration-existing-login');
+  await occupiedDuringSetup(page, check);
   await page.click('#use-registration');
+  // Stage 3 in-place re-verification when the 30-minute registration session expires.
+  const reverifyEmail = 'reverify@example.test';
+  await registrationProof(page, args.outbox, reverifyEmail, ctx.seen);
+  await credentials(page, REGISTER, 'reverify.writer', SECRET_B);
+  await page.send('Network.deleteCookies', { name: regSessionCookie, url: base });
+  const expiredSubmit = await holdAnswer(page, 'POST', `${API}/register`);
+  await page.click(REGISTER + '-submit');
+  check(await expiredSubmit.held() === 409, 'expired registration session returns 409 registration_session_expired');
+  await expiredSubmit.finish();
+  await page.waitFor(`${q('#registration-reverify')} && ${q('#registration-reverify-send')}`,
+    'Stage 3 opens inline re-verification panel without leaving the form');
+  check(await page.eval(`${q(REGISTER + '-username')}.value === 'reverify.writer' &&
+    ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)} &&
+    ${q('#registration-reverify')}.innerText.includes('Thông tin vừa nhập vẫn được giữ') &&
+    ${q('#registration-reverify')}.innerText.includes('r***@example.test')`),
+    'Stage 3 inline re-verification preserves typed credentials in memory and masks the email');
+  await page.click('#registration-reverify-send');
+  await page.waitFor(q('#registration-reverify-code'), 'inline re-verification opens OTP field');
+  const freshCode = await mailedCode(args.outbox, reverifyEmail, ctx.seen);
+  await fill(page, '#registration-reverify-code', freshCode);
+  const autoRegister = captureRequest(page, 'POST', `${API}/register`);
+  await page.eval(`${q('#registration-reverify-code')}.focus()`);
+  await page.key('Enter');
+  await page.waitFor(`!${q('#registration-reverify')} && ${q('#registration-reverified')} &&
+    document.activeElement?.id === 'password-register-submit'`,
+    'successful inline re-verification closes panel and returns focus to Tạo tài khoản');
+  check(autoRegister.count() === 0 && await page.eval(`${q(REGISTER + '-username')}.value === 'reverify.writer' &&
+    ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)}`) &&
+    (await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
+    'inline re-verification does NOT auto-submit account creation and preserves typed credentials');
+  autoRegister.close();
+  const revoke = await holdAnswer(page, 'DELETE', API + '/register/session');
+  await page.click('#registration-back');
+  check(await revoke.held() === 204 && await page.eval(`!${q('#registration-address')} &&
+    ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)} &&
+    ${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true'`),
+    'changing email waits for revocation before unmounting credentials');
+  await revoke.finish(true);
+  await page.waitFor(q('#registration-revoke-error'), 'lost revoke ACK offers retry');
+  check(await page.eval(`${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)}`),
+    'failed revocation preserves input');
+  await page.click('#registration-back');
+  await page.waitFor(q('#registration-address'), 'changing email from Stage 3 returns to Stage 1');
+  check(!(await cookies(page, base))[regSessionCookie], 'revocation retry clears the registration cookie');
   await registrationProof(page, args.outbox, 'collision@example.test', ctx.seen);
   await credentials(page, REGISTER, userA.toUpperCase(), SECRET_A);
   await page.click(REGISTER + '-submit');
@@ -1493,8 +1602,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click('#password-check-session');
   await page.waitFor(`${q('#password-check-session')}.getAttribute('aria-busy') !== 'true'`, 'explicit readback settled');
   check(loss.count() === 1 && await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true' &&
-    ${q('#registration-code')}.value === '' && ${q(REGISTER + '-password')}.value === ''`),
-    'uncertain registration clears proof and password and never replays the commit');
+    ${q(REGISTER + '-password')}.value === ''`),
+    'uncertain registration clears password and never replays the commit');
   loss.close();
   await page.click('#use-password');
   await page.waitFor(q(LOGIN), 'back to login');
@@ -1640,7 +1749,25 @@ export async function accountDeletion(page, { args, check, openPage }) {
 
   const email = 'xoa-tai-khoan@example.test';
   const seen = new Set();
-  await signIn(page, { args, seen }, email);
+  // In native mode, email OTP for a brand-new email routes to Stage 3 (username + password)
+  // instead of auto-creating a passwordless account.
+  await page.click('#use-email-code');
+  await page.waitFor(q('#sign-in-address'), 'email sign-in entry for new email');
+  await fill(page, '#sign-in-address', email);
+  await page.click('#sign-in-send');
+  await page.waitFor(q('#sign-in-digits'), 'email sign-in code step for new email');
+  await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
+  await page.click('#sign-in-complete');
+  await page.waitFor(q(REGISTER), 'new email OTP sign-in transitions to Stage 3 account setup');
+  check(await page.eval(`${q('#registration-from-sign-in')}?.innerText.includes('chưa có tài khoản') &&
+    ${q(REGISTER + ' strong')}.textContent === ${JSON.stringify(email)}`),
+    'setup explains the new mailbox and retains its address for re-verification');
+  await credentials(page, REGISTER, 'tacgia.email.xoa', 'passwordpassword');
+  await page.click(REGISTER + '-submit');
+  await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true' &&
+    ${contains('quá phổ biến hoặc dễ đoán')}`, 'blocked password has specific guidance after length validation');
+  await credentials(page, REGISTER, 'tacgia.email.xoa', SECRET_B);
+  await page.click(REGISTER + '-submit');
   await setPenName(page, 'Tác giả dùng mã');
   const suspended = (await read(page, '/api/v1/auth/session')).data.principal_id;
   db(`INSERT INTO principal_suspensions (id, principal_id, reason)
@@ -1665,7 +1792,16 @@ export async function accountDeletion(page, { args, check, openPage }) {
   check((await read(page, '/api/v1/auth/session')).data.state === 'anonymous', 'status check did not mint a session');
   await page.click('#page-account-deletion .vk-ui-back-link');
   await page.waitFor(q(LOGIN), 'return to ordinary Auth to register a new principal');
-  await signIn(page, { args, seen }, email);
+  await page.click('#use-email-code');
+  await page.waitFor(q('#sign-in-address'), 'email sign-in after deletion');
+  await fill(page, '#sign-in-address', email);
+  await page.click('#sign-in-send');
+  await page.waitFor(q('#sign-in-digits'), 'email sign-in OTP after deletion');
+  await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
+  await page.click('#sign-in-complete');
+  await page.waitFor(q(REGISTER), 'deleted email routes to Stage 3 for a fresh account');
+  await credentials(page, REGISTER, 'tacgia.email.moi', SECRET_B);
+  await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người dùng email mới');
   check((await read(page, '/api/v1/auth/session')).data.principal_id !== suspended,
     'the same email proves a different principal after deletion');
@@ -1800,7 +1936,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.click('#use-registration');
   // Hold a real resend after the server queues it. Going back keeps the new address step
   // even when the previous mailbox's response reaches the still-mounted registration form.
-  await registrationProof(page, args.outbox, randomUUID() + '@example.test');
+  await registrationChallenge(page, args.outbox, randomUUID() + '@example.test');
   await page.waitFor("document.querySelector('#registration-resend')?.getAttribute('aria-disabled') !== 'true' && !document.querySelector('#registration-resend')?.disabled",
     'registration resend cooldown elapsed', 75000);
   const resend = await holdAnswer(page, 'POST', API + '/register/challenges');
@@ -1816,10 +1952,8 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('#use-registration'), 'guest after late registration resend');
   await page.click('#use-registration');
   const resendAddress = randomUUID() + '@example.test';
-  await registrationProof(page, args.outbox, resendAddress);
-  await credentials(page, REGISTER, 'safe.resend', SECRET_A);
-  await page.eval(`window.fieldBeforeResend = ${q(REGISTER + '-username')};
-    window.resendClock = Date.now; window.resendOffset = 61_000;
+  await registrationChallenge(page, args.outbox, resendAddress);
+  await page.eval(`window.resendClock = Date.now; window.resendOffset = 61_000;
     Date.now = () => window.resendClock() + window.resendOffset`);
   try {
     for (const drop of [false, true]) {
@@ -1830,21 +1964,17 @@ export async function standalone(page, {args, check, openPage}) {
       await response.finish(drop);
       await page.waitFor(`${q('#registration-code')}.value === '' &&
         ${q('#registration-resend')}?.getAttribute('aria-busy') !== 'true'`, '#848 old code cleared after resend settles');
-      check(await page.eval(`window.fieldBeforeResend === ${q(REGISTER + '-username')} &&
-        ${q(REGISTER + '-username')}.value === 'safe.resend'`), '#848 resend retains the mounted username');
       if (drop) {
         await page.waitFor(contains('Chưa xác nhận được yêu cầu gửi mã'), '#848 lost resend ACK asks for a new proof');
-        check(await page.eval(`${q(REGISTER + '-submit')}.getAttribute('aria-disabled') === 'true'`),
-          '#848 lost resend ACK blocks completion with an ambiguous proof');
+        check(await page.eval(`${q(REGISTER_VERIFY + '-submit')}.getAttribute('aria-disabled') === 'true'`),
+          '#848 lost resend ACK blocks verification with an ambiguous proof');
       } else {
-        check(await page.eval(`${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_A)}`),
-          '#848 a successful resend preserves the password in the same mounted form');
         await fill(page, '#registration-code', '000000');
         await page.eval('window.resendOffset += 61_000');
       }
     }
   } finally {
-    await page.eval('Date.now = window.resendClock; delete window.resendClock; delete window.resendOffset; delete window.fieldBeforeResend');
+    await page.eval('Date.now = window.resendClock; delete window.resendClock; delete window.resendOffset');
   }
   await page.goto(base + '/toi');
   await page.waitFor(q('#use-registration'), 'guest before the equal-expiry client regression');
@@ -1862,18 +1992,12 @@ export async function standalone(page, {args, check, openPage}) {
   await requestCode('#registration-send');
   await page.waitFor(q('#registration-code'), 'first client proof with fixed expiry');
   await fill(page, '#registration-code', '000000');
-  await credentials(page, REGISTER, 'same.expiry', SECRET_A);
-  await page.eval(`window.sameExpiryUsername = ${q(REGISTER + '-username')};
-    window.sameExpiryClock = Date.now; Date.now = () => window.sameExpiryClock() + 61_000`);
+  await page.eval(`window.sameExpiryClock = Date.now; Date.now = () => window.sameExpiryClock() + 61_000`);
   try {
     await page.waitFor(`${q('#registration-resend')}?.dataset.state === 'enabled'`, 'fixed-expiry resend enabled');
     await requestCode('#registration-resend');
     await page.waitFor(`${q('#registration-resend')}?.getAttribute('aria-busy') !== 'true' &&
       ${q('#registration-code')}?.value === ''`, '#848 distinct local proof clears the code even when expiry is identical');
-    check(await page.eval(`window.sameExpiryUsername === ${q(REGISTER + '-username')} &&
-      ${q(REGISTER + '-username')}.value === 'same.expiry' &&
-      ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_A)}`),
-      '#848 equal-expiry resend keeps the mounted username and password');
     await page.click('#registration-back');
     await page.waitFor(q('#registration-address'), 'back abandons the fixed-expiry proof');
     await page.eval('Date.now = () => window.sameExpiryClock() + 122_000');
@@ -1881,11 +2005,10 @@ export async function standalone(page, {args, check, openPage}) {
     await fill(page, '#registration-address', randomUUID() + '@example.test');
     await requestCode('#registration-send');
     await page.waitFor(q('#registration-code'), 'client proof for the new address');
-    check(await page.eval(`${q('#registration-code')}.value === '' &&
-      ${q(REGISTER + '-username')}.value === '' && ${q(REGISTER + '-password')}.value === ''`),
-      '#848 changing the mailbox starts with empty credentials and code');
+    check(await page.eval(`${q('#registration-code')}.value === ''`),
+      '#848 changing the mailbox starts with an empty code');
   } finally {
-    await page.eval('Date.now = window.sameExpiryClock; delete window.sameExpiryClock; delete window.sameExpiryUsername');
+    await page.eval('Date.now = window.sameExpiryClock; delete window.sameExpiryClock');
   }
   await page.goto(base + '/toi');
   await page.waitFor(q('#use-registration'), 'reload leaves the unverified browser a guest');

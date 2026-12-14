@@ -22,8 +22,8 @@ pub use error::{
 };
 pub use lane::{AuthLane, LaneFinish, LaneTicket, Millis};
 pub use session::{
-    AppScope, CheckTicket, Observation, PasswordCredentials, Projection, SessionAnswer,
-    SessionOwner, SessionRead, SessionStateKind, Settlement, Standing,
+    AppScope, CheckTicket, Observation, PasswordCredentials, Projection, RegistrationRequired,
+    SessionAnswer, SessionOwner, SessionRead, SessionStateKind, Settlement, Standing,
 };
 
 /// What a consumer must name explicitly: there is no shared default, so two surfaces never

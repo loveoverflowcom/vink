@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::contract::ChallengeRejection;
-use crate::email_code::{ChallengeHandle, SessionCredential};
+use crate::email_code::{ChallengeHandle, RegistrationToken, SessionCredential};
 
 #[derive(Debug)]
 pub enum ChallengeOutcome {
@@ -62,9 +62,30 @@ pub struct NewSession {
     pub expires_at: OffsetDateTime,
 }
 
+/// A newly issued 30-minute registration session proving mailbox control for Stage 3.
+#[derive(Debug)]
+pub struct NewRegistrationSession {
+    pub session_id: Uuid,
+    pub token: RegistrationToken,
+    pub email: String,
+    pub expires_at: OffsetDateTime,
+}
+
+#[derive(Debug)]
+pub enum VerifyRegistrationOutcome {
+    Verified(NewRegistrationSession),
+    /// The OTP succeeded (proving mailbox ownership) and this email already belongs to an account.
+    AlreadyRegistered,
+    Rejected(ChallengeRejection),
+}
+
 #[derive(Debug)]
 pub enum SignInOutcome {
     Authenticated(NewSession),
+    /// Email-code sign-in verified a mailbox with no existing account in native mode: direct the
+    /// user to Stage 3 account setup with a 30-minute registration session instead of creating a
+    /// passwordless account.
+    RegistrationRequired(NewRegistrationSession),
     Rejected(ChallengeRejection),
 }
 
@@ -95,6 +116,8 @@ pub struct SessionEmail {
 pub enum PasswordRegistrationError {
     InvalidCode,
     ChallengeClosed,
+    /// The 30-minute registration session is missing, expired, consumed or revoked.
+    RegistrationSessionExpired,
     /// A valid registration proof was spent without changing the mailbox owner.
     EmailAlreadyOwned,
     UsernameTaken,

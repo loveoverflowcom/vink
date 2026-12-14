@@ -35,11 +35,19 @@ message CurrentAccount {
   optional string notification_scope = 5;
 }
 
+// Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode
+// must finish Stage 3 account setup (username + password) with a 30-minute registration session.
+message RegistrationRequired {
+  string expires_at_rfc3339 = 1;
+  string masked_email = 2;
+}
+
 // Session decision returned by session reads and every sign-in or registration success.
 message SessionState {
   SessionStateKind state = 1;
   optional string principal_id = 2;
   optional CurrentAccount account = 3;
+  optional RegistrationRequired registration_required = 4;
 }
 
 // Request of POST /auth/sign-in/challenges, /auth/password/register/challenges and
@@ -62,6 +70,17 @@ message CompleteSignInRequest {
 message LoginRequest {
   optional string username = 1;
   optional string password = 2;
+}
+
+// Request of POST /auth/password/register/verify (Stage 2).
+message VerifyRegistrationCodeRequest {
+  optional string code = 1;
+}
+
+// `200` of Stage 2 email verification. The 30-minute registration token stays in an HttpOnly cookie.
+message RegistrationVerified {
+  string expires_at_rfc3339 = 1;
+  string masked_email = 2;
 }
 
 // Request of POST /auth/password/register (and the /auth/register alias).
