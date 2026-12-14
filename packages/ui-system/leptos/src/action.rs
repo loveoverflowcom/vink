@@ -1,11 +1,11 @@
 //! Actions: Button, IconButton, Link, FilterChip. One native target each, one dispatch per
 //! activation, none while disabled or pending. Fetching, retrying and permission stay with the
-//! caller; a pending Button shows the UIS-03 `LoadingIndicator` in a reserved slot.
+//! caller; a pending Button shows the UIS-03 `LoadingView` in a reserved slot.
 
 use leptos::prelude::*;
 use leptos::tachys::html::attribute::custom::custom_attribute;
 
-use crate::feedback::LoadingIndicator;
+use crate::feedback::LoadingView;
 use crate::icons::IconName;
 use crate::media::{Icon, IconSize};
 
@@ -207,6 +207,11 @@ pub fn Button(
     let note_id = id.as_ref().map(|id| format!("{id}-note"));
     let described = note_id.clone();
     let leading_pending = pending_in_leading && leading.is_some();
+    let loading_tone = move || match variant.get() {
+        ButtonVariant::Filled => crate::LoadingTone::OnPrimary,
+        ButtonVariant::Danger => crate::LoadingTone::Inherit,
+        _ => crate::LoadingTone::Lavender,
+    };
     let pending = move || state.with(|s| matches!(s, ActionState::Pending { .. }));
     view! {
         <span class="vk-ui-action">
@@ -240,7 +245,7 @@ pub fn Button(
                         view! {
                             <span class="vk-ui-action__leading" data-slot="leading" aria-hidden="true">
                                 {move || if pending() {
-                                    view! { <LoadingIndicator /> }.into_any()
+                                    view! { <LoadingView tone=loading_tone() /> }.into_any()
                                 } else {
                                     view! { <Icon name size=IconSize::Small /> }.into_any()
                                 }}
@@ -253,7 +258,7 @@ pub fn Button(
                 <span class="vk-ui-button__label">{children()}</span>
                 {(!leading_pending).then(|| view! {
                     <span class="vk-ui-button__status" data-slot="status" aria-hidden="true">
-                        {move || pending().then(|| view! { <LoadingIndicator /> })}
+                        {move || pending().then(|| view! { <LoadingView tone=loading_tone() /> })}
                     </span>
                 })}
             </button>
@@ -317,11 +322,14 @@ pub fn IconButton(
                 on:click=press_handler(state, on_press)
             >
                 {move || {
+                    if state.with(|s| matches!(s, ActionState::Pending { .. })) {
+                        return view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any();
+                    }
                     let name = match pressed_icon {
                         Some(alternate) if pressed.is_some_and(|p| p.get()) => alternate,
                         _ => icon.get(),
                     };
-                    view! { <Icon name /> }
+                    view! { <Icon name /> }.into_any()
                 }}
             </button>
             {move || note_view(state, note_id.map(|id| id.get()))}

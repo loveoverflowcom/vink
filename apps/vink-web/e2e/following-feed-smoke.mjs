@@ -448,20 +448,20 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   check(await initialError.held() === 200, 'Back requests fresh authorization from the real provider');
   await page.waitFor(`${state('loading')} && ${ROWS}===0 && document.activeElement?.id !== 'following-feed-heading'`,
     'Back is pending, with zero cached rows and no fallback focus');
-  await page.waitFor("document.querySelector('[data-feed-state=loading] .vk-ui-arc svg')", 'member Following gate expires');
+  await page.waitFor("document.querySelector('[data-feed-state=loading] .vk-ui-skeleton--card')", 'member Following gate expires');
   check(await page.eval(`(() => {
     const loading = document.querySelector('[data-feed-state=loading]');
     return loading.getAttribute('role') === 'status' && loading.closest('[aria-busy=true]')
       && !document.querySelector('[data-testid=discovery-loading]');
   })()`), 'held authenticated feed uses only its own busy state');
   const followingMotion = () => page.eval(`(() => {
-    const arc = document.querySelector('[data-feed-state=loading] .vk-ui-arc svg');
-    const style = getComputedStyle(arc);
+    const shimmer = document.querySelector('[data-feed-state=loading] .vk-ui-skeleton--card');
+    const style = getComputedStyle(shimmer);
     return {name: style.animationName, iterations: style.animationIterationCount};
   })()`);
   await page.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'no-preference'}]});
   const animated = await followingMotion();
-  check(animated.name === 'vk-ui-spin' && animated.iterations === 'infinite', 'held member feed uses the shared motion');
+  check(animated.name === 'vk-ui-shimmer' && animated.iterations === 'infinite', 'held member feed uses the shared motion');
   await page.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
   const reduced = await followingMotion();
   check(reduced.name === 'none' || reduced.iterations === '0', 'reduced motion keeps a static member feed indicator');

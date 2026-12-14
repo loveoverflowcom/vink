@@ -548,11 +548,17 @@ impl Default for RegionCopy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SkeletonShape {
     /// Lines of running text; the last one is shorter.
-    Text { lines: u8 },
+    Text {
+        lines: u8,
+    },
     /// A work card: title, byline, two lines of excerpt.
     Card,
     /// Avatar and two short lines.
     Byline,
+    ListItem,
+    Rectangle,
+    Pill,
+    Circle,
 }
 
 impl SkeletonShape {
@@ -561,6 +567,10 @@ impl SkeletonShape {
             Self::Text { .. } => "text",
             Self::Card => "card",
             Self::Byline => "byline",
+            Self::ListItem => "list-item",
+            Self::Rectangle => "rectangle",
+            Self::Pill => "pill",
+            Self::Circle => "circle",
         }
     }
 }

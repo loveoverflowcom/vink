@@ -574,9 +574,11 @@ fn PickerContent(picker: Picker) -> impl IntoView {
             </Show>
             <Show when=move || loading.get()>
                 <div class="vk-avatar-picker-loading" role="status">
-                    <span class="vk-ui-visually-hidden">"Đang tải bộ ảnh…"</span>
+                    <span class:vk-ui-visually-hidden=move || !gate.slow.get()>
+                        {move || if gate.slow.get() { "Vẫn đang tải bộ ảnh…" } else { "Đang tải bộ ảnh…" }}
+                    </span>
                     <div class="vk-avatar-skeleton" aria-hidden="true" data-visible=move || gate.visible.get().to_string()>
-                        {(0..8).map(|_| view! { <span></span> }).collect_view()}
+                        {(0..8).map(|_| view! { <vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Circle) width=62 height=62 /> }).collect_view()}
                     </div>
                 </div>
             </Show>

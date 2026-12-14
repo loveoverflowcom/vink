@@ -1316,7 +1316,7 @@ fn DiscoveryFilters(
             on_dismiss=move |_| dismiss_picker()
             header_action=move || view! { <IconButton id="close-tag-filters" label="Đóng lọc thẻ" icon=IconName::Close
                 surface=ActionSurface::Tonal on_press=move |_| dismiss_picker() /> }>
-            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh mục thẻ…" /> }>
+            <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh mục thẻ…" shape=vink_ui::SkeletonShape::Text { lines: 3 } /> }>
                 {move || sheet_read.try_get().flatten().map(|read| form("modal", read, search_mode.then_some(Callback::new(move |()| dismiss_picker()))))}
             </Suspense>
         </Dialog>
@@ -1361,9 +1361,9 @@ fn WorkResults(
                 <AppliedFilters context=pending.clone() read=FilterRead::Loading />
                 {combined.then(work_group_heading)}
                 {loading_tags.then(|| view! {
-                    <div class="vk-tag-loading-card" aria-hidden="true"><span></span><span></span></div>
+                    <div class="vk-tag-loading-card" aria-hidden="true"><vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Text { lines: 2 }) /></div>
                 })}
-                <crate::ui::PendingRead label="Đang tải kết quả…"
+                <crate::ui::PendingRead label="Đang tải kết quả…" shape=vink_ui::SkeletonShape::Card
                     attr:aria-busy="true" attr:data-testid="discovery-loading" />
             }>
                 {move || {
@@ -1584,7 +1584,7 @@ fn AppliedFilters(context: ExploreContext, read: FilterRead) -> AnyView {
                                 <span class="vk-applied-tag__label">
                                     {parent.map(|parent| view! { <span class="vk-applied-tag__context">{format!("{parent} ›")}</span>" " })}
                                     {if loading {
-                                        view! { <span class="vk-applied-tag__placeholder" aria-hidden="true"></span> }.into_any()
+                                        view! { <vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Pill) class:vk-applied-tag__placeholder=true width=96 /> }.into_any()
                                     } else { label.into_any() }}
                                 </span>
                                 <Icon name=IconName::Close />

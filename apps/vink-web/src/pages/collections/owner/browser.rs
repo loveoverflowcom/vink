@@ -419,7 +419,7 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                         cancel_locked=Signal::derive(move || editor.locked())
                         submit=Callback::new(move |metadata| editor.start(Change::Create(metadata))) />
                 </Show>
-                <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" /> }>
+                <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card /> }>
                     {move || match list.get() {
                         Some(Ok(page)) => view! {
                             {(page.items.is_empty() && !create_open.get()).then(|| view! { <crate::ui::empty_state::EmptyState compact=true
@@ -685,7 +685,7 @@ fn Detail(id: String, editor: Editor, back: Callback<()>) -> AnyView {
                 </Show>
             </header>
             <Show when=move || settled.get().is_none()>
-                <crate::ui::PendingRead label="Đang tải bộ sưu tập…" />
+                <crate::ui::PendingRead label="Đang tải bộ sưu tập…" shape=vink_ui::SkeletonShape::Card />
             </Show>
             {move || fault.get().map(|error| view! {
                 <ReadProblem label=if error == ApiError::NotFound { "Bộ sưu tập không còn khả dụng." } else { "Chưa tải được bộ sưu tập." }

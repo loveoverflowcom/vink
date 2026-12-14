@@ -10,7 +10,7 @@
 use leptos::prelude::*;
 
 use crate::action::{Button, ButtonVariant};
-use crate::feedback::LoadingIndicator;
+use crate::feedback::LoadingView;
 use crate::icons::IconName;
 use crate::media::{Icon, IconSize};
 use crate::state::RecoveryIntent;
@@ -481,7 +481,7 @@ pub fn ToggleAction(
                     {move || {
                         let v = view.get();
                         if v.busy {
-                            Some(view! { <LoadingIndicator /> }.into_any())
+                            Some(view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any())
                         } else {
                             (v.pressed == Some(true)).then(|| {
                                 view! { <Icon name=IconName::Check size=IconSize::Small /> }.into_any()
@@ -537,7 +537,9 @@ pub fn ToggleAction(
 /// a refusal, an info mark while the state is uncertain or unknown; blocked reasons stay plain.
 fn note_mark(note: Option<ToggleNote>) -> Option<AnyView> {
     let inner = match note? {
-        ToggleNote::PendingOn | ToggleNote::PendingOff => view! { <LoadingIndicator /> }.into_any(),
+        ToggleNote::PendingOn | ToggleNote::PendingOff => {
+            view! { <LoadingView size=crate::LoadingSize::Sm /> }.into_any()
+        }
         ToggleNote::Failed => {
             view! { <Icon name=IconName::Error size=IconSize::Small /> }.into_any()
         }

@@ -570,7 +570,7 @@ async function navigationFrames(page, from, path, heading, ready) {
             frames.firstFrameMs = Math.round(elapsed);
             frames.firstScroll = Math.round(document.scrollingElement.scrollTop);
             frames.sameShell = shell === document.querySelector('#noi-dung');
-            frames.indicator = !!document.querySelector('.vk-pending-read .vk-ui-arc');
+            frames.indicator = !!document.querySelector('.vk-pending-read :is(.vk-ui-arc, .vk-ui-skeleton)');
           }
           if (${q(ready)}) {
             frames.readyFrameMs = Math.round(elapsed);

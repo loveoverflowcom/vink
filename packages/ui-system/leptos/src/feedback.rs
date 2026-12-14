@@ -232,20 +232,98 @@ pub fn use_snackbar_timeout(
 
 // Loading primitives ----------------------------------------------------------------------------
 
-/// MicroArc: an action is pending. With `label` it is an indeterminate `progressbar`; without,
-/// decorative (the button's note carries the status). Reduced motion or inactivity leaves a
-/// static arc.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LoadingSize {
+    Xs,
+    Sm,
+    #[default]
+    Md,
+    Lg,
+    Xl,
+    Xxl,
+}
+
+impl LoadingSize {
+    fn dimension(self) -> &'static str {
+        match self {
+            Self::Xs => "var(--vk-size-loading-xs)",
+            Self::Sm => "var(--vk-size-loading-sm)",
+            Self::Md => "var(--vk-size-loading-md)",
+            Self::Lg => "var(--vk-size-loading-lg)",
+            Self::Xl => "var(--vk-size-loading-xl)",
+            Self::Xxl => "var(--vk-size-loading-xxl)",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LoadingTone {
+    #[default]
+    Lavender,
+    OnPrimary,
+    Inherit,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LoadingVariant {
+    #[default]
+    Arc,
+    Shimmer(SkeletonShape),
+    Edge,
+}
+
+/// Presentation only. The owning region gates visibility and announces decorative placeholders.
+/// Width and height are CSS pixels. A circle defaults to the selected Arc size.
+#[component]
+pub fn LoadingView(
+    #[prop(optional)] variant: LoadingVariant,
+    #[prop(optional)] size: LoadingSize,
+    #[prop(optional)] tone: LoadingTone,
+    #[prop(optional, into)] label: Option<String>,
+    #[prop(optional, into)] progress: Signal<Progress>,
+    #[prop(optional)] width: Option<u16>,
+    #[prop(optional)] height: Option<u16>,
+    #[prop(optional)] radius: Option<crate::Radius>,
+    #[prop(optional)] stationary: bool,
+) -> impl IntoView {
+    match variant {
+        LoadingVariant::Arc => arc(size, tone, label).into_any(),
+        LoadingVariant::Edge => view! {
+            <EdgeProgress progress label=label.unwrap_or_else(|| "Đang làm mới…".into()) />
+        }
+        .into_any(),
+        LoadingVariant::Shimmer(shape) => {
+            shimmer(shape, size, width, height, radius, stationary).into_any()
+        }
+    }
+}
+
+/// Compatibility for the original 20/24 px API.
 #[component]
 pub fn LoadingIndicator(
     #[prop(optional, into)] label: Option<String>,
     #[prop(optional)] size: IndicatorSize,
 ) -> impl IntoView {
+    arc(
+        match size {
+            IndicatorSize::Small => LoadingSize::Md,
+            IndicatorSize::Medium => LoadingSize::Lg,
+        },
+        LoadingTone::Lavender,
+        label,
+    )
+}
+
+fn arc(size: LoadingSize, tone: LoadingTone, label: Option<String>) -> impl IntoView {
     let decorative = label.is_none();
     view! {
         <span
-            class=match size {
-                IndicatorSize::Small => "vk-ui-arc vk-ui-arc--sm",
-                IndicatorSize::Medium => "vk-ui-arc",
+            class="vk-ui-arc"
+            style:--vk-arc-size=size.dimension()
+            data-tone=match tone {
+                LoadingTone::Lavender => "lavender",
+                LoadingTone::OnPrimary => "on-primary",
+                LoadingTone::Inherit => "inherit",
             }
             role=(!decorative).then_some("progressbar")
             aria-label=label
@@ -292,18 +370,34 @@ pub fn EdgeProgress(
     }
 }
 
-/// SurfacePulse: placeholder geometry in the reading order of the real content. Decorative;
+/// Shimmer: placeholder geometry in the reading order of the real content. Decorative;
 /// the region around it names the loading state.
 #[component]
 pub fn Skeleton(#[prop(optional)] shape: Option<SkeletonShape>) -> impl IntoView {
-    const LINE: &str =
-        "vk-ui-skeleton__line block [block-size:1em] rounded-vk-sm bg-vk-surface-container-highest";
-    const SHORT_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--short block [block-size:1em] [inline-size:60%] rounded-vk-sm bg-vk-surface-container-highest";
-    const META_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--meta block [block-size:1em] [inline-size:40%] flex-[0_1_40%] rounded-vk-sm bg-vk-surface-container-highest";
-    const BYLINE: &str = "vk-ui-skeleton__byline flex items-center gap-vk-3";
-    const AVATAR: &str = "vk-ui-skeleton__avatar block flex-none [inline-size:var(--vk-size-avatar-sm)] [block-size:var(--vk-size-avatar-sm)] rounded-vk-full bg-vk-surface-container-highest";
+    shimmer(
+        shape.unwrap_or(SkeletonShape::Card),
+        LoadingSize::Md,
+        None,
+        None,
+        None,
+        false,
+    )
+}
 
-    let shape = shape.unwrap_or(SkeletonShape::Card);
+fn shimmer(
+    shape: SkeletonShape,
+    size: LoadingSize,
+    width: Option<u16>,
+    height: Option<u16>,
+    radius: Option<crate::Radius>,
+    stationary: bool,
+) -> impl IntoView {
+    const LINE: &str = "vk-ui-skeleton__line block [block-size:1em] rounded-vk-sm";
+    const SHORT_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--short block [block-size:1em] [inline-size:60%] rounded-vk-sm";
+    const META_LINE: &str = "vk-ui-skeleton__line vk-ui-skeleton__line--meta block [block-size:1em] [inline-size:40%] flex-[0_1_40%] rounded-vk-sm";
+    const BYLINE: &str = "vk-ui-skeleton__byline flex items-center gap-vk-3";
+    const AVATAR: &str = "vk-ui-skeleton__avatar block flex-none [inline-size:var(--vk-size-avatar-sm)] [block-size:var(--vk-size-avatar-sm)] rounded-vk-full";
+
     let line = |class: &'static str| view! { <span class=class></span> };
     let body = match shape {
         SkeletonShape::Text { lines } => (0..lines.max(1))
@@ -317,7 +411,7 @@ pub fn Skeleton(#[prop(optional)] shape: Option<SkeletonShape>) -> impl IntoView
             .collect_view()
             .into_any(),
         SkeletonShape::Card => view! {
-            <span class="vk-ui-skeleton__line vk-ui-skeleton__line--title block [inline-size:70%] [block-size:1.5em] rounded-vk-sm bg-vk-surface-container-highest"></span>
+            <span class="vk-ui-skeleton__line vk-ui-skeleton__line--title block [inline-size:70%] [block-size:1.5em] rounded-vk-sm"></span>
             <span class=BYLINE>
                 <span class=AVATAR></span>
                 <span class=META_LINE></span>
@@ -326,7 +420,8 @@ pub fn Skeleton(#[prop(optional)] shape: Option<SkeletonShape>) -> impl IntoView
             <span class=SHORT_LINE></span>
         }
         .into_any(),
-        SkeletonShape::Byline => view! {
+        SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => ().into_any(),
+        SkeletonShape::Byline | SkeletonShape::ListItem => view! {
             <span class=BYLINE>
                 <span class=AVATAR></span>
                 <span class="vk-ui-skeleton__stack grid flex-1 gap-vk-2">
@@ -338,17 +433,24 @@ pub fn Skeleton(#[prop(optional)] shape: Option<SkeletonShape>) -> impl IntoView
         .into_any(),
     };
     view! {
-        <div
+        <span
             class=match shape {
                 SkeletonShape::Text { .. } => "vk-ui-skeleton vk-ui-skeleton--text grid gap-vk-3 p-0",
                 SkeletonShape::Card => "vk-ui-skeleton vk-ui-skeleton--card grid gap-vk-3 p-vk-4",
-                SkeletonShape::Byline => "vk-ui-skeleton vk-ui-skeleton--byline grid gap-vk-3 p-vk-4",
+                SkeletonShape::Byline | SkeletonShape::ListItem => "vk-ui-skeleton vk-ui-skeleton--byline grid gap-vk-3 p-vk-4",
+                SkeletonShape::Circle | SkeletonShape::Pill | SkeletonShape::Rectangle => "vk-ui-skeleton vk-ui-skeleton--block",
             }
+            data-shape=shape.id()
+            style:--vk-placeholder-size=size.dimension()
+            style:inline-size=width.map(|px| format!("{px}px"))
+            style:block-size=height.map(|px| format!("{px}px"))
+            style:border-radius=radius.map(|r| r.var())
             aria-hidden="true"
+            data-stationary=stationary.then_some("true")
             data-active=active_attr()
         >
             {body}
-        </div>
+        </span>
     }
 }
 
@@ -546,7 +648,7 @@ pub fn StatusBadge(
     #[prop(into)] label: Signal<String>,
 ) -> impl IntoView {
     let symbol = move || match phase.get() {
-        ActionPhase::Pending => view! { <LoadingIndicator /> }.into_any(),
+        ActionPhase::Pending => view! { <LoadingView /> }.into_any(),
         ActionPhase::Idle => {
             view! { <Icon name=IconName::Check size=IconSize::Small /> }.into_any()
         }
@@ -1065,7 +1167,7 @@ pub fn ContentRegion(
             <p class="vk-ui-visually-hidden" role="status">{move || announcement.get()}</p>
             {move || layout.get().is_ok_and(|l| l.progress).then(|| {
                 let c = copy.get_value();
-                view! { <div class="vk-ui-region__progress absolute [inset-block-start:0] [inset-inline:0]"><EdgeProgress label=c.loading /></div> }
+                view! { <div class="vk-ui-region__progress absolute [inset-block-start:0] [inset-inline:0]"><LoadingView variant=LoadingVariant::Edge label=c.loading /></div> }
             })}
             {move || notice().map(|(tone, title, message, action)| view! {
                 <Notice
@@ -1088,7 +1190,7 @@ pub fn ContentRegion(
                 .into_any(),
                 Ok(Body::Skeleton) => view! {
                     <div class="vk-ui-region__skeleton" data-shown=move || if shown.get() { "true" } else { "false" }>
-                        <Skeleton shape=shape />
+                        <LoadingView variant=LoadingVariant::Shimmer(shape) />
                     </div>
                 }
                 .into_any(),
@@ -1110,6 +1212,53 @@ mod tests {
     use super::*;
     use crate::state::{Content, EmptyKind, Phase, ProblemKind};
     use crate::tests::render;
+
+    #[test]
+    fn loading_view_keeps_shapes_decorative_and_exposes_only_real_progress() {
+        let html = render(|| {
+            view! {
+                <LoadingView size=LoadingSize::Xs />
+                <LoadingView size=LoadingSize::Sm />
+                <LoadingView />
+                <LoadingView size=LoadingSize::Lg />
+                <LoadingView size=LoadingSize::Xl label="Đang mở" />
+                <LoadingView size=LoadingSize::Xxl />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Text { lines: 3 }) />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Circle) size=LoadingSize::Xxl />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Rectangle) width=88 height=120 />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Pill) width=96 />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::ListItem) />
+                <LoadingView variant=LoadingVariant::Edge label="Đang làm mới" />
+                <LoadingView variant=LoadingVariant::Edge label="Đang tải lên" progress=Progress::Determinate(0.42) />
+            }
+            .into_any()
+        });
+        assert_eq!(html.matches("role=\"progressbar\"").count(), 3);
+        assert_eq!(html.matches("aria-valuenow").count(), 1);
+        assert!(html.contains("aria-valuenow=\"42\""));
+        assert_eq!(html.matches("data-shape=").count(), 6);
+        for size in ["xs", "sm", "md", "lg", "xl", "xxl"] {
+            assert!(html.contains(&format!("var(--vk-size-loading-{size})")));
+        }
+        let buttons = render(|| {
+            view! {
+                <div><Button leading=IconName::Check pending_in_leading=true>"Lưu"</Button></div>
+                <div><Button leading=IconName::Check pending_in_leading=true state=crate::ActionState::pending("Đang lưu")>"Lưu"</Button></div>
+            }
+            .into_any()
+        });
+        assert_eq!(buttons.matches("data-tone=\"on-primary\"").count(), 1);
+        let text = html
+            .split_once("data-shape=\"text\"")
+            .unwrap()
+            .1
+            .split("data-shape=")
+            .next()
+            .unwrap();
+        assert_eq!(text.matches("class=\"vk-ui-skeleton__line ").count(), 3);
+        assert!(html.contains("inline-size:88px") && html.contains("block-size:120px"));
+    }
 
     fn region(state: RegionState) -> String {
         render(move || {

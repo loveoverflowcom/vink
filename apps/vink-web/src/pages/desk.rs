@@ -169,16 +169,14 @@ fn DeskAccess(
 
 #[component]
 fn DeskLoading() -> impl IntoView {
-    #[cfg(feature = "browser")]
-    let visible = vink_ui::use_loading_gate(Signal::stored(true), vink_ui::Clock::Browser).visible;
-    #[cfg(not(feature = "browser"))]
-    let visible = Signal::stored(false);
-
+    let gate = vink_ui::use_loading_gate(Signal::stored(true), vink_ui::Clock::Browser);
     view! {
         <div class="vk-desk-loading mx-auto self-center [inline-size:min(100%,24rem)]" data-testid="draft-loading">
-            <p class="vk-ui-visually-hidden" role="status">"Đang mở Bàn viết…"</p>
-            <div class="vk-desk-loading__placeholder" aria-hidden="true" hidden=move || !visible.get()>
-                <vink_ui::Skeleton />
+            <p class:vk-ui-visually-hidden=move || !gate.slow.get() role="status">
+                {move || if gate.slow.get() { "Vẫn đang mở Bàn viết…" } else { "Đang mở Bàn viết…" }}
+            </p>
+            <div class="vk-desk-loading__placeholder" aria-hidden="true" hidden=move || !gate.visible.get()>
+                <vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::Card) />
             </div>
         </div>
     }
@@ -396,7 +394,7 @@ pub(crate) fn draft_editor_content(draft: DraftResource) -> impl IntoView {
     view! {
         <Meta name="robots" content="noindex" />
         <Suspense fallback=|| view! {
-            <DraftEditorFrame><EditorHeading /><crate::ui::PendingRead label="Đang mở tác phẩm…" /></DraftEditorFrame>
+            <DraftEditorFrame><EditorHeading /><crate::ui::PendingRead label="Đang mở tác phẩm…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /></DraftEditorFrame>
         }>
             {move || Suspend::new(async move {
                 match draft.await {
@@ -1675,7 +1673,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </div>
                         <BodyEditor source=body on_change=on_body_change on_ready=on_body_ready />
                         <Show when=move || body.state.get() == BodyState::Loading>
-                            <crate::ui::PendingRead label="Đang mở trình soạn thảo…" class:vk-editor-body__pending=true />
+                            <crate::ui::PendingRead label="Đang mở trình soạn thảo…" shape=vink_ui::SkeletonShape::Text { lines: 6 } class:vk-editor-body__pending=true />
                         </Show>
                         <Show when=move || body.state.get() == BodyState::Failed>
                             <InlineNotice tone=Tone::Error announce=Announce::Assertive
@@ -1735,7 +1733,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     view! { <p class="vk-editor-outline__empty">"Không mở được mục lục. Hãy tải lại trang."</p> }.into_any()
                                 } else if body.state.get() != BodyState::Ready || (snapshot.items.is_empty() && snapshot.status == OutlineStatus::Partial) {
                                     view! {
-                                        <crate::ui::PendingRead label="Đang đọc mục lục…" />
+                                        <crate::ui::PendingRead label="Đang đọc mục lục…" shape=vink_ui::SkeletonShape::Text { lines: 3 } />
                                     }
                                     .into_any()
                                 } else if snapshot.items.is_empty() {
@@ -2351,16 +2349,18 @@ impl DraftActionIcon {
                 "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",
                 "M7 3v4a1 1 0 0 0 1 1h7",
             ],
-            Self::Spin => &["M21 12a9 9 0 1 1-6.219-8.56"],
+            Self::Spin => &[],
         }
     }
 }
 
 fn render_draft_action_icon(icon: DraftActionIcon) -> AnyView {
+    if icon == DraftActionIcon::Spin {
+        return view! { <vink_ui::LoadingView size=vink_ui::LoadingSize::Sm tone=vink_ui::LoadingTone::Inherit /> }.into_any();
+    }
     view! {
         <svg
             class="vk-draft-action-icon"
-            class:vk-draft-action-icon--spinner=icon == DraftActionIcon::Spin
             width="18"
             height="18"
             viewBox="0 0 24 24"

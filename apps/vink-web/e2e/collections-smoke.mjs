@@ -877,7 +877,7 @@ export async function collections(author, { args, check, openPage }) {
   const initialRead = await holdAnswer(author, 'GET', OWN);
   await author.click(`a[href="${DESK}"]`);
   check(await initialRead.held() === 200, 'the authorized owner list responds before the test drops its first answer');
-  await author.waitFor("document.querySelector('.vk-pending-read .vk-ui-arc')?.checkVisibility()", 'initial owner read exposes its gated loading indicator');
+  await author.waitFor("document.querySelector('.vk-pending-read .vk-ui-skeleton--card')?.checkVisibility()", 'initial owner read exposes its gated loading indicator');
   await captureCollectionRegion(author, 'owner-loading', '#desk-collections-title');
   await initialRead.finish(true);
   await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');

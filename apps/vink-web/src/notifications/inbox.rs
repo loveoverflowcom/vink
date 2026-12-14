@@ -270,10 +270,14 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
 
 #[component]
 pub(super) fn Loading() -> impl IntoView {
+    let gate = vink_ui::use_loading_gate(Signal::stored(true), vink_ui::Clock::Browser);
     view! {
         <div class="vk-notif-loading" role="status">
             <span class="vk-ui-visually-hidden">"Đang tải thông báo…"</span>
-            <span></span><span></span><span></span>
+            <Show when=move || gate.visible.get()>
+                {(0..3).map(|_| view! { <vink_ui::LoadingView variant=vink_ui::LoadingVariant::Shimmer(vink_ui::SkeletonShape::ListItem) /> }).collect_view()}
+            </Show>
+            <Show when=move || gate.slow.get()>"Vẫn đang tải…"</Show>
         </div>
     }
 }

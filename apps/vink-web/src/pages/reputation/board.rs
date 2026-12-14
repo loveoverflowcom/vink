@@ -1,7 +1,7 @@
 use crate::contract::reputation::{Fault, Row};
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink};
-use vink_ui::{AvatarSize, Button, ButtonVariant, IndicatorSize, LoadingIndicator};
+use vink_ui::{AvatarSize, Button, ButtonVariant, LoadingSize, LoadingView};
 
 pub(crate) fn ranking_summary(metric: &str, calendar: &str) -> &'static str {
     match (metric, calendar) {
@@ -72,14 +72,12 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
             </ol>
             <div class="vk-rep-board__state" data-footer=move || rows.with(|r| !r.is_empty()).then_some("true")>
                 {move || match status.get() {
-                    Status::Loading => {
-                        let label = if rows.with(Vec::is_empty) {
-                            "Đang tải bảng xếp hạng"
-                        } else {
-                            "Đang tải thêm tác giả"
-                        };
-                        view! { <LoadingIndicator size=IndicatorSize::Medium label /> }.into_any()
-                    }
+                    Status::Loading if rows.with(Vec::is_empty) => view! {
+                        <crate::ui::PendingRead label="Đang tải bảng xếp hạng" shape=vink_ui::SkeletonShape::ListItem />
+                    }.into_any(),
+                    Status::Loading => view! {
+                        <LoadingView size=LoadingSize::Lg label="Đang tải thêm tác giả" />
+                    }.into_any(),
                     Status::Failed(Fault::Disabled | Fault::Hidden) => view! { <p role="status">"Xếp hạng chưa mở."</p> }.into_any(),
                     Status::Failed(fault) => {
                         let message = match fault {
@@ -293,8 +291,8 @@ mod tests {
         assert!(!html.contains("data-icon=\"trending-up\""), "{html}");
         assert!(html.contains("Xếp hạng tác giả"), "{html}");
         assert!(html.contains("vk-rep-board__state"), "{html}");
-        assert_eq!(html.matches("role=\"progressbar\"").count(), 1);
+        assert_eq!(html.matches("role=\"status\"").count(), 1);
         assert!(html.contains("Đang tải bảng xếp hạng"), "{html}");
-        assert!(!html.contains("vk-ui-arc--sm"), "{html}");
+        assert!(!html.contains("vk-ui-arc"), "{html}");
     }
 }

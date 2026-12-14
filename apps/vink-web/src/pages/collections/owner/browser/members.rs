@@ -615,7 +615,7 @@ fn AddWorksBody(
                     retry=Callback::new(move |()| read(Intent::Refresh)) inline=true /> }.into_any();
             }
             if s.opening() || (s.refreshing() && s.pages.works.is_empty()) {
-                return view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" /> }.into_any();
+                return view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" shape=vink_ui::SkeletonShape::Card /> }.into_any();
             }
             let query = applied.get_untracked();
             s.empty_head()

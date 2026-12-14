@@ -522,16 +522,16 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
 function pendingGeometry({ contrast }) {
   const board = document.querySelector('.vk-rep-board');
   const slot = board.querySelector('.vk-rep-board__state').getBoundingClientRect();
-  const arcs = board.querySelectorAll('[role=progressbar]');
-  const arc = arcs[0].getBoundingClientRect();
+  const indicators = board.querySelectorAll('[role=progressbar], .vk-ui-skeleton');
+  const box = indicators[0].getBoundingClientRect();
   const track = document.querySelector('.vk-ranking-period');
   const metrics = document.querySelector('.vk-ranking-metrics').getBoundingClientRect();
   const result = {
-    count: arcs.length, name: arcs[0].ariaLabel, size: [arc.width, arc.height],
-    dx: arc.x + arc.width/2 - slot.x - slot.width/2,
-    dy: arc.y + arc.height/2 - slot.y - slot.height/2,
-    left: arc.left, controls: metrics.left, top: slot.top, height: slot.height,
-    iterations: getComputedStyle(arcs[0].querySelector('svg')).animationIterationCount,
+    count: indicators.length, name: indicators[0].ariaLabel ?? indicators[0].closest('[role=status]').textContent.trim(), size: [box.width, box.height],
+    dx: box.x + box.width/2 - slot.x - slot.width/2,
+    dy: box.y + box.height/2 - slot.y - slot.height/2,
+    left: box.left, controls: metrics.left, top: slot.top, height: slot.height,
+    iterations: getComputedStyle(indicators[0].querySelector('svg') ?? indicators[0]).animationIterationCount,
   };
   if (track) {
     const active = getComputedStyle(track.querySelector('[aria-current=page]'));
@@ -562,6 +562,7 @@ async function pendingBoards(page, args, check) {
       await page.goto(args.base + ranking + query);
       check(await held.held() === 200, 'held ' + board + '/' + calendar);
       await page.waitFor(HYDRATED, 'ranking hydrated');
+      await page.waitFor("document.querySelector('.vk-rep-board .vk-ui-skeleton[data-shape=list-item]')", 'ranking gate elapsed');
       for (const [width,height] of [[320,820],[390,820],[834,820],[1440,820],[320,320]]) {
         await page.viewport(width,height);
         for (const theme of ['light','dark']) for (const scale of [100,200]) {
@@ -572,7 +573,7 @@ async function pendingBoards(page, args, check) {
           const g = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
           console.log('pending ' + scene + ' ' + JSON.stringify(g));
           check(g.count === 1 && g.name === 'Đang tải bảng xếp hạng' && g.iterations === '0' &&
-            g.size.every(v => v === 36) && g.height >= 88 && Math.abs(g.dx) <= 1 && Math.abs(g.dy) <= 1,
+            g.size[0] > 100 && g.size[0] <= width && g.size[1] > 40 && g.height >= 88 && Math.abs(g.dx) <= 1 && Math.abs(g.dy) <= 1,
             scene + ' single static loader centered in results');
           if (board === 'growth') {
             const { selected, activeText, inactiveText } = g.ratios;
