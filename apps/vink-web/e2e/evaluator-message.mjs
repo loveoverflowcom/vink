@@ -306,6 +306,7 @@ async function fileFromReview(page, appDb, {work, revision, version, reason, exe
     await page.eval(`document.querySelector('${field}').scrollIntoView({block:'center'})`);
     await page.capture('appeal-reason-390-dark-200', {requiredTargets:[field, submit]});
     await fill(page, field, 'ế'.repeat(2001));
+    await page.waitFor("document.querySelector('#review-reason-count')?.textContent.includes('2.001 / 2.000')", 'reason counter shows the overrun without truncating input');
     await touchClick(page, submit);
     await page.waitFor("document.querySelector('#desk-review-feedback')?.textContent.includes('Lý do chưa hợp lệ')", 'validation feedback from App after Chrome emulated touch');
     await page.send('Emulation.clearDeviceMetricsOverride');
@@ -853,7 +854,11 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'attention', 'needs_admin uses attention tone');
     assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content :is([id^=file-appeal],[id^=start-appeal])'))"), false, 'no appeal action for needs_admin');
     assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
+    assert.ok(await page.eval("document.querySelector('#review-verdict').innerText.includes('Chưa có quyết định')"));
     await page.capture('evaluator-needs-admin-desk');
+    await page.eval("document.documentElement.dataset.theme='dark'");
+    await page.capture('review-needs-admin-dark', {requiredTargets:['#review-work']});
+    await page.eval("delete document.documentElement.dataset.theme");
     console.log('  #706 real uncertain worker: needs_admin, no public pointer or appeal action');
     // Deliberately inconsistent scratch facts exercise the real App's unavailable projection.
     sql(appDb, `INSERT INTO work_view_totals (work_id, views, updated_at) VALUES ('${humanWork}', 1, now())`);
@@ -1119,6 +1124,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         assert.ok(deskText.includes('Một bản khác đang công khai'), 'Desk distinguishes R1 public from R2 rejected');
         assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
         assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=start-appeal]'))"));
+        await page.capture('review-rejected-previous-public', {requiredTargets:['#review-public-page', '#review-submitted']});
         await page.click('#desk-review-history-toggle');
         assert.ok(await page.eval(`(() => {
           const entry = [...document.querySelectorAll('#desk-review-history .vk-review-history__entry')].find(
@@ -1140,6 +1146,10 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'error');
         assert.ok(await page.eval("Boolean(document.querySelector('#desk-review-content [id^=start-appeal]'))"));
         await page.capture('evaluator-r1-public-r2-rejected-exact');
+        await page.click('#desk-review-history-toggle');
+        await page.waitFor("document.querySelector('#desk-review-history')?.checkVisibility()", 'exact review history opens');
+        await page.capture('review-exact-history-open', {requiredTargets:['#desk-review-history']});
+        await page.click('#desk-review-history-toggle');
         console.log('  #706 R1 remains public after real R2 rejection; Desk and exact preserve R2 decision');
 
         const appeal = await fileFromReview(page, appDb, {work, revision:unsent, version:newerRow.decision_version});
@@ -1193,6 +1203,9 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     const removedAppeal = await fileFromReview(page, appDb, {...removed, reason:removedReason});
     assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}`)).body.appeal.author_reason, removedReason);
     await page.capture('appeal-desk-with-reason-receipt');
+    await page.viewport(390, 844);
+    await page.capture('review-appeal-receipt-mobile', {requiredTargets:['.vk-review__appeal']});
+    await page.send('Emulation.clearDeviceMetricsOverride');
     console.log('  #732 Bàn viết / có lý do: giữ lý do riêng đúng hồ sơ và payload đầu tiên');
     await deleteAndCheck(page, other, base, removed.work, {cancelWithEscape:true, wasPublic:false});
     assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${removedAppeal}'`), 'closed');

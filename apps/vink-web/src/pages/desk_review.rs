@@ -742,6 +742,10 @@ fn review_content(
     let groups = history_projection(&data, index, main_decision);
     let mut steps = Vec::new();
     let history = (!groups.is_empty()).then(|| {
+        let count = groups
+            .iter()
+            .map(|group| group.entries.len())
+            .sum::<usize>();
         let rows = groups
             .into_iter()
             .flat_map(|group| {
@@ -763,7 +767,10 @@ fn review_content(
                 row
             })
             .collect_view();
-        view! { <ol class="vk-review-history__entries">{rows}</ol> }.into_any()
+        (
+            count,
+            view! { <ol class="vk-review-history__entries">{rows}</ol> }.into_any(),
+        )
     });
     revision_review(
         &data,
@@ -1075,7 +1082,7 @@ pub(super) fn status_icon(status: crate::contract::publication::Decision) -> Ico
     match status {
         Decision::Approved => IconName::Check,
         Decision::Rejected => IconName::Cancel,
-        Decision::Pending => IconName::Schedule,
+        Decision::Pending | Decision::NeedsAdmin => IconName::Schedule,
         _ => IconName::Info,
     }
 }
@@ -1181,7 +1188,7 @@ fn revision_review(
     decision: Option<&AuthorWorkDecision>,
     actions: AppealActions,
     exact: bool,
-    history: Option<AnyView>,
+    history: Option<(usize, AnyView)>,
     mut steps: Vec<StepInfo>,
 ) -> AnyView {
     let revision: &AuthorRevision = &data.state.revisions[index];
@@ -1305,6 +1312,9 @@ fn revision_review(
             } else {
                 view! { <p class="vk-review__heading">{status_line}</p> }.into_any()
             }}
+            {(decision.is_none() && matches!(status, Decision::Pending | Decision::NeedsAdmin)).then(|| view! {
+                <p class="vk-review__decided">"Chưa có quyết định"</p>
+            })}
             {decision.map(|record| view! {
                 <ReviewInstant id="review-decided-at" label="Quyết định lúc" instant=record.decided_at.clone()
                     kind="decision" class="vk-review__decided" disclosure=true />
@@ -1363,12 +1373,14 @@ fn revision_review(
     } else {
         ButtonVariant::Filled
     };
-    let history = history.map(|rows| view! {
+    let history = history.map(|(count, rows)| view! {
         <div class="vk-review-history">
             <Button id="desk-review-history-toggle" variant=ButtonVariant::Text leading=IconName::History
                 expanded=Signal::derive(move || actions.history_open.get())
                 on_press=move |_| actions.history_open.update(|open| *open = !*open)>
-                "Lịch sử"<span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore /></span>
+                <span>"Lịch sử kiểm duyệt"</span>
+                <span class="vk-review-history__count">{format!("{count} mục")}</span>
+                <span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore /></span>
             </Button>
             <section id="desk-review-history" class="vk-review-history__panel" aria-label="Lịch sử kiểm duyệt"
                 hidden=move || !actions.history_open.get()>
@@ -1454,6 +1466,7 @@ fn AppealField(target: AppealTarget, actions: AppealActions) -> impl IntoView {
             <div class="vk-review-field">
                 <TextArea id=field.get_value() label="Lý do (không bắt buộc)" value=reason rows=3
                     variant=FieldVariant::Underline
+                    described_by=Some("review-appeal-help review-reason-count".to_owned())
                     on_input=move |input: TextInput| {
                         actions.ime.set(input.composing);
                         if !actions.busy.get_untracked() {
@@ -1461,6 +1474,11 @@ fn AppealField(target: AppealTarget, actions: AppealActions) -> impl IntoView {
                         }
                     }
                     mode=Signal::derive(move || if actions.busy.get() { vink_ui::FieldMode::ReadOnly } else { vink_ui::FieldMode::Editable }) />
+                // Textarea values already use LF. Count trimmed Unicode scalars as AppealReason does.
+                <p id="review-reason-count" class="vk-review-field__count">
+                    {move || reason.with(|value| vink_intl::format_vi_count(value.trim().chars().count() as i64))}
+                    " / 2.000"<span class="sr-only">" ký tự"</span>
+                </p>
             </div>
         </Show>
     }
@@ -1523,6 +1541,9 @@ fn AppealStep(step: StepInfo, actions: AppealActions, exact: bool) -> impl IntoV
             </div>
             <p class="vk-review-step__context">
                 <span>{label}</span><span aria-hidden="true">"·"</span><span>{title}</span>
+            </p>
+            <p id="review-appeal-help" class="vk-review-step__help">
+                "Người duyệt sẽ xem lại đúng quyết định này. Bạn có thể nói thêm vì sao bạn nghĩ tác phẩm phù hợp."
             </p>
             <AppealField target actions />
             <div id="appeal-actions" class="vk-review-actions">
@@ -1780,7 +1801,9 @@ mod tests {
             "{html}"
         );
         assert!(
-            text.contains("Yêu cầu xem xét lại") && text.contains("Gửi yêu cầu"),
+            text.contains("Yêu cầu xem xét lại")
+                && text.contains("Người duyệt sẽ xem lại đúng quyết định này.")
+                && text.contains("Gửi yêu cầu"),
             "{text}"
         );
         assert!(
@@ -2050,7 +2073,7 @@ mod tests {
             let target: AppealTarget = (REVISION.into(), 2);
             let actions = AppealActions {
                 composing: RwSignal::new(Some(target.clone())),
-                reasons: RwSignal::new(BTreeMap::from([(target.clone(), "Nội dung".into())])),
+                reasons: RwSignal::new(BTreeMap::from([(target.clone(), "  ế😀  ".into())])),
                 busy: RwSignal::new(true),
                 receipts: RwSignal::new(Vec::new()),
                 ime: RwSignal::new(false),
@@ -2059,6 +2082,7 @@ mod tests {
             };
             view! { <AppealField target actions /> }.to_html()
         });
+        assert!(visible_text(&html).contains("2 / 2.000"), "{html}");
         assert!(html.contains("vk-ui-field--underline"), "{html}");
         assert!(
             html.contains(&format!("id=\"appeal-reason-{REVISION}-2\"")),

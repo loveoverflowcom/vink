@@ -4353,6 +4353,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-review__appeal { display: grid; gap: var(--vk-space-2); }
 .vk-review__appeal .vk-review-appeal { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
 .vk-review-field { min-inline-size: 0; }
+.vk-review-field__count { margin: 0; text-align: end; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
 /* Actions are as wide as their labels, on one row, the main action first; they stack full width
    only when the card is narrow, which a 200% text size also reaches (rem scales with it). */
 .vk-review-actions { --vk-ui-control-radius: var(--vk-radius-control-48); display: flex; flex-wrap: wrap; gap: var(--vk-space-3); min-inline-size: 0; }
@@ -4367,6 +4368,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-review-history > .vk-ui-action { display: grid; }
 #desk-review-history-toggle { inline-size: 100%; min-block-size: var(--vk-size-hit-target); justify-content: flex-start; padding-inline: var(--vk-space-2); }
 #desk-review-history-toggle .vk-ui-button__label { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--vk-space-2); }
+.vk-review-history__count { margin-inline-start: auto; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
 .vk-review-history__entries { display: grid; gap: var(--vk-space-1); margin: 0; padding: 0; list-style: none; }
 .vk-review-history__entry { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--vk-space-3); row-gap: 2px; padding-block: var(--vk-space-2); min-inline-size: 0; }
 .vk-review-history__entry > :not(.vk-review-history__icon) { grid-column: 2; }
@@ -4386,6 +4388,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-review-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-3); min-inline-size: 0; }
 .vk-review-step__heading { display: flex; align-items: center; gap: var(--vk-space-2); min-inline-size: 0; margin-inline-start: calc(-1 * var(--vk-space-2)); }
 .vk-review-step__title { margin: 0; min-inline-size: 0; font-family: var(--vk-font-ui); font-size: var(--vk-type-section-size); font-weight: var(--vk-type-section-weight); line-height: var(--vk-type-section-line-height); }
+.vk-review-step__help { margin: 0; color: var(--vk-on-surface-variant); }
 .vk-review-step__context { display: flex; flex-wrap: wrap; gap: 0 var(--vk-space-2); color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
 
 /* Bản đã gửi R8 (#1002, PUB-SUBMITTED-READ-01): one calm banner above the Reader's read-only paper.
