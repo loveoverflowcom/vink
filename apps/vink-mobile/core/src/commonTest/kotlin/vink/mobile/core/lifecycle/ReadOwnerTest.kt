@@ -171,4 +171,21 @@ class ReadOwnerTest {
         assertFalse(ticket.isAnsweredBy(ReaderOutcome.Hidden(b)))
         assertFalse(ticket.isAnsweredBy(ReaderOutcome.ReviewWithdrawn(b, authorName = "Nhật Ánh")))
     }
+
+    @Test
+    fun finishingTheFlightAndMatchingTheWorkAreIndependentChecks() {
+        val opening = ReadOwner.mount(a).start()
+        // Even a malformed answer ends the current request, so retry can start.
+        val idle = assertNotNull(opening.owner.finish(opening.ticket))
+        assertFalse(opening.ticket.isAnsweredBy(ReaderOutcome.Hidden(b)))
+        val retry = idle.start(ReadIntent.Refresh)
+
+        // Matching the work alone cannot let a late control remove the new reading.
+        val control = ReaderOutcome.Hidden(a)
+        assertTrue(opening.ticket.isAnsweredBy(control))
+        assertNull(retry.owner.finish(opening.ticket))
+        val done = assertNotNull(retry.owner.finish(retry.ticket))
+        assertTrue(retry.ticket.isAnsweredBy(control))
+        assertNull(done.finish(retry.ticket))
+    }
 }
