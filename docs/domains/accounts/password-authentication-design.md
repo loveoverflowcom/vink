@@ -91,6 +91,8 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
 - **Chống dò email (anti-enumeration):** Bước 1 (*Tạo tài khoản*) luôn phản hồi thống nhất (`202`) dù email đã có
   tài khoản hay chưa. Chỉ sau khi người dùng chứng minh quyền sở hữu hộp thư bằng OTP ở Bước 2 (*Xác minh email*),
   nếu email đã thuộc tài khoản khác thì máy chủ tiêu thụ OTP và giao diện dẫn sang *Đăng nhập* hoặc *Dùng mã email*.
+  Nếu email vừa có tài khoản khi tạo hoặc xác minh lại ở Bước 3, hai lựa chọn này thay thế lời dẫn, các trường
+  và nút tạo tài khoản. Cả hai bước đặt focus vào *Đăng nhập* và bỏ hàng chuyển tài khoản trùng lặp.
 - **Vòng đời tách biệt:** OTP email có hạn 10 phút (tối đa 5 lần thử) và bị tiêu thụ ngay khi xác minh thành công ở
   Bước 2. Máy chủ cấp phiên đăng ký cố định 30 phút (không trượt hạn) gắn riêng với email đã xác minh qua cookie
   `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`); phiên đăng nhập chỉ được cấp khi tạo tài khoản
@@ -101,7 +103,8 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
   Sau khi xác minh lại thành công, khối này đóng lại và focus quay về nút *Tạo tài khoản* — **không tự động gửi tạo
   tài khoản**.
 - **Đổi email và khôi phục:** Đổi email ở Bước 2 hoặc Bước 3 hủy bằng chứng cũ (ở Bước 3 gọi thu hồi phiên đăng ký
-  phía server). Chỉ xóa dữ liệu tạm và mở lại Bước 1 khi thu hồi thành công. Nếu mất phản hồi,
+  phía server). Trong lúc chờ xác minh mã ở Bước 2, khóa *Đổi email* để phiên vừa được cấp vẫn đi qua bước thu hồi.
+  Chỉ xóa dữ liệu tạm và mở lại Bước 1 khi thu hồi thành công. Nếu mất phản hồi,
   giữ nguyên form và cho thử lại. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nút *Gửi lại
   mã* hiển thị số giây. Mã sai còn lượt cho sửa ngay; mã đã đóng khóa ô mã và chuyển focus tới *Lấy mã mới*.
 - **Tách tên đăng nhập và `@handle`:** Tên đăng nhập (`ACC-03`, `USER-08@r2`) là riêng tư, không tạo URL công khai;

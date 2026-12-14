@@ -234,6 +234,23 @@ pub(super) fn RegistrationForm(
     }
 }
 
+/// A verified mailbox may already be registered, including by another tab during setup.
+#[component]
+fn ExistingAccountActions(switch: Callback<Mode>) -> impl IntoView {
+    Effect::new(move |_| self::focus("registration-existing-login"));
+    view! {
+        <p id="registration-already-registered" role="status">
+            {AuthError::EmailAlreadyRegistered.message()}
+        </p>
+        <div class="vk-account-actions gap-vk-2">
+            <Button id="registration-existing-login" variant=ButtonVariant::Filled leading=IconName::Key
+                on_press=move |_| switch.run(Mode::Login)>"Đăng nhập"</Button>
+            <Button id="registration-use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
+                on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
+        </div>
+    }
+}
+
 /// Stage 2: verify the 6-digit email OTP, consume it immediately, and transition to Stage 3
 /// (or guide to sign-in if the proven mailbox already belongs to an account).
 #[component]
@@ -254,11 +271,6 @@ fn RegistrationVerifyStage(
     let edited = RwSignal::new(false);
     let already_registered = RwSignal::new(false);
 
-    Effect::new(move |_| {
-        if already_registered.get() {
-            self::focus("registration-existing-login");
-        }
-    });
     let verify_state = session.action(Operation::RegistrationVerify, now);
     let resend_state = session.action(Operation::RegistrationChallenge, now);
     let waiting = session.retry_wait(Operation::RegistrationChallenge, now);
@@ -375,20 +387,19 @@ fn RegistrationVerifyStage(
             <div class="vk-code-row">
                 <span role="status" class="wrap-anywhere"><strong>{address}</strong></span>
                 <Button id="registration-back" variant=ButtonVariant::Text
+                    state=Signal::derive(move || {
+                        // Verification can still install a session cookie. Wait for its outcome
+                        // so a successful proof goes through the Stage 3 revocation path.
+                        if session.auth.with(|gate| gate.active() == Some(Operation::RegistrationVerify)) {
+                            ActionState::Disabled { reason: None }
+                        } else {
+                            ActionState::Enabled
+                        }
+                    })
                     on_press=move |_| on_change_email.run(())>"Đổi email"</Button>
             </div>
             {move || if already_registered.get() {
-                view! {
-                    <p id="registration-already-registered" role="status">
-                        {AuthError::EmailAlreadyRegistered.message()}
-                    </p>
-                    <div class="vk-account-actions gap-vk-2">
-                        <Button id="registration-existing-login" variant=ButtonVariant::Filled leading=IconName::Key
-                            on_press=move |_| switch.run(Mode::Login)>"Đăng nhập"</Button>
-                        <Button id="registration-use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
-                            on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
-                    </div>
-                }.into_any()
+                view! { <ExistingAccountActions switch /> }.into_any()
             } else {
                 view! {
                     <OtpField id="registration-code" label="Mã xác minh" input_ref=digits.node
@@ -467,6 +478,13 @@ fn RegistrationAccountStage(
     let reverify_error = RwSignal::new(None::<AuthError>);
     let reverified_notice = RwSignal::new(false);
     let already_registered = RwSignal::new(false);
+
+    let show_existing_account = move || {
+        username.clear();
+        password.clear();
+        reverify_code.clear();
+        already_registered.set(true);
+    };
 
     // Move focus after reactive DOM updates (e.g. when inline re-verify mounts or
     // when `#password-register-submit` becomes re-enabled after re-verification).
@@ -592,13 +610,7 @@ fn RegistrationAccountStage(
                         // returns focus to it without auto-submitting account creation.
                         reverify.set(None);
                     }
-                    Err(AuthError::EmailAlreadyRegistered) => {
-                        reverify_code.clear();
-                        reverify.set(None);
-                        reverify_error.set(None);
-                        error.set(None);
-                        already_registered.set(true);
-                    }
+                    Err(AuthError::EmailAlreadyRegistered) => show_existing_account(),
                     Err(failure) => {
                         if failure == AuthError::ChallengeClosed {
                             reverify_code.clear();
@@ -703,9 +715,7 @@ fn RegistrationAccountStage(
                                 GuestResult::Ready
                             }
                             Err(AuthError::EmailAlreadyRegistered) => {
-                                reverify.set(None);
-                                error.set(None);
-                                already_registered.set(true);
+                                show_existing_account();
                                 GuestResult::Ready
                             }
                             Err(error_value) => {
@@ -745,134 +755,132 @@ fn RegistrationAccountStage(
                     "Chưa thể hủy phiên xác minh. Hãy chọn Đổi email để thử lại."
                 </p>
             })}
-            {from_sign_in.then(|| view! {
-                <p id="registration-from-sign-in" class="m-0 text-vk-label text-vk-on-surface-variant">
-                    "Email này chưa có tài khoản Vink. Hãy chọn tên đăng nhập và mật khẩu để tạo tài khoản."
-                </p>
-            })}
-            <PasswordFields purpose=PasswordUse::Register username password error />
-            {move || reverify.get().map(|reverify_step| {
-                let reverify_code_problem = field_error(reverify_code, reverify_error, code_error);
-                view! {
-                    <section id="registration-reverify" class="vk-registration-reverify" aria-labelledby="registration-reverify-title">
-                        <h3 id="registration-reverify-title" class="vk-registration-reverify__title">"Xác minh lại email"</h3>
-                        <p class="vk-registration-reverify__lead" role="status">
-                            {AuthError::RegistrationSessionExpired.message()}
-                        </p>
-                        <p class="vk-registration-reverify__email"><strong>{masked_address}</strong></p>
-                        {match reverify_step {
-                            ReverifyState::Prompt => view! {
-                                <FormError error=reverify_error operation=Operation::RegistrationChallenge
-                                    waiting=resend_waiting />
-                                <div class="vk-account-actions">
-                                    <Button id="registration-reverify-send" variant=ButtonVariant::Tonal
-                                        leading=IconName::Mail pending_in_leading=true
-                                        state=reverify_send_state
-                                        on_press=move |_| send_reverify()>"Gửi mã mới"</Button>
-                                </div>
-                            }.into_any(),
-                            ReverifyState::EnterCode { expires, .. } => {
-                                let closed = expires.is_none();
-                                view! {
-                                    <div on:keydown=move |ev: leptos::ev::KeyboardEvent| {
-                                        if ev.key() == "Enter" && !ev.is_composing() && !reverify_code.composing.get_untracked() {
-                                            ev.prevent_default();
-                                            submit_reverify();
-                                        }
-                                    }>
-                                        <OtpField id="registration-reverify-code" label="Mã xác minh"
-                                            input_ref=reverify_code.node
-                                            mode=Signal::derive(move || if closed { FieldMode::ReadOnly } else { FieldMode::Editable })
-                                            on_input=reverify_code.otp(reverify_error)
-                                            error=Signal::derive(move || {
-                                                if reverify_error.get() == Some(AuthError::ChallengeClosed) {
-                                                    Some(action_error(Operation::RegistrationVerify, &AuthError::ChallengeClosed))
-                                                } else {
-                                                    reverify_code_problem.get()
-                                                }
-                                            }) />
-                                    </div>
-                                    <div class="vk-code-row">
-                                        <span>{expires.map(instant)}</span>
-                                        <Button id="registration-reverify-resend" variant=ButtonVariant::Text
-                                            leading=IconName::Mail pending_in_leading=true
-                                            state=Signal::derive(move || match (reverify_send_state.get(), resend_waiting.get()) {
-                                                (ActionState::Disabled { .. }, Some(_)) => ActionState::Disabled { reason: None },
-                                                (state, _) => state,
-                                            })
-                                            on_press=move |_| send_reverify()>
-                                            {move || match resend_waiting.get() {
-                                                Some(seconds) => format!("Gửi lại ({seconds}s)"),
-                                                None if closed => "Lấy mã mới".to_owned(),
-                                                None => "Gửi lại mã".to_owned(),
-                                            }}
-                                        </Button>
-                                    </div>
-                                    <FormError error=reverify_error operation=Operation::RegistrationVerify
-                                        password_fields=true waiting=session.retry_wait(Operation::RegistrationVerify, now) />
-                                    <div class="vk-account-actions">
-                                        <Button id="registration-reverify-submit" variant=ButtonVariant::Tonal
-                                            leading=IconName::Check pending_in_leading=true
-                                            state=Signal::derive(move || if !closed {
-                                                reverify_verify_state.get()
-                                            } else {
-                                                ActionState::Disabled { reason: None }
-                                            })
-                                            on_press=move |_| submit_reverify()>"Xác minh"</Button>
-                                    </div>
-                                }.into_any()
-                            }
-                        }}
-                    </section>
-                }
-            })}
-            {move || reverified_notice.get().then(|| view! {
-                <p id="registration-reverified" role="status">
-                    "Đã xác minh lại email. Hãy bấm Tạo tài khoản để hoàn tất."
-                </p>
-            })}
-            {move || already_registered.get().then(|| view! {
-                <p id="registration-already-registered" class="vk-account-error" role="alert">
-                    {AuthError::EmailAlreadyRegistered.message()}
-                </p>
-            })}
-            <FormError error operation=Operation::PasswordRegister password_fields=true
-                waiting=session.retry_wait(Operation::PasswordRegister, now) />
-            {move || match result.get() {
-                GuestResult::Ready => ().into_any(),
-                GuestResult::CheckSession => view! {
-                    <p role="status">"Hãy kiểm tra phiên đăng nhập để tiếp tục."</p>
-                }.into_any(),
-                GuestResult::Uncertain => view! {
-                    <p class="vk-account-error" role="alert">
-                        "Chưa xác nhận được việc tạo tài khoản. Tài khoản có thể đã được tạo. Hãy kiểm tra phiên hoặc thử đăng nhập bằng tên bạn vừa chọn."
+            <Show when=move || !already_registered.get()
+                fallback=move || view! { <ExistingAccountActions switch /> }>
+                {from_sign_in.then(|| view! {
+                    <p id="registration-from-sign-in" class="m-0 text-vk-label text-vk-on-surface-variant">
+                        "Email này chưa có tài khoản Vink. Hãy chọn tên đăng nhập và mật khẩu để tạo tài khoản."
                     </p>
-                }.into_any(),
-            }}
-            <div class="vk-account-actions gap-vk-2">
-                <Button id="password-register-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                    leading=IconName::PersonAdd pending_in_leading=true
-                    state=Signal::derive(move || if can_submit() {
-                        submit_state.get()
-                    } else if result.get() == GuestResult::Ready {
-                        ActionState::Disabled { reason: None }
-                    } else {
-                        ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
-                    })>"Tạo tài khoản"</Button>
-                {move || (result.get() != GuestResult::Ready).then(|| view! {
-                    <Button id="password-check-session" variant=ButtonVariant::Tonal
-                        state=Signal::derive(move || if session.checking.get() {
-                            ActionState::pending("Đang kiểm tra phiên…")
-                        } else { ActionState::Enabled })
-                        on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
                 })}
-            </div>
-            <EditedNotice edited />
-            {move || (result.get() == GuestResult::Uncertain || already_registered.get()).then(|| view! {
-                <Button id="registration-use-email-code" variant=ButtonVariant::Text leading=IconName::Mail
-                    on_press=move |_| switch.run(Mode::Email)>"Đăng nhập bằng mã email"</Button>
-            })}
-            <AuthAccountSwitch to_login=true switch />
+                <PasswordFields purpose=PasswordUse::Register username password error />
+                {move || reverify.get().map(|reverify_step| {
+                    let reverify_code_problem = field_error(reverify_code, reverify_error, code_error);
+                    view! {
+                        <section id="registration-reverify" class="vk-registration-reverify" aria-labelledby="registration-reverify-title">
+                            <h3 id="registration-reverify-title" class="vk-registration-reverify__title">"Xác minh lại email"</h3>
+                            <p class="vk-registration-reverify__lead" role="status">
+                                {AuthError::RegistrationSessionExpired.message()}
+                            </p>
+                            <p class="vk-registration-reverify__email"><strong>{masked_address}</strong></p>
+                            {match reverify_step {
+                                ReverifyState::Prompt => view! {
+                                    <FormError error=reverify_error operation=Operation::RegistrationChallenge
+                                        waiting=resend_waiting />
+                                    <div class="vk-account-actions">
+                                        <Button id="registration-reverify-send" variant=ButtonVariant::Tonal
+                                            leading=IconName::Mail pending_in_leading=true
+                                            state=reverify_send_state
+                                            on_press=move |_| send_reverify()>"Gửi mã mới"</Button>
+                                    </div>
+                                }.into_any(),
+                                ReverifyState::EnterCode { expires, .. } => {
+                                    let closed = expires.is_none();
+                                    view! {
+                                        <div on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                                            if ev.key() == "Enter" && !ev.is_composing() && !reverify_code.composing.get_untracked() {
+                                                ev.prevent_default();
+                                                submit_reverify();
+                                            }
+                                        }>
+                                            <OtpField id="registration-reverify-code" label="Mã xác minh"
+                                                input_ref=reverify_code.node
+                                                mode=Signal::derive(move || if closed { FieldMode::ReadOnly } else { FieldMode::Editable })
+                                                on_input=reverify_code.otp(reverify_error)
+                                                error=Signal::derive(move || {
+                                                    if reverify_error.get() == Some(AuthError::ChallengeClosed) {
+                                                        Some(action_error(Operation::RegistrationVerify, &AuthError::ChallengeClosed))
+                                                    } else {
+                                                        reverify_code_problem.get()
+                                                    }
+                                                }) />
+                                        </div>
+                                        <div class="vk-code-row">
+                                            <span>{expires.map(instant)}</span>
+                                            <Button id="registration-reverify-resend" variant=ButtonVariant::Text
+                                                leading=IconName::Mail pending_in_leading=true
+                                                state=Signal::derive(move || match (reverify_send_state.get(), resend_waiting.get()) {
+                                                    (ActionState::Disabled { .. }, Some(_)) => ActionState::Disabled { reason: None },
+                                                    (state, _) => state,
+                                                })
+                                                on_press=move |_| send_reverify()>
+                                                {move || match resend_waiting.get() {
+                                                    Some(seconds) => format!("Gửi lại ({seconds}s)"),
+                                                    None if closed => "Lấy mã mới".to_owned(),
+                                                    None => "Gửi lại mã".to_owned(),
+                                                }}
+                                            </Button>
+                                        </div>
+                                        <FormError error=reverify_error operation=Operation::RegistrationVerify
+                                            password_fields=true waiting=session.retry_wait(Operation::RegistrationVerify, now) />
+                                        <div class="vk-account-actions">
+                                            <Button id="registration-reverify-submit" variant=ButtonVariant::Tonal
+                                                leading=IconName::Check pending_in_leading=true
+                                                state=Signal::derive(move || if !closed {
+                                                    reverify_verify_state.get()
+                                                } else {
+                                                    ActionState::Disabled { reason: None }
+                                                })
+                                                on_press=move |_| submit_reverify()>"Xác minh"</Button>
+                                        </div>
+                                    }.into_any()
+                                }
+                            }}
+                        </section>
+                    }
+                })}
+                {move || reverified_notice.get().then(|| view! {
+                    <p id="registration-reverified" role="status">
+                        "Đã xác minh lại email. Hãy bấm Tạo tài khoản để hoàn tất."
+                    </p>
+                })}
+                <FormError error operation=Operation::PasswordRegister password_fields=true
+                    waiting=session.retry_wait(Operation::PasswordRegister, now) />
+                {move || match result.get() {
+                    GuestResult::Ready => ().into_any(),
+                    GuestResult::CheckSession => view! {
+                        <p role="status">"Hãy kiểm tra phiên đăng nhập để tiếp tục."</p>
+                    }.into_any(),
+                    GuestResult::Uncertain => view! {
+                        <p class="vk-account-error" role="alert">
+                            "Chưa xác nhận được việc tạo tài khoản. Tài khoản có thể đã được tạo. Hãy kiểm tra phiên hoặc thử đăng nhập bằng tên bạn vừa chọn."
+                        </p>
+                    }.into_any(),
+                }}
+                <div class="vk-account-actions gap-vk-2">
+                    <Button id="password-register-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
+                        leading=IconName::PersonAdd pending_in_leading=true
+                        state=Signal::derive(move || if can_submit() {
+                            submit_state.get()
+                        } else if result.get() == GuestResult::Ready {
+                            ActionState::Disabled { reason: None }
+                        } else {
+                            ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
+                        })>"Tạo tài khoản"</Button>
+                    {move || (result.get() != GuestResult::Ready).then(|| view! {
+                        <Button id="password-check-session" variant=ButtonVariant::Tonal
+                            state=Signal::derive(move || if session.checking.get() {
+                                ActionState::pending("Đang kiểm tra phiên…")
+                            } else { ActionState::Enabled })
+                            on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
+                    })}
+                </div>
+                <EditedNotice edited />
+                {move || (result.get() == GuestResult::Uncertain).then(|| view! {
+                    <Button id="registration-use-email-code" variant=ButtonVariant::Text leading=IconName::Mail
+                        on_press=move |_| switch.run(Mode::Email)>"Đăng nhập bằng mã email"</Button>
+                })}
+                <AuthAccountSwitch to_login=true switch />
+            </Show>
         </form>
     }
 }

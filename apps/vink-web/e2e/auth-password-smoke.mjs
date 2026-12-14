@@ -966,6 +966,36 @@ async function withJourneyTabs(cdp, openPage, journey) {
   }
 }
 
+// Client-only race fixture. Another tab takes the mailbox after OTP sign-in
+// opened setup. No server registration or session cookie is fabricated.
+async function occupiedDuringSetup(page, check) {
+  const respond = async (path, status, body, button) => {
+    const answered = await fabricate(page, 'POST', '/api/v1/auth/' + path, status, body);
+    await page.click(button);
+    await answered();
+  };
+  const expires_at = new Date(Date.now() + 600_000).toISOString();
+  await page.click('#use-email-code');
+  await page.waitFor(q('#sign-in-address'), 'race fixture starts from email sign-in');
+  await fill(page, '#sign-in-address', 'writer@example.test');
+  await respond('sign-in/challenges', 202, { expires_at }, '#sign-in-send');
+  await page.waitFor(q('#sign-in-digits'), 'race fixture opens OTP');
+  await fill(page, '#sign-in-digits', '123456');
+  await respond('sign-in/complete', 200, {
+    state: 'anonymous', registration_required: { expires_at, masked_email: 'w***@example.test' },
+  }, '#sign-in-complete');
+  await page.waitFor(q('#registration-from-sign-in'), 'race fixture opens new mailbox setup');
+  await credentials(page, REGISTER, 'writer.race', SECRET_B);
+  await respond('password/register', 409, { error: { code: 'email_already_registered' } }, REGISTER + '-submit');
+  await page.waitFor(`${q('#registration-already-registered')} &&
+    document.activeElement?.id === 'registration-existing-login'`, 'late mailbox conflict focuses login');
+  check(await page.eval(`${q('#registration-use-email-code')} &&
+    !${q('#registration-from-sign-in, #password-register-password, #password-register-submit, #use-password')}`),
+    'a late conflict replaces contradictory setup instructions and credentials with sign-in choices');
+  await page.key('Enter');
+  await page.waitFor(q(LOGIN), 'login is keyboard accessible after a late mailbox conflict');
+}
+
 export async function passwordAuth(page, { args, check, openPage, textContrast }) {
   const { base } = args;
   const ctx = { args, seen: new Set() };
@@ -1093,7 +1123,14 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await checkSubmitFeedback(page, check, REGISTER_VERIFY, '#registration-code', `${API}/register/verify`, 422, incorrectCode);
   await fill(page, '#registration-code', registrationCode);
   await page.waitFor(`!${contains('Bạn đã sửa thông tin')}`, 'typing the next code dismisses the previous attempt notice');
+  const verifying = await holdAnswer(page, 'POST', API + '/register/verify');
   await page.click(REGISTER_VERIFY + '-submit');
+  check(await verifying.held() === 200, 'mailbox verification issued a registration session');
+  await page.eval(`${q('#registration-back')}.click()`);
+  check(await page.eval(`${q('#registration-back')}?.getAttribute('aria-disabled') === 'true' &&
+    ${q(REGISTER_VERIFY)} && !${q('#registration-address')}`),
+    'a pending proof cannot bypass Stage 3 revocation by changing email');
+  await verifying.finish();
   await page.waitFor(q(REGISTER), 'Stage 2 verification advances to Stage 3');
   const regSession = (await cookies(page, base))[regSessionCookie];
   check(regSession?.httpOnly && regSession.secure && regSession.sameSite === 'Strict' &&
@@ -1497,6 +1534,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(await page.eval(`!${q('#use-password')} && document.activeElement?.id === 'registration-existing-login'`),
     'occupied mailbox focuses one login action without a duplicate switch');
   await page.click('#registration-existing-login');
+  await occupiedDuringSetup(page, check);
   await page.click('#use-registration');
   // Stage 3 in-place re-verification when the 30-minute registration session expires.
   const reverifyEmail = 'reverify@example.test';
