@@ -170,6 +170,24 @@ struct TextProps {
     area_ref: Option<NodeRef<leptos::html::Textarea>>,
 }
 
+// A committed edit can supersede a composition whose end event was lost.
+// Chromium sends a plain Event for native autofill. Blur or a script-generated
+// input alone cannot establish that the IME has finished.
+fn composing_after_input(event: &leptos::ev::Event, active: bool) -> bool {
+    use leptos::{wasm_bindgen::JsCast, web_sys::InputEvent};
+
+    match event.dyn_ref::<InputEvent>() {
+        Some(input) if input.is_composing() => true,
+        Some(input) if input.input_type() == "insertCompositionText" => active,
+        Some(_) if event.is_trusted() => false,
+        None if active && event.is_trusted() => {
+            let field = event_target::<leptos::web_sys::HtmlInputElement>(event);
+            !field.matches(":autofill").unwrap_or(false)
+        }
+        _ => active,
+    }
+}
+
 /// The native text control. The DOM value is written only when the caller's value changes (a
 /// same-value write is a no-op in browsers), so caret, selection and composition are kept.
 fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::Input>) -> AnyView {
@@ -278,17 +296,9 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                         emit(&ev, false);
                     }
                     on:input=move |ev: leptos::ev::Event| {
-                        use leptos::wasm_bindgen::JsCast;
-                        // A fresh, committed edit can recover a lost compositionend. Blur alone
-                        // is not a commit, nor is a plain Event from autofill.
-                        if let Some(input) = ev.dyn_ref::<leptos::web_sys::InputEvent>() {
-                            if input.is_composing() {
-                                composing.set_value(true);
-                            } else if input.is_trusted() && input.input_type() != "insertCompositionText" {
-                                composing.set_value(false);
-                            }
-                        }
-                        emit(&ev, composing.get_value());
+                        let active = composing_after_input(&ev, composing.get_value());
+                        composing.set_value(active);
+                        emit(&ev, active);
                     }
                     on:keydown:capture=move |ev| {
                         use leptos::wasm_bindgen::JsCast;

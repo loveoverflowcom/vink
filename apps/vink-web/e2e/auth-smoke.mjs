@@ -45,6 +45,28 @@ export async function fill(page, selector, text) {
   else await page.key('Backspace');
 }
 
+export async function autofillEmail(page, selector, address) {
+  await page.send('DOM.enable');
+  const { root } = await page.send('DOM.getDocument');
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+  const { node } = await page.send('DOM.describeNode', { nodeId });
+  await page.send('Autofill.trigger', { fieldId: node.backendNodeId,
+    address: { fields: [{ name: 'EMAIL_ADDRESS', value: address }] } });
+  await page.waitFor(`${q(selector + ':autofill')}?.value === ${JSON.stringify(address)}`,
+    selector + ' receives native Chrome autofill');
+}
+
+// Simulate only the interrupted IME. Chrome performs the replacement itself.
+async function replaceComposition(page, selector, address) {
+  await page.eval(`(() => {
+    const field = ${q(selector)};
+    field.focus();
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+  })()`);
+  await autofillEmail(page, selector, address);
+}
+
 /** Reads the code Identity wrote for `address` to its local outbox (a file per challenge). */
 export async function mailedCode(outbox, address, seen) {
   const deadline = Date.now() + 15000;
@@ -215,10 +237,14 @@ export async function authWeb(page, { args, check, openPage }) {
   '#520 guest /toi retains the semantic page title and the visible sign-in heading');
   check(await page.eval(`!document.querySelector('#sign-in-email')`), 'only one guest form is visible');
   // A real email-only deployment: the App gate is open, but the Identity method is unavailable.
-  await fill(page, '#password-login-username', 'email_only_fixture');
   await fill(page, '#password-login-password', 'local browser fixture');
-  await page.click('#password-login-submit');
+  const loginPosts = captureRequest(page, 'POST', '/api/v1/auth/login');
+  await replaceComposition(page, '#password-login-username', mailC);
+  check(loginPosts.count() === 0, 'autofill never submits credentials automatically');
+  await page.key('Enter');
   await page.waitFor(`${PANEL_TEXT}.includes('chưa mở đăng nhập và đăng ký bằng mật khẩu')`, 'real email-only method refusal');
+  check(loginPosts.count() === 1, 'Enter after autofill submits login once');
+  loginPosts.close();
   check(await page.eval(`Boolean(${q('#use-email-code')} && !${q('#auth-appearance, #page-appearance')})`), '#327 real 501 on password login leaves email available');
   await page.goto(`${base}/ban-viet`);
   await page.waitFor(`${HYDRATED} && ${q('#desk-sign-in')}`, 'guest desk');
@@ -248,8 +274,14 @@ export async function authWeb(page, { args, check, openPage }) {
   }
 
   console.log('Auth Web: wrong code, then a challenge closed by the real Identity:');
+  const challengePosts = captureRequest(page, 'POST', '/api/v1/auth/sign-in/challenges');
+  await fill(page, '#sign-in-address', '');
+  await replaceComposition(page, '#sign-in-address', mailC);
+  check(challengePosts.count() === 0, 'autofill never requests a code automatically');
   await page.click('#sign-in-send');
   await page.waitFor(q('#sign-in-digits'), 'code step');
+  check(challengePosts.count() === 1, 'click after autofill requests one code');
+  challengePosts.close();
   const realC = await mailedCode(args.outbox, mailC, ctx.seen);
   const challenge = (await cookies(page, base))['__Host-vink_sign_in'];
   check(challenge?.httpOnly && challenge.secure && !(await page.eval(`document.cookie`)).includes('vink'), 'the pending challenge is an HttpOnly Secure cookie scripts cannot read');
