@@ -182,9 +182,16 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
   - Căn trái chữ tab “Tất cả” thẳng trục với H1 “Khám phá” trong hàng chế độ Khám phá (giữ target ≥ 48 px,
     không ảnh hưởng `.vk-profile-modes`).
   - Bộ chọn kỳ “Tuần này / Tháng này” (chỉ hiện ở Đang lên) dùng capsule tonal bo tròn liền mép (`radius-full`,
-    viền nhẹ `outline-variant`, active `secondary-container` sát mép ngoài), kèm đúng một nút `TooltipIconButton`
+    nền `surface-container-high`, viền trong suốt, mục chọn dùng `primary` và chữ `on-primary`), kèm đúng một nút `TooltipIconButton`
     (`Info`, REP-05: “Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm.”)
-    ở mép phải hàng kỳ. Không thêm nút trợ giúp trong nhóm hai ô metric.
+    ở mép phải hàng kỳ. Giữ vùng bấm tối thiểu 44px và `aria-current`. Trong chế độ màu bắt buộc,
+    hiện viền nhóm và đường bao mục chọn. Không thêm nút trợ giúp trong nhóm hai ô metric.
+  - Khi chưa có hàng, căn giữa trạng thái theo cả hai trục trong phần còn lại dưới nhóm điều khiển.
+    Khi tải đầu hoặc đọc lại từ đầu, chỉ hiện một vòng tải 36px có tên truy cập. Thông báo rỗng,
+    chưa đầy đủ, chưa mở hoặc lỗi căn giữa, không có lề đoạn mặc định. Nếu được thử lại, đặt nút
+    “Thử lại” dưới thông báo trên cùng trục giữa. Màn hình thấp cho phép cuộn tới trạng thái.
+  - Khi đã có hàng, giữ danh sách tại chỗ. Vòng tải thêm 24px, lỗi tải thêm kèm nút thử lại
+    hoặc “Đã hết bảng xếp hạng.” nằm giữa chân bảng gọn. Tôn trọng cài đặt giảm chuyển động.
   - Bỏ dòng chữ hiển thị “Hạng · Tác giả” ở header bảng (giữ số thứ hạng từng hàng, nhãn `Hạng` ẩn, `dt` và cột
     căn phải `Ấn` / `Tăng trưởng`). Hàng tác giả nền tonal rất nhẹ gần nền trang (`min-block-size: 56px`,
     padding dọc `8px`, lề đầu `12px` và lề cuối `16px`, gap hàng `4px`, bo `12px`). Số hạng căn giữa

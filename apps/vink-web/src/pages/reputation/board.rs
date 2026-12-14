@@ -1,7 +1,7 @@
 use crate::contract::reputation::{Fault, Row};
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink};
-use vink_ui::{AvatarSize, Button, ButtonVariant, LoadingIndicator};
+use vink_ui::{AvatarSize, Button, ButtonVariant, IndicatorSize, LoadingIndicator};
 
 pub(crate) fn ranking_summary(metric: &str, calendar: &str) -> &'static str {
     match (metric, calendar) {
@@ -70,23 +70,32 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                         }
                     } />
             </ol>
-            {move || match status.get() {
-                Status::Loading => view! { <LoadingIndicator label="Đang tải bảng xếp hạng" /> }.into_any(),
-                Status::Failed(Fault::Disabled | Fault::Hidden) => view! { <p role="status">"Xếp hạng chưa mở."</p> }.into_any(),
-                Status::Failed(fault) => {
-                    let message = match fault {
-                        Fault::Incomplete => "Bảng kỳ này chưa đầy đủ.",
-                        Fault::Network if more.get() => "Chưa tải thêm được tác giả.",
-                        _ => "Bảng xếp hạng tạm chưa sẵn sàng.",
-                    };
-                    view! { <p role="status">{message}</p>
-                        <Button variant=ButtonVariant::Tonal on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()
-                }
-                Status::Ready if !more.get() => view! { <p role="status">{if rows.with(Vec::is_empty) {
-                    "Chưa có tác giả trong bảng hiện hành."
-                } else { "Đã hết bảng xếp hạng." }}</p> }.into_any(),
-                _ => ().into_any(),
-            }}
+            <div class="vk-rep-board__state" data-footer=move || rows.with(|r| !r.is_empty()).then_some("true")>
+                {move || match status.get() {
+                    Status::Loading => {
+                        let label = if rows.with(Vec::is_empty) {
+                            "Đang tải bảng xếp hạng"
+                        } else {
+                            "Đang tải thêm tác giả"
+                        };
+                        view! { <LoadingIndicator size=IndicatorSize::Medium label /> }.into_any()
+                    }
+                    Status::Failed(Fault::Disabled | Fault::Hidden) => view! { <p role="status">"Xếp hạng chưa mở."</p> }.into_any(),
+                    Status::Failed(fault) => {
+                        let message = match fault {
+                            Fault::Incomplete => "Bảng kỳ này chưa đầy đủ.",
+                            Fault::Network if more.get() => "Chưa tải thêm được tác giả.",
+                            _ => "Bảng xếp hạng tạm chưa sẵn sàng.",
+                        };
+                        view! { <p role="status">{message}</p>
+                            <Button variant=ButtonVariant::Tonal on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()
+                    }
+                    Status::Ready if !more.get() => view! { <p role="status">{if rows.with(Vec::is_empty) {
+                        "Chưa có tác giả trong bảng hiện hành."
+                    } else { "Đã hết bảng xếp hạng." }}</p> }.into_any(),
+                    _ => ().into_any(),
+                }}
+            </div>
             <div node_ref=sentinel aria-hidden="true" class="vk-rep-sentinel"></div>
         </section>
     }
@@ -283,5 +292,9 @@ mod tests {
         assert!(!html.contains("Hạng · Tác giả"), "{html}");
         assert!(!html.contains("data-icon=\"trending-up\""), "{html}");
         assert!(html.contains("Xếp hạng tác giả"), "{html}");
+        assert!(html.contains("vk-rep-board__state"), "{html}");
+        assert_eq!(html.matches("role=\"progressbar\"").count(), 1);
+        assert!(html.contains("Đang tải bảng xếp hạng"), "{html}");
+        assert!(!html.contains("vk-ui-arc--sm"), "{html}");
     }
 }

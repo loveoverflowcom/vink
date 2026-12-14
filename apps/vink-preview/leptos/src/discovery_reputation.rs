@@ -3,7 +3,8 @@ use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink, WorkCard};
 use vink_ui::{
     AvatarSize, Button, ButtonVariant, ExpressiveShape, Heading, HeadingLevel, Icon, IconName,
-    LoadingIndicator, SearchField, SearchVariant, ShapeMark, TooltipIconButton, TypeRole,
+    IndicatorSize, LoadingIndicator, SearchField, SearchVariant, ShapeMark, TooltipIconButton,
+    TypeRole,
 };
 
 const ENTRY: &str = "composition.discovery-reputation";
@@ -201,28 +202,41 @@ fn board_rows(board: Board) -> impl IntoView {
 }
 
 #[component]
-fn BoardStates() -> impl IntoView {
+fn BoardRetry(message: &'static str, #[prop(optional)] footer: bool) -> impl IntoView {
     let retrying = RwSignal::new(false);
+    let label = if footer {
+        "Đang tải thêm tác giả"
+    } else {
+        "Đang tải bảng xếp hạng"
+    };
     view! {
-        <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Trạng thái bảng tác giả"</Heading>
-        <div class="vk-rep-preview__section" role="status" aria-label="Đang tải bảng">
-            <LoadingIndicator label="Đang tải bảng xếp hạng" />
-        </div>
-        <p role="status">"Chưa có tác giả trong bảng hiện hành."</p>
-        <p role="alert">"Bảng kỳ này chưa đầy đủ."</p>
-        <p role="alert">"Bảng xếp hạng tạm chưa sẵn sàng."</p>
-        <p role="status">"Xếp hạng chưa mở."</p>
-        <p role="alert">"Danh sách đã thay đổi. Vui lòng tải lại từ đầu."</p>
-        <div class="vk-rep-preview__section" aria-label="Trạng thái cuối bảng">
-            {board_rows(Board::Week)}
+        <div class="vk-rep-board__state" data-footer=footer.then_some("true")>
             <Show when=move || retrying.get() fallback=move || view! {
-                <p role="alert">"Chưa tải thêm được tác giả."</p>
+                <p role="status">{message}</p>
                 <Button variant=ButtonVariant::Tonal on_press=move |_| retrying.set(true)>"Thử lại"</Button>
             }>
-                <LoadingIndicator label="Đang tải thêm tác giả" />
+                <LoadingIndicator size=IndicatorSize::Medium label />
             </Show>
         </div>
-        <p role="status">"Đã hết bảng xếp hạng."</p>
+    }
+}
+
+#[component]
+fn BoardStates() -> impl IntoView {
+    view! {
+        <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Trạng thái bảng tác giả"</Heading>
+        <div class="vk-rep-board__state">
+            <LoadingIndicator size=IndicatorSize::Medium label="Đang tải bảng xếp hạng" />
+        </div>
+        <div class="vk-rep-board__state"><p role="status">"Chưa có tác giả trong bảng hiện hành."</p></div>
+        <BoardRetry message="Bảng kỳ này chưa đầy đủ." />
+        <BoardRetry message="Bảng xếp hạng tạm chưa sẵn sàng." />
+        <div class="vk-rep-board__state"><p role="status">"Xếp hạng chưa mở."</p></div>
+        <div class="vk-rep-preview__section" aria-label="Trạng thái cuối bảng">
+            {board_rows(Board::Week)}
+            <BoardRetry message="Chưa tải thêm được tác giả." footer=true />
+        </div>
+        <div class="vk-rep-board__state" data-footer="true"><p role="status">"Đã hết bảng xếp hạng."</p></div>
     }
 }
 

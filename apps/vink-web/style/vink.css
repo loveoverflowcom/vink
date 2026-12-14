@@ -2159,6 +2159,15 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 #ranking-growth-help-dialog .vk-ui-dialog__context { font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height); }
 #profile-an-help-dialog .vk-ui-dialog__actions,
 #ranking-growth-help-dialog .vk-ui-dialog__actions { padding-block-start: 0; }
+/* Let the rowless board use the space left by the actual controls, including wrapped periods. */
+.vk-main:has(.vk-rep-board__state:not([data-footer])),
+.vk-discovery:has(.vk-rep-board__state:not([data-footer])),
+.vk-rep-board:has(> .vk-rep-board__state:not([data-footer])) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+.vk-main:has(.vk-rep-board__state:not([data-footer])) > .vk-discovery { inline-size: 100%; }
 .vk-rep-sentinel { block-size: 1px; }
 .vk-search-scopes a {
   min-inline-size: 0;

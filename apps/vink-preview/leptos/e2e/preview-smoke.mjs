@@ -2488,6 +2488,8 @@ async function discoveryReputation(page) {
       return !!help && !!tip && tip.textContent.includes('Thấm và Ưng trong kỳ đang xem') &&
         !document.querySelector('.vk-rep-growth [data-icon]');
     })()`), 'R2 Growth preview exposes period help without per-row icons');
+    check(await page.eval(`getComputedStyle(document.querySelector('${period}')).borderTopColor === 'rgba(0, 0, 0, 0)'`),
+      'Growth period track has no visible border');
     await capture('r1-growth-week-' + scene, 'default', theme === 'Sáng' ? 'light' : 'dark');
     await page.click(period + ' button:last-child');
     check(await page.eval(`document.querySelector('${period} button[aria-pressed=true]').textContent.trim() === 'Tháng này' &&
@@ -2521,6 +2523,13 @@ async function discoveryReputation(page) {
   }
   await page.open(entry, 'board-states');
   await capture('r1-board-states', 'board-states', 'dark');
+  const slot = '.vk-rep-board__state';
+  check(await page.eval(`document.querySelector('${slot}:not([data-footer]) [role=progressbar]').getBoundingClientRect().width === 36 &&
+    [...document.querySelectorAll('${slot} p')].every(p => getComputedStyle(p).margin === '0px' && getComputedStyle(p).textAlign === 'center')`),
+    'board states share centered feedback and a large initial loader');
+  await page.click(slot + '[data-footer] button');
+  await page.waitFor(`document.querySelector('${slot}[data-footer] [role=progressbar]')?.getBoundingClientRect().width === 24`,
+    'retry shows compact footer loader');
   await page.choose('theme', 'Sáng');
   await page.choose('scale', '100%');
   await page.viewport(1440);

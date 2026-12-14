@@ -253,9 +253,10 @@ function inspectRanking(growth, week, wide) {
       ? !!periodGroup && !!period && !!otherPeriod && !!helpBtn && !!helpTip &&
         period.getAttribute('aria-current') === 'page' && !otherPeriod.hasAttribute('aria-current') &&
         style(periodGroup).paddingLeft === '0px' &&
-        parseFloat(style(periodGroup).borderTopWidth) >= 1 &&
+        style(periodGroup).borderTopColor === 'rgba(0, 0, 0, 0)' &&
+        style(periodGroup).backgroundColor === token(periodGroup, '--vk-surface-container-high') &&
         parseFloat(style(periodGroup).borderRadius) >= 20 &&
-        style(period).backgroundColor === token(period, '--vk-secondary-container') &&
+        style(period).backgroundColor === token(period, '--vk-primary') &&
         style(otherPeriod).backgroundColor === 'rgba(0, 0, 0, 0)' &&
         style(period).textDecorationLine === 'none' && style(period).borderTopWidth === '0px' &&
         rect(period).height >= 44 && (!wide || rect(period).height < rect(tile).height) &&
@@ -509,6 +510,106 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
   await page.waitFor(`scrollY === 0 && !(${rankingContextVisible})`, 'top context settled after ranking scroll matrix');
 }
 
+function pendingGeometry() {
+  const board = document.querySelector('.vk-rep-board');
+  const slot = board.querySelector('.vk-rep-board__state').getBoundingClientRect();
+  const arcs = board.querySelectorAll('[role=progressbar]');
+  const arc = arcs[0].getBoundingClientRect();
+  const track = document.querySelector('.vk-ranking-period');
+  const metrics = document.querySelector('.vk-ranking-metrics').getBoundingClientRect();
+  const result = {
+    count: arcs.length, name: arcs[0].ariaLabel, size: [arc.width, arc.height],
+    dx: arc.x + arc.width/2 - slot.x - slot.width/2,
+    dy: arc.y + arc.height/2 - slot.y - slot.height/2,
+    left: arc.left, controls: metrics.left, top: slot.top, height: slot.height,
+    iterations: getComputedStyle(arcs[0].querySelector('svg')).animationIterationCount,
+  };
+  if (track) {
+    const canvas = document.createElement('canvas').getContext('2d');
+    function luminance(color) {
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r,g,b] = Array.from(canvas.getImageData(0,0,1,1).data, c => {
+        const v = c / 255;
+        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      });
+      return .2126*r + .7152*g + .0722*b + .05;
+    }
+    const contrast = (a,b) => Math.max(a/b,b/a);
+    const active = getComputedStyle(track.querySelector('[aria-current=page]'));
+    const other = getComputedStyle(track.querySelector('a:not([aria-current])'));
+    let surface = track.parentElement;
+    while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)' && surface.parentElement) surface = surface.parentElement;
+    const bg = luminance(getComputedStyle(surface).backgroundColor);
+    const bar = luminance(getComputedStyle(track).backgroundColor);
+    const pill = luminance(active.backgroundColor);
+    result.ratios = [contrast(bar,bg), contrast(pill,bar), contrast(pill,luminance(active.color)), contrast(bar,luminance(other.color))];
+  }
+  return result;
+}
+
+async function pendingBoards(page, args, check) {
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
+  for (const [board, calendar] of [['rating','week'], ['growth','week'], ['growth','month']]) {
+    const path = '/api/v1/reputation/boards/' + board + '/' + calendar;
+    const held = await holdAnswer(page, 'GET', path);
+    try {
+      const query = board === 'rating' ? '' : '&board=growth' + (calendar === 'month' ? '&calendar=month' : '');
+      await page.goto(args.base + ranking + query);
+      check(await held.held() === 200, 'held ' + board + '/' + calendar);
+      await page.waitFor(HYDRATED, 'ranking hydrated');
+      for (const [width,height] of [[320,820],[390,820],[834,820],[1440,820],[320,320]]) {
+        await page.viewport(width,height);
+        for (const theme of ['light','dark']) for (const scale of [100,200]) {
+          const scene = [board,calendar,width,height,theme,scale].join('-');
+          await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.dataset.text='${scale}'; scrollTo(0,0)`);
+          const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+          writeFileSync(join(dirname(args.state), 'pending-' + scene + '.png'), Buffer.from(data, 'base64'));
+          const g = await page.eval(`(${pendingGeometry})()`);
+          console.log('pending ' + scene + ' ' + JSON.stringify(g));
+          check(g.count === 1 && g.name === 'Đang tải bảng xếp hạng' && g.iterations === '0' &&
+            g.size.every(v => v === 36) && g.height >= 88 && Math.abs(g.dx) <= 1 && Math.abs(g.dy) <= 1,
+            scene + ' single static loader centered in results');
+          if (board === 'growth') {
+            const [,selected,activeText,inactiveText] = g.ratios;
+            check(selected >= 3 && activeText >= 4.5 && inactiveText >= 4.5, scene + ' period contrast');
+          }
+        }
+      }
+    } finally {
+      await page.eval('delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text');
+      await page.viewport(1440,820);
+      await held.finish(false,true);
+    }
+    await page.waitFor(rows + ' > 0 && !document.querySelector(".vk-rep-board [role=progressbar]")', 'pending board resolves');
+  }
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors', value:'active'}]});
+  check(await page.eval(`(() => {
+    const group = document.querySelector('.vk-ranking-period');
+    const selected = group.querySelector('a[aria-current=page]');
+    return matchMedia('(forced-colors: active)').matches && getComputedStyle(group).borderTopStyle === 'solid' &&
+      getComputedStyle(selected).outlineStyle === 'solid' && selected.getBoundingClientRect().height >= 44;
+  })()`), 'forced colors keeps period boundary and current choice');
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
+  const ratingPath = '/api/v1/reputation/boards/rating/week';
+  await page.send('Network.setBlockedURLs', {urls:[args.base + ratingPath + '*']});
+  await page.goto(args.base + ranking);
+  await page.waitFor('document.querySelector(".vk-rep-board button")', 'initial failure offers retry');
+  const error = await page.eval(`(() => {
+    const board = document.querySelector('.vk-rep-board');
+    const p = board.querySelector('p');
+    const button = board.querySelector('button').getBoundingClientRect();
+    const slot = board.getBoundingClientRect();
+    return {margin:getComputedStyle(p).margin, align:getComputedStyle(p).textAlign,
+      dx:button.x + button.width/2 - slot.x - slot.width/2, below:button.top >= p.getBoundingClientRect().bottom};
+  })()`);
+  check(error.margin === '0px' && error.align === 'center' && error.below && Math.abs(error.dx) <= 1,
+    'initial retry is below centered message');
+  await page.send('Network.setBlockedURLs', {urls:[]});
+  await page.click('.vk-rep-board button');
+  await page.waitFor(rows + ' === 20', 'retry resolves initial failure');
+}
+
 export async function reputation(page, { args, check }) {
   const { base } = args;
   let phase = 'rating';
@@ -516,6 +617,10 @@ export async function reputation(page, { args, check }) {
   const reads = (key) =>
     transport.rows.filter((r) => r.phase === key && r.path.startsWith('/api/v1/reputation/'));
   try {
+    phase = 'pending';
+    await pendingBoards(page, args, check);
+    check(reads('pending').filter(r => r.path.endsWith('/rating/week') && r.response_status === 200).length === 2,
+      'one initial Rating response and one successful retry');
     phase = 'r7-profile';
     const loading = await holdAnswer(page, 'GET', '/api/v1/reputation/authors/rep-1');
     await page.goto(base + '/@rep-1');
@@ -556,12 +661,32 @@ export async function reputation(page, { args, check }) {
       'network failure retains the valid first page',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
-    await page.click('.vk-rep-board button');
+    const append = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week', url => url.searchParams.has('cursor'));
+    const links = "[...document.querySelectorAll('.vk-rep-board li a')].map(a => a.href)";
+    const before = await page.eval(links);
+    let pendingScroll;
+    try {
+      await page.click('.vk-rep-board button');
+      check(await append.held() === 200, 'cursor retry held');
+      pendingScroll = await page.eval('scrollY');
+      const footer = await page.eval(`(${pendingGeometry})()`);
+      check(footer.count === 1 && footer.name === 'Đang tải thêm tác giả' && footer.size.every(v => v === 24) &&
+        footer.height <= 64 && Math.abs(footer.dx) <= 1 && Math.abs(footer.dy) <= 1 &&
+        JSON.stringify(await page.eval(links)) === JSON.stringify(before), 'compact append retains ranked authors');
+      await page.eval("document.querySelector('.vk-rep-board li:last-child a').focus({preventScroll:true})");
+    } finally {
+      await append.finish(false,true);
+    }
     await page.waitFor(rows + ' === 40', 'retry appends page two');
+    check(Math.abs(await page.eval('scrollY') - pendingScroll) <= 1 &&
+      await page.eval("document.activeElement === document.querySelector('.vk-rep-board li:nth-child(20) a')"),
+      'append preserves focus on existing row');
     for (let n = 60; n <= 100; n += 20) {
       await page.eval("document.querySelector('.vk-rep-sentinel').scrollIntoView({block:'end'})");
       await page.waitFor(rows + ' === ' + n, 'cursor rows ' + n);
     }
+    check(await page.eval(`document.querySelector('.vk-rep-board__state[data-footer] [role=status]')?.textContent === 'Đã hết bảng xếp hạng.' &&
+      !document.querySelector('.vk-rep-board [role=progressbar]')`), 'end replaces spinner in footer');
     check(
       reads('rating').filter((r) => r.response_status === 200).length === 5 &&
         reads('rating').filter((r) => r.failed).length === 1 &&
