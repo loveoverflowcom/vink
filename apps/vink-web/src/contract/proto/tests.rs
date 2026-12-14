@@ -90,12 +90,10 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
     );
     let verified_json =
         json::<crate::contract::RegistrationVerified>("auth.registration.verified.json");
-    let verified_pb =
-        crate::contract::RegistrationVerified::try_from(auth_pb::RegistrationVerified {
-            expires_at_rfc3339: verified_json.expires_at.clone(),
-            masked_email: verified_json.masked_email.clone(),
-        })
-        .unwrap();
+    let verified_pb = crate::contract::RegistrationVerified::from(auth_pb::RegistrationVerified {
+        expires_at_rfc3339: verified_json.expires_at.clone(),
+        masked_email: verified_json.masked_email.clone(),
+    });
     assert_eq!(verified_pb, verified_json);
     let reg_req = SessionState::try_from(auth_pb::SessionState {
         state: auth_pb::SessionStateKind::Anonymous as i32,
