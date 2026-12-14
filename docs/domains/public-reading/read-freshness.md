@@ -5,7 +5,7 @@
 **Bốn chiều trạng thái (tách biệt độc lập):**
 - **Quyết định sản phẩm:** `OPEN` cho chính sách hiển thị dữ liệu cũ (`max_display_age = 15 phút` là giả định kỹ thuật v1, chưa chốt với chủ sản phẩm), `POLICY-02` (clearing khi logout/đổi tài khoản) và UX hết hạn; `VDR-PUBLIC-OFFLINE-AGE@r1` (cửa sổ 24 giờ cho persistence) hiện `current = none`, `head r1 PENDING` (chưa signoff); `PRODUCT_CONFIRMED` cho `O-17@r2` (trang thay thế khi rút bài sau kiểm duyệt; `head r3 PENDING`), `O-03@r2`, `USER-02@r1`, `USER-09@r1` và `PUB-07` (ẩn tác phẩm).
 - **Quyết định kiến trúc:** `DESIGN_PROPOSED` cho `READ-01-CHOICE-01..04@r1`, `READ-02-CHOICE-01..04@r1` (chỉ áp dụng ở Web pilot; không tự nâng lên `Accepted` khi test xanh) và `WEB-PERF-07 CHOICE-01 = B`; `VDR-PUBLIC-SNAPSHOT-STORAGE@r1` và `VDR-WEB-READ-LIFECYCLE@r1` hiện `PENDING`. Tương thích với cập nhật CHOICE-01 = A (adapter lỗi có kiểu theo `status + error.code + error.field`) và CHOICE-02 = A (tách `mark_stale` giữ backoff khỏi `mutation_confirmed` wake ngay).
-- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,read_cache,read_lifecycle,contract,api}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); lớp mạng và cache CMP/native là `NOT_IMPLEMENTED`.
+- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,read_cache,read_lifecycle,contract,api}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); [Reader CMP](#cmp-và-native) đã có lớp mạng, không lưu cache qua lần mở lại.
 - **Bằng chứng kiểm chứng (`verification evidence`):** các bảng ở mục [Bằng chứng](#bằng-chứng), [Lifecycle Web #202](#lifecycle-web-202) và [IndexedDB #203](#indexeddb-203) giữ nguyên SHA, target, môi trường và giới hạn lịch sử của từng lượt chạy; không gán `PASS` lịch sử cho `HEAD`.
 
 Mục tiêu: có snapshot được phép thì hiển thị ngay, làm mới phía sau, không xóa nội dung đang đọc
@@ -44,7 +44,7 @@ Bảng phân loại backlog tại mốc audit `#233` trước khi làm `#234`–
 | Đã hoàn tất trong code | `#200/#202`: typed lỗi, backoff/invalidation, Reader shared flight/control, `ReadOwner`/`PageChain`; `#203`: adapter lưu bền [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate `ENABLED = false`; `#217`: save projection; `#234`: harness baseline release opt-in ([Perf baseline](../../engineering/web-performance-baseline.md)); `#235`: giữ SSR `Async` ([SSR Reader](server-rendering.md)); `#236`: return position; `#237`: `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) trong [`public_reads.rs`](../../../apps/vink-web/src/public_reads.rs); `#239`: giữ nguyên không intent-prefetch |
 | Trùng nếu làm lại | Reader cache framework mới, save-state mới, generic runner mới hoặc document corpus mới; tái sử dụng `#202`, `#217`, `#184` và [#229](https://github.com/loveoverflowcom/vink/issues/229) |
 | Còn mở về sản phẩm (`OPEN`/`PENDING`) | `max_display_age = 15 phút` (`OPEN`); [`VDR-PUBLIC-OFFLINE-AGE@r1`](../../decisions/proposals/public-read/VDR-PUBLIC-OFFLINE-AGE.r1.toml) 24 giờ (`PENDING`, chưa signoff); `POLICY-02` clearing khi logout/đổi tài khoản và UX hết hạn (`OPEN`). Giữ `public_persistence::ENABLED = false` và `display policy = None`, không thay policy hoặc bật rollout trong tài liệu này |
-| Chưa triển khai / ngoài lab | CMP/native network owner (`NOT_IMPLEMENTED`), Top 100 runtime (`NOT_IMPLEMENTED`); thiết bị di động thật, OS IME vật lý, screen-reader hệ điều hành và field RUM chưa đo. Lưu ý `READ_CACHE_BUDGET` chỉ đo proxy UTF-8 + cấu trúc của retention không quan sát, không thay trần RSS OS hay bộ nhớ GPU |
+| Chưa triển khai / ngoài lab | Top 100 runtime (`NOT_IMPLEMENTED`); thiết bị di động thật, OS IME vật lý, screen-reader hệ điều hành và field RUM chưa đo. Lưu ý `READ_CACHE_BUDGET` chỉ đo proxy UTF-8 + cấu trúc của retention không quan sát, không thay trần RSS OS hay bộ nhớ GPU |
 
 ### Query quyết định tại checkout
 
@@ -107,7 +107,7 @@ Không thêm thư viện mới ở lượt pilot; chỉ thêm `futures-channel 0
 | **Baseline `Resource` mở rộng tối thiểu + owner nhỏ trong app** | **Chọn** | Giữ nguyên SSR/hydration hiện có (Resource vẫn serialize payload); phần mới là một state machine thuần có test đồng hồ giả và một adapter mỏng. Mọi semantics issue đòi (giữ last-success khi lỗi, generation guard, max display age, xóa khi 404, một timer dừng khi ẩn) đều nằm trong code của Vink, đọc và kiểm được. |
 | `leptos-fetch 0.4.10` (MIT, MSRV 1.88, Leptos ≥0.8.13) | Chưa chọn; **chưa chạy spike trong Vink** | Đọc source 0.4.10: không có xử lý visibility/focus; mốc stale dùng đồng hồ tường `chrono::Utc::now()`, không monotonic; không có tùy chọn riêng cho `Result::Err` (stale-if-error) hay xóa khi 404; mặc định `stale_time = never`, `gc_time = 5 phút`, interval phải tự cấu hình. Kéo thêm `chrono`, `chrono-humanize`, `codee`, `gloo-timers`, `parking_lot`, `task-local`. Vink vẫn phải viết wrapper cho các điểm trên, nên lợi ích chưa vượt chi phí. Mở lại khi có nhiều query hơn hai endpoint này hoặc cần pagination/subscription của nó. |
 | `leptos-use-document-visibility 0.20` / `-window-focus` | Không dùng | `vink-ui` đã có `document_visibility()`; owner cần listener một lần cho cả tab (không theo component), `web_sys` trực tiếp đủ và không thêm feature SSR. |
-| Ktor `HttpCache` | Không áp dụng | Chưa có product app native. Xem [CMP](#cmp-và-native). |
+| Ktor `HttpCache` | Không áp dụng | [Reader CMP](#cmp-và-native) không cài plugin này. |
 
 ### Ai giữ validator: phương án A
 
@@ -199,7 +199,7 @@ Phân biệt rạch ròi bốn khái niệm dễ nhầm lẫn:
 - **Soft cap (`16` entry) vs ngân sách byte RAM (#237) vs disk quota (#203):** READ-02 giới hạn đồng thời `max_entries = 16` (`retain_unobserved = 5 phút`) ở `Store` và trọng số logic `READ_CACHE_BUDGET` (`max_total_bytes = 2 MiB`, `max_entry_bytes = 1 MiB` proxy UTF-8 + cấu trúc) ở `InMemoryCache`. Ngưỡng này tách biệt hoàn toàn với disk quota IndexedDB `4 MiB / 512 KiB` (`ENABLED=false`) và **không** bảo đảm trần RSS cấp tiến trình OS hoặc bộ nhớ GPU trình duyệt.
 - **Runtime vs model:** **Top 100 (`TOP`)** và ranking/recommendations vẫn chỉ là model đích trong
   `services/vink-app/behavior/target` (`NOT_IMPLEMENTED` trong runtime/UI); **CMP/native** đã có
-  model và vòng đời đọc thuần, chưa có lớp mạng sản phẩm.
+  model, vòng đời đọc và adapter HTTP cho Reader.
 
 | Endpoint / Owner | Phạm vi actor & cache HTTP (READ-01) | Con trỏ / Giới hạn dữ liệu | Cache client (READ-02) & Key | Vòng đời & Hủy / Rút |
 | --- | --- | --- | --- | --- |
@@ -254,9 +254,23 @@ Bản sửa từ base `origin/develop@afb4020` đo và chọn **`WEB-PERF-07 CHO
 ở `:core` Kotlin. Ticket so sánh theo giá trị, phân biệt từng lần mount. Test JVM replay phần
 vòng đời đọc một bài của [vector Web](../../../apps/vink-web/behavior/README.md).
 
-Lớp mạng và runtime sản phẩm vẫn `NOT_IMPLEMENTED`. Theo [phân lớp mobile](../../../apps/vink-mobile/AGENTS.md),
-`:shared` sẽ gọi `/reader` qua adapter Ktor và chỉ giữ dữ liệu trong RAM phiên này. Không đưa HTTP
-vào UI, patterns hoặc host chẩn đoán. Không áp dụng mặc định thời hạn cache thử nghiệm của Web.
+Trong `:shared`, [ReaderRuntime](../../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/runtime/ReaderRuntime.kt)
+tuần tự hóa intent và kết quả trên từng màn. Đổi bài hoặc rời màn vô hiệu hóa ticket trước khi hủy
+request. Chỉ kết quả hiện hành mới được thay đổi nội dung. Trang thay thế hoặc 404 gỡ cả bản đang
+đọc và bản chờ. Lỗi mạng hoặc 5xx có thể giữ bản cùng phạm vi trong RAM.
+
+[ReaderRemote](../../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/data/remote/ReaderRemote.kt)
+gọi GET công khai `/api/v1/works/{work_id}/reader` với `Accept: application/protobuf`, không gửi
+validator. Chỉ giải mã 200 đúng MIME. Phản hồi 304 đi vào `Unreadable`, không tự lặp request.
+OkHttp (Android và Desktop) và Darwin (iOS) tắt cache và kho cookie. Mở lại màn luôn đọc mới.
+Không áp dụng thời hạn cache thử nghiệm của Web.
+
+[Smoke với App](../../../apps/vink-mobile/shared/src/desktopTest/kotlin/vink/mobile/shared/runtime/ReaderAppSmokeTest.kt)
+chỉ chạy khi đặt `VINK_READER_SMOKE_ORIGIN=http://127.0.0.1:<port>` cho
+`packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :shared:desktopTest --tests '*ReaderAppSmokeTest' --rerun-tasks`.
+Dùng PostgreSQL tạm mới, `VINK_PROFILE=local`, `vink-app migrate`, `dev-seed` và `serve-api` với
+`VINK_DEV_PRINCIPAL=11111111-1111-4111-8111-111111111111`. Test chuyển bài mẫu sang riêng tư
+qua `set-private`, kiểm tra `hidden` và `no-store`, rồi mở lại bằng client mới.
 
 - Một request cho mỗi owner hiện hành. Đổi bài hay hủy phải chặn phản hồi cũ. Không polling khi ẩn.
 - Lỗi tạm có thể giữ bản còn được phép hiển thị với trạng thái lỗi riêng. Control hoặc 404 hiện hành
@@ -281,8 +295,7 @@ vào UI, patterns hoặc host chẩn đoán. Không áp dụng mặc định th�
 - Đã nối `invalidate_publication` / `invalidate_withdrawn` từ tác giả (`pages/publication.rs`) và áp dụng thu hồi trên đường đọc `/reader` (`public_reads::Coordinator::finish` khi `api::reader_resource` nhận `Control`/`404` cho `ReaderLoaded` trong `pages/mod.rs`). Product đã gỡ UI staff (#555). Chưa có caller `clear()` từ `session.rs`/`account`. Rủi ro còn lại là **tab khác hoặc thiết bị khác** chưa nhận push/broadcast liên tab ngay lúc rút bài (vẫn chờ revalidate hoặc lần mở tiếp theo).
 - Giá trị giả định `max_display_age = 15 phút` (và chính sách hiển thị stale khi lỗi tạm / offline lâu hơn) vẫn là mục **`OPEN`** chờ chủ sản phẩm chốt; `READ-01-CHOICE-*` và `READ-02-CHOICE-*` vẫn là `DESIGN_PROPOSED`.
 - IndexedDB đã có adapter và kiểm thử dưới gate **tắt** ([#203](#indexeddb-203)); offline
-  full-text qua restart/App Shell/Service Worker chưa bật, thuộc #204. SQLite, Top 100 runtime
-  và CMP/native product network owner vẫn **`NOT_IMPLEMENTED`**.
+  full-text qua restart/App Shell/Service Worker chưa bật, thuộc #204. SQLite và Top 100 runtime vẫn **`NOT_IMPLEMENTED`**.
 - Spike `leptos-fetch` chưa chạy trong Vink; kết luận dựa trên tài liệu + source 0.4.10.
 - Kiểm trình duyệt chạy trên Chrome headless cục bộ với đồng hồ `performance.now`, `visibilityState` và fault injection Fetch qua CDP; chưa đo trên thiết bị di động thật, mạng chậm hay suspend/resume thật.
 - Chưa có Quint model riêng cho `freshness::Store`/`Coordinator`; bằng chứng hành vi là unit + chuỗi ngẫu nhiên có xác định + test coordinator + E2E.

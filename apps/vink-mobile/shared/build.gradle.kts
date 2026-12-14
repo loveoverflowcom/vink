@@ -15,6 +15,8 @@ plugins {
 val nativeTargets = providers.gradleProperty("vink.ui.nativeTargets").orNull == "true"
 if (nativeTargets) apply(plugin = "com.android.library")
 
+val ktorVersion = "3.6.2"
+
 // Use the compiler only at build time. Limit generation to Reader and its transitive types.
 val wireVersion = "7.2.2"
 val wireCompiler by configurations.creating { isCanBeConsumed = false }
@@ -51,10 +53,24 @@ kotlin {
         commonMain { kotlin.srcDir(generateReaderProtos) }
         commonMain.dependencies {
             implementation("com.squareup.wire:wire-runtime:$wireVersion")
+            implementation("io.ktor:ktor-client-core:$ktorVersion")
+            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             api(project(":core"))
             implementation(project(":ui"))
         }
-        commonTest.dependencies { implementation(kotlin("test")) }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+        }
+        for (target in listOfNotNull("desktopMain", if (nativeTargets) "androidMain" else null)) {
+            getByName(target).apply {
+                kotlin.srcDir("src/okHttpMain/kotlin")
+                dependencies { implementation("io.ktor:ktor-client-okhttp:$ktorVersion") }
+            }
+        }
+        if (nativeTargets) {
+            iosMain.dependencies { implementation("io.ktor:ktor-client-darwin:$ktorVersion") }
+        }
         val desktopTest by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)
@@ -130,6 +146,11 @@ val verifyDependencyGraph by tasks.registering {
 tasks.named("check") { dependsOn(verifyDependencyGraph) }
 
 tasks.named<Test>("desktopTest") {
+    // A real App changes between runs even when the test classes do not.
+    val smokeOrigin = providers.environmentVariable("VINK_READER_SMOKE_ORIGIN")
+    inputs.property("readerSmokeOrigin", smokeOrigin.orElse(""))
+    outputs.upToDateWhen { !smokeOrigin.isPresent }
+    outputs.doNotCacheIf("Uses a live Reader endpoint") { smokeOrigin.isPresent }
     val fixtures = contract.dir("fixtures")
     inputs.files(fixtures.asFileTree.matching { include("reader.*.pb") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
