@@ -3,8 +3,8 @@ use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink, WorkCard};
 use vink_ui::{
     AvatarSize, Button, ButtonVariant, ExpressiveShape, Heading, HeadingLevel, Icon, IconName,
-    IndicatorSize, LoadingIndicator, SearchField, SearchVariant, ShapeMark, TooltipIconButton,
-    TypeRole,
+    LoadingSize, LoadingVariant, LoadingView, SearchField, SearchVariant, ShapeMark, SkeletonShape,
+    TooltipIconButton, TypeRole,
 };
 
 const ENTRY: &str = "composition.discovery-reputation";
@@ -202,20 +202,29 @@ fn board_rows(board: Board) -> impl IntoView {
 }
 
 #[component]
+fn BoardLoading() -> impl IntoView {
+    view! {
+        <span role="status" class="w-full">
+            <span class="vk-ui-visually-hidden">"Đang tải bảng xếp hạng"</span>
+            <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::ListItem) />
+        </span>
+    }
+}
+
+#[component]
 fn BoardRetry(message: &'static str, #[prop(optional)] footer: bool) -> impl IntoView {
     let retrying = RwSignal::new(false);
-    let label = if footer {
-        "Đang tải thêm tác giả"
-    } else {
-        "Đang tải bảng xếp hạng"
-    };
     view! {
         <div class="vk-rep-board__state" data-footer=footer.then_some("true")>
             <Show when=move || retrying.get() fallback=move || view! {
                 <p role="status">{message}</p>
                 <Button variant=ButtonVariant::Tonal on_press=move |_| retrying.set(true)>"Thử lại"</Button>
             }>
-                <LoadingIndicator size=IndicatorSize::Medium label />
+                {if footer {
+                    view! { <LoadingView size=LoadingSize::Lg label="Đang tải thêm tác giả" /> }.into_any()
+                } else {
+                    view! { <BoardLoading /> }.into_any()
+                }}
             </Show>
         </div>
     }
@@ -226,7 +235,7 @@ fn BoardStates() -> impl IntoView {
     view! {
         <Heading level=HeadingLevel::H1 role=TypeRole::Headline>"Trạng thái bảng tác giả"</Heading>
         <div class="vk-rep-board__state">
-            <LoadingIndicator size=IndicatorSize::Medium label="Đang tải bảng xếp hạng" />
+            <BoardLoading />
         </div>
         <div class="vk-rep-board__state"><p role="status">"Chưa có tác giả trong bảng hiện hành."</p></div>
         <BoardRetry message="Bảng kỳ này chưa đầy đủ." />

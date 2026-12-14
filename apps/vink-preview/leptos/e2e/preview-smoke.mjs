@@ -2524,9 +2524,13 @@ async function discoveryReputation(page) {
   await page.open(entry, 'board-states');
   await capture('r1-board-states', 'board-states', 'dark');
   const slot = '.vk-rep-board__state';
-  check(await page.eval(`document.querySelector('${slot}:not([data-footer]) [role=progressbar]').getBoundingClientRect().width === 36 &&
-    [...document.querySelectorAll('${slot} p')].every(p => getComputedStyle(p).margin === '0px' && getComputedStyle(p).textAlign === 'center')`),
-    'board states share centered feedback and a large initial loader');
+  check(await page.eval(`(() => {
+    const initial = document.querySelector('${slot}:not([data-footer]) [role=status] .vk-ui-skeleton');
+    return initial?.getBoundingClientRect().width > 0 && initial.getAttribute('aria-hidden') === 'true' &&
+      initial.closest('[role=status]').textContent.trim() === 'Đang tải bảng xếp hạng' &&
+      !document.querySelector('${slot}:not([data-footer]) [role=progressbar]') &&
+      [...document.querySelectorAll('${slot} p')].every(p => getComputedStyle(p).margin === '0px' && getComputedStyle(p).textAlign === 'center');
+  })()`), 'board states share centered feedback and a named initial list placeholder');
   await page.click(slot + '[data-footer] button');
   await page.waitFor(`document.querySelector('${slot}[data-footer] [role=progressbar]')?.getBoundingClientRect().width === 24`,
     'retry shows compact footer loader');
