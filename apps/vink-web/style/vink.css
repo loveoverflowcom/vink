@@ -527,19 +527,10 @@ a {
   min-block-size: 48px;
   padding: var(--vk-space-3);
 }
-.vk-auth-entry .vk-ui-otp__indicators { inset-block-start: 0; }
 .vk-auth-entry .vk-ui-field[data-otp] .vk-ui-input {
   min-block-size: max(56px, 1.5lh);
   font-size: var(--vk-type-body-size);
 }
-.vk-auth-entry .vk-ui-otp__indicators > span {
-  border: 1px solid var(--vk-field-outline);
-  border-radius: var(--vk-radius-sm);
-}
-.vk-auth-entry .vk-ui-input:focus + .vk-ui-otp__indicators > span {
-  border: 2px solid var(--vk-primary);
-}
-.vk-auth-entry .vk-ui-input[aria-invalid="true"] + .vk-ui-otp__indicators > span { border-color: var(--vk-error); }
 .vk-code-row {
   display: flex;
   flex-wrap: wrap;
@@ -557,9 +548,6 @@ a {
 #password-register { gap: var(--vk-space-2); }
 #password-register > .vk-ui-field + .vk-ui-field,
 #password-register > .vk-account-actions { margin-block-start: var(--vk-space-2); }
-@media (forced-colors: active) {
-  .vk-auth-entry .vk-ui-input:focus + .vk-ui-otp__indicators > span { border-color: Highlight; }
-}
 @media (max-width: 759px) {
   .vk-me .vk-account-session:has(.vk-auth-entry) {
     min-block-size: calc(100svh - var(--vk-ui-bar-height, 5rem));

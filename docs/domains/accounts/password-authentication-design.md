@@ -75,7 +75,7 @@ của lượt cũ. Giới hạn từ máy chủ vẫn áp dụng. Khi chờ, nú
 Mã sai còn lượt cho sửa ngay. Nếu phiên xác minh đã đóng, khóa ô mã, chuyển focus tới
 Lấy mã mới và giữ đường đăng nhập. Phản hồi chung không xác nhận email đã đăng ký.
 
-Đăng ký và đăng nhập bằng email dùng OtpField gồm sáu ô viền riêng và một input
+Đăng ký và đăng nhập bằng email dùng OtpField gồm sáu vị trí có gạch chân riêng và một input
 cho bàn phím, tự điền, chọn chữ và dán cả mã. Bỏ khoảng trắng khi dán, giữ số 0 đầu.
 Không áp dụng thay đổi này cho khôi phục mật khẩu hoặc xóa tài khoản.
 

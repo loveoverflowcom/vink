@@ -137,6 +137,7 @@ function inspectAuth(mode, contrast) {
       return { height: box(input).height, focused,
         underline: otp ? cells.length === 6 && input.inputMode === 'numeric' &&
           input.autocomplete === 'one-time-code' && cells.every(c => box(c).width > 0 &&
+            getComputedStyle(c).borderTopWidth === '0px' && getComputedStyle(c).borderInlineStartWidth === '0px' &&
             box(c).left >= box(el).left - 1 && box(c).right <= box(el).right + 1) : el.parentElement.classList.contains('vk-ui-field--underline') &&
           style.backgroundColor === clear && (autofill ? paint.backgroundClip === 'text' : paint.backgroundColor === clear) &&
           [style, paint].every(s => s.borderWidth === '0px' && (s.outlineStyle === 'none' || s.outlineWidth === '0px') &&
