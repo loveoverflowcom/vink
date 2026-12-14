@@ -70,6 +70,55 @@ async function reviewHeadings(page, exact) {
   assert.ok(region, 'verdict region reaches Chrome accessibility tree');
 }
 
+// #1003 AC-06: measure while the response is still held, before retry or navigation.
+async function reviewStateReflow(page, name, expected) {
+  const original = await page.eval('({theme:document.documentElement.dataset.theme, size:document.documentElement.style.fontSize})');
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-color-scheme', value:theme}]});
+      for (const width of [320, 390, 1024, 1440]) {
+        await page.viewport(width, 900);
+        for (const scale of [100, 150, 200]) {
+          const cell = `${name}-${width}-${theme}-${scale}`;
+          const result = await page.eval(`(async () => {
+            const root = document.documentElement;
+            root.dataset.theme = '${theme}';
+            root.style.fontSize = '${scale}%';
+            await document.fonts.ready;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const sheet = document.querySelector('#desk-review-content');
+            const retry = sheet.querySelector('#desk-review-retry');
+            const rect = retry?.getBoundingClientRect();
+            return {
+              width: innerWidth, size: parseFloat(getComputedStyle(root).fontSize),
+              theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+              statePresent: sheet.clientWidth > 0 && sheet.innerText.includes(${JSON.stringify(expected)}),
+              overflow: root.scrollWidth > innerWidth + 1 || sheet.scrollWidth > sheet.clientWidth + 1,
+              retryFits: !retry ? null : rect.left >= -1 && rect.right <= innerWidth + 1 && rect.height >= 44 && rect.width >= 44,
+            };
+          })()`);
+          assert.deepEqual(result, {
+            width, size: 16 * scale / 100, theme, statePresent: true, overflow: false, retryFits: expected === 'Thử lại' ? true : null,
+          }, cell);
+          if (width === 320 && scale === 200) {
+            await page.capture(cell, {requiredTargets:[expected === 'Thử lại' ? '#desk-review-retry' : '#desk-review-content']});
+          }
+        }
+      }
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', {features:[]});
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.eval(`(() => {
+      const root = document.documentElement;
+      const original = ${JSON.stringify(original)};
+      if (original.theme === undefined) delete root.dataset.theme;
+      else root.dataset.theme = original.theme;
+      root.style.fontSize = original.size;
+    })()`);
+  }
+}
+
 async function reviewRecovery(page, base, path, reviewPath, message, label) {
   const surface = label === 'Desk' ? 'desk' : 'exact';
 
@@ -79,12 +128,15 @@ async function reviewRecovery(page, base, path, reviewPath, message, label) {
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Đang tải chi tiết kiểm duyệt')`, `${label}: loading`);
   assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content .vk-review-history'))`), false);
   assert.ok(!(await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('chưa có bản gửi'));
+  await page.waitFor("document.querySelector('#desk-review-content .vk-pending-read .vk-ui-arc')?.getBoundingClientRect().width > 0", `${label}: visible loading indicator`);
   await page.capture(`review-${surface}-loading`, {requiredTargets:['#desk-review-content']});
+  await reviewStateReflow(page, `review-${surface}-loading`, 'Đang tải chi tiết kiểm duyệt');
   await held.finish(true, true);
   await page.waitFor(`document.querySelector('#desk-review-content [role=alert]') && document.querySelector('#desk-review-retry')`, `${label}: recoverable error`);
   assert.equal(await page.eval(`Boolean(document.querySelector('#desk-review-content .vk-review-history'))`), false);
   assert.ok(!(await page.eval(`document.querySelector('#desk-review-content').innerText`)).includes('chưa có bản gửi'));
   await page.capture(`review-${surface}-error`, {requiredTargets:['#desk-review-retry']});
+  await reviewStateReflow(page, `review-${surface}-error`, 'Thử lại');
   await page.click('#desk-review-retry');
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, `${label}: retry restores the decision`);
   console.log(`  #706 ${label}: loading and error are not empty history; retry restores the decision`);
@@ -760,6 +812,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Tác phẩm này chưa có bản gửi để xem.')`, '#706 Desk with no revision');
     await assertEmptyHistory('no revision');
     await page.capture('review-desk-no-revision', {requiredTargets:['#desk-review-content']});
+    await reviewStateReflow(page, 'review-desk-no-revision', 'Tác phẩm này chưa có bản gửi để xem.');
     const unsubmittedSnapshot = await page.eval(`fetch(${JSON.stringify(`/api/v1/works/${emptyWork}/snapshots`)}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command_key:crypto.randomUUID(),expected_draft_version:${emptyDraft.version},expected_metadata_version:${emptyTags.body.version}})}).then(async r => ({status:r.status, body:await r.json()}))`);
     assert.equal(unsubmittedSnapshot.status, 201);
     const onlyUnsubmitted = uuid(unsubmittedSnapshot.body.revision_id);
