@@ -1,0 +1,42 @@
+version = 1
+id = "VDR-AUTH-REGISTRATION-FLOW"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất"
+resolution = """
+Luồng đăng ký tài khoản chia thành 3 bước liên tiếp trên cùng URL (chỉ báo nhỏ `Bước 1/3`, `Bước 2/3`, `Bước 3/3`),
+tách riêng màn hoàn thiện hồ sơ sau khi đã tạo tài khoản:
+1. Tạo tài khoản: nhập Email, phản hồi thống nhất ở Bước 1 (không tiết lộ email đã đăng ký).
+2. Xác minh email: nhập OTP 6 số (hiệu lực 10 phút, tối đa 5 lần thử, hết hiệu lực ngay khi xác minh thành công).
+   Nếu email đã thuộc một tài khoản, chỉ hướng dẫn đăng nhập sau khi đã chứng minh quyền sở hữu hộp thư.
+3. Thiết lập tài khoản: nhập Tên đăng nhập và Mật khẩu trong phiên đăng ký tạm thời có thời hạn cố định 30 phút
+   (token ngẫu nhiên 256-bit lưu bản băm trên máy chủ, cookie Secure/HttpOnly/SameSite=Strict trên Web, không gia hạn
+   trượt). Tạo tài khoản, lưu thông tin xác thực, tiêu thụ phiên đăng ký và cấp phiên đăng nhập diễn ra trong cùng
+   một giao dịch. Nếu phiên đăng ký hết hạn khi đang ở Bước 3, cho xác minh lại email ngay tại chỗ, giữ nguyên dữ liệu
+   trong bộ nhớ form (không lưu mật khẩu vào storage/URL/log) và đưa người dùng về nút Tạo tài khoản mà không tự gửi.
+4. Hoàn thiện hồ sơ (trạng thái `needs_principal`, không hiển thị stepper đăng ký): nhập Họ tên hoặc bút danh;
+   sinh `@handle` công khai độc lập theo chính sách hồ sơ hiện hành (không lấy username hay email làm URL công khai).
+
+Luồng đăng nhập giữ 1 màn mặc định (Tên đăng nhập + Mật khẩu) và nhánh phụ Dùng mã email (2 màn: Email → OTP).
+Không cho nhập `@handle` để hiển thị email đã che. Khi đăng nhập bằng mã email với địa chỉ chưa có tài khoản trong
+chế độ native có mật khẩu, hệ thống không tự tạo tài khoản không mật khẩu mà cấp phiên đăng ký 30 phút và chuyển sang
+Bước 3 thiết lập tài khoản; tài khoản cũ chỉ dùng OTP vẫn đăng nhập bình thường.
+"""
+rationale = """
+Tách bước xác minh email bằng phiên đăng ký 30 phút loại bỏ lỗi hết hạn OTP 10 phút khi người dùng suy nghĩ tên đăng
+nhập/mật khẩu, đồng thời tách chọn bút danh sang `needs_principal` để tác giả có thời gian cân nhắc bút danh mà không
+lo mất phiên đăng ký. Phản hồi thống nhất ở Bước 1 và bỏ tự tạo tài khoản không mật khẩu qua OTP đảm bảo chống dò email
+theo OWASP Authentication / Email Verification / Session Management và giữ nhất quán mọi tài khoản mới đều có mật khẩu.
+"""
+requires = [
+    "O-12@r2",
+    "USER-08@r2",
+]
+related_ids = [
+    "ACC-03",
+    "D-05",
+    "SOC-HDL-01",
+]

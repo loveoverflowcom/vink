@@ -38,13 +38,15 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [Khôi phục mật khẩu bằng email trong luồng riêng](../../../docs/decisions/proposals/account/O-11.r2.toml) · `O-11@r2` | Sản phẩm | PENDING | Lịch sử |
 | [Đặt lại mật khẩu của cùng tài khoản và xử lý phiên](../../../docs/decisions/proposals/account/O-11.r3.toml) · `O-11@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Quy tắc username và mật khẩu](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L88) · `O-12@r1` | Sản phẩm | OPEN | Lịch sử |
-| [Quy tắc username và mật khẩu](../../../docs/decisions/proposals/account/O-12.r2.toml) · `O-12@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r2.toml) | Hiệu lực · mới nhất |
+| [Quy tắc username và mật khẩu](../../../docs/decisions/proposals/account/O-12.r2.toml) · `O-12@r2` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/account/O-12.r2.toml) | Hiệu lực |
+| [Nâng mật khẩu mới tối thiểu lên 15 ký tự theo NIST SP 800-63B-4](../../../docs/decisions/proposals/account/O-12.r3.toml) · `O-12@r3` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Chưa xử lý nhóm tuổi](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L34) · `USER-01@r1` | Sản phẩm | DEFERRED | Hiệu lực |
 | [Chỉ mở ngày sinh tự nguyện trong hồ sơ tác giả](../../../docs/decisions/proposals/audience-age/USER-01.r2.toml) · `USER-01@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Phương thức đăng nhập được đề xuất trước 10/11/2026](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r1` | Kiến trúc | PROVISIONAL | Lịch sử |
 | [Username + mật khẩu là chính](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) · `USER-08@r2` | Sản phẩm | PRODUCT_CONFIRMED | Hiệu lực · mới nhất |
 | [Xóa tài khoản vĩnh viễn sau xác minh](../../../docs/decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) · `VDR-ACCOUNT-DELETION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 

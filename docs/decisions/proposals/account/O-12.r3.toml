@@ -1,0 +1,30 @@
+version = 1
+id = "O-12"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "8cbd2660d039ddaf05fdabe29c99489aec9cdfa5ea4581a8075bcdcd3f5fa84f"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Nâng mật khẩu mới tối thiểu lên 15 ký tự theo NIST SP 800-63B-4"
+resolution = """
+Username giữ nguyên luật ACC-03: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường
+và không hiển thị công khai (độc lập với bút danh và @handle).
+
+Mật khẩu mới (đăng ký và đặt lại mật khẩu) được chuẩn hóa Unicode NFKC trước khi đếm và băm. Độ dài tối thiểu
+nâng từ 10 lên 15 ký tự (15–128 Unicode code point sau NFKC). Không bắt buộc chữ hoa, chữ số hay ký tự đặc biệt;
+hỗ trợ đầy đủ tiếng Việt, dán mật khẩu, hiện/ẩn mật khẩu và Password Manager; không bắt nhập lại mật khẩu và
+không bắt đổi định kỳ. Từ chối mật khẩu phổ biến hoặc yếu rõ ràng. Băm bằng Argon2id; dữ liệu nhập vượt 4096 byte
+bị từ chối trước khi chuẩn hóa.
+
+Tài khoản đã tạo trước revision này với mật khẩu 10–14 ký tự tiếp tục đăng nhập bình thường (không buộc đổi ngay).
+"""
+rationale = """
+NIST SP 800-63B-4 yêu cầu mật khẩu dùng cho xác thực một yếu tố dài tối thiểu 15 ký tự, ưu tiên độ dài thay cho
+luật phức tạp tùy tiện và có bước lọc mật khẩu phổ biến/đã rò rỉ. Giữ đường xác minh tương thích 10–128 ký tự cho
+đăng nhập để không khóa tài khoản hiện có, đồng thời giữ chuẩn hóa NFKC cho tiếng Việt và IME.
+"""
+related_ids = ["ACC-03"]
