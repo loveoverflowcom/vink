@@ -156,7 +156,7 @@ async function rankingVisuals(page, args, check, view) {
     const expectColumns = width >= 834 && scale === '100';
     const expectWeek = view === 'growth-week';
     const expectGrowth = view !== 'rating';
-    const results = await page.eval(`(${inspectRanking})(${expectGrowth}, ${expectWeek}, ${expectColumns})`);
+    const results = await page.eval(`(${inspectRanking})(${expectGrowth}, ${expectWeek}, ${expectColumns}, (${rankingColors})())`);
     const scene = [view, width, theme, scale].join('-');
     for (const [assertion, result] of Object.entries(results)) check(result, scene + ': ' + assertion);
     const { data } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -166,7 +166,25 @@ async function rankingVisuals(page, args, check, view) {
   await page.eval('delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme');
 }
 
-function inspectRanking(growth, week, wide) {
+function rankingColors() {
+  const parseChannels = (css) => {
+    const srgb = css.match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255];
+    return (css.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+  };
+  const luminance = (css) => parseChannels(css).reduce((sum, channel, index) => {
+    const value = channel / 255;
+    return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
+      [0.2126, 0.7152, 0.0722][index];
+  }, 0);
+  const contrast = (ink, paper) => {
+    const colors = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
+    return (colors[0] + 0.05) / (colors[1] + 0.05);
+  };
+  return { luminance, contrast };
+}
+
+function inspectRanking(growth, week, wide, { luminance, contrast }) {
   const growthTile = document.querySelector('#ranking-metric-growth');
   const ratingTile = document.querySelector('#ranking-metric-rating');
   const tile = growth ? growthTile : ratingTile;
@@ -198,20 +216,6 @@ function inspectRanking(growth, week, wide) {
     const color = style(probe).color;
     probe.remove();
     return color;
-  };
-  const parseChannels = (css) => {
-    const srgb = css.match(/color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
-    if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255];
-    return (css.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
-  };
-  const luminance = (css) => parseChannels(css).reduce((sum, channel, index) => {
-    const value = channel / 255;
-    return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
-      [0.2126, 0.7152, 0.0722][index];
-  }, 0);
-  const contrast = (ink, paper) => {
-    const colors = [luminance(ink), luminance(paper)].sort((a, b) => b - a);
-    return (colors[0] + 0.05) / (colors[1] + 0.05);
   };
   const h1 = document.querySelector('#explore-heading h1');
   const allTab = document.querySelector('#explore-mode-works');
@@ -250,12 +254,14 @@ function inspectRanking(growth, week, wide) {
       rect(allTab).width >= 48 && rect(allTab).height >= 48 &&
       (!wide || near(textLeft(allTab), textLeft(h1), 1.5)),
     'period is connected tonal capsule with Growth-only REP-05 help': growth
-      ? !!periodGroup && !!period && !!otherPeriod && !!helpBtn && !!helpTip &&
+      ? !!periodGroup && !!period && !!otherPeriod && !!helpTip &&
+        !!helpBtn?.querySelector('[data-icon="info-outline"]') &&
         period.getAttribute('aria-current') === 'page' && !otherPeriod.hasAttribute('aria-current') &&
         style(periodGroup).paddingLeft === '0px' &&
-        parseFloat(style(periodGroup).borderTopWidth) >= 1 &&
+        style(periodGroup).borderTopColor === 'rgba(0, 0, 0, 0)' &&
+        style(periodGroup).backgroundColor === token(periodGroup, '--vk-surface-container-high') &&
         parseFloat(style(periodGroup).borderRadius) >= 20 &&
-        style(period).backgroundColor === token(period, '--vk-secondary-container') &&
+        style(period).backgroundColor === token(period, '--vk-primary') &&
         style(otherPeriod).backgroundColor === 'rgba(0, 0, 0, 0)' &&
         style(period).textDecorationLine === 'none' && style(period).borderTopWidth === '0px' &&
         rect(period).height >= 44 && (!wide || rect(period).height < rect(tile).height) &&
@@ -355,6 +361,10 @@ async function assertRankingHelpKeyboard(page, check, args) {
           check(contrast.every(v=>v.ratio>=4.5) && contrast.some(v=>v.focused && v.outline==='solid' && v.outlineWidth>=2), 'short viewport '+theme+' text contrast and focused outline '+JSON.stringify(contrast));
         }
         await page.eval(`if (${JSON.stringify(savedTheme)} === null) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme=${JSON.stringify(savedTheme)}`);
+        check(typography.every(({link, lines, icon}) => [icon, ...lines].every(rect =>
+          rect.left >= link.left + 5 && rect.right <= link.right - 5 &&
+          rect.top >= link.top + 7 && rect.bottom <= link.bottom - 7)),
+          'short viewport keeps text and icons clear of rounded edges');
         console.log('ranking short typography '+JSON.stringify(typography));
         check(typography.length===2 && Math.abs(typography[0].link.width-typography[1].link.width)<1 && Math.abs(typography[0].link.top-typography[1].link.top)<1 && typography.every(v=>v.fontSize==='32px' && v.icon.width>0 && v.icon.height>0 && v.scrollWidth<=v.clientWidth+1 && v.lines.length===2 && v.lines.every(r=>r.left>=v.link.left && r.right<=v.link.right && r.top>=v.link.top && r.bottom<=v.link.bottom)), 'short viewport equal tiles retain whole labels and glyphs without overflow '+JSON.stringify(typography));
       }
@@ -509,6 +519,103 @@ async function assertRankingScrolledContext(page, check, expectedSummary, board)
   await page.waitFor(`scrollY === 0 && !(${rankingContextVisible})`, 'top context settled after ranking scroll matrix');
 }
 
+function pendingGeometry({ contrast }) {
+  const board = document.querySelector('.vk-rep-board');
+  const slot = board.querySelector('.vk-rep-board__state').getBoundingClientRect();
+  const arcs = board.querySelectorAll('[role=progressbar]');
+  const arc = arcs[0].getBoundingClientRect();
+  const track = document.querySelector('.vk-ranking-period');
+  const metrics = document.querySelector('.vk-ranking-metrics').getBoundingClientRect();
+  const result = {
+    count: arcs.length, name: arcs[0].ariaLabel, size: [arc.width, arc.height],
+    dx: arc.x + arc.width/2 - slot.x - slot.width/2,
+    dy: arc.y + arc.height/2 - slot.y - slot.height/2,
+    left: arc.left, controls: metrics.left, top: slot.top, height: slot.height,
+    iterations: getComputedStyle(arcs[0].querySelector('svg')).animationIterationCount,
+  };
+  if (track) {
+    const active = getComputedStyle(track.querySelector('[aria-current=page]'));
+    const other = getComputedStyle(track.querySelector('a:not([aria-current])'));
+    let surface = track.parentElement;
+    while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)' && surface.parentElement) surface = surface.parentElement;
+    const bar = getComputedStyle(track).backgroundColor;
+    const pill = active.backgroundColor;
+    result.ratios = {
+      track: contrast(bar, getComputedStyle(surface).backgroundColor),
+      selected: contrast(pill, bar),
+      activeText: contrast(active.color, pill),
+      inactiveText: contrast(other.color, bar),
+    };
+  }
+  return result;
+}
+
+async function pendingBoards(page, args, check) {
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
+  for (const [board, calendar] of [['rating','week'], ['growth','week'], ['growth','month']]) {
+    const path = '/api/v1/reputation/boards/' + board + '/' + calendar;
+    const controlsTop = "document.querySelector('.vk-ranking-metrics').getBoundingClientRect().top";
+    let pendingTop;
+    const held = await holdAnswer(page, 'GET', path);
+    try {
+      const query = board === 'rating' ? '' : '&board=growth' + (calendar === 'month' ? '&calendar=month' : '');
+      await page.goto(args.base + ranking + query);
+      check(await held.held() === 200, 'held ' + board + '/' + calendar);
+      await page.waitFor(HYDRATED, 'ranking hydrated');
+      for (const [width,height] of [[320,820],[390,820],[834,820],[1440,820],[320,320]]) {
+        await page.viewport(width,height);
+        for (const theme of ['light','dark']) for (const scale of [100,200]) {
+          const scene = [board,calendar,width,height,theme,scale].join('-');
+          await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.dataset.text='${scale}'; scrollTo(0,0)`);
+          const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
+          writeFileSync(join(dirname(args.state), 'pending-' + scene + '.png'), Buffer.from(data, 'base64'));
+          const g = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
+          console.log('pending ' + scene + ' ' + JSON.stringify(g));
+          check(g.count === 1 && g.name === 'Đang tải bảng xếp hạng' && g.iterations === '0' &&
+            g.size.every(v => v === 36) && g.height >= 88 && Math.abs(g.dx) <= 1 && Math.abs(g.dy) <= 1,
+            scene + ' single static loader centered in results');
+          if (board === 'growth') {
+            const { selected, activeText, inactiveText } = g.ratios;
+            check(selected >= 3 && activeText >= 4.5 && inactiveText >= 4.5, scene + ' period contrast');
+          }
+        }
+      }
+    } finally {
+      await page.eval('delete document.documentElement.dataset.theme; delete document.documentElement.dataset.text');
+      await page.viewport(1440,820);
+      pendingTop = await page.eval(controlsTop);
+      await held.finish(false,true);
+    }
+    await page.waitFor(rows + ' > 0 && !document.querySelector(".vk-rep-board [role=progressbar]")', 'pending board resolves');
+    check(Math.abs(await page.eval(controlsTop) - pendingTop) <= 1, 'controls stay in place after loading');
+  }
+  await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors', value:'active'}]});
+  check(await page.eval(`(() => {
+    const group = document.querySelector('.vk-ranking-period');
+    const selected = group.querySelector('a[aria-current=page]');
+    return matchMedia('(forced-colors: active)').matches && getComputedStyle(group).borderTopStyle === 'solid' &&
+      getComputedStyle(selected).outlineStyle === 'solid' && selected.getBoundingClientRect().height >= 44;
+  })()`), 'forced colors keeps period boundary and current choice');
+  await page.send('Emulation.setEmulatedMedia', {features:[]});
+  const ratingPath = '/api/v1/reputation/boards/rating/week';
+  await page.send('Network.setBlockedURLs', {urls:[args.base + ratingPath + '*']});
+  await page.goto(args.base + ranking);
+  await page.waitFor('document.querySelector(".vk-rep-board button")', 'initial failure offers retry');
+  const error = await page.eval(`(() => {
+    const board = document.querySelector('.vk-rep-board');
+    const p = board.querySelector('p');
+    const button = board.querySelector('button').getBoundingClientRect();
+    const slot = board.getBoundingClientRect();
+    return {margin:getComputedStyle(p).margin, align:getComputedStyle(p).textAlign,
+      dx:button.x + button.width/2 - slot.x - slot.width/2, below:button.top >= p.getBoundingClientRect().bottom};
+  })()`);
+  check(error.margin === '0px' && error.align === 'center' && error.below && Math.abs(error.dx) <= 1,
+    'initial retry is below centered message');
+  await page.send('Network.setBlockedURLs', {urls:[]});
+  await page.click('.vk-rep-board button');
+  await page.waitFor(rows + ' === 20', 'retry resolves initial failure');
+}
+
 export async function reputation(page, { args, check }) {
   const { base } = args;
   let phase = 'rating';
@@ -516,6 +623,10 @@ export async function reputation(page, { args, check }) {
   const reads = (key) =>
     transport.rows.filter((r) => r.phase === key && r.path.startsWith('/api/v1/reputation/'));
   try {
+    phase = 'pending';
+    await pendingBoards(page, args, check);
+    check(reads('pending').filter(r => r.path.endsWith('/rating/week') && r.response_status === 200).length === 2,
+      'one initial Rating response and one successful retry');
     phase = 'r7-profile';
     const loading = await holdAnswer(page, 'GET', '/api/v1/reputation/authors/rep-1');
     await page.goto(base + '/@rep-1');
@@ -556,12 +667,32 @@ export async function reputation(page, { args, check }) {
       'network failure retains the valid first page',
     );
     await page.send('Network.setBlockedURLs', { urls: [] });
-    await page.click('.vk-rep-board button');
+    const append = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week', url => url.searchParams.has('cursor'));
+    const links = "[...document.querySelectorAll('.vk-rep-board li a')].map(a => a.href)";
+    const before = await page.eval(links);
+    let pendingScroll;
+    try {
+      await page.click('.vk-rep-board button');
+      check(await append.held() === 200, 'cursor retry held');
+      pendingScroll = await page.eval('scrollY');
+      const footer = await page.eval(`(${pendingGeometry})((${rankingColors})())`);
+      check(footer.count === 1 && footer.name === 'Đang tải thêm tác giả' && footer.size.every(v => v === 24) &&
+        footer.height <= 64 && Math.abs(footer.dx) <= 1 && Math.abs(footer.dy) <= 1 &&
+        JSON.stringify(await page.eval(links)) === JSON.stringify(before), 'compact append retains ranked authors');
+      await page.eval("document.querySelector('.vk-rep-board li:last-child a').focus({preventScroll:true})");
+    } finally {
+      await append.finish(false,true);
+    }
     await page.waitFor(rows + ' === 40', 'retry appends page two');
+    check(Math.abs(await page.eval('scrollY') - pendingScroll) <= 1 &&
+      await page.eval("document.activeElement === document.querySelector('.vk-rep-board li:nth-child(20) a')"),
+      'append preserves focus on existing row');
     for (let n = 60; n <= 100; n += 20) {
       await page.eval("document.querySelector('.vk-rep-sentinel').scrollIntoView({block:'end'})");
       await page.waitFor(rows + ' === ' + n, 'cursor rows ' + n);
     }
+    check(await page.eval(`document.querySelector('.vk-rep-board__state[data-footer] [role=status]')?.textContent === 'Đã hết bảng xếp hạng.' &&
+      !document.querySelector('.vk-rep-board [role=progressbar]')`), 'end replaces spinner in footer');
     check(
       reads('rating').filter((r) => r.response_status === 200).length === 5 &&
         reads('rating').filter((r) => r.failed).length === 1 &&

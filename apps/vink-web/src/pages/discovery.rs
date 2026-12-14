@@ -756,7 +756,7 @@ pub(crate) fn ranking_content(ranking_stuck: RwSignal<bool>) -> impl IntoView {
                         <a class="vk-ranking-choice" href="/?mode=ranking&board=growth&calendar=month"
                             aria-current=move || month.get().then_some("page")>"Tháng này"</a>
                     </nav>
-                    <vink_ui::TooltipIconButton id="ranking-growth-help" icon=IconName::Info
+                    <vink_ui::TooltipIconButton id="ranking-growth-help" icon=IconName::InfoOutline
                         label="Giải thích điểm Tăng trưởng"
                         tooltip="Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm."
                         touch_disclosure=true compact=true prefer_above=true fallback_dialog=true />
