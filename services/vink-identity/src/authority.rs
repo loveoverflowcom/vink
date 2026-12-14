@@ -377,12 +377,13 @@ impl Authority {
     pub(crate) async fn complete_registration(
         &self,
         token: &RegistrationToken,
+        expected_email: Option<&EmailAddress>,
         username: &Username,
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, AuthorityError> {
         Ok(self
             .native(Method::EmailCodeAndPassword)?
-            .complete_registration_with_token(token, username, password)
+            .complete_registration_with_token(token, expected_email, username, password)
             .await?)
     }
 

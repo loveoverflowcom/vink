@@ -164,6 +164,15 @@ pub(super) async fn register(
 #[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
 async fn deletion_rpc_rolls_back_a_valid_proof_and_returns_the_committed_receipt(pool: PgPool) {
     let rig = Rig::new(&pool);
+    // An outstanding registration proof must not survive deletion of a legacy account.
+    let (registration, otp) = rig.sign_in_proof(EMAIL).await;
+    let (_, pending) = rig
+        .rpc(
+            "/identity/v1/sign-in/complete",
+            json!({"challenge": registration.encode(), "code": otp.expose()}),
+        )
+        .await;
+    assert_eq!(pending["outcome"], "registration_required");
     // Provision an existing email-only account directly through the legacy store helper,
     // since native HTTP sign-in routes new emails to Stage 3 password setup.
     let (login, login_code) = rig.sign_in_proof(EMAIL).await;
@@ -203,6 +212,13 @@ async fn deletion_rpc_rolls_back_a_valid_proof_and_returns_the_committed_receipt
     let (status, receipt) = confirm(operation).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(receipt["account_id"], account);
+    let remaining: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM registration_sessions WHERE address = $1")
+            .bind(EMAIL)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(remaining, 0);
     assert_eq!(receipt["operation_id"], operation.to_string());
     assert!(receipt["accepted_at"].is_string());
     let (status, stored) = rig
@@ -1077,6 +1093,21 @@ async fn three_stage_registration_issues_30m_session_preserves_on_username_colli
     assert_eq!(verify_cred["outcome"], "rejected");
     assert_eq!(verify_cred["reason"], "unknown");
 
+    // A second tab replaced the shared cookie. Do not spend its proof for this form.
+    let (status, mismatch) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &reg_token,
+                "email": "other@example.test",
+                "username": "fresh_writer",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(mismatch["reason"], "registration_session_expired");
+
     // Stage 3: username collision rolls back and keeps the registration session usable.
     let (status, collision) = rig
         .rpc(
@@ -1099,6 +1130,7 @@ async fn three_stage_registration_issues_30m_session_preserves_on_username_colli
             PREFIX,
             json!({
                 "registration_token": &reg_token,
+                "email": email.to_uppercase(),
                 "username": "fresh_writer",
                 "password": PASSWORD,
             }),
@@ -1329,4 +1361,50 @@ async fn email_otp_sign_in_for_new_email_requires_stage3_in_native_mode_while_le
     assert_eq!(status, StatusCode::OK);
     assert_eq!(res["outcome"], "authenticated");
     assert_eq!(res["subject"]["id"], legacy_id.to_string());
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn competing_registration_sessions_commit_only_one_account(pool: PgPool) {
+    let rig = Rig::new(&pool);
+    let mut proofs = Vec::new();
+    for _ in 0..2 {
+        let (handle, code) = rig.sign_in_proof(EMAIL).await;
+        let (_, answer) = rig
+            .rpc(
+                "/identity/v1/sign-in/complete",
+                json!({"challenge": handle.encode(), "code": code.expose()}),
+            )
+            .await;
+        assert_eq!(answer["outcome"], "registration_required");
+        proofs.push(answer["registration_token"].clone());
+    }
+    let complete = |index: usize, name: &str| {
+        rig.rpc(
+            PREFIX,
+            json!({
+                "registration_token": proofs[index],
+                "email": EMAIL,
+                "username": name,
+                "password": PASSWORD,
+            }),
+        )
+    };
+    let ((a, first), (b, second)) =
+        tokio::join!(complete(0, "first_writer"), complete(1, "second_writer"));
+    assert_eq!((a, b), (StatusCode::OK, StatusCode::OK));
+    let (success, refusal) = if first["outcome"] == "authenticated" {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!(success["outcome"], "authenticated");
+    assert_eq!(refusal["reason"], "registration_session_expired");
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM accounts), count(consumed_at), count(revoked_at)
+           FROM registration_sessions",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 1, 1));
 }

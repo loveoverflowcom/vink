@@ -819,8 +819,15 @@ async fn register_password(
 
         let answer = if let Some(raw_token) = request.registration_token.as_ref() {
             if let Some(token) = RegistrationToken::parse(raw_token.expose()) {
+                let expected_email = request
+                    .email
+                    .as_ref()
+                    .map(|email| {
+                        EmailAddress::parse(email.expose()).ok_or(ContractError::InvalidEmail)
+                    })
+                    .transpose()?;
                 match authority
-                    .complete_registration(&token, &username, &password)
+                    .complete_registration(&token, expected_email.as_ref(), &username, &password)
                     .await?
                 {
                     Ok(session) => {

@@ -142,6 +142,7 @@ impl AccountStore {
     pub async fn complete_registration_with_token(
         &self,
         token: &RegistrationToken,
+        expected_email: Option<&EmailAddress>,
         username: &Username,
         password: &Password,
     ) -> Result<Result<NewSession, PasswordRegistrationError>, StoreError> {
@@ -160,8 +161,19 @@ impl AccountStore {
         let Some(address) = address else {
             return expired;
         };
-        // Account-before-session lock order.
+        // The HttpOnly cookie is shared by tabs. A form for a different mailbox must
+        // re-verify its own address, never bind its credentials to the other tab's proof.
+        if expected_email.is_some_and(|email| email.as_str() != address) {
+            return expired;
+        }
+        // Account -> mailbox -> proof, as in deletion. Without the mailbox lock two
+        // completions can each hold a different proof while the winner tries to revoke
+        // the loser's proof and the loser waits for the unique email insert.
         deletion::lock_email_owner(&mut tx, &address).await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(&address)
+            .execute(&mut *tx)
+            .await?;
         let row = sqlx::query(
             "SELECT id, consumed_at IS NOT NULL AS consumed, revoked_at IS NOT NULL AS revoked,
                     expires_at <= clock_timestamp() AS expired
@@ -1476,12 +1488,12 @@ pub async fn prune(pool: &PgPool, retention: Retention) -> Result<Pruned, StoreE
     .execute(pool)
     .await?
     .rows_affected();
-    let _ = sqlx::query(
+    sqlx::query(
         "DELETE FROM registration_sessions WHERE expires_at < now() - make_interval(secs => $1)",
     )
     .bind(retention.challenges.as_seconds_f64())
     .execute(pool)
-    .await;
+    .await?;
     let _ = sqlx::query(
         "DELETE FROM password_login_attempts WHERE created_at < now() - INTERVAL '1 day'",
     )

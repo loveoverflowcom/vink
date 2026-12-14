@@ -23,7 +23,7 @@ pub const MAX_BODY_BYTES: usize = 8 * 1024;
 /// Longest credential accepted, in bytes.
 pub const MAX_CREDENTIAL_BYTES: usize = 4096;
 /// Longest raw password field accepted, in bytes: the O-12@r2 input bound
-/// ([`crate::password::MAX_PASSWORD_INPUT_BYTES`]). Policy (NFKC, 10-128 characters) is decided
+/// ([`crate::password::MAX_PASSWORD_INPUT_BYTES`]). New password policy is decided
 /// by `Password::parse`, never by this transport bound.
 pub const MAX_PASSWORD_FIELD_BYTES: usize = crate::password::MAX_PASSWORD_INPUT_BYTES;
 /// Allow six JSON bytes per raw password byte (e.g. a control character), plus credential,
@@ -455,7 +455,8 @@ pub struct RevokeRegistrationResponse {
 
 /// Body of `POST /identity/v1/password/register`.
 /// Either `registration_token` (3-stage flow, Stage 3) or legacy `(email, challenge, code)`
-/// must be supplied together with `username` and `password`.
+/// must be supplied together with `username` and `password`. In Stage 3 an optional
+/// `email` asserts the mailbox expected by the form. Only the token can prove it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RegisterPasswordRequest {

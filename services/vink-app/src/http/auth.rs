@@ -601,14 +601,16 @@ async fn revoke_registration_session(
     request: axum::extract::Request,
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
-    if let (Some(token), Some(client)) = (
-        single_cookie(&parts.headers, REGISTER_SESSION_COOKIE),
-        state.sign_in.as_ref(),
-    ) {
-        match client.revoke_registration(token).await {
-            Ok(_) | Err(CallError::NoAuthority) => {}
-            Err(error) => return Err(unavailable(error)),
-        }
+    if let Some(token) = single_cookie(&parts.headers, REGISTER_SESSION_COOKIE) {
+        // A missing or unreachable authority cannot confirm revocation. Keep the cookie for retry.
+        let client = state
+            .sign_in
+            .as_ref()
+            .ok_or(ApiError::AuthorityNotConfigured)?;
+        client
+            .revoke_registration(token)
+            .await
+            .map_err(unavailable)?;
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     let headers = response.headers_mut();
@@ -620,7 +622,7 @@ async fn revoke_registration_session(
 /// `POST /auth/register` (and `/auth/password/register`): native username/password registration.
 /// Stage 3 uses the `__Host-vink_reg_session` cookie (30-minute fixed registration session);
 /// legacy `{email, code, username, password}` with `__Host-vink_register` stays supported during
-/// rolling rollout when no registration session cookie is present.
+/// rolling rollout and always uses its own challenge.
 async fn register(
     State(state): State<AppState>,
     request: axum::extract::Request,
@@ -632,10 +634,8 @@ async fn register(
     let reg_session = single_cookie(&parts.headers, REGISTER_SESSION_COOKIE).map(str::to_owned);
     let legacy_handle = single_cookie(&parts.headers, REGISTER_COOKIE).map(str::to_owned);
     let request: RegisterRequest = wire_json(parts, body).await?;
-    let use_token_flow =
-        reg_session.is_some() || (request.email.is_none() && request.code.is_none());
-
-    let outcome = if use_token_flow {
+    // A legacy OTP request must never spend a registration cookie from another tab.
+    let outcome = if request.code.is_none() {
         let Some(token) = reg_session else {
             let mut response = ApiError::RegistrationSessionExpired.into_response();
             response
@@ -644,7 +644,12 @@ async fn register(
             return Ok(response);
         };
         client
-            .complete_registration_with_token(&token, request.username.trim(), &request.password)
+            .complete_registration_with_token(
+                &token,
+                request.email.as_deref(),
+                request.username.trim(),
+                &request.password,
+            )
             .await
     } else {
         let handle = legacy_handle.ok_or(ApiError::ChallengeClosed)?;

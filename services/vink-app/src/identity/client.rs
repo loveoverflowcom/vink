@@ -786,6 +786,7 @@ impl IdentityClient {
     pub async fn complete_registration_with_token(
         &self,
         registration_token: &str,
+        expected_email: Option<&str>,
         username: &str,
         password: &str,
     ) -> Result<PasswordRegisterOutcome, PasswordRegisterError> {
@@ -799,11 +800,12 @@ impl IdentityClient {
             .encode_body(
                 serde_json::json!({
                     "registration_token": registration_token,
+                    "email": expected_email,
                     "username": username,
                     "password": password,
                 }),
                 rpc_pb::RegisterPasswordRequest {
-                    email: None,
+                    email: expected_email.map(str::to_owned),
                     challenge: None,
                     code: None,
                     username: Some(username.to_owned()),
