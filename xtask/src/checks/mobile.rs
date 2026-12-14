@@ -1,7 +1,7 @@
 //! Source boundaries of the mobile product (`apps/vink-mobile`, #1054). `:core` names no Compose,
-//! HTTP, Protobuf, UI or platform package; `:shared` UI (`vink.mobile.shared.ui`) never reaches
-//! past the runtime into data adapters, generated messages or HTTP. Every qualified name in code
-//! is checked, not only imports: comments and string text are skipped, while string templates,
+//! HTTP, Protobuf, UI or platform package. In `:shared`, UI → runtime → data. Only data handles
+//! generated messages or HTTP. Check qualified names in code as well as imports.
+//! Comments and string text are skipped, while string templates,
 //! backticks and names split across lines are read as code. The resolved Gradle graph has its
 //! own guard (`verifyDependencyGraph` in each module).
 
@@ -10,10 +10,12 @@ use std::path::Path;
 
 const MOBILE: &str = "apps/vink-mobile";
 
-/// Roots `:core` may never name, in any source set.
-const CORE_FORBIDDEN: &[&str] = &[
-    "androidx",
-    "org.jetbrains.compose",
+const DATA_PACKAGE: &str = "vink.mobile.shared.data";
+const RUNTIME_PACKAGE: &str = "vink.mobile.shared.runtime";
+const UI_PACKAGE: &str = "vink.mobile.shared.ui";
+
+/// Common transport roots, including the package declared by the provider's .proto files.
+const TRANSPORT: &[&str] = &[
     "io.ktor",
     "okhttp3",
     "com.google.protobuf",
@@ -21,6 +23,12 @@ const CORE_FORBIDDEN: &[&str] = &[
     "pbandk",
     "kotlinx.serialization.protobuf",
     "vink.product",
+];
+
+/// Roots `:core` may never name, in any source set.
+const CORE_FORBIDDEN: &[&str] = &[
+    "androidx",
+    "org.jetbrains.compose",
     "vink.ui",
     "vink.patterns",
     "vink.mobile.shared",
@@ -37,17 +45,9 @@ const CORE_PLATFORM: &[&str] = &[
     "kotlinx.coroutines.swing",
 ];
 
-/// What `:shared` UI may never name: data adapters, generated messages and HTTP clients.
-const UI_FORBIDDEN: &[&str] = &[
-    "vink.mobile.shared.data",
+/// Transport names specific to `:shared`. Core already rejects shared and platform packages.
+const SHARED_TRANSPORT: &[&str] = &[
     "vink.mobile.shared.generated",
-    "vink.product",
-    "io.ktor",
-    "okhttp3",
-    "com.google.protobuf",
-    "com.squareup.wire",
-    "pbandk",
-    "kotlinx.serialization.protobuf",
     "java.net",
     "javax.net",
     "android.net",
@@ -57,7 +57,53 @@ const UI_FORBIDDEN: &[&str] = &[
     "platform.Foundation.NSURLConnection",
 ];
 
-const UI_PACKAGE: &str = "vink.mobile.shared.ui";
+const PRESENTATION: &[&str] = &[
+    UI_PACKAGE,
+    "vink.ui",
+    "vink.patterns",
+    "androidx.compose",
+    "org.jetbrains.compose",
+];
+
+type Boundary = (&'static [&'static str], &'static str);
+
+fn boundaries(module: &str, test: bool, expected: &str, declared: Option<&str>) -> Vec<Boundary> {
+    if module == "core" {
+        let mut rules = vec![
+            (CORE_FORBIDDEN, ":core is pure Kotlin"),
+            (TRANSPORT, ":core is pure Kotlin"),
+        ];
+        if !test {
+            rules.push((CORE_PLATFORM, ":core main code uses no platform API"));
+        }
+        return rules;
+    }
+
+    // A misplaced file cannot gain data privileges by changing just the package or directory.
+    let belongs_to =
+        |root| in_package(expected, root) || declared.is_some_and(|p| in_package(p, root));
+    let mut rules = Vec::new();
+    if !in_package(expected, DATA_PACKAGE) || declared != Some(expected) {
+        let why = "only shared data handles generated messages and HTTP";
+        rules.extend([(TRANSPORT, why), (SHARED_TRANSPORT, why)]);
+    }
+    if belongs_to(UI_PACKAGE) {
+        rules.push((&[DATA_PACKAGE], "shared UI renders state and sends intents"));
+    }
+    if belongs_to(DATA_PACKAGE) || belongs_to(RUNTIME_PACKAGE) {
+        rules.push((
+            PRESENTATION,
+            "data and runtime do not depend on presentation",
+        ));
+    }
+    if belongs_to(DATA_PACKAGE) {
+        rules.push((
+            &[RUNTIME_PACKAGE],
+            "data does not depend on its runtime caller",
+        ));
+    }
+    rules
+}
 
 pub(super) fn check(root: &Path, problems: &mut Vec<String>) {
     for module in ["core", "shared"] {
@@ -95,17 +141,7 @@ pub(super) fn check(root: &Path, problems: &mut Vec<String>) {
                         declared.unwrap_or("")
                     ));
                 }
-                let mut rules: Vec<(&[&str], &str)> = Vec::new();
-                if module == "core" {
-                    rules.push((CORE_FORBIDDEN, ":core is pure Kotlin"));
-                    if !test {
-                        rules.push((CORE_PLATFORM, ":core main code uses no platform API"));
-                    }
-                } else if in_package(&expected, UI_PACKAGE)
-                    || declared.is_some_and(|p| in_package(p, UI_PACKAGE))
-                {
-                    rules.push((UI_FORBIDDEN, "shared UI renders state and sends intents"));
-                }
+                let rules = boundaries(module, test, &expected, declared);
                 let skip = package.as_ref().map(|(at, _)| *at);
                 for (index, (line, name)) in names.iter().enumerate() {
                     if Some(index) == skip {
@@ -482,6 +518,124 @@ mod tests {
             );
         }
         assert_eq!(problems.len(), 7, "{problems:#?}");
+    }
+
+    #[test]
+    fn only_data_handles_wire_generated_messages_and_http() {
+        let tree = Tree::new("transport");
+        let imports = "import com.squareup.wire.ProtoAdapter as Adapter\n\
+                       import vink.product.publication.v1.*\n\
+                       import io.ktor.client.HttpClient\n\
+                       typealias Reply = vink.mobile.shared.generated.ReaderResponse\n";
+        for layer in ["data.remote", "runtime", "ui.reader", "database"] {
+            tree.file(
+                &format!(
+                    "shared/src/commonMain/kotlin/vink/mobile/shared/{}/Api.kt",
+                    layer.replace('.', "/")
+                ),
+                &format!("package vink.mobile.shared.{layer}\n{imports}"),
+            );
+        }
+        let problems = tree.problems();
+        for layer in ["runtime", "ui/reader", "database"] {
+            for (line, root) in [
+                (2, "com.squareup.wire"),
+                (3, "vink.product"),
+                (4, "io.ktor"),
+                (5, "vink.mobile.shared.generated"),
+            ] {
+                let location = format!("{layer}/Api.kt:{line}:");
+                assert!(
+                    problems
+                        .iter()
+                        .any(|p| p.contains(&location) && p.contains(root)),
+                    "{location} expected {root} in {problems:#?}"
+                );
+            }
+        }
+        assert_eq!(problems.len(), 12, "{problems:#?}");
+    }
+
+    #[test]
+    fn data_and_runtime_do_not_depend_on_their_callers() {
+        let tree = Tree::new("direction");
+        tree.file(
+            "shared/src/commonMain/kotlin/vink/mobile/shared/data/Reader.kt",
+            "package vink.mobile.shared.data\n\
+             import vink.mobile.core.reader.ReaderOutcome\n\
+             import vink.mobile.shared.runtime.*\n\
+             import vink.ui.VinkTheme\n\
+             import vink.patterns.*\n\
+             import androidx.compose.runtime.Composable\n",
+        );
+        tree.file(
+            "shared/src/commonMain/kotlin/vink/mobile/shared/runtime/Read.kt",
+            "package vink.mobile.shared.runtime\n\
+             import vink.mobile.shared.data.ReaderApi\n\
+             import vink.mobile.shared.ui.Screen as Reader\n\
+             import org.jetbrains.compose.resources.DrawableResource\n",
+        );
+        let problems = tree.problems();
+        for expected in [
+            "Reader.kt:3:",
+            "Reader.kt:4:",
+            "Reader.kt:5:",
+            "Reader.kt:6:",
+            "Read.kt:3:",
+            "Read.kt:4:",
+        ] {
+            assert!(
+                problems.iter().any(|p| p.contains(expected)),
+                "{problems:#?}"
+            );
+        }
+        assert_eq!(problems.len(), 6, "{problems:#?}");
+    }
+
+    #[test]
+    fn data_needs_both_its_directory_and_package() {
+        let tree = Tree::new("misplaced");
+        for (dir, package) in [("data", "runtime"), ("runtime", "data")] {
+            tree.file(
+                &format!("shared/src/commonMain/kotlin/vink/mobile/shared/{dir}/Wire.kt"),
+                &format!("package vink.mobile.shared.{package}\nimport com.squareup.wire.*\n"),
+            );
+        }
+        let problems = tree.problems();
+        assert_eq!(
+            problems.iter().filter(|p| p.contains("must match")).count(),
+            2
+        );
+        assert_eq!(
+            problems.iter().filter(|p| p.contains("Wire.kt:2:")).count(),
+            2
+        );
+    }
+
+    #[test]
+    fn wire_references_in_code_are_distinct_from_kdoc_and_literal_text() {
+        let tree = Tree::new("wire");
+        tree.file(
+            "core/src/commonMain/kotlin/vink/mobile/core/Reader.kt",
+            r#"package vink.mobile.core
+import com.squareup.wire.*
+import vink.product.publication.v1.ReaderResponse as WireReader
+/** [com.squareup.wire.ProtoAdapter] and `${"vink.product"}` */
+typealias Adapter = com.squareup.wire.ProtoAdapter<String>
+@com.squareup.wire.WireField(tag = 1, adapter = "com.squareup.wire.ProtoAdapter#STRING")
+val label = """text ${run { com.squareup.wire.ProtoAdapter.STRING }}"""
+"#,
+        );
+        let problems = tree.problems();
+        for line in [2, 3, 5, 6, 7] {
+            assert!(
+                problems
+                    .iter()
+                    .any(|p| p.contains(&format!("Reader.kt:{line}:"))),
+                "{problems:#?}"
+            );
+        }
+        assert_eq!(problems.len(), 5, "{problems:#?}");
     }
 
     #[test]
