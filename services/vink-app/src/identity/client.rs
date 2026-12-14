@@ -689,6 +689,7 @@ impl IdentityClient {
                     code: Some(code.to_owned()),
                     username: Some(username.to_owned()),
                     password: Some(password.to_owned()),
+                    registration_token: None,
                 },
             )
             .map_err(PasswordRegisterError::Call)?;
@@ -1292,6 +1293,7 @@ fn wire_sign_in_from_proto(pb: rpc_pb::SignInResponse) -> Option<WireSignIn> {
                 reason: reason.to_owned(),
             })
         }
+        Outcome::RegistrationRequired(_) => None,
     }
 }
 

@@ -1004,3 +1004,313 @@ async fn recovery_rpc_requires_explicit_fixture_and_returns_no_session(pool: PgP
             .is_err()
     );
 }
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn three_stage_registration_issues_30m_session_preserves_on_username_collision_and_consumes_atomically(
+    pool: PgPool,
+) {
+    let rig = Rig::new(&pool);
+    // Seed an existing account to trigger username collision in Stage 3.
+    let existing_user = Username::parse("taken_writer").unwrap();
+    let existing_pass = Password::parse(PASSWORD).unwrap();
+    let _ = register(&pool, &rig.store, &existing_user, &existing_pass)
+        .await
+        .unwrap()
+        .unwrap();
+
+    // Stage 1: request OTP.
+    let email = "three-stage@example.test";
+    let (status, issued) = rig
+        .rpc(&format!("{PREFIX}/challenges"), json!({"email": email}))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let challenge = issued["challenge"].as_str().unwrap().to_owned();
+    let handle = ChallengeHandle::parse(&challenge).unwrap();
+    let otp = rig.code(&handle, "register_password").await;
+
+    // Stage 2: wrong OTP is rejected without closing the challenge.
+    let wrong_code = if otp.expose() == "000000" { "000001" } else { "000000" };
+    let (status, bad) = rig
+        .rpc(
+            &format!("{PREFIX}/verify"),
+            json!({"challenge": &challenge, "code": wrong_code}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bad["outcome"], "rejected");
+    assert_eq!(bad["reason"], "invalid_code");
+
+    // Stage 2: valid OTP consumes the OTP immediately and issues a 30-minute registration token.
+    let (status, verified) = rig
+        .rpc(
+            &format!("{PREFIX}/verify"),
+            json!({"challenge": &challenge, "code": otp.expose()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(verified["outcome"], "verified");
+    assert_eq!(verified["email"], email);
+    let reg_token = verified["registration_token"].as_str().unwrap().to_owned();
+    assert!(reg_token.starts_with("vink_r1_"));
+
+    // Replaying the consumed OTP is immediately rejected.
+    let (status, replay) = rig
+        .rpc(
+            &format!("{PREFIX}/verify"),
+            json!({"challenge": &challenge, "code": otp.expose()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replay["outcome"], "rejected");
+    assert_eq!(replay["reason"], "challenge_closed");
+
+    // A registration token never authenticates as a Product or Staff session.
+    let (status, verify_cred) = rig
+        .rpc(
+            "/identity/v1/verify-credential",
+            json!({"credential": &reg_token}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(verify_cred["outcome"], "rejected");
+    assert_eq!(verify_cred["reason"], "unknown");
+
+    // Stage 3: username collision rolls back and keeps the registration session usable.
+    let (status, collision) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &reg_token,
+                "username": "taken_writer",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(collision["outcome"], "rejected");
+    assert_eq!(collision["reason"], "username_taken");
+
+    // Stage 3: retry with a free username creates the account, consumes the registration session,
+    // and issues a Product session atomically.
+    let (status, created) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &reg_token,
+                "username": "fresh_writer",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(created["outcome"], "authenticated");
+    let session_cred = created["session"]["credential"].as_str().unwrap();
+    assert!(rig.store.verify(session_cred).await.unwrap().is_ok());
+
+    // Replaying the consumed registration token fails as registration_session_expired.
+    let (status, replay_reg) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &reg_token,
+                "username": "another_writer",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replay_reg["outcome"], "rejected");
+    assert_eq!(replay_reg["reason"], "registration_session_expired");
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn registration_session_expiry_and_revocation_refuse_completion_and_stage2_detects_existing_email(
+    pool: PgPool,
+) {
+    let rig = Rig::new(&pool);
+
+    // 1. Absolute 30m expiry refuses Stage 3 completion without sliding renewal.
+    let (status, issued) = rig
+        .rpc(
+            &format!("{PREFIX}/challenges"),
+            json!({"email": "expired-stage3@example.test"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let challenge = issued["challenge"].as_str().unwrap().to_owned();
+    let otp = rig
+        .code(&ChallengeHandle::parse(&challenge).unwrap(), "register_password")
+        .await;
+    let (_, verified) = rig
+        .rpc(
+            &format!("{PREFIX}/verify"),
+            json!({"challenge": &challenge, "code": otp.expose()}),
+        )
+        .await;
+    let expired_token = verified["registration_token"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "UPDATE registration_sessions
+            SET created_at = clock_timestamp() - interval '31 minutes',
+                expires_at = clock_timestamp() - interval '1 minute'
+          WHERE address = 'expired-stage3@example.test'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, res) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &expired_token,
+                "username": "late_writer",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(res["outcome"], "rejected");
+    assert_eq!(res["reason"], "registration_session_expired");
+
+    // 2. Explicit revocation (email change in Stage 3) invalidates the proof server-side.
+    let (status, issued) = rig
+        .rpc(
+            &format!("{PREFIX}/challenges"),
+            json!({"email": "revoked-stage3@example.test"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let challenge = issued["challenge"].as_str().unwrap().to_owned();
+    let otp = rig
+        .code(&ChallengeHandle::parse(&challenge).unwrap(), "register_password")
+        .await;
+    let (_, verified) = rig
+        .rpc(
+            &format!("{PREFIX}/verify"),
+            json!({"challenge": &challenge, "code": otp.expose()}),
+        )
+        .await;
+    let revoked_token = verified["registration_token"].as_str().unwrap().to_owned();
+    let (status, revoked) = rig
+        .rpc(
+            &format!("{PREFIX}/revoke"),
+            json!({"registration_token": &revoked_token}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(revoked["revoked"], true);
+    let (status, res) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &revoked_token,
+                "username": "changed_email_writer",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(res["outcome"], "rejected");
+    assert_eq!(res["reason"], "registration_session_expired");
+
+    // 3. Stage 1 gives uniform 202 for an existing email; Stage 2 reports already_registered
+    //    only AFTER mailbox ownership is proven, without issuing a registration session.
+    let occupied = "occupied-stage2@example.test";
+    let (h, c) = proof(&pool, &rig.store, &EmailAddress::parse(occupied).unwrap()).await;
+    let _ = rig
+        .store
+        .register_password(
+            &EmailAddress::parse(occupied).unwrap(),
+            &h,
+            &c,
+            &Username::parse("owner_one").unwrap(),
+            &Password::parse(PASSWORD).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let (status, issued) = rig
+        .rpc(&format!("{PREFIX}/challenges"), json!({"email": occupied}))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let challenge = issued["challenge"].as_str().unwrap().to_owned();
+    let otp = rig
+        .code(&ChallengeHandle::parse(&challenge).unwrap(), "register_password")
+        .await;
+    let (status, verify_existing) = rig
+        .rpc(
+            &format!("{PREFIX}/verify"),
+            json!({"challenge": &challenge, "code": otp.expose()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(verify_existing["outcome"], "already_registered");
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn email_otp_sign_in_for_new_email_requires_stage3_in_native_mode_while_legacy_otp_account_signs_in(
+    pool: PgPool,
+) {
+    let rig = Rig::new(&pool);
+
+    // Brand-new email via email-code sign-in in native mode: must NOT create a passwordless account.
+    let new_email = "otp-brand-new@example.test";
+    let (handle, otp) = rig.sign_in_proof(new_email).await;
+    let (status, res) = rig
+        .rpc(
+            "/identity/v1/sign-in/complete",
+            json!({"challenge": handle.encode(), "code": otp.expose()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(res["outcome"], "registration_required");
+    assert_eq!(res["email"], new_email);
+    let reg_token = res["registration_token"].as_str().unwrap().to_owned();
+    assert!(reg_token.starts_with("vink_r1_"));
+    let accounts_count: i64 = sqlx::query_scalar("SELECT count(*) FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(accounts_count, 0, "no passwordless account should be created");
+
+    // That registration token completes Stage 3 cleanly.
+    let (status, completed) = rig
+        .rpc(
+            PREFIX,
+            json!({
+                "registration_token": &reg_token,
+                "username": "from_otp_new",
+                "password": PASSWORD,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(completed["outcome"], "authenticated");
+
+    // Existing legacy OTP-only account (no account_passwords row) still signs in normally via OTP.
+    let legacy_email = "legacy-otp-only@example.test";
+    let legacy_id = Uuid::now_v7();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
+        .bind(legacy_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO account_emails (account_id, address, verified_at) VALUES ($1, $2, now())")
+        .bind(legacy_id)
+        .bind(legacy_email)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let (handle, otp) = rig.sign_in_proof(legacy_email).await;
+    let (status, res) = rig
+        .rpc(
+            "/identity/v1/sign-in/complete",
+            json!({"challenge": handle.encode(), "code": otp.expose()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(res["outcome"], "authenticated");
+    assert_eq!(res["subject"]["id"], legacy_id.to_string());
+}

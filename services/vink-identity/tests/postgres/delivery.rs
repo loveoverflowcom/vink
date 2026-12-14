@@ -634,7 +634,7 @@ async fn prune_deletes_only_closed_records(pool: PgPool) {
             .unwrap()
         {
             SignInOutcome::Authenticated(session) => sessions.push(session),
-            SignInOutcome::Rejected(reason) => panic!("{reason:?}"),
+            other => panic!("{other:?}"),
         }
     }
     let open = rig.challenge("dang.mo@vi-du.vn").await;

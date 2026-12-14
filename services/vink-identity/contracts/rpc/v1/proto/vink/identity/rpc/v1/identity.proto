@@ -46,6 +46,8 @@ enum ChallengeRejection {
 enum RegisterPasswordRejection {
   REGISTER_PASSWORD_REJECTION_UNSPECIFIED = 0;
   REGISTER_PASSWORD_REJECTION_USERNAME_TAKEN = 1;
+  REGISTER_PASSWORD_REJECTION_REGISTRATION_SESSION_EXPIRED = 2;
+  REGISTER_PASSWORD_REJECTION_EMAIL_ALREADY_REGISTERED = 3;
 }
 
 // Rejection reason in a 200 OK password sign-in response.
@@ -160,11 +162,18 @@ message SignInRejected {
   ChallengeRejection reason = 1;
 }
 
+message SignInRegistrationRequired {
+  string registration_token = 1;
+  string email = 2;
+  string expires_at_rfc3339 = 3;
+}
+
 // Response payload for POST /identity/v1/sign-in/complete.
 message SignInResponse {
   oneof outcome {
     SignInAuthenticated authenticated = 1;
     SignInRejected rejected = 2;
+    SignInRegistrationRequired registration_required = 3;
   }
 }
 
@@ -223,6 +232,43 @@ message StaffMemberByEmailResponse {
   optional Subject subject = 1;
 }
 
+// Request payload for POST /identity/v1/password/register/verify.
+message VerifyRegistrationRequest {
+  optional string challenge = 1;
+  optional string code = 2;
+}
+
+message VerifyRegistrationVerified {
+  string registration_token = 1;
+  string email = 2;
+  string expires_at_rfc3339 = 3;
+}
+
+message VerifyRegistrationAlreadyRegistered {}
+
+message VerifyRegistrationRejected {
+  ChallengeRejection reason = 1;
+}
+
+// Response payload for POST /identity/v1/password/register/verify.
+message VerifyRegistrationResponse {
+  oneof outcome {
+    VerifyRegistrationVerified verified = 1;
+    VerifyRegistrationAlreadyRegistered already_registered = 2;
+    VerifyRegistrationRejected rejected = 3;
+  }
+}
+
+// Request payload for POST /identity/v1/password/register/revoke.
+message RevokeRegistrationRequest {
+  optional string registration_token = 1;
+}
+
+// Response payload for POST /identity/v1/password/register/revoke.
+message RevokeRegistrationResponse {
+  bool revoked = 1;
+}
+
 // Request payload for POST /identity/v1/password/register.
 message RegisterPasswordRequest {
   optional string email = 1;
@@ -230,6 +276,7 @@ message RegisterPasswordRequest {
   optional string code = 3;
   optional string username = 4;
   optional string password = 5;
+  optional string registration_token = 6;
 }
 
 message RegisterPasswordAuthenticated {

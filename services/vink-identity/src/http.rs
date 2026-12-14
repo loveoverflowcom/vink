@@ -22,16 +22,19 @@ use crate::contract::{
     AuthenticationFactor, CONTRACT, Capabilities, ChallengeIssued, ChallengeRejection,
     ContractError, EmailChangeChallengeRequest, EmailChangeCompleteRequest, EmailChangeResponse,
     IssuedSession, MAX_PASSWORD_BODY_BYTES, Operations, RegisterPasswordRejection,
-    RegisterPasswordRequest, RegisterPasswordResponse, RevokeSessionRequest, RevokeSessionResponse,
-    SessionPurpose, SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection,
-    SignInPasswordRequest, SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest,
-    VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
+    RegisterPasswordRequest, RegisterPasswordResponse, RevokeRegistrationRequest,
+    RevokeRegistrationResponse, RevokeSessionRequest, RevokeSessionResponse, SessionPurpose,
+    SignInChallengeRequest, SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest,
+    SignInPasswordResponse, SignInResponse, StaffMemberByEmailRequest, VerifiedEmail,
+    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
+    VerifyRegistrationResponse,
 };
 use crate::delivery;
-use crate::email_code::{ChallengeHandle, Code, EmailAddress};
+use crate::email_code::{ChallengeHandle, Code, EmailAddress, RegistrationToken};
 use crate::outcome::{
     ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession, PasswordRegistrationError,
     PasswordSignInRejection, SignInOutcome, StaffSignInRejection, StaffSignInStart,
+    VerifyRegistrationOutcome,
 };
 use crate::password::{Password, Username};
 use crate::persistence::{SchemaState, role_is_privileged, schema_state};
@@ -168,6 +171,14 @@ pub fn router(state: IdentityState) -> Router {
         .route(
             "/identity/v1/password/register/challenges",
             post(registration_challenge),
+        )
+        .route(
+            "/identity/v1/password/register/verify",
+            post(verify_registration),
+        )
+        .route(
+            "/identity/v1/password/register/revoke",
+            post(revoke_registration),
         )
         .route(
             "/identity/v1/password/reset/challenges",
@@ -435,6 +446,17 @@ async fn sign_in_complete(
                         factors,
                     }
                 }
+                SignInOutcome::RegistrationRequired(reg) => {
+                    tracing::info!(
+                        registration_session = %reg.session_id,
+                        "email sign-in verified new mailbox; registration session issued"
+                    );
+                    SignInResponse::RegistrationRequired {
+                        registration_token: reg.token.encode(),
+                        email: reg.email,
+                        expires_at: reg.expires_at,
+                    }
+                }
                 SignInOutcome::Rejected(reason) => SignInResponse::Rejected { reason },
             }
         } else {
@@ -690,6 +712,88 @@ async fn registration_challenge(
     .await
 }
 
+async fn verify_registration(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: VerifyRegistrationRequest = wire::read_body::<
+            VerifyRegistrationRequest,
+            rpc_pb::VerifyRegistrationRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCodeAndPassword)?;
+        let code = Code::parse(request.code.expose()).ok_or(ContractError::InvalidCode)?;
+        let answer = if let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) {
+            match authority.verify_registration(&handle, &code).await? {
+                VerifyRegistrationOutcome::Verified(reg) => {
+                    tracing::info!(
+                        registration_session = %reg.session_id,
+                        "registration mailbox verified; 30-minute registration session issued"
+                    );
+                    VerifyRegistrationResponse::Verified {
+                        registration_token: reg.token.encode(),
+                        email: reg.email,
+                        expires_at: reg.expires_at,
+                    }
+                }
+                VerifyRegistrationOutcome::AlreadyRegistered => {
+                    VerifyRegistrationResponse::AlreadyRegistered
+                }
+                VerifyRegistrationOutcome::Rejected(reason) => {
+                    VerifyRegistrationResponse::Rejected { reason }
+                }
+            }
+        } else {
+            VerifyRegistrationResponse::Rejected {
+                reason: ChallengeRejection::ChallengeClosed,
+            }
+        };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::VerifyRegistrationResponse::from,
+        ))
+    })
+    .await
+}
+
+async fn revoke_registration(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: RevokeRegistrationRequest = wire::read_body::<
+            RevokeRegistrationRequest,
+            rpc_pb::RevokeRegistrationRequest,
+            _,
+        >(&headers, body, TryInto::try_into)
+        .await?;
+        let authority = &state.inner.authority;
+        authority.require(Method::EmailCodeAndPassword)?;
+        let revoked = if let Some(token) =
+            RegistrationToken::parse(request.registration_token.expose())
+        {
+            authority.revoke_registration(&token).await?
+        } else {
+            false
+        };
+        let answer = RevokeRegistrationResponse { revoked };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &answer,
+            rpc_pb::RevokeRegistrationResponse::from,
+        ))
+    })
+    .await
+}
+
 async fn register_password(
     State(state): State<IdentityState>,
     headers: HeaderMap,
@@ -709,42 +813,108 @@ async fn register_password(
         .await?;
         let authority = &state.inner.authority;
         authority.require(Method::EmailCodeAndPassword)?;
-        let address =
-            EmailAddress::parse(request.email.expose()).ok_or(ContractError::InvalidEmail)?;
-        let handle = ChallengeHandle::parse(request.challenge.expose())
-            .ok_or(ContractError::ChallengeClosed)?;
-        let code = Code::parse(request.code.expose()).ok_or(ContractError::InvalidCode)?;
         let username = Username::parse(request.username.expose())
             .map_err(|_| ContractError::InvalidUsername)?;
         let password = Password::parse(request.password.expose())
             .map_err(|_| ContractError::InvalidPassword)?;
 
-        let answer = match authority
-            .register_password(&address, &handle, &code, &username, &password)
-            .await?
-        {
-            Ok(session) => {
-                tracing::info!(
-                    session = %session.session_id,
-                    subject = %session.account_id,
-                    "password account registered and session issued"
-                );
-                RegisterPasswordResponse::Authenticated {
-                    subject: subject(session.account_id),
-                    authenticated_at: session.authenticated_at,
-                    session: issued_session(&session),
+        let answer = if let Some(raw_token) = request.registration_token.as_ref() {
+            if let Some(token) = RegistrationToken::parse(raw_token.expose()) {
+                match authority
+                    .complete_registration(&token, &username, &password)
+                    .await?
+                {
+                    Ok(session) => {
+                        tracing::info!(
+                            session = %session.session_id,
+                            subject = %session.account_id,
+                            "password account registered via registration session"
+                        );
+                        RegisterPasswordResponse::Authenticated {
+                            subject: subject(session.account_id),
+                            authenticated_at: session.authenticated_at,
+                            session: issued_session(&session),
+                        }
+                    }
+                    Err(PasswordRegistrationError::RegistrationSessionExpired) => {
+                        RegisterPasswordResponse::Rejected {
+                            reason: RegisterPasswordRejection::RegistrationSessionExpired,
+                        }
+                    }
+                    Err(PasswordRegistrationError::EmailAlreadyOwned) => {
+                        RegisterPasswordResponse::Rejected {
+                            reason: RegisterPasswordRejection::EmailAlreadyRegistered,
+                        }
+                    }
+                    Err(PasswordRegistrationError::UsernameTaken) => {
+                        RegisterPasswordResponse::Rejected {
+                            reason: RegisterPasswordRejection::UsernameTaken,
+                        }
+                    }
+                    Err(
+                        PasswordRegistrationError::InvalidCode
+                        | PasswordRegistrationError::ChallengeClosed,
+                    ) => RegisterPasswordResponse::Rejected {
+                        reason: RegisterPasswordRejection::RegistrationSessionExpired,
+                    },
+                }
+            } else {
+                RegisterPasswordResponse::Rejected {
+                    reason: RegisterPasswordRejection::RegistrationSessionExpired,
                 }
             }
-            Err(PasswordRegistrationError::InvalidCode) => return Err(ContractError::InvalidCode),
-            // Keep the public refusal neutral. The owned-mailbox case and an unusable
-            // proof share the wire answer, but only valid proof reaches ownership handling.
-            Err(
-                PasswordRegistrationError::ChallengeClosed
-                | PasswordRegistrationError::EmailAlreadyOwned,
-            ) => return Err(ContractError::ChallengeClosed),
-            Err(PasswordRegistrationError::UsernameTaken) => RegisterPasswordResponse::Rejected {
-                reason: RegisterPasswordRejection::UsernameTaken,
-            },
+        } else {
+            // Legacy single-step compatibility path (email + challenge + code).
+            let raw_email = request
+                .email
+                .as_ref()
+                .ok_or(ContractError::MalformedRequest)?;
+            let raw_challenge = request
+                .challenge
+                .as_ref()
+                .ok_or(ContractError::MalformedRequest)?;
+            let raw_code = request
+                .code
+                .as_ref()
+                .ok_or(ContractError::MalformedRequest)?;
+            let address =
+                EmailAddress::parse(raw_email.expose()).ok_or(ContractError::InvalidEmail)?;
+            let handle = ChallengeHandle::parse(raw_challenge.expose())
+                .ok_or(ContractError::ChallengeClosed)?;
+            let code = Code::parse(raw_code.expose()).ok_or(ContractError::InvalidCode)?;
+
+            match authority
+                .register_password(&address, &handle, &code, &username, &password)
+                .await?
+            {
+                Ok(session) => {
+                    tracing::info!(
+                        session = %session.session_id,
+                        subject = %session.account_id,
+                        "password account registered and session issued"
+                    );
+                    RegisterPasswordResponse::Authenticated {
+                        subject: subject(session.account_id),
+                        authenticated_at: session.authenticated_at,
+                        session: issued_session(&session),
+                    }
+                }
+                Err(PasswordRegistrationError::InvalidCode) => {
+                    return Err(ContractError::InvalidCode);
+                }
+                // Keep the public refusal neutral. The owned-mailbox case and an unusable
+                // proof share the wire answer, but only valid proof reaches ownership handling.
+                Err(
+                    PasswordRegistrationError::ChallengeClosed
+                    | PasswordRegistrationError::EmailAlreadyOwned
+                    | PasswordRegistrationError::RegistrationSessionExpired,
+                ) => return Err(ContractError::ChallengeClosed),
+                Err(PasswordRegistrationError::UsernameTaken) => {
+                    RegisterPasswordResponse::Rejected {
+                        reason: RegisterPasswordRejection::UsernameTaken,
+                    }
+                }
+            }
         };
         Ok(wire::encode_success(
             StatusCode::OK,
@@ -2170,6 +2340,7 @@ mod tests {
                 code: Some(pw_reg["code"].as_str().unwrap().to_owned()),
                 username: Some(pw_reg["username"].as_str().unwrap().to_owned()),
                 password: Some(pw_reg["password"].as_str().unwrap().to_owned()),
+                registration_token: None,
             },
         );
         for name in [
@@ -2692,6 +2863,21 @@ mod tests {
                 "application/protobuf",
             ),
             pb_post(
+                "/identity/v1/password/register/verify",
+                &rpc_pb::VerifyRegistrationRequest {
+                    challenge: Some("fixture-challenge".into()),
+                    code: Some("123456".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/register/revoke",
+                &rpc_pb::RevokeRegistrationRequest {
+                    registration_token: Some("vink_r1_fixture".into()),
+                },
+                "application/protobuf",
+            ),
+            pb_post(
                 "/identity/v1/password/register",
                 &rpc_pb::RegisterPasswordRequest {
                     email: Some("writer@example.test".into()),
@@ -2699,6 +2885,19 @@ mod tests {
                     code: Some("123456".into()),
                     username: Some("writer_01".into()),
                     password: Some("fixture-password-value".into()),
+                    registration_token: None,
+                },
+                "application/protobuf",
+            ),
+            pb_post(
+                "/identity/v1/password/register",
+                &rpc_pb::RegisterPasswordRequest {
+                    email: None,
+                    challenge: None,
+                    code: None,
+                    username: Some("writer_01".into()),
+                    password: Some("fixture-password-value".into()),
+                    registration_token: Some("vink_r1_fixture".into()),
                 },
                 "application/protobuf",
             ),
@@ -2813,6 +3012,9 @@ mod tests {
                 );
             } else if uri == "/identity/v1/sessions/revoke" {
                 let revoked = rpc_pb::RevokeSessionResponse::decode(bytes).unwrap();
+                assert!(!revoked.revoked);
+            } else if uri == "/identity/v1/password/register/revoke" {
+                let revoked = rpc_pb::RevokeRegistrationResponse::decode(bytes).unwrap();
                 assert!(!revoked.revoked);
             } else {
                 assert!(!bytes.is_empty(), "empty protobuf body on {uri}");

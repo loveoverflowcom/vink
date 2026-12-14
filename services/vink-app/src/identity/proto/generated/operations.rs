@@ -184,6 +184,34 @@ pub const IDENTITY_RPC_IDENTITY_PASSWORD_REGISTER_CHALLENGES: OperationMeta = Op
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_PASSWORD_REGISTER_REVOKE: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.password_register_revoke",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/password/register/revoke",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.RevokeRegistrationRequest"),
+    proto_response: "vink.identity.rpc.v1.RevokeRegistrationResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
+pub const IDENTITY_RPC_IDENTITY_PASSWORD_REGISTER_VERIFY: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.password_register_verify",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/password/register/verify",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.VerifyRegistrationRequest"),
+    proto_response: "vink.identity.rpc.v1.VerifyRegistrationResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(8192),
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_PASSWORD_RESET_CHALLENGES: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.password_reset_challenges",
     domain: "identity",

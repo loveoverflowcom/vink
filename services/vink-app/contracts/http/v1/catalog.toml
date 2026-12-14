@@ -3781,6 +3781,52 @@ max_request_bytes = 8192
 cacheable = false
 
 [[operation]]
+operation_id = "identity-rpc.identity.password_register_verify"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/register/verify"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.VerifyRegistrationRequest"
+proto_response = "vink.identity.rpc.v1.VerifyRegistrationResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 8192
+cacheable = false
+
+[[operation]]
+operation_id = "identity-rpc.identity.password_register_revoke"
+domain = "identity"
+owner = "services/vink-identity/src/http.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/password/register/revoke"
+admission = "Unix socket; UID caller được cấu hình; no-store"
+fixtures = ["error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.RevokeRegistrationRequest"
+proto_response = "vink.identity.rpc.v1.RevokeRegistrationResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 8192
+cacheable = false
+
+[[operation]]
 operation_id = "identity-rpc.identity.password_reset_challenges"
 domain = "identity"
 owner = "services/vink-identity/src/http.rs"

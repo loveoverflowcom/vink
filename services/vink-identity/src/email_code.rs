@@ -60,6 +60,10 @@ const SESSION_PREFIX: &str = "vink_s1_";
 /// purposes existed strips only `vink_s1_`, and even a `vink_s1_` + staff secret forgery hashes
 /// into the product domain, which matches no stored staff row.
 const STAFF_SESSION_PREFIX: &str = "vink_t1_";
+/// Short-lived (30m fixed) registration session token issued after proving mailbox ownership.
+/// Separate prefix and hash domain from Product (`vink_s1_`) and Staff (`vink_t1_`) sessions so it
+/// can never authenticate a Product or Staff request.
+const REGISTRATION_SESSION_PREFIX: &str = "vink_r1_";
 const CHALLENGE_PREFIX: &str = "vink_c1.";
 
 /// Limits of the spike. Values follow the cited guidance where one exists (NIST SP 800-63B-4:
@@ -67,6 +71,8 @@ const CHALLENGE_PREFIX: &str = "vink_c1.";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
     pub challenge_ttl: Duration,
+    /// Absolute lifetime of a verified-email registration session (Stage 2 → Stage 3); never sliding.
+    pub registration_session_ttl: Duration,
     /// Wrong codes allowed per challenge; the next wrong code closes it.
     pub max_attempts: i32,
     /// Challenges per address within [`Policy::throttle_window`], any purpose except the Staff
@@ -108,6 +114,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             challenge_ttl: Duration::minutes(10),
+            registration_session_ttl: Duration::minutes(30),
             max_attempts: 5,
             max_challenges_per_window: 3,
             max_staff_codes_per_window: 10,
@@ -355,6 +362,50 @@ impl fmt::Debug for SessionCredential {
     }
 }
 
+/// An opaque 256-bit registration session token issued after proving mailbox control (Stage 2 or
+/// email-code sign-in for a brand-new address). Bound to one verified email, fixed 30-minute
+/// absolute expiry, and authorized *only* to complete account registration — never parsed or
+/// accepted by [`SessionCredential`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct RegistrationToken([u8; SECRET_BYTES]);
+
+impl RegistrationToken {
+    pub fn generate() -> Result<Self, RandomUnavailable> {
+        let mut secret = [0; SECRET_BYTES];
+        random(&mut secret)?;
+        Ok(Self(secret))
+    }
+
+    /// `vink_r1_<base64url>`; anything else (including Product/Staff session credentials) is rejected.
+    pub fn parse(raw: &str) -> Option<Self> {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(raw.strip_prefix(REGISTRATION_SESSION_PREFIX)?)
+            .ok()?;
+        Some(Self(bytes.try_into().ok()?))
+    }
+
+    pub fn encode(&self) -> String {
+        format!(
+            "{REGISTRATION_SESSION_PREFIX}{}",
+            URL_SAFE_NO_PAD.encode(self.0)
+        )
+    }
+
+    /// Lookup key in `registration_sessions.token_hash`, isolated by its own hash domain.
+    pub fn hash(&self) -> [u8; 32] {
+        let mut hasher = Sha256::new();
+        hasher.update(b"vink-identity/registration-session/v1\0");
+        hasher.update(self.0);
+        hasher.finalize().into()
+    }
+}
+
+impl fmt::Debug for RegistrationToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("RegistrationToken(<redacted>)")
+    }
+}
+
 /// The stored state of a challenge when a code arrives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ChallengeState {
@@ -534,6 +585,29 @@ mod tests {
             "product hashing is unchanged for every session issued before #744"
         );
         assert!(!format!("{staff:?}").contains(&encoded[8..]));
+    }
+
+    #[test]
+    fn registration_tokens_have_their_own_prefix_and_hash_domain() {
+        let token = RegistrationToken::generate().unwrap();
+        let encoded = token.encode();
+        assert!(encoded.starts_with("vink_r1_"));
+        assert_eq!(encoded.len(), "vink_r1_".len() + 43);
+        assert_eq!(RegistrationToken::parse(&encoded), Some(token.clone()));
+        assert_eq!(SessionCredential::parse(&encoded), None);
+        let forged_product = encoded.replacen("vink_r1_", "vink_s1_", 1);
+        let product = SessionCredential::parse(&forged_product).unwrap();
+        assert_ne!(product.hash(), token.hash());
+        assert_eq!(RegistrationToken::parse(&forged_product), None);
+        assert!(!format!("{token:?}").contains(&encoded[8..]));
+        for bad in [
+            "",
+            "vink_r1_",
+            &encoded[..encoded.len() - 1],
+            &encoded.replace("vink_r1_", "vink_t1_"),
+        ] {
+            assert_eq!(RegistrationToken::parse(bad), None, "{bad:?}");
+        }
     }
 
     /// Every reachable state × answer within the attempt bound (a finite exhaustive check).
