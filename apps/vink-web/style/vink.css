@@ -420,6 +420,9 @@ a {
 /* Every field in this surface is required; the native accessibility state carries that fact. */
 .vk-account-form .vk-ui-field__required { display: none; }
 /* The button's reserved spinner and aria-describedby carry progress without moving the form. */
+/* A concurrent submit also disables resend. Keep its explanation accessible
+   without adding a line above the pending submit button. */
+#password-register:has(#password-register-submit[aria-busy="true"]) #registration-resend-note,
 :is(.vk-account, .vk-auth-entry) .vk-ui-action:has(> [aria-busy="true"]) > .vk-ui-action__note {
   position: absolute;
   inline-size: 1px;
