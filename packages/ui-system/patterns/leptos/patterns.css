@@ -945,6 +945,7 @@
       display: block;
       /* At 320px with 200% text, “giá cao” needs 120px of a 132px tile. */
       padding: 8px 6px;
+      align-content: center;
       text-align: center;
       line-height: var(--vk-type-title-line-height);
     }
