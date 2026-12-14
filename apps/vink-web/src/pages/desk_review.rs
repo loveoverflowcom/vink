@@ -742,6 +742,10 @@ fn review_content(
     let groups = history_projection(&data, index, main_decision);
     let mut steps = Vec::new();
     let history = (!groups.is_empty()).then(|| {
+        let count = groups
+            .iter()
+            .map(|group| group.entries.len())
+            .sum::<usize>();
         let rows = groups
             .into_iter()
             .flat_map(|group| {
@@ -763,7 +767,10 @@ fn review_content(
                 row
             })
             .collect_view();
-        view! { <ol class="vk-review-history__entries">{rows}</ol> }.into_any()
+        (
+            count,
+            view! { <ol class="vk-review-history__entries">{rows}</ol> }.into_any(),
+        )
     });
     revision_review(
         &data,
@@ -1181,7 +1188,7 @@ fn revision_review(
     decision: Option<&AuthorWorkDecision>,
     actions: AppealActions,
     exact: bool,
-    history: Option<AnyView>,
+    history: Option<(usize, AnyView)>,
     mut steps: Vec<StepInfo>,
 ) -> AnyView {
     let revision: &AuthorRevision = &data.state.revisions[index];
@@ -1363,12 +1370,14 @@ fn revision_review(
     } else {
         ButtonVariant::Filled
     };
-    let history = history.map(|rows| view! {
+    let history = history.map(|(count, rows)| view! {
         <div class="vk-review-history">
             <Button id="desk-review-history-toggle" variant=ButtonVariant::Text leading=IconName::History
                 expanded=Signal::derive(move || actions.history_open.get())
                 on_press=move |_| actions.history_open.update(|open| *open = !*open)>
-                "Lịch sử"<span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore /></span>
+                <span>"Lịch sử kiểm duyệt"</span>
+                <span class="vk-review-history__count">{format!("{count} mục")}</span>
+                <span class="vk-review__chevron" aria-hidden="true"><vink_ui::Icon name=IconName::ExpandMore /></span>
             </Button>
             <section id="desk-review-history" class="vk-review-history__panel" aria-label="Lịch sử kiểm duyệt"
                 hidden=move || !actions.history_open.get()>
@@ -1523,6 +1532,9 @@ fn AppealStep(step: StepInfo, actions: AppealActions, exact: bool) -> impl IntoV
             </div>
             <p class="vk-review-step__context">
                 <span>{label}</span><span aria-hidden="true">"·"</span><span>{title}</span>
+            </p>
+            <p class="vk-review-step__help">
+                "Người duyệt sẽ xem lại đúng quyết định này. Bạn có thể nói thêm vì sao bạn nghĩ tác phẩm phù hợp."
             </p>
             <AppealField target actions />
             <div id="appeal-actions" class="vk-review-actions">
@@ -1780,7 +1792,9 @@ mod tests {
             "{html}"
         );
         assert!(
-            text.contains("Yêu cầu xem xét lại") && text.contains("Gửi yêu cầu"),
+            text.contains("Yêu cầu xem xét lại")
+                && text.contains("Người duyệt sẽ xem lại đúng quyết định này.")
+                && text.contains("Gửi yêu cầu"),
             "{text}"
         );
         assert!(

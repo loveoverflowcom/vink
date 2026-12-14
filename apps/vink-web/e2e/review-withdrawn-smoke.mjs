@@ -355,7 +355,8 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const historySelector = '#desk-review-history';
   const historyToggle = '#desk-review-history-toggle';
   const historyOpen = `(document.querySelector('${historySelector}') && !document.querySelector('${historySelector}').hidden)`;
-  check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'), t=document.querySelector('${historyToggle}'); return d && d.hidden && t.textContent.includes('Lịch sử') && t.querySelector('[data-icon="history"]'); })()`),
+  check(await page.eval(`(() => { const d=document.querySelector('${historySelector}'), t=document.querySelector('${historyToggle}'); return d && d.hidden && t.textContent.includes('Lịch sử kiểm duyệt')
+      && t.querySelector('.vk-review-history__count')?.textContent === d.querySelectorAll('.vk-review-history__entry').length + ' mục' && t.querySelector('[data-icon="history"]'); })()`),
     '#706 newer decision is in a collapsed history for the old exact target');
   const historyPresentation = await page.eval(`(() => { const t=document.querySelector('${historyToggle}'), c=t.querySelector('.vk-review__chevron'); return {chevron:!!c.querySelector('[data-icon="expand-more"]'), height:t.getBoundingClientRect().height, rotation:new DOMMatrixReadOnly(getComputedStyle(c).transform).m11}; })()`);
   check(historyPresentation.chevron && historyPresentation.height >= 44 && historyPresentation.rotation > 0.99,
