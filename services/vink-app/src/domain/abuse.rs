@@ -184,6 +184,12 @@ pub const REGISTER_CHALLENGE: RateLimit = RateLimit {
     ..SIGN_IN_CHALLENGE
 };
 
+/// Answering registration verification codes: caps guessing across challenges independently of login.
+pub const REGISTER_VERIFY: RateLimit = RateLimit {
+    bucket: "password.register.verify",
+    ..SIGN_IN_COMPLETE
+};
+
 /// Answering codes: each challenge allows 5 attempts; this caps guessing across challenges.
 pub const SIGN_IN_COMPLETE: RateLimit = RateLimit {
     bucket: "sign_in.complete",

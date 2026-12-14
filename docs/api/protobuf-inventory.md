@@ -4,19 +4,19 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **220 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **224 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
 | Phân nhóm | Số lượng |
 | --- | ---: |
-| Surface `identity-rpc` | 24 |
+| Surface `identity-rpc` | 26 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 126 |
+| Surface `product` | 128 |
 | Surface `staff` | 57 |
 | Nhóm `PR-01` | 2 |
-| Nhóm `PR-02` | 37 |
-| Nhóm `PR-03` | 45 |
+| Nhóm `PR-02` | 39 |
+| Nhóm `PR-03` | 47 |
 | Nhóm `PR-04` | 34 |
 | Nhóm `PR-05` | 45 |
 | Nhóm `PR-06` | 57 |
@@ -24,7 +24,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 197 |
+| Trạng thái `protobuf_dual` | 201 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -52,6 +52,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `identity-rpc.identity.email_verified` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_register` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_register_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_register_revoke` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
+| `identity-rpc.identity.password_register_verify` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_reset_challenges` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_reset_complete` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
 | `identity-rpc.identity.password_reset_status` | `identity-rpc` | `vink-identity` | `vink-app` | `PR-02` | `protobuf_dual` | vink/identity/rpc/v1/identity.proto |
@@ -88,6 +90,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.auth.principal` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.register` | `product` | `vink-app` | `compat-web-legacy` | `PR-03` | `compat_alias_pending_retire` | Đường dẫn tương thích cho bundle Web cũ trong cửa sổ rollback (#824); đối soát gỡ bỏ ở PR 03/04 |
 | `product.auth.registration_challenge` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.registration_session_revoke` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.registration_verify` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.reset_challenges` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.reset_complete` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.reset_status` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |

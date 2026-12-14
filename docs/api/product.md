@@ -68,6 +68,22 @@ Chưa đăng nhập, địa chỉ email.
 - Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
 - Fixture: [auth.challenge.response.json](../../services/vink-app/contracts/http/v1/fixtures/auth.challenge.response.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json)
 
+## `DELETE /api/v1/auth/password/register/session`
+
+Hủy phiên đăng ký 30 phút hiện tại khi đổi email, xóa cookie sau xác nhận.
+
+- `product.auth.registration_session_revoke` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
+- Fixture: [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json)
+
+## `POST /api/v1/auth/password/register/verify`
+
+Chưa đăng nhập, cookie thử thách đăng ký và mã 6 số.
+
+- `product.auth.registration_verify` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth.rs)
+- Bộ lọc test: `sign_in_keeps_secrets_in_host_cookies_and_never_grants_by_itself`
+- Fixture: [auth.complete.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.complete.request.json), [auth.registration.verified.json](../../services/vink-app/contracts/http/v1/fixtures/auth.registration.verified.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.email_already_registered.json](../../services/vink-app/contracts/http/v1/fixtures/error.email_already_registered.json), [error.already_signed_in.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_signed_in.json)
+
 ## `POST /api/v1/auth/password/reset/challenges`
 
 Địa chỉ email (chỉ mở trong fixture khôi phục).

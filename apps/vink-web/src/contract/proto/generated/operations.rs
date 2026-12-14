@@ -170,6 +170,34 @@ pub const PRODUCT_AUTH_REGISTRATION_CHALLENGE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_AUTH_REGISTRATION_SESSION_REVOKE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.registration_session_revoke",
+    domain: "auth",
+    surface: "product",
+    method: "DELETE",
+    path_template: "/api/v1/auth/password/register/session",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: None,
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_REGISTRATION_VERIFY: OperationMeta = OperationMeta {
+    operation_id: "product.auth.registration_verify",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/password/register/verify",
+    proto_schema: "vink/product/auth/v1/auth.proto",
+    proto_request: Some("vink.product.auth.v1.VerifyRegistrationCodeRequest"),
+    proto_response: "vink.product.auth.v1.RegistrationVerified",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
 pub const PRODUCT_AUTH_RESET_CHALLENGES: OperationMeta = OperationMeta {
     operation_id: "product.auth.reset_challenges",
     domain: "auth",

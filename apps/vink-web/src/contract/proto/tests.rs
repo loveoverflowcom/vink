@@ -94,6 +94,7 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
             state: 0,
             principal_id: None,
             account: None,
+            registration_required: None,
         })
         .is_err()
     );

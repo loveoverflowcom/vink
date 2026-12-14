@@ -22,6 +22,15 @@ pub struct CurrentAccount {
     #[prost(string, optional, tag = "5")]
     pub notification_scope: ::core::option::Option<::prost::alloc::string::String>,
 }
+/// Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode
+/// must finish Stage 3 account setup (username + password) with a 30-minute registration session.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RegistrationRequired {
+    #[prost(string, tag = "1")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub masked_email: ::prost::alloc::string::String,
+}
 /// Session decision returned by session reads and every sign-in or registration success.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SessionState {
@@ -31,6 +40,8 @@ pub struct SessionState {
     pub principal_id: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "3")]
     pub account: ::core::option::Option<CurrentAccount>,
+    #[prost(message, optional, tag = "4")]
+    pub registration_required: ::core::option::Option<RegistrationRequired>,
 }
 /// Request of POST /auth/sign-in/challenges, /auth/password/register/challenges and
 /// /auth/account-deletion/challenges.
@@ -58,6 +69,20 @@ pub struct LoginRequest {
     pub username: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
     pub password: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Request of POST /auth/password/register/verify (Stage 2).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct VerifyRegistrationCodeRequest {
+    #[prost(string, optional, tag = "1")]
+    pub code: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// `200` of Stage 2 email verification. The 30-minute registration token stays in an HttpOnly cookie.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RegistrationVerified {
+    #[prost(string, tag = "1")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub masked_email: ::prost::alloc::string::String,
 }
 /// Request of POST /auth/password/register (and the /auth/register alias).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

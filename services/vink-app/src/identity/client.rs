@@ -230,9 +230,36 @@ pub enum ChallengeRefusal {
     AccountDisabled,
 }
 
+/// A 30-minute registration session issued after proving mailbox control. Handed to the browser
+/// only in an HttpOnly `SameSite=Strict` cookie; never logged.
+#[derive(Clone, PartialEq, Eq)]
+pub struct IssuedRegistrationSession {
+    pub token: String,
+    pub email: String,
+    pub expires_at: OffsetDateTime,
+}
+
+impl std::fmt::Debug for IssuedRegistrationSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IssuedRegistrationSession")
+            .field("token", &"<redacted>")
+            .field("email", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VerifyRegistration {
+    Verified(IssuedRegistrationSession),
+    AlreadyRegistered,
+    Refused(ChallengeRefusal),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignIn {
     Authenticated(IssuedSession),
+    RegistrationRequired(IssuedRegistrationSession),
     Refused(ChallengeRefusal),
 }
 
@@ -240,6 +267,8 @@ pub enum SignIn {
 pub enum PasswordRegisterOutcome {
     Authenticated(IssuedSession),
     UsernameTaken,
+    RegistrationSessionExpired,
+    EmailAlreadyRegistered,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -343,6 +372,27 @@ enum WireSignIn {
         #[serde(default)]
         factors: Vec<String>,
     },
+    RegistrationRequired {
+        registration_token: String,
+        email: String,
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
+    },
+    Rejected {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+enum WireVerifyRegistration {
+    Verified {
+        registration_token: String,
+        email: String,
+        #[serde(with = "time::serde::rfc3339")]
+        expires_at: OffsetDateTime,
+    },
+    AlreadyRegistered,
     Rejected {
         reason: String,
     },
@@ -640,6 +690,20 @@ impl IdentityClient {
                     self.accept_issued(purpose, subject, session).await?,
                 ))
             }
+            WireSignIn::RegistrationRequired {
+                registration_token,
+                email,
+                expires_at,
+            } => {
+                if purpose == SessionPurpose::Staff {
+                    return Err(malformed);
+                }
+                Ok(SignIn::RegistrationRequired(IssuedRegistrationSession {
+                    token: registration_token,
+                    email,
+                    expires_at,
+                }))
+            }
             WireSignIn::Rejected { reason } => Ok(SignIn::Refused(match reason.as_str() {
                 "invalid_code" => ChallengeRefusal::InvalidCode,
                 "challenge_closed" => ChallengeRefusal::ChallengeClosed,
@@ -661,7 +725,127 @@ impl IdentityClient {
         }
     }
 
-    /// `POST /identity/v1/password/register`.
+    /// Stage 2: `POST /identity/v1/password/register/verify`.
+    pub async fn verify_registration(
+        &self,
+        handle: &str,
+        code: &str,
+    ) -> Result<VerifyRegistration, CallError> {
+        let body = self.encode_body(
+            serde_json::json!({ "challenge": handle, "code": code }),
+            rpc_pb::VerifyRegistrationRequest {
+                challenge: Some(handle.to_owned()),
+                code: Some(code.to_owned()),
+            },
+        )?;
+        let (status, media, bytes) = self
+            .call_within(
+                self.write_timeout,
+                Method::POST,
+                "/identity/v1/password/register/verify",
+                body,
+            )
+            .await?;
+        if status != StatusCode::OK {
+            return Err(error_for(status, media, &bytes));
+        }
+        let malformed = CallError::Unavailable(Failure::MalformedResponse);
+        let parsed = match media {
+            Some(RpcCodec::Json) => {
+                serde_json::from_slice::<WireVerifyRegistration>(&bytes).map_err(|_| malformed)?
+            }
+            Some(RpcCodec::Protobuf) => {
+                let pb = rpc_pb::VerifyRegistrationResponse::decode(bytes).map_err(|_| malformed)?;
+                wire_verify_registration_from_proto(pb).ok_or(malformed)?
+            }
+            None => return Err(malformed),
+        };
+        match parsed {
+            WireVerifyRegistration::Verified {
+                registration_token,
+                email,
+                expires_at,
+            } => Ok(VerifyRegistration::Verified(IssuedRegistrationSession {
+                token: registration_token,
+                email,
+                expires_at,
+            })),
+            WireVerifyRegistration::AlreadyRegistered => Ok(VerifyRegistration::AlreadyRegistered),
+            WireVerifyRegistration::Rejected { reason } => {
+                Ok(VerifyRegistration::Refused(match reason.as_str() {
+                    "invalid_code" => ChallengeRefusal::InvalidCode,
+                    "challenge_closed" => ChallengeRefusal::ChallengeClosed,
+                    _ => return Err(malformed),
+                }))
+            }
+        }
+    }
+
+    /// Stage 3: `POST /identity/v1/password/register` using the 30-minute registration token.
+    pub async fn complete_registration_with_token(
+        &self,
+        registration_token: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<PasswordRegisterOutcome, PasswordRegisterError> {
+        if !fits_wire_field(username, MAX_USERNAME_FIELD_BYTES) {
+            return Err(PasswordRegisterError::InvalidUsername);
+        }
+        if !fits_wire_field(password, MAX_PASSWORD_FIELD_BYTES) {
+            return Err(PasswordRegisterError::InvalidPassword);
+        }
+        let body = self
+            .encode_body(
+                serde_json::json!({
+                    "registration_token": registration_token,
+                    "username": username,
+                    "password": password,
+                }),
+                rpc_pb::RegisterPasswordRequest {
+                    email: None,
+                    challenge: None,
+                    code: None,
+                    username: Some(username.to_owned()),
+                    password: Some(password.to_owned()),
+                    registration_token: Some(registration_token.to_owned()),
+                },
+            )
+            .map_err(PasswordRegisterError::Call)?;
+        self.call_register_password(body).await
+    }
+
+    /// `POST /identity/v1/password/register/revoke`: invalidate an open registration session.
+    pub async fn revoke_registration(&self, registration_token: &str) -> Result<bool, CallError> {
+        let body = self.encode_body(
+            serde_json::json!({ "registration_token": registration_token }),
+            rpc_pb::RevokeRegistrationRequest {
+                registration_token: Some(registration_token.to_owned()),
+            },
+        )?;
+        let (status, media, bytes) = self
+            .call_within(
+                self.write_timeout,
+                Method::POST,
+                "/identity/v1/password/register/revoke",
+                body,
+            )
+            .await?;
+        if status != StatusCode::OK {
+            return Err(error_for(status, media, &bytes));
+        }
+        let malformed = CallError::Unavailable(Failure::MalformedResponse);
+        match media {
+            Some(RpcCodec::Json) => serde_json::from_slice::<WireRevoked>(&bytes)
+                .map(|r| r.revoked)
+                .map_err(|_| malformed),
+            Some(RpcCodec::Protobuf) => rpc_pb::RevokeRegistrationResponse::decode(bytes)
+                .map(|r| r.revoked)
+                .map_err(|_| malformed),
+            None => Err(malformed),
+        }
+    }
+
+    /// `POST /identity/v1/password/register` (legacy single-step compatibility).
     pub async fn register_password(
         &self,
         email: &str,
@@ -693,6 +877,13 @@ impl IdentityClient {
                 },
             )
             .map_err(PasswordRegisterError::Call)?;
+        self.call_register_password(body).await
+    }
+
+    async fn call_register_password(
+        &self,
+        body: Vec<u8>,
+    ) -> Result<PasswordRegisterOutcome, PasswordRegisterError> {
         let (status, media, bytes) = self
             .call_within(
                 self.write_timeout,
@@ -725,10 +916,16 @@ impl IdentityClient {
                             expires_at: session.expires_at,
                         }))
                     }
-                    WirePasswordRegister::Rejected { reason } if reason == "username_taken" => {
-                        Ok(PasswordRegisterOutcome::UsernameTaken)
-                    }
-                    _ => Err(malformed),
+                    WirePasswordRegister::Rejected { reason } => match reason.as_str() {
+                        "username_taken" => Ok(PasswordRegisterOutcome::UsernameTaken),
+                        "registration_session_expired" => {
+                            Ok(PasswordRegisterOutcome::RegistrationSessionExpired)
+                        }
+                        "email_already_registered" => {
+                            Ok(PasswordRegisterOutcome::EmailAlreadyRegistered)
+                        }
+                        _ => Err(malformed),
+                    },
                 }
             }
             (422, "invalid_code") => Err(PasswordRegisterError::InvalidCode),
@@ -1293,7 +1490,35 @@ fn wire_sign_in_from_proto(pb: rpc_pb::SignInResponse) -> Option<WireSignIn> {
                 reason: reason.to_owned(),
             })
         }
-        Outcome::RegistrationRequired(_) => None,
+        Outcome::RegistrationRequired(reg) => Some(WireSignIn::RegistrationRequired {
+            registration_token: reg.registration_token,
+            email: reg.email,
+            expires_at: rfc3339(&reg.expires_at_rfc3339)?,
+        }),
+    }
+}
+
+fn wire_verify_registration_from_proto(
+    pb: rpc_pb::VerifyRegistrationResponse,
+) -> Option<WireVerifyRegistration> {
+    use rpc_pb::verify_registration_response::Outcome;
+    match pb.outcome? {
+        Outcome::Verified(v) => Some(WireVerifyRegistration::Verified {
+            registration_token: v.registration_token,
+            email: v.email,
+            expires_at: rfc3339(&v.expires_at_rfc3339)?,
+        }),
+        Outcome::AlreadyRegistered(_) => Some(WireVerifyRegistration::AlreadyRegistered),
+        Outcome::Rejected(rej) => {
+            let reason = match rpc_pb::ChallengeRejection::try_from(rej.reason) {
+                Ok(rpc_pb::ChallengeRejection::InvalidCode) => "invalid_code",
+                Ok(rpc_pb::ChallengeRejection::ChallengeClosed) => "challenge_closed",
+                _ => return None,
+            };
+            Some(WireVerifyRegistration::Rejected {
+                reason: reason.to_owned(),
+            })
+        }
     }
 }
 
@@ -1316,6 +1541,12 @@ fn wire_password_register_from_proto(
         Outcome::Rejected(rej) => {
             let reason = match rpc_pb::RegisterPasswordRejection::try_from(rej.reason) {
                 Ok(rpc_pb::RegisterPasswordRejection::UsernameTaken) => "username_taken",
+                Ok(rpc_pb::RegisterPasswordRejection::RegistrationSessionExpired) => {
+                    "registration_session_expired"
+                }
+                Ok(rpc_pb::RegisterPasswordRejection::EmailAlreadyRegistered) => {
+                    "email_already_registered"
+                }
                 _ => return None,
             };
             Some(WirePasswordRegister::Rejected {

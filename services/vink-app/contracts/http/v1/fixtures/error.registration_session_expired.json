@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "registration_session_expired",
+    "message": "registration verification session expired; verify your email again"
+  }
+}
