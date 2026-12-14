@@ -207,7 +207,7 @@ fn SubmittedScope(target: Target, session: Session, scope: String) -> impl IntoV
     });
     let retry_review = Callback::new(move |()| review_attempt.update(|n| *n += 1));
     view! {
-        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở bản đã gửi…" /> }>
+        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở bản đã gửi…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /> }>
             {move || {
                 let current = content_attempt.get();
                 match content.get() {

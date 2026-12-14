@@ -108,7 +108,7 @@ fn ReaderScope(id: String) -> impl IntoView {
     let reader = api::reader_resource(work_id);
     let status = ResponseStatus::capture();
     view! {
-        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở tác phẩm…" /> }>
+        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở tác phẩm…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /> }>
             {move || {
                 let status = status.clone();
                 Suspend::new(async move {

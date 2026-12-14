@@ -2,7 +2,7 @@ use crate::contract::reputation::{Fault, Score};
 use leptos::prelude::*;
 use vink_ui::{
     Button, ButtonVariant, ExpressiveShape, Icon, IconName, IconSize, Link, LinkVariant,
-    LoadingIndicator, ShapeMark, TooltipIconButton,
+    LoadingView, ShapeMark, TooltipIconButton,
 };
 
 mod board;
@@ -51,7 +51,7 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
         <Show when=move || !matches!(answer.get(), Some(Err(Fault::Disabled | Fault::Hidden)))>
             <div id="profile-an" class="vk-profile-score" role="group" aria-labelledby="profile-score-heading">
                 {move || match answer.get() {
-                    None => view! { <LoadingIndicator label="Đang tải Ấn" /> }.into_any(),
+                    None => view! { <LoadingView label="Đang tải Ấn" /> }.into_any(),
                     Some(Ok(score)) => view! {
                         <div class="vk-profile-metric__value">
                             <ShapeMark shape=ExpressiveShape::Cookie icon=IconName::PenFlight glyph=true />

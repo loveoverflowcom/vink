@@ -19,15 +19,15 @@ async function publicLoading(page, args, check) {
   const held = await holdAnswer(page, 'GET', '/api/v1/works');
   await page.click('#close-public-search');
   check(await held.held() === 200, 'All results waits on the public list provider');
-  const arc = "document.querySelector('[data-testid=discovery-loading] .vk-ui-arc svg')";
-  await page.waitFor(arc, 'public loading gate elapsed');
+  const shimmer = "document.querySelector('[data-testid=discovery-loading] .vk-ui-skeleton--card')";
+  await page.waitFor(shimmer, 'public loading gate elapsed');
   const shell = () => page.eval("JSON.stringify([...document.querySelectorAll('.vk-explore__top, .vk-explore-modes, #bottom-navigation')].map(el=>{const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}))");
   const before = await shell();
   const focus = await page.eval('document.activeElement.id');
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
-  check(await page.eval("getComputedStyle("+arc+").animationName==='vk-ui-spin' && getComputedStyle("+arc+").animationIterationCount==='infinite' && !!"+arc+".closest('[aria-busy=true]') && !document.querySelector('[data-feed-state=loading]')"), 'public results expose their own active MicroArc');
+  check(await page.eval("getComputedStyle("+shimmer+").animationName==='vk-ui-shimmer' && getComputedStyle("+shimmer+").animationIterationCount==='infinite' && !!"+shimmer+".closest('[aria-busy=true]') && !document.querySelector('[data-feed-state=loading]')"), 'public results expose their own active Shimmer');
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  check(await page.eval("getComputedStyle("+arc+").animationIterationCount==='0' || getComputedStyle("+arc+").animationName==='none'"), 'reduced motion leaves a static public indicator');
+  check(await page.eval("getComputedStyle("+shimmer+").animationIterationCount==='0' || getComputedStyle("+shimmer+").animationName==='none'"), 'reduced motion leaves a static public indicator');
   await held.finish();
   await page.waitFor("document.querySelector('#public-results') && !document.querySelector('[data-testid=discovery-loading]')", 'All results releases independently');
   check(before === await shell() && focus === await page.eval('document.activeElement.id'), 'loading and success preserve shell geometry and focus');
@@ -48,7 +48,7 @@ async function appliedFiltersLoading(page, args, check, tag) {
   check(await page.eval(`(() => {
     const pill = document.querySelector('#applied-filters a');
     const placeholder = pill?.querySelector('.vk-applied-tag__placeholder');
-    return placeholder && getComputedStyle(placeholder).animationName === 'none' &&
+    return placeholder && getComputedStyle(placeholder).animationIterationCount === '0' &&
       !pill.innerText.trim() && pill.getAttribute('aria-label') === ${JSON.stringify('Bỏ lọc ' + tag)};
   })()`), 'the pending filter is removable and static under reduced motion');
   await page.capture('tag-filter-loading', { requiredTargets: ['.vk-applied-tag', '.vk-tag-loading-card'] });

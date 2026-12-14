@@ -14,9 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use leptos::prelude::*;
 use vink_ui::{
     ActionState, Button, ButtonVariant, FieldMode, Heading, HeadingLevel, Icon, IconButton,
-    IconName, IconSize, LoadingIndicator, Skeleton, SkeletonShape, TextInput, TypeRole,
+    IconName, IconSize, LoadingVariant, LoadingView, SkeletonShape, TextInput, TypeRole,
 };
-#[cfg(feature = "browser")]
 use vink_ui::{Clock, use_loading_gate};
 
 use super::endorsement::Endorsements;
@@ -499,26 +498,16 @@ fn select_draft_for_copy(editor_id: &str, text: &str) -> bool {
     false
 }
 
-fn discussion_skeleton_visibility(loading: Signal<bool>) -> Signal<bool> {
-    #[cfg(feature = "browser")]
-    {
-        use_loading_gate(loading, Clock::Browser).visible
-    }
-    #[cfg(not(feature = "browser"))]
-    {
-        let _ = loading;
-        Signal::stored(false)
-    }
-}
-
 #[component]
-fn DiscussionSkeleton() -> impl IntoView {
+fn DiscussionSkeleton(slow: Signal<bool>) -> impl IntoView {
     view! {
         <div class="vk-discussion-loading">
-            <p role="status" class="vk-ui-visually-hidden">"Đang tải nhận xét…"</p>
+            <p role="status" class:vk-ui-visually-hidden=move || !slow.get()>
+                {move || if slow.get() { "Vẫn đang tải nhận xét…" } else { "Đang tải nhận xét…" }}
+            </p>
             <div class="vk-discussion-skeleton-list grid gap-vk-3" aria-hidden="true">
-                <Skeleton shape=SkeletonShape::Card />
-                <Skeleton shape=SkeletonShape::Card />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) radius=vink_ui::Radius::Xl stationary=true />
+                <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) radius=vink_ui::Radius::Xl stationary=true />
             </div>
         </div>
     }
@@ -656,7 +645,7 @@ pub fn Discussion(work_id: String, #[prop(optional)] read_only: bool) -> impl In
     // Reading the resource outside the nested Suspense also suspends the entire reader.
     // Keep its future mounted while the discussion-only gate shows its minimum interval.
     let initial_loading = RwSignal::new(true);
-    let initial_skeleton = discussion_skeleton_visibility(initial_loading.into());
+    let gate = use_loading_gate(initial_loading.into(), Clock::Browser);
     view! {
         <section id="feedback-region" class=DISCUSSION_REGION_CLASS aria-labelledby="feedback-heading"
             data-readonly=read_only.then_some("true")>
@@ -674,8 +663,8 @@ pub fn Discussion(work_id: String, #[prop(optional)] read_only: bool) -> impl In
                     </div>
                 </div>
             })}
-            <Show when=move || initial_skeleton.get()><DiscussionSkeleton /></Show>
-            <div class="vk-discussion-load" hidden=move || initial_skeleton.get()>
+            <Show when=move || gate.visible.get()><DiscussionSkeleton slow=gate.slow /></Show>
+            <div class="vk-discussion-load" hidden=move || gate.visible.get()>
             <Suspense fallback=|| view! {
                 <p role="status" class="vk-ui-visually-hidden">"Đang tải nhận xét…"</p>
             }>
@@ -988,7 +977,7 @@ fn DiscussionLoaded(
             <Show when=move || show_mode_surface()>
                 <div class="vk-discussion-mode__status flex items-start gap-[8px] min-w-0 [&>.vk-ui-icon]:shrink-0 [&>.vk-ui-icon]:[margin-block-start:2px]">
                     {move || match mode_kind.get() {
-                        "changing" => view! { <LoadingIndicator /> }.into_any(),
+                        "changing" => view! { <LoadingView size=vink_ui::LoadingSize::Sm /> }.into_any(),
                         "conflict" => view! { <Icon name=IconName::Info size=IconSize::Small /> }.into_any(),
                         "author-closed" => view! { <Icon name=IconName::LockOutline size=IconSize::Small /> }.into_any(),
                         _ => ().into_any(),
@@ -1177,7 +1166,7 @@ fn OwnComments(
                     </div>
                 </Show>
                 <Show when=move || state.read().own.loading && visible_ids.with(Vec::is_empty)>
-                    <crate::ui::PendingRead label="Đang tải nhận xét của bạn…" />
+                    <crate::ui::PendingRead label="Đang tải nhận xét của bạn…" shape=vink_ui::SkeletonShape::ListItem />
                 </Show>
                 <For each=move || visible_ids.get() key=|id| id.clone()
                     children=move |id| {

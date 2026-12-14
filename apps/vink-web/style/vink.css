@@ -662,7 +662,6 @@ a {
 /* R4 (#360 ảnh 07): static skeleton after 300ms delay and a distinct error card. The settled
  * empty discussion is a compact `.vk-empty-state` without a card since #558. */
 .vk-discussion-load:not([hidden]) { display: contents; }
-.vk-discussion-loading .vk-ui-skeleton { animation: none; border-radius: var(--vk-radius-xl); background: var(--vk-surface-container-low); }
 .vk-discussion-state-card,
 .vk-discussion-inline-error {
   display: flex;
@@ -1639,26 +1638,6 @@ a {
   flex: none;
 }
 
-.vk-draft-action-icon--spinner {
-  animation: vk-draft-spin var(--vk-duration-loop) linear infinite;
-}
-
-@keyframes vk-draft-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vk-draft-action-icon--spinner {
-    animation: none;
-  }
-}
-
-:root[data-motion="reduce"] .vk-draft-action-icon--spinner {
-  animation: none;
-}
-
 /* Workspace, Markdown formatting toolbar, Live Preview tokens (#256) and AST Outline C1 (#257). */
 .vk-editor-workspace {
   display: grid;
@@ -1982,7 +1961,7 @@ a {
     animation-iteration-count: 1 !important;
   }
   /* Preserve UIS-03's zero-iteration reduced-motion token for loading primitives. */
-  .vk-ui-arc svg, .vk-ui-edge__bar, .vk-ui-skeleton {
+  .vk-ui-arc svg, .vk-ui-arc__arc, .vk-ui-edge__bar, .vk-ui-skeleton {
     animation-iteration-count: var(--vk-loop-iterations) !important;
   }
 }
@@ -2234,27 +2213,13 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-applied-filter[data-status="problem"] { color: var(--vk-error); }
 .vk-applied-filter[data-status="problem"] .vk-applied-tag { background: var(--vk-error-container); color: var(--vk-on-error-container); }
 .vk-applied-filters__clear { min-block-size: max(var(--vk-density-control-height), var(--vk-size-hit-target)); }
-.vk-applied-tag__placeholder, .vk-tag-loading-card > span {
-  display: block;
-  block-size: 1em;
-  border-radius: var(--vk-radius-full);
-  background: linear-gradient(100deg, var(--vk-surface-container-highest) 25%, var(--vk-surface-container-low) 50%, var(--vk-surface-container-highest) 75%);
-  background-size: 200% 100%;
-}
-.vk-applied-tag__placeholder { inline-size: min(6rem, 40vw); }
+.vk-applied-tag__placeholder { max-inline-size: 40vw; }
 .vk-tag-loading-card {
   display: grid;
   gap: var(--vk-space-3);
   background: var(--vk-surface-container-low);
   border-radius: var(--vk-radius-xl);
   padding: var(--vk-space-4);
-}
-.vk-tag-loading-card > :first-child { inline-size: 55%; }
-@keyframes vk-filter-shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: no-preference) {
-  .vk-applied-tag__placeholder, .vk-tag-loading-card > span {
-    animation: vk-filter-shimmer var(--vk-duration-pulse) linear var(--vk-loop-iterations);
-  }
 }
 .vk-tag-recovery {
   display: flex;
@@ -2580,14 +2545,6 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   color: var(--vk-on-surface);
   background-color: var(--vk-bg-inset);
 }
-.vk-saved-row__action button[aria-busy="true"] > svg { visibility: hidden; }
-.vk-saved-row__progress {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
 .vk-saved-row__action .vk-ui-action__note {
   position: absolute;
   clip-path: inset(50%);
@@ -2866,6 +2823,11 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   justify-items: center;
   gap: var(--vk-space-2);
   color: var(--vk-on-surface-variant);
+}
+.vk-pending-read:has(.vk-ui-skeleton) {
+  grid-template-columns: minmax(0, 36rem);
+  justify-items: stretch;
+  inline-size: 100%;
 }
 .vk-main:has([data-testid="discovery-loading"], [data-feed-state="loading"]),
 .vk-main:has([data-testid="discovery-loading"], [data-feed-state="loading"]) :is(.vk-discovery, #community-stream, .vk-feed-content) {
@@ -3686,11 +3648,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-notif-loading {
   display: grid;
   gap: var(--vk-space-2);
-}
-.vk-notif-loading > span:not(.vk-ui-visually-hidden) {
-  min-block-size: 72px;
-  border-radius: var(--vk-radius-lg);
-  background: var(--vk-surface-container-low);
 }
 .vk-notif-empty > .vk-ui-shape-mark {
   --vk-ui-shape-size: 96px;
@@ -4711,7 +4668,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   pointer-events: none;
 }
 .vk-avatar-skeleton[data-visible="false"] { visibility: hidden; }
-.vk-avatar-skeleton > span { inline-size: 62px; block-size: 62px; border-radius: 50%; background: var(--vk-surface-container-highest); }
 .vk-avatar-picker-unavailable, #avatar-conflict { display: grid; gap: var(--vk-space-2); }
 .vk-avatar-conflict__comparison, .vk-avatar-conflict__actions {
   display: flex;

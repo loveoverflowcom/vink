@@ -148,7 +148,7 @@ fn PublicRegion(read: PublicRead) -> AnyView {
     let retry = move |()| generation.update(|stamp| *stamp += 1);
     view! {
         <Suspense fallback=move || if is_reader { ().into_any() } else {
-            view! { <crate::ui::PendingRead label="Đang tải bộ sưu tập…" /> }.into_any()
+            view! { <crate::ui::PendingRead label="Đang tải bộ sưu tập…" shape=vink_ui::SkeletonShape::Card /> }.into_any()
         }>
         {move || {
             let Some((key, result)) = result.get() else {

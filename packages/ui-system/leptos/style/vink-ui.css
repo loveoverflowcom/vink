@@ -571,7 +571,7 @@
 /* Opt-in note marks (`note_icons`) and an outcome link keep a ≥44px target in the live region. */
 .vk-ui-action__note:has(> .vk-ui-toggle__note-mark) { display: inline-flex; align-items: center; gap: var(--vk-space-1); }
 .vk-ui-toggle__note-mark { display: inline-flex; flex-shrink: 0; inline-size: 18px; block-size: 18px; }
-.vk-ui-toggle__note-mark > :is(.vk-ui-icon, .vk-ui-arc) { inline-size: 18px; block-size: 18px; }
+.vk-ui-toggle__note-mark > .vk-ui-icon { inline-size: 18px; block-size: 18px; }
 .vk-ui-toggle__outcome-link > .vk-ui-link { display: inline-flex; align-items: center; min-block-size: var(--vk-size-hit-target); }
 
 /* Fields -------------------------------------------------------------------------------------- */
@@ -1642,7 +1642,14 @@ a.vk-ui-byline__identity:focus-visible {
 
 @keyframes vk-ui-spin { to { rotate: 360deg; } }
 
-@keyframes vk-ui-pulse { 50% { opacity: 0.45; } }
+@keyframes vk-ui-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+@keyframes vk-ui-breathe {
+  50% { stroke-dasharray: 31 56.5; stroke-dashoffset: -5; }
+}
 
 @keyframes vk-ui-slide {
   from { inset-inline-start: -35%; }
@@ -1652,17 +1659,16 @@ a.vk-ui-byline__identity:focus-visible {
 /* MicroArc ------------------------------------------------------------------------------------- */
 
 .vk-ui-arc {
+  --vk-arc-size: var(--vk-size-loading-md);
   display: inline-grid;
   flex: none;
-  inline-size: var(--vk-size-icon);
-  block-size: var(--vk-size-icon);
-  color: currentColor;
+  inline-size: var(--vk-arc-size);
+  block-size: var(--vk-arc-size);
+  color: var(--vk-loading-indicator);
 }
 
-.vk-ui-arc--sm {
-  inline-size: var(--vk-size-indicator);
-  block-size: var(--vk-size-indicator);
-}
+.vk-ui-arc[data-tone="on-primary"] { color: var(--vk-on-primary); }
+.vk-ui-arc[data-tone="inherit"] { color: inherit; }
 
 .vk-ui-arc svg {
   inline-size: 100%;
@@ -1674,15 +1680,17 @@ a.vk-ui-byline__identity:focus-visible {
 .vk-ui-arc__arc {
   fill: none;
   stroke: currentColor;
-  stroke-width: 3;
+  stroke-width: 2.25;
 }
 
-.vk-ui-arc__track { opacity: 0.24; }
+.vk-ui-arc__track { stroke: var(--vk-loading-track); }
+.vk-ui-arc:not([data-tone="lavender"]) .vk-ui-arc__track { stroke: currentColor; opacity: 0.14; }
 
 /* A quarter-and-a-bit of the circle (2πr ≈ 56.5): reads as "working" even when static. */
 .vk-ui-arc__arc {
   stroke-linecap: round;
   stroke-dasharray: 20 56.5;
+  animation: vk-ui-breathe var(--vk-duration-loop) ease-in-out var(--vk-loop-iterations);
   transform: rotate(-90deg);
   transform-origin: center;
 }
@@ -1753,20 +1761,36 @@ a.vk-ui-byline__identity:focus-visible {
   }
 }
 
-/* SurfacePulse --------------------------------------------------------------------------------- */
-
-/* The discussion list overrides the outer radius, surface and animation. */
+/* One position per skeleton keeps the lines and avatar in phase. */
 .vk-ui-skeleton {
+  --vk-placeholder-size: var(--vk-size-loading-md);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   border-radius: var(--vk-radius-lg);
   background-color: var(--vk-surface-container-low);
-  animation: vk-ui-pulse var(--vk-duration-pulse) ease-in-out var(--vk-loop-iterations);
+  background-position: 150% 0;
+  animation: vk-ui-shimmer var(--vk-duration-pulse) linear var(--vk-loop-iterations);
 }
 
 .vk-ui-skeleton--text { background-color: transparent; }
+.vk-ui-skeleton--block { display: block; block-size: 1em; }
+.vk-ui-skeleton[data-shape="circle"] {
+  inline-size: var(--vk-placeholder-size);
+  block-size: var(--vk-placeholder-size);
+  border-radius: 50%;
+}
+.vk-ui-skeleton[data-shape="pill"] { border-radius: var(--vk-radius-full); }
 
-[data-active="false"] .vk-ui-arc svg,
-.vk-ui-arc[data-active="false"] svg,
-.vk-ui-edge[data-active="false"] .vk-ui-edge__bar,
+.vk-ui-skeleton :where(span) { background-position: inherit; }
+.vk-ui-skeleton--block, .vk-ui-skeleton__line, .vk-ui-skeleton__avatar {
+  background-color: color-mix(in srgb, var(--vk-loading-indicator) 9%, var(--vk-surface-container-highest));
+  background-image: linear-gradient(105deg, transparent 35%, var(--vk-surface-container-low) 50%, transparent 65%);
+  background-size: 200% 100%;
+}
+
+.vk-ui-skeleton[data-stationary="true"],
+[data-active="false"] :is(.vk-ui-arc svg, .vk-ui-arc__arc, .vk-ui-edge__bar, .vk-ui-skeleton),
 .vk-ui-skeleton[data-active="false"] { animation: none; }
 
 /* StatePanel ----------------------------------------------------------------------------------- */

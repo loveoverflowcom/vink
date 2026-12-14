@@ -375,7 +375,7 @@ pub(super) fn ActiveFeed(
         <div class="vk-feed-content" aria-busy=move || (phase.get() == Phase::Loading || appending.get() || refreshing.get()).to_string()>
             <crate::ui::RefreshProgress active=refreshing />
             {move || match phase.get() {
-                Phase::Loading => view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" attr:data-feed-state="loading" /> }.into_any(),
+                Phase::Loading => view! { <crate::ui::PendingRead label="Đang tải tác phẩm…" shape=vink_ui::SkeletonShape::Card attr:data-feed-state="loading" /> }.into_any(),
                 Phase::Ready { has_following: false } if ids.with(Vec::is_empty) =>
                     view! { <NoFollows /> }.into_any(),
                 Phase::Ready { has_following: true } if ids.with(Vec::is_empty) => view! {

@@ -2,7 +2,7 @@
 
 Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ). API Kotlin và runtime native có phạm vi kiểm chứng riêng.
 
-Token source hiện hành 0.9.1, catalog 0.13.0, API admission map 0.5.0. Package nội bộ chưa phát
+Token source hiện hành 0.10.0, catalog 0.13.0, API admission map 0.6.0. Package nội bộ chưa phát
 hành registry.
 
 Spike IME (#1056, catalog 0.13.0): `composition.interaction` thêm kịch bản `ime` (vùng thơ, dòng đo

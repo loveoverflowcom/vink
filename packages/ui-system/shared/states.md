@@ -138,8 +138,8 @@ frame/dấu chấm tải, không lặp sau recomposition). Lỗi/retry không t�
 
 | Purpose | Component | Khi | Giảm chuyển động | Không hoạt động |
 | --- | --- | --- | --- | --- |
-| SurfacePulse | `Skeleton` | Nội dung lần đầu (`Absent` + `Loading`) | Khối tĩnh | Dừng pulse |
-| MicroArc | `LoadingIndicator` | Hành động pending (slot `status` của Button), giữ nhãn và vùng chạm | Cung tĩnh + nhãn | Dừng quay |
+| SurfacePulse (Web dùng Shimmer) | `Skeleton` / `LoadingView` | Nội dung lần đầu (`Absent` + `Loading`) | Khối tĩnh | Dừng hiệu ứng |
+| MicroArc | `LoadingIndicator` / `LoadingView` | Hành động pending (slot `status` của Button), giữ nhãn và vùng chạm | Cung tĩnh + nhãn | Dừng quay |
 | EdgeProgress | `EdgeProgress` | Refresh/tìm kiếm đang bay; `Determinate(v)` chỉ khi caller có tiến độ thật | Thanh tĩnh + nhãn | Dừng trượt |
 
 - Vòng lặp (`duration.pulse`, `duration.loop`) dừng bằng `loop.iterations: 0`, **không** chạy với

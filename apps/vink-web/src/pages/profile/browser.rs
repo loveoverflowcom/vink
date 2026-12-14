@@ -39,7 +39,7 @@ fn EditProfileHost(scope: String) -> impl IntoView {
     let ready = move || scope.with_value(|scope| read.ready(scope));
     view! {
         <Show when=ready fallback=move || {
-            (!read.failed()).then(|| view! { <crate::ui::PendingRead label="Đang tải hồ sơ của bạn…" /> })
+            (!read.failed()).then(|| view! { <crate::ui::PendingRead label="Đang tải hồ sơ của bạn…" shape=vink_ui::SkeletonShape::ListItem /> })
         }>
             {read.driver().map(|driver| view! { <ProfileForm scope driver page=ProfilePage::Edit /> })}
         </Show>

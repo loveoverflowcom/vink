@@ -977,9 +977,8 @@
   min-block-size: calc(2 * var(--vk-size-hit-target));
   flex: 1 0 auto;
 }
-.vk-rep-board__state:not([data-footer]) > .vk-ui-arc {
-  inline-size: calc(1.5 * var(--vk-size-icon));
-  block-size: calc(1.5 * var(--vk-size-icon));
+.vk-rep-board__state:has(.vk-ui-skeleton) {
+  grid-template-columns: minmax(0, 36rem);
 }
 .vk-rep-board__list {
   display: grid;

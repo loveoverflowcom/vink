@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "components": [
     {
       "renderer": "leptos",
@@ -66,6 +66,12 @@
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/feedback.rs",
       "symbol": "MotionActivityScope",
+      "entry": "state.loading"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/feedback.rs",
+      "symbol": "LoadingView",
       "entry": "state.loading"
     },
     {

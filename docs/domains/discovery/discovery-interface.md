@@ -133,7 +133,7 @@ Fixture SQL publication không chứng minh auth hoặc quy trình xuất bản 
 
 Trong Tất cả, `WorkResults` sở hữu Suspense của public list. Trong Đang theo dõi, chỉ `ActiveFeed` có scope thành viên đã xác nhận mới đọc private feed. Ảnh c058 là Dark, thành viên, `/?mode=following`, có mô phỏng `feed-loading`. Ảnh c053 là Light, khách, `/?cursor=khong-hop-le`, manifest ghi `simulation: null`. Cả hai ở 390 × 844, chữ 100%, bật reduced motion, trên `91191186c1ac5ec6f4032dc0292af025eb2c0458`. [Manifest](https://drive.google.com/file/d/1aSRfwKgtDpwg8leGGswwpEBOT0_O6H7J/view).
 
-**LayoutSpec.** Shell → tab → vùng kết quả. Lần đầu vùng trống có một status, MicroArc sau gate UIS-03 và nhãn chậm. Refresh giữ cây hàng và thêm EdgeProgress ở mép vùng. Append giữ nút và các hàng đã đọc. Recovery dùng bố cục chung của `EmptyState` với glyph Error, heading H2, một alert và liên kết native ở ngoài alert. Cursor hết hạn đưa về đầu cùng điều kiện. Chỉ thêm CTA thứ hai nếu có thể xóa tìm kiếm hoặc bộ lọc để tới một đích khác.
+**LayoutSpec.** Shell → tab → vùng kết quả. Lần đầu vùng trống có một status, Shimmer sau gate UIS-03 và nhãn chậm. Refresh giữ cây hàng và thêm EdgeProgress ở mép vùng. Append giữ nút và các hàng đã đọc. Recovery dùng bố cục chung của `EmptyState` với glyph Error, heading H2, một alert và liên kết native ở ngoài alert. Cursor hết hạn đưa về đầu cùng điều kiện. Chỉ thêm CTA thứ hai nếu có thể xóa tìm kiếm hoặc bộ lọc để tới một đích khác.
 
 | Vùng và caller Product Web | Loại pending | Áp dụng |
 | --- | --- | --- |

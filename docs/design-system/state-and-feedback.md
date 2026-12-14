@@ -65,13 +65,15 @@ chính/phụ `--vk-space-4`, **không divider**):
 
 ## Chuyển động
 
-Với vùng kết quả chưa có hình học hàng cố định, Product Web dùng MicroArc 24 px ở giữa vùng. Shell, tab và thanh tìm kiếm giữ vị trí; subsection giữ chỉ báo trong luồng. Nhãn chờ dành cho trình đọc màn hình, ghi chú chậm xuất hiện sau 8 giây. Khi có dữ liệu hoặc lỗi, thay vùng chờ ngay.
+Trên Web, `LoadingView` hiển thị trạng thái mà vùng nghiệp vụ cung cấp. **Shimmer** mô phỏng
+thẻ, dòng danh sách, đoạn văn, ảnh hoặc thẻ lọc trong lần đọc đầu. Các dòng cùng khối dùng chung
+chu kỳ 1.400 ms. Thảo luận cạnh bài đọc dùng khối tĩnh. **Arc** dành cho thao tác, tải thêm
+và trạng thái chưa biết bố cục. Nút giữ chỗ cho cung để nhãn không dịch chuyển. **Edge** nằm
+ở mép vùng khi làm mới, giữ dữ liệu đang đọc và chỉ hiện phần trăm khi có tiến độ thật.
 
-Ba component của UIS-03: **SurfacePulse** (skeleton nội dung lần đầu), **MicroArc** (hành động
-đang chờ trong nút, giữ nhãn và vùng chạm), **EdgeProgress** (làm mới/tìm đang bay; phần trăm chỉ
-khi có tiến độ thật). Giảm chuyển động → chỉ báo tĩnh + nhãn, không vòng lặp; tab ẩn, ứng dụng ở
-nền hoặc vùng không hoạt động → không vòng lặp nào chạy. Không shimmer phủ mọi vùng, không chuyển
-động cạnh đoạn văn đang đọc.
+`LoadingGate` trì hoãn 300 ms, giữ chỉ báo tối thiểu 500 ms khi vùng còn gắn và báo chậm
+sau 8 giây. Khi thay toàn bộ fallback bằng kết quả hoặc lỗi, hủy gate cùng fallback.
+Giảm chuyển động, tab ẩn hoặc vùng không hoạt động đều dừng các vòng lặp.
 
 ## Kiểm trước khi chuyển màn sang component
 

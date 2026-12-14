@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use leptos::{prelude::*, task::spawn_local};
 use vink_ui::{
-    ActionState, ActionSurface, Button, ButtonVariant, Icon, IconButton, IconName, Skeleton,
+    ActionState, ActionSurface, Button, ButtonVariant, Icon, IconButton, IconName, LoadingVariant,
+    LoadingView, SkeletonShape,
 };
 use wasm_bindgen::JsCast;
 
@@ -458,7 +459,7 @@ pub(super) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
                     view! {
                         <p role="status" class:vk-ui-visually-hidden=move || !gate.slow.get()>{move || if gate.slow.get() { "Vẫn đang tải…" } else { "Đang tải danh sách…" }}</p>
                         <Show when=move || gate.visible.get()>
-                            <div class="vk-saved-skeleton" aria-hidden="true"><Skeleton /><Skeleton /><Skeleton /></div>
+                            <div class="vk-saved-skeleton" aria-hidden="true">{(0..3).map(|_| view! { <LoadingView variant=LoadingVariant::Shimmer(SkeletonShape::Card) /> }).collect_view()}</div>
                         </Show>
                     }.into_any()
                 }}
@@ -570,9 +571,6 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                 <div class="vk-saved-row__action">
                     <IconButton id=format!("saved-remove-{work}") icon=IconName::Bookmark label=label
                         surface=ActionSurface::Tonal state=phase on_press=move |_| list.operate(id.get_value(), false) />
-                    <Show when=move || matches!(action.get(), Some(RowAction::Writing | RowAction::Checking))>
-                        <span class="vk-saved-row__progress"><vink_ui::LoadingIndicator /></span>
-                    </Show>
                 </div>
                 {move || match action.get() {
                     Some(RowAction::Writing) => view! {
