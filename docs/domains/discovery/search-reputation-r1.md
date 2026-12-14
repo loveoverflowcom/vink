@@ -186,7 +186,7 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
     không ảnh hưởng `.vk-profile-modes`).
   - Bộ chọn kỳ “Tuần này / Tháng này” (chỉ hiện ở Đang lên) dùng capsule tonal bo tròn liền mép (`radius-full`,
     nền `surface-container-high`, viền trong suốt, mục chọn dùng `primary` và chữ `on-primary`), kèm đúng một nút `TooltipIconButton`
-    (`Info`, REP-05: “Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm.”)
+    (`InfoOutline`, REP-05: “Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm.”)
     ở mép phải hàng kỳ. Giữ vùng bấm tối thiểu 44px và `aria-current`. Trong chế độ màu bắt buộc,
     hiện viền nhóm và đường bao mục chọn. Không thêm nút trợ giúp trong nhóm hai ô metric.
   - Khi chưa có hàng, căn giữa trạng thái theo cả hai trục trong phần còn lại dưới nhóm điều khiển.

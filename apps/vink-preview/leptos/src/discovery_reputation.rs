@@ -128,7 +128,7 @@ fn BoardFixture() -> impl IntoView {
                                 on:click=move |_| board.set(period)>{title}</button>
                         }).collect_view() }
                     </div>
-                    <TooltipIconButton id="rep-fixture-growth-help" icon=IconName::Info
+                    <TooltipIconButton id="rep-fixture-growth-help" icon=IconName::InfoOutline
                         label="Giải thích điểm Tăng trưởng"
                         tooltip="Điểm ghi nhận từ Thấm và Ưng trong kỳ đang xem, không phải mức tăng của Ấn hay phần trăm."
                         touch_disclosure=true compact=true prefer_above=true fallback_dialog=true />

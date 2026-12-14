@@ -2485,7 +2485,7 @@ async function discoveryReputation(page) {
     check(await page.eval(`(() => {
       const help = document.querySelector('#rep-fixture-growth-help');
       const tip = document.querySelector('#rep-fixture-growth-help-tooltip');
-      return !!help && !!tip && tip.textContent.includes('Thấm và Ưng trong kỳ đang xem') &&
+      return !!help?.querySelector('[data-icon="info-outline"]') && !!tip && tip.textContent.includes('Thấm và Ưng trong kỳ đang xem') &&
         !document.querySelector('.vk-rep-growth [data-icon]');
     })()`), 'R2 Growth preview exposes period help without per-row icons');
     check(await page.eval(`getComputedStyle(document.querySelector('${period}')).borderTopColor === 'rgba(0, 0, 0, 0)'`),

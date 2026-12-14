@@ -254,7 +254,8 @@ function inspectRanking(growth, week, wide, { luminance, contrast }) {
       rect(allTab).width >= 48 && rect(allTab).height >= 48 &&
       (!wide || near(textLeft(allTab), textLeft(h1), 1.5)),
     'period is connected tonal capsule with Growth-only REP-05 help': growth
-      ? !!periodGroup && !!period && !!otherPeriod && !!helpBtn && !!helpTip &&
+      ? !!periodGroup && !!period && !!otherPeriod && !!helpTip &&
+        !!helpBtn?.querySelector('[data-icon="info-outline"]') &&
         period.getAttribute('aria-current') === 'page' && !otherPeriod.hasAttribute('aria-current') &&
         style(periodGroup).paddingLeft === '0px' &&
         style(periodGroup).borderTopColor === 'rgba(0, 0, 0, 0)' &&
