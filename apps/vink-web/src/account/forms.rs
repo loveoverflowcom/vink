@@ -220,7 +220,7 @@ fn field_error(
 ) -> Signal<Option<String>> {
     Signal::derive(move || {
         if input.blocked.get() {
-            return Some("Hãy nhập xong ký tự đang gõ hoặc sửa lại ô này rồi gửi lại.".into());
+            return Some("Bộ gõ chưa xác nhận nội dung. Hãy gõ lại ký tự cuối rồi gửi lại.".into());
         }
         error.with(|e| {
             e.as_ref()

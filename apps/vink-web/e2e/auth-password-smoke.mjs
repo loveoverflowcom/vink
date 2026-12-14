@@ -11,7 +11,7 @@ import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.m
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
 import { avatarPicker } from './avatar-picker-smoke.mjs';
-import { EDITOR_READY, HYDRATED, STANDING, account, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
@@ -67,9 +67,10 @@ async function checkSubmitFeedback(page, check, form, field, path, status, value
     el.focus();
     el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
     el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   await page.click(form + '-submit');
-  await page.waitFor(`${contains('Hãy nhập xong ký tự')} && ${input}.getAttribute('aria-invalid') === 'true' &&
+  await page.waitFor(`${contains('Bộ gõ chưa xác nhận')} && ${input}.getAttribute('aria-invalid') === 'true' &&
     document.activeElement === ${input}`, form + ' explains the interrupted composition at the field');
   check(posts.count() === 0 && await page.eval(`${input}.value === ${JSON.stringify(value)}`),
     form + ' blocked submit preserves input and sends no POST');
@@ -79,7 +80,7 @@ async function checkSubmitFeedback(page, check, form, field, path, status, value
   } else {
     await page.eval(`${input}.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))`);
   }
-  await page.waitFor(`!${contains('Hãy nhập xong ký tự')}`, form + ' committed edit clears the hint');
+  await page.waitFor(`!${contains('Bộ gõ chưa xác nhận')}`, form + ' committed edit clears the hint');
   check(posts.count() === 0, form + ' commit does not replay submit');
   const late = await holdAnswer(page, 'POST', path);
   await page.click(form + '-submit');
@@ -1034,15 +1035,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await matrix(page, 'registration', '#registration-email', check);
   // Chrome's address autofill engine fills the actual native email control.
   // Use a synthetic address and clear it before submitting or capturing.
-  await page.send('DOM.enable');
-  const { root } = await page.send('DOM.getDocument');
-  const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#registration-address' });
-  const { node } = await page.send('DOM.describeNode', { nodeId });
   const errorsBeforeAutofill = page.errors.length;
-  await page.send('Autofill.trigger', { fieldId: node.backendNodeId,
-    address: { fields: [{ name: 'EMAIL_ADDRESS', value: 'autofill@example.test' }] } });
-  await page.waitFor("document.querySelector('#registration-address:autofill')?.value === 'autofill@example.test'",
-    'Chrome has applied native address autofill');
+  await autofillEmail(page, '#registration-address', 'autofill@example.test');
   await page.eval("document.querySelector('#registration-address').blur()");
   await checkAuthR31(page, check, '/toi Chrome email autofill, blurred', 'registration');
   await page.eval("document.querySelector('#registration-address').focus()");
