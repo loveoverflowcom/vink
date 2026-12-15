@@ -458,6 +458,15 @@ async fn retention_switch_and_failure_isolation(pool: PgPool) {
         enabled: false,
         ..AnalyticsSettings::default()
     };
+    // Simulate an old worker between chunks. A restart should never have to wait
+    // for those leases or let an old pass move its watermark after the switch.
+    sqlx::query(
+        "UPDATE analytics_source_state SET lease_holder = gen_random_uuid(),
+                lease_until = now() + interval '2 minutes'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     AnalyticsWorker::new(pool.clone(), off)
         .run(stopped.clone())
         .await;
@@ -467,6 +476,14 @@ async fn retention_switch_and_failure_isolation(pool: PgPool) {
             .await
             .unwrap();
     assert!(disabled.is_some());
+    let outstanding: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM analytics_source_state
+          WHERE disabled_at IS NULL OR lease_holder IS NOT NULL OR lease_until IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(outstanding, 0);
     pass_at(&pool, NOW).await;
     let disabled: Option<OffsetDateTime> =
         sqlx::query_scalar("SELECT disabled_at FROM analytics_source_state WHERE source = 'views'")

@@ -954,3 +954,36 @@ async fn identity_outage_hides_only_registrations_and_recovery_replaces_the_wind
     assert!(disabled.source.job_disabled);
     assert_eq!(disabled.days, recovered.days);
 }
+
+/// An Identity RPC may be in flight across both edges of the job switch. Its old lease
+/// must never authorize a write again, even before the new run has claimed the source.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn disabling_invalidates_in_flight_claims_across_restart(pool: PgPool) {
+    use rollup::accounts;
+    let request = || accounts::request(&pool, Bounds::default());
+    request().await.unwrap();
+    let first = accounts::claim(&pool).await.unwrap().unwrap();
+    first.finish(&pool, Some(vec![3; 90])).await.unwrap();
+    let saved = accounts::read(&pool, 2000).await.unwrap();
+
+    for (disable, stale) in [(true, Some(vec![99; 90])), (false, None)] {
+        request().await.unwrap();
+        let old = accounts::claim(&pool).await.unwrap().unwrap();
+        if disable {
+            rollup::mark_disabled(&pool).await.unwrap();
+            assert!(accounts::claim(&pool).await.unwrap().is_none());
+        }
+        // A new request also supersedes an RPC when the worker was never disabled.
+        request().await.unwrap();
+        old.finish(&pool, stale).await.unwrap();
+        let after = accounts::read(&pool, 2000).await.unwrap();
+        assert_eq!(after.source, saved.source);
+        assert_eq!(after.days, saved.days);
+    }
+
+    let active = accounts::claim(&pool).await.unwrap().unwrap();
+    active.finish(&pool, Some(vec![7; 90])).await.unwrap();
+    let latest = accounts::read(&pool, 2000).await.unwrap();
+    assert_eq!(latest.days.len(), 90);
+    assert!(latest.days.values().all(|n| *n == 7));
+}

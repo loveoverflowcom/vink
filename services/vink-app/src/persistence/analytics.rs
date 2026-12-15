@@ -478,7 +478,8 @@ SELECT $1, $2,
        statement_timestamp()";
 
 /// Best effort and bounded like the pass: a pass that cannot reach the database cannot record
-/// that either. A lease another worker still holds is left alone.
+/// that either. Only the failing holder can report an error. A released lease can mean
+/// the job was disabled or a newer pass has already committed, including a lost ACK.
 async fn record_failure(
     pool: &PgPool,
     bounds: Bounds,
@@ -492,8 +493,7 @@ async fn record_failure(
         sqlx::query(
             "UPDATE analytics_source_state
                 SET failure = $3, failed_at = now(), lease_holder = NULL, lease_until = NULL
-              WHERE source = $1
-                AND (lease_holder = $2 OR lease_until IS NULL OR lease_until < now())",
+              WHERE source = $1 AND lease_holder = $2",
         )
         .bind(source)
         .bind(holder)
@@ -515,9 +515,12 @@ async fn record_failure(
 }
 
 /// Record that the worker runs with the job switched off, so the Staff read can say so. Every
-/// source of the job is off; the next pass of each clears its own mark.
+/// source of the job is off. Revoke all outstanding leases in the same write: clearing
+/// disabled_at on restart must not make a previous chunk or Identity reply valid again.
 pub async fn mark_disabled(pool: &PgPool) -> Result<(), Failure> {
-    sqlx::query("UPDATE analytics_source_state SET disabled_at = now()")
+    sqlx::query(
+        "UPDATE analytics_source_state SET disabled_at = now(), lease_holder = NULL, lease_until = NULL",
+    )
         .execute(pool)
         .await
         .map(|_| ())
