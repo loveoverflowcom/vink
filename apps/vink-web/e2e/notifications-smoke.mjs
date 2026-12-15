@@ -261,6 +261,16 @@ function inboxObservation() {
   };
 }
 
+// Advance past each retry floor while paused. Real timers resume with jitter.
+const advanceRetry = page => page.eval(`(() => {
+  Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+  dispatchEvent(new Event('visibilitychange'));
+  const previous = performance.now.bind(performance);
+  performance.now = () => previous() + 260000;
+  delete document.hidden;
+  dispatchEvent(new Event('visibilitychange'));
+})()`);
+
 async function captureInboxCases(page, args, { state, trace }) {
   const countPath = `${inbox}/count`, seenPath = `${inbox}/seen`;
   const unknown = 'Chưa tải được số thông báo mới.';
@@ -280,7 +290,8 @@ async function captureInboxCases(page, args, { state, trace }) {
       await page.send('Emulation.setEmulatedMedia', { features: [
         { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
       ] });
-      await page.eval("window.dispatchEvent(new Event('online'))");
+      // Legacy payloads and failed counts also establish a retry deadline.
+      await advanceRetry(page);
       const badge = `document.querySelector('${mobile} .vk-ui-badge')`;
       const beforeBadge = countFailed ? 'unknown' : count ? 'count' : 'hidden';
       await eventually(() => trace.some(event => event.path === countPath), 'shell count response');
@@ -1007,20 +1018,11 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.eval(`window.dispatchEvent(new Event('online'))`);
   await page.waitFor(`document.querySelector('${bell} .vk-ui-badge[data-state=stale]')?.textContent === '8'`, 'stale badge');
   await screenshot('notifications-badge-stale', 1440, 100, 'light');
-  // Advance past each retry floor while paused. Real timers resume with jitter.
-  const advanceRetry = () => page.eval(`(() => {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-    dispatchEvent(new Event('visibilitychange'));
-    const previous = performance.now.bind(performance);
-    performance.now = () => previous() + 260000;
-    delete document.hidden;
-    dispatchEvent(new Event('visibilitychange'));
-  })()`);
   state.staleCount = 0;
-  await advanceRetry();
+  await advanceRetry(page);
   await page.waitFor(`document.querySelector('${bell} .vk-ui-badge[data-state=stale]')?.hidden`, 'stale zero has no badge');
   state.countMode = 'unavailable';
-  await advanceRetry();
+  await advanceRetry(page);
   await page.waitFor(`document.querySelector('${bell} .vk-ui-badge[data-state=unknown]')?.hidden`, '503 hides the badge');
   await screenshot('notifications-badge-unavailable', 1440, 100, 'light');
   const beforeRetry = calls.filter(call => call.path === `${inbox}/count`).length;
@@ -1070,7 +1072,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await preferences(page, 1440, 'light', 100);
   state.countMode = 'fresh';
   state.holdCount = true;
-  await advanceRetry();
+  await advanceRetry(page);
   await eventually(() => held.get('count'), 'old A count in flight');
   await controlled.change('B');
   await eventually(() => latest(`${inbox}/count`)?.scope === 'B', 'B count');

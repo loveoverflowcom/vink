@@ -729,6 +729,13 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.click('#feed-load-more');
   await page.waitFor(q(deepTitle), 'integrated journey begins on the second page');
   const rowsBefore = await page.eval(ROWS);
+  // Back reads the live inclusive "around" page (descending, starting at
+  // the anchor), unlike a wake of the still-mounted full chain above.
+  const ids = "Array.from(document.querySelectorAll('#following-cards > li'), row => row.dataset.workId)";
+  const chain = await page.eval(ids);
+  check(chain.length === rowsBefore && chain.indexOf(deep) >= 12, 'the return target is beyond the first page');
+  const expectedAround = chain.slice(chain.indexOf(deep), chain.indexOf(deep) + 12);
+  const anchored = `JSON.stringify(${ids}) === '${JSON.stringify(expectedAround)}'`;
   await page.eval(`${q(deepByline)}.focus()`);
   await page.key('Enter');
   const work = '.vk-profile-work__link';
@@ -757,19 +764,20 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === '/@${b.handle}' && ${q(work)}?.pathname === '${workPath}'`, 'Back to the same profile');
   await page.eval('history.back()');
-  await page.waitFor(`${ROWS}===${rowsBefore} && document.activeElement===${q(deepByline)}`, 'Back to the appended Feed byline');
+  await page.waitFor(`${anchored} && document.activeElement===${q(deepByline)}`, 'Back to the appended Feed byline and exact ordered around page');
+  await focusEvidence(page, deepByline, check, 'feed-1120-back-byline', {capture:false});
   const dropped = await holdAnswer(page, 'GET', API);
   await page.eval("dispatchEvent(new Event('online'))");
   check(await dropped.held() === 200, 'Feed check reached the provider');
   await dropped.finish(true, true);
-  await page.waitFor(`${state('refresh-error')} && ${ROWS}===${rowsBefore}`, 'same-session Feed survives transport failure');
+  await page.waitFor(`${state('refresh-error')} && ${anchored}`, 'same-session Feed survives transport failure');
   await page.eval("dispatchEvent(new Event('online'))");
-  await page.waitFor(`!${state('refresh-error')} && ${ROWS}===${rowsBefore} && ${q(deepByline)}`, 'online validates the full chain again');
+  await page.waitFor(`!${state('refresh-error')} && ${anchored} && ${q(deepByline)}`, 'online validates every row of the around page again');
   await control.send('Page.bringToFront');
   await toggle(control, base, b.handle, false);
   await page.send('Page.bringToFront');
   await page.waitFor(`${state('no-follows')} && ${ROWS}===0`, 'another tab revoked Follow');
-  console.log('#1120 Feed → profile → Reader → tab → Back ×2 → dropped GET → online → Unfollow', {rowsBefore});
+  console.log('#1120 Feed → profile → Reader → tab → Back ×2 → dropped GET → online → Unfollow', {rowsBefore, rowsAround:expectedAround.length});
   await toggle(control, base, b.handle, true);
   await page.send('Page.bringToFront');
   await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'a new Follow starts from the current head');
