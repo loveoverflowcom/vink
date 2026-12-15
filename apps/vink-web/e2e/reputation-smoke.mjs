@@ -1,6 +1,6 @@
 // Public UI actions exercise the real App, worker and native Identity on isolated test data.
 import { dirname, join } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fill, HYDRATED, registrationProof, STANDING } from './auth-smoke.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { authorFixtureSql } from './author-fixtures.mjs';
@@ -550,6 +550,60 @@ function pendingGeometry({ contrast }) {
   return result;
 }
 
+async function checkBoardEnd(page, check, scene) {
+  check(await page.eval(`(() => {
+    const board = document.querySelector('.vk-rep-board');
+    const last = board.querySelector('li:last-child');
+    return last && !board.querySelector('[role=status], [role=progressbar], button') &&
+      board.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom <= 1;
+  })()`), scene + ' ends at the last author with only the 1px observer sentinel');
+}
+
+// Keep the real pagination run separate from the zero/one-row provider examples.
+async function shortBoards(page, base, check) {
+  let payload;
+  let requests = 0;
+  const listener = event => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
+    requests++;
+    void page.send('Fetch.fulfillRequest', {
+      requestId: event.params.requestId, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+      body: Buffer.from(JSON.stringify(payload)).toString('base64'),
+    });
+  };
+  page.cdp.listeners.push(listener);
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/reputation/boards/*' }] });
+  try {
+    for (const [board, calendar] of [['rating','week'], ['growth','week'], ['growth','month']]) {
+      const example = JSON.parse(readFileSync(new URL(
+        `../../../services/vink-app/contracts/http/v1/fixtures/reputation-${board}.json`, import.meta.url), 'utf8'));
+      const url = base + ranking + (board === 'rating' ? '' : '&board=growth&calendar=' + calendar);
+      for (const entries of [[], example.entries]) {
+        payload = { ...example, calendar, entries, next_cursor: null,
+          period_ends_at: new Date(Date.now() + 3600000).toISOString() };
+        const before = requests;
+        await page.goto(url);
+        await page.waitFor(entries.length ? rows + ' === 1' :
+          "document.querySelector('.vk-rep-board p')?.textContent === 'Chưa có tác giả trong bảng hiện hành.'",
+          'terminal board ' + board + '/' + calendar);
+        for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
+          await page.viewport(width, 820);
+          await page.eval(`document.documentElement.dataset.theme='${theme}';
+            document.querySelector('.vk-rep-sentinel').scrollIntoView();
+            new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+          if (entries.length) await checkBoardEnd(page, check, [board, calendar, width, theme].join('/'));
+        }
+        check(requests === before + 1, 'no append without a cursor');
+      }
+    }
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+    await page.send('Fetch.disable');
+    await page.eval('delete document.documentElement.dataset.theme');
+  }
+}
+
 async function pendingBoards(page, args, check) {
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion', value:'reduce'}]});
   for (const [board, calendar] of [['rating','week'], ['growth','week'], ['growth','month']]) {
@@ -628,6 +682,8 @@ export async function reputation(page, { args, check }) {
     await pendingBoards(page, args, check);
     check(reads('pending').filter(r => r.path.endsWith('/rating/week') && r.response_status === 200).length === 2,
       'one initial Rating response and one successful retry');
+    phase = 'short-boards';
+    await shortBoards(page, base, check);
     phase = 'r7-profile';
     const loading = await holdAnswer(page, 'GET', '/api/v1/reputation/authors/rep-1');
     await page.goto(base + '/@rep-1');
@@ -692,8 +748,7 @@ export async function reputation(page, { args, check }) {
       await page.eval("document.querySelector('.vk-rep-sentinel').scrollIntoView({block:'end'})");
       await page.waitFor(rows + ' === ' + n, 'cursor rows ' + n);
     }
-    check(await page.eval(`document.querySelector('.vk-rep-board__state[data-footer] [role=status]')?.textContent === 'Đã hết bảng xếp hạng.' &&
-      !document.querySelector('.vk-rep-board [role=progressbar]')`), 'end replaces spinner in footer');
+    await checkBoardEnd(page, check, 'Rating/week 100');
     check(
       reads('rating').filter((r) => r.response_status === 200).length === 5 &&
         reads('rating').filter((r) => r.failed).length === 1 &&
@@ -781,6 +836,7 @@ export async function reputation(page, { args, check }) {
         Math.abs(ddsLast[1].getBoundingClientRect().right - headerCols[1].getBoundingClientRect().right) <= 1;
     })()`), 'Growth/month renders 5.000/+124,8, long handle/name, and rank 100 with 1.010/+0,8 aligned to column headers');
     await page.eval('window.scrollTo(0, 0)');
+    await checkBoardEnd(page, check, 'Growth/month 100');
     await rankingVisuals(page, args, check, 'growth-month');
     await assertGrowthHelpInteractions(page, check);
     await assertRankingScrolledContext(page, check, 'Xếp hạng · Đang lên · Tháng này', 'growth-month');

@@ -193,8 +193,9 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
     Khi tải đầu hoặc đọc lại từ đầu, chỉ hiện một vòng tải 36px có tên truy cập. Thông báo rỗng,
     chưa đầy đủ, chưa mở hoặc lỗi căn giữa, không có lề đoạn mặc định. Nếu được thử lại, đặt nút
     “Thử lại” dưới thông báo trên cùng trục giữa. Màn hình thấp cho phép cuộn tới trạng thái.
-  - Khi đã có hàng, giữ danh sách tại chỗ. Vòng tải thêm 24px, lỗi tải thêm kèm nút thử lại
-    hoặc “Đã hết bảng xếp hạng.” nằm giữa chân bảng gọn. Tôn trọng cài đặt giảm chuyển động.
+  - Khi đã có hàng, giữ danh sách tại chỗ. Vòng tải thêm 24px hoặc lỗi tải thêm kèm nút
+    thử lại nằm giữa chân bảng. Cả ba bảng kết thúc ngay sau hàng cuối khi hết dữ liệu,
+    kể cả bảng chỉ có một tác giả. Không hiện lời kết hay dành chỗ cho chân bảng. Tôn trọng cài đặt giảm chuyển động.
   - Bỏ dòng chữ hiển thị “Hạng · Tác giả” ở header bảng (giữ số thứ hạng từng hàng, nhãn `Hạng` ẩn, `dt` và cột
     căn phải `Ấn` / `Tăng trưởng`). Hàng tác giả nền tonal rất nhẹ gần nền trang (`min-block-size: 56px`,
     padding dọc `8px`, lề đầu `12px` và lề cuối `16px`, gap hàng `4px`, bo `12px`). Số hạng căn giữa

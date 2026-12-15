@@ -245,7 +245,6 @@ fn BoardStates() -> impl IntoView {
             {board_rows(Board::Week)}
             <BoardRetry message="Chưa tải thêm được tác giả." footer=true />
         </div>
-        <div class="vk-rep-board__state" data-footer="true"><p role="status">"Đã hết bảng xếp hạng."</p></div>
     }
 }
 
