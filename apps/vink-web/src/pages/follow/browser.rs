@@ -303,6 +303,21 @@ pub(super) fn ActiveFollowRegion(
         verified_owner.get()
             || controller.with(|c| matches!(c.phase(), FollowPhase::SelfProfile(_)))
     });
+    if let Some(crate::shell::OwnProfileNav(nav)) = use_context() {
+        Effect::new(move |_| {
+            if is_owner.get() {
+                let path = format!("/@{}", stored_handle.get_value());
+                nav.set(Some(path.clone()));
+                on_cleanup(move || {
+                    nav.try_update(|current| {
+                        if current.as_ref() == Some(&path) {
+                            *current = None;
+                        }
+                    });
+                });
+            }
+        });
+    }
     let show_action = Signal::derive(move || {
         !is_owner.get()
             && controller.with(|c| {

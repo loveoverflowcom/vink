@@ -232,7 +232,7 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01�
 
 ### 14.6. Tài khoản (ACC-03)
 
-**Đích Web của [#1117](https://github.com/loveoverflowcom/vink/issues/1117).** Sau khi xác nhận phiên, Tài khoản ưu tiên [Đọc gần đây và Đã lưu](../domains/accounts/README.md#acc-04). [Tối đa 15 bài gần đây](../domains/accounts/README.md#acc-05) đồng bộ theo tài khoản, chưa có nút xóa lịch sử. Cài đặt mở riêng và chứa tùy chọn giao diện. Xem [bố cục, vòng đời và phạm vi kiểm chứng](../domains/accounts/personal-library.md).
+**Đích Web của [#1117](https://github.com/loveoverflowcom/vink/issues/1117).** Sau khi xác nhận phiên, Tài khoản ưu tiên [Đọc gần đây và Đã lưu](../domains/accounts/README.md#acc-04). [Tối đa 16 bài gần đây](../domains/accounts/README.md#acc-05) đồng bộ theo tài khoản, chưa có nút xóa lịch sử. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Cài đặt mở riêng và chứa tùy chọn giao diện. Xem [bố cục, vòng đời và phạm vi kiểm chứng](../domains/accounts/personal-library.md).
 
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)](../domains/accounts/README.md#acc-03).
 

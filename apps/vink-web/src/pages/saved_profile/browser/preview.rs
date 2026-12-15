@@ -9,7 +9,8 @@ use crate::{
 };
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
 use vink_ui::{
-    Avatar, AvatarSize, Button, ButtonVariant, Icon, IconButton, IconName, Link, LinkVariant,
+    ActionState, Avatar, AvatarSize, Button, ButtonVariant, Icon, IconButton, IconName, Link,
+    LinkVariant,
 };
 use wasm_bindgen::{JsCast, closure::Closure};
 
@@ -44,6 +45,7 @@ async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
             .await?
             .items
             .into_iter()
+            .take(15)
             .map(|r| Card::Work {
                 work: r.work_id,
                 title: r.title,
@@ -98,11 +100,13 @@ fn Section(
             "preview",
         )
     };
+    let edges = RwSignal::new((false, false));
     let retry = RwSignal::new(0u64);
     let result = RwSignal::new(None::<Result<Vec<Card>, ApiError>>);
     Effect::new(move |_| {
         let ticket = retry.get();
         let actor = owner.get_value();
+        edges.set((false, false));
         result.set(None);
         spawn_local_scoped_with_cancellation(async move {
             let answer = cards(&actor.principal, recent).await;
@@ -125,9 +129,9 @@ fn Section(
                 <h2 id=heading class="vk-profile-section__heading" tabindex="-1">{title}</h2>
                 <Show when=move || !recent && result.with(|r|matches!(r,Some(Ok(rows)) if !rows.is_empty()))>
                     <Link attr:id="saved-profile-link" attr:data-profile-return="true"
-                        variant=LinkVariant::Standalone href=SAVED_HREF>"Xem tất cả"<span aria-hidden="true">" ›"</span></Link>
+                        variant=LinkVariant::Standalone href=SAVED_HREF>"Xem tất cả"<Icon name=IconName::ExpandMore /></Link>
                 </Show>
-                {recent.then(|| view! { <ScrollControls /> })}
+                {recent.then(|| view! { <ScrollControls edges /> })}
             </div>
             {move || match result.get() {
                 None => view! { <crate::ui::PendingRead label="Đang tải danh sách…" /> }.into_any(),
@@ -137,14 +141,14 @@ fn Section(
                 }.into_any(),
                 Some(Ok(rows)) if rows.is_empty() => view! { <p class="vk-muted">{empty}</p> }.into_any(),
                 Some(Ok(rows)) => view! {
-                    <ul id=if recent {"recent-works"} else {"saved-preview"} class="vk-library-list">
+                    <ul id=if recent {"recent-works"} else {"saved-preview"} class="vk-library-list"
+                        on:scroll=move |_| if recent { measure(edges); }>
                         {rows.into_iter().map(move |card| view! {
                             <li>{match card {
                                 Card::Neutral(message)=>view! { <span class="vk-library-card">{message}</span> }.into_any(),
                                 Card::Work{work,title,author,at}=>{
-                                    let (name,profile)=author_name("",Some(&author));
+                                    let (name,_)=author_name("",Some(&author));
                                     let image=author_image(Some(&author));
-                                    let handle=profile.filter(|_|!recent).map(|p|format!(" @{}",p.handle));
                                     let label=if recent {"Đã đọc"} else {"Đã lưu"};
                                     view! {
                                         <a class="vk-library-card" id=format!("{key}-open-{work}") href=format!("/tac-pham/{work}")
@@ -156,10 +160,10 @@ fn Section(
                                             <strong>{title}</strong>
                                             <span class="vk-library-byline">
                                                 <Avatar name=name.clone() image=Signal::stored(image) size=AvatarSize::Small decorative=true />
-                                                <span>{name}<span class="vk-muted">{handle}</span></span>
-                                                {(!recent).then(|| view! { <Icon name=IconName::Bookmark /> })}
+                                                <span>{name}</span>
                                             </span>
-                                            <span class="vk-muted">{label}" "<vink_patterns::Timestamp instant=at class="vk-feed-date" context=label /></span>
+                                            {(!recent).then(|| view! { <Icon name=IconName::Bookmark /> })}
+                                            <span class="vk-muted"><vink_patterns::Timestamp instant=at class="vk-feed-date" context=label /></span>
                                         </a>
                                     }.into_any()
                                 }
@@ -172,12 +176,20 @@ fn Section(
     }
 }
 
+type Edges = RwSignal<(bool, bool)>;
+
+fn measure(edges: Edges) {
+    let Some(row) = document().get_element_by_id("recent-works") else {
+        return;
+    };
+    let x = row.scroll_left();
+    edges.set((x > 1, x + row.client_width() + 1 < row.scroll_width()));
+}
+
 #[component]
-fn ScrollControls() -> impl IntoView {
-    let overflow = RwSignal::new(false);
+fn ScrollControls(edges: Edges) -> impl IntoView {
     let probe = NodeRef::<leptos::html::Span>::new();
     let observer = StoredValue::new_local(None);
-    let row = || document().get_element_by_id("recent-works");
     Effect::new(move |_| {
         let Some(node) = probe
             .get()
@@ -186,10 +198,7 @@ fn ScrollControls() -> impl IntoView {
         else {
             return;
         };
-        let measure = move || {
-            overflow.set(row().is_some_and(|r| r.scroll_width() > r.client_width() + 1));
-        };
-        let cb = Closure::<dyn FnMut()>::new(measure);
+        let cb = Closure::<dyn FnMut()>::new(move || measure(edges));
         if let Ok(resize) = web_sys::ResizeObserver::new(cb.as_ref().unchecked_ref()) {
             resize.observe(&node);
             observer.set_value(Some((resize, cb)));
@@ -203,15 +212,34 @@ fn ScrollControls() -> impl IntoView {
         });
     });
     let scroll = move |dir: i32| {
-        if let Some(r) = row() {
-            r.set_scroll_left(r.scroll_left() + dir * r.client_width() * 4 / 5);
+        let Some(row) = document().get_element_by_id("recent-works") else {
+            return;
+        };
+        let Some(first) = row.first_element_child() else {
+            return;
+        };
+        let Some(second) = first.next_element_sibling() else {
+            return;
+        };
+        // Adjacent pages are one container plus the same gutter as adjacent cards.
+        let gap =
+            second.get_bounding_client_rect().left() - first.get_bounding_client_rect().right();
+        row.set_scroll_left(row.scroll_left() + dir * (row.client_width() + gap.round() as i32));
+    };
+    let state = |available| {
+        if available {
+            ActionState::Enabled
+        } else {
+            ActionState::Disabled { reason: None }
         }
     };
     view! {
-        <span node_ref=probe hidden=move || !overflow.get()>
-            <IconButton id="recent-prev".to_owned() icon=IconName::ExpandMore label="Trước".to_owned()
+        <span node_ref=probe hidden=move || edges.get() == (false, false)>
+            <IconButton id="recent-prev".to_owned() icon=IconName::ExpandMore label="Trang trước".to_owned()
+                state=Signal::derive(move || state(edges.get().0))
                 controls="recent-works" on_press=move |_| scroll(-1) />
-            <IconButton id="recent-next".to_owned() icon=IconName::ExpandMore label="Sau".to_owned()
+            <IconButton id="recent-next".to_owned() icon=IconName::ExpandMore label="Trang sau".to_owned()
+                state=Signal::derive(move || state(edges.get().1))
                 controls="recent-works" on_press=move |_| scroll(1) />
         </span>
     }

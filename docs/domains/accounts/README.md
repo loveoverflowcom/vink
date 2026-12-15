@@ -49,7 +49,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
-| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) · `VDR-PERSONAL-LIBRARY@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 8. Xác thực, dữ liệu và vận hành
@@ -95,7 +96,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 ### ACC-04 · Tài khoản ưu tiên bài đọc và mở Cài đặt riêng
 
-**VDR-PERSONAL-LIBRARY@r1 · PENDING** — Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này.
+**VDR-PERSONAL-LIBRARY@r2 · PENDING** — Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này.
 
 Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã lưu ngay trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Mở Cài đặt để truy cập Quyền riêng tư, Quản lý tài khoản, Giao diện và Đăng xuất.
 
@@ -107,9 +108,9 @@ Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã l
 
 ### ACC-05 · Đọc gần đây đồng bộ theo tài khoản
 
-Mỗi tài khoản có danh sách riêng tối đa 15 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử.
+Mỗi tài khoản có danh sách riêng tối đa 16 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử.
 
-- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 16 loại bài cũ nhất. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
+- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Bấm nút không viền hoặc vuốt để chuyển trang. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
 - **Đề xuất UX và dữ liệu** — Ghi khi chủ động mở và thân bài công khai đã hiện ở tab hoạt động. Chỉ chiếu bài còn đọc được. Dọn theo DEL-08. Tách khỏi Lượt xem, Lưu bài và xếp hạng.
 - **Mốc truy vết trong nguồn** — [Vòng đời và kiểm chứng](personal-library.md) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md).
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

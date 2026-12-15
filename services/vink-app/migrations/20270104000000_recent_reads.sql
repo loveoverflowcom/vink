@@ -1,4 +1,4 @@
--- Only the current fifteen positions. No titles, author data or revision text.
+-- Only the current bounded history. No titles, author data or revision text.
 CREATE TABLE recent_reads (
     principal_id uuid NOT NULL REFERENCES principals(id) ON DELETE CASCADE,
     work_id uuid NOT NULL,

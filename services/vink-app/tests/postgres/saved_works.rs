@@ -744,7 +744,7 @@ async fn recent_ids(app: &Router, actor: Uuid) -> Vec<Uuid> {
 async fn recent_reads_two_devices_order_replay_and_concurrent_limit(pool: PgPool) {
     let first = app(&pool).await;
     let second = app_router(&pool);
-    let ids: Vec<_> = (1..=18).map(Uuid::from_u128).collect();
+    let ids: Vec<_> = (1..=19).map(Uuid::from_u128).collect();
     let first_event = Uuid::now_v7();
     for (i, &id) in ids.iter().enumerate() {
         publish(
@@ -756,7 +756,7 @@ async fn recent_reads_two_devices_order_replay_and_concurrent_limit(pool: PgPool
             OffsetDateTime::now_utc(),
         )
         .await;
-        if i < 15 {
+        if i < 16 {
             let event = if i == 0 { first_event } else { Uuid::now_v7() };
             assert_eq!(open_read(&first, id, event, OWNER).await, StatusCode::OK);
         }
@@ -767,32 +767,32 @@ async fn recent_reads_two_devices_order_replay_and_concurrent_limit(pool: PgPool
     );
     assert_eq!(
         recent_ids(&second, OWNER).await,
-        ids[..15].iter().rev().copied().collect::<Vec<_>>()
+        ids[..16].iter().rev().copied().collect::<Vec<_>>()
     );
-    for id in [ids[0], ids[15]] {
+    for id in [ids[0], ids[16]] {
         assert_eq!(
             open_read(&second, id, Uuid::now_v7(), OWNER).await,
             StatusCode::OK
         );
     }
     let ordered = recent_ids(&first, OWNER).await;
-    assert_eq!(ordered.len(), 15);
-    assert_eq!(&ordered[..3], &[ids[15], ids[0], ids[14]]);
+    assert_eq!(ordered.len(), 16);
+    assert_eq!(&ordered[..3], &[ids[16], ids[0], ids[15]]);
     assert!(!ordered.contains(&ids[1]));
     assert!(recent_ids(&first, AUTHOR).await.is_empty());
     let pair = tokio::join!(
-        open_read(&first, ids[16], Uuid::now_v7(), OWNER),
-        open_read(&second, ids[17], Uuid::now_v7(), OWNER)
+        open_read(&first, ids[17], Uuid::now_v7(), OWNER),
+        open_read(&second, ids[18], Uuid::now_v7(), OWNER)
     );
     assert_eq!(pair, (StatusCode::OK, StatusCode::OK));
     let ordered = recent_ids(&first, OWNER).await;
-    assert!(ordered[..2].contains(&ids[16]) && ordered[..2].contains(&ids[17]));
+    assert!(ordered[..2].contains(&ids[17]) && ordered[..2].contains(&ids[18]));
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM recent_reads")
             .fetch_one(&pool)
             .await
             .unwrap(),
-        15
+        16
     );
     assert_eq!(page(&first, OWNER, None).await["items"], json!([]));
 }

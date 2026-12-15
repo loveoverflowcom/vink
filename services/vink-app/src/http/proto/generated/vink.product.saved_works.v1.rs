@@ -78,7 +78,7 @@ pub struct RecentRead {
     #[prost(string, tag = "4")]
     pub opened_at_rfc3339: ::prost::alloc::string::String,
 }
-/// At most fifteen readable works in server order, newest first.
+/// At most sixteen readable works in server order, newest first.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct RecentReads {
     #[prost(message, repeated, tag = "1")]

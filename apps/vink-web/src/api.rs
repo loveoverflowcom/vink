@@ -2560,7 +2560,7 @@ pub(crate) async fn recent_reads(
         &[("x-vink-expected-principal", principal)],
     )
     .await?;
-    if page.items.len() > 15
+    if page.items.len() > 16
         || page.items.iter().enumerate().any(|(i, r)| {
             r.work_id.is_empty()
                 || page.items[..i]

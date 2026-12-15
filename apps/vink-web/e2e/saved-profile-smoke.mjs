@@ -133,6 +133,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
 
   await page.goto(base + publicPath);
   await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Profile');
+  await page.waitFor(q('a[href="/toi"][aria-current=page]'), 'own profile selects Tài khoản');
   check(await page.eval(`!${q('#profile-modes,#saved-list')} && !!${q('#author-works-heading')}`),
     'public profile keeps Works and has no private tabs');
   await page.capture('account-public-profile', {boundary:'real-reader-library',

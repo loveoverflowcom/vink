@@ -39,7 +39,7 @@ impl RecentReadsStore for PgStore {
              JOIN readable_work_publications p ON p.work_id = t.work_id AND p.revision_id = t.revision_id
              JOIN revisions r ON r.work_id = t.work_id AND r.id = t.revision_id
              JOIN public_author_attribution a ON a.id = t.owner_id
-             WHERE h.principal_id = $1 ORDER BY h.position DESC LIMIT 15")
+             WHERE h.principal_id = $1 ORDER BY h.position DESC LIMIT 16")
             .bind(actor.as_uuid()).fetch_all(&mut *tx).await.map_err(classify)?;
         tx.commit().await.map_err(classify)?;
         Ok(rows
@@ -117,7 +117,7 @@ impl RecentReadsStore for PgStore {
             .await
             .map_err(classify)?;
             sqlx::query("DELETE FROM recent_reads WHERE principal_id=$1 AND work_id IN (
-                SELECT work_id FROM recent_reads WHERE principal_id=$1 ORDER BY position DESC OFFSET 15)")
+                SELECT work_id FROM recent_reads WHERE principal_id=$1 ORDER BY position DESC OFFSET 16)")
                 .bind(owner).execute(&mut *tx).await.map_err(classify)?;
         }
         tx.commit().await.map_err(classify)?;

@@ -17,7 +17,7 @@ use driver::{DraftSlot, Driver, Form};
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
 pub(super) use read::OwnProfileLink;
 use read::RetryProfileRead;
-pub(crate) use read::{AccountHandle, provide_profile};
+pub(crate) use read::provide_profile;
 use vink_ui::{
     Button, ButtonVariant, Dialog, DismissPolicy, FieldVariant, Heading, HeadingLevel, Icon,
     IconName, IconSize, TextArea, TextField, TextInput, TypeRole,

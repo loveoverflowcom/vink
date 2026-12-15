@@ -376,6 +376,7 @@ async function bottomNavigationStates(page) {
 }
 
 async function bottomNavigationSafeArea(page, routes = publicBottomRoutes) {
+  await waitForPageAccount(page);
   await page.viewport(390);
   const bar = `document.querySelector('.vk-ui-bottom-nav')`;
   const clearInsets = { insets: { bottom: 0, left: 0, right: 0 } };
@@ -2253,9 +2254,9 @@ function accountLayoutGeometry(context, hub, scenario) {
     const width = Math.min(m.surface.contentWidth, measure);
     check(near(m.preferences.surface.width, width), `${scenario}: Settings respects the column measure`);
     const identity = hub.mePanel;
-    check([identity.account, identity.identity].every(r => r && near(r.x, identity.surface.contentLeft) && near(r.width, width)),
+    check([identity.account, identity.identity].every(r => r && near(r.x, identity.surface.contentLeft) && near(r.width, identity.surface.contentWidth)),
       `${scenario}: account and identity share the surface axis and column measure`);
-    const inline = identity.account.width >= 35 * parseFloat(context.fontSize);
+    const inline = m.preferences.surface.width >= 35 * parseFloat(context.fontSize);
     check(m.preferences.rows.every(row => row.inline === inline),
       `${scenario}: preference labels reflow for the column and text size`);
     check(identity.heading && identity.accountLabel && near(identity.heading.x, identity.accountLabel.x) && near(identity.heading.y, identity.accountLabel.y) &&

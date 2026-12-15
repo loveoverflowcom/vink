@@ -4,7 +4,7 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
 use vink_ui::{HiddenField, Link as UiLink};
 
-use crate::ui::empty_state::{EmptyArtwork, EmptyState, NotFoundContent};
+use crate::ui::empty_state::{EmptyState, NotFoundContent};
 
 const NO_PUBLIC_WORKS: &str = "Chưa có tác phẩm công khai.";
 
@@ -202,7 +202,7 @@ fn render_profile(
 }
 
 /// Works region of a current public profile (#587). Only a settled, empty first page with no
-/// further page is a true empty and carries the literary artwork. A continuation or an
+/// further page is a true empty and carries the outline icon. A continuation or an
 /// unexpected empty head, a cursor restart and a failed list read keep their own text and
 /// recovery without artwork, so none of them passes for an author who never published.
 fn works_region(
@@ -248,12 +248,12 @@ fn works_region(
     }
 }
 
-/// True empty: the shared artwork and one sentence, in the works region's own flow (CHOICE-01).
+/// True empty: the shared outline icon and one sentence, in the works region's own flow (CHOICE-01).
 /// No action: guests and other readers have nothing to do here, and the owner's way to write
 /// is the Desk destination the shell already offers.
 fn no_public_works() -> AnyView {
     view! {
-        <EmptyState region=true artwork=EmptyArtwork::NoPublicWorks
+        <EmptyState region=true icon=vink_ui::IconName::EditOutline
             hook="vk-profile-empty vk-author-works-empty" message=NO_PUBLIC_WORKS />
     }
     .into_any()
@@ -415,7 +415,7 @@ mod tests {
     use super::*;
     use crate::contract::PublicTagDto;
 
-    const ART: &str = "/pkg/empty/vink-empty-no-public-works.webp";
+    const ART: &str = "data-icon=\"edit-outline\"";
 
     /// Drops the renderer's placeholder comments so assertions read the visible markup.
     fn clean(html: String) -> String {
@@ -510,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn true_empty_first_page_shows_artwork_inside_the_works_section() {
+    fn true_empty_first_page_shows_icon_inside_the_works_section() {
         let out = profile(
             serde_json::json!({"state": "page", "works": []}),
             false,
@@ -523,7 +523,7 @@ mod tests {
             .find("id=\"author-works-heading\"")
             .expect("works heading");
         let state = find_true_empty_region(&out).expect("region state");
-        let art = out.find(ART).expect("artwork");
+        let art = out.find(ART).expect("outline icon");
         let message = out.find(NO_PUBLIC_WORKS).expect("message");
         assert!(
             section < heading && heading < state && state < art && art < message,

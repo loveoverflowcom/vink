@@ -77,6 +77,10 @@ pub(crate) fn return_pages(path: &str, scope: &str) -> usize {
     saved(path, scope).map_or(0, |r| r.pages)
 }
 
+pub(super) fn pending_return() -> bool {
+    field(SAVED).and_then(|value| value.as_string()).is_some()
+}
+
 pub(crate) fn focus_return(path: &str, scope: Option<String>) {
     let Some(entry) = field(SAVED).and_then(|v| v.as_string()) else {
         return;

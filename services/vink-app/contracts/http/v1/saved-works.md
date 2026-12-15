@@ -81,7 +81,7 @@ principal của phiên. Từ chối khách (401), sai principal hoặc bị đì
 header hoặc có query (422). Mọi phản hồi đều `private, no-store`. Không có cursor hoặc
 đường dẫn công khai. Schema nằm trong [saved_works.proto](proto/vink/product/saved_works/v1/saved_works.proto).
 
-- GET trả `RecentReads` với tối đa 15 dòng khác WorkId, lần mở mới nhất đứng trước.
+- GET trả `RecentReads` với tối đa 16 dòng khác WorkId, lần mở mới nhất đứng trước.
   Mỗi dòng dùng nhan đề và tác giả công khai tại lúc đọc cùng thời điểm mở do máy chủ ghi.
   Bài mất quyền đọc bị loại khỏi kết quả.
 - POST kiểm tra Origin Product và nhận `RecordReadRequest` tối đa 1.024 byte, gồm

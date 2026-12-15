@@ -195,10 +195,9 @@ hồ sơ tác giả.
   fixture SQL (chưa đi qua đường ẩn của kiểm duyệt) và trang 2. Khẳng định `EXPLAIN` và tập
   khóa của item thêm sau lần chạy đó còn `NOT_RUN`.
 - **Vùng Tác phẩm Web #587.** Mức `web` ([hồ sơ công khai](../../../apps/vink-web/src/pages/handle.rs)).
-  CHOICE-01 (#587) = B (`DESIGN_PROPOSED`, cùng nguồn như trên): empty thật của trang đầu dùng
-  `EmptyState region` với artwork `NoPublicWorks` và một câu, không action; biến thể này ở
-  trong luồng của vùng và bị loại
-  khỏi chuỗi căn giữa toàn trang ([LayoutSpec #258](../../design-system/empty-state-artwork.md)). Trang
+  Khi trang đầu thực sự rỗng, [#1117](../accounts/personal-library.md) dùng
+  `EmptyState region` với biểu tượng `EditOutline` và một câu, không có thao tác.
+  Giữ mục trong luồng của trang, loại khỏi chuỗi căn giữa toàn trang ([LayoutSpec #258](../../design-system/empty-state-artwork.md)). Trang
   continuation rỗng, restart và lỗi đọc giữ nhánh riêng, không artwork. Item là một link nhan đề
   phủ cả hàng, dòng meta (thẻ đầu, ngày công khai lần đầu) và trích đoạn chỉ hiện khi API có.
 

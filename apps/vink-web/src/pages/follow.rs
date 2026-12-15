@@ -306,29 +306,27 @@ fn RelationshipMetric(
         FollowDirection::Following => ("profile-following-link", "profile-following-count"),
     };
     let label = direction_label(direction);
-    let number = count.map(|value| {
-        let indicator = visibility.map(|policy| {
-            let icon = following_visibility_icon(policy);
-            let (name, value) = match policy {
-                Visibility::Owner => ("Chỉ mình tôi", "self"),
-                Visibility::Everyone => ("Công khai", "everyone"),
-            };
-            view! {
-                <span id="profile-following-visibility-indicator" data-visibility=value>
-                    <Icon name=icon size=IconSize::Small />
-                    <span class="vk-ui-visually-hidden">{name}</span>
-                </span>
-            }
-        });
+    let indicator = visibility.filter(|_| count.is_some()).map(|policy| {
+        let icon = following_visibility_icon(policy);
+        let (name, value) = match policy {
+            Visibility::Owner => ("Chỉ mình tôi", "self"),
+            Visibility::Everyone => ("Công khai", "everyone"),
+        };
         view! {
-            <span class="vk-profile-metric__value">
-                <span class="vk-rel-num vk-profile-metric__number tabular-nums">{format_vi_count(value)}</span>
-                {indicator}
+            <span id="profile-following-visibility-indicator" data-visibility=value>
+                <Icon name=icon size=IconSize::Small />
+                <span class="vk-ui-visually-hidden">{name}</span>
             </span>
         }
     });
-    let content =
-        view! { {number}<span class="vk-rel-label vk-profile-metric__label">{label}</span> };
+    let number = count.map(|value| {
+        view! {
+            <span class="vk-profile-metric__value">
+                <span class="vk-rel-num vk-profile-metric__number tabular-nums">{format_vi_count(value)}</span>
+            </span>
+        }
+    });
+    let content = view! { {number}<span class="vk-rel-label vk-profile-metric__label">{label}{indicator}</span> };
     match href {
         Some(href) => view! {
             <UiLink variant=LinkVariant::Standalone attr:class="vk-rel-stat" attr:id=link_id

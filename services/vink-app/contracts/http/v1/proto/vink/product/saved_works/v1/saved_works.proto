@@ -59,7 +59,7 @@ message RecentRead {
   string opened_at_rfc3339 = 4;
 }
 
-// At most fifteen readable works in server order, newest first.
+// At most sixteen readable works in server order, newest first.
 message RecentReads {
   repeated RecentRead items = 1;
 }

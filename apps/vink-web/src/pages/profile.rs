@@ -42,7 +42,6 @@ pub(crate) fn ProfileActions() -> impl IntoView {
                 <vink_ui::Icon name=vink_ui::IconName::EditOutline />
                 "Chỉnh hồ sơ"
             </Link>
-            <OwnProfileLink />
             <Link attr:id="settings-link" attr:data-profile-return="true"
                 attr:class="vk-account-link" variant=vink_ui::LinkVariant::Standalone href=crate::account::SETTINGS_HREF>
                 <span aria-hidden="true">"⚙︎"</span>"Cài đặt"
@@ -52,7 +51,7 @@ pub(crate) fn ProfileActions() -> impl IntoView {
 }
 
 #[component]
-fn OwnProfileLink() -> impl IntoView {
+pub(crate) fn OwnProfileLink() -> impl IntoView {
     #[cfg(feature = "browser")]
     return view! { <browser::OwnProfileLink /> };
     #[cfg(not(feature = "browser"))]

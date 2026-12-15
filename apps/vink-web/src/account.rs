@@ -478,7 +478,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
     let active = move || matches!(standing.get(), Standing::Active(_));
     let handle = || {
         #[cfg(feature = "browser")]
-        return view! { <crate::pages::profile::browser::AccountHandle /> };
+        return view! { <crate::pages::profile::OwnProfileLink /> };
     };
     let lifetime = session.epoch;
     let fixture = crate::api::local_discussion_fixture_scope().is_some();
@@ -487,7 +487,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
             <Show when=active fallback=|| view! {
                 <h1 id="me-title" class="vk-ui-visually-hidden" tabindex="-1">"Tài khoản"</h1>
             }>
-                <div class="vk-account-hero grid min-w-0 gap-vk-4 rounded-vk-xl bg-vk-surface-container-low p-vk-4">
+                <div class="vk-account-hero min-w-0 gap-vk-4 rounded-vk-xl bg-vk-surface-container-low p-vk-4">
                     <div class="vk-account-status grid min-w-0 items-center gap-vk-3">
                         <crate::appearance::AccountAvatar />
                         <div class="vk-account-identity min-w-0 wrap-anywhere">
