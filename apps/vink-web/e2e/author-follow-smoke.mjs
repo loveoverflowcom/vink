@@ -918,10 +918,15 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   check(ax.nodes.some(node => node.role?.value === 'button' && node.name?.value === 'Theo dõi' &&
     node.properties?.some(prop => prop.name === 'pressed' && prop.value.value === 'false')),
     'Follow exposes its accessible name and unpressed state');
-  await page.eval(`${followButton}.focus()`);
+  const oldProfile = await holdAnswer(page, 'GET', '/api/v1/authors/' + handleB);
+  await page.eval(`${followButton}.focus(); window.dispatchEvent(new Event('focus'))`);
+  check(await oldProfile.held() === 200, 'old Profile response held before keyboard Follow');
   await page.key('Enter');
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'true' &&
     ${q('#follow-status')}?.textContent?.trim() === 'Đã theo dõi tác giả.'`, 'keyboard Follow commits and announces once');
+  await oldProfile.finish(false, true);
+  check(await page.eval(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '1'`),
+    'late pre-Follow response cannot roll back the confirmed count');
   check(await page.eval(`document.activeElement?.id === 'follow-action'`), 'focus stays on #follow-action after keyboard Follow');
   ax = await page.send('Accessibility.getFullAXTree');
   check(ax.nodes.some(node => node.role?.value === 'button' && node.name?.value === 'Bỏ theo dõi' &&

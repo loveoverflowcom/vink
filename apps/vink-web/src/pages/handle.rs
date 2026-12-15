@@ -57,7 +57,7 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
         let target = StoredValue::new((name.clone(), cursor.clone()));
         let flight = crate::read_events::ProjectionFlight::new();
         let refresh = Callback::new(move |force: bool| {
-            let Some((stamp, previous)) = accepted.get_value() else {
+            let Some((stamp, mut previous)) = accepted.get_value() else {
                 return;
             };
             if generation.get_untracked() != stamp {
@@ -98,6 +98,19 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                     );
                 }
                 refresh_error.set(false);
+                // Counts and links have their own reactive owner. Changes on that axis
+                // alone must not remount the action, score or collections.
+                if let (
+                    Ok(AuthorResolution::Current {
+                        relationships: old, ..
+                    }),
+                    Ok(AuthorResolution::Current {
+                        relationships: new, ..
+                    }),
+                ) = (&mut previous, &next)
+                {
+                    old.clone_from(new);
+                }
                 if next != previous {
                     own_relationships.set(None);
                     replacement.set(Some((stamp, next)));
@@ -108,6 +121,14 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                     publish.run(Some(*relationships));
                 }
             });
+        });
+        // The write ACK supplies a newer public summary. Supersede only an
+        // overlapping pre-write GET so it cannot restore earlier counts or grants.
+        super::follow::observe_targets(move |changed| {
+            if flight.pending() && target.with_value(|(handle, _)| changed.as_ref() == Some(handle))
+            {
+                refresh.run(true);
+            }
         });
         crate::read_events::observe_projection(move |_| refresh.run(true));
         Callback::new(move |()| refresh.run(false))

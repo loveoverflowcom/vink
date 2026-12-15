@@ -84,6 +84,10 @@ mod browser {
             Self(StoredValue::new(ReadOwner::new(())))
         }
 
+        pub(crate) fn pending(self) -> bool {
+            self.0.try_with_value(|owner| owner.flight().is_some()) == Some(true)
+        }
+
         pub(crate) fn invalidate(self) {
             self.0.update_value(ReadOwner::invalidate);
         }
