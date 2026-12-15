@@ -770,6 +770,14 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await eventually(() => calls.filter(({path}) => path === `${inbox}/count`).length > beforeOffline, 'reconnected tab resumes count');
 
 
+  const atResume = calls.filter(({path}) => path === `${inbox}/count`).length;
+  await page.eval(`new Promise(resolve => {
+    const timer = setInterval(() => dispatchEvent(new Event('online')), 125);
+    setTimeout(() => { clearInterval(timer); resolve(); }, 2600);
+  })`);
+  const duringStorm = calls.filter(({path}) => path === `${inbox}/count`).length - atResume;
+  console.log('#1120 Count during 2600 ms online storm', duringStorm);
+  check(duringStorm >= 1 && calls.every(call => call.path !== inbox), 'repeated wake cannot defer count indefinitely or fetch inbox');
   const ssr = await fetch(`${args.base}/notifications`);
   const html = await ssr.text();
   check(ssr.headers.get('cache-control')?.includes('no-store') && !html.includes(privateTitle)
@@ -999,13 +1007,28 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.eval(`window.dispatchEvent(new Event('online'))`);
   await page.waitFor(`document.querySelector('${bell} .vk-ui-badge[data-state=stale]')?.textContent === '8'`, 'stale badge');
   await screenshot('notifications-badge-stale', 1440, 100, 'light');
+  // Advance past each retry floor while paused. Real timers resume with jitter.
+  const advanceRetry = () => page.eval(`(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    dispatchEvent(new Event('visibilitychange'));
+    const previous = performance.now.bind(performance);
+    performance.now = () => previous() + 260000;
+    delete document.hidden;
+    dispatchEvent(new Event('visibilitychange'));
+  })()`);
   state.staleCount = 0;
-  await page.eval(`window.dispatchEvent(new Event('online'))`);
+  await advanceRetry();
   await page.waitFor(`document.querySelector('${bell} .vk-ui-badge[data-state=stale]')?.hidden`, 'stale zero has no badge');
   state.countMode = 'unavailable';
-  await page.eval(`window.dispatchEvent(new Event('online'))`);
+  await advanceRetry();
   await page.waitFor(`document.querySelector('${bell} .vk-ui-badge[data-state=unknown]')?.hidden`, '503 hides the badge');
   await screenshot('notifications-badge-unavailable', 1440, 100, 'light');
+  const beforeRetry = calls.filter(call => call.path === `${inbox}/count`).length;
+  await page.eval(`for (let i = 0; i < 4; i++) dispatchEvent(new Event('online'))`);
+  await sleep(2250);
+  const early = calls.filter(call => call.path === `${inbox}/count`).length - beforeRetry;
+  console.log('#1120 Count after 503 in 2250 ms', early);
+  check(early === 0, 'online never shortens the 503 retry floor');
   state.firstFailure = true;
   for (const [width, scale, theme] of [[1440, 100, 'light'], [1440, 100, 'dark'], [390, 100, 'light'], [320, 200, 'dark']]) {
     await preferences(page, width, theme, scale);
@@ -1047,7 +1070,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await preferences(page, 1440, 'light', 100);
   state.countMode = 'fresh';
   state.holdCount = true;
-  await page.eval(`window.dispatchEvent(new Event('online'))`);
+  await advanceRetry();
   await eventually(() => held.get('count'), 'old A count in flight');
   await controlled.change('B');
   await eventually(() => latest(`${inbox}/count`)?.scope === 'B', 'B count');

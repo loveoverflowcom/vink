@@ -274,6 +274,8 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       'lost ACK keeps the known state and blocks presses');
     const uncertainSave = await measureLayout(page, readerActionAnchors);
     const reconcile = `[...${feedback}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Kiểm tra lại')`;
+    await page.eval(`window.savedClock = performance.now.bind(performance);
+      performance.now = () => window.savedClock() + 16000;`);
     const beforeRecover = sent.seen.length;
     await page.click(SAVE); // ignored while uncertain
     check(sent.seen.length === beforeRecover && await page.eval(`!!${reconcile}`), '#388 uncertain: no blind replay, “Kiểm tra lại” offered');
@@ -288,13 +290,50 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       '#860 lost Lưu ACK: controls stay put while recovery reflows, then normal geometry returns ' +
       JSON.stringify({ beforeLostSave, pendingLostSave, uncertainSave, recoveredSave, shifts: await layoutShifts(page) }));
 
+    // Advance only the browser monotonic clock. The private endpoint stays real.
+    await page.send('Page.bringToFront');
+    const countReads = captureRequest(page, 'GET', STATE);
+    await page.eval("dispatchEvent(new Event('focus'))");
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const afterReconcile = countReads.count();
+    await page.eval(`performance.now = () => window.savedClock() + 32000;
+      for (const type of ['online','focus','pageshow']) dispatchEvent(new Event(type))`);
+    await page.waitFor(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '${STATE}')`, 'private GET observed');
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const due = countReads.count() - afterReconcile;
+    await page.eval(`for(let i = 0; i < 3; ++i) dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))`);
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const restore = countReads.count() - due - afterReconcile;
+    await page.eval(`dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))`);
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const repeatedRestore = countReads.count()-due-restore-afterReconcile;
+    const failed = await holdAnswer(page, 'GET', STATE);
+    await page.eval("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
+    await failed.held();
+    await failed.finish(true, true);
+    const beforeRetry = countReads.count();
+    await page.eval("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const earlyRetry = countReads.count() - beforeRetry;
+    console.log('#1120 ReaderSave', {afterReconcile, due, restore, repeatedRestore, earlyRetry});
+    check(afterReconcile === 0 && due === 1 && restore === 1 && repeatedRestore === 1 && earlyRetry === 0,
+      'same pair joins a recent reconcile, rechecks after 15 s, coalesces persisted bursts and bounds retries');
+    await page.eval(`performance.now = () => window.savedClock() + 38000;
+      dispatchEvent(new Event('online'))`);
+    await new Promise(resolve => setTimeout(resolve, 250));
+    check(countReads.count() === beforeRetry + 1 && await page.eval(pressed('true')), 'after five seconds a wake recovers via one GET');
+    countReads.close();
+    await page.eval('delete performance.now; delete window.savedClock');
     // Two tabs of one account: a stale tab cannot undo a newer state. A fresh mount keeps
     // tab 1 inside its 15 s wake window, so only the press can learn the newer state.
     await page.reload();
     await page.waitFor(`${settled} && ${pressed('true')}`, 'tab 1 shows Saved before tab 2 opens');
+    await page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
     const second = await openPage();
     try {
+      await second.send('Page.bringToFront');
       await openReader(second, base, pressed('true'));
+      await page.waitFor('document.hidden', 'the original Reader is in the background');
       await second.click(SAVE);
       await second.waitFor(`${pressed('false')} && ${says('Đã bỏ lưu.')}`, 'tab 2 unsaves');
       await second.click(SAVE);
@@ -312,8 +351,20 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       const after = (await readState(page)).body;
       check(stale?.method === 'DELETE' && stale.generation < newest.generation && after.saved === true && after.generation === newest.generation,
         `#388 SAV-INV-04: the stale tab's DELETE(${stale?.generation}) cannot reverse tab 2's newer save (${JSON.stringify({ newest, after })})`);
+      // Now visit the original tab: only the opaque change signal, not the
+      // 15 second fallback, is needed for a fresh read.
+      await second.click(SAVE);
+      await second.waitFor(`${pressed('false')} && ${says('Đã bỏ lưu.')}`, 'tab 2 changes membership');
+      const changedPair = captureRequest(page, 'GET', STATE);
+      await page.send('Page.bringToFront');
+      await page.waitFor(`${pressed('false')} && ${settled}`, 'the original Reader reflects the other tab');
+      check(changedPair.count() === 1, 'one membership GET on return after another tab changed the pair');
+      changedPair.close();
+      await page.click(SAVE);
+      await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')}`, 'restore the fixture through the real button');
     } finally {
       await second.send('Page.close').catch(() => {});
+      await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     }
 
     // A → sign-out: a held answer of A never shows to the guest.

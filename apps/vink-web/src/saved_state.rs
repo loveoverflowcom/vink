@@ -148,7 +148,11 @@ impl SaveController {
             return None;
         }
         let hint = self.sign_in_hint;
+        // A fenced scope can return under the same identifier. Keep request
+        // numbers unique even through A → unknown → A.
+        let serial = self.serial;
         *self = Self::new(std::mem::take(&mut self.work_id));
+        self.serial = serial;
         // A guest who opened the sheet from “Lưu” keeps the guidance across the sign-in only.
         self.sign_in_hint =
             hint && !matches!(next, SessionView::Blocked(_) | SessionView::Unavailable);
@@ -253,13 +257,17 @@ impl SaveController {
         }
     }
 
+    pub(crate) fn owns_command(&self, command: &SaveCommand) -> bool {
+        self.scope() == Some(command.scope.as_str()) && self.in_flight == Some(command.serial)
+    }
+
     /// The answer to `command`. Answers of another scope or an older request are ignored.
     pub fn complete(
         &mut self,
         command: &SaveCommand,
         result: Result<SavedWorkState, ApiError>,
     ) -> Next {
-        if self.scope() != Some(command.scope.as_str()) || self.in_flight != Some(command.serial) {
+        if !self.owns_command(command) {
             return Next::Nothing;
         }
         self.in_flight = None;
@@ -317,12 +325,16 @@ impl SaveController {
         })
     }
 
+    pub(crate) fn owns_read(&self, ticket: &ReadTicket) -> bool {
+        self.scope() == Some(ticket.scope.as_str()) && self.reading == Some(ticket.serial)
+    }
+
     pub fn apply_read(
         &mut self,
         ticket: &ReadTicket,
         result: Result<SavedWorkState, ApiError>,
     ) -> Next {
-        if self.scope() != Some(ticket.scope.as_str()) || self.reading != Some(ticket.serial) {
+        if !self.owns_read(ticket) {
             return Next::Nothing;
         }
         self.reading = None;
@@ -580,6 +592,26 @@ mod tests {
         let read = c.refresh().unwrap();
         c.apply_read(&read, Ok(state(false, 1)));
         assert_eq!(c.facts().value, ToggleValue::On);
+    }
+
+    #[test]
+    fn the_same_scope_after_a_fence_cannot_reuse_tickets() {
+        let mut c = SaveController::new("work");
+        let old = c.change_session(active(A)).unwrap();
+        c.change_session(SessionView::Unknown);
+        let current = c.change_session(active(A)).unwrap();
+        c.apply_read(&old, Ok(state(true, 8)));
+        assert!(c.facts().reading);
+        assert_eq!(c.facts().value, ToggleValue::Unknown);
+        c.apply_read(&current, Ok(state(false, 9)));
+        let command = send(&mut c, true);
+        c.change_session(SessionView::Unknown);
+        let current = c.change_session(active(A)).unwrap();
+        c.apply_read(&current, Ok(state(false, 11)));
+        let new_command = send(&mut c, true);
+        c.complete(&command, Ok(state(true, 10)));
+        assert!(c.owns_command(&new_command));
+        assert_eq!(c.facts().value, ToggleValue::Off);
     }
 
     #[test]

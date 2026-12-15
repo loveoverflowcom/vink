@@ -44,8 +44,10 @@ mod browser {
     use crate::pages::discussion::{
         ReaderAuth, ReaderAuthPurpose, ReaderAuthReady, ReaderAuthSettled,
     };
+    use crate::read_events::{self, WakePolicy};
     use crate::saved_state::{Next, Press, ReadTicket, SaveCommand, SaveController, SessionView};
     use crate::session::Standing;
+    use vink_web_auth::{ChannelNamespace, browser::TabChannel};
 
     /// Background refreshes (tab shown again, focus) keep two tabs honest without a request
     /// on every focus change.
@@ -58,7 +60,10 @@ mod browser {
         session: Option<Session>,
         auth: Option<ReaderAuth>,
         owner: StoredValue<leptos::reactive::owner::WeakOwner>,
-        last_wake: StoredValue<f64>,
+        last_read: StoredValue<f64>,
+        retry: StoredValue<WakePolicy>,
+        changed: StoredValue<bool>,
+        channel: StoredValue<Option<TabChannel>, LocalStorage>,
     }
 
     fn view_of(session: Session) -> SessionView {
@@ -89,28 +94,51 @@ mod browser {
                         .expect("ReaderSave runs in a component")
                         .downgrade(),
                 ),
-                last_wake: StoredValue::new(crate::read_events::now()),
+                last_read: StoredValue::new(0.0),
+                retry: StoredValue::new(WakePolicy::default()),
+                changed: StoredValue::new(false),
+                channel: StoredValue::new_local(None),
             };
             if let Some(session) = this.session {
                 Effect::new(move |_| {
                     let next = view_of(session);
                     if let Some(Some(ticket)) = controller.try_update(|c| c.change_session(next)) {
+                        this.retry.set_value(WakePolicy::default());
                         this.read(ticket);
                     }
                 });
             }
-            crate::read_events::observe_lifecycle(move |hint| {
-                let now = crate::read_events::now();
-                let due = hint == crate::read_events::Hint::HistoryRestored
-                    || now - this.last_wake.get_value() >= WAKE_INTERVAL_MS;
-                if due && crate::read_events::visible() {
-                    this.last_wake.set_value(now);
-                    if let Some(Some(ticket)) = controller.try_update(SaveController::refresh) {
-                        this.read(ticket);
+            // The channel conveys no membership or identity. A hidden tab checks
+            // its own pair on return, even inside the ordinary 15 second window.
+            this.channel.set_value(TabChannel::open(
+                ChannelNamespace::new("vink-saved-works"),
+                move || {
+                    this.changed.set_value(true);
+                    if read_events::visible() {
+                        this.wake(false);
                     }
+                },
+            ));
+            read_events::observe_lifecycle(move |hint| {
+                if read_events::visible() {
+                    this.wake(hint == read_events::Hint::HistoryRestored);
                 }
             });
             this
+        }
+
+        fn wake(self, restore: bool) {
+            let now = read_events::now();
+            if self.retry.with_value(|clock| clock.retry_in(now)) > 0.0 {
+                return;
+            }
+            if (restore
+                || self.changed.get_value()
+                || now - self.last_read.get_value() >= WAKE_INTERVAL_MS)
+                && let Some(Some(ticket)) = self.controller.try_update(SaveController::refresh)
+            {
+                self.read(ticket);
+            }
         }
 
         fn spawn(&self, task: impl std::future::Future<Output = ()> + 'static) {
@@ -126,12 +154,27 @@ mod browser {
         fn read(&self, ticket: ReadTicket) {
             let this = *self;
             let work_id = this.work_id();
+            this.changed.set_value(false);
             this.spawn(async move {
                 let result = crate::api::load_saved_work(&work_id).await;
-                let next = this
+                let ok = result.is_ok();
+                let Some(Some(next)) = this
                     .controller
-                    .try_update(|c| c.apply_read(&ticket, result));
-                this.follow(next);
+                    .try_update(|c| c.owns_read(&ticket).then(|| c.apply_read(&ticket, result)))
+                else {
+                    return;
+                };
+                let now = read_events::now();
+                this.retry.update_value(|clock| clock.settled(now, ok));
+                if ok {
+                    this.last_read.set_value(now);
+                } else {
+                    this.changed.set_value(true);
+                }
+                this.follow(Some(next));
+                if this.changed.get_value() && read_events::visible() {
+                    this.wake(false);
+                }
             });
         }
 
@@ -149,6 +192,12 @@ mod browser {
 
         /// `ToggleAction` needs the phase to be pending before this returns.
         pub(super) fn press(&self, desired: bool) {
+            if self
+                .session
+                .is_some_and(|session| session.checking() || session.private_scope_fenced())
+            {
+                return;
+            }
             match self.controller.try_update(|c| c.press(desired)) {
                 Some(Press::Send(command)) => {
                     self.send(command);
@@ -169,8 +218,27 @@ mod browser {
                     &command.principal,
                 )
                 .await;
+                if this
+                    .controller
+                    .try_with_untracked(|c| c.owns_command(&command))
+                    != Some(true)
+                {
+                    return;
+                }
+                if result.is_ok() {
+                    this.channel.with_value(|channel| {
+                        if let Some(channel) = channel {
+                            channel.announce();
+                        }
+                    });
+                    this.last_read.set_value(read_events::now());
+                    this.retry.set_value(WakePolicy::default());
+                }
                 let next = this.controller.try_update(|c| c.complete(&command, result));
                 this.follow(next);
+                if this.changed.get_value() && read_events::visible() {
+                    this.wake(false);
+                }
             });
         }
 

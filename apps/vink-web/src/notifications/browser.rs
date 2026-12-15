@@ -15,9 +15,11 @@ use crate::{account::Session, api, contract::ApiError};
 pub(super) struct Poll {
     timer: Option<leptos::leptos_dom::helpers::TimeoutHandle>,
     running: bool,
-    /// Invalidates an in-flight result when Seen or MarkAllRead finishes.
+    /// A Seen, Read or MarkAllRead ACK invalidates the older result.
     revision: u64,
-    failures: u32,
+    clock: state::PollClock,
+    scheduled_at: Option<f64>,
+    sending_seen: Option<String>,
 }
 
 impl Notifications {
@@ -57,12 +59,17 @@ impl Notifications {
         let on_environment = move || {
             let online = window().navigator().on_line();
             self.offline.set(!online);
-            self.stop_timer();
+            if !can_poll() {
+                self.stop_timer();
+            }
             if !online {
                 self.count.update(|badge| *badge = state::stale(*badge));
             }
             if can_poll() && self.scope().is_some() {
-                self.schedule(500 + jitter(1500));
+                let deadline = self
+                    .poll
+                    .with_value(|poll| poll.clock.resume(crate::read_events::now(), jitter(1500)));
+                self.schedule(deadline);
                 if let Some(command) = self
                     .inbox
                     .with_untracked(|inbox| inbox.seen_command.clone())
@@ -120,18 +127,29 @@ impl Notifications {
 
     fn stop_timer(self) {
         self.poll.try_update_value(|poll| {
+            poll.scheduled_at = None;
             if let Some(timer) = poll.timer.take() {
                 timer.clear();
             }
         });
     }
 
-    fn schedule(self, delay_ms: u64) {
+    fn schedule(self, deadline: f64) {
+        if self
+            .poll
+            .with_value(|poll| poll.running || poll.scheduled_at.is_some_and(|due| due <= deadline))
+        {
+            return;
+        }
         self.stop_timer();
+        let delay_ms = (deadline - crate::read_events::now()).ceil().max(0.) as u64;
         if let Ok(timer) =
             set_timeout_with_handle(move || self.poll_now(), Duration::from_millis(delay_ms))
         {
-            self.poll.update_value(|poll| poll.timer = Some(timer));
+            self.poll.update_value(|poll| {
+                poll.scheduled_at = Some(deadline);
+                poll.timer = Some(timer);
+            });
         }
     }
 
@@ -196,16 +214,12 @@ impl Notifications {
                     }
                 }
             }
-            let delay = self.poll.try_update_value(|poll| {
-                poll.failures = if failed {
-                    (poll.failures + 1).min(4)
-                } else {
-                    0
-                };
-                state::poll_delay(poll.failures, js_sys::Math::random())
+            let deadline = self.poll.try_update_value(|poll| {
+                poll.clock
+                    .settled(crate::read_events::now(), failed, js_sys::Math::random())
             });
-            if let Some(delay) = delay.filter(|_| can_poll()) {
-                self.schedule(delay);
+            if let Some(deadline) = deadline.filter(|_| can_poll()) {
+                self.schedule(deadline);
             }
         });
     }
@@ -298,11 +312,24 @@ impl Notifications {
         let Some(scope) = self.scope() else {
             return;
         };
+        if self
+            .poll
+            .with_value(|poll| poll.sending_seen.as_ref() == Some(&command.command_key))
+        {
+            return;
+        }
+        self.poll
+            .update_value(|poll| poll.sending_seen = Some(command.command_key.clone()));
         spawn_local(async move {
             let result = post::<_, SeenAck>("seen", &scope.1, &command).await;
             if self.scope().as_ref() != Some(&scope) {
                 return;
             }
+            self.poll.update_value(|poll| {
+                if poll.sending_seen.as_ref() == Some(&command.command_key) {
+                    poll.sending_seen = None;
+                }
+            });
             match result {
                 Ok(_) => {
                     if self.live(&scope, generation) {
@@ -351,10 +378,13 @@ impl Notifications {
             {
                 result = post::<_, ReadAck>("read", &scope.1, &command).await;
             }
-            if let Err(error) = result
-                && self.scope().as_ref() == Some(&scope)
-            {
-                self.fence(&error);
+            if self.scope().as_ref() == Some(&scope) {
+                match result {
+                    Ok(_) => self.refresh_count(),
+                    Err(error) => {
+                        self.fence(&error);
+                    }
+                }
             }
         });
     }

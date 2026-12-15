@@ -771,13 +771,13 @@ pub fn NotFound() -> impl IntoView {
                 );
             }
         });
-        return view! {
+        view! {
             <Meta name="robots" content="noindex, nofollow" />
             <Show when=move || legacy_redirect.with(Option::is_none)>
                 <NotFoundContent />
             </Show>
         }
-        .into_any();
+        .into_any()
     }
     #[cfg(not(feature = "browser"))]
     view! { <Meta name="robots" content="noindex" /><NotFoundContent /> }.into_any()
