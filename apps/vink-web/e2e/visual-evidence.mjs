@@ -490,6 +490,20 @@ export function buildOverflowInspectionScript({
           }
         }
         if (r.left < clip.left - tol || r.right > clip.right + tol) {
+          // ACC-05 pages Recent horizontally. Only a wholly off-page, unfocused
+          // card can be measured on another page. Partial clips still fail here.
+          const row = el.matches('#recent-works > li > a.vk-library-card') && el.parentElement.parentElement;
+          if (row && el !== document.activeElement && getComputedStyle(row).overflowX === 'auto' &&
+              (r.right <= clip.left || r.left >= clip.right)) {
+            const start = row.scrollLeft;
+            try {
+              row.scrollTo({ left: start + (r.left + r.right - clip.left - clip.right) / 2, behavior: 'instant' });
+              const reached = el.getBoundingClientRect();
+              if (reached.left >= clip.left - tol && reached.right <= clip.right + tol) continue;
+            } finally {
+              row.scrollTo({ left: start, behavior: 'instant' });
+            }
+          }
           clippedTargets.push({ selector: describe(el), rect: { left: r.left, right: r.right }, clip });
         }
       }

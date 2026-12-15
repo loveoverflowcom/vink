@@ -2,6 +2,7 @@ import { standaloneFixtureSql as sql } from './author-fixtures.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { q } from './auth-smoke.mjs';
+import { buildOverflowInspectionScript, evaluateOverflowReport } from './visual-evidence.mjs';
 
 const list = '/api/v1/me/saved-works';
 const open = (id) => '#saved-open-' + id;
@@ -118,6 +119,18 @@ async function libraryPages(page, { base, check, principal, records }) {
     const capture = suffix => page.capture(`account-pages-${width}-${theme}-${suffix}`, {
       boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
     });
+    const inspect = buildOverflowInspectionScript();
+    const overflow = evaluateOverflowReport(await page.eval(inspect));
+    check(overflow.ok && await page.eval(at(0, size)),
+      'Recent cards fit on their own pages and inspection restores the first page at ' + width + ': ' + overflow.reasons.join('; '));
+    // Negative control: move the last visible card across the right edge.
+    check(await page.eval(`(() => {
+      const card = ${row}.children[${size - 1}].firstElementChild;
+      try {
+        card.style.translate = '8px';
+        return ${inspect}.clippedTargets.some(target => target.selector === '#' + card.id);
+      } finally { card.style.removeProperty('translate'); }
+    })()`), 'Partial clipping of a Recent card is still rejected at ' + width);
     await capture('first');
     if (width === 390) {
       await page.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
