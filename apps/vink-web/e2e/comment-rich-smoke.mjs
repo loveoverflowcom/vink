@@ -209,7 +209,7 @@ export async function commentFormatState(page, {args, check}) {
     const f = field.getBoundingClientRect(), a = aa.closest('.vk-comment-format').getBoundingClientRect(), b = send.getBoundingClientRect(), s = surface.getBoundingClientRect();
     const style = getComputedStyle(field), label = send.querySelector('.vk-ui-button__label');
     const bar = getComputedStyle(surface);
-    return { height:f.height, pointerRing:style.outlineStyle, bg:getComputedStyle(surface).backgroundColor,
+    return { height:f.height, surfaceHeight:s.height, pointerRing:style.outlineStyle, bg:getComputedStyle(surface).backgroundColor,
       line:style.boxShadow, ring:bar.outlineStyle, ringWidth:bar.outlineWidth,
       fullWidth:Math.abs(f.left - s.left - (s.right - f.right)) < 1 && f.width >= s.width - 25,
       hint:field.matches(':placeholder-shown') && field.placeholder === 'Chia sẻ cảm nhận của bạn…',
@@ -219,7 +219,7 @@ export async function commentFormatState(page, {args, check}) {
       nativeOnly:!surface.querySelector('.cm-content'), focused:document.activeElement === field };
   })()`);
   const idle = await nativeLayout();
-  check(idle.fullWidth && idle.clipped && idle.name === 'Viết nhận xét' && idle.nativeOnly &&
+  check(idle.surfaceHeight <= idle.height + 1 && idle.fullWidth && idle.clipped && idle.name === 'Viết nhận xét' && idle.nativeOnly &&
     idle.bg !== 'rgba(0, 0, 0, 0)' && idle.line === 'none' && idle.hint,
     'idle composer is one named tonal field; Aa and Gửi stay clipped in the focus order ' + JSON.stringify(idle));
   await page.eval(`document.querySelector('${root}').scrollIntoView({block:'center'})`);

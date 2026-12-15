@@ -3981,7 +3981,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   }
 }
 
-.vk-feedback-composer__compact:not(:has(:focus, .vk-comment-toolbar:not([hidden]), .vk-compact-field > p, .vk-ui-action__note,
+.vk-feedback-composer__compact:not(:focus-within:not(:focus), :has(
+  .vk-compact-field[data-editor-engaged], .vk-comment-toolbar:not([hidden]),
+  .vk-compact-field > p, .vk-ui-action__note,
   .vk-compact-field:not([data-folded]) :is(textarea:not(:placeholder-shown), .vk-comment-editor:not([hidden]))
 )) :is(.vk-comment-format, .vk-comment-cancel, .vk-feedback-composer__footer .vk-ui-button) {
   position: absolute;
@@ -3989,6 +3991,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   block-size: 1px;
   min-inline-size: 0;
   min-block-size: 0;
+  margin: 0;
   padding: 0;
   /* Button's transparent 1px border would keep a border-box Gửi at 2 × 2 px. */
   border-width: 0;
