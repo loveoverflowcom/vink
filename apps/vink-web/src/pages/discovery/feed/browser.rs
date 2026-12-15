@@ -218,17 +218,21 @@ pub(super) fn ActiveFeed(
         else {
             return;
         };
-        let returning = intent != Intent::Append && !return_completed.get_untracked();
+        // A direct visit has no history target, so its restore callback never
+        // runs. Do not treat every later wake as another first-page return.
+        let hash = location.hash.get_untracked();
+        let returning = intent != Intent::Append
+            && !return_completed.get_untracked()
+            && (hash == "#community-stream"
+                || hash.starts_with("#work-")
+                || crate::pages::profile_return_work().is_some());
         if returning {
             restore.set(None);
         }
-        let around = returning
-            .then(|| return_hint(&location.hash.get_untracked()))
-            .flatten()
-            .or_else(|| {
-                feed.with_untracked(|state| state.origin.clone())
-                    .filter(|_| intent == Intent::Refresh && !returning)
-            });
+        let around = returning.then(|| return_hint(&hash)).flatten().or_else(|| {
+            feed.with_untracked(|state| state.origin.clone())
+                .filter(|_| intent == Intent::Refresh && !returning)
+        });
         let (depth, binding) =
             feed.with_untracked(|state| (state.chain.pages, state.return_scope.clone()));
         let checked = if intent == Intent::Append {
