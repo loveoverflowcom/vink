@@ -338,6 +338,26 @@ CLI `vink-app admin add|list|remove` nhả connection trước khi đóng pool; 
 
 ## 9. Bằng chứng và giới hạn
 
+- [Admin R2 #929](https://github.com/loveoverflowcom/vink/issues/929) ·
+  [Đối chiếu bốn nhóm Staff](https://github.com/loveoverflowcom/vink/pull/1113).
+  Tại `aaf5cc44a14263cb84cbe6cf5c40f26a5f023d2a`,
+  `cargo xtask verify web --scenario admin-system --capture full` đạt 263 kiểm tra
+  trên Chrome 159, App, Identity và PostgreSQL riêng. Phiên Staff thứ hai đối chiếu
+  bổ nhiệm, dừng khẩn và kết luận phản hồi. Nhật ký có 34 sự kiện trên hai trang.
+  Đã kiểm giờ xác thực lại và hết phiên, đổi bộ lọc, thử lại, focus, Back và mất ghế.
+  128 cặp ảnh với `76c38658378055c2e414ff7fe48b527de57f05ce` trước I4, khi I1–I3
+  đã có, gồm 8 vùng × 320/390/834/1440 px × sáng/tối × chữ gốc 100/200%, giảm chuyển động.
+  Ở 834 px và chữ 200%, tên quản trị viên đã xuống dưới nhãn. Tại 320 px, một số từ
+  trong thẻ vận hành còn ngắt dòng giữa từ. Đã rà mẫu 00–15 ngày 08/12 của
+  [#914](https://github.com/loveoverflowcom/vink/issues/914), tập trung 10, 11 và 14.
+  Gói riêng có mục lục và SHA-256, chờ đích Drive. Chưa đủ ảnh trạng thái 14,
+  thiết bị thật, chữ cấp hệ điều hành, VoiceOver, xác nhận từng màn còn lại và
+  nghiệm thu [#877](https://github.com/loveoverflowcom/vink/issues/877).
+  Ba host có entry JS/WASM riêng. Đồ thị phụ thuộc thường trên wasm32 không nối
+  chéo Product, Admin và Preview. 14 tệp Admin khớp manifest. Đã kiểm gói Preview
+  tại `18bdd051` (chỉ khác tài liệu) và [Chrome trên CI](https://github.com/loveoverflowcom/vink/actions/runs/49469438083/job/152286199635)
+  ở bản ghép `ab00febf`. Chưa có mốc HTTP cùng bộ dữ liệu của #801 để so hiệu năng.
+
 - #732: `cargo xtask verify postgres app --filter work_moderation` đạt 29 ca
   với runtime đã báo ở [PR #757](https://github.com/loveoverflowcom/vink/pull/757).
   Bao phủ quyền admin, payload đầu tiên, legacy bỏ trường, NULL, khoảng trắng và
