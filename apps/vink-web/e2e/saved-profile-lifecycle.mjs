@@ -70,8 +70,10 @@ async function libraryPages(page, { base, check, principal, records }) {
   await page.waitFor(`document.querySelectorAll('#recent-works li').length === 15 &&
     document.querySelectorAll('#saved-preview li').length === 3 && ${q('#view-profile-link')}`,
     '#1117 complete previews and confirmed account');
-  check(await page.eval(`fetch('/api/v1/me/recent-reads').then(r => r.json()).then(data =>
-    data.items.length === 16 && data.items.every(({work_id}, i) =>
+  check(await page.eval(`fetch('/api/v1/me/recent-reads', {
+    headers:{'X-Vink-Expected-Principal':'${principal}'}, cache:'no-store'
+  }).then(r => r.ok ? r.json() : null).then(data =>
+    data?.items?.length === 16 && data.items.every(({work_id}, i) =>
       (i === 15 ? !document.getElementById('recent-open-' + work_id) :
       ${row}.children[i].firstElementChild.id === 'recent-open-' + work_id)))`),
     '#1117 API retains 16 and the account previews only the 15 newest in order');
