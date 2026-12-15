@@ -788,7 +788,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   })`);
   const duringStorm = calls.filter(({path}) => path === `${inbox}/count`).length - atResume;
   console.log('#1120 Count during 2600 ms online storm', duringStorm);
-  check(duringStorm >= 1 && calls.every(call => call.path !== inbox), 'repeated wake cannot defer count indefinitely or fetch inbox');
+  check(duringStorm === 1 && calls.every(call => call.path !== inbox), 'repeated wake cannot defer count indefinitely or fetch inbox');
   const ssr = await fetch(`${args.base}/notifications`);
   const html = await ssr.text();
   check(ssr.headers.get('cache-control')?.includes('no-store') && !html.includes(privateTitle)

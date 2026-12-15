@@ -95,6 +95,7 @@ pub(super) fn poll_delay(failures: u32, entropy: f64) -> u64 {
 pub(super) struct PollClock {
     failures: u32,
     retry_at: f64,
+    last_hint: Option<f64>,
 }
 
 impl PollClock {
@@ -109,8 +110,23 @@ impl PollClock {
         due
     }
 
-    pub fn resume(&self, now: f64, jitter: u64) -> f64 {
-        (now + 500.0 + jitter as f64).max(self.retry_at)
+    pub fn pause(&mut self) {
+        self.last_hint = None;
+    }
+
+    pub fn resume(&mut self, now: f64, jitter: u64) -> Option<f64> {
+        // A train of duplicate hints can outlive the first GET. Treat gaps
+        // shorter than the minimum resume jitter as one burst. Never touch
+        // the running timer on a duplicate. An actual pause ends the burst.
+        const MIN_JITTER: f64 = 500.0;
+        if self
+            .last_hint
+            .replace(now)
+            .is_some_and(|last| now - last < MIN_JITTER)
+        {
+            return None;
+        }
+        Some((now + MIN_JITTER + jitter as f64).max(self.retry_at))
     }
 }
 
@@ -154,13 +170,21 @@ mod tests {
         let mut clock = PollClock::default();
         let first = clock.settled(100., true, 0.);
         assert_eq!(first, 30_100.);
-        assert_eq!(clock.resume(250., 0), first);
+        assert_eq!(clock.resume(250., 0), Some(first));
         let second = clock.settled(first, true, 0.);
         assert_eq!(second, 90_100.);
-        assert_eq!(clock.resume(35_000., 1_499), second);
-        assert_eq!(clock.resume(100_000., 1_499), 101_999.);
+        assert_eq!(clock.resume(35_000., 1_499), Some(second));
+        assert_eq!(clock.resume(100_000., 1_499), Some(101_999.));
         assert_eq!(clock.settled(110_000., false, 0.5), 155_000.);
-        assert_eq!(clock.resume(111_000., 0), 111_500.);
+        assert_eq!(clock.resume(111_000., 0), Some(111_500.));
+        for i in 1..=30 {
+            if i == 5 {
+                assert_eq!(clock.settled(111_600., false, 0.), 141_600.);
+            }
+            assert_eq!(clock.resume(111_000. + 125. * i as f64, 0), None);
+        }
+        clock.pause();
+        assert_eq!(clock.resume(114_800., 0), Some(115_300.));
     }
 
     #[test]

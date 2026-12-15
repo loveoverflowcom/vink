@@ -60,16 +60,22 @@ impl Notifications {
             let online = window().navigator().on_line();
             self.offline.set(!online);
             if !can_poll() {
+                self.poll.update_value(|poll| poll.clock.pause());
                 self.stop_timer();
             }
             if !online {
                 self.count.update(|badge| *badge = state::stale(*badge));
             }
             if can_poll() && self.scope().is_some() {
-                let deadline = self
+                if let Some(deadline) = self
                     .poll
-                    .with_value(|poll| poll.clock.resume(crate::read_events::now(), jitter(1500)));
-                self.schedule(deadline);
+                    .try_update_value(|poll| {
+                        poll.clock.resume(crate::read_events::now(), jitter(1500))
+                    })
+                    .flatten()
+                {
+                    self.schedule(deadline);
+                }
                 if let Some(command) = self
                     .inbox
                     .with_untracked(|inbox| inbox.seen_command.clone())
