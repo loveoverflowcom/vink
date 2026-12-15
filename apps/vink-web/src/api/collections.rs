@@ -51,12 +51,12 @@ pub(crate) fn resource(
 }
 
 #[cfg(feature = "browser")]
-pub(crate) async fn refresh_reader(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
+pub(crate) async fn refresh_public(read: PublicRead, cursor: Option<&str>) -> CollectionResult {
     load(read, cursor, true).await
 }
 
 #[cfg(not(feature = "ssr"))]
-async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) -> CollectionResult {
+async fn load(read: PublicRead, cursor: Option<&str>, refreshing: bool) -> CollectionResult {
     use crate::discovery::encode;
     match read {
         PublicRead::Author(handle) => public_get(
@@ -65,14 +65,14 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
                 format!("/api/v1/authors/{}/collections", encode(&handle)),
                 cursor,
             ),
-            false,
+            refreshing,
         )
         .await
         .map(PublicProjection::List),
         PublicRead::Detail(id) => public_get(
             &operations::PRODUCT_COLLECTIONS_PUBLIC_DETAIL,
             &page_path(format!("/api/v1/collections/{}", encode(&id)), cursor),
-            false,
+            refreshing,
         )
         .await
         .map(PublicProjection::Detail),
@@ -83,21 +83,23 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
                 match public_get(
                     &operations::PRODUCT_COLLECTIONS_CONTEXT,
                     &context,
-                    retaining_reader,
+                    refreshing,
                 )
                 .await
                 {
                     Ok(Some(context)) => return Ok(PublicProjection::Context(context)),
-                    Err(LoadError::Unavailable) if retaining_reader => {
+                    Err(LoadError::Unavailable) if refreshing => {
                         return Err(LoadError::Unavailable);
                     }
+                    // The mounted Reader must remove revoked links before awaiting a fallback.
+                    Ok(None) | Err(_) if refreshing => return Err(LoadError::NotFound),
                     Ok(None) | Err(_) => {}
                 }
             }
             public_get(
                 &operations::PRODUCT_COLLECTIONS_RELATED,
                 &page_path(path, cursor),
-                retaining_reader,
+                refreshing,
             )
             .await
             .map(PublicProjection::List)
@@ -109,7 +111,7 @@ async fn load(read: PublicRead, cursor: Option<&str>, retaining_reader: bool) ->
 async fn public_get<T: super::wire::WireDecode>(
     meta: &'static operations::OperationMeta,
     path: &str,
-    retaining_reader: bool,
+    refreshing: bool,
 ) -> Result<T, LoadError> {
     #[cfg(feature = "browser")]
     {
@@ -123,18 +125,26 @@ async fn public_get<T: super::wire::WireDecode>(
         .await
         .map_err(|error| match error {
             ApiError::NotFound => LoadError::NotFound,
-            ApiError::Unauthenticated | ApiError::Forbidden if retaining_reader => {
-                LoadError::NotFound
-            }
+
             ApiError::Invalid { field } if field.as_deref() == Some("cursor") => {
                 LoadError::Invalid(super::InvalidRead::RestartCursor)
+            }
+            // Reserve Unavailable on refresh for transport/service failures. Other
+            // rejections must not preserve the last authorized representation.
+            ApiError::Unauthenticated | ApiError::Forbidden | ApiError::ProfileGone
+                if refreshing =>
+            {
+                LoadError::NotFound
+            }
+            error if refreshing && !super::temporary_read(&error) => {
+                LoadError::Invalid(super::InvalidRead::Fallback)
             }
             _ => LoadError::Unavailable,
         })
     }
     #[cfg(not(feature = "browser"))]
     {
-        let _ = (meta, path, retaining_reader);
+        let _ = (meta, path, refreshing);
         Err(LoadError::Unavailable)
     }
 }

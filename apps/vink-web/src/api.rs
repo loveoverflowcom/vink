@@ -2087,16 +2087,7 @@ pub(crate) fn author_resource(
     }
     #[cfg(not(feature = "ssr"))]
     {
-        let mut path = format!(
-            "/api/v1/authors/{}",
-            percent_encoding::utf8_percent_encode(&name, &DISCUSSION_ID)
-        );
-        if let Some(cursor) = cursor {
-            path.push_str("?cursor=");
-            path.push_str(
-                &percent_encoding::utf8_percent_encode(&cursor, &DISCUSSION_ID).to_string(),
-            );
-        }
+        let path = author_path(&name, cursor.as_deref());
         Resource::new(
             move || version.get(),
             move |generation| {
@@ -2105,6 +2096,49 @@ pub(crate) fn author_resource(
             },
         )
     }
+}
+
+#[cfg(not(feature = "ssr"))]
+fn author_path(name: &str, cursor: Option<&str>) -> String {
+    let mut path = format!(
+        "/api/v1/authors/{}",
+        percent_encoding::utf8_percent_encode(name, &DISCUSSION_ID)
+    );
+    if let Some(cursor) = cursor {
+        path.push_str("?cursor=");
+        path.push_str(&percent_encoding::utf8_percent_encode(cursor, &DISCUSSION_ID).to_string());
+    }
+    path
+}
+
+#[cfg(feature = "browser")]
+pub(crate) async fn refresh_author(
+    name: &str,
+    cursor: Option<&str>,
+) -> Result<crate::contract::AuthorResolution, ApiError> {
+    http::typed_no_store::<(), _>(
+        wire::TypedCall::new(
+            &crate::contract::proto::operations::PRODUCT_PROFILE_RESOLVE,
+            api_codec(),
+        ),
+        &author_path(name, cursor),
+        None,
+        &[],
+    )
+    .await
+}
+
+#[cfg(any(feature = "browser", test))]
+pub(crate) fn temporary_read(error: &crate::contract::ApiError) -> bool {
+    use crate::contract::ApiError;
+    matches!(
+        error,
+        ApiError::Network
+            | ApiError::Unavailable
+            | ApiError::Unexpected {
+                status: 500..=599 | 408 | 429
+            }
+    )
 }
 
 /// `GET /authors/{name}` in the negotiated codec, with [`public_get`]'s refusal mapping.
@@ -2586,4 +2620,34 @@ pub(crate) async fn record_read(
         &[("x-vink-expected-principal", principal)],
     )
     .await
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::temporary_read;
+    use crate::contract::ApiError;
+
+    #[test]
+    fn refresh_never_retains_an_authority_or_cursor_refusal() {
+        for error in [
+            ApiError::Unauthenticated,
+            ApiError::Forbidden,
+            ApiError::NotFound,
+            ApiError::ProfileGone,
+            ApiError::RelationshipListPrivate,
+            ApiError::Unexpected { status: 410 },
+            ApiError::Invalid {
+                field: Some("cursor".into()),
+            },
+        ] {
+            assert!(!temporary_read(&error), "{error:?}");
+        }
+        for error in [
+            ApiError::Network,
+            ApiError::Unavailable,
+            ApiError::Unexpected { status: 502 },
+        ] {
+            assert!(temporary_read(&error), "{error:?}");
+        }
+    }
 }

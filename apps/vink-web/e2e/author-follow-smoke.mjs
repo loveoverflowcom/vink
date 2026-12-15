@@ -1,3 +1,4 @@
+import { profileWake } from './profile-wake.mjs';
 // #294 Social Follow Graph E2E: real Chrome, password sessions, App and scratch PostgreSQL.
 import { randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
@@ -807,6 +808,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     !document.querySelector('main').textContent.includes('Đăng nhập để theo dõi') &&
     ${q('.vk-author-social')}.contains(${q('#follow-sign-in')})`),
     'guest sees only the compact Theo dõi action in the header social row');
+  await profileWake(guest, await openPage(guestContext), '#follow-sign-in', check);
   const signInHref = await guest.eval(`${q('#follow-sign-in')}.getAttribute('href')`);
   const signIn = new URL(signInHref, base);
   check(signIn.origin === new URL(base).origin && signIn.pathname === '/me' &&
@@ -862,6 +864,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await page.waitFor(`performance.getEntriesByName(${JSON.stringify(ownerGraphUrl)}, 'resource')
       .some(entry => entry.responseStatus === 503) && ${q('#own-profile-edit-link')}`,
       'own profile proves ownership after the Graph 503 reaches the browser');
+    console.log('1121 graph503',ownerGraphDown.requests(),await page.eval("!!document.querySelector('#follow-retry')"));
     check(ownerGraphDown.requests() === 1 && await page.eval(`!${q('#follow-action')} && !${q('#follow-retry')} &&
       ${q('#own-profile-edit-link')}.getAttribute('href') === '/me/edit'`),
       'Graph-only 503 preserves Chỉnh hồ sơ and hides viewer-only controls');
@@ -907,6 +910,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   // 3. Keyboard Follow/Unfollow keeping focus + Mutual matrix across A, B and Guest.
   await page.goto(`${base}/@${handleB}`);
   await page.waitFor(q('#follow-action'), 'member sees #follow-action on other profile');
+  await profileWake(page, await openPage(), '#follow-action', check);
   const followButton = q('#follow-action');
   const actionPath = `/api/v1/authors/${handleB}/relationship/me`;
   const confirm = '#follow-confirm[open]';

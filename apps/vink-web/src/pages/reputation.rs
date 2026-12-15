@@ -12,38 +12,47 @@ pub(super) use board::{RankingBoard, ranking_summary};
 pub(super) fn ProfileScore(handle: String) -> impl IntoView {
     // The canonical profile is already mounted. Fetch independently after hydration/CSR mount.
     let answer = RwSignal::new(None::<Result<Score, Fault>>);
-    let revision = RwSignal::new(0u64);
-    let retry = move || {
-        answer.set(None);
-        revision.update(|n| *n += 1);
-    };
+    let failed = RwSignal::new(false);
     #[cfg(feature = "browser")]
-    {
-        let path = format!("/api/v1/reputation/authors/{handle}");
-        crate::read_events::observe(move || {
-            if crate::read_events::visible() {
-                retry();
-            }
-        });
-        Effect::new(move |_| {
-            let stamp = revision.get();
-            let path = path.clone();
+    let retry = {
+        let path = StoredValue::new(format!("/api/v1/reputation/authors/{handle}"));
+        let flight = crate::read_events::ProjectionFlight::new();
+        let load = move |force| {
+            let Some(ticket) = flight.begin(force) else {
+                return;
+            };
+            let path = path.get_value();
             leptos::task::spawn_local_scoped_with_cancellation(async move {
                 let result = crate::api::reputation_get::<Score>(&path).await;
-                if revision.try_get_untracked() == Some(stamp) {
-                    let hiding_focused_score =
-                        matches!(result, Err(Fault::Disabled | Fault::Hidden))
-                            && document().active_element().is_some_and(|active| {
-                                active.closest("#profile-an").ok().flatten().is_some()
-                            });
-                    answer.set(Some(result));
-                    if hiding_focused_score {
-                        super::focus_recovery("author-profile-heading");
+                if !flight.finish(ticket) {
+                    return;
+                }
+                let hidden = matches!(result, Err(Fault::Disabled | Fault::Hidden));
+                let retain = matches!(result, Err(Fault::Network | Fault::Unavailable))
+                    && answer.with_untracked(|old| matches!(old, Some(Ok(_))));
+                if let Some(active) = document().active_element() {
+                    if hidden && active.closest("#profile-an").ok().flatten().is_some() {
+                        crate::shell::focus_without_scroll(
+                            document().get_element_by_id("author-profile-heading"),
+                        );
+                    } else if active.id() == "profile-an-retry" && result.is_ok() {
+                        crate::shell::focus_without_scroll(
+                            document().get_element_by_id("profile-score-heading"),
+                        );
                     }
                 }
+                failed.set(result.is_err() && !hidden);
+                if !retain && answer.with_untracked(|old| old.as_ref() != Some(&result)) {
+                    answer.set(Some(result));
+                }
             });
-        });
-    }
+        };
+        crate::read_events::observe_projection(load);
+        load(false);
+        move || load(false)
+    };
+    #[cfg(not(feature = "browser"))]
+    let retry = || {};
     #[cfg(not(feature = "browser"))]
     let _ = handle;
 
@@ -60,16 +69,14 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
                             </strong>
                         </div>
                     }.into_any(),
-                    Some(Err(_)) => view! {
-                        <div class="vk-profile-score__failure">
-                            <p role="status">"Chưa tải được Ấn lúc này."</p>
-                            <Button id="profile-an-retry" variant=ButtonVariant::Tonal on_press=move |_| {
-                                super::focus_recovery("profile-score-heading");
-                                retry();
-                            }>"Thử lại"</Button>
-                        </div>
-                    }.into_any(),
+                    Some(Err(_)) => ().into_any(),
                 }}
+                <Show when=move || failed.get()>
+                    <div class="vk-profile-score__failure">
+                        <p role="status">"Chưa tải được Ấn lúc này."</p>
+                        <Button id="profile-an-retry" variant=ButtonVariant::Tonal on_press=move |_| retry()>"Thử lại"</Button>
+                    </div>
+                </Show>
                 <div class="vk-profile-score__actions">
                     <div class="vk-profile-score__label">
                         <span id="profile-score-heading" class="vk-profile-metric__label" tabindex="-1">"Ấn"</span>

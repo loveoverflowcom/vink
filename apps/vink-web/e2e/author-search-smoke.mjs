@@ -1,3 +1,4 @@
+import { ledger, burst } from './profile-wake.mjs';
 // #295, #354, #566, #621, #622 and #704: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -832,6 +833,20 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     return paths.filter(path => path === '/api/v1/me/follows/membership').length === 1
       && !paths.some(path => path.endsWith('/relationship/me'));
   })()`), 'the visible author page uses one membership batch and no per-row reads');
+  const membershipReads = '(' + ledger + ').filter(r => r.handles)';
+  await page.eval(burst);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const wake = await page.eval(ledger);
+  console.log('1121 search wake', JSON.stringify(wake));
+  check(wake.filter(r => r.handles).length === 1 && !wake.some(r => r.endpoint === 'authors'),
+    'ordinary wake does not repeat search or membership');
+  const mirror = await openPage();
+  await mirror.goto(base + queryUrl(pen));
+  await mirror.waitFor(action, 'same session in another tab');
+  await page.send('Page.bringToFront');
+  await page.eval(`${q('#author-search-more')}.focus()`);
+  await enter(page);
+  await page.waitFor(membershipReads + '.length === 2', 'membership after append');
   const followGeometry = `(() => {
     const button = ${action};
     const {x, y, width, height} = button.getBoundingClientRect();
@@ -841,6 +856,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       statuses: [...button.closest('.vk-author-search__follow').querySelectorAll('[role="status"]')]
         .map(node => node.className + ':' + node.textContent.trim())};
   })()`;
+  await page.eval(`${action}.scrollIntoView({block:'center'}); ${action}.focus()`);
   const idleGeometry = await page.eval(followGeometry);
   await page.eval(`${action}.focus()`);
   await enter(page);
@@ -848,9 +864,17 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
     'Follow writes through the Graph owner and reflects committed membership');
   // The row's own invalidation reloads membership; the ACK must survive that reload (#851).
   await page.waitFor(`performance.getEntriesByType('resource').filter(entry =>
-    new URL(entry.name).pathname === '/api/v1/me/follows/membership').length >= 2`,
+    new URL(entry.name).pathname === '/api/v1/me/follows/membership').length >= 3`,
     '#851 Follow invalidation reloads the membership batch');
   await new Promise(resolve => setTimeout(resolve, 300));
+  await mirror.waitFor(`${action}?.textContent.trim() === 'Bỏ theo dõi'`, 'other tab reconciles Follow');
+  const local = await page.eval(membershipReads);
+  const remote = await mirror.eval(membershipReads);
+  console.log('1121 membership', JSON.stringify({local, remote}));
+  check(local.length === 3 && local[0].handles === 12 && local[1].handles === await page.eval(HAS_ROWS) - 12 &&
+    local[2].handles === 1 && remote.length === 2 && remote.every(r => r.handles === 12),
+    'append checks new rows, local Follow checks its target and a null broadcast rechecks all visible rows');
+  await mirror.send('Page.close');
   const ackGeometry = await page.eval(followGeometry);
   check(['x', 'y', 'width', 'height', 'row'].every(key => Math.abs(idleGeometry[key] - ackGeometry[key]) <= 1)
       && ackGeometry.status <= 1 && await page.eval(`${action}.closest('.vk-author-search__follow')
@@ -862,6 +886,9 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   check((await fetchInPage(page, SEARCH + '?q=' + encodeURIComponent(pen))).body === guest,
     'first viewer gets the same public JSON bytes, order and cursor as the guest');
 
+  await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+  await page.waitFor(membershipReads + '.length === 4 && ' + HAS_ROWS + ' === 12 && ' + action + "?.textContent.trim() === 'Bỏ theo dõi'",
+    'simulated persisted pageshow renews the first page and membership');
   const own = await openOwnRow(page, base);
   const ownLink = q(row(own.handle));
   const selfInRow = `${ownLink}?.closest('li').querySelector(${JSON.stringify(SELF)})`;

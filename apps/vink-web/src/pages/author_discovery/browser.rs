@@ -228,28 +228,70 @@ pub(super) fn enhance(
     });
     let generation = RwSignal::new(0u64);
     let items = RwSignal::new(None::<Membership>);
-    let hint = RwSignal::new(0u64);
-    super::super::follow::observe_changes(move || hint.update(|stamp| *stamp += 1));
+    // Keep invalidations outstanding until the matching batch settles. If append or a
+    // second write supersedes a request, its replacement includes every unresolved row.
+    let dirty = RwSignal::new(Vec::<String>::new());
+    super::super::follow::observe_targets(move |target| {
+        let visible = handles.get_untracked();
+        let targets = match target {
+            Some(handle) if visible.contains(&handle) => vec![handle],
+            Some(_) => return,
+            None => visible,
+        };
+        generation.update(|stamp| *stamp += 1);
+        dirty.update(|pending| {
+            for handle in targets {
+                if !pending.contains(&handle) {
+                    pending.push(handle);
+                }
+            }
+        });
+    });
     Effect::new(move |_| {
         let scope = session.profile_scope.get();
-        let handles = handles.get();
-        hint.track();
+        let visible = handles.get();
+        let pending = dirty.get();
         let stamp = generation.get_untracked() + 1;
         generation.set(stamp);
-        let Some(scope) = scope.filter(|_| !handles.is_empty()) else {
+        let Some(scope) = scope.filter(|_| !visible.is_empty()) else {
             items.set(None);
             return;
         };
+        let mut retained = items
+            .get_untracked()
+            .filter(|batch| batch.scope == scope)
+            .map(|batch| batch.items)
+            .unwrap_or_default();
+        retained.retain(|row| visible.contains(&row.handle) && !pending.contains(&row.handle));
+        let requested = visible
+            .iter()
+            .filter(|h| !retained.iter().any(|row| &row.handle == *h))
+            .cloned()
+            .collect::<Vec<_>>();
+        if requested.is_empty() {
+            return;
+        }
         spawn_local(async move {
-            let result = api::load_follow_membership(&handles).await;
+            let result = api::load_follow_membership(&requested).await;
             if generation.try_get_untracked() != Some(stamp)
                 || session.profile_scope.get_untracked().as_ref() != Some(&scope)
+                || handles.get_untracked() != visible
             {
                 return;
             }
-            items.set(result.ok().map(|result| Membership {
+            // Missing or failed rows stay unknown. Never synthesize a negative edge.
+            if let Ok(batch) = result {
+                retained.extend(
+                    batch
+                        .items
+                        .into_iter()
+                        .filter(|row| requested.contains(&row.handle)),
+                );
+            }
+            dirty.write_untracked().clear();
+            items.set(Some(Membership {
                 scope,
-                items: result.items,
+                items: retained,
             }));
         });
     });

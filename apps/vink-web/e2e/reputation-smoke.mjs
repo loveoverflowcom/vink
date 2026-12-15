@@ -1,3 +1,4 @@
+import { ledger, burst } from './profile-wake.mjs';
 // Public UI actions exercise the real App, worker and native Identity on isolated test data.
 import { dirname, join } from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -76,7 +77,7 @@ function measureR7Profile() {
       (rect(rank).top >= rect(help).bottom - 1 || rect(rank).left - rect(help).right <= 32)),
     sectionRhythm: Boolean(type(works) === type(collections) && Math.abs(rect(works).left - rect(collections).left) <= 1 &&
       Math.abs(rect(worksEmpty.querySelector('p')).left - rect(collectionsEmpty.querySelector('p')).left) <= 1 &&
-      worksEmpty.querySelector('img[alt=""]') && collectionsEmpty.querySelector('svg[aria-hidden="true"]')),
+      !worksEmpty.querySelector('img') && worksEmpty.querySelector('svg[data-icon=edit-outline][aria-hidden="true"]') && collectionsEmpty.querySelector('svg[aria-hidden="true"]')),
     noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 &&
       contentFits(amount) && contentFits(rank),
   };
@@ -754,6 +755,27 @@ export async function reputation(page, { args, check }) {
     await captureR7Profile(page, check, 'rep-1', [320, 390, 834, 1024, 1440], [100, 200]);
     check(reads('r7-profile').filter(row => row.path.endsWith('/authors/rep-1')).length === 1,
       'layout, theme, and scale changes issue no additional profile score reads');
+    phase = 'profile-wake';
+    await page.eval("performance.clearResourceTimings(); window.helpNode = document.querySelector('#profile-an-help'); helpNode.focus()");
+    await page.eval(burst);
+    await page.waitFor(`(${ledger}).some(r => r.endpoint.startsWith('reputation/'))`, 'score rechecked');
+    await new Promise(resolve => setTimeout(resolve, 350));
+    console.log('1121 score', await page.eval("document.activeElement === helpNode && helpNode.isConnected"),JSON.stringify(await page.eval(ledger)));
+    const wakeReads = await page.eval(ledger);
+    check(wakeReads.filter(r => r.endpoint.startsWith('reputation/')).length === 1 &&
+      await page.eval('helpNode.isConnected && document.activeElement === helpNode'), 'score wake keeps focus and makes one check');
+    const scoreUrl = base + '/api/v1/reputation/authors/rep-1';
+    await page.send('Network.setBlockedURLs', { urls:[scoreUrl] });
+    try {
+      await page.eval(burst);
+      await page.waitFor("document.querySelector('#profile-an-retry')", 'score background error can retry');
+      check(await page.eval(value + " === '1.010' && helpNode.isConnected && document.activeElement === helpNode"),
+        'score failure retains confirmed number and focus');
+    } finally {
+      await page.send('Network.setBlockedURLs', {urls:[]});
+    }
+    await page.click('#profile-an-retry');
+    await page.waitFor("!document.querySelector('#profile-an-retry') && helpNode.isConnected", 'score recovers in place');
     phase = 'r7-long';
     await page.goto(base + '/@rep-4-tac-gia-co-handle-dai-kiem-thu');
     await page.waitFor(value + " === '1.010'", 'long-profile fixture scored');

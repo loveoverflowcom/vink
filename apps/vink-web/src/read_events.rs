@@ -44,6 +44,70 @@ mod browser {
             })
         });
     }
+    /// A new visibility cycle or persisted restore must supersede even an outstanding
+    /// check from the previous visit. Ordinary visible hints can share that check.
+    pub(crate) fn observe_projection(check: impl Fn(bool) + 'static) {
+        // Visibility, focus and connectivity can arrive in separate tasks before
+        // the same paint. Schedule only this projection, never the whole event bus.
+        let queued = Rc::new(std::cell::Cell::new(false));
+        let force = Rc::new(std::cell::Cell::new(!visible()));
+        let check = Rc::new(check);
+        let owner = Owner::current().map(|o| o.downgrade());
+        observe_lifecycle(move |hint| {
+            if !visible() || hint == Hint::HistoryRestored {
+                force.set(true);
+            }
+            if !visible() || queued.replace(true) {
+                return;
+            }
+            let (queued, force, check, owner) =
+                (queued.clone(), force.clone(), check.clone(), owner.clone());
+            request_animation_frame(move || {
+                queued.set(false);
+                if visible()
+                    && let Some(owner) = owner.and_then(|o| o.upgrade())
+                {
+                    owner.with(|| check(force.replace(false)));
+                }
+            });
+        });
+    }
+
+    use crate::read_lifecycle::{Intent, ReadOwner, ReadTicket};
+
+    // Each owner is mounted for one immutable route/cursor or session scope.
+    #[derive(Clone, Copy)]
+    pub(crate) struct ProjectionFlight(StoredValue<ReadOwner<()>>);
+
+    impl ProjectionFlight {
+        pub(crate) fn new() -> Self {
+            Self(StoredValue::new(ReadOwner::new(())))
+        }
+
+        pub(crate) fn invalidate(self) {
+            self.0.update_value(ReadOwner::invalidate);
+        }
+
+        pub(crate) fn begin(self, force: bool) -> Option<ReadTicket<()>> {
+            self.0
+                .try_update_value(|owner| {
+                    if force {
+                        owner.invalidate();
+                    }
+                    owner.begin(Intent::Refresh, None)
+                })
+                .flatten()
+        }
+
+        pub(crate) fn accepts(self, ticket: &ReadTicket<()>) -> bool {
+            self.0.try_with_value(|owner| owner.accepts(ticket)) == Some(true)
+        }
+
+        pub(crate) fn finish(self, ticket: ReadTicket<()>) -> bool {
+            self.0.try_update_value(|owner| owner.finish(&ticket)) == Some(true)
+        }
+    }
+
     pub fn register(hook: impl Fn(Hint) + 'static) -> u64 {
         EVENTS.with_borrow_mut(|e| {
             e.next += 1;
@@ -85,6 +149,8 @@ mod browser {
 pub(crate) use browser::subscriptions;
 #[cfg(feature = "browser")]
 pub use browser::{Hint, now, observe, observe_lifecycle, register, visible};
+#[cfg(feature = "browser")]
+pub(crate) use browser::{ProjectionFlight, observe_projection};
 
 /// Signal throttling/backoff for no-store owners. Initial/manual reads bypass the deadline;
 /// automatic hints coalesce, including when a read fails before the next event in a burst.

@@ -1,3 +1,4 @@
+import { ledger, burst } from './profile-wake.mjs';
 import { publicHeadMatrix } from './public-head.mjs';
 import { splitJourney } from './web-split-performance.mjs';
 // Product Web and v1 Collections across separate native sessions; local outbox and test verdicts.
@@ -1401,6 +1402,25 @@ export async function collections(author, { args, check, openPage }) {
   await standalone.waitFor(`document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`,
     'approved collection deep link in CSR');
   await (await splitJourney(standalone)).expect('approved public collection', 'collection');
+  await standalone.send('Page.bringToFront');
+  await standalone.eval("performance.clearResourceTimings(); window.linkNode = document.querySelector('.vk-collections__items a'); linkNode.focus()");
+  await standalone.eval(burst);
+  await standalone.waitFor(`(${ledger}).some(r => r.endpoint === 'collections/:id')`, 'collection rechecked');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const collectionReads = await standalone.eval(ledger);
+  console.log('1121 collection', JSON.stringify(collectionReads));
+  check(collectionReads.filter(r => r.endpoint === 'collections/:id').length === 1 &&
+    await standalone.eval('document.activeElement === linkNode && linkNode.isConnected'), 'collection revalidates without replacing a focused item');
+  await standalone.send('Network.setBlockedURLs', {urls:[csr + publicApi]});
+  try {
+    await standalone.eval(burst);
+    await standalone.waitFor("document.querySelector('#collections-refresh-error button')", 'collection refresh offers inline retry');
+    check(await standalone.eval('document.activeElement === linkNode && linkNode.isConnected'), 'temporary outage retains the authorized list');
+  } finally {
+    await standalone.send('Network.setBlockedURLs', {urls:[]});
+  }
+  await standalone.click('#collections-refresh-error button');
+  await standalone.waitFor("linkNode.isConnected && !document.querySelector('#collections-refresh-error')", 'collection retry succeeds');
 
   await standalone.send('Emulation.setEmulatedMedia', { features:[{ name:'prefers-color-scheme', value:'dark' }, { name:'prefers-reduced-motion', value:'reduce' }] });
   await standalone.viewport(320, 850);
