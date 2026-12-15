@@ -8,7 +8,9 @@ import { submittedRevision } from './submitted-revision-smoke.mjs';
 const corpus = JSON.parse(readFileSync(new URL('../../../services/vink-app/tests/fixtures/title-authority/render.json', import.meta.url)));
 const poem = corpus.find(c => c.id === 'literary_markdown');
 const security = corpus.find(c => c.id === 'network_and_html');
-const source = poem.source + '\n' + security.source;
+// Keep the historical Reader fixture intact. New drafts derive their title from a leading H1 (#1106).
+const [epigraph, heading, ...body] = poem.source.split('\n\n');
+const source = [heading, epigraph, ...body].join('\n\n') + '\n' + security.source;
 const privateTitle = 'Nhịp mưa trong nháp mới';
 const privateMarker = 'Dòng chỉ thuộc revision thứ hai.';
 const networkHost = 'preview-network.invalid';
@@ -255,7 +257,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const afterWasm = await view(page, '#reader-paper');
     check(afterWasm.format === 'markdown' && afterWasm.headings[0][0] === 'muc-1'
       && afterWasm.headings.filter(([, text]) => text === poem.title).length === 1
-      && afterWasm.text.indexOf('Lời đề') < afterWasm.text.indexOf(poem.title), 'Reader shows the canonical H1 once and at its source position');
+      && afterWasm.text.startsWith(poem.title) && afterWasm.text.indexOf('Lời đề') >= poem.title.length, 'Reader shows the canonical H1 once and at its source position');
     check(!afterWasm.executable && equal(afterWasm.alt, ['Ảnh bên ngoài', 'Ảnh'])
       && equal(afterWasm.links.map(([href]) => href), ['#muc-2', `https://${networkHost}/link`, '/', '#muc-1'])
       && afterWasm.links.every(([, text, rel]) => text && rel.includes('noreferrer'))

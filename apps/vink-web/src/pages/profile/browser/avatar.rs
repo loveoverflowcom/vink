@@ -49,13 +49,6 @@ const COLLECTIONS: [(&str, &str); 8] = [
     ("time-machine", "Thời gian & máy"),
 ];
 
-fn theme(collection: &str) -> &str {
-    COLLECTIONS
-        .iter()
-        .find_map(|(key, title)| (*key == collection).then_some(*title))
-        .unwrap_or(collection)
-}
-
 #[derive(Clone, Default)]
 enum Catalogue {
     #[default]
@@ -536,19 +529,11 @@ fn PickerContent(picker: Picker) -> impl IntoView {
                         } else {
                             label(choice)
                         }.to_owned();
-                        let status = if edited { "Chưa lưu" } else { "Đang dùng" };
-                        let detail = choice.map(|choice| {
-                            let tag = if choice.retired { "Đã ngừng phát hành" } else { theme(&choice.collection) };
-                            format!("{tag} · {status}")
-                        }).or_else(|| edited.then(|| status.to_owned()));
-                        let current = edited.then(|| {
-                            let applied = draft.base.current.as_ref().map_or("chữ cái", |choice| choice.name.as_str());
-                            format!("Đang dùng: {applied}")
-                        });
                         view! {
                             <p class="vk-avatar-preview__name">{name}</p>
-                            {detail.map(|detail| view! { <p>{detail}</p> })}
-                            {current.map(|current| view! { <p>{current}</p> })}
+                            {choice.is_some_and(|choice| choice.retired).then(|| view! {
+                                <p>"Đã ngừng phát hành"</p>
+                            })}
                         }
                     }))}
                 </div>
