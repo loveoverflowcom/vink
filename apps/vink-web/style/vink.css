@@ -1277,6 +1277,8 @@ a {
 
 @media (min-width: 1024px) {
   .vk-main:has(> .vk-desk--editor) {
+    /* The scaffold's flex basis otherwise grows with the entire manuscript. */
+    max-block-size: 100dvh;
     block-size: 100dvh;
     overflow: hidden;
   }

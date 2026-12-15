@@ -4375,7 +4375,14 @@ async function openTextConflict(page) {
 async function editorRecoveryScene(page, kind, scene, stem) {
   const conflict = kind === 'conflict';
   const trigger = conflict ? '#save-recovery-jump' : '#save';
-  const workspace = "() => ['#editor-paper', '#work-options'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y + scrollY, r.width]; })";
+  const workspace = `() => ['#editor-paper', '#work-options'].map(s => {
+    const el = document.querySelector(s);
+    // A hidden mobile rail has no document coordinates. Tracking its zero rect
+    // plus scrollY would count a scroll to the menu as movement of the paper.
+    if (!el.checkVisibility()) return null;
+    const r = el.getBoundingClientRect();
+    return [r.x, r.y + scrollY, r.width];
+  })`;
   await page.eval(`document.querySelector('${trigger}').scrollIntoView({block:'start'})`);
   await editorLayoutReady(page);
   check(fitsEditorAction(await editorTarget(page, trigger)), `${stem}: toolbar recovery fits`);
@@ -4391,7 +4398,9 @@ async function editorRecoveryScene(page, kind, scene, stem) {
     await page.click('#editor-work-actions-toggle');
     await page.waitFor("document.querySelector('#editor-work-actions').matches(':popover-open')", 'retry details open');
   }
-  check(JSON.stringify(await page.eval(`(${workspace})()`)) === JSON.stringify(before), `${stem}: recovery leaves paper and options geometry intact`);
+  const after = await page.eval(`(${workspace})()`);
+  check(before[0] && JSON.stringify(after) === JSON.stringify(before),
+    `${stem}: recovery leaves paper and options geometry intact ${JSON.stringify({ before, after })}`);
   await captureEditorScene(page, stem, scene, { target: conflict ? '#editor-text-conflict' : '#editor-save-details' });
   if (conflict) {
     await page.key('Escape');
@@ -4639,6 +4648,13 @@ async function editorChrome(page) {
   await page.send('Input.insertText', { text: title });
   check(await page.eval(`window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value.length === 200 && document.activeElement === window.__titleInput && window.__titleInput.selectionStart === 200`), 'filled 200-character title keeps native input identity, focus and caret position');
   await page.typeInBody(poem);
+  await page.waitFor(`(() => {
+    const paper = document.querySelector('#editor-paper'), box = paper.getBoundingClientRect();
+    const view = document.querySelector('.cm-content').cmTile.root.view;
+    const caret = view.coordsAtPos(view.state.selection.main.head);
+    return paper.scrollTop > 0 && scrollY === 0 && box.bottom <= innerHeight &&
+      caret && caret.top >= box.top && caret.bottom <= box.bottom;
+  })()`, 'desktop scrolls the paper alone and keeps the last verse visible');
   await page.click('#save');
   await page.waitStatus('saved');
   const live = `window.__chromeEditor === document.querySelector('.cm-editor') && document.querySelectorAll('.cm-editor').length === 1 && window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value === ${JSON.stringify(title)}`;
@@ -5150,7 +5166,7 @@ async function editorChrome(page) {
   await page.click('#save');
   await page.waitStatus('saved');
 
-  // Verify dirty -> pending -> saved keyboard handoff keeps focus on save-details summary cleanly
+  // Verify dirty -> pending -> saved keyboard handoff to the work menu trigger
   // without leaking focus to <body>, and Ctrl/Cmd+S from body preserves CodeMirror focus.
   await gate.enable();
   await page.eval(`window.__afterReloadEditor = document.querySelector('.cm-editor')`);
@@ -5176,8 +5192,7 @@ async function editorChrome(page) {
   check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open')`), '320x420/text200 ACK hands off to a fully visible closed tools trigger');
   await captureEditorScene(page, 'paper-ack-focus', {width:320,height:420,scale:200,theme:'dark'}, {action:narrowFocus});
   await setEditorScene(page, {width:1440,height:900,scale:100,theme:'light'});
-  // An already open native disclosure remains open through ACK; the same visible
-  // summary is safe in both states. No auto-open or hidden nested focus destination.
+  // A keyboard save should keep an open menu and hand focus back to its trigger.
   await page.key('Space');
   await page.typeInBody(' Lưu khi công cụ còn mở.');
   await page.eval(`document.querySelector('#save').focus()`);
@@ -5185,7 +5200,7 @@ async function editorChrome(page) {
   await gate.release(await gate.next());
   await page.waitStatus('saved');
   await page.waitFor(`document.activeElement.matches('#editor-work-actions-toggle')`, 'open-tools ACK focus');
-  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.checkVisibility()`), 'save ACK retains open tools and focuses its live summary');
+  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.checkVisibility()`), 'save ACK retains open tools and focuses the work menu trigger');
   await page.key('Space');
   await page.eval(`document.querySelector('.cm-content').focus()`);
   await page.typeInBody(' Giữ con trỏ.');
@@ -5935,6 +5950,18 @@ async function markdownLivePreviewAndFormatPicker(page) {
 
   // Toolbar formatting buttons (B, I, Link, H menu), Undo/Redo & IME composition on the same EditorView.
   const beforeFmt = await page.eval(`${cmView}.state.doc.toString()`);
+  for (const [key, button] of [['b', 'bold'], ['i', 'italic'], ['k', 'link']]) {
+    await page.eval(`(() => {
+      const v = ${cmView}, line = v.state.doc.line(7);
+      v.focus();
+      v.dispatch({ selection: { anchor: line.from, head: line.from + 4 } });
+    })()`);
+    await page.key(key, page.mod);
+    check(await page.eval(`${cmView}.hasFocus && document.querySelector('#md-${button}[aria-pressed=true]') !== null &&
+      ${cmView}.state.doc.toString() !== ${JSON.stringify(beforeFmt)}`), button + ' shortcut keeps focus and updates the toolbar');
+    await page.key('z', page.mod);
+    await page.waitFor(`${cmView}.state.doc.toString() === ${JSON.stringify(beforeFmt)}`, 'undo ' + button + ' shortcut');
+  }
   await page.eval(`(() => {
     const v = ${cmView};
     const line = v.state.doc.line(7);
