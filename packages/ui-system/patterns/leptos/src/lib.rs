@@ -726,7 +726,7 @@ pub fn FeedbackComposer(
             {children.map(|header| header())}
             {intent.label().map(|label| view! { <Text role=TypeRole::Label>{label}</Text> })}
             {if compact {
-                view! { <div class="vk-feedback-composer__compact">{field}{footer}</div> }.into_any()
+                view! { <div class="vk-feedback-composer__compact" tabindex="-1">{field}{footer}</div> }.into_any()
             } else {
                 (field, footer).into_any()
             }}
@@ -1156,6 +1156,7 @@ pub fn EndorsementAction(
     surface: Signal<vink_ui::ActionSurface>,
     #[prop(into)] id: String,
     kind: EndorsementKind,
+    #[prop(optional, into)] count_action: Option<ViewFn>,
     #[prop(into)] facts: Signal<EndorsementFacts>,
     #[prop(into)] on_set: Callback<bool>,
     #[prop(into)] on_recover: Callback<RecoveryIntent>,
@@ -1217,6 +1218,7 @@ pub fn EndorsementAction(
                 value=Signal::derive(move || facts.get().value)
                 phase=Signal::derive(move || facts.get().phase)
                 count=Signal::derive(move || facts.get().count)
+                count_action
                 blocked
                 blocked_description
                 on_set

@@ -560,7 +560,7 @@ pub(super) fn ReaderDiscussion(
 /// shared `bg-content` recipe (R4.2), so Nhận xét reads apart from the work without borders.
 /// #808: a wrapping flex lane, so the author's mode action shares the heading row while it
 /// fits and drops below it at 320 px or 200% text; every other block takes a full row.
-const DISCUSSION_REGION_CLASS: &str = "vk-discussion flex flex-wrap items-center min-w-0 gap-vk-3 [margin-block:var(--vk-space-8)] rounded-vk-xl bg-vk-bg-content p-vk-6 [@media(max-width:759px)]:[padding:16px_12px] [@media(max-width:759px)]:[margin-block:min(var(--vk-space-6),24px)]";
+const DISCUSSION_REGION_CLASS: &str = "vk-discussion flex flex-wrap items-center min-w-0 gap-vk-3 [margin-block:var(--vk-space-6)] rounded-vk-xl bg-vk-bg-content p-vk-6 [@media(max-width:759px)]:[padding:16px_12px] [@media(max-width:759px)]:[margin-block:min(var(--vk-space-6),24px)]";
 
 #[component]
 fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
@@ -1043,7 +1043,7 @@ fn DiscussionLoaded(
                     title="Chưa có nhận xét công khai"
                     message=Signal::derive(move || {
                         if !read_only && controller.read().settings.comments_open {
-                            "Chia sẻ cảm nhận của bạn."
+                            "Hãy mở đầu cuộc trò chuyện."
                         } else {
                             ""
                         }
@@ -1651,7 +1651,7 @@ fn DiscussionComposer(
         view! {
             <For each=move || [draft_owner.get()] key=|owner| *owner children=move |_| view! {
                 <compact::CompactField id=editor_id.get_value() label=field_label
-                    placeholder=if is_reply { "Viết phản hồi…" } else { "Chia sẻ cảm nhận…" }
+                    placeholder=if is_reply { "Viết phản hồi…" } else { "Chia sẻ cảm nhận của bạn…" }
                     description=description.clone()
                     controller composer=key value on_input=edit mode=field_mode />
             } />
@@ -1671,7 +1671,7 @@ fn DiscussionComposer(
                         .and_then(|node| node.closest("button").ok().flatten());
                     let id = editor_id.get_value();
                     let is_action = target.as_ref().is_some_and(|button|
-                        ["close", "send"].iter().any(|suffix| button.id() == format!("{id}-{suffix}")));
+                        ["close", "send", "cancel"].iter().any(|suffix| button.id() == format!("{id}-{suffix}")));
                     let owns_editor_focus = document().active_element().is_some_and(|active|
                         active.id() == id || active.closest(".vk-comment-editor").ok().flatten()
                             .is_some_and(|host| host.id() == format!("{id}-rich")));

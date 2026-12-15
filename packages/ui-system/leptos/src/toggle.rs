@@ -298,6 +298,10 @@ pub fn ToggleAction(
     #[prop(into)] value: Signal<ToggleValue>,
     #[prop(optional, into)] phase: Signal<TogglePhase>,
     #[prop(optional, into)] count: Signal<CountFact>,
+    /// A sibling for known counts. Supplies the same {id}-count description without
+    /// nesting an interactive destination inside the toggle.
+    #[prop(optional_no_strip)]
+    count_action: Option<ViewFn>,
     /// `Some(reason)` blocks presses and shows the reason (never hover-only).
     #[prop(optional, into)]
     blocked: Signal<Option<String>>,
@@ -418,8 +422,8 @@ pub fn ToggleAction(
         Some(false) => "false",
         None => "unknown",
     };
-    view! {
-        <span class="vk-ui-action vk-ui-toggle" data-phase=move || phase.get().id()>
+    let split = count_action.is_some();
+    let control = view! {
             <button
                 type="button"
                 id=id
@@ -458,7 +462,10 @@ pub fn ToggleAction(
                 })}
                 <span class="vk-ui-toggle__label">{copy.with_value(|c| c.label.clone())}</span>
                 {move || {
-                    let fact = count.get();
+                    let fact = match count.get() {
+                        CountFact::Known(_) if split => CountFact::Hidden,
+                        fact => fact,
+                    };
                     fact.text().map(|shown| {
                         let unit = copy.with_value(|c| match fact {
                             CountFact::Unavailable => format!("{}: {}", c.count_unit, c.count_unavailable),
@@ -490,6 +497,14 @@ pub fn ToggleAction(
                     }}
                 </span>
             </button>
+    };
+    view! {
+        <span class="vk-ui-action vk-ui-toggle" data-phase=move || phase.get().id()>
+            {if let Some(action) = count_action {
+                view! { <span class="vk-ui-toggle__split">{control}{action.run()}</span> }.into_any()
+            } else {
+                control.into_any()
+            }}
             <span
                 class="vk-ui-toggle__feedback"
                 aria-live="polite"

@@ -388,10 +388,16 @@ pub(crate) fn WorkEndorsement(
             super::focus_recovery("work-endorsement");
         }
     });
+    let open = RwSignal::new(false);
+    let href = crate::notifications::endorsers_href(&work_id, &revision_id);
     view! {
         <ActionPair id="sv-pair" label="Thấm và lưu tác phẩm">
             <EndorsementAction
                 id="endorse-work"
+                count_action=move || view! {
+                    <crate::notifications::EndorsersTrigger href=href.clone() open
+                        count=Signal::derive(move || facts.get().count) />
+                }
                 kind=EndorsementKind::Work
                 facts
                 on_set=move |desired: bool| endorsements.press(set_target.clone(), desired)
@@ -411,13 +417,7 @@ pub(crate) fn WorkEndorsement(
         <Show when=move || previous_revision.get()>
             <p class="vk-notif-note">"Lượt Thấm trong thông báo thuộc một bản trước. Bạn đang xem bản công khai hiện tại."</p>
         </Show>
-        <div class="vk-reader-endorsers">
-            <crate::notifications::EndorsersTrigger work=work_id revision=revision_id title
-                total=Signal::derive(move || match facts.get().count {
-                    vink_ui::CountFact::Known(count) => count,
-                    _ => 0,
-                }) />
-        </div>
+        <crate::notifications::EndorsersDialog work=work_id revision=revision_id title open />
     }
     .into_any()
 }
@@ -481,6 +481,23 @@ mod tests {
                 view! { <WorkEndorsement revision_id="r1".to_string() summaries=None /> }.to_html();
             assert!(!html.contains("id=\"endorse-work\""), "{html}");
         });
+    }
+
+    #[test]
+    fn work_count_is_a_sibling_destination_only_for_confirmed_positive_totals() {
+        for (count, linked) in [(Some(0), false), (Some(2), true), (None, false)] {
+            let html = render(None, count.map(|n| summaries("r1", n)));
+            let (_, toggle) = html.split_once("id=\"endorse-work\"").unwrap();
+            let (button, rest) = toggle.split_once("</button>").unwrap();
+            assert!(!button.contains("<a "));
+            assert_eq!(html.matches("id=\"endorse-work-count\"").count(), 1);
+            assert_eq!(html.contains("id=\"work-endorsers-link\""), linked);
+            if let Some(count) = count {
+                let (split, _) = rest.split_once("id=\"save-work\"").unwrap();
+                assert!(split.contains("id=\"endorse-work-count\""));
+                assert!(split.contains(&format!(">{count}<")));
+            }
+        }
     }
 
     #[test]

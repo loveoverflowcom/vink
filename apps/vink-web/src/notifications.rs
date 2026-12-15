@@ -30,7 +30,9 @@ mod inbox;
 #[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
 mod state;
 
-pub(crate) use destinations::{CommentDecisionPage, EndorsersPage, EndorsersTrigger};
+pub(crate) use destinations::{
+    CommentDecisionPage, EndorsersDialog, EndorsersPage, EndorsersTrigger, endorsers_href,
+};
 pub(crate) use inbox::{InboxPage, InboxPopover};
 
 pub(crate) const INBOX_PATH: &str = "/thong-bao";

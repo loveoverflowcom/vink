@@ -3739,36 +3739,106 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-notif-decision__reason { padding: var(--vk-space-4); background: var(--vk-surface-container); }
 .vk-notif-decision__reason > .vk-ui-heading { margin-block: 0 var(--vk-space-2); font-size: var(--vk-type-title-size); }
 .vk-notif-unread--attention { background: var(--vk-tertiary); color: var(--vk-on-tertiary); }
-#work-endorsers .vk-ui-dialog__panel { inline-size: min(30rem, 100%); }
-.vk-notif-endorser-total { color: var(--vk-on-surface-variant); }
-.vk-notif-endorsers { display: grid; gap: var(--vk-size-notification-segment-gap); padding: 0; list-style: none; }
+#work-endorsers {
+  inline-size: min(30rem, calc(100% - 2 * var(--vk-overlay-margin)));
+  background: var(--vk-surface-container);
+}
+#work-endorsers .vk-ui-dialog__panel {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: var(--vk-space-1);
+}
+#work-endorsers .vk-ui-dialog__header-action { grid-area: 1 / 2; }
+#work-endorsers .vk-ui-icon-button { background: var(--vk-surface-container-high); }
+#work-endorsers .vk-ui-dialog__content { grid-column: 1 / -1; min-inline-size: 0; }
+.vk-notif-endorser-total { color: var(--vk-on-surface-variant); margin: 0 0 var(--vk-space-4); overflow-wrap: anywhere; }
+.vk-notif-endorsers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-2); padding: 0; margin: 0; list-style: none; }
 .vk-notif-endorsers li > :is(a, div) {
   display: flex;
   align-items: center;
   gap: var(--vk-space-3);
   min-block-size: var(--vk-size-hit-target);
   min-inline-size: 0;
-  padding: var(--vk-space-2) var(--vk-space-3);
-  border-radius: var(--vk-radius-sm);
-  background: var(--vk-surface-container-low);
+  padding: var(--vk-space-3);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container-high);
   color: var(--vk-on-surface);
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
-.vk-notif-endorsers li:first-child > :is(a, div) { border-start-start-radius: var(--vk-radius-xl); border-start-end-radius: var(--vk-radius-xl); }
-.vk-notif-endorsers li:last-child > :is(a, div) { border-end-start-radius: var(--vk-radius-xl); border-end-end-radius: var(--vk-radius-xl); }
-.vk-notif-endorsers small { display: block; color: var(--vk-on-surface-variant); }
-.vk-reader-endorsement {
-  container: reader-endorsement / inline-size;
-  --vk-reader-endorser-target: max(48px, var(--vk-size-hit-target));
-  --vk-reader-action-gap: var(--vk-space-2);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--vk-reader-endorser-target);
-  align-items: start;
-  gap: var(--vk-reader-action-gap);
+.vk-notif-endorsers li > a:is(:hover, :focus-visible) { background: var(--vk-surface-container-highest); }
+.vk-notif-endorsers small { display: block; color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
+
+/* The split is one visual half of the pair. Only the number navigates. */
+.vk-reader-endorsement .vk-action-pair::after { content: none; }
+.vk-reader-endorsement .vk-action-pair {
+  column-gap: var(--vk-space-3);
+  row-gap: 0;
 }
-.vk-reader-endorsement > .vk-action-pair-host { grid-column: 1; grid-row: 1; }
-.vk-reader-endorsement > .vk-notif-note { grid-column: 1 / -1; grid-row: 2; }
-/* The pressed control and the link are visible. Keep the announced result in the live region. */
+/* Wide Readers have room for one status beside the pair. Multiple messages,
+   recovery and small measures keep the full column below the actions. */
+@container (min-width: 40rem) {
+  .vk-reader-endorsement .vk-action-pair {
+    inline-size: 100%;
+    grid-template-columns: repeat(2, calc((max(336px, 21rem) - var(--vk-space-3)) / 2)) minmax(0, 1fr);
+  }
+  .vk-reader-endorsement .vk-action-pair:not(:has(.vk-endorsement [data-active]):has(.vk-save [data-active]))
+    .vk-ui-toggle > .vk-ui-toggle__feedback[data-active]:not(:has(button)) {
+    grid-area: 1 / 3;
+    margin-block-start: 0;
+    min-inline-size: 0;
+  }
+}
+.vk-reader-endorsement .vk-action-pair > :is(.vk-save, .vk-endorsement) .vk-ui-toggle__control,
+.vk-reader-endorsement .vk-action-pair .vk-action-pair__placeholder { border-radius: var(--vk-radius-xl); }
+.vk-reader-endorsement .vk-ui-toggle__split {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  border-radius: var(--vk-radius-xl);
+  background: var(--vk-action-neutral-container);
+  color: var(--vk-on-surface);
+}
+.vk-reader-endorsement .vk-ui-toggle__split:has([data-pressed="true"]:not([data-state="disabled"])) {
+  background: var(--vk-primary);
+  color: var(--vk-on-primary);
+}
+.vk-reader-endorsement .vk-action-pair .vk-ui-toggle__split > button {
+  flex: 1 1 auto;
+  inline-size: auto;
+  min-inline-size: 48px;
+  padding-inline: var(--vk-space-1);
+}
+.vk-reader-endorsement .vk-action-pair .vk-ui-toggle__split:has(.vk-reader-count) > button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.vk-reader-count {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  max-inline-size: 100%;
+  padding-inline: 8px;
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  text-decoration: none;
+  color: inherit;
+  border-radius: 0 var(--vk-radius-xl) var(--vk-radius-xl) 0;
+}
+.vk-reader-count[href]:is(:hover, :active, :focus-visible) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.vk-reader-count[href]:focus-visible { outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring); }
+.vk-reader-count .vk-ui-toggle__count[data-count="known"] { margin: 0; white-space: normal; overflow-wrap: anywhere; }
+.vk-reader-count .vk-ui-toggle__count[data-count="known"]::before { position: absolute; inset-inline-start: 0; }
+@container (max-width: 20rem) {
+  .vk-reader-endorsement .vk-action-pair > .vk-save .vk-ui-toggle__control,
+  .vk-reader-endorsement .vk-action-pair__placeholder:nth-child(2) { margin-block-start: var(--vk-space-2); }
+}
+@media (forced-colors: active) {
+  .vk-reader-count[href] { border: 2px solid LinkText; }
+}
 .vk-reader-endorsement [data-quiet-saved] .vk-ui-action__note[data-note="confirmed"] {
   position: absolute;
   inline-size: 1px;
@@ -3776,37 +3846,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-/* The link sits beside the capped pair. Its reserved column keeps the pair's
-   full responsive container while preventing overlap when space is narrow. */
-.vk-reader-endorsers {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  justify-self: start;
-  inline-size: var(--vk-reader-endorser-target);
-  margin-inline-start: min(calc(100% - var(--vk-reader-endorser-target)),
-    calc(max(336px, 21rem) + var(--vk-reader-action-gap)));
-}
-.vk-reader-endorsers > a {
-  inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: 48px;
-  padding-inline: 0;
-}
-@container reader-endorsement (max-width: 24rem) {
-  .vk-reader-endorsement > .vk-action-pair-host { grid-column: 1 / -1; }
-  .vk-reader-endorsers {
-    align-self: end;
-    justify-self: end;
-    margin-inline-start: 0;
-    margin-inline-end: max(0px, calc(100% - max(336px, 21rem)));
-  }
-  .vk-reader-endorsement .vk-action-pair::after {
-    min-block-size: max(var(--vk-reader-endorser-target), calc(1.5rem + var(--vk-space-2)));
-  }
-  .vk-reader-endorsement .vk-action-pair .vk-ui-toggle__feedback {
-    padding-inline-end: calc(var(--vk-reader-endorser-target) + var(--vk-reader-action-gap));
-  }
 }
 
 .vk-comment-markdown { white-space: normal; overflow-wrap: anywhere; }
@@ -3828,18 +3867,23 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   white-space: nowrap;
 }
 
-/* #976: an underline field on the page, no tonal surface (#849). Aa · format · Gửi follow the
-   field on the same grid without remounting the native or rich owner. While idle they are
-   clipped, not removed, so Tab, programmatic focus and assistive technology still reach them.
-   Focus within, text, the rich editor, the toolbar or a reason reveals the row. */
+/* Keep native and rich editors mounted. The action row is clipped at rest,
+   so keyboard focus can still reveal the controls. */
 .vk-discussion-composer { container: discussion-composer / inline-size; }
 .vk-feedback-composer__compact {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--vk-space-1);
+  column-gap: var(--vk-space-1);
   min-inline-size: 0;
+  padding-inline: min(12px, 3cqi);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container);
+}
+.vk-feedback-composer__compact:focus-within {
+  outline: 2px solid var(--vk-primary);
+  outline-offset: 2px;
 }
 .vk-compact-field,
 .vk-feedback-composer__compact .vk-feedback-composer__footer,
@@ -3860,33 +3904,26 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* Use one quiet line when the empty field has enough room. At narrow measures the
-   placeholder wraps, including when large text reduces the available measure. */
-@container discussion-field (min-width: 11rem) {
-  .vk-comment-native .vk-ui-input--area:placeholder-shown:not(:focus) {
-    block-size: max(48px, calc(1lh + 2 * var(--vk-space-2)));
-    overflow-x: hidden;
-    text-overflow: ellipsis;
-  }
-  .vk-comment-native .vk-ui-input--area:placeholder-shown:not(:focus)::placeholder {
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
+.vk-comment-hint {
+  display: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--vk-on-surface-variant);
+  pointer-events: none;
 }
-/* The shared Underline recipe draws the 1px line; native and rich share font and padding. */
-.vk-comment-native .vk-ui-input--area {
-  /* Include padding in the shared grow utility's line-height bounds. */
-  min-block-size: calc(1lh + 2 * var(--vk-space-2)) !important;
+@container discussion-field (min-width: 16rem) {
+  .vk-comment-native:has(textarea:placeholder-shown) .vk-comment-hint { display: flex; }
+  .vk-comment-native .vk-ui-field.vk-ui-field--underline textarea:placeholder-shown { padding-inline-start: var(--vk-space-8); }
+}
+.vk-comment-native .vk-ui-field.vk-ui-field--underline .vk-ui-input--area:not([aria-invalid="true"]) {
+  min-block-size: max(48px, calc(1lh + 2 * var(--vk-space-2))) !important;
   max-block-size: calc(8lh + 2 * var(--vk-space-2)) !important;
-  padding: var(--vk-space-2) 0;
-  font-family: var(--vk-type-reading-font);
+  padding-block: var(--vk-space-2);
+  font-family: var(--vk-font-ui);
+  box-shadow: none;
   resize: none;
 }
-.vk-comment-editor {
-  box-shadow: inset 0 -1px 0 var(--vk-field-outline);
-  transition: box-shadow var(--vk-duration-short) var(--vk-ease-emphasized);
-}
-.vk-comment-editor:hover:not(:focus-within) { box-shadow: inset 0 -1px 0 var(--vk-on-surface); }
 .vk-comment-editor .cm-editor { background-color: transparent; }
 .vk-comment-editor .cm-editor.cm-focused { outline: none; }
 .vk-comment-editor .cm-editor .cm-scroller {
@@ -3897,34 +3934,16 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 .vk-comment-editor .cm-editor .cm-content {
   box-sizing: border-box;
-  min-block-size: calc(3lh + 2 * var(--vk-space-2));
-  padding: var(--vk-space-2) 0;
   caret-color: var(--vk-primary);
 }
 .vk-comment-editor .cm-editor .cm-line { padding: 0; }
-@media (max-height: 500px) {
-  .vk-comment-editor .cm-editor .cm-content { min-block-size: calc(2lh + 2 * var(--vk-space-2)); }
+.vk-comment-cancel { grid-column: 3; grid-row: 2; }
+.vk-comment-cancel .vk-ui-button, .vk-comment-format .vk-ui-button {
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  padding-inline: var(--vk-space-1);
+  color: var(--vk-on-surface-variant);
 }
-/* Focus: a 2px primary bar opens from the centre over the idle line. Reduced motion sets the
-   duration token to 0. Errors keep the shared error line. */
-.vk-comment-native .vk-ui-field__control::after,
-.vk-comment-editor::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: 2px;
-  background-color: var(--vk-primary);
-  transform: scaleX(0);
-  transition: transform var(--vk-duration-short) var(--vk-ease-emphasized);
-  pointer-events: none;
-}
-.vk-comment-native .vk-ui-field__control:has(.vk-ui-input:focus:not([aria-invalid="true"]))::after,
-.vk-comment-editor:focus-within::after { transform: none; }
-.vk-comment-native .vk-ui-field.vk-ui-field--underline .vk-ui-input:focus:not([aria-invalid="true"]) {
-  box-shadow: inset 0 -1px 0 var(--vk-field-outline);
-}
-
 .vk-comment-format { grid-column: 1; grid-row: 2; }
 .vk-comment-toolbar:not([hidden]) {
   grid-column: 2;
@@ -3935,9 +3954,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 0;
 }
 .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button {
-  grid-column: 3;
+  grid-column: 4;
   grid-row: 2;
   justify-self: end;
+  margin-block: 4px 8px;
   padding-inline: var(--vk-space-3) var(--vk-space-4);
 }
 .vk-comment-format .vk-ui-button,
@@ -3949,20 +3969,29 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   border-radius: var(--vk-radius-full);
 }
 .vk-comment-format .vk-ui-button { inline-size: 48px; padding: 0; }
-@container discussion-composer (max-width: 20rem) {
+@container discussion-composer (max-width: 32rem) {
   .vk-comment-toolbar:not([hidden]) { grid-column: 1 / -1; grid-row: 3; }
 }
+@container discussion-composer (max-width: 14rem) {
+  .vk-comment-toolbar:not([hidden]) { grid-row: 4; }
+  .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding-inline: var(--vk-space-1);
+  }
+}
 
-.vk-feedback-composer__compact:not(:focus-within, :has(
-  textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
-  .vk-comment-editor:not([hidden]), .vk-comment-toolbar:not([hidden]),
-  .vk-compact-field > p, .vk-ui-action__note
-)) :is(.vk-comment-format, .vk-feedback-composer__footer .vk-ui-button) {
+.vk-feedback-composer__compact:not(:focus-within:not(:focus), :has(
+  .vk-compact-field[data-editor-engaged], .vk-comment-toolbar:not([hidden]),
+  .vk-compact-field > p, .vk-ui-action__note,
+  .vk-compact-field:not([data-folded]) :is(textarea:not(:placeholder-shown), .vk-comment-editor:not([hidden]))
+)) :is(.vk-comment-format, .vk-comment-cancel, .vk-feedback-composer__footer .vk-ui-button) {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
   min-inline-size: 0;
   min-block-size: 0;
+  margin: 0;
   padding: 0;
   /* Button's transparent 1px border would keep a border-box Gửi at 2 × 2 px. */
   border-width: 0;
@@ -3970,21 +3999,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.vk-feedback-composer__compact:is(:focus-within, :has(
-  textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
-  .vk-comment-editor:not([hidden]), .vk-comment-toolbar:not([hidden]),
-  .vk-compact-field > p, .vk-ui-action__note
-)) .vk-comment-native .vk-ui-input--area {
-  min-block-size: calc(3lh + 2 * var(--vk-space-2)) !important;
-}
-@media (max-height: 500px) {
-  .vk-feedback-composer__compact:is(:focus-within, :has(
-    textarea:not(:placeholder-shown), .vk-compact-field[data-editor-engaged],
-  .vk-comment-editor:not([hidden]), .vk-comment-toolbar:not([hidden]),
-  .vk-compact-field > p, .vk-ui-action__note
-  )) .vk-comment-native .vk-ui-input--area {
-    min-block-size: calc(2lh + 2 * var(--vk-space-2)) !important;
-  }
+.vk-compact-field[data-folded]:not(:focus-within) :is(.vk-comment-native, .vk-comment-editor) {
+  max-block-size: max(48px, calc(1lh + 2 * var(--vk-space-2)));
+  overflow: clip;
 }
 .vk-compact-field [hidden] { display: none; }
 .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-action__note,
@@ -4008,7 +4025,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   }
   .vk-comment-editor { border-block-end: 1px solid ButtonText; }
   .vk-comment-editor:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
-  .vk-comment-native .vk-ui-field__control::after, .vk-comment-editor::after { display: none; }
+  .vk-feedback-composer__compact:focus-within { outline-color: Highlight; }
 }
 
 .vk-comment-toolbar [data-format-action=bold] button { font-weight: bold; }

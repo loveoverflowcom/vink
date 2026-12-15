@@ -1,6 +1,8 @@
 //! The Discussion adapter owns the native field, focus and the explicit upgrade gesture.
 use leptos::{html, prelude::*};
-use vink_ui::{Button, ButtonVariant, FieldMode, FieldVariant, TextArea, TextInput};
+use vink_ui::{
+    Button, ButtonVariant, FieldMode, FieldVariant, Icon, IconName, TextArea, TextInput,
+};
 
 use crate::discussion_state::{ComposerKey, DiscussionController};
 
@@ -39,6 +41,8 @@ pub(super) fn CompactField(
     let failed = RwSignal::new(false);
     let edited = RwSignal::new(false);
     let field_id = StoredValue::new(id.clone());
+    let folded = RwSignal::new(false);
+    let cancel_id = format!("{id}-cancel");
     let activate_id = format!("{id}-format");
     let rich_id = format!("{id}-rich");
     let label_id = format!("{id}-rich-label");
@@ -484,6 +488,7 @@ pub(super) fn CompactField(
     };
     view! {
         <div class="vk-compact-field" node_ref=wrapper
+            data-folded=move || folded.try_get().unwrap_or_default().then_some("true")
             data-pointer-focus=move || pointer_focus.try_get().unwrap_or(false).then_some("true")
             data-editor-engaged=move || editor_engaged.try_get().unwrap_or(false).then_some("true")
             on:pointerdown=move |_| { pointer_focus.try_set(true); }
@@ -494,6 +499,7 @@ pub(super) fn CompactField(
                     if event.target().and_then(|target| target.dyn_into::<web_sys::Element>().ok())
                         .is_some_and(|element| element.matches("textarea, .cm-content").unwrap_or(false))
                     {
+                        folded.try_set(false);
                         editor_engaged.try_set(true);
                     }
                 }
@@ -559,6 +565,7 @@ pub(super) fn CompactField(
                 let _ = event;
             }>
             <div class="vk-comment-native" hidden=move || active.try_get().unwrap_or(false)>
+                <span class="vk-comment-hint" aria-hidden="true"><Icon name=IconName::ChatBubbleOutline /></span>
                 <TextArea id label placeholder described_by=description value=native_value on_input=native_input
                     mode variant=FieldVariant::Underline rows=1 grow=true textarea_ref=textarea_ref />
             </div>
@@ -566,7 +573,7 @@ pub(super) fn CompactField(
             <div id=rich_id node_ref=host class="vk-comment-editor" hidden=move || !active.try_get().unwrap_or(false)></div>
             // #976: Aa precedes the toolbar it discloses, in reading and focus order.
             <div class="vk-comment-format" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
-                <span aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
+                <span title="Định dạng văn bản" aria-busy=move || loading.try_get().unwrap_or(false).to_string()>
                     <Button id=activate_id variant=ButtonVariant::Text accessible_label="Định dạng nhận xét".to_string()
                         expanded=Signal::derive(move || format_open.try_get().unwrap_or(false)) on_press=move |_| activate(false)>"Aa"</Button>
                 </span>
@@ -594,6 +601,26 @@ pub(super) fn CompactField(
                         </span>
                     }).collect_view()}
                 </Show>
+            </div>
+            <div class="vk-comment-cancel" hidden=move || mode.try_get().unwrap_or(FieldMode::Disabled) != FieldMode::Editable>
+                <Button id=cancel_id variant=ButtonVariant::Text on_press=move |_| {
+                    // Keep the native textarea/CodeMirror, selection and draft owner mounted.
+                    if controller.read_untracked().draft(&composer.get_value()).composing { return; }
+                    format_epoch.update(|epoch| *epoch += 1);
+                    loading.set(false);
+                    format_open.set(false);
+                    failed.set(false);
+                    folded.set(true);
+                    #[cfg(feature = "browser")]
+                    {
+                        use wasm_bindgen::JsCast;
+                        if let Some(surface) = wrapper.get_untracked().and_then(|el| el.parent_element())
+                            .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                        {
+                            let _ = surface.focus();
+                        }
+                    }
+                }>"Hủy"</Button>
             </div>
             <Show when=move || failed.try_get().unwrap_or(false)><p role="status">"Chưa thể định dạng lúc này. Bạn vẫn có thể viết và gửi."</p></Show>
         </div>
@@ -623,7 +650,7 @@ mod tests {
             let composer = StoredValue::new(ComposerKey::Root);
             let value = Memo::new(|_| String::new());
             view! {
-                <CompactField id="root-composer".into() label="Viết nhận xét" placeholder="Chia sẻ cảm nhận…"
+                <CompactField id="root-composer".into() label="Viết nhận xét" placeholder="Chia sẻ cảm nhận của bạn…"
                     description=None controller composer value on_input=Callback::new(|_: TextInput| {})
                     mode=Signal::stored(FieldMode::Editable) />
             }
@@ -635,8 +662,15 @@ mod tests {
         let rich = html.find("id=\"root-composer-rich\"").unwrap();
         let aa = html.find("id=\"root-composer-format\"").unwrap();
         let toolbar = html.find("vk-comment-toolbar").unwrap();
-        assert!(native < rich && rich < aa && aa < toolbar, "{html}");
-        assert!(html.contains("placeholder=\"Chia sẻ cảm nhận…\""), "{html}");
+        let cancel = html.find("id=\"root-composer-cancel\"").unwrap();
+        assert!(
+            native < rich && rich < aa && aa < toolbar && toolbar < cancel,
+            "{html}"
+        );
+        assert!(
+            html.contains("placeholder=\"Chia sẻ cảm nhận của bạn…\""),
+            "{html}"
+        );
         assert!(
             html.contains("aria-expanded=\"false\""),
             "Aa owns the disclosure: {html}"
