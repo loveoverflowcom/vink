@@ -146,6 +146,14 @@ test -s "$root/answer"
     sed 's/.*/header = "&"/' "$root/proof"
     sed 's/"/\\"/g; s/.*/data = "&"/' "$root/answer"
 } | app --fail -D - -o /dev/null "${auth[@]}" --config - "$base/auth/sign-in/complete" |
+    sed -nE 's/^[Ss]et-[Cc]ookie: (__Host-vink_reg_session=[^;]+);.*/Cookie: \1/p' > "$root/registration"
+test -s "$root/registration"
+# A new native mailbox must set credentials before it receives a login session.
+openssl rand -hex 24 | jq -Rc '{username:"smoke_writer",password:.}' > "$root/credentials"
+{
+    sed 's/.*/header = "&"/' "$root/registration"
+    sed 's/"/\\"/g; s/.*/data = "&"/' "$root/credentials"
+} | app --fail -D - -o /dev/null "${auth[@]}" --config - "$base/auth/password/register" |
     sed -nE 's/^[Ss]et-[Cc]ookie: (__Host-vink_session=[^;]+);.*/Cookie: \1/p' > "$root/session"
 test -s "$root/session"
 # Pass the header via stdin, keeping credentials out of argv and stdout.
