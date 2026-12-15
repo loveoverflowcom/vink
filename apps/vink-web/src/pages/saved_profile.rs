@@ -62,7 +62,7 @@ pub(crate) fn Library(full: bool) -> impl IntoView {
             refused.set(untrack(actor));
             session.fence_profile();
         });
-        return view! {
+        view! {
             <Show when=move || blocked.get() && session.profile_scope.with(Option::is_some)>
                 <div>
                     <p role="alert">"Chưa xác nhận được quyền truy cập danh sách của bạn."</p>
@@ -80,10 +80,12 @@ pub(crate) fn Library(full: bool) -> impl IntoView {
                     }
                 }
             />
-        };
+        }
     }
     #[cfg(not(feature = "browser"))]
-    let _ = full;
+    {
+        let _ = full;
+    }
 }
 
 /// One attempt per mounted, verified publication. A guest visit never becomes
