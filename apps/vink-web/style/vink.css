@@ -2489,6 +2489,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 }
 .vk-profile-modes .vk-explore-modes a {
   display: inline-flex;
+  justify-content: center;
+  inline-size: min(100%, 10em);
   gap: var(--vk-space-1);
   padding-inline: var(--vk-space-4);
   border-radius: var(--vk-radius-sm);
@@ -2510,6 +2512,15 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-profile-modes .vk-explore-modes a[aria-current="page"][aria-describedby] {
   background: var(--vk-action-tonal-container);
   color: var(--vk-action-tonal-content);
+}
+/* Both targets keep their width when the check is removed. */
+.vk-profile-modes a:not([aria-current]) [data-icon="check"] { display: none; }
+@media (forced-colors: active) {
+  .vk-profile-modes .vk-explore-modes a[aria-current="page"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 .vk-profile-modes .vk-explore-modes a[aria-current="page"]::after { display: none; }
 .vk-profile-modes__compact { display: none; }

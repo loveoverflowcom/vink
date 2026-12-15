@@ -121,6 +121,7 @@ pub(crate) enum RelationshipSummary {
 
 #[component]
 pub(super) fn ProfileSocial(
+    verified_owner: Signal<bool>,
     handle: String,
     pen_name: String,
     #[prop(optional)] is_moderator: bool,
@@ -132,6 +133,8 @@ pub(super) fn ProfileSocial(
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let session = Session::current();
+    #[cfg(not(feature = "browser"))]
+    let _ = verified_owner;
     let display_handle = format!("@{handle}");
     let stored_handle = StoredValue::new(handle);
     let is_moderator = is_moderator && !pen_name.trim().is_empty();
@@ -175,6 +178,7 @@ pub(super) fn ProfileSocial(
                                 key=Clone::clone
                                 children=move |scope| view! {
                                     <browser::ActiveFollowRegion
+                                        verified_owner
                                         scope
                                         handle=stored_handle.get_value()
                                         pen_name=pen_name.get_value()

@@ -1,3 +1,4 @@
+use super::saved_profile::ProfileMode;
 use crate::contract::{AuthorResolution, ProfileWork, ProfileWorks};
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
@@ -12,18 +13,30 @@ const NO_PUBLIC_WORKS: &str = "Chưa có tác phẩm công khai.";
 pub fn Author() -> impl IntoView {
     let params = use_params_map();
     let query = use_query_map();
-    view! { <For
-        each=move || vec![(params.read().get("author").unwrap_or_default(), query.read().get("cursor"))]
-        key=Clone::clone
-        children=|(segment, cursor)| match segment.strip_prefix('@') {
-            Some(name) => view!{<PublicProfile name=name.to_string() cursor />}.into_any(),
-            None => view!{<super::NotFound />}.into_any()
-        }
-    /> }
+    view! {
+        <leptos_router::components::Outlet />
+        <For
+            each=move || vec![(params.read().get("author").unwrap_or_default(), query.read().get("cursor"))]
+            key=Clone::clone
+            children=|(segment, cursor)| match segment.strip_prefix('@') {
+                Some(name) => {
+                    let mode = ProfileMode::new(name);
+                    let name = name.to_owned();
+                    view! {
+                        <Show when=move || !mode.saved.get() || mode.is_owner()
+                            fallback=|| view! { <super::NotFound /> }>
+                            <PublicProfile name=name.clone() cursor=cursor.clone() mode />
+                        </Show>
+                    }.into_any()
+                },
+                None => view!{<super::NotFound />}.into_any()
+            }
+        />
+    }
 }
 
 #[component]
-fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
+fn PublicProfile(name: String, cursor: Option<String>, mode: ProfileMode) -> impl IntoView {
     let (generation, advance) = signal(0u64);
     // Answers older than `floor` may still show a field that was revoked since (a profile
     // change) or the failure the reader asked to retry. Lifecycle wake-ups only revalidate:
@@ -64,6 +77,7 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                         &name,
                         cursor.clone(),
                         own_relationships,
+                        mode,
                         move || {
                             #[cfg(feature = "browser")]
                             retry_focus.set(document().active_element().is_some_and(|el| el.id() == "profile-retry"));
@@ -83,6 +97,7 @@ fn render_profile(
     name: &str,
     cursor: Option<String>,
     own_relationships: RwSignal<Option<(String, crate::contract::follow::OwnRelationshipsSummary)>>,
+    mode: ProfileMode,
     retry: impl Fn() + Copy + Send + Sync + 'static,
 ) -> AnyView {
     let continued = cursor.is_some();
@@ -95,7 +110,7 @@ fn render_profile(
             has_public_works,
             relationships,
             ..
-        }) if author.valid_href().is_some() => {
+        }) if author.handle == name && author.valid_href().is_some() => {
             // The overlay belongs to this exact public projection. An authoritative refresh
             // may have revoked a list or count since the write; no old overlay may outlive it.
             let (public_summary, on_summary) =
@@ -123,13 +138,24 @@ fn render_profile(
                     format!("{href}?{params}")
                 })
             };
+            let author = *author;
             let name = author.pen_name.clone();
             return view! {
-                <Title text=format!("{} · Vink", author.pen_name) />
-                {move || view! { <super::PublicHead title=name.clone() description=description.clone() canonical=canonical() kind="profile" /> }}
+                {move || if mode.saved.get() {
+                    view! {
+                        <Title text=format!("Đã lưu · {name} · Vink") />
+                        <Meta name="robots" content="noindex" />
+                    }.into_any()
+                } else {
+                    view! {
+                        <Title text=format!("{name} · Vink") />
+                        <super::PublicHead title=name.clone() description=description.clone() canonical=canonical() kind="profile" />
+                    }.into_any()
+                }}
                 <article class="vk-author-public">
                     <MobileBrand />
                     <super::follow::ProfileSocial
+                        verified_owner=Signal::derive(move || mode.is_owner())
                         handle=profile_handle
                         image=author.avatar_image(true)
                         pen_name=author.pen_name
@@ -143,14 +169,36 @@ fn render_profile(
                             <super::reputation::ProfileScore handle=score_handle />
                         })}
                     </super::follow::ProfileSocial>
-                    <section aria-labelledby="author-works-heading"
+                    <section aria-labelledby=move || if mode.saved.get() { "saved-heading" } else { "author-works-heading" }
                         class="vk-profile-section [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
-                        <super::saved_profile::PublicWorksSlot handle=author.handle.clone() />
-                        {works_region(publications, has_public_works, continued, author.href, retry)}
+                        <super::saved_profile::ProfileSlot mode />
+                        <Show when=move || !mode.saved.get()>
+                            {works_region(publications.clone(), has_public_works, continued, author.href.clone(), retry)}
+                        </Show>
+                        <super::saved_profile::SavedPanel mode />
                     </section>
-                    <super::collections::ProfileCollections handle=author.handle />
+                    <Show when=move || !mode.saved.get()>
+                        <super::collections::ProfileCollections handle=author.handle.clone() />
+                    </Show>
                 </article>
             }.into_any();
+        }
+        // A failed public read must not lock the verified owner out of the private list.
+        Err(crate::api::LoadError::Unavailable) if mode.saved.get() && mode.is_owner() => {
+            return view! {
+                <Title text="Đã lưu · Vink" />
+                <Meta name="robots" content="noindex" />
+                <article class="vk-author-public">
+                    <MobileBrand />
+                    <h1 id="author-profile-heading" tabindex="-1">"Hồ sơ của tôi"</h1>
+                    <p role="status">"Chưa tải được thông tin hồ sơ."</p>
+                    <section class="vk-profile-section" aria-labelledby="saved-heading">
+                        <super::saved_profile::ProfileSlot mode />
+                        <super::saved_profile::SavedPanel mode />
+                    </section>
+                </article>
+            }
+            .into_any();
         }
         Ok(AuthorResolution::Alias { href }) => {
             redirect_alias(status, &format!("/@{name}"), &href);
@@ -309,7 +357,7 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
 
 // The public summary lives with the rendered profile. A viewer change affects the
 // command/receipt and the private overlay, but the public read can still settle or retry.
-pub(super) fn profile_summary(
+fn profile_summary(
     handle: String,
     initial: crate::contract::follow::PublicRelationships,
 ) -> (
@@ -502,7 +550,7 @@ mod tests {
             let cursor = cursor.map(str::to_owned);
             view! {
                 <leptos_router::components::Router>
-                    {render_profile(Ok(resolution), &status, "le-thu", cursor, RwSignal::new(None), || {})}
+                    {render_profile(Ok(resolution), &status, "le-thu", cursor, RwSignal::new(None), ProfileMode::public(), || {})}
                 </leptos_router::components::Router>
             }
             .to_html()
@@ -610,6 +658,7 @@ mod tests {
                     "le-thu",
                     None,
                     RwSignal::new(None),
+                    ProfileMode::public(),
                     || {},
                 )
                 .to_html()

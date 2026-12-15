@@ -81,8 +81,13 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     await release();
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:frozen.identifier});
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
-    await page.goto(base + path);
-    await page.waitFor(q(open), 'return to actual membership');
+    await page.goto(base + '/toi');
+    await page.waitFor(q('#saved-profile-link'), 'Account offers the verified owner a direct Saved link');
+    check(await page.eval(`${q('#saved-profile-link')}.getAttribute('href') === ${JSON.stringify(path)}
+      && !!${q('#saved-profile-link svg[data-icon=bookmark-border]')}`),
+      'Account and Reader use the same private destination, including before handle setup');
+    await page.click('#saved-profile-link');
+    await page.waitFor(q(open), 'Account opens the actual membership');
   }
 
   async function chooseMode(mode) {
@@ -94,10 +99,42 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
       await page.click(wide + '-compact');
     }
   }
-  await chooseMode('works');
-  await page.waitFor(`${q('#profile-modes')} && location.pathname === ${JSON.stringify(publicPath)}`, '#389 owner can move to Tác phẩm');
-  await chooseMode('saved');
-  await page.waitFor(q(open), '#389 owner can open Đã lưu from the public profile');
+  await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Saved');
+  const privateReads = captureRequest(page, 'GET', '/api/v1/me/profile');
+  await page.eval(`(async () => {
+    await document.fonts.ready;
+    const saved = ${q('#profile-mode-saved')};
+    window.profileBeforeSwitch = {
+      header: ${q('.vk-author-identity')}, avatar: ${q('.vk-author-seal .vk-ui-avatar')},
+      score: ${q('#profile-an')}, saved, left: saved.getBoundingClientRect().left,
+      color: getComputedStyle(saved).backgroundColor
+    };
+  })()`);
+  try {
+    for (const mode of ['works', 'saved']) {
+      await chooseMode(mode);
+      const expected = mode === 'works' ? publicPath : path;
+      await page.waitFor(`location.pathname === ${JSON.stringify(expected)} &&
+        ${q('#profile-mode-' + mode + '[aria-current=page]')} &&
+        ${mode === 'works' ? '!' + q('#saved-list') : q(open)}`, 'profile switches to ' + mode);
+      check(await page.eval(`(() => {
+        const before = window.profileBeforeSwitch;
+        const works = ${q('#profile-mode-works')}, saved = ${q('#profile-mode-saved')};
+        const current = ${q('#profile-mode-' + mode)};
+        return before?.header === ${q('.vk-author-identity')} && before.avatar &&
+          before.avatar === ${q('.vk-author-seal .vk-ui-avatar')} &&
+          (!before.score || before.score === ${q('#profile-an')}) && before.saved === saved &&
+          Math.abs(saved.getBoundingClientRect().left - before.left) < 1 &&
+          getComputedStyle(works).backgroundColor !== getComputedStyle(saved).backgroundColor &&
+          getComputedStyle(current).backgroundColor === before.color &&
+          ${q('.vk-profile-modes__wide')}.querySelectorAll('[aria-current=page]').length === 1;
+      })()`), 'both tabs keep the profile, avatar, score, button position and selected colour on ' + mode);
+    }
+    check(privateReads.count() === 0, 'switching lists never rereads the owner profile');
+  } finally {
+    privateReads.close();
+    await page.eval('delete window.profileBeforeSwitch');
+  }
   await savedModeAccessibility(page, check, '#profile-mode-saved');
   await geometry(page, check);
   if (!ssr) {

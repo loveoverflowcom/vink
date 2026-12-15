@@ -44,8 +44,7 @@ route_group!(notifications, load_notifications, NotificationsPage {
 route_group!(author, load_author, AuthorPage {
     author: Author => crate::pages::handle::Author,
     followers: Followers => crate::pages::follow::FollowersList,
-    following: Following => crate::pages::follow::FollowingList,
-    saved: Saved => crate::pages::saved_profile::SavedProfile
+    following: Following => crate::pages::follow::FollowingList
 });
 
 route_group!(collection, load_collection, CollectionPage {

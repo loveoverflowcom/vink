@@ -425,7 +425,7 @@ fn keep_tail_focus(owner: ListOwner) {
 }
 
 #[component]
-pub(super) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
+pub(in crate::pages::saved_profile) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
     let path = format!("/@{}/da-luu", owner.profile.handle);
     let list = ListOwner {
         state: RwSignal::new(List::new(owner.scope.clone())),

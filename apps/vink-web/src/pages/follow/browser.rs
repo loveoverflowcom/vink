@@ -109,6 +109,7 @@ pub(in crate::pages) fn announce_follow_changed(invalidation: &FollowInvalidatio
 
 #[component]
 pub(super) fn ActiveFollowRegion(
+    verified_owner: Signal<bool>,
     scope: String,
     handle: String,
     pen_name: String,
@@ -137,17 +138,6 @@ pub(super) fn ActiveFollowRegion(
             session.profile_scope.get_untracked().as_deref() == Some(expected.as_str())
         })
     };
-
-    // Ownership comes from the profile record. Graph supplies counts and the viewer's edge.
-    let verified_owner = RwSignal::new(false);
-    spawn_local(async move {
-        if let Ok(profile) = api::load_own_profile().await
-            && still_live()
-            && session.principal.get_untracked().as_deref() == Some(profile.principal_id.as_str())
-        {
-            verified_owner.set(profile.handle == stored_handle.get_value());
-        }
-    });
 
     let apply_invalidation = move |invalidation: FollowInvalidation| {
         on_summary.run(invalidation.relationships.clone());
@@ -431,6 +421,7 @@ pub(super) fn ActiveFollowRegion(
             <Show when=move || is_owner.get()>
                 <Link variant=LinkVariant::Standalone attr:id="own-profile-edit-link"
                     attr:data-profile-return="true" href=super::super::profile::EDIT_PATH>
+                    <Icon name=IconName::EditOutline size=IconSize::Small />
                     "Chỉnh hồ sơ"
                 </Link>
             </Show>
