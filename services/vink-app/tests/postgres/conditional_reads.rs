@@ -1028,7 +1028,7 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
         Some(command(4, Some(bio), &initial["policies"])),
     )
     .await;
-    assert_eq!(status, 422, "widening stays gated");
+    assert_eq!(status, 422, "unconfirmed disclosure is refused");
     let mut birth = command(4, Some("bio"), &policies);
     birth["date_of_birth"] = json!("2000-01-01");
     let mut no_bio = command(4, Some("bio"), &policies);
@@ -1072,6 +1072,48 @@ async fn profile_owner_cas_revoke_and_public_page_share_the_current_projection(p
     let verified = get(&reopened, &path, &[public.etag()]).await;
     verified.assert_full(Some("Accept"));
     assert_eq!(verified.body, revoked_all.body);
+
+    // One confirmation cannot widen another field or be replayed after a new version.
+    policies["bio"] = json!("everyone");
+    let mut disclose = command(5, Some("Riêng mới"), &policies);
+    disclose["confirmed_public_field"] = json!("followers_list");
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            own,
+            Some(a),
+            Some(ORIGIN),
+            Some(disclose.clone())
+        )
+        .await
+        .0,
+        422
+    );
+    disclose["confirmed_public_field"] = json!("bio");
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            own,
+            Some(a),
+            Some(ORIGIN),
+            Some(disclose.clone())
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(&app, "PUT", own, Some(a), Some(ORIGIN), Some(disclose))
+            .await
+            .0,
+        409
+    );
+    let restored = get(&app, &path, &[verified.etag()]).await;
+    restored.assert_full(Some("Accept"));
+    assert_eq!(restored.json()["bio"], "Riêng mới");
+    assert!(restored.json().get("relationships").is_none());
 
     let recent = datetime!(2026-11-19 01:00 UTC);
     let mut expected = Vec::new();

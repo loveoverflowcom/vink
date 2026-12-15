@@ -67,27 +67,40 @@ impl ProfilePolicies {
         }
     }
 
-    /// The #714 confirmation applies to Following alone. SOC-OPEN-01 still gates widening
-    /// any of the other configurable fields.
-    pub fn permits_change(self, next: Self, following_intent: Option<Visibility>) -> bool {
+    /// A full snapshot is not consent to publish. Match a single explicit disclosure
+    /// against the version checked by the store, including the legacy Following pair.
+    pub fn permits_confirmed_change(
+        self,
+        next: Self,
+        following_intent: Option<Visibility>,
+        confirmed: Option<&str>,
+    ) -> bool {
         use Visibility::{Everyone, Owner};
-        let next_following = next.following_visibility();
-        let following_allowed = next.following_list == next.following_count
-            && match following_intent {
-                Some(confirmed) => confirmed == next_following,
-                None => self.following_visibility() == next_following,
-            };
-        following_allowed
-            && next.pen_name == Everyone
-            && next.date_of_birth == Owner
-            && [
-                (self.avatar, next.avatar),
-                (self.bio, next.bio),
-                (self.followers_list, next.followers_list),
-                (self.followers_count, next.followers_count),
-            ]
-            .into_iter()
-            .all(|change| change != (Owner, Everyone))
+        let following = next.following_visibility();
+        if next.following_list != next.following_count
+            || following_intent.map_or(self.following_visibility() != following, |intent| {
+                intent != following
+            })
+            || next.pen_name != Everyone
+            || next.date_of_birth != Owner
+            || (self.avatar, next.avatar) == (Owner, Everyone)
+        {
+            return false;
+        }
+        let mut opened = [
+            ("bio", self.bio, next.bio),
+            ("followers_list", self.followers_list, next.followers_list),
+            (
+                "followers_count",
+                self.followers_count,
+                next.followers_count,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(key, before, after)| ((before, after) == (Owner, Everyone)).then_some(key));
+        opened.next() == confirmed
+            && opened.next().is_none()
+            && !(confirmed.is_some() && following_intent.is_some())
     }
 }
 
@@ -112,7 +125,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn policies_narrow_independently_and_hold_widening() {
+    fn disclosure_requires_exactly_one_matching_field() {
         use Visibility::{Everyone, Owner};
         let initial = ProfilePolicies::default();
         let narrow = ProfilePolicies {
@@ -120,26 +133,58 @@ mod tests {
             followers_list: Owner,
             ..initial
         };
-        assert!(initial.permits_change(narrow, None));
-        assert!(!narrow.permits_change(initial, None));
-        assert!(!initial.permits_change(
+        for (field, hidden) in [
+            (
+                "bio",
+                ProfilePolicies {
+                    bio: Owner,
+                    ..initial
+                },
+            ),
+            (
+                "followers_list",
+                ProfilePolicies {
+                    followers_list: Owner,
+                    ..initial
+                },
+            ),
+            (
+                "followers_count",
+                ProfilePolicies {
+                    followers_count: Owner,
+                    ..initial
+                },
+            ),
+        ] {
+            assert!(initial.permits_confirmed_change(hidden, None, None));
+            assert!(hidden.permits_confirmed_change(initial, None, Some(field)));
+            assert!(!hidden.permits_confirmed_change(initial, None, None));
+            assert!(!hidden.permits_confirmed_change(initial, None, Some("avatar")));
+        }
+        assert!(!narrow.permits_confirmed_change(initial, None, Some("bio")));
+        assert!(!narrow.permits_confirmed_change(initial, None, Some("followers_list")));
+        assert!(initial.permits_confirmed_change(narrow, None, None));
+        assert!(!narrow.permits_confirmed_change(initial, None, None));
+        assert!(!initial.permits_confirmed_change(
             ProfilePolicies {
                 pen_name: Owner,
                 ..initial
             },
+            None,
             None
         ));
-        assert!(!initial.permits_change(
+        assert!(!initial.permits_confirmed_change(
             ProfilePolicies {
                 date_of_birth: Everyone,
                 ..initial
             },
+            None,
             None
         ));
     }
 
     #[test]
-    fn following_requires_matching_intent_and_leaves_other_disclosures_locked() {
+    fn following_requires_matching_intent_and_cannot_publish_another_field() {
         use Visibility::{Everyone, Owner};
         let private = ProfilePolicies {
             bio: Owner,
@@ -151,14 +196,15 @@ mod tests {
             ..private
         };
         for (before, after, intent) in [(private, public, Everyone), (public, private, Owner)] {
-            assert!(before.permits_change(after, Some(intent)));
-            assert!(!before.permits_change(after, None));
-            assert!(!before.permits_change(
+            assert!(before.permits_confirmed_change(after, Some(intent), None));
+            assert!(!before.permits_confirmed_change(after, None, None));
+            assert!(!before.permits_confirmed_change(
                 ProfilePolicies {
                     bio: Everyone,
                     ..after
                 },
-                Some(intent)
+                Some(intent),
+                None
             ));
         }
         for mixed in [
@@ -172,15 +218,15 @@ mod tests {
             },
         ] {
             assert_eq!(mixed.normalized_following(), private);
-            assert!(mixed.permits_change(private, None));
-            assert!(!private.permits_change(mixed, Some(Owner)));
-            assert!(!mixed.permits_change(public, None));
+            assert!(mixed.permits_confirmed_change(private, None, None));
+            assert!(!private.permits_confirmed_change(mixed, Some(Owner), None));
+            assert!(!mixed.permits_confirmed_change(public, None, None));
         }
         let mut missing = serde_json::to_value(public).unwrap();
         missing.as_object_mut().unwrap().remove("following_count");
         let missing: ProfilePolicies = serde_json::from_value(missing).unwrap();
         assert_eq!(missing.normalized_following(), private);
-        assert!(!public.permits_change(missing, None));
+        assert!(!public.permits_confirmed_change(missing, None, None));
     }
 
     #[test]

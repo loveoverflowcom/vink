@@ -148,7 +148,7 @@ hồ sơ tác giả.
 ## Hồ sơ và bút danh #292/#293
 
 - **Sản phẩm.** Các mặc định và ownership SOC theo #288. `USER-01@r1` còn `DEFERRED`,
-  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 giữ phần công khai lại cho các trường còn quyền.
+  `USER-01@r2` còn `PENDING`. SOC-OPEN-01 chọn xác nhận từng mục khi công khai (15/12/2026, [r5](../../decisions/proposals/social-graph/VDR-SOCIAL-GRAPH.r5.toml) còn `PENDING`).
   SOC-OPEN-04 đã chốt [preset công khai](#avatar-preset-748) theo #748. Hồ sơ chưa chọn dùng fallback.
 - **Kiến trúc.** CHOICE-05 dùng SSR công khai và reads riêng sau hydrate vì cả Reader và
   Tôi đã có hai ranh giới này. App chiếu một snapshot cho API và SSR. Version hồ sơ riêng
@@ -165,7 +165,7 @@ hồ sơ tác giả.
   của generation đang xác nhận. Theo [#609/#724](../accounts/account-profile-design.md),
   mỗi lần chốt đưa riêng một trường vào PUT và giữ nguyên chữ đang gõ ở các ô khác. App trả 409
   khi phiên bản cũ. Web đọc hồ sơ hiện hành rồi thử lại đúng trường nội dung tối đa một lần.
-  Lần đổi quyền cần xác nhận trên phiên bản hiện hành. Khi mất phản hồi ghi, Web đọc lại trong
+  Ẩn lưu ngay. Công khai cần xác nhận đúng mục trên phiên bản hiện hành. Khi mất phản hồi ghi, Web đọc lại trong
   đúng phiên và giữ chữ để thử lại. Phiên riêng dừng ngay khi có dấu hiệu đổi cookie.
   [Hồ sơ công khai](../../../apps/vink-web/src/pages/handle.rs)
   đưa Bio và danh sách bài vào cùng read. Focus, Back và thông báo đổi hồ sơ làm mới quyền

@@ -143,6 +143,7 @@ mod product {
                     "Một dòng riêng".into(),
                 )),
                 following_visibility: None,
+                confirmed_public_field: None,
                 policies: Some(profile_pb::ProfilePolicies::from(&fixture_policies())),
             },
         );
@@ -235,6 +236,7 @@ mod product {
             pen_name: Some("Nhật Ánh".into()),
             bio_change: Some(BioChange::BioClear(true)),
             following_visibility: None,
+            confirmed_public_field: None,
             policies: Some(profile_pb::ProfilePolicies::from(&fixture_policies())),
         };
         let cleared = SaveProfile::from_proto(base.clone()).unwrap();

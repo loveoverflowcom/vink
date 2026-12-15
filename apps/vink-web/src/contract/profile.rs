@@ -141,6 +141,8 @@ pub struct SaveProfile {
     pub bio: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub following_visibility: Option<Visibility>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed_public_field: Option<String>,
     pub policies: Policies,
 }
 

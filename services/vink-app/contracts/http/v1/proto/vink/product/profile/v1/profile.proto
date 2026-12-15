@@ -66,6 +66,8 @@ message SaveProfileRequest {
   }
   optional vink.product.common.v1.Visibility following_visibility = 6;
   optional ProfilePolicies policies = 7;
+  // Explicit owner confirmation for one disclosure: bio, followers_list or followers_count.
+  optional string confirmed_public_field = 8;
 }
 
 // Answer of GET /me/profile/avatar/catalogue.

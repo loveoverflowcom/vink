@@ -167,6 +167,7 @@ impl WireEncode for SaveProfile {
                 None => BioChange::BioClear(true),
             }),
             following_visibility: self.following_visibility.map(visibility_pb),
+            confirmed_public_field: self.confirmed_public_field.clone(),
             policies: Some((&self.policies).into()),
         }
     }

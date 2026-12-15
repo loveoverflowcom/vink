@@ -82,6 +82,9 @@ pub struct SaveProfileRequest {
     pub following_visibility: ::core::option::Option<i32>,
     #[prost(message, optional, tag = "7")]
     pub policies: ::core::option::Option<ProfilePolicies>,
+    /// Explicit owner confirmation for one disclosure: bio, followers_list or followers_count.
+    #[prost(string, optional, tag = "8")]
+    pub confirmed_public_field: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(oneof = "save_profile_request::BioChange", tags = "4, 5")]
     pub bio_change: ::core::option::Option<save_profile_request::BioChange>,
 }

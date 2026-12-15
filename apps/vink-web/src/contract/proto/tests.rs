@@ -180,6 +180,7 @@ fn profile_and_handle_bindings_read_and_write_the_provider_fixtures() {
         pen_name: save["pen_name"].as_str().unwrap().into(),
         bio: save["bio"].as_str().map(str::to_owned),
         following_visibility: None,
+        confirmed_public_field: None,
         policies,
     };
     request("profile.save.request.pb", request_body.to_proto());
