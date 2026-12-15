@@ -3751,7 +3751,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 #work-endorsers .vk-ui-dialog__header-action { grid-area: 1 / 2; }
 #work-endorsers .vk-ui-icon-button { background: var(--vk-surface-container-high); }
 #work-endorsers .vk-ui-dialog__content { grid-column: 1 / -1; min-inline-size: 0; }
-.vk-notif-endorser-total { color: var(--vk-on-surface-variant); margin: 0 0 var(--vk-space-5); overflow-wrap: anywhere; }
+.vk-notif-endorser-total { color: var(--vk-on-surface-variant); margin: 0 0 var(--vk-space-4); overflow-wrap: anywhere; }
 .vk-notif-endorsers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-2); padding: 0; margin: 0; list-style: none; }
 .vk-notif-endorsers li > :is(a, div) {
   display: flex;
@@ -3809,7 +3809,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   inline-size: auto;
   min-inline-size: 48px;
   padding-inline: var(--vk-space-1);
-  column-gap: var(--vk-space-2);
 }
 .vk-reader-endorsement .vk-action-pair .vk-ui-toggle__split:has(.vk-reader-count) > button {
   border-start-end-radius: 0;
@@ -3822,7 +3821,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-inline-size: 48px;
   min-block-size: 48px;
   max-inline-size: 100%;
-  padding-inline: var(--vk-space-2);
+  padding-inline: 8px;
   font-size: var(--vk-type-label-size);
   line-height: var(--vk-type-label-line-height);
   text-decoration: none;
