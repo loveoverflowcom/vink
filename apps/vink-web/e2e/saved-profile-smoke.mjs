@@ -140,7 +140,9 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     'public profile keeps Works and has no private tabs');
   await page.capture('account-public-profile', {boundary:'real-reader-library',
     requiredTargets:['#author-works-heading','#own-profile-edit-link']});
-  await page.goto(base + legacy);
+  // After verification the app can replace the legacy URL before the
+  // first complete-document sample. Wait for the owner's final address.
+  await page.goto(base + legacy, base + path);
   await page.waitFor(`location.pathname + location.search === ${JSON.stringify(path)} && ${q(open)}`,
     'verified legacy link replaces the address with the private list');
   check(await page.eval(`!${q('.vk-author-public')}`), 'no private copy of the author profile');
@@ -240,7 +242,7 @@ async function geometry(page, check) {
 
 export async function savedProfilePrivacy(page, { args, check, openPage, paths, other }) {
   const { base } = args;
-  const { legacy: path, publicPath } = paths;
+  const { legacy, path, publicPath } = paths;
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');
   const outsider = await openPage(browserContextId);
   try {
@@ -251,7 +253,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     check(await outsider.eval(`${q('#author-works-heading')}.textContent.trim() === 'Tác phẩm'
       && ${q('#author-works-heading')}.closest('section')?.getAttribute('aria-labelledby') === 'author-works-heading'`),
       '#585 public works retain a named section with the shorter heading');
-    await outsider.goto(base + path);
+    await outsider.goto(base + legacy);
     await outsider.waitFor(q(NOT_FOUND), '#389 guest direct destination returns ordinary NotFound');
     check(await outsider.eval(`${q(NOT_FOUND)}.querySelector('a[href="/"].vk-ui-button--tonal')
       ?.firstElementChild.matches('svg[data-icon=explore][aria-hidden=true]') &&
@@ -269,13 +271,13 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     const prior = outsiderCalls.count();
     await outsider.goto(base + publicPath);
     await outsider.waitFor(q('#author-works-heading'), '#389 another account can see the public works');
-    await outsider.goto(base + path);
+    await outsider.goto(base + legacy);
     await outsider.waitFor(q(NOT_FOUND), '#389 another account cannot open the private destination');
     check(outsiderCalls.count() === prior && await outsider.eval(`!${q('#saved-list')} && !${q('#profile-modes')}`),
       '#389 another account has the generic page and no private list request');
     outsiderCalls.close();
 
-    await page.goto(base + path);
+    await page.goto(base + legacy, base + path);
     await page.waitFor(q('#saved-empty-heading'), '#389 current owner sees only its own empty state');
     await page.goto(base + READER);
     await page.waitFor(`${q('#save-work')}?.getAttribute('aria-pressed') === 'false'`, '#389 prepare a populated answer for the stale-response check');
@@ -287,7 +289,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await watcher.goto(base + '/me');
     await watcher.waitFor(q('#preview-open-' + WORK), '#389 same account has finished loading the preview');
     const stale = await holdAnswer(watcher, 'GET', LIST);
-    await watcher.goto(base + path);
+    await watcher.goto(base + legacy, base + path);
     check(await stale.held() === 200, '#389 real old-owner list response held in a second tab');
     await signOut(page, base);
     await watcher.waitFor(`${STANDING} === 'anonymous' && !${q('#saved-list')}`, '#389 logout in another tab fences the old saved projection');

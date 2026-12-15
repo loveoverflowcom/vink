@@ -39,7 +39,11 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
     let replacement = RwSignal::new(None::<(u64, ProfileResult)>);
     let refresh_error = RwSignal::new(false);
     let retry_focus = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    let flight = crate::read_events::ProjectionFlight::new();
     let renew = move || {
+        #[cfg(feature = "browser")]
+        flight.invalidate();
         refresh_error.set(false);
         replacement.set(None);
         own_relationships.set(None);
@@ -55,7 +59,12 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
     let refresh = {
         super::profile::observe_changes(renew);
         let target = StoredValue::new((name.clone(), cursor.clone()));
-        let flight = crate::read_events::ProjectionFlight::new();
+        // A different window may change permissions without hiding this tab.
+        let left_during_read = StoredValue::new(false);
+        let blur = window_event_listener(leptos::ev::blur, move |_| {
+            left_during_read.set_value(flight.pending());
+        });
+        on_cleanup(move || blur.remove());
         let refresh = Callback::new(move |force: bool| {
             let Some((stamp, mut previous)) = accepted.get_value() else {
                 return;
@@ -130,7 +139,13 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                 refresh.run(true);
             }
         });
-        crate::read_events::observe_projection(move |_| refresh.run(true));
+        // A new visit must replace a pre-hide result. Ordinary hints in
+        // later frames of the same visit share the outstanding ticket.
+        crate::read_events::observe_projection(move |force| {
+            let crossed = left_during_read.get_value();
+            left_during_read.set_value(false);
+            refresh.run(force || crossed);
+        });
         Callback::new(move |()| refresh.run(false))
     };
     #[cfg(not(feature = "browser"))]

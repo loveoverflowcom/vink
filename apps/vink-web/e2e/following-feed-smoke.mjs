@@ -2,7 +2,7 @@ import { pagedWake } from './paged-wake.mjs';
 // #296, #704: native password cookies, current Publication/Graph, CDP-delayed real responses.
 import { createHash, randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
-import { fill, q } from './auth-smoke.mjs';
+import { fabricate, fill, q } from './auth-smoke.mjs';
 import { captureRequest } from './auth-browser-network.mjs';
 
 const API = '/api/v1/me/following-feed';
@@ -724,8 +724,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   check(await page.eval(`!${q(deepTitle)} && document.activeElement !== ${q(deepTitle)}`),
     'late focus and rows from the old A restore stay fenced after A → B → A');
 
-  // #1120: traverse both return owners in one signed-in document. Only the
-  // network failure is injected. Another real tab changes the Follow edge.
+  // #1120: real navigation and Follow edge, injected transport failure and 503.
   await page.click('#feed-load-more');
   await page.waitFor(q(deepTitle), 'integrated journey begins on the second page');
   const rowsBefore = await page.eval(ROWS);
@@ -777,7 +776,17 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await toggle(control, base, b.handle, false);
   await page.send('Page.bringToFront');
   await page.waitFor(`${state('no-follows')} && ${ROWS}===0`, 'another tab revoked Follow');
-  console.log('#1120 Feed → profile → Reader → tab → Back ×2 → dropped GET → online → Unfollow', {rowsBefore, rowsAround:expectedAround.length});
+  await page.eval(FRAME);
+  await page.waitFor(q('.vk-feed-content[aria-busy=false]'), 'revoked Feed is settled');
+  const outage = await fabricate(page, 'GET', API, 503, {error:{code:'dependency_unavailable'}});
+  await page.eval("dispatchEvent(new Event('online'))");
+  await page.waitFor(`${state('refresh-error')} && ${state('no-follows')} && ${ROWS}===0`,
+    'a 503 after Unfollow cannot bring back revoked rows');
+  await outage();
+  await page.eval("dispatchEvent(new Event('online'))");
+  await page.waitFor(`!${state('refresh-error')} && ${state('no-follows')} && ${ROWS}===0`,
+    'online confirms the empty Feed after revocation');
+  console.log('#1120 Feed → profile → Reader → tab → Back ×2 → dropped GET → online → Unfollow → 503 → online', {rowsBefore, rowsAround:expectedAround.length});
   await toggle(control, base, b.handle, true);
   await page.send('Page.bringToFront');
   await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'a new Follow starts from the current head');

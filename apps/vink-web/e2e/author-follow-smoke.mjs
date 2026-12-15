@@ -810,6 +810,23 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     ${q('.vk-author-social')}.contains(${q('#follow-sign-in')})`),
     'guest sees only the compact Theo dõi action in the header social row');
   await profileWake(guest, await openPage(guestContext), '#follow-sign-in', check);
+  // The same visible visit can deliver more hints after the first frame.
+  const profilePath = '/api/v1/authors/' + handleB;
+  const pendingProfile = await holdAnswer(guest, 'GET', profilePath);
+  const profileReads = captureRequest(guest, 'GET', profilePath);
+  await guest.eval("dispatchEvent(new Event('focus'))");
+  check(await pendingProfile.held() === 200, 'profile revalidation waits at the real response');
+  try {
+    for (const type of ['online', 'focus', 'pageshow']) {
+      await guest.eval(`dispatchEvent(new Event('${type}'));
+        new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    }
+  } finally {
+    await pendingProfile.finish(false, true);
+    profileReads.close();
+  }
+  console.log('#1121 same visit with a pending profile', profileReads.count());
+  check(profileReads.count() === 1, 'visible hints in later frames join the outstanding profile read');
   const signInHref = await guest.eval(`${q('#follow-sign-in')}.getAttribute('href')`);
   const signIn = new URL(signInHref, base);
   check(signIn.origin === new URL(base).origin && signIn.pathname === '/me' &&
