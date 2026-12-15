@@ -32,6 +32,9 @@ export async function pagedWake(page, check, label, selector, rows, count, due =
     check(workReads.length === Math.ceil(count / 12) && workReads.filter(r => r.endsWith('+cursor')).length === Math.ceil(count / 12) - 1,
       label + ' revalidates each visible page once');
   }
+  if (label === 'relationship') check(report.requests.filter(r => r.startsWith('/api/v1/authors/:id/followers')).length === 2,
+    'one fresh head and one relationship continuation');
+  if (label === 'desk-fresh') check(report.requests.every(r => !r.includes('author/works') && !r.includes('drafts')), 'fresh Desk skips its list read');
   if (label === 'combined') check(workReads.length === 1, 'one combined works refresh');
   if (label === 'feed') {
     check(report.requests.filter(r => r.startsWith('/api/v1/me/following-feed')).length === 2, 'feed verifies both pages');

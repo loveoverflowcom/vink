@@ -228,46 +228,13 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             list.update(AuthorWorkReads::change_scope);
             read_list.run(Intent::Initial);
         });
-        let restoring = RwSignal::new(false);
-        let mask = move || {
-            reads.update_value(|r| r.invalidate());
-            wake.update_value(|w| w.started());
-            if let Some(region) = document().get_element_by_id("desk") {
-                let _ = region.set_attribute("hidden", "");
-            }
-        };
-        let hide = window_event_listener(leptos::ev::pagehide, move |_| mask());
-        on_cleanup(move || {
-            hide.remove();
-            if let Some(region) = document().get_element_by_id("desk") {
-                let _ = region.remove_attribute("hidden");
-            }
-        });
-        Effect::new(move |_| {
-            if restoring.get() && !session.checking() && in_scope() && crate::read_events::visible()
-            {
-                restoring.set(false);
-                if let Some(region) = document().get_element_by_id("desk") {
-                    let _ = region.remove_attribute("hidden");
-                }
-                read_list.run(Intent::Refresh);
-            }
-        });
+        // The tab already fences private scopes on persisted pagehide and
+        // checks the session on pageshow. Only a surviving scope needs to
+        // supersede an old flight here. Keep its input and selection mounted.
         crate::read_events::observe_lifecycle(move |hint| {
-            if hint == crate::read_events::Hint::HistoryRestored {
-                // Never accept a response issued by the pre-freeze document.
-                mask();
-                restoring.set(true);
-                if !session.checking() {
-                    session.refresh();
-                }
-                return;
-            }
-            if restoring.get_untracked() {
-                if crate::read_events::visible() {
-                    restoring.set(true);
-                }
-                return;
+            if hint == crate::read_events::Hint::HistoryRestored && in_scope() {
+                reads.update_value(|r| r.invalidate());
+                wake.set_value(crate::read_events::WakePolicy::default());
             }
             if crate::read_events::visible()
                 && wake.with_value(|w| w.due(crate::read_events::now()))

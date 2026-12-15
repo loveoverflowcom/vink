@@ -134,6 +134,20 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     check((await rows()).length === 48, 'retry appends the real next page once');
 
     await pagedWake(page, check, 'desk-fresh', '[data-testid=draft-row]:nth-child(27) .vk-draft-row__link', "document.querySelectorAll('[data-testid=draft-row]').length", 48);
+    // A persisted hint on a still-mounted scope must bypass freshness.
+    // The full pagehide/session fence is exercised separately below.
+    gate.holdGets = true;
+    await page.eval(`window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))`);
+    const restore = await gate.next('gets');
+    check(!new URL(gate.getURLs.get(restore)).searchParams.has('cursor'), 'simulated Desk restore checks the head before the ordinary deadline');
+    await page.eval("document.querySelector('#load-more-drafts')?.click()");
+    await sleep(100);
+    check(!gate.gets.length, 'Desk never appends to a pending refresh');
+    gate.holdGets = false;
+    await gate.answerGet(restore); await settled();
+    check((await rows()).length === 24 && await page.eval("!!document.querySelector('[data-testid=draft-chain-restarted]') && !document.querySelector('#desk').hidden"), 'persisted check replaces the entire previous chain and announces restart');
+    await page.click('#load-more-drafts'); await settled();
+
     // A refresh supersedes an in-flight append in the same query scope.
     gate.holdGets = true; await page.click('#load-more-drafts');
     const lateAppend = await gate.next('gets');
@@ -159,6 +173,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     check(gate.requests.slice(requestsBefore).filter(u => new URL(u).searchParams.get('limit') === '24').length === 1, 'reconnect/focus burst coalesces one head request');
     check(await page.eval(`document.querySelector('#draft-search')===window.__deskInput && window.__deskInput.value==='Chữ chưa gửi ỹ ỷ' && window.__deskInput.selectionStart===3 && window.__deskInput.selectionEnd===7`), 'reconnect preserves input node, unsubmitted text and selection during simulated composition');
     await page.eval(`window.__deskInput.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));`);
+    check(await page.eval("!!document.querySelector('[data-testid=draft-chain-restarted]')"), 'due refresh announces the discarded continuation');
     check(gate.postCount === 0, 'read lifecycle never replays a create mutation');
 
     // Query A -> B -> A: the old A response must not overwrite the newer A generation.
@@ -205,6 +220,16 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     const emptyPart=await gate.next('gets');
     await gate.fulfill(emptyPart,200,{drafts:[]}); await settled();
     check(await page.eval(`!document.querySelector('[data-testid=draft-empty], [data-testid=draft-no-results]') && !!document.querySelector('#draft-end') && !!document.querySelector('#create-draft')`), 'empty next part is terminal, never first-use or a filtered miss');
+    gate.list = null;
+    await page.eval(`window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))`);
+    await page.waitFor("!document.querySelector('[data-testid=draft-row], #draft-search')", 'full simulated pagehide fences the previous private projection');
+    await page.eval(`window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))`);
+    const current = await gate.next('gets');
+    const requested = new URL(gate.getURLs.get(current)).searchParams;
+    check(!requested.has('cursor') && requested.get('sort') === 'recent', 'new Desk session starts from a clean head');
+    gate.holdGets = false;
+    await gate.answerGet(current); await settled();
+    check((await rows()).length===24 && gate.postCount===0, 'newly authorized Desk uses fresh server results without a write');
   } finally {
     await gate.disable();
     await page.viewport(1440);

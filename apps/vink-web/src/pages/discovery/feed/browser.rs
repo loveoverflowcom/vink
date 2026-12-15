@@ -73,12 +73,12 @@ impl Feed {
         self.return_scope = None;
     }
 
-    fn recheck(&mut self, checked: &[String], fresh: Vec<WorkCard>) {
+    fn recheck(works: &mut Vec<WorkCard>, checked: &[String], fresh: Vec<WorkCard>) {
         let mut by_id: HashMap<_, _> = fresh
             .into_iter()
             .map(|work| (work.work_id.clone(), work))
             .collect();
-        self.works.retain_mut(|work| {
+        works.retain_mut(|work| {
             if !checked.contains(&work.work_id) {
                 return true;
             }
@@ -229,7 +229,8 @@ pub(super) fn ActiveFeed(
                 feed.with_untracked(|state| state.origin.clone())
                     .filter(|_| intent == Intent::Refresh && !returning)
             });
-        let depth = feed.with_untracked(|state| state.chain.pages);
+        let (depth, binding) =
+            feed.with_untracked(|state| (state.chain.pages, state.return_scope.clone()));
         let checked = if intent == Intent::Append {
             feed.with_untracked(|state| {
                 state
@@ -257,7 +258,7 @@ pub(super) fn ActiveFeed(
                 match result {
                     Ok((FeedResponse::Checked { viewer, retained }, _)) if viewer == principal => {
                         recover_removed_focus();
-                        feed.update(|state| state.recheck(batch, retained));
+                        feed.update(|state| Feed::recheck(&mut state.works, batch, retained));
                     }
                     other => {
                         reply = Some(other);
@@ -286,6 +287,7 @@ pub(super) fn ActiveFeed(
             // under the same session ticket and publish the whole chain once.
             if intent == Intent::Refresh && !returning {
                 let mut answer = result;
+                let mut seen = Vec::new();
                 let mut pages = PageChain::default();
                 let mut fresh = Vec::new();
                 let mut local = ReadOwner::new(());
@@ -298,10 +300,16 @@ pub(super) fn ActiveFeed(
                                 has_following,
                                 works,
                                 next_cursor,
-                                ..
+                                retained,
                             },
                             scope,
                         )) if viewer == principal => {
+                            if binding.is_some() && scope != binding {
+                                // The same principal can be using a new credential.
+                                feed.update(|state| state.reset(Phase::Loading));
+                                session.fence_profile();
+                                return;
+                            }
                             if !pages.accept_page(
                                 &local,
                                 &page,
@@ -311,14 +319,23 @@ pub(super) fn ActiveFeed(
                                 feed.update(|state| state.reset(Phase::Restart));
                                 return;
                             }
+                            Feed::recheck(&mut fresh, &seen, retained);
                             fresh.extend(works);
                             local.finish(&page);
                             if pages.pages < depth
                                 && let Some(cursor) = pages.next_cursor.clone()
                             {
                                 page = local.begin(Intent::Append, Some(cursor.clone())).unwrap();
+                                // Reconcile the most recent cards again in the next
+                                // snapshot, within the existing HTTP batch limit.
+                                seen = fresh
+                                    .iter()
+                                    .rev()
+                                    .take(CHECK_LIMIT)
+                                    .map(|w| w.work_id.clone())
+                                    .collect();
                                 answer = api::load_following_feed(
-                                    &page_query(Some(&cursor), None, &[]),
+                                    &page_query(Some(&cursor), None, &seen),
                                     None,
                                 )
                                 .await;
@@ -403,7 +420,7 @@ pub(super) fn ActiveFeed(
                             state.fail(intent, ApiError::Unexpected { status: 200 });
                         } else {
                             if intent == Intent::Append {
-                                state.recheck(first, retained);
+                                Feed::recheck(&mut state.works, first, retained);
                                 state.works.extend(works);
                             } else {
                                 state.works = works;
@@ -442,12 +459,17 @@ pub(super) fn ActiveFeed(
     Effect::new(move |_| read.run(Intent::Initial));
     super::super::super::follow::observe_changes(restart);
     super::super::super::profile::observe_changes(restart);
+    let restored = StoredValue::new(false);
     crate::read_events::observe_lifecycle(move |hint| {
         if hint == crate::read_events::Hint::HistoryRestored {
+            restored.set_value(true);
             restart();
         }
     });
     crate::read_events::observe_projection(move |force| {
+        if restored.try_update_value(std::mem::take) == Some(true) {
+            return;
+        }
         if force {
             feed.update(|state| {
                 if state.owner.in_flight_intent() == Some(Intent::Refresh) {

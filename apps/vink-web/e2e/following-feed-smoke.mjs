@@ -353,6 +353,12 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '${API}' && !new URL(e.name).searchParams.has('cursor'))`, 'feed head arrives before append');
   await obsoletePage.finish(false, true);
   check(await page.eval(ROWS+"===12 && document.activeElement.matches('#following-cards a')"), 'obsolete Feed append rejected without stealing focus');
+  const persisted = await holdAnswer(page, 'GET', API);
+  await page.eval(`window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+    window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))`);
+  check(await persisted.held() === 200 && await page.eval(ROWS + '===0'), 'simulated persisted restore withholds all Feed cards until authorized');
+  await persisted.finish(false, true);
+  await page.waitFor(ROWS + '===12', 'restored Feed uses current projection');
   const reposted = bWorks.at(-5);
   authorFixtureSql(`BEGIN;
   CREATE TEMP TABLE withdrawn ON COMMIT DROP AS

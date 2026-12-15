@@ -64,6 +64,67 @@ pub(super) enum LiveListState {
     Unavailable,
 }
 
+#[cfg(any(feature = "browser", test))]
+/// Neither an old cursor nor a page from another projection may extend this list.
+fn extend_page(state: &mut LiveListState, page: LiveListState, cursor: &str) -> bool {
+    let LiveListState::Page {
+        people,
+        next_cursor,
+        count,
+        author,
+        direction,
+        is_own,
+        appending,
+        append_error,
+    } = state
+    else {
+        return false;
+    };
+    let LiveListState::Page {
+        people: mut rows,
+        next_cursor: next,
+        count: total,
+        author: target,
+        direction: way,
+        is_own: own,
+        ..
+    } = page
+    else {
+        *state = page;
+        return false;
+    };
+    let mut seen: std::collections::HashSet<_> =
+        people.iter().map(|row| &row.author.handle).collect();
+    if next_cursor.as_deref() != Some(cursor)
+        || author.handle != target.handle
+        || *direction != way
+        || *is_own != own
+        || rows.iter().any(|row| !seen.insert(&row.author.handle))
+        || next.as_deref().is_some_and(|n| {
+            n == cursor
+                || rows.is_empty()
+                || people
+                    .iter()
+                    .any(|row| row.return_cursor.as_deref() == Some(n))
+        })
+    {
+        *state = LiveListState::Restart {
+            author: author.clone(),
+            direction: *direction,
+        };
+        return false;
+    }
+    for row in &mut rows {
+        row.return_cursor = Some(cursor.to_owned());
+    }
+    people.extend(rows);
+    *next_cursor = next;
+    *count = total;
+    *appending = false;
+    *append_error = false;
+    true
+}
+
 impl From<AuthorRelationshipsLoad> for LiveListState {
     fn from(loaded: AuthorRelationshipsLoad) -> Self {
         match loaded {
@@ -942,6 +1003,48 @@ fn render_list_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn page(handle: &str, next: Option<&str>) -> LiveListState {
+        let author = |handle: &str| PublicAuthorRef {
+            pen_name: handle.into(),
+            handle: handle.into(),
+            href: format!("/@{handle}"),
+            avatar: None,
+            is_moderator: None,
+        };
+        AuthorRelationshipsLoad::Page {
+            author: author("song"),
+            direction: FollowDirection::Followers,
+            count: Some(3),
+            people: vec![author(handle)],
+            next_cursor: next.map(str::to_owned),
+        }
+        .into()
+    }
+
+    #[test]
+    fn relationship_chain_rejects_overlap_cycle_wrong_cursor_and_changed_authority() {
+        let mut chain = page("one", Some("p2"));
+        assert!(extend_page(&mut chain, page("two", Some("p3")), "p2"));
+        assert!(matches!(&chain, LiveListState::Page {people, ..}
+            if people.len()==2 && people[1].return_cursor.as_deref()==Some("p2")));
+        let mut private = page("three", None);
+        if let LiveListState::Page { is_own, .. } = &mut private {
+            *is_own = true;
+        }
+        for (tail, cursor) in [
+            (page("two", None), "p3"),
+            (page("three", Some("p2")), "p3"),
+            (page("three", None), "stale"),
+            (private, "p3"),
+        ] {
+            let mut copy = chain.clone();
+            assert!(!extend_page(&mut copy, tail, cursor));
+            assert!(matches!(copy, LiveListState::Restart { .. }));
+        }
+        assert!(!extend_page(&mut chain, LiveListState::Private, "p3"));
+        assert_eq!(chain, LiveListState::Private);
+    }
 
     #[test]
     fn private_list_uses_one_safe_return_with_the_destination_icon() {

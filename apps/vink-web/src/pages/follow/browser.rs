@@ -11,7 +11,7 @@ use vink_ui::{
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
-use super::{LiveListState, RelationshipPersonRow};
+use super::{LiveListState, RelationshipPersonRow, extend_page};
 use crate::account::Session;
 use crate::api::{self, LoadError};
 use crate::contract::ApiError;
@@ -857,78 +857,24 @@ pub(super) fn ListSyncHost(
             load_fresh(requested_cursor(), false, true);
         }
     });
-    let hide = window_event_listener(leptos::ev::pagehide, move |_| {
+    let mask = move || {
         list_gen.update(|n| *n += 1);
         refreshing.set_value(false);
         live_state.set(Some(LiveListState::Loading));
         if let Some(region) = document().get_element_by_id("relationship-list") {
             let _ = region.set_attribute("hidden", "");
         }
-    });
+    };
+    let hide = window_event_listener(leptos::ev::pagehide, move |_| mask());
     on_cleanup(move || hide.remove());
+    crate::read_events::observe_lifecycle(move |hint| {
+        if hint == crate::read_events::Hint::HistoryRestored {
+            mask();
+        }
+    });
     observe_changes(move || reload_trigger.update(|n| *n += 1));
 
     view! { <span></span> }
-}
-
-/// Neither an old cursor nor a page from another projection may extend this list.
-fn extend_page(state: &mut LiveListState, page: LiveListState, cursor: &str) -> bool {
-    let LiveListState::Page {
-        people,
-        next_cursor,
-        count,
-        author,
-        direction,
-        is_own,
-        appending,
-        append_error,
-    } = state
-    else {
-        return false;
-    };
-    let LiveListState::Page {
-        people: mut rows,
-        next_cursor: next,
-        count: total,
-        author: target,
-        direction: way,
-        is_own: own,
-        ..
-    } = page
-    else {
-        *state = page;
-        return false;
-    };
-    let mut seen: std::collections::HashSet<_> =
-        people.iter().map(|row| &row.author.handle).collect();
-    if next_cursor.as_deref() != Some(cursor)
-        || author.handle != target.handle
-        || *direction != way
-        || *is_own != own
-        || rows.iter().any(|row| !seen.insert(&row.author.handle))
-        || next.as_deref().is_some_and(|n| {
-            n == cursor
-                || rows.is_empty()
-                || people
-                    .iter()
-                    .any(|row| row.return_cursor.as_deref() == Some(n))
-        })
-    {
-        *state = LiveListState::Restart {
-            author: author.clone(),
-            direction: *direction,
-        };
-        return false;
-    }
-    for row in &mut rows {
-        row.return_cursor = Some(cursor.to_owned());
-    }
-    people.extend(rows);
-    *next_cursor = next;
-    *count = total;
-    *appending = false;
-    *append_error = false;
-    true
 }
 
 fn append_focus(first: Option<&crate::contract::PublicAuthorRef>) -> Option<String> {

@@ -100,6 +100,22 @@ export async function discoveryReturnPosition(page, { args, check }) {
     check(JSON.stringify(await page.eval(ids)) === JSON.stringify(wanted) &&
       await page.eval("document.querySelectorAll('.vk-public-row__link')[24].textContent.includes('Metadata 1122') && document.activeElement===window.pagedProbe.node"),
       'CDP withdrawal and metadata edit with identical head retain order, focus and unique IDs');
+    // Reintroduce a work in a new origin response. The fixture does not
+    // authorize resurrection from an unverified local tail.
+    await advance();
+    await page.waitFor(`${ROWS}===48 && document.querySelector('#public-collection[aria-busy=false]')`, 'fresh origin adds a work on page three');
+    check(JSON.stringify(await page.eval(ids)) === JSON.stringify(original), 'freshly inserted work shifts the boundary without overlap or gaps');
+
+    await page.goto(args.base + '/');
+    await page.waitFor(`${READY} && ${ROWS}===12`, 'head before delayed continuation');
+    await heldList(page, args.base, () => page.click('#public-next'), async () => {
+      await page.eval("performance.clearResourceTimings(); document.querySelector('.vk-public-row__link').focus()");
+      await advance();
+      await page.waitFor("performance.getEntriesByType('resource').some(e => new URL(e.name).pathname==='/api/v1/works' && !new URL(e.name).searchParams.has('cursor')) && document.querySelector('#public-collection[aria-busy=false]')", 'refresh supersedes a held append');
+      return {status:200, body:await (await fetch(cursorURLs[0])).json()};
+    }, '/api/v1/works*cursor=*');
+    await page.eval(frames);
+    check(await page.eval(ROWS+"===12 && document.activeElement===document.querySelector('.vk-public-row__link')"), 'late public continuation cannot append after a head check or steal focus');
     // Also exercise the canonical cursor URL directly so the 50-cycle return checks keep
     // testing the exact bounded 12-row page-two document and its mounted readers.
     await page.goto(args.base + secondPageHref);
@@ -322,6 +338,25 @@ export async function discoveryReturnPosition(page, { args, check }) {
     }
     check(raw.cases.every(c => c.pass), 'return-position regression: ' + raw.cases.filter(c => !c.pass).map(c => c.case_id).join(', '));
     if (process.env.VINK_PAGED_TIMER === '1') {
+      // A second, genuinely hidden tab has the same real 120 s budget as
+      // the foreground timer. No clock overrides in either document.
+      const { targetId } = await page.cdp.send('Target.createTarget', {url:'about:blank'});
+      const { sessionId } = await page.cdp.send('Target.attachToTarget', {targetId, flatten:true});
+      const hidden = new page.constructor(page.cdp, sessionId);
+      await hidden.send('Page.enable');
+      await hidden.send('Runtime.enable');
+      await hidden.send('Network.enable');
+      await hidden.send('Page.bringToFront');
+      await hidden.goto(args.base + first);
+      await hidden.waitFor(`${READY} && ${ROWS}===12`, 'wake: filtered head');
+      await hidden.click('#public-next');
+      await hidden.waitFor(`${ROWS}===24`, 'wake: filtered page two');
+      await hidden.eval(`window.initialRow = document.querySelectorAll('.vk-public-row__link')[15];
+        initialRow.focus(); initialRow.scrollIntoView({block:'center'});
+        window.initialY = initialRow.getBoundingClientRect().top; performance.clearResourceTimings()`);
+      const hiddenSince = Date.now();
+      await page.send('Page.bringToFront');
+      await hidden.waitFor('document.hidden', 'real hidden document');
       await page.goto(args.base + '/');
       await page.waitFor(`${READY} && ${ROWS}===12`, 'timer: newly hydrated head');
       await page.click('#public-next');
@@ -334,6 +369,15 @@ export async function discoveryReturnPosition(page, { args, check }) {
       const elapsed = Date.now() - started;
       check(await page.eval(`${ROWS}===24 && timerRow.isConnected && timerRow===document.activeElement && Math.abs(timerY - timerRow.getBoundingClientRect().top)<=2`), 'real 120–135s timer retains the second page, node and focus');
       console.log('1122 real timer ms after append', elapsed);
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, 121000 - (Date.now() - hiddenSince))));
+      check(await hidden.eval("document.hidden && !performance.getEntriesByType('resource').some(e => new URL(e.name).pathname==='/api/v1/works')"), 'hidden tab did not poll');
+      console.log('1122 real hidden ms', Date.now() - hiddenSince);
+      await hidden.send('Page.bringToFront');
+      await hidden.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'two live checks after foregrounding');
+      await hidden.eval(frames);
+      check(await hidden.eval(`${ROWS}===24 && initialRow.isConnected && initialRow===document.activeElement && Math.abs(initialY-initialRow.getBoundingClientRect().top)<=2`), 'real tab switch retains filtered page two');
+      await page.cdp.send('Target.closeTarget', {targetId});
+      await page.send('Page.bringToFront');
     }
     raw.status = raw.read_owner_status === 'MEASURED' ? 'PASS' : 'MEASURED_PARTIAL';
   } catch (error) {
