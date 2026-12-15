@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { handler } from './worker.mjs';
+import { readFileSync } from 'node:fs';
+import { handler, privateDocument, resolveStaticRedirect } from './worker.mjs';
 
 const rev = 'a'.repeat(40), path = `/_v/${rev}/pkg/vink.js`;
 const index = { [path]: { sha256: '1'.repeat(64), type: 'text/javascript' } };
@@ -310,7 +311,7 @@ test('standalone documents work with the API offline and only API/probes reach o
     assert.equal([...req.headers].length, 0);
     return new Response(req.method === 'HEAD' ? null : 'SPA', {headers: {'content-type': 'text/html'}});
   } } };
-  for (const path of ['/', '/ban-viet/123', '/@tacgia', '/tac-pham/123', '/duong-dan-la']) {
+  for (const path of ['/', '/desk/123', '/@tacgia', '/tac-pham/123', '/duong-dan-la']) {
     for (const method of ['GET', 'HEAD']) {
       const res = await send(serve, path, {method, headers: {accept: 'text/html', cookie: 'private'}}, bindings);
       assert.equal(res.status, 200);
@@ -321,10 +322,11 @@ test('standalone documents work with the API offline and only API/probes reach o
   for (const path of ['/api', '/api/v2/absent', '/health/unknown', '/pkg/not.js', '/missing.wasm', '/_v/missing']) {
     assert.equal((await send(serve, path, {headers: {accept: 'text/html'}}, bindings)).status, 404);
   }
+  assert.equal((await send(serve, '/me', {method:'POST'}, bindings)).status, 405);
   assert.equal((await send(serve, '/toi', {method:'POST'}, bindings)).status, 405);
-  assert.equal((await send(serve, '/toi', {headers:{accept:'application/json'}}, bindings)).status, 404);
-  assert.equal((await send(serve, '/toi', {headers:{accept:'text/html;q=0, */*'}}, bindings)).status, 404);
-  assert.equal((await send(serve, '/toi', {headers:{accept:'text/html;Q=0.5'}}, bindings)).status, 200);
+  assert.equal((await send(serve, '/me', {headers:{accept:'application/json'}}, bindings)).status, 404);
+  assert.equal((await send(serve, '/me', {headers:{accept:'text/html;q=0, */*'}}, bindings)).status, 404);
+  assert.equal((await send(serve, '/me', {headers:{accept:'text/html;Q=0.5'}}, bindings)).status, 200);
   assert.equal((await send(serve, '/api/v1/not-found', {}, bindings)).status, 502);
   assert.equal((await send(serve, '/health/ready', {}, bindings)).status, 502);
   assert.deepEqual(apiCalls, ['/api/v1/not-found', '/health/ready']);
@@ -444,10 +446,81 @@ test('crawler documents reach App with either package and private headers stay o
         assert.match(response.headers.get('x-robots-tag'), /noindex/);
       }
     }
-    for (const path of ['/ban-viet/edit', '/toi', '/toi/quyen-rieng-tu', '/thong-bao', '/@abc/da-luu', '/?mode=following', '/tac-pham/123/tham/abc', '/', '/tac-pham/123', '/@toi-nguyen']) {
+    for (const path of ['/desk/edit', '/me', '/settings/privacy', '/notifications', '/@abc/da-luu', '/?mode=following', '/notifications/works/123/endorsers/abc', '/', '/tac-pham/123', '/@toi-nguyen']) {
       const response = await send(serve, path, {headers: {accept: 'text/html'}}, bindings);
       assert.equal(response.headers.get('x-robots-tag'),
-        ['/', '/tac-pham/123', '/@toi-nguyen'].includes(path) ? null : 'noindex', path);
+        ['/', '/tac-pham/123', '/@toi-nguyen'].includes(path) ? null : 'noindex, nofollow', path);
     }
+  }
+});
+
+test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and private headers', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../../docs/architecture/canonical-urls-fixtures.json', import.meta.url), 'utf8'));
+  const splitRaw = raw => {
+    const noHash = raw.split('#')[0];
+    const q = noHash.indexOf('?');
+    return q === -1 ? [noHash, ''] : [noHash.slice(0, q), noHash.slice(q)];
+  };
+
+  for (const entry of fixture.static_redirects) {
+    const [path, search] = splitRaw(entry.input);
+    assert.equal(resolveStaticRedirect(path, search), entry.location, `raw ${entry.id}`);
+    const [destPath, destSearch] = splitRaw(entry.location);
+    assert.equal(resolveStaticRedirect(destPath, destSearch), null, `no loop on ${entry.id}`);
+  }
+  for (const raw of fixture.no_static_redirect) {
+    const [path, search] = splitRaw(raw);
+    assert.equal(resolveStaticRedirect(path, search), null, `must not redirect ${raw}`);
+  }
+  for (const entry of fixture.private_documents) {
+    assert.equal(privateDocument(new URL(entry.url, 'https://vink.forum')), entry.private, entry.url);
+  }
+
+  for (const standalone of [false, true]) {
+    const html = () => new Response('Web', { headers: { 'content-type': 'text/html' } });
+    const originCalls = [];
+    const serve = handler(standalone ? { ...index, '/': {} } : index, req => {
+      originCalls.push(new URL(req.url).pathname);
+      if (req.method === 'POST') return new Response('Method not allowed', { status: 405 });
+      return html();
+    }, assert.fail);
+    const bindings = { ...env, ASSETS: { fetch: html } };
+
+    for (const entry of fixture.static_redirects) {
+      for (const method of ['GET', 'HEAD']) {
+        // Raw GET/HEAD without Accept: text/html must still return 301 in one hop.
+        const response = await send(serve, entry.input, { method }, bindings);
+        assert.equal(response.status, entry.status, `${standalone ? 'spa' : 'ssr'} ${method} ${entry.input}`);
+        assert.equal(response.headers.get('location'), entry.location, `${entry.id}`);
+        assert.equal(response.headers.get('cache-control'), 'no-store', `${entry.id}`);
+        assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow', `${entry.id}`);
+        assert.equal(await response.text(), '', `${method} 301 has empty body`);
+      }
+      const post = await send(serve, entry.input, { method: 'POST' }, bindings);
+      assert.equal(post.status, 405, `POST ${entry.input} must not redirect`);
+      assert.equal(post.headers.get('location'), null, `POST ${entry.input} has no Location`);
+    }
+
+    // /@handle/da-luu must never 301 at the edge (session-dependent owner verification).
+    for (const method of ['GET', 'HEAD']) {
+      const saved = await send(serve, '/@an-nhien/da-luu', { method, headers: { accept: 'text/html' } }, bindings);
+      assert.equal(saved.status, 200);
+      assert.equal(saved.headers.get('location'), null);
+      assert.equal(saved.headers.get('x-robots-tag'), 'noindex, nofollow');
+      assert.equal(saved.headers.get('cache-control'), 'no-store');
+    }
+
+    // Scheme/host canonicalization merges with legacy static redirect in a single hop.
+    const wwwLegacy = await serve(new Request('https://www.vink.forum/toi/dia-chi', { headers: { 'cf-connecting-ip': '192.0.2.2' } }), bindings);
+    assert.equal(wwwLegacy.status, 301);
+    assert.equal(wwwLegacy.headers.get('location'), 'https://vink.forum/me/edit#dia-chi-tac-gia');
+    assert.equal(wwwLegacy.headers.get('x-robots-tag'), 'noindex, nofollow');
+    assert.equal(wwwLegacy.headers.get('cache-control'), 'no-store');
+
+    const httpLegacy = await serve(new Request('http://vink.forum/ban-viet/bo-suu-tap', { headers: { 'cf-connecting-ip': '192.0.2.2' } }), bindings);
+    assert.equal(httpLegacy.status, 308);
+    assert.equal(httpLegacy.headers.get('location'), 'https://vink.forum/desk/collections');
+    assert.equal(httpLegacy.headers.get('x-robots-tag'), 'noindex, nofollow');
+    assert.equal(httpLegacy.headers.get('cache-control'), 'no-store');
   }
 });

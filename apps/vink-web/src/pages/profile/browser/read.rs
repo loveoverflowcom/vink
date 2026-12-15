@@ -3,11 +3,12 @@ use crate::{
     account::Session,
     api,
     contract::{ApiError, follow::valid_canonical_handle},
-    pages::{me::profile_hub, profile::EDIT_PATH},
+    pages::profile::EDIT_PATH,
     read_events::{self, Hint, WakePolicy},
+    routes::ME_PATH,
 };
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
-use leptos_router::hooks::{use_location, use_query_map};
+use leptos_router::hooks::use_location;
 use vink_ui::{ActionState, Button, ButtonVariant, Icon, IconName, Link, LinkVariant};
 
 const ACCOUNT_RETRY: &str = "own-profile-link-retry";
@@ -35,12 +36,10 @@ pub(super) struct ProfileRead {
 pub(crate) fn provide_profile(session: Session) {
     let draft = DraftSlot::provide(session);
     let path = use_location().pathname;
-    let query = use_query_map();
     let active = Memo::new(move |_| {
         path.with(|path| {
             let path = path.strip_suffix('/').unwrap_or(path);
-            path == EDIT_PATH
-                || (path == "/toi" && query.with(|query| profile_hub(query.get_str("quan-ly"))))
+            path == EDIT_PATH || path == ME_PATH
         })
     });
     let read = ProfileRead {

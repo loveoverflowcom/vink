@@ -36,7 +36,7 @@ async function authorWorks(page, call) {
 }
 
 export async function literaryFirstUse(page, { base, call, check }) {
-  await page.goto(base + '/ban-viet');
+  await page.goto(base + '/desk');
   await page.waitFor(`${DESK_READY} && document.querySelector('[data-testid=draft-empty] #create-draft:enabled')`,
     'freshly registered author sees first-use after the real Desk read');
   const works = await authorWorks(page, call);
@@ -71,7 +71,7 @@ async function createPrivateDraft(page, call, fixture) {
 }
 
 async function verifyDesk(page, base, call, fixtures, published, pending) {
-  await page.goto(base + '/ban-viet');
+  await page.goto(base + '/desk');
   await page.waitFor(DESK_READY, 'the authenticated Desk finished loading');
   const head = await authorWorks(page, call);
   for (const [id, fixture] of fixtures) {
@@ -90,7 +90,7 @@ async function verifyDesk(page, base, call, fixtures, published, pending) {
     const title = await page.eval(`document.querySelector('${row(id)} .vk-draft-row__title')?.textContent.trim()`);
     strictEqual(title, fixture.title, `${fixture.id} title in its rendered Desk row`);
     strictEqual(await page.eval(`document.querySelector('${rowLink(id)}')?.getAttribute('href')`),
-      `/ban-viet/${id}`, `${fixture.id} row opens its own saved editor`);
+      `/desk/${id}`, `${fixture.id} row opens its own saved editor`);
   }
   for (const [id, label] of [[published, 'Đã đăng'], [pending, 'Bản mới chờ duyệt']]) {
     strictEqual(await page.eval(`document.querySelector('${row(id)} .vk-author-work__status')?.textContent.includes(${JSON.stringify(label)})`),
@@ -105,7 +105,7 @@ async function assertEditor(page, call, fixtures, id, fixture) {
   strictEqual(draft.body.version, 2, 'editor draft is the saved fixture version');
   strictEqual(draft.body.title, fixture.title, 'saved fixture title');
   deepStrictEqual(draft.body.document, { format: fixture.format, source: fixture.source }, 'saved fixture document mismatch');
-  strictEqual(await page.eval('location.pathname'), `/ban-viet/${id}`, 'editor is on the fixture work route');
+  strictEqual(await page.eval('location.pathname'), `/desk/${id}`, 'editor is on the fixture work route');
   const actual = await page.eval(`({
     format: document.querySelector('.vk-editor')?.dataset.format,
     source: ${CM}?.state.doc.toString(),
@@ -157,7 +157,7 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
 
   for (const [id, fixture] of fixtures) {
     await page.click(rowLink(id));
-    await page.waitFor(`location.pathname === '/ban-viet/${id}' && ${EDITOR_READY}`, 'Desk row opens the saved editor');
+    await page.waitFor(`location.pathname === '/desk/${id}' && ${EDITOR_READY}`, 'Desk row opens the saved editor');
     await page.reload();
     await page.waitFor(EDITOR_READY, 'saved editor reopens after reload');
     const firstScene = fixture === VERSE ? MOBILE : DESKTOP;
@@ -201,7 +201,7 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
     } else {
       await captureEditor(page, call, fixtures, id, fixture, firstScene);
     }
-    await page.goto(base + '/ban-viet');
+    await page.goto(base + '/desk');
     await page.waitFor(`${DESK_READY} && document.querySelector('${rowLink(id)}')`, 'return to the populated Desk');
   }
   await page.send('Emulation.clearDeviceMetricsOverride');

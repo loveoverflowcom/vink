@@ -12,7 +12,7 @@ const examples = json('../../../services/vink-app/contracts/http/v1/fixtures/not
 const gateway = json('../../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json');
 const bell = '#notification-bell';
 const mobile = '#bottom-navigation [data-destination=notifications]';
-const publicTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/ban-viet|/toi'
+const publicTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/desk|/me'
   && !document.querySelector(${JSON.stringify(mobile + ', ' + bell)})`;
 const popup = '#notification-popover';
 const inbox = '/api/v1/me/notifications';
@@ -286,7 +286,7 @@ async function captureInboxCases(page, args, { state, trace }) {
       await eventually(() => trace.some(event => event.path === countPath), 'shell count response');
       await page.waitFor(`${badge}?.dataset.state === '${beforeBadge}' && ${badge}.textContent === '${countFailed || !count ? '' : count}'`, 'pre-inbox badge');
       await page.click(mobile);
-      await page.waitFor("location.pathname === '/thong-bao'", 'bell opens inbox');
+      await page.waitFor("location.pathname === '/notifications'", 'bell opens inbox');
       await page.viewport(width, height);
       await eventually(() => trace.some(event => event.path === inbox), 'inbox response');
       if (!listFailed) {
@@ -346,7 +346,7 @@ async function captureInboxCases(page, args, { state, trace }) {
 
 async function inboxSessionStates(page, { args, check }, controlled) {
   const { state, calls, held } = controlled;
-  const inboxPath = '/thong-bao';
+  const inboxPath = '/notifications';
   const auth = '/api/v1/auth/session';
   const notFound = 'main [data-panel="error:not-found"]';
   const explore = notFound + ' a[href="/"]';
@@ -415,7 +415,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
   await eventually(() => held.has('session'), 'initial session check is held');
   check(await page.eval(`${loading} && !(${isMissing}) && ${noPrivate} && (${publicTabs})`), '#575 pending session shows only public destinations');
   await held.get('session')();
-  await page.waitFor(`${isMissing} || document.querySelector('main a[href="/toi"]')`, 'guest presentation settled');
+  await page.waitFor(`${isMissing} || document.querySelector('main a[href="/me"]')`, 'guest presentation settled');
   for (const [width, height, theme, scale] of [
     [1440, 900, 'light', 100], [1440, 900, 'dark', 150],
     [390, 844, 'light', 150], [390, 844, 'dark', 100], [320, 540, 'dark', 200],
@@ -430,8 +430,8 @@ async function inboxSessionStates(page, { args, check }, controlled) {
     && document.querySelectorAll('main h1').length === 1
     && document.querySelector('main h1').textContent === 'Không tìm thấy trang này.'
     && document.title === 'Không tìm thấy — Vink'
-    && document.querySelector('meta[name=robots][content=noindex]')
-    && (${publicTabs}) && !document.querySelector('#notification-page-title, main a[href="/toi"]')
+    && document.querySelector('meta[name=robots][content="noindex, nofollow"]')
+    && (${publicTabs}) && !document.querySelector('#notification-page-title, main a[href="/me"]')
     && !document.querySelector('main').textContent.includes('Đăng nhập để xem thông báo')`),
   '#575 confirmed Anonymous uses shared NotFound at the Inbox URL');
   check(await page.eval('document.documentElement.scrollWidth <= innerWidth + 1'), '#575 guest NotFound at 320px and 200% fits the viewport');
@@ -483,7 +483,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
   state.scopeAllowed = false;
   const scopedRequests = calls.filter(request => request.path.startsWith(inbox)).length;
   await controlled.change('A');
-  await page.waitFor(`document.querySelector('main a[href="/toi"]') && ${noPrivate} && (${publicTabs})`,
+  await page.waitFor(`document.querySelector('main a[href="/me"]') && ${noPrivate} && (${publicTabs})`,
     'an active profile without notification scope keeps only public destinations');
   check(calls.filter(request => request.path.startsWith(inbox)).length === scopedRequests,
     '#608 scope-less active account issues no private notification requests');
@@ -491,7 +491,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
 
   state.standing = 'suspended';
   await controlled.change(null);
-  await page.waitFor(`document.querySelector('main a[href="/toi"]') && ${noPrivate} && !(${isMissing})`,
+  await page.waitFor(`document.querySelector('main a[href="/me"]') && ${noPrivate} && !(${isMissing})`,
     'confirmed suspended account keeps its account recovery without NotFound');
 
   state.standing = 'anonymous';
@@ -516,7 +516,7 @@ async function notificationTime(page, {args,check}, controlled) {
   }`});
   try {
     await page.send('Emulation.setTimezoneOverride',{timezoneId:'America/Los_Angeles'});
-    await page.goto(args.base+'/thong-bao');
+    await page.goto(args.base+'/notifications');
     const list='main .vk-notif-group__list';
     await page.waitFor(`document.querySelector('${list}')?.textContent.includes('9 phút trước') && document.querySelector('${list}').textContent.includes('Chưa rõ thời gian')`, 'valid, invalid and future inbox groups');
     check(await page.eval(`document.querySelector('${list}').textContent.includes('Sắp tới') && !document.querySelector('${list} [datetime="invalid"]')`),'unknown and future instants have distinct groups');
@@ -718,10 +718,10 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     controlled.rows.slice(0,3).forEach((row,index) => {
       row.updated_at = ['2026-11-28T07:57:00Z','2026-11-27T18:30:00Z','2026-10-01T13:00:00Z'][index];
     });
-    await page.goto(args.base+'/thong-bao');
+    await page.goto(args.base+'/notifications');
     await page.waitFor("document.querySelectorAll('main .vk-notif-row').length===3", 'same three notification groups');
     await page.capture('time-inbox',{scenario:'#619',target:'main .vk-notif-row'});
-    await page.goto(`${args.base}/thong-bao/nhan-xet/${adverse.comment_id}/${adverse.moderation_version}`);
+    await page.goto(`${args.base}/notifications/comments/${adverse.comment_id}/${adverse.moderation_version}`);
     await page.waitFor("document.querySelector('.vk-notif-decision__panel')?.textContent.includes('Lý do riêng của nhận xét')", 'comment moderation decision');
     await page.capture('time-decision',{scenario:'#619',target:'.vk-notif-decision__panel'});
     return;
@@ -770,7 +770,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await eventually(() => calls.filter(({path}) => path === `${inbox}/count`).length > beforeOffline, 'reconnected tab resumes count');
 
 
-  const ssr = await fetch(`${args.base}/thong-bao`);
+  const ssr = await fetch(`${args.base}/notifications`);
   const html = await ssr.text();
   check(ssr.headers.get('cache-control')?.includes('no-store') && !html.includes(privateTitle)
     && !html.includes('x-vink-notification-scope'), 'AC-05 inbox HTML is no-store and private-data-free');
@@ -822,14 +822,14 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await page.waitFor(focused('#noi-dung'), 'resize returns focus to main');
   check(await page.eval(`!document.querySelector('${popup}').open && ${visible(mobile)} && !(${visible(bell)})`),
     '#608 resize closes the popover and exposes the mobile tab');
-  await page.click('#bottom-navigation a[href="/toi"]');
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#me-title')`, 'Tài khoản opened');
+  await page.click('#bottom-navigation a[href="/me"]');
+  await page.waitFor(`location.pathname === '/me' && document.querySelector('#me-title')`, 'Tài khoản opened');
   for (const [width, scale, theme, height] of [[390, 100, 'light', 844], [390, 150, 'dark', 844], [320, 200, 'dark', 800]]) {
     await preferences(page, width, theme, scale, height);
-    await checkBottomNavigation(page, '/toi', `Tài khoản ${width}/${scale}/${theme}`);
+    await checkBottomNavigation(page, '/me', `Tài khoản ${width}/${scale}/${theme}`);
     check(await page.eval(`document.querySelectorAll('main h1').length === 1 &&
       document.querySelector('#me-title').matches('h1.vk-ui-type-title') &&
-      !document.querySelector('main [href="/thong-bao"]') &&
+      !document.querySelector('main [href="/notifications"]') &&
       document.documentElement.scrollWidth <= innerWidth`), '#608 Account keeps one readable title and has no header trigger');
     await page.capture(`608-account-${width}-${scale}-${theme}`, {
       scenario: '608-mobile-account', requestedScene: { width, height, scale, theme },
@@ -840,13 +840,13 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await checkSafeArea(page);
   await page.eval(`document.querySelector('${mobile}').focus()`);
   await page.key('Enter');
-  await page.waitFor(`location.pathname === '/thong-bao' && document.querySelectorAll('main ${row}').length >= 3 &&
+  await page.waitFor(`location.pathname === '/notifications' && document.querySelectorAll('main ${row}').length >= 3 &&
     document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page' && !document.querySelector('${popup}').open`,
     '#608 Enter opens the selected Inbox tab with no popover');
   await page.eval('history.back()');
-  await page.waitFor(`location.pathname === '/toi' && ${focused(mobile)}`, 'Back restores mobile navigation focus');
+  await page.waitFor(`location.pathname === '/settings' && ${focused(mobile)}`, 'Back restores mobile navigation focus');
   await page.eval('history.forward()');
-  await page.waitFor(`location.pathname === '/thong-bao' && document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page' &&
+  await page.waitFor(`location.pathname === '/notifications' && document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page' &&
     document.querySelectorAll('main ${row}').length >= 3`, 'Forward restores Inbox and selected tab');
   await page.eval(`[...document.querySelectorAll('main button')].find(el => el.textContent.includes('Xem thêm')).click()`);
   await page.waitFor(`document.querySelector('main .vk-notif-more [role=alert]')`, 'pagination error below list');
@@ -933,7 +933,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
         report.at(-1).header = header;
         check(header.fit && header.wholeWords && header.standard && header.icon?.every(size => size === 24) && header.target.every(size => size >= 48),
           `#602 ${name}: whole title words, aligned 24px icon and transparent 48px target`);
-        if (width < 760) await checkBottomNavigation(page, '/thong-bao', name);
+        if (width < 760) await checkBottomNavigation(page, '/notifications', name);
         await screenshot(name, width, scale, theme);
         if (modal) {
           check(await page.eval(`getComputedStyle(document.querySelector('${popup}')).animationName === 'none'`),
@@ -974,7 +974,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     && document.querySelector('${popup}').textContent.includes('Tác phẩm có cập nhật')`, 'new snapshot and rows load on reopen');
 
   const clicked = controlled.rows.find(item => item.target.kind === 'work_comment_thread');
-  const selector = `${popup} .vk-notif-row__link[href*="nhan-xet=${clicked.target.comment_id}"]`;
+  const selector = `${popup} .vk-notif-row__link[href*="comment=${clicked.target.comment_id}"]`;
   await page.eval(`(() => {
     const fetch = window.fetch;
     window.fetch = function (resource, ...options) {
@@ -1100,20 +1100,20 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     scenario: '608-mobile-badge', requestedScene: { width: 320, height: 800, scale: 200, theme: 'dark' },
     boundary: 'Product Chrome · CDP session and Notifications fixtures',
   });
-  await page.goto(`${args.base}/thong-bao`);
+  await page.goto(`${args.base}/notifications`);
   await page.waitFor(`document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page' &&
     document.querySelector('main ${row}')`, 'direct Inbox entry selects the eligible tab');
   await preferences(page, 320, 'dark', 200, 800);
-  await checkBottomNavigation(page, '/thong-bao', 'Inbox direct 320/200/Dark');
+  await checkBottomNavigation(page, '/notifications', 'Inbox direct 320/200/Dark');
   await page.capture('608-inbox-direct-320-200-dark', {
     scenario: '608-inbox-direct', requestedScene: { width: 320, height: 800, scale: 200, theme: 'dark' },
     boundary: 'Product Chrome · CDP session and Notifications fixtures',
   });
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`${mounted} && ${visible(mobile)}`, 'Desk with eligible navigation');
   await preferences(page, 320, 'dark', 200, 800);
-  await checkBottomNavigation(page, '/ban-viet', 'Bàn viết 320/200/Dark');
-  check(await page.eval(`!document.querySelector('main [href="/thong-bao"]')`),
+  await checkBottomNavigation(page, '/desk', 'Bàn viết 320/200/Dark');
+  check(await page.eval(`!document.querySelector('main [href="/notifications"]')`),
     '#608 Desk has one Notifications entry in the visible shell');
   await page.goto(`${args.base}/tac-pham/${work}`);
   await page.waitFor(`${mounted} && ${visible(mobile)}`, 'Reader with eligible navigation');
@@ -1126,19 +1126,19 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
     })()`);
     await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitFor(`location.pathname === '/thong-bao' &&
+    await page.waitFor(`location.pathname === '/notifications' &&
       document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page'`, 'native touch opens Inbox from Reader');
   } finally {
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   }
-  await page.goto(`${args.base}/ban-viet/${work}`);
+  await page.goto(`${args.base}/desk/${work}`);
   await page.waitFor(`${mounted} && document.querySelector('#shell[data-hide-bar]') &&
     !document.querySelector('#bottom-navigation').checkVisibility()`, 'editor retains the hidden-bar layout');
   await preferences(page, 1440, 'light', 100);
 
   const selectedWork = controlled.rows[0].target;
   await page.send('Emulation.setTimezoneOverride',{timezoneId:'America/Los_Angeles'});
-  await page.goto(`${args.base}/ban-viet?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=3`);
+  await page.goto(`${args.base}/desk?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=3`);
   await page.waitFor(`document.body.textContent.includes('Lý do riêng của tác phẩm')`, 'exact work decision');
   check(await page.eval(`(() => {
       const h1 = document.querySelectorAll('main h1'), name = document.querySelector('#review-work-title');
@@ -1146,7 +1146,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
         && name?.tagName === 'H2' && name.textContent.includes('${privateTitle}')
         && document.querySelector('main [id^="start-appeal-"]')?.textContent.includes('Xem xét lại')
         && !document.querySelector('main textarea[id^="appeal-reason-"]')
-        && document.querySelector('main a[href="/ban-viet/${work}"]').textContent.includes('Sửa bài');
+        && document.querySelector('main a[href="/desk/${work}"]').textContent.includes('Sửa bài');
     })()`),
     '#1003 AC-05 the exact h1 names Kiểm duyệt and the result; the decision keeps its revision and eligible actions');
   check(await page.eval(`(() => { const actions=[...document.querySelectorAll('main #review-actions > *')].map(el => el.textContent.trim()); return actions[0] === 'Sửa bài' && actions[1]?.includes('Xem xét lại'); })()`),
@@ -1160,7 +1160,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
         && document.querySelector('#review-message-label')?.textContent === 'Lời nhắn kiểm duyệt'
         && parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) < 24;
     })()`), '#1003 AC-01 result first at 24/600 with a bare tone icon, then the work card, message, actions and history');
-  check(await page.eval(`(() => { const edit=document.querySelector('main a[href="/ban-viet/${work}"]');
+  check(await page.eval(`(() => { const edit=document.querySelector('main a[href="/desk/${work}"]');
       const back=document.querySelector('#desk-decision-back'), decided=document.querySelector('#review-decided-at');
       return getComputedStyle(edit).textDecorationLine === 'none' && Boolean(edit.querySelector('svg[data-icon]'))
         && (!back || (back.textContent.trim() === 'Bàn viết' && back.getAttribute('aria-label') === 'Về Bàn viết'))
@@ -1181,7 +1181,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   })()`);
   const submittedSnapshot = review.state.revisions.find(row => row.revision_id === selectedWork.revision_id);
   check(workTimes.revision === selectedWork.revision_id && !workTimes.leaked && !workTimes.oldLabels && !workTimes.publicLink
-    && workTimes.submitted === `/ban-viet/${selectedWork.work_id}/ban/${selectedWork.revision_id}`
+    && workTimes.submitted === `/desk/${selectedWork.work_id}/revisions/${selectedWork.revision_id}`
     && submittedSnapshot.created_at !== review.decisions[0].decided_at
     && workTimes.capture.instant === submittedSnapshot.created_at && workTimes.capture.label.startsWith('Tạo lúc') && !workTimes.capture.interactive
     && workTimes.decision.instant === review.decisions[0].decided_at && workTimes.decision.label.startsWith('Quyết định lúc')
@@ -1199,10 +1199,10 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(await page.eval(`document.activeElement === document.querySelector('${decisionTime}') &&
     document.activeElement.getAttribute('aria-pressed') === 'false'`), 'Escape restores the short decision label and retains focus');
   await screenshot('notifications-work-decision', 1440, 100, 'light');
-  await workDecisionGeometry(page, check, `/ban-viet/${work}`);
+  await workDecisionGeometry(page, check, `/desk/${work}`);
   await workDecisionAppealRecovery(page, check, controlled);
   await preferences(page, 1440, 'light', 100);
-  await page.goto(`${args.base}/ban-viet?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=2`);
+  await page.goto(`${args.base}/desk?review=${selectedWork.work_id}&revision=${selectedWork.revision_id}&decision=2`);
   await page.waitFor("document.querySelector('main #review-superseded')?.textContent === 'Quyết định trước đây'",
     'historical exact decision opens its own revision and decision');
   check(await page.eval(`!document.querySelector('main #review-actions :is(a,button)')
@@ -1212,8 +1212,12 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await screenshot('815-work-decision-historical', 1440, 100, 'light');
 
   const comment = examples.decisions.find(decision => decision.kind === 'comment_moderation_decision');
-  await page.goto(`${args.base}/thong-bao/nhan-xet/${comment.comment_id}/${comment.moderation_version}`);
+  const inboxCallsBeforeDecision = controlled.calls.filter(call => call.path === inbox).length;
+  await page.goto(`${args.base}/notifications/comments/${comment.comment_id}/${comment.moderation_version}`);
   await page.waitFor(`document.body.textContent.includes('Lý do riêng của nhận xét')`, 'private comment decision');
+  check(controlled.calls.filter(call => call.path === inbox).length === inboxCallsBeforeDecision
+    && await page.eval(`document.querySelector('${mobile}')?.getAttribute('aria-current') === 'page' && !document.querySelector('${bell}')?.disabled`),
+    '#1123 AC-04 comment decision subroute highlights Notifications without fetching Inbox or disabling the bell');
   check(await page.eval(`!document.body.textContent.includes('Không được xuất hiện')`), 'AC-04 removed comment body never renders');
   check(await page.eval(`parseFloat(getComputedStyle(document.querySelector('.vk-notif-decision__panel')).paddingInlineStart) >= 20`),
     'AC-05 decision panel preserves R4 inset');
@@ -1223,13 +1227,13 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(await page.eval(`(() => {
     const link = document.querySelector('${up}');
     const style = getComputedStyle(link), rect = link.getBoundingClientRect();
-    return link.getAttribute('href') === '/thong-bao' && link.getAttribute('aria-label') === 'Về Thông báo' &&
+    return link.getAttribute('href') === '/notifications' && link.getAttribute('aria-label') === 'Về Thông báo' &&
       link.firstElementChild.matches('svg[data-icon=arrow-back][aria-hidden=true]') &&
       style.textDecorationLine === 'none' && rect.height >= 48 && rect.width >= 48;
   })()`), 'direct decision URL exposes a named native parent link with a leading ArrowBack');
   await screenshot('notifications-comment-decision', 1440, 100, 'light');
   await page.click(up);
-  await page.waitFor("location.pathname === '/thong-bao' && document.querySelector('main .vk-notif-row')", 'decision parent opens inbox');
+  await page.waitFor("location.pathname === '/notifications' && document.querySelector('main .vk-notif-row')", 'decision parent opens inbox');
   await page.eval('history.back()');
   await page.waitFor("document.body.textContent.includes('Lý do riêng của nhận xét')", 'browser Back restores the decision');
 

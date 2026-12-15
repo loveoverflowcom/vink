@@ -13,8 +13,10 @@ use crate::ui::empty_state::{EmptyState, NotFoundContent};
 pub(crate) mod owner;
 
 pub(super) const CURSOR: &str = "trang-bo-suu-tap";
+const CANONICAL_CURSOR: &str = "collection-cursor";
 const CONTEXT: &str = "bo-suu-tap";
-pub(super) const DESK_PATH: &str = "/ban-viet/bo-suu-tap";
+const CANONICAL_CONTEXT: &str = "collection";
+pub(super) const DESK_PATH: &str = crate::routes::DESK_COLLECTIONS_PATH;
 
 #[component]
 pub fn CollectionPage() -> AnyView {
@@ -36,7 +38,7 @@ pub(super) fn ProfileCollections(handle: String) -> AnyView {
 pub(super) fn ReaderCollections(work: String) -> AnyView {
     let query = use_query_map();
     view! {
-        <For each=move || vec![query.read().get(CONTEXT)] key=Clone::clone
+        <For each=move || vec![query.with(|q| q.get(CANONICAL_CONTEXT).or_else(|| q.get(CONTEXT)))] key=Clone::clone
             children=move |selected| {
                 view! { <PublicRegion read=PublicRead::Reader { work: work.clone(), selected } /> }
             } />
@@ -58,7 +60,12 @@ fn PublicRegion(read: PublicRead) -> AnyView {
     );
     let query = use_query_map();
     let generation = RwSignal::new(0_u64);
-    let page = Memo::new(move |_| (generation.get(), query.with(|query| query.get(CURSOR))));
+    let page = Memo::new(move |_| {
+        (
+            generation.get(),
+            query.with(|query| query.get(CANONICAL_CURSOR).or_else(|| query.get(CURSOR))),
+        )
+    });
     let status = super::ResponseStatus::capture();
     let result = collections::resource(read.clone(), page);
 
@@ -313,8 +320,14 @@ fn page_href(path: &str, search: &str, next: Option<&str>) -> String {
     // The related list is independent after an invalid collection context. Never put that
     // requested collection ID in a link, even when the public list needs another page.
     query.extend_pairs(
-        url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes())
-            .filter(|(key, _)| key != CURSOR && key != CONTEXT),
+        url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).filter(
+            |(key, _)| {
+                key != CURSOR
+                    && key != CANONICAL_CURSOR
+                    && key != CONTEXT
+                    && key != CANONICAL_CONTEXT
+            },
+        ),
     );
     if let Some(next) = next {
         query.append_pair(CURSOR, next);

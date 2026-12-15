@@ -321,9 +321,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     return;
                 }
                 match outcome {
-                    Ok(draft) => {
-                        navigate(&format!("/ban-viet/{}", draft.work_id), Default::default())
-                    }
+                    Ok(draft) => navigate(
+                        &crate::routes::desk_draft_href(&draft.work_id),
+                        Default::default(),
+                    ),
                     Err(ApiError::Unauthenticated) => {
                         list.update(|s| s.deny(ApiError::Unauthenticated));
                     }
@@ -382,7 +383,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         {move || access_error.get().map(|error| view! {
             <DeskAccess title=if error == ApiError::Unauthenticated { "Phiên đăng nhập cần được kiểm tra lại" } else { "Bạn không có quyền xem danh sách tác phẩm" }
                 message="Mở Tài khoản để kiểm tra phiên hiện tại.">
-                <a class=ButtonVariant::Filled.classes() href="/toi">"Mở Tài khoản"</a>
+                <a class=ButtonVariant::Filled.classes() href=crate::routes::ME_PATH>"Mở Tài khoản"</a>
             </DeskAccess>
         })}
         <Show when=allowed>
@@ -417,7 +418,7 @@ fn recover_desk_search_focus(dock_open: RwSignal<bool>, show_tools: Signal<bool>
     use wasm_bindgen::JsCast;
 
     request_animation_frame(move || {
-        if window().location().pathname().as_deref() != Ok("/ban-viet") {
+        if window().location().pathname().as_deref() != Ok(crate::routes::DESK_PATH) {
             return;
         }
         let doc = document();

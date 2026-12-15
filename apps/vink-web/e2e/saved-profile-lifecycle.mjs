@@ -67,7 +67,7 @@ async function libraryPages(page, { base, check, principal, records }) {
     ).reverse().join(',')};
     COMMIT;`);
   const row = q('#recent-works');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(`document.querySelectorAll('#recent-works li').length === 15 &&
     document.querySelectorAll('#saved-preview li').length === 3 && ${q('#view-profile-link')}`,
     '#1117 complete previews and confirmed account');

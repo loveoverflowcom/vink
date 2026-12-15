@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 
 export async function deskGuest(page, {args, check}, signInOpen) {
-  const path = args.base+'/ban-viet';
+  const path = args.base+'/desk';
   const html = await (await fetch(path)).text();
   check(html.includes('data-testid="draft-loading"') && !html.includes('id="draft-search"') &&
     !html.includes('id="desk-sign-in"') && !html.includes('id="draft-list-title"'),
@@ -21,7 +21,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
   page.cdp.listeners.push(observe);
   try {
     await page.goto(path);
-    await page.waitFor("document.querySelector('[data-testid=desk-access]') && document.querySelector('#navigation-account a[href=\"/toi\"]')", '#308 confirmed guest Desk and rail');
+    await page.waitFor("document.querySelector('[data-testid=desk-access]') && document.querySelector('#navigation-account a[href=\"/me\"]')", '#308 confirmed guest Desk and rail');
     const title = signInOpen ? 'Đăng nhập để mở Bàn viết' : 'Vink chưa mở đăng nhập';
     const description = signInOpen ? 'Không gian riêng để viết và lưu bản thảo.' :
       'Trong lúc này, bạn có thể đọc các tác phẩm công khai.';
@@ -37,7 +37,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
     if (signInOpen) {
       check(await page.eval(`(() => {
         const login=document.querySelector('#desk-sign-in');
-        return login.textContent.trim()==='Đăng nhập' && login.getAttribute('href')==='/toi?next=/ban-viet' &&
+        return login.textContent.trim()==='Đăng nhập' && login.getAttribute('href')==='/me?next=%2Fdesk' &&
           login.classList.contains('vk-ui-button--filled') &&
           login.firstElementChild.matches('svg[data-icon=key][aria-hidden=true]') &&
           login.firstElementChild.getBoundingClientRect().right <= login.lastElementChild.getBoundingClientRect().left &&
@@ -134,16 +134,16 @@ export async function deskGuest(page, {args, check}, signInOpen) {
     await tap(page, explore);
     await page.waitFor("location.pathname==='/' && document.querySelector('.vk-discovery')", '#612 tapping Explore opens the public route');
     await page.eval('history.back()');
-    await page.waitFor("location.pathname==='/ban-viet' && document.querySelector('.vk-desk-access--guest')", '#612 Back returns to the guest Desk');
+    await page.waitFor("location.pathname==='/desk' && document.querySelector('.vk-desk-access--guest')", '#612 Back returns to the guest Desk');
     await page.viewport(1440, 760);
     if (signInOpen) {
       await page.eval("document.querySelector('#desk-sign-in').focus()");
       await page.key('Enter');
-      await page.waitFor("location.pathname==='/toi' && new URLSearchParams(location.search).get('next')==='/ban-viet' && document.querySelector('#password-login')", '#612 guest sign-in opens the form with the Desk return target');
+      await page.waitFor("location.pathname==='/me' && new URLSearchParams(location.search).get('next')==='/desk' && document.querySelector('#password-login')", '#612 guest sign-in opens the form with the Desk return target');
       await page.eval('history.back()');
-      await page.waitFor("location.pathname==='/ban-viet' && document.querySelector('#desk-sign-in')", '#612 Back returns from sign-in to the guest Desk');
+      await page.waitFor("location.pathname==='/desk' && document.querySelector('#desk-sign-in')", '#612 Back returns from sign-in to the guest Desk');
     }
-    await page.eval("document.querySelector('#navigation-primary a[href=\"/ban-viet\"]').focus()");
+    await page.eval("document.querySelector('#navigation-primary a[href=\"/desk\"]').focus()");
     const guestIcons = scope => page.eval(`(() => {
       const root = document.querySelector(${JSON.stringify(scope)});
       const get = key => {
@@ -169,7 +169,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
       parseFloat(getComputedStyle(document.activeElement).outlineWidth)>0`), '#308 guest rail link is keyboard reachable with a focus ring');
     check(draftReads.length===0, '#308 guest Desk sends zero private list requests');
     await page.key('Enter');
-    await page.waitFor(`location.pathname==='/toi' &&
+    await page.waitFor(`location.pathname==='/me' &&
       document.querySelector('${signInOpen?'#password-login':'#sign-in-closed'}')`, '#308 rail goes to Account');
     const guestMeRail = await guestIcons('#navigation');
     const guestMeBar = await guestIcons('#bottom-navigation');
@@ -219,7 +219,7 @@ const PLACEMENT = `(() => {
 
 async function tabFromDeskHeadingToDraftFormat(page, check, context) {
   await page.key('Tab');
-  check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/ban-viet/bo-suu-tap"]')`),
+  check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/desk/collections"]')`),
     `#411 ${context}: Tab reaches Collections`);
   await page.key('Tab');
   check(await page.eval(`document.activeElement?.id === 'create-draft-format'`),
@@ -254,7 +254,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
   try {
     if (!baseline) {
       await page.viewport(1440);
-      await page.goto(args.base + '/ban-viet');
+      await page.goto(args.base + '/desk');
       await gate.fulfill(await gate.next('gets'), 503, {error:{code:'dependency_unavailable'}});
       await settled();
       check(await page.eval(`document.querySelectorAll('[data-testid=desk-error][role=alert]').length===1 &&
@@ -281,7 +281,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         document.querySelector('[data-testid=draft-empty]') && !document.querySelector('#draft-scope').hidden`),
         '#593 retry clears the error and restores the settled live status');
       await page.reload();
-      const rail = '#navigation-primary a[href="/ban-viet"]';
+      const rail = '#navigation-primary a[href="/desk"]';
       for (const selector of ['#open-draft-search', '#draft-status', '#draft-sort', rail]) {
         const held = await gate.next('gets');
         const target = JSON.stringify(selector);
@@ -304,7 +304,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       await page.viewport(390);
     } else {
       await page.viewport(390);
-      await page.goto(args.base + '/ban-viet');
+      await page.goto(args.base + '/desk');
     }
     loader = (await page.send('Page.getFrameTree')).frameTree.frame.loaderId;
     const initial = await gate.next('gets');
@@ -564,7 +564,7 @@ async function sessionFence(page, {args,check,gate,settled}) {
     await gate.fulfill(await gate.next('gets'),200,{drafts:[]}); await settled();
     await gate.fulfill(post,201,{work_id:'99999999-9999-4999-8999-000000000258',title:'',version:1,document:{format:'default',source:''},updated_at:'2026-11-16T00:00:00Z'});
     await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
-    check(gate.postCount===count && await page.eval(`location.pathname==='/ban-viet' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft').textContent==='Viết'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
+    check(gate.postCount===count && await page.eval(`location.pathname==='/desk' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft').textContent==='Viết'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
     if(error) throw error;
   } finally {
     await page.send('Fetch.disable');

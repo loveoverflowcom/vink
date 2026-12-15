@@ -22,7 +22,7 @@ surface và [contract bàn giao](references/evidence-contract.md) trước khi g
   môi trường riêng. Compile native không chứng minh có app native chạy được.
 - Dùng dữ liệu tổng hợp và fixture cục bộ được repo hỗ trợ. `VINK_DEV_PRINCIPAL`
   là local fixture, không phải đăng nhập thật; đối chiếu [Auth Web](../../../docs/domains/accounts/web-authentication.md)
-  cho màn `/toi` có Identity cục bộ và giữ `authenticated` riêng với `local-fixture`. Bề mặt
+  cho màn `/me` (và các màn tài khoản/cài đặt) có Identity cục bộ và giữ `authenticated` riêng với `local-fixture`. Bề mặt
   thực sự chưa có (như auth native CMP) ghi `NOT_IMPLEMENTED`; không dựng auth giả để đủ ma trận.
 
 ## Thu thập

@@ -22,6 +22,7 @@ import { standaloneWorkViewCheck } from './work-views-smoke.mjs';
 import { readerSave } from './saved-works-smoke.mjs';
 import { taxonomyRequestLedger } from './discovery-taxonomy-ledger.mjs';
 import { splitJourney } from './web-split-performance.mjs';
+import { canonicalUrlRedirectsAndNav } from './canonical-urls-smoke.mjs';
 
 const API = '/api/v1/auth/password';
 const LOGIN_URL = '/api/v1/auth/login';
@@ -38,8 +39,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const contains = (text) => `${q(PANEL)}?.innerText.includes(${JSON.stringify(text)})`;
 const bodyText = (draft) => draft.document.source;
 const notificationTab = '#bottom-navigation [data-destination=notifications]';
-const openInbox = 'location.pathname === "/thong-bao"';
-const guestTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/ban-viet|/toi'`;
+const openInbox = 'location.pathname === "/notifications"';
+const guestTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/desk|/me'`;
 
 const read = (page, path) => page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({
   status: r.status, cache: r.headers.get('cache-control'), data: r.ok ? await r.json() : null
@@ -117,7 +118,7 @@ async function setPenName(page, penName, { returnToDesk = false } = {}) {
   await fill(page, '#pen-name', penName);
   await page.click('#pen-name-save');
   if (returnToDesk) {
-    await page.waitFor(`location.pathname === '/ban-viet' && ${q('#create-draft')}`, 'active session returns to Bàn viết');
+    await page.waitFor(`location.pathname === '/desk' && ${q('#create-draft')}`, 'active session returns to Bàn viết');
   } else {
     await page.waitFor(`${STANDING} === 'active'`, 'active session on Tôi');
   }
@@ -125,12 +126,12 @@ async function setPenName(page, penName, { returnToDesk = false } = {}) {
 }
 
 async function createDraft(page, title) {
-  if (await page.eval("location.pathname !== '/ban-viet'")) {
-    await page.click('#navigation-primary a[href="/ban-viet"]');
+  if (await page.eval("location.pathname !== '/desk'")) {
+    await page.click('#navigation-primary a[href="/desk"]');
   }
-  await page.waitFor(`location.pathname === '/ban-viet' && ${q('#create-draft')}`, 'own writing desk');
+  await page.waitFor(`location.pathname === '/desk' && ${q('#create-draft')}`, 'own writing desk');
   await page.click('#create-draft');
-  await page.waitFor(`location.pathname.startsWith('/ban-viet/') && ${EDITOR_READY}`, 'new draft');
+  await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft');
   await fill(page, '#draft-title', title);
   await page.typeInBody(DRAFT_TEXT);
   await page.click('#save');
@@ -154,7 +155,7 @@ async function expiredDesk(page, {base, check, openPage}) {
     await chooseAppearance(desk, 'theme', 'dark');
     await desk.waitFor("document.documentElement.dataset.theme === 'dark'", 'active Desk fixture saves a member theme');
     const reads = captureRequest(desk, 'GET', '/api/v1/author/works');
-    await desk.goto(base+'/ban-viet');
+    await desk.goto(base+'/desk');
     await desk.waitFor(q('[data-testid=draft-row]'), '#308 active scope loads its own draft');
     await desk.waitFor("document.documentElement.dataset.theme === 'dark'", 'the scoped member theme reaches Desk');
     check(reads.count()===1, '#308 active scope starts exactly one initial read');
@@ -180,7 +181,7 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   const rows = (title) => `[...document.querySelectorAll('[data-testid=draft-row]')].some(row =>
     row.textContent.includes(${JSON.stringify(title)}))`;
   const only = (shown, hidden) => `${rows(shown)} && !${rows(hidden)}`;
-  await page.goto(base + '/ban-viet');
+  await page.goto(base + '/desk');
   await page.waitFor(rows(titleA), 'A’s own list after a document load');
   const chain = await page.eval(`performance.getEntriesByType('resource')
     .map(r => ({path: new URL(r.name).pathname, start: r.startTime, end: r.responseEnd}))
@@ -203,7 +204,7 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   const bCookie = (await cookies(other, base))[sessionCookie];
   const tab = await openPage();
   try {
-    await tab.goto(base + '/ban-viet');
+    await tab.goto(base + '/desk');
     await tab.waitFor(rows(titleA), 'same-profile second tab lists A’s works');
     const late = await holdAnswer(tab, 'GET', '/api/v1/auth/session');
     await tab.eval("window.dispatchEvent(new Event('focus'))");
@@ -378,7 +379,7 @@ async function seedLegacyAppearance(page) {
 }
 
 async function firstPaintAppearance(page, base, check, mode, standing = 'guest') {
-  const response = await fetch(base + '/toi', {headers: {accept: 'text/html'}});
+  const response = await fetch(base + '/me', {headers: {accept: 'text/html'}});
   const html = await response.text();
   check(response.ok && !/id="(?:auth-appearance|page-appearance)"|<html[^>]+data-(?:theme|text|rail)=/.test(html),
     `${mode}: initial HTML contains neither appearance controls nor personal root overrides`);
@@ -386,7 +387,7 @@ async function firstPaintAppearance(page, base, check, mode, standing = 'guest')
   const errorsBefore = page.errors.length;
   await page.send('Network.setBlockedURLs', { urls: ['*/pkg/vink.js*', '*/pkg/vink_bg.wasm*'] });
   try {
-    await page.goto(base + '/toi');
+    await page.goto(base + '/me');
     await page.waitFor(`${ROOT_DEFAULTS} && ${MISSING_APPEARANCE} &&
       document.documentElement.dataset.hydrated !== 'true'`, `${mode}: first paint while the app bundle is blocked`);
     for (const theme of ['dark', 'light']) {
@@ -407,7 +408,7 @@ async function firstPaintAppearance(page, base, check, mode, standing = 'guest')
 }
 
 export async function closedAccountAppearance(page, { args, check }) {
-  await page.goto(args.base + '/toi');
+  await page.goto(args.base + '/me');
   await page.waitFor(`${HYDRATED} && ${q('#sign-in-closed')}`, 'closed sign-in on Tôi');
   check(await page.eval(`!${q('#password-login, #password-register, #sign-in-email, #pen-name-form')} &&
     ${q('#sign-in-closed')}.textContent.includes('Vink chưa mở đăng nhập')`), '#327 closed gate has no Auth form');
@@ -476,9 +477,9 @@ async function authR3Login(page, check, openPage) {
     // A fresh CDP target can retain its initial about:blank entry.
     await direct.send('Page.resetNavigationHistory');
     const { entries, currentIndex } = await direct.send('Page.getNavigationHistory');
-    check(entries.length === 1 && currentIndex === 0 && new URL(entries[0].url).pathname === '/toi',
-      '#559 /toi is the only entry in the direct-entry fixture');
-    await checkModeSwitches(direct, check, '/toi from direct entry');
+    check(entries.length === 1 && currentIndex === 0 && new URL(entries[0].url).pathname === '/me',
+      '#559 /me is the only entry in the direct-entry fixture');
+    await checkModeSwitches(direct, check, '/me from direct entry');
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', { browserContextId });
     await page.send('Page.bringToFront');
@@ -559,8 +560,8 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
 }
 
 const accountReadSettled = "!!document.querySelector('#profile-privacy-link')";
-const PRIVACY_PATH = '/toi/quyen-rieng-tu';
-const LEGACY_PRIVACY = '/toi/chinh-ho-so#quyen-rieng-tu';
+const PRIVACY_PATH = '/settings/privacy';
+const LEGACY_PRIVACY = '/me/edit#quyen-rieng-tu';
 
 function settingsTop(heading, back) {
   return `document.scrollingElement.scrollTop <= 1 &&
@@ -626,11 +627,11 @@ async function privacyNavigation(page, { base, check, mode }) {
       profileReads.count() === 1 && handleReads.count() === 0,
       `#858 ${mode} Privacy from a scrolled entry, one profile read and no Handle read (${JSON.stringify(frames)})`);
 
-    check(await page.eval(`Boolean(document.querySelector('#bottom-navigation a[href="/toi"][aria-current=page]'))`),
+    check(await page.eval(`Boolean(document.querySelector('#bottom-navigation a[href="/me"][aria-current=page]'))`),
       '#858 the mobile navigation still selects Tài khoản on the dedicated privacy screen');
 
     await page.eval('history.back()');
-    await page.waitFor("location.pathname === '/toi' && document.activeElement?.id === 'profile-privacy-link'",
+    await page.waitFor("location.pathname === '/settings' && document.activeElement?.id === 'profile-privacy-link'",
       '#858 Browser Back restores the privacy row');
     await page.eval('history.forward()');
     await expectTop();
@@ -690,9 +691,9 @@ async function privacyNavigation(page, { base, check, mode }) {
     }
     await page.goto(base + PRIVACY_PATH);
     await page.waitFor(q(controls), '#858 canonical privacy route works after direct load');
-    await page.goto(base + LEGACY_PRIVACY);
-    await page.waitFor("location.hash === '#quyen-rieng-tu' && document.activeElement?.id === 'quyen-rieng-tu'",
-      '#778 legacy direct link still reveals and focuses the Edit Profile privacy group');
+    await page.send('Page.navigate', { url: base + '/toi/chinh-ho-so#quyen-rieng-tu' });
+    await page.waitFor("location.pathname === '/me/edit' && location.hash === '#quyen-rieng-tu' && document.activeElement?.id === 'quyen-rieng-tu'",
+      '#778 legacy Vietnamese edit+fragment redirects 301 while preserving #quyen-rieng-tu and focusing the Edit Profile privacy group');
     check(await page.eval(`Boolean(${q('#edit-profile-heading')} && ${q('#profile-bio')}) && !${q(heading)}`),
       '#778 the legacy group still belongs to the edit form');
     await page.viewport(390, 420);
@@ -724,7 +725,7 @@ async function privacyNavigation(page, { base, check, mode }) {
         await page.waitFor(legacyGroup, '#858 history restores focus to the legacy group after a slow read');
       }
     }
-    await page.goto(base + '/toi?quan-ly=cai-dat');
+    await page.goto(base + '/settings');
     await account();
   } finally {
     profileReads.close();
@@ -736,13 +737,13 @@ async function privacyNavigation(page, { base, check, mode }) {
 
 async function openManagement(page) {
   await page.click('#account-management-link');
-  await page.waitFor(`${q('#page-account-management')} && location.search === '?quan-ly=tai-khoan' &&
+  await page.waitFor(`${q('#page-account-management')} && location.pathname === '/settings/account' &&
     ${q('#account-deletion-link')}`, '#718 Quản lý tài khoản opens from the settings row');
 }
 
 async function leaveManagement(page) {
   await page.click('#account-management-back');
-  await page.waitFor(`location.pathname === '/toi' && location.search === '?quan-ly=cai-dat' && ${q('#sign-out')}`,
+  await page.waitFor(`location.pathname === '/settings' && location.search === '' && ${q('#sign-out')}`,
     '#718 Back returns from Quản lý tài khoản to Cài đặt');
 }
 
@@ -758,7 +759,7 @@ async function accountManagement(page, base, check, email) {
   await page.waitFor(accountReadSettled, 'account summary is settled before measuring management');
   const before = await page.eval("performance.getEntriesByType('resource').length");
   const heading = '#account-management-title', back = '#account-management-back';
-  const row = '#account-management-link', path = '/toi?quan-ly=tai-khoan';
+  const row = '#account-management-link', path = '/settings/account';
   const ui = '#account-email .vk-account-setting-value';
   await page.viewport(390, 420);
   await navigationFrames(page, row, path, heading, ui);
@@ -814,7 +815,7 @@ async function accountManagement(page, base, check, email) {
         !row.matches('a, button, [tabindex]')),
       emailReadOnly: !root.querySelector('#account-email a, #account-email input, #account-email button'),
       emailVerifiedWorded: root.querySelector('#account-email .vk-account-setting-badge')?.textContent.trim() === 'Đã xác minh',
-      deletion: deletion.matches('a[href="/toi?quan-ly=xoa"]') &&
+      deletion: deletion.matches('a[href="/settings/account/delete"]') &&
         color(getComputedStyle(deletion).color) === error &&
         !root.querySelector('#delete-account-form, #open-account-deletion'),
       onlyErrorRow: [...root.querySelectorAll('a, button')].filter(node =>
@@ -870,10 +871,10 @@ async function accountManagement(page, base, check, email) {
       !path.startsWith('/api/v1/auth/session') && !path.startsWith('/api/v1/me/'))`);
   check(writes.length === 0, `#718 placeholders issue no request (${JSON.stringify(writes)})`);
   await page.eval("document.querySelector('#account-two-step').click(); document.querySelector('#account-export').click()");
-  check(await page.eval("location.search === '?quan-ly=tai-khoan'"), '#718 clicking a placeholder does not navigate');
+  check(await page.eval("location.pathname === '/settings/account'"), '#718 clicking a placeholder does not navigate');
   await page.click('#account-deletion-link');
   await page.waitFor(`${q('#page-account-deletion')} && document.activeElement?.id === 'account-deletion-title' &&
-    document.querySelector('#account-deletion-back')?.getAttribute('href') === '/toi?quan-ly=tai-khoan#account-deletion-link'`,
+    document.querySelector('#account-deletion-back')?.getAttribute('href') === '/settings/account#account-deletion-link'`,
     '#718 Xóa tài khoản opens the existing deletion page with Back to Quản lý tài khoản');
   check(await page.eval(`!${q('#delete-account-form')}`), '#718 the warning form waits for an explicit open');
   await page.eval('history.back()');
@@ -1019,17 +1020,17 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await deskGuest(page, {args,check}, true);
   const unavailable = await fabricate(page, 'GET', '/api/v1/auth/session', 503, {error:{code:'dependency_unavailable'}});
   const gated = captureRequest(page, 'GET', '/api/v1/author/works');
-  await page.goto(base+'/ban-viet');
+  await page.goto(base+'/desk');
   await unavailable();
   await page.waitFor(q('#desk-session-retry'), '#308 initial session failure offers a session retry');
   await page.click('#desk-session-retry');
   await page.waitFor(q('#desk-sign-in'), '#308 session retry confirms guest');
   check(gated.count()===0, '#308 unavailable and confirmed guest never query the private list');
   await page.click('#desk-sign-in');
-  await page.waitFor(`location.pathname==='/toi' && new URLSearchParams(location.search).get('next') === '/ban-viet' && ${q(LOGIN)}`,
+  await page.waitFor(`location.pathname==='/me' && new URLSearchParams(location.search).get('next') === '/desk' && ${q(LOGIN)}`,
     'F-06 Desk sign-in links to the existing form with a return target');
   const suspended = await fabricate(page, 'GET', '/api/v1/auth/session', 200, {state:'suspended'});
-  await page.goto(base+'/ban-viet');
+  await page.goto(base+'/desk');
   await suspended();
   await page.waitFor("document.querySelector('.vk-desk-access h2')?.textContent==='Tài khoản đang bị tạm khóa'", '#308 suspended session is distinct');
   check(gated.count()===0 && await page.eval("!document.querySelector('#draft-search, #retry-drafts')"), '#308 suspended state (intercepted) has no private controls or reads');
@@ -1265,12 +1266,12 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click('.vk-auth-exit summary');
   await matrix(page, 'pen-name', '#pen-name-form', check);
   const unbound = captureRequest(page, 'GET', '/api/v1/author/works');
-  await page.goto(base+'/ban-viet');
+  await page.goto(base+'/desk');
   await page.waitFor("document.querySelector('.vk-desk-access h2')?.textContent==='Đặt bút danh để bắt đầu'", '#308 unbound session is distinct');
   check(unbound.count()===0 && await page.eval("!document.querySelector('#draft-search, #retry-drafts')"), '#308 the real unbound session never queries the private list');
   unbound.close();
   await page.click('#desk-pen-name');
-  await page.waitFor(`new URLSearchParams(location.search).get('next') === '/ban-viet' && ${q('#pen-name-form')}`,
+  await page.waitFor(`new URLSearchParams(location.search).get('next') === '/desk' && ${q('#pen-name-form')}`,
     'F-06 the Desk pen-name action preserves its return target');
   const A = await setPenName(page, penA, { returnToDesk: true });
   check(A.display_name === penA && A.display_name !== userA, 'the server confirms a separate pen name');
@@ -1365,7 +1366,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     '#608 the real App Gateway accepts the scope before checking Notifications availability');
   await page.click(notificationTab);
   await page.waitFor(`${openInbox} && ${q(notificationTab)}?.getAttribute('aria-current') === 'page'`, '#608 valid session selects Inbox');
-  await page.click('#bottom-navigation a[href="/toi"]');
+  await page.click('#bottom-navigation a[href="/me"]');
   // The account shell mounts Logout before the profile and verified email reads
   // finish. Measure the same settled settings layout on both sides of dispatch.
   await openSettings(page);
@@ -1388,7 +1389,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(guestTabs, '#608 confirmed logout restores exactly the three public destinations');
   const revoked = await notificationGateway(page, beforeLogout.notification_scope);
   check(revoked.current.status === 401 && revoked.current.noStore, '#608 the real Gateway fences the scope after logout');
-  await page.goto(base + '/thong-bao');
+  await page.goto(base + '/notifications');
   await page.waitFor(`${openInbox} && ${guestTabs} && ${q('main a[href="/"] > svg[data-icon=explore]')}`,
     '#608 anonymous direct Inbox uses the shared NotFound link with leading Explore');
   await page.viewport(desktop.width, desktop.height);
@@ -1412,10 +1413,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await matrix(page, 'cooldown', LOGIN, check);
   await page.waitFor(`${q(LOGIN + '-submit')}.getAttribute('aria-disabled') !== 'true'`, 'password cooldown elapsed');
   // A stale form may not update the replacement form; the late Set-Cookie still has to be read.
-  await page.goto(base + '/ban-viet');
+  await page.goto(base + '/desk');
   await page.waitFor(q('#desk-sign-in'), 'returning guest at the Desk');
   await page.click('#desk-sign-in');
-  await page.waitFor(`location.pathname === '/toi' && ${q(LOGIN)}`, 'F-06 returning guest opens contextual sign-in');
+  await page.waitFor(`location.pathname === '/me' && ${q(LOGIN)}`, 'F-06 returning guest opens contextual sign-in');
   await credentials(page, LOGIN, userA, SECRET_A);
   const late = await holdAnswer(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
@@ -1425,7 +1426,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(await page.eval(`!${q(LOGIN + '-password')} && ${q('#sign-in-send')}.getAttribute('aria-disabled') === 'true'`),
     'switch removes the password and keeps the single auth lane occupied');
   await late.finish();
-  await page.waitFor(`location.pathname === '/ban-viet' && ${q('#create-draft')} && !${q('#sign-in-email')}`,
+  await page.waitFor(`location.pathname === '/desk' && ${q('#create-draft')} && !${q('#sign-in-email')}`,
     'F-06 late real cookie makes the Desk available and returns to it');
   const returnedA = (await account(page)).body;
   const replaced = await notificationGateway(page, returnedA.notification_scope, beforeLogout.notification_scope);
@@ -1639,7 +1640,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   const db = accountDeletionFixtureSql;
   const username = 'tacgia.xoa';
   const pen = 'Bút danh cần thu hồi';
-  const deletePath = '/toi?quan-ly=xoa';
+  const deletePath = '/settings/account/delete';
   const ordinary = async label => check(await page.eval(
     "!document.querySelector('#open-account-deletion, #delete-account-form')"), label);
   const goToDeletion = async selector => {
@@ -1743,7 +1744,9 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.waitFor(`${q('#page-account-management')} && ${q('#account-management-help')} && !${q('#account-deletion-link')}`,
     '#718 Browser Back reaches Quản lý tài khoản as a guest, without member controls');
   await page.eval('history.back()');
-  await page.waitFor(q(LOGIN), 'Browser Back returns from the dedicated mode to Account');
+  await page.waitFor(`location.pathname === '/me' && ${q(LOGIN)}`, 'Browser Back leaves Settings for guest Account');
+  await page.eval("new Promise(resolve => { addEventListener('popstate', () => resolve(), { once: true }); history.back(); })");
+  await page.waitFor(`location.pathname === '/me' && ${q(LOGIN)}`, 'prior Account entry stays guest without member data');
   await page.eval('history.back()');
   await page.waitFor(q('[data-testid=reader-author-deleted]'), 'Back from Account loads the neutral Reader replacement');
   check(await page.eval(`!document.querySelector('.vk-document') && !document.body.innerText.includes(${JSON.stringify(pen)})`),
@@ -1824,7 +1827,8 @@ export async function accountDeletion(page, { args, check, openPage }) {
 // Same Chrome driver and real password/editor journeys against the standalone host.
 export async function standalone(page, {args, check, openPage}) {
   const base = args.base;
-  await page.goto(base + '/toi?quan-ly=xoa');
+  await canonicalUrlRedirectsAndNav(page, { base, check, ssr: false });
+  await page.goto(base + '/settings/account/delete');
   await page.waitFor(`${STANDING} === 'anonymous' && ${q('#open-account-deletion')}`,
     'CSR resolves the dedicated deletion deep link as a guest');
   check(await page.eval(`!${q('.vk-auth-entry')} && !${q('#delete-account-form')}`),
@@ -1907,15 +1911,15 @@ export async function standalone(page, {args, check, openPage}) {
   await page.goto(base + '/@nguoi-chua-co');
   await page.waitFor(q('main [data-panel="error:not-found"]'), 'unknown author uses shared NotFound in CSR');
 
-  await page.goto(base + '/thong-bao');
+  await page.goto(base + '/notifications');
   await page.waitFor(`${q('main [data-panel="error:not-found"]')} && document.title === 'Không tìm thấy — Vink'`,
     'confirmed guest Inbox uses shared NotFound in CSR');
-  check(await page.eval(`location.pathname === '/thong-bao' && document.querySelectorAll('main h1').length === 1
-    && !document.querySelector('main a[href="/toi"], #notification-page-title')`),
+  check(await page.eval(`location.pathname === '/notifications' && document.querySelectorAll('main h1').length === 1
+    && !document.querySelector('main a[href="/me"], #notification-page-title')`),
     'CSR Inbox keeps its URL and has no guest-only account prompt');
   await (await splitJourney(page)).expect('guest Inbox', 'notifications');
 
-  await page.goto(base + '/ban-viet');
+  await page.goto(base + '/desk');
   await page.waitFor(q('.vk-desk-access--guest'), '#612 standalone resolves the guest Desk');
   check(await page.eval(`Boolean(document.querySelector('#desk-sign-in.vk-ui-button--filled')) &&
     Boolean(document.querySelector('.vk-desk-access--guest a.vk-ui-button--tonal > svg[data-icon=explore]:first-child')) &&
@@ -1924,12 +1928,12 @@ export async function standalone(page, {args, check, openPage}) {
     '#612 standalone guest actions render without any private list request');
   await (await splitJourney(page)).expect('guest Desk', 'desk');
   await page.click('#desk-sign-in');
-  await page.waitFor(`location.pathname === '/toi' && new URLSearchParams(location.search).get('next') === '/ban-viet' && ${q(LOGIN)}`,
+  await page.waitFor(`location.pathname === '/me' && new URLSearchParams(location.search).get('next') === '/desk' && ${q(LOGIN)}`,
     '#612 standalone guest sign-in preserves the Desk return target');
 
   await seedLegacyAppearance(page);
   await firstPaintAppearance(page, base, check, 'csr');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(q('#use-registration'), 'anonymous password form');
   await expectDefaultAppearance(page, check, 'CSR guest after mount');
   const guestViewport = await page.eval('({width:innerWidth,height:innerHeight})');
@@ -1962,7 +1966,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   check(await page.eval("document.querySelector('#registration-address')?.value === '' && !document.querySelector('#registration-code')"),
     'the delayed answer cannot reopen the abandoned mailbox');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(q('#use-registration'), 'guest after late registration resend');
   await page.click('#use-registration');
   const resendAddress = randomUUID() + '@example.test';
@@ -1990,7 +1994,7 @@ export async function standalone(page, {args, check, openPage}) {
   } finally {
     await page.eval('Date.now = window.resendClock; delete window.resendClock; delete window.resendOffset');
   }
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(q('#use-registration'), 'guest before the equal-expiry client regression');
   await page.click('#use-registration');
   // The timestamp is display data. This client fixture deliberately replies with the
@@ -2024,7 +2028,7 @@ export async function standalone(page, {args, check, openPage}) {
   } finally {
     await page.eval('Date.now = window.sameExpiryClock; delete window.sameExpiryClock');
   }
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(q('#use-registration'), 'reload leaves the unverified browser a guest');
   await page.click('#use-registration');
   const username = 'spa' + Date.now().toString(36);
@@ -2040,7 +2044,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người viết SPA');
   await avatarPicker(page, {base, mode:'csr', check, openPage});
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
   await openSettings(page);
   await page.waitFor(q('#page-appearance'), 'CSR native member settings');
@@ -2060,7 +2064,7 @@ export async function standalone(page, {args, check, openPage}) {
     document.documentElement.dataset.text === '150'`, 'native member applies CSR choices');
   await page.capture('appearance-csr-native-active', {textScale: 150, textScaleLane: 'app-appearance-control'});
   await firstPaintAppearance(page, base, check, 'csr', 'active');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
   await page.waitFor(`document.documentElement.dataset.theme === 'dark' &&
     document.documentElement.dataset.text === '150'`, 'CSR applies saved choices after mount and confirmation');
@@ -2099,7 +2103,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.key('Enter',2);
   check(await heldBio.held()===200,'CSR holds the actual bio ACK');
   const peer=await openPage();
-  await peer.goto(base+'/toi/chinh-ho-so');
+  await peer.goto(base+'/me/edit');
   await peer.waitFor(`${q('#profile-bio')}?.value==='Giữ phản hồi'`,'peer reads committed bio');
   await fill(peer,'#profile-pen-name','Bút danh ở tab khác');
   await peer.key('Enter');
@@ -2195,7 +2199,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('[data-panel="error:not-found"]'), 'retired moderation deep link');
   check((await read(page, '/api/v1/moderation/automation')).status === 404,
     'the ordinary account cannot read the administrator’s automation controls');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(q('#settings-link'), 'signed-in account');
   await signOut(page, base);
   const result = await read(page, '/api/v1/drafts/' + id);
@@ -2238,7 +2242,7 @@ export async function standalone(page, {args, check, openPage}) {
       await owner.goto(base + route);
       await checkPrivateRelationship(owner, authorPath, check, 'CSR guest ' + route);
     }
-    await owner.goto(base + '/toi');
+    await owner.goto(base + '/me');
     await owner.waitFor(q(LOGIN + '-username'), 'native author sign-in');
     await credentials(owner, LOGIN, username, SECRET_A);
     await owner.click(LOGIN + '-submit');

@@ -56,16 +56,16 @@ test('every payload shows the same neutral notification without a fetch', async 
 
 test('a click opens the fixed inbox when no inbox tab exists', async () => {
   let closed = 0;
-  const { opened, focused, dispatch } = load({ windows: [`${ORIGIN}/ban-viet/abc`, 'https://other.test/thong-bao'] });
+  const { opened, focused, dispatch } = load({ windows: [`${ORIGIN}/desk/abc`, 'https://other.test/notifications'] });
   await dispatch('notificationclick', { notification: { close: () => closed++, data: { url: 'https://evil.invalid/' } } });
   assert.equal(closed, 1);
-  assert.deepEqual(opened, [`${ORIGIN}/thong-bao`]);
+  assert.deepEqual(opened, [`${ORIGIN}/notifications`]);
   assert.deepEqual(focused, [], 'another Vink tab keeps its page and unsaved text');
 });
 
 test('a click focuses an inbox tab on the same origin', async () => {
-  const { opened, focused, dispatch } = load({ windows: [`${ORIGIN}/`, `${ORIGIN}/thong-bao?x=1`] });
+  const { opened, focused, dispatch } = load({ windows: [`${ORIGIN}/`, `${ORIGIN}/notifications?x=1`] });
   await dispatch('notificationclick', { notification: { close() {} } });
-  assert.deepEqual(focused, [`${ORIGIN}/thong-bao?x=1`]);
+  assert.deepEqual(focused, [`${ORIGIN}/notifications?x=1`]);
   assert.deepEqual(opened, []);
 });

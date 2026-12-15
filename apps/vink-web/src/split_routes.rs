@@ -27,7 +27,11 @@ route_group!(collections, load_collections, CollectionsPage {
 });
 
 route_group!(account, load_account, AccountPage {
-    account: Account => crate::pages::me::Me
+    account: Account => crate::pages::me::Me,
+    saved_list: SavedList => crate::pages::me::SavedPage,
+    settings: Settings => crate::pages::me::SettingsPage,
+    account_management: AccountManagement => crate::pages::me::AccountManagementRoute,
+    account_deletion: AccountDeletion => crate::pages::me::AccountDeletionRoute
 });
 
 route_group!(profile, load_profile, ProfilePage {

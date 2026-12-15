@@ -5,7 +5,7 @@
 // shell; it must not cache session or inbox responses here.
 'use strict';
 
-const INBOX_PATH = '/thong-bao';
+const INBOX_PATH = '/notifications';
 const TITLE = 'Vink';
 const BODY = 'Bạn có thông báo mới';
 const TAG = 'vink-inbox';

@@ -10,7 +10,7 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
   const title = 'Những ngày mưa ở khuỷu đường cũ — '.repeat(6).slice(0, 200);
   const body = '  Thơ nghiêng — tiếng Việt\n\n\n    Khổ hai\n  dòng thụt vào\n\n' + 'Đoạn văn dài vẫn giữ dấu, khoảng trắng và dấu chấm. '.repeat(20);
   await page.viewport(1440);
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'writing desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'writing editor');
   const workId = await page.eval(`location.pathname.split('/').pop()`);

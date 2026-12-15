@@ -97,10 +97,10 @@ else
   www_ip=${3-}
 fi
 
-fetch "$apex" http '/toi?edge_smoke=1' 308 ''
-[ "$(header Location)" = 'https://vink.forum/toi?edge_smoke=1' ] || fail 'HTTP → HTTPS changed path/query'
-fetch "$www" https '/toi?edge_smoke=1' 301 ''
-[ "$(header Location)" = 'https://vink.forum/toi?edge_smoke=1' ] || fail 'www → apex changed path/query'
+fetch "$apex" http '/me?edge_smoke=1' 308 ''
+[ "$(header Location)" = 'https://vink.forum/me?edge_smoke=1' ] || fail 'HTTP → HTTPS changed path/query'
+fetch "$www" https '/me?edge_smoke=1' 301 ''
+[ "$(header Location)" = 'https://vink.forum/me?edge_smoke=1' ] || fail 'www → apex changed path/query'
 
 fetch "$apex" https / 200 text/html
 if [ -n "$release" ]; then
@@ -111,7 +111,7 @@ if grep -iq 'name="robots"[^>]*noindex' "$tmp/body" ||
   printf '%s\n' "$(header X-Robots-Tag)" | grep -iqE 'noindex|(^|[[:space:],:])none([[:space:],]|$)'; then
   fail 'public home is noindex'
 fi
-for path in /toi /ban-viet; do
+for path in /me /desk; do
   fetch "$apex" https "$path" 200 text/html
   grep -iq 'name="robots"[^>]*noindex' "$tmp/body" || fail 'private route is missing noindex'
 done

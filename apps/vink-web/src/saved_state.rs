@@ -650,7 +650,7 @@ mod tests {
         assert_eq!(
             c.facts().outcome,
             Some(SaveOutcome::Saved {
-                list_href: Some("/toi?quan-ly=da-luu".into())
+                list_href: Some("/me/saved".into())
             })
         );
         c.change_session(active(B));

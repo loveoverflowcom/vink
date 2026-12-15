@@ -7,11 +7,11 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   const title = 'Mưa ở khuỷu đường cũ — tiếng Việt còn nguyên dấu';
   const poem = '  Tiếng Việt — e\u0302\u0301\n\n    Khổ hai vẫn đợi,\n  người về qua mưa.\n';
   await page.viewport(1440);
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft')`, 'Paper First desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'Paper First editor');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
-  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa bài viết' && document.title==='Chỉnh sửa bài viết — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/ban-viet'`;
+  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa bài viết' && document.title==='Chỉnh sửa bài viết — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/desk'`;
   check(await page.eval(context), '#894 WorkId has its functional heading immediately after creation');
   let heldRead;
   const hold = event => {
@@ -32,20 +32,20 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.send('Network.setBlockedURLs',{urls:[`${args.base}/pkg/vink.js*`,`${args.base}/pkg/vink_bg.wasm*`]});
   await page.send('Emulation.setScriptExecutionDisabled',{value:true});
   try {
-    await page.goto(`${args.base}/ban-viet/${workId}`);
+    await page.goto(`${args.base}/desk/${workId}`);
     check(await page.eval(`${context} && document.documentElement.dataset.hydrated!=='true' && !document.querySelector('.cm-editor') && document.body.textContent.includes('Bàn viết cần JavaScript')`),'no-JS SSR retains back/H1 and explains how private drafts open');
     await page.capture('paper-no-js',{scenario:'page scripts disabled'});
   } finally {
     await page.send('Emulation.setScriptExecutionDisabled',{value:false});
     await page.send('Network.setBlockedURLs',{urls:[]});
   }
-  const missing = `${args.base}/ban-viet/11111111-2222-4333-8444-555555555555`;
+  const missing = `${args.base}/desk/11111111-2222-4333-8444-555555555555`;
   await page.goto(missing);
   await page.waitFor(`document.querySelector('main [data-panel="error:not-found"]') && document.title === 'Không tìm thấy — Vink'`,
     'opening a missing draft reaches general NotFound');
   check(await page.eval(`document.querySelectorAll('main h1').length === 1 && !document.querySelector('.cm-editor')`),
     '#575 opening a missing draft never mounts the editor');
-  await page.goto(`${args.base}/ban-viet/${workId}`);
+  await page.goto(`${args.base}/desk/${workId}`);
   await page.waitFor(ready,'editor after load/no-JS probes');
   await writingFocus(page, { check, setEditorScene, shift, format: 'default' });
   await page.typeAtEnd('#draft-title', title); await page.typeInBody(poem);

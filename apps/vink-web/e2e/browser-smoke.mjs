@@ -53,6 +53,7 @@ import { webPerfBaseline } from './web-perf-baseline.mjs';
 import { measureStandalonePair } from './web-split-performance.mjs';
 import { readerContainment } from './reader-containment.mjs';
 import { discoveryReturnPosition } from './discovery-return-position.mjs';
+import { canonicalUrlRedirectsAndNav } from './canonical-urls-smoke.mjs';
 import { recordTransport } from './web-request-ledger.mjs';
 import { readerBeforeHydration, readerGuestHistory } from './reader-ssr-boundary.mjs';
 import { workViewsE2E } from './work-views-smoke.mjs';
@@ -246,11 +247,11 @@ async function quietListSurfaces(page, selector, scenario) {
   })()`), `${scenario}: full-row links are separated by space and flat tone, without row rules or endpoint chrome`);
 }
 
-const publicBottomRoutes = ['/', '/ban-viet', '/toi'];
-const eligibleBottomRoutes = ['/', '/ban-viet', '/thong-bao', '/toi'];
+const publicBottomRoutes = ['/', '/desk', '/me'];
+const eligibleBottomRoutes = ['/', '/desk', '/notifications', '/me'];
 
 async function bottomNavigationGeometry(page, scenario, accountLabel = 'Tài khoản', routes = publicBottomRoutes) {
-  const labels = { '/': 'Khám phá', '/ban-viet': 'Bàn viết', '/thong-bao': 'Thông báo', '/toi': accountLabel };
+  const labels = { '/': 'Khám phá', '/desk': 'Bàn viết', '/notifications': 'Thông báo', '/me': accountLabel };
   if (!await page.eval(`document.querySelector('.vk-ui-bottom-nav').getClientRects().length > 0`)) return;
   const hydrated = await page.eval(`document.documentElement.dataset.hydrated === 'true'`);
   if (hydrated) {
@@ -288,13 +289,19 @@ async function bottomNavigationAlignment(page, scenario, accountLabel = 'Tài kh
   const inspected = await page.eval(buildNavInspectionScript('.vk-ui-bottom-nav'));
   const evalResult = evaluateNavAlignment(inspected.items, { tolerancePx: 1, maxLines: 2, checkSameRow: true, expectedCount: routes.length });
   check(evalResult.ok, `${scenario}: equal targets, icon centres, first label lines and label font align within 1px: ${evalResult.reasons.join('; ') || JSON.stringify({ iconDelta: evalResult.maxIconCenterDelta, firstLineDelta: evalResult.maxFirstLineDelta, lineCounts: evalResult.lineCounts })}`);
-  const toiAx = await collectElementAccessibility(page, '.vk-ui-bottom-nav a[href="/toi"]');
+  const toiAx = await collectElementAccessibility(page, '.vk-ui-bottom-nav a[href="/me"]');
   const routePath = await page.eval(`location.pathname`);
   const toiAxEval = evaluateAccessibleElement(toiAx, {
     role: 'link',
     name: accountLabel,
     excludeSubstrings: ['TT', '•'],
-    ariaCurrent: routePath === '/toi' ? 'page' : null,
+    ariaCurrent:
+      routePath === '/me' ||
+      routePath.startsWith('/me/') ||
+      routePath === '/settings' ||
+      routePath.startsWith('/settings/')
+        ? 'page'
+        : null,
   });
   check(toiAxEval.ok, `${scenario}: Tôi AX name excludes decorative initials (${JSON.stringify({ axName: toiAx.ax.name, rawText: toiAx.rawTextContent, ariaCurrent: toiAx.dom.ariaCurrent })})${toiAxEval.reasons.length ? ' -> ' + toiAxEval.reasons.join('; ') : ''}`);
   const overflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({ containers: ['.vk-ui-bottom-nav'] })));
@@ -319,8 +326,8 @@ async function bottomNavigationAnatomy(page, route, scenario, hasAccountAvatar =
     items.every(item => item.current === (item.href === route ? 'page' : null)),
   `${scenario}: route order and exactly one matching aria-current`);
   check(items.every(item => item.flatTarget), `${scenario}: selected background must not cover the whole destination`);
-  const isolated = items.every(item => item.fill === item.expectedFill && item.leadingInside && item.labelOutside) && items.find(item => item.href === '/toi')?.avatar === hasAccountAvatar;
-  if (hasAccountAvatar) await accountNavigationGeometry(page, '#bottom-navigation a[href="/toi"]', true, scenario);
+  const isolated = items.every(item => item.fill === item.expectedFill && item.leadingInside && item.labelOutside) && items.find(item => item.href === '/me')?.avatar === hasAccountAvatar;
+  if (hasAccountAvatar) await accountNavigationGeometry(page, '#bottom-navigation a[href="/me"]', true, scenario);
   check(isolated, `${scenario}: selected Lavender indicator contains only the icon/avatar; labels sit below` +
     (isolated ? '' : ` (${JSON.stringify(items)})`));
 }
@@ -366,7 +373,7 @@ async function bottomNavigationStates(page) {
     `bottom navigation honors reduced motion (${rest.motion})`);
 
     await page.send('Emulation.setEmulatedMedia', { features: [LIGHT_SYSTEM, reduce, { name: 'forced-colors', value: 'active' }] });
-    await page.eval(`document.querySelector('.vk-ui-bottom-nav a[href="/ban-viet"]').focus()`);
+    await page.eval(`document.querySelector('.vk-ui-bottom-nav a[href="/desk"]').focus()`);
     await page.key('Tab');
     const forced = await styles();
     check(forced.hasOutline && forced.hasFocus, 'forced colors preserves the selected indicator and keyboard focus');
@@ -422,14 +429,14 @@ async function bottomNavigationLinks(page) {
     `location.pathname === '${href}' && document.querySelector('${link(href)}').getAttribute('aria-current') === 'page'`,
     `mobile Router and current destination for ${href}`,
   );
-  for (const href of ['/', '/ban-viet', '/toi']) {
+  for (const href of ['/', '/desk', '/me']) {
     await page.click(link(href));
     await selected(href);
   }
   await page.eval('history.back()');
-  await selected('/ban-viet');
+  await selected('/desk');
   await page.eval('history.forward()');
-  await selected('/toi');
+  await selected('/me');
   const point = await page.eval(`(() => {
     const r = document.querySelector('${link('/')}').getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -449,7 +456,7 @@ async function bottomNavigationLinks(page) {
       opened = targetInfos.find(target => target.type === 'page' && target.url === `${args.base}/` && !prior.includes(target.targetId));
       if (!opened) await sleep(100);
     }
-    check(opened && await page.eval("location.pathname === '/toi'"), `${button} click opens a native new tab while keeping the current route`);
+    check(opened && await page.eval("location.pathname === '/me'"), `${button} click opens a native new tab while keeping the current route`);
     await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
     await page.send('Page.bringToFront');
   }
@@ -462,20 +469,20 @@ async function bottomNavigationRegression(page) {
   };
   for (const theme of ['dark', 'light']) {
     await page.viewport(320);
-    await page.goto(`${args.base}/toi`);
+    await page.goto(`${args.base}/me`);
     await chooseTheme(page, theme, 'page-theme');
     for (const width of [320, 360, 390, 480, 759]) {
       await page.viewport(width);
       for (const scale of [100, 200]) {
         let reference;
-        for (const route of ['/toi', '/', '/ban-viet']) {
+        for (const route of ['/me', '/', '/desk']) {
           // Exercise the same links as a reader while changing the viewport and text size.
           await page.eval(`if (location.pathname !== ${JSON.stringify(route)}) {
             document.querySelector('.vk-ui-bottom-nav a[href="${route}"]').click();
           }`);
           await page.waitFor(
             `location.pathname === ${JSON.stringify(route)} && document.documentElement.dataset.hydrated === 'true'` +
-              (route === '/ban-viet'
+              (route === '/desk'
                 ? ` && Boolean(document.querySelector('#draft-scope')) && document.querySelector('#draft-scope').textContent !== 'Đang tìm tác phẩm…'`
                 : ''),
             `bottom navigation ${route} at ${width}px/${scale}%/${theme}`,
@@ -487,7 +494,7 @@ async function bottomNavigationRegression(page) {
           await page.capture(name, {
             scenario: `bottom-nav-${width}x900`,
             requestedScene: { width, height: 900, scale, theme },
-            requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/toi"]'],
+            requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/me"]'],
             boundary: 'Chrome-CDP-dom-override-geometry',
           });
           await bottomNavigationAnatomy(page, route, name);
@@ -512,7 +519,7 @@ async function bottomNavigationRegression(page) {
     // Explicit 800-height mobile nav verification: never silently substitute 900-height captures.
     for (const width of [320, 360, 390]) {
       await page.viewport(width, 800);
-      await page.goto(`${args.base}/ban-viet`);
+      await page.goto(`${args.base}/desk`);
       await page.waitFor(
         `document.documentElement.dataset.hydrated === 'true' && Boolean(document.querySelector('#draft-scope')) && document.querySelector('#draft-scope').textContent !== 'Đang tìm tác phẩm…'`,
         `800-height nav hydration (${width})`,
@@ -522,7 +529,7 @@ async function bottomNavigationRegression(page) {
       await page.capture(`nav-ban-viet-${width}x800-200-${theme}`, {
         scenario: `bottom-nav-${width}x800`,
         requestedScene: { width, height: 800, scale: 200, theme },
-        requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/toi"]'],
+        requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/me"]'],
         boundary: 'Chrome-CDP-dom-override-geometry',
       });
       await bottomNavigationAlignment(page, `nav-ban-viet-${width}x800-200-${theme}`);
@@ -532,9 +539,9 @@ async function bottomNavigationRegression(page) {
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'navigation contrast hydration');
     await waitForSavedTheme(theme);
     await textContrast(page, theme, 'bottom-navigation', [
-      ...['/', '/ban-viet', '/toi'].map(href => `.vk-ui-bottom-nav a[href="${href}"] .vk-ui-nav-item__label`),
+      ...['/', '/desk', '/me'].map(href => `.vk-ui-bottom-nav a[href="${href}"] .vk-ui-nav-item__label`),
       '.vk-ui-bottom-nav a[aria-current="page"] .vk-ui-icon',
-      '.vk-ui-bottom-nav a[href="/ban-viet"] .vk-ui-icon',
+      '.vk-ui-bottom-nav a[href="/desk"] .vk-ui-icon',
     ]);
   }
   // Before-hydration vs after-hydration check for Tôi AX name and alignment at 360x800.
@@ -542,18 +549,18 @@ async function bottomNavigationRegression(page) {
   await page.viewport(360, 800);
   await page.send('Network.setBlockedURLs', { urls: [`${args.base}/pkg/vink.js*`, `${args.base}/pkg/vink_bg.wasm*`] });
   try {
-    await page.goto(`${args.base}/toi`);
+    await page.goto(`${args.base}/me`);
     await page.eval(`document.documentElement.style.fontSize = '200%'; scrollTo(0, 0)`);
     await page.capture('nav-toi-360x800-200-light-before-hydration', {
       scenario: 'bottom-nav-before-hydration',
       hydrationPhase: 'before-hydration',
       state: 'before-hydration',
       requestedScene: { width: 360, height: 800, scale: 200, hydrationPhase: 'before-hydration' },
-      requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/toi"]'],
+      requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/me"]'],
       boundary: 'no-js-bootstrap-pre-hydration',
     });
     const accountLabel = await page.eval(`document.querySelector('meta[name="vink-sign-in"]') ? 'Đăng nhập' : 'Tài khoản'`);
-    await bottomNavigationAnatomy(page, '/toi', 'before hydration', false);
+    await bottomNavigationAnatomy(page, '/me', 'before hydration', false);
     await bottomNavigationAlignment(page, 'nav-toi-360x800-200-before-hydration', accountLabel);
   } finally {
     await page.send('Network.setBlockedURLs', { urls: [] });
@@ -562,12 +569,12 @@ async function bottomNavigationRegression(page) {
     check(blocked.every((e) => /Failed to fetch dynamically imported module|Importing a module script failed|ERR_BLOCKED_BY_CLIENT/.test(e)),
       `before-hydration nav check produces only expected blocked imports: ${JSON.stringify(blocked)}`);
   }
-  await page.goto(`${args.base}/toi`);
+  await page.goto(`${args.base}/me`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'after-hydration nav check');
-  await page.waitFor(`document.querySelector('.vk-ui-bottom-nav a[href="/toi"] [data-kind=account]')?.dataset.initials === 'TT'`, 'nav avatar initials hydrated');
+  await page.waitFor(`document.querySelector('.vk-ui-bottom-nav a[href="/me"] [data-kind=account]')?.dataset.initials === 'TT'`, 'nav avatar initials hydrated');
   await page.eval(`document.documentElement.style.fontSize = '200%'; scrollTo(0, 0)`);
   await waitForSavedTheme('light');
-  await bottomNavigationAnatomy(page, '/toi', 'signed-in avatar');
+  await bottomNavigationAnatomy(page, '/me', 'signed-in avatar');
   await bottomNavigationAlignment(page, 'nav-toi-360x800-200-after-hydration');
 
   // The old failure was painting the whole selected link even though its geometry and AX name pass.
@@ -584,28 +591,28 @@ async function bottomNavigationRegression(page) {
 
   // Browser negative controls: misaligned first line and exposed decorative initials.
   try {
-    await page.eval(`document.querySelector('.vk-ui-bottom-nav a[href="/toi"] .vk-ui-nav-item__label').style.paddingTop = '18px'`);
+    await page.eval(`document.querySelector('.vk-ui-bottom-nav a[href="/me"] .vk-ui-nav-item__label').style.paddingTop = '18px'`);
     const badNav = await page.eval(buildNavInspectionScript('.vk-ui-bottom-nav'));
     const badNavEval = evaluateNavAlignment(badNav.items, { tolerancePx: 1 });
     check(!badNavEval.ok && badNavEval.reasons.some(r => r.includes('firstLineY')), 'negative control: browser oracle rejects misaligned nav first line');
     await page.eval(`(() => {
-      const link = document.querySelector('.vk-ui-bottom-nav a[href="/toi"]');
+      const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
       link.removeAttribute('aria-label');
       const av = link.querySelector('.vk-nav-account-avatar');
       av.removeAttribute('aria-hidden');
       for (const hidden of av.querySelectorAll('[aria-hidden]')) hidden.removeAttribute('aria-hidden');
     })()`);
-    const badAx = await collectElementAccessibility(page, '.vk-ui-bottom-nav a[href="/toi"]');
+    const badAx = await collectElementAccessibility(page, '.vk-ui-bottom-nav a[href="/me"]');
     const badAxEval = evaluateAccessibleElement(badAx, { role: 'link', name: 'Tài khoản', excludeSubstrings: ['TT', '•'] });
     check(!badAxEval.ok && String(badAx.ax.name).includes('TT'), `negative control: Chrome AX oracle catches altered accessible name (${badAx.ax.name})`);
     EVIDENCE_STATE.negativeControls.misalignedNavFirstLine = 'PASS';
     EVIDENCE_STATE.negativeControls.alteredAccessibleName = 'PASS';
   } finally {
     await page.eval(`(() => {
-      const link = document.querySelector('.vk-ui-bottom-nav a[href="/toi"]');
+      const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
       link.setAttribute('aria-label', 'Tài khoản');
       link.querySelector('.vk-ui-nav-item__label').style.paddingTop = '';
-      const av = document.querySelector('.vk-ui-bottom-nav a[href="/toi"] .vk-nav-account-avatar');
+      const av = document.querySelector('.vk-ui-bottom-nav a[href="/me"] .vk-nav-account-avatar');
       if (av) {
         av.setAttribute('aria-hidden', 'true');
         const inner = av.querySelector('[data-kind=account]');
@@ -619,7 +626,7 @@ async function bottomNavigationRegression(page) {
   await bottomNavigationSafeArea(page);
   await bottomNavigationLinks(page);
   await page.eval(`document.documentElement.style.fontSize = ''`);
-  await page.goto(`${args.base}/toi`);
+  await page.goto(`${args.base}/me`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'rail hydration');
   for (const [width, railWidth] of [[759, 0], [760, 96], [834, 96], [1440, 220]]) {
     await page.viewport(width);
@@ -631,7 +638,7 @@ async function bottomNavigationRegression(page) {
     if (railWidth) await page.capture(`nav-rail-${width}`);
   }
   await page.viewport(320);
-  await page.goto(`${args.base}/ban-viet/${SAMPLE_WORK}`);
+  await page.goto(`${args.base}/desk/${SAMPLE_WORK}`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'editor hydration');
   check(await page.eval(`document.querySelector('.vk-ui-scaffold').hasAttribute('data-hide-bar') && document.querySelector('.vk-ui-bottom-nav').getClientRects().length === 0`), 'mobile editor still hides the bottom bar');
 }
@@ -1415,7 +1422,7 @@ async function conditionalPublicReads(page) {
   try {
     // The app's own client read (Explore after client navigation), twice.
     for (const round of ['first', 'second']) {
-      await page.goto(`${args.base}/toi`);
+      await page.goto(`${args.base}/me`);
       await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, `utility hydration before ${round} client read`);
       const nav = await page.eval(`innerWidth < 760`) ? '.vk-ui-bottom-nav a[href="/"]' : '#navigation-primary a[href="/"]';
       await page.click(nav);
@@ -1523,7 +1530,7 @@ async function cacheFirstPublicReads(page, note) {
     await sleep(400);
     check(count(worksPath) === 0 && await page.eval(`document.querySelector('#public-collection').dataset.refreshing === 'false'`), 'hydrated Explore reuses its SSR snapshot: no client list request after hydration');
 
-    await page.goto(`${args.base}/toi`);
+    await page.goto(`${args.base}/me`);
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'utility hydration before the first client list read');
     await page.eval(`${clock}; true`);
     const nav = await page.eval(`innerWidth < 760`) ? '.vk-ui-bottom-nav a[href="/"]' : '#navigation-primary a[href="/"]';
@@ -1873,10 +1880,10 @@ async function serverHtml() {
   const canonicalTag = html.match(/<link\b(?=[^>]*\brel="canonical")[^>]*>/)?.[0];
   check(canonicalTag?.includes(`href="${args.base}/tac-pham/${SAMPLE_WORK}"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng,"'), 'reader HTML has exact title, description and canonical link');
   check(!html.includes(DRAFT_ONLY_LINE), 'reader HTML and hydration payload exclude the private draft');
-  const desk = await (await fetch(`${args.base}/ban-viet/${SAMPLE_WORK}`)).text();
+  const desk = await (await fetch(`${args.base}/desk/${SAMPLE_WORK}`)).text();
   check(!desk.includes(DRAFT_ONLY_LINE), 'desk HTML is a shell without draft text');
-  const index = await (await fetch(`${args.base}/ban-viet`)).text();
-  const meResponse = await fetch(`${args.base}/toi`);
+  const index = await (await fetch(`${args.base}/desk`)).text();
+  const meResponse = await fetch(`${args.base}/me`);
   const me = await meResponse.text();
   check([html, desk, index, me].every(text => !text.includes('class="vk-brand"') && !text.includes('vk-ui-top-bar')), 'direct reader, editor, Desk and Tôi HTML has no global brand or empty header');
   const pendingAccount = /<span\b(?=[^>]*\bclass="vk-pending-read")(?=[^>]*\brole="status")[^>]*>\s*<span[^>]*>Đang kiểm tra phiên…<\/span>/;
@@ -1919,9 +1926,9 @@ async function serverHtml() {
 
 const RAIL_WIDTH = `Math.round(document.querySelector('.vk-ui-rail').getBoundingClientRect().width)`;
 const RAIL_MODAL_OPEN = `document.querySelector('#navigation-modal').matches(':modal')`;
-const RAIL_ME = '#navigation a[href="/toi"]';
+const RAIL_ME = '#navigation a[href="/me"]';
 /** R4.2 (#402): Khám phá and Bàn viết share one page column and a fixed narrow gutter; the
- * resolved background/text pairs are measured and logged in both themes. Ends on /ban-viet. */
+ * resolved background/text pairs are measured and logged in both themes. Ends on /desk. */
 async function r4PageColumns(page) {
   const open = async (path, ready) => {
     await page.goto(`${args.base}${path}`);
@@ -1933,7 +1940,7 @@ async function r4PageColumns(page) {
     await page.viewport(width);
     await open('/', '#explore-heading h1');
     const explore = await left('#explore-heading h1');
-    await open('/ban-viet', '#desk-title');
+    await open('/desk', '#desk-title');
     const desk = await left('#desk-title');
     check(Math.abs(explore - desk) <= 1, `#402 AC-03 ${width}px: Khám phá and Bàn viết titles share a left edge (${explore} / ${desk} CSS px)`);
   }
@@ -1941,7 +1948,7 @@ async function r4PageColumns(page) {
     await page.viewport(width);
 
     const gutters = {};
-    for (const [path, ready, box] of [['/', '#explore-heading h1', '#explore > .vk-explore__top'], ['/ban-viet', '#desk-title', '#desk']]) {
+    for (const [path, ready, box] of [['/', '#explore-heading h1', '#explore > .vk-explore__top'], ['/desk', '#desk-title', '#desk']]) {
       await open(path, ready);
       if (scale !== 100) await page.eval(`document.documentElement.dataset.text = '${scale}'`);
       gutters[path] = await page.eval(`(() => {
@@ -1957,7 +1964,7 @@ async function r4PageColumns(page) {
   }
   await page.eval(`delete document.documentElement.dataset.text`);
   await page.viewport(1440);
-  await open('/ban-viet', '#create-draft');
+  await open('/desk', '#create-draft');
   const before = await page.eval('document.documentElement.dataset.theme ?? null');
   for (const theme of ['light', 'dark']) {
     const pairs = await page.eval(`(() => {
@@ -2020,7 +2027,7 @@ async function railR4Surfaces(page, theme) {
   if (facts.meRail?.selected) {
     // DQ-11 is a separate visual contract. The existing expanded rail paints selection on
     // the row itself. #427 tracks this drift and the selected icon signal.
-    console.log(`  .. DQ-11 /toi rail row and selected signal (diagnostic, #427): ${JSON.stringify({
+    console.log(`  .. DQ-11 /me rail row and selected signal (diagnostic, #427): ${JSON.stringify({
       ...facts.meRail, expectedRowBackground: facts.page, selectionToken: facts.selected,
       rowMatchesPage: facts.meRail.effectiveRowBackground === facts.page,
     })}`);
@@ -2374,31 +2381,31 @@ async function preferenceSurfaces(page) {
   await page.send('Emulation.setScriptExecutionDisabled', { value: true });
   const errorsBefore = page.errors.length;
   try {
-    await page.goto(`${args.base}/toi`);
+    await page.goto(`${args.base}/me`);
     check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' &&
       document.querySelector('#page-account #me-title')?.textContent === 'Tài khoản' &&
       document.querySelector('#account-session[data-standing="unknown"] .vk-pending-read[role="status"]')?.textContent.includes('Đang kiểm tra phiên…') &&
       !document.querySelector('#page-account :is(.vk-account-hero, .vk-account-avatar, [data-initials])')`),
-    '#848 no-JS SSR /toi exposes a neutral loading status and generic heading');
+    '#848 no-JS SSR /me exposes a neutral loading status and generic heading');
     check(await page.eval(`!document.querySelector('#build-info, #page-appearance, #auth-appearance, #account-email, #account-settings-title') &&
       !document.querySelector('#page-account').textContent.includes('Tác giả mẫu (dữ liệu phát triển)')`),
-    'no-JS SSR /toi omits private account details and appearance controls');
+    'no-JS SSR /me omits private account details and appearance controls');
   } finally {
     await page.send('Emulation.setScriptExecutionDisabled', { value: false });
     await page.send('Network.setBlockedURLs', { urls: [] });
     const blocked = page.errors.splice(errorsBefore);
     check(blocked.every(error => /Failed to fetch dynamically imported module|Importing a module script failed|ERR_BLOCKED_BY_CLIENT/.test(error)), 'no-JS disclosure check produces only expected blocked imports');
   }
-  await page.goto(`${args.base}/toi`);
+  await page.goto(`${args.base}/me`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'hydration restored after the native build detail');
 }
 
 async function accountAppearance(page) {
-  console.log('shared account presentation and /toi appearance preferences:');
+  console.log('shared account presentation and /me appearance preferences:');
   await page.viewport(1440);
-  await page.goto(`${args.base}/toi`);
+  await page.goto(`${args.base}/me`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'canonical Tôi route for the appearance matrix');
-  await page.waitFor(`[${JSON.stringify(RAIL_ME)}, '#page-account', '#bottom-navigation a[href="/toi"]'].every(selector => {
+  await page.waitFor(`[${JSON.stringify(RAIL_ME)}, '#page-account', '#bottom-navigation a[href="/me"]'].every(selector => {
     const badge = document.querySelector(selector + ' [data-kind=account]');
     return badge?.dataset.initials === 'TT' && !badge.querySelector('[data-icon=person]');
   })`, 'the same current account initials appear on the rail, bottom bar and Tôi');
@@ -2412,7 +2419,7 @@ async function accountAppearance(page) {
   check(await page.eval(`!document.querySelector('#profile-trigger, #navigation-expanded-appearance, #profile-menu, .vk-ui-nav-utility') &&
     document.querySelector('#page-appearance-title')?.textContent === 'Giao diện' &&
     document.querySelector('#page-appearance-title [aria-hidden=true] [data-appearance-icon=palette]')`),
-    '/toi owns Giao diện while rail/overlays carry no appearance button or modal');
+    '/me owns Giao diện while rail/overlays carry no appearance button or modal');
   await railR4Surfaces(page, await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`));
   const { nodes } = await page.send('Accessibility.getFullAXTree');
   const visible = nodes.filter(node => !node.ignored);
@@ -2422,14 +2429,14 @@ async function accountAppearance(page) {
   check(['Chế độ màu', 'Cỡ chữ', 'Thanh điều hướng'].every(name => hasName('radiogroup', name)) &&
     ['Hệ thống', 'Sáng', 'Tối', 'Mặc định', 'Lớn', 'Tự động', 'Mở rộng', 'Thu gọn'].every(name => hasName('radio', name)) &&
     checked.length === 3 && ['Hệ thống', 'Mặc định', 'Tự động'].every(name => checked.some(node => node.name?.value === name)),
-    'Chrome AX exposes the three /toi native radio groups with Mặc định / Lớn and checked state');
+    'Chrome AX exposes the three /me native radio groups with Mặc định / Lớn and checked state');
 
   await page.click('#page-text label:has([value="150"])');
   await page.click('#page-rail label:has([value="compact"])');
   await page.waitFor(`document.querySelector('#page-text input:checked')?.value === '150' &&
     document.querySelector('#page-rail input:checked')?.value === 'compact' &&
     getComputedStyle(document.documentElement).fontSize === '24px' &&
-    ${RAIL_WIDTH} === 96`, '/toi updates text size (1.5x -> 24px) and rail immediately');
+    ${RAIL_WIDTH} === 96`, '/me updates text size (1.5x -> 24px) and rail immediately');
   await page.reload();
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
     document.querySelector('#page-text input:checked')?.value === '150' &&
@@ -2478,9 +2485,9 @@ async function accountAppearance(page) {
 
   await chooseTheme(page, 'light', 'page-theme');
   await page.click('#page-text label:has([value="150"])');
-  await page.waitFor(`document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px' && Object.entries(localStorage).some(([key, value]) => /^vink[.]ui[.]member[.].+[.]text$/.test(key) && value === '150')`, 'real Lớn (150%) control applies root font scale 1.5x on /toi');
+  await page.waitFor(`document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px' && Object.entries(localStorage).some(([key, value]) => /^vink[.]ui[.]member[.].+[.]text$/.test(key) && value === '150')`, 'real Lớn (150%) control applies root font scale 1.5x on /me');
   const meOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript()));
-  check(meOverflow.ok, `AC-03 real-control 150% /toi has no unintended overflow (${meOverflow.reasons.join('; ')})`);
+  check(meOverflow.ok, `AC-03 real-control 150% /me has no unintended overflow (${meOverflow.reasons.join('; ')})`);
   await page.click('.vk-ui-rail a[href="/"]');
   await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists across client route to /');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'catalog exposes Lọc thẻ on the signed-in Explore route');
@@ -2507,20 +2514,20 @@ async function accountAppearance(page) {
       `AC-07 ${width}px at Lớn 150% keeps the search and logo in one row with a reachable filter and every mode reachable (${JSON.stringify(layout)})`);
   }
   await page.viewport(1440);
-  await page.click('.vk-ui-rail a[href="/ban-viet"]');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft') && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists across client route to /ban-viet');
+  await page.click('.vk-ui-rail a[href="/desk"]');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft') && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists across client route to /desk');
   await page.reload();
-  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference survives reload on /ban-viet');
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference survives reload on /desk');
   await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists to reader route');
   await page.click(RAIL_ME);
-  await page.waitFor(`location.pathname === '/toi' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'returning to /toi preserves Lớn (150%)');
+  await page.waitFor(`location.pathname === '/me' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'returning to /me preserves Lớn (150%)');
   await waitForPageAccount(page);
   check(await page.eval(`(() => {
     const checked = document.querySelector('#page-text input:checked');
     const face = checked?.closest('label');
     return checked?.value === '150' && Boolean(face) && getComputedStyle(face, '::after').opacity === '1';
-  })()`), '/toi preserves selected Lớn control and visible ::after check after multi-route persistence and reload');
+  })()`), '/me preserves selected Lớn control and visible ::after check after multi-route persistence and reload');
   const meAx = await page.send('Accessibility.getFullAXTree');
   check(meAx.nodes.some(node => !node.ignored && node.role?.value === 'radio' && node.name?.value === 'Lớn' &&
     node.properties?.some(prop => prop.name === 'checked' && String(prop.value?.value) === 'true')),
@@ -2535,11 +2542,11 @@ async function accountAppearance(page) {
   });
   await page.click('#page-text label:has([value="100"])');
   await page.waitFor(`!document.documentElement.dataset.text && getComputedStyle(document.documentElement).fontSize === '16px' &&
-    Object.keys(localStorage).every(key => !/^vink[.]ui[.]member[.].+[.]text$/.test(key)) && document.documentElement.dataset.theme === 'light'`, 'restoring Mặc định via /toi clears text scale while keeping theme');
+    Object.keys(localStorage).every(key => !/^vink[.]ui[.]member[.].+[.]text$/.test(key)) && document.documentElement.dataset.theme === 'light'`, 'restoring Mặc định via /me clears text scale while keeping theme');
   await chooseTheme(page, 'system', 'page-theme');
   EVIDENCE_STATE.lanes.appAppearanceControl = 'PASS';
   await page.viewport(1440);
-  await page.goto(`${args.base}/toi`);
+  await page.goto(`${args.base}/me`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'canonical Me restored');
 }
 
@@ -2547,7 +2554,7 @@ async function accountAppearance(page) {
 // it remains an ordinary in-page traversal and must not ask the dirty editor's leave guard.
 async function shellFragmentHistory(page) {
   await page.viewport(768);
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'fragment history hydration');
   await page.eval(`location.hash = 'shell-fragment'`);
   await page.waitFor(`location.hash === '#shell-fragment'`, 'fragment history entry');
@@ -2558,13 +2565,13 @@ async function shellFragmentHistory(page) {
   await page.eval(`history.back()`);
   await page.waitFor(`!${RAIL_MODAL_OPEN}`, 'fragment Back closes Medium rail modal');
   await sleep(100);
-  check(await page.eval(`location.pathname === '/ban-viet' && location.hash === '#shell-fragment' && document.activeElement?.id === 'navigation-toggle'`), 'fragment Back closes the modal rail, retains the current URL and restores toggle focus');
+  check(await page.eval(`location.pathname === '/desk' && location.hash === '#shell-fragment' && document.activeElement?.id === 'navigation-toggle'`), 'fragment Back closes the modal rail, retains the current URL and restores toggle focus');
   await page.capture('768-fragment-overlay-after-back');
   await page.eval(`history.back()`);
   await page.waitFor(`location.hash === ''`, 'next Back traverses the fragment');
   await page.eval(`history.forward()`);
   await page.waitFor(`location.hash === '#shell-fragment'`, 'Forward traverses the fragment without an overlay');
-  check(await page.eval(`location.pathname === '/ban-viet' && !${RAIL_MODAL_OPEN}`), 'plain fragment Back/Forward leaves the route and modal rail unchanged');
+  check(await page.eval(`location.pathname === '/desk' && !${RAIL_MODAL_OPEN}`), 'plain fragment Back/Forward leaves the route and modal rail unchanged');
   await page.eval(`history.back()`);
   await page.waitFor(`location.hash === ''`, 'prepare fragment Forward with modal rail');
   await page.click('#navigation-toggle');
@@ -2572,7 +2579,7 @@ async function shellFragmentHistory(page) {
   await page.eval(`history.forward()`);
   await page.waitFor(`!${RAIL_MODAL_OPEN}`, 'fragment Forward closes Medium rail modal');
   await sleep(100);
-  check(await page.eval(`location.pathname === '/ban-viet' && location.hash === '' && document.activeElement?.id === 'navigation-toggle'`), 'fragment Forward also closes the modal rail before changing the current URL');
+  check(await page.eval(`location.pathname === '/desk' && location.hash === '' && document.activeElement?.id === 'navigation-toggle'`), 'fragment Forward also closes the modal rail before changing the current URL');
 
   await page.viewport(768, 360);
   await page.eval(`document.documentElement.style.fontSize = '200%'; location.hash = 'shell-scroll'`);
@@ -2603,8 +2610,8 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
       href: link.getAttribute('href') };
   })()`);
   check(account.width === 32 && account.height === 32 && account.radius >= 16 &&
-    account.label === 'Tài khoản' && account.labelVisible === labelVisible && account.href === '/toi',
-  `${scenario}: 32px circular account avatar and expected /toi label (${JSON.stringify(account)})`);
+    account.label === 'Tài khoản' && account.labelVisible === labelVisible && account.href === '/me',
+  `${scenario}: 32px circular account avatar and expected /me label (${JSON.stringify(account)})`);
 }
 
 /** Navigation keeps its outlined glyph and identifies the selected route with aria-current. */
@@ -2796,7 +2803,7 @@ async function mediumRail(page) {
       getComputedStyle(dialog, '::backdrop').backgroundColor !== 'rgba(0, 0, 0, 0)' &&
       window.__mediumRailMain === document.querySelector('#noi-dung');
   })()`), 'Medium rail renders a scrim, traps focus, omits Giao diện and retains the same main element');
-  const modalAccount = '#navigation-expanded a[href="/toi"]';
+  const modalAccount = '#navigation-expanded a[href="/me"]';
   await accountNavigationGeometry(page, modalAccount, true, 'Medium modal');
   await assertNavIcons(page, '#navigation-expanded', 'explore', { guest: false, label: 'Medium modal' });
   const modalAx = evaluateAccessibleElement(await collectElementAccessibility(page, modalAccount),
@@ -2833,8 +2840,8 @@ async function mediumRail(page) {
   await page.click(toggle);
   await page.waitFor(RAIL_MODAL_OPEN, 'open Medium rail before route selection');
   await page.eval('window.oldMainFocused = false; document.getElementById("noi-dung").addEventListener("focus", () => { if (location.pathname === "/") window.oldMainFocused = true; }, {once:true})');
-  await page.click('#navigation-expanded a[href="/ban-viet"]');
-  await page.waitFor("location.pathname === '/ban-viet' && !document.querySelector('#navigation-modal[open]')", 'selected Desk route owns focus after Medium rail navigation');
+  await page.click('#navigation-expanded a[href="/desk"]');
+  await page.waitFor("location.pathname === '/desk' && !document.querySelector('#navigation-modal[open]')", 'selected Desk route owns focus after Medium rail navigation');
   check(await page.eval('window.oldMainFocused === false'), 'Navigate does not refocus the departing main');
   await page.eval('history.back()');
   await page.waitFor("location.pathname === '/' && document.querySelector('#explore-mode-works')", 'restore Explore after rail navigation');
@@ -2940,7 +2947,7 @@ async function adaptiveShell(page) {
     let defaultPrevented = null;
     const record = (event) => { defaultPrevented = event.defaultPrevented; event.preventDefault(); };
     addEventListener('click', record, { once: true });
-    document.querySelector('#navigation-primary a[href="/ban-viet"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, metaKey: true, button: 0 }));
+    document.querySelector('#navigation-primary a[href="/desk"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, metaKey: true, button: 0 }));
     return defaultPrevented === false && location.pathname === '/';
   })()`), 'modifier click on a destination is left to the browser (new tab/window), not routed');
   for (const path of ['/ban-vietnam', '/tac-pham/a/b', '/toi/khac']) {
@@ -2966,28 +2973,29 @@ async function adaptiveShell(page) {
   }
   const legacyWork = '33333333-3333-4333-8333-333333333333';
   const legacyReview = `${args.base}/ban-viet/${legacyWork}/kiem-duyet`;
-  const canonicalReview = `/ban-viet?review=${legacyWork}`;
+  const canonicalReview = `/desk?review=${legacyWork}`;
   const redirect = await fetch(legacyReview, { redirect: 'manual' });
-  check(redirect.status === 308 && redirect.headers.get('location') === canonicalReview,
+  check(redirect.status === 301 && redirect.headers.get('location') === canonicalReview && redirect.headers.get('cache-control')?.includes('no-store') && redirect.headers.get('x-robots-tag')?.includes('noindex'),
     'legacy review permanently redirects to the Desk with the same work selected');
   await page.send('Page.navigate', { url: legacyReview });
   await page.waitFor(`location.pathname + location.search === ${JSON.stringify(canonicalReview)} &&
     document.readyState === 'complete'`, 'legacy navigation reaches the canonical Desk review');
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
-    document.querySelector('#navigation a[href="/ban-viet"]').getAttribute('aria-current') === 'page'`, 'author review activates Desk on the rail');
-  const deskIcons = await assertNavIcons(page, '#navigation', 'desk', { guest: 'auto', label: 'desktop rail /ban-viet' });
+    document.querySelector('#navigation a[href="/desk"]').getAttribute('aria-current') === 'page'`, 'author review activates Desk on the rail');
+  const deskIcons = await assertNavIcons(page, '#navigation', 'desk', { guest: 'auto', label: 'desktop rail /desk' });
   await page.viewport(390);
-  check(await page.eval(`document.querySelector('#bottom-navigation a[href="/ban-viet"]').getAttribute('aria-current') === 'page'`), 'author review activates Desk on the bottom bar');
-  await assertNavIcons(page, '#bottom-navigation', 'desk', { guest: 'auto', label: 'mobile bottom bar /ban-viet' });
+  check(await page.eval(`document.querySelector('#bottom-navigation a[href="/desk"]').getAttribute('aria-current') === 'page'`), 'author review activates Desk on the bottom bar');
+  await assertNavIcons(page, '#bottom-navigation', 'desk', { guest: 'auto', label: 'mobile bottom bar /desk' });
+  await canonicalUrlRedirectsAndNav(page, { base: args.base, check, ssr: true, sampleWork: legacyWork });
   await page.viewport(1440);
   await page.goto(`${args.base}/`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'shell hydration after unknown routes');
   const homeIcons = await assertNavIcons(page, '#navigation', 'explore', { guest: 'auto', label: 'desktop rail /' });
   check(homeIcons.explore.path === deskIcons.explore.path && homeIcons.desk.path === deskIcons.desk.path,
     '#809 current and inactive destinations keep their outlined SVG paths');
-  await page.eval(`(() => { for (const href of ['/ban-viet', '/', '/ban-viet']) document.querySelector('#navigation-primary a[href="' + href + '"]').click(); })()`);
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft')`, 'rapid navigations settle on the last intent');
-  check(await page.eval(`document.querySelector('#navigation-primary a[href="/ban-viet"]').getAttribute('aria-current') === 'page' && [...document.querySelectorAll('[aria-current=page]')].filter(el => el.getClientRects().length).length === 1`), 'rapid navigations leave exactly the final destination active');
+  await page.eval(`(() => { for (const href of ['/desk', '/', '/desk']) document.querySelector('#navigation-primary a[href="' + href + '"]').click(); })()`);
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'rapid navigations settle on the last intent');
+  check(await page.eval(`document.querySelector('#navigation-primary a[href="/desk"]').getAttribute('aria-current') === 'page' && [...document.querySelectorAll('[aria-current=page]')].filter(el => el.getClientRects().length).length === 1`), 'rapid navigations leave exactly the final destination active');
   await assertBrandPlacement(page);
   await r4PageColumns(page);
   await page.click('#navigation-primary a[href="/"]');
@@ -2995,9 +3003,9 @@ async function adaptiveShell(page) {
   await assertBrandPlacement(page);
 
   await page.click(RAIL_ME);
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#me-title')`, 'Tôi route renders Giao diện');
+  await page.waitFor(`location.pathname === '/me' && document.querySelector('#me-title')`, 'Tôi route renders Giao diện');
   await waitForPageAccount(page);
-  await assertNavIcons(page, '#navigation', 'me', { guest: false, label: 'desktop rail /toi signed-in' });
+  await assertNavIcons(page, '#navigation', 'me', { guest: false, label: 'desktop rail /me signed-in' });
   await railR4Surfaces(page, await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`));
   await chooseTheme(page, 'dark', 'page-theme');
   await textContrast(page, 'dark', 'me');
@@ -3010,14 +3018,14 @@ async function adaptiveShell(page) {
   await page.waitFor(`location.pathname === '/'`, 'return to Khám phá before testing RAIL_ME navigation');
   await assertBrand(page, 'dark');
   await page.click(RAIL_ME);
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#me-title')`, 'real Tôi destination');
+  await page.waitFor(`location.pathname === '/me' && document.querySelector('#me-title')`, 'real Tôi destination');
   check(await page.eval(`document.querySelector(${JSON.stringify(RAIL_ME)}).getAttribute('aria-current') === 'page' &&
     !document.querySelector('#profile-trigger, #profile-menu, .vk-ui-nav-utility')`),
-    'the rail account link goes straight to /toi and marks its route active without a rail utility');
+    'the rail account link goes straight to /me and marks its route active without a rail utility');
   await page.viewport(1440);
   await page.click('#navigation-toggle');
   await page.waitFor(`${RAIL_WIDTH} === 96`, 'compact active account rail');
-  await page.eval(`document.querySelector('#navigation-primary a[href="/ban-viet"]').focus()`);
+  await page.eval(`document.querySelector('#navigation-primary a[href="/desk"]').focus()`);
   await page.key('Tab');
   check(await page.eval(`(() => {
     const account = document.querySelector(${JSON.stringify(RAIL_ME)});
@@ -3037,10 +3045,10 @@ async function adaptiveShell(page) {
   await page.waitFor(RAIL_MODAL_OPEN, 'Medium rail opens before mobile resize');
   await page.viewport(390);
   await page.waitFor(`!${RAIL_MODAL_OPEN}`, 'resize closes modal rail');
-  check(await page.eval(`location.pathname === '/ban-viet' && document.activeElement?.id === 'noi-dung'`), 'resize retains host route and focuses visible main');
+  check(await page.eval(`location.pathname === '/desk' && document.activeElement?.id === 'noi-dung'`), 'resize retains host route and focuses visible main');
   check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === 'Khám phá|Bàn viết|Tài khoản'`), 'mobile destination order is Khám phá, Bàn viết, Tài khoản');
-  await page.click('.vk-ui-bottom-nav a[href="/toi"]');
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
+  await page.click('.vk-ui-bottom-nav a[href="/me"]');
+  await page.waitFor(`location.pathname === '/me' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
 
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await chooseTheme(page, 'system', 'page-theme');
@@ -3074,14 +3082,14 @@ async function adaptiveShell(page) {
   await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'storage-denied host keeps session text scale');
   await page.click(RAIL_ME);
   await waitForPageAccount(page);
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-theme input:checked')?.value === 'dark' &&
+  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-theme input:checked')?.value === 'dark' &&
     document.querySelector('#page-text input:checked')?.value === '150' &&
     document.querySelector('#page-rail input:checked')?.value === 'compact'`, 'storage-denied dark, 150% and compact rail survive client navigation');
   await page.capture('appearance-storage-denied-page-dark');
   await chooseTheme(page, 'system', 'page-theme');
   await chooseTextSize(page, 100, 'page-text');
   await page.click('#page-rail label:has([value="auto"])');
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-theme input:checked')?.value === 'system' &&
+  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-theme input:checked')?.value === 'system' &&
     document.querySelector('#page-text input:checked')?.value === '100'`, 'storage-denied System and Mặc định update cleanly');
   await page.capture('appearance-storage-denied-page-system');
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
@@ -3131,7 +3139,7 @@ async function adaptiveShell(page) {
         const meOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
           containers: ['.vk-me', '.vk-account-settings', '.vk-appearance-card'],
         })));
-        check(meOverflow.ok, `${width}px/${scale}% ${theme}: /toi has no unintended or hidden overflow (${meOverflow.reasons.join('; ')})`);
+        check(meOverflow.ok, `${width}px/${scale}% ${theme}: /me has no unintended or hidden overflow (${meOverflow.reasons.join('; ')})`);
         check(await page.eval(`document.documentElement.scrollWidth <= innerWidth`), `${width}px/${scale}% ${theme}: no horizontal overflow`);
         check(await appearanceRows(page, 'page'), `${width}px/${scale}% ${theme}: appearance choices keep whole labels and touch targets`);
         if (width < 760 && scale === 150) {
@@ -3186,7 +3194,7 @@ async function adaptiveShell(page) {
   const stressOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
     containers: ['.vk-me', '.vk-account-settings', '.vk-appearance-card'],
   })));
-  check(stressOverflow.ok, `320px / 200% stress: /toi has no clipped controls (${stressOverflow.reasons.join('; ')})`);
+  check(stressOverflow.ok, `320px / 200% stress: /me has no clipped controls (${stressOverflow.reasons.join('; ')})`);
   check(await appearanceRows(page, 'page'), '320px / 200% stress: appearance controls keep whole Vietnamese labels and 48px targets');
   await page.waitFor(`parseFloat(getComputedStyle(document.querySelector('.vk-ui-scaffold')).getPropertyValue('--vk-ui-bar-height')) === document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect().height`, 'measured bottom clearance');
   await page.eval(`scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'})`);
@@ -3197,8 +3205,8 @@ async function adaptiveShell(page) {
     textScaleLane: 'dom-override-geometry-only',
     requiredTargets: ['.vk-ui-bottom-nav', '#page-text'],
   });
-  await page.click('.vk-ui-bottom-nav a[href="/ban-viet"]');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft')`, 'mobile desk destination');
+  await page.click('.vk-ui-bottom-nav a[href="/desk"]');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'mobile desk destination');
   await page.capture('320-desk-dark-text200', {
     scenario: 'shell-desk-stress-200',
     requestedScene: { width: 320, height: 900, scale: 200, theme: 'dark' },
@@ -3206,8 +3214,8 @@ async function adaptiveShell(page) {
     requiredTargets: ['#desk-title', '#create-draft'],
   });
   await page.eval(`document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
-  await page.click('.vk-ui-bottom-nav a[href="/toi"]');
-  await page.waitFor(`location.pathname === '/toi'`, 'mobile Tôi to set Lớn 150%');
+  await page.click('.vk-ui-bottom-nav a[href="/me"]');
+  await page.waitFor(`location.pathname === '/me'`, 'mobile Tôi to set Lớn 150%');
   await waitForPageAccount(page);
   await chooseTextSize(page, 150, 'page-text');
   await page.click('.vk-ui-bottom-nav a[href="/"]');
@@ -3221,8 +3229,8 @@ async function adaptiveShell(page) {
   await page.eval("document.querySelector('.vk-explore-modes a:last-of-type').focus()");
   await page.key('Tab');
   check(await page.eval(`document.activeElement.matches('#open-tag-filters:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the filter after the final mode');
-  await page.click('.vk-ui-bottom-nav a[href="/toi"]');
-  await page.waitFor(`location.pathname === '/toi'`, 'mobile Tôi screen');
+  await page.click('.vk-ui-bottom-nav a[href="/me"]');
+  await page.waitFor(`location.pathname === '/me'`, 'mobile Tôi screen');
   await chooseTheme(page, 'system', 'page-theme');
   await chooseTextSize(page, 100, 'page-text');
   await page.eval(`scrollTo(0, 0)`);
@@ -3235,7 +3243,7 @@ async function appearanceFirstPaint(page) {
   const defaults = `!document.documentElement.dataset.theme && !document.documentElement.dataset.rail &&
     !document.documentElement.dataset.text && getComputedStyle(document.documentElement).fontSize === '16px'
     && !document.querySelector('#page-appearance, #auth-appearance')`;
-  const response = await fetch(args.base + '/toi');
+  const response = await fetch(args.base + '/me');
   const html = await response.text();
   check(response.ok && !/id="(?:auth-appearance|page-appearance|profile-trigger|navigation-expanded-appearance|profile-menu)"/.test(html),
     'SSR emits generic Account HTML and leaves appearance settings out');
@@ -3247,7 +3255,7 @@ async function appearanceFirstPaint(page) {
     for (const [width, rail, theme] of [[1100, 220, 'light'], [1099, 96, 'dark'], [760, 96, 'light'], [759, 0, 'dark'], [1440, 220, 'light'], [768, 96, 'dark'], [320, 0, 'dark']]) {
       await page.viewport(width, 900);
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-      await page.goto(args.base + '/toi');
+      await page.goto(args.base + '/me');
       check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' && ${defaults}
         && Math.abs(${RAIL_WIDTH} - ${rail}) <= 1`), `${width}px SSR before hydration ignores legacy storage and lays out contextual navigation`);
       if (width >= 760 && width < 1100) {
@@ -3258,7 +3266,7 @@ async function appearanceFirstPaint(page) {
             toggle.querySelector('[data-icon="menu"]').getClientRects().length === 1;
         })()`), 'Medium rail button and glyph match compact CSS before hydration');
       }
-      const link = width >= 760 ? RAIL_ME : '.vk-ui-bottom-nav a[href="/toi"]';
+      const link = width >= 760 ? RAIL_ME : '.vk-ui-bottom-nav a[href="/me"]';
       const label = await page.eval(`document.querySelector('meta[name="vink-sign-in"]') ? 'Đăng nhập' : 'Tài khoản'`);
       const ax = evaluateAccessibleElement(await collectElementAccessibility(page, link),
         { role: 'link', name: label, excludeSubstrings: ['TT', '•'] });
@@ -3320,8 +3328,8 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   const focusedSelection = `document.activeElement?.matches('.cm-content') && ${selected} === ${JSON.stringify(LAST_LINE)}`;
   const selectionAfterEscape = `!document.querySelector('[data-testid=leave-editor]').open && ${focusedSelection}`;
   check(await page.eval(`!document.querySelector('#editor-review-status')`), 'private draft without review history has no review link');
-  for (const destination of ['/', '/ban-viet', '/toi']) {
-    if (destination === '/toi') {
+  for (const destination of ['/', '/desk', '/me']) {
+    if (destination === '/me') {
       await page.click(RAIL_ME);
     } else {
       await page.click(`#navigation-primary a[href="${destination}"]`);
@@ -3334,7 +3342,7 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   await page.viewport(768);
   await page.click('#navigation-toggle');
   await page.waitFor(RAIL_MODAL_OPEN, 'Medium rail opens over the dirty editor');
-  await page.click('#navigation-expanded a[href="/toi"]');
+  await page.click('#navigation-expanded a[href="/me"]');
   await page.waitFor(`!${RAIL_MODAL_OPEN} && document.querySelector('[data-testid=leave-editor]').open &&
     location.pathname === '${editorPath}'`, 'Medium account link closes the rail and goes through the dirty leave guard');
   await page.key('Escape');
@@ -3478,7 +3486,7 @@ async function captureRecovery(page, state, selector) {
 async function selectChevron(page) {
   console.log('Select #135: shared geometry and native keyboard in the desk:');
   const inset16 = { icon: 16, inset: 16, reserve: 40, gap: 8 };
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#draft-sort')`, 'native sort');
   for (const theme of ['light','dark']) for (const width of [320,390,834,1440,1536]) for (const scale of [100,200]) {
     await page.viewport(width);
@@ -3578,7 +3586,7 @@ async function checkTimestampPresentation(page) {
       gate.list = {body:{drafts:stamps.map((updated_at,i)=>({work_id:`88888888-8888-4888-8888-${String(i).padStart(12,'0')}`,title:'[Time] '+i,version:i+1,updated_at}))}};
       await gate.enable();
       try {
-        await page.goto(`${args.base}/ban-viet`);
+        await page.goto(`${args.base}/desk`);
         const row = i => `document.querySelectorAll('.vk-draft-row')[${i}]`;
         const time = i => `${row(i)}?.querySelector('time')`;
         await page.waitFor(`${time(0)}?.textContent===${JSON.stringify(expected)} && ${time(1)}?.textContent==='Vừa xong'`, 'viewer calendar fixture');
@@ -3610,7 +3618,7 @@ async function checkTimestampPresentation(page) {
       gate.list = {body:{drafts:[{work_id:SAMPLE_WORK,title:'Cuối năm',version:1,updated_at:'2026-12-31T10:30:00Z'}]}};
       await gate.enable();
       try {
-        await page.goto(args.base+'/ban-viet');
+        await page.goto(args.base+'/desk');
         await page.waitFor(`document.querySelector('.vk-draft-row time')?.textContent===${JSON.stringify(expected)}`, 'same future instant in '+zone);
       } finally { await gate.disable(); }
     }
@@ -3619,7 +3627,7 @@ async function checkTimestampPresentation(page) {
     historical.list = {body:{drafts:[{work_id:'88888888-8888-4888-8888-000000000010',title:'Paris',version:1,updated_at:'1890-01-01T23:50:45Z'}]}};
     await historical.enable();
     try {
-      await page.goto(args.base+'/ban-viet');
+      await page.goto(args.base+'/desk');
       await page.waitFor("document.querySelector('.vk-draft-row time')?.textContent==='2/1/1890'", 'historical 00:09:21 offset crosses midnight');
     } finally { await historical.disable(); }
     const unavailable = await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`{
@@ -3634,7 +3642,7 @@ async function checkTimestampPresentation(page) {
       await page.goto(path);
       await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('${selected}')?.textContent.endsWith(' UTC')`, 'unavailable viewer formatter falls back to labelled UTC');
     } finally { await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:unavailable.identifier}); }
-    await page.goto(args.base+'/ban-viet/'+SAMPLE_WORK);
+    await page.goto(args.base+'/desk/'+SAMPLE_WORK);
     await page.waitFor(EDITOR_READY,'actual editor before the presentation tick');
     await holdEditorDebounce(page);
     await page.typeInBody(' Nhịp phút');
@@ -3659,7 +3667,7 @@ async function draftR6Hierarchy(page) {
     work_id: `88888888-8888-4888-8888-${String(i).padStart(12, '0')}`, title, version: 3-i, updated_at: '2026-11-09T08:42:00Z',
   }));
   const gate = new DraftGate(page); gate.list = {body:{drafts:cards}}; await gate.enable();
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length===3 && document.querySelector('#draft-scope').textContent.trim()==='Hiển thị 3 tác phẩm'`, 'compact R6 fixture');
   for (const [width, scale, theme] of [[390,100,'light'], [320,200,'dark'], [1440,100,'light'], [1280,100,'light'], [1440,200,'dark'], [1280,200,'dark']]) {
     await page.viewport(width);
@@ -3674,7 +3682,7 @@ async function draftR6Hierarchy(page) {
         getComputedStyle(list).backgroundColor==='rgba(0, 0, 0, 0)' && rows.every((row,i)=>
           getComputedStyle(row.closest('.vk-author-work')).backgroundColor!=='rgba(0, 0, 0, 0)' &&
           getComputedStyle(row.closest('.vk-author-work')).borderRadius==='20px' &&
-          row.getAttribute('href')==='/ban-viet/'+${JSON.stringify(cards)}[i].work_id &&
+          row.getAttribute('href')==='/desk/'+${JSON.stringify(cards)}[i].work_id &&
           row.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(cards)}[i].title &&
           !row.textContent.includes('Phiên bản') && getComputedStyle(row).paddingLeft===getComputedStyle(row).paddingRight &&
           row.querySelectorAll('a,button,input').length===0);
@@ -3719,10 +3727,10 @@ async function draftDashboard(page) {
   gate.holdGets = true;
   await gate.enable();
   await page.viewport(1440);
-  if (await page.eval(`location.href === ${JSON.stringify(`${args.base}/ban-viet`)}`)) {
+  if (await page.eval(`location.href === ${JSON.stringify(`${args.base}/desk`)}`)) {
     await page.reload();
   } else {
-    await page.goto(`${args.base}/ban-viet`);
+    await page.goto(`${args.base}/desk`);
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'hydrated dashboard');
   }
   const initial = await gate.next('gets');
@@ -3734,11 +3742,11 @@ async function draftDashboard(page) {
   gate.holdGets = false;
   await page.click('#retry-drafts');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, '24 loaded rows');
-  const firstHref = `/ban-viet/${cards[0].work_id}`;
+  const firstHref = `/desk/${cards[0].work_id}`;
   check(await page.eval(`!document.querySelector('#resume, #resume-title-toggle, [data-testid=draft-resume]') && document.querySelector('.vk-draft-row__link').getAttribute('href')===${JSON.stringify(firstHref)}`), 'removed resume has no replacement or disclosure; first row opens the authorized work');
   check(gate.requests.length===2 && gate.requests.every(u=>new URL(u).searchParams.get('limit')==='24'), 'failed initial read and retry each use only the page read');
   check(await page.eval(`document.querySelector('#draft-scope').textContent.trim()==='Hiển thị 24 tác phẩm' && document.querySelector('#draft-search-help').textContent === 'Theo tên bản thảo; gồm cả tác phẩm đã đăng'`), 'scope counts the visible page while search retains its description');
-  check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every((row, i) => row.querySelector('a').getAttribute('href') === '/ban-viet/' + ${JSON.stringify(cards)}[i].work_id && !row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime === '2026-11-01T08:30:00Z')`), 'every row keeps the provider work_id and raw update instant, with no visible version');
+  check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every((row, i) => row.querySelector('a').getAttribute('href') === '/desk/' + ${JSON.stringify(cards)}[i].work_id && !row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime === '2026-11-01T08:30:00Z')`), 'every row keeps the provider work_id and raw update instant, with no visible version');
   check(manuscriptRequests === 0, 'list never fetches full manuscripts (no N+1)');
   // “Đã đăng” is a filter choice, not a claim about any row in this private fixture.
   check(await page.eval(`(() => {
@@ -3783,7 +3791,7 @@ async function draftDashboard(page) {
   await page.waitFor(`!document.querySelector('.vk-draft-search').inert && document.activeElement.id === 'draft-search'`,
     'the reopened dock owns focus before Back');
   await page.eval(`history.back()`);
-  await page.waitFor(`location.pathname==='/ban-viet' && document.activeElement.id==='open-draft-search' &&
+  await page.waitFor(`location.pathname==='/desk' && document.activeElement.id==='open-draft-search' &&
     document.querySelector('.vk-draft-search').inert`, 'Back closes the private dock on its current route');
   // Back restores focus on the rendering frame. Start the independent viewport matrix
   // after that frame and Chrome's traversal, including when capture omits PNG painting.
@@ -4087,7 +4095,7 @@ async function draftDashboard(page) {
   await page.reload();
   await page.waitFor(`document.querySelector('[data-testid=desk-access]')?.textContent.includes('Phiên đăng nhập cần được kiểm tra lại')`, 'unauthenticated dashboard while fixture standing remains active');
   await captureRecovery(page, 'desk-unauthenticated', '[data-testid=desk-access]');
-  check(await page.eval(`!document.querySelector('#draft-list-title, #create-draft, #retry-drafts') && document.querySelector('[data-testid=desk-access] a').getAttribute('href').startsWith('/toi')`), '401 during an active standing goes to Account for reconciliation');
+  check(await page.eval(`!document.querySelector('#draft-list-title, #create-draft, #retry-drafts') && document.querySelector('[data-testid=desk-access] a').getAttribute('href').startsWith('/me')`), '401 during an active standing goes to Account for reconciliation');
   gate.list = { body: { drafts: cards } };
   await page.reload();
   await page.waitFor(`document.querySelector('#draft-results .vk-draft-row')`, 'list restored before a session-loss race');
@@ -4109,7 +4117,7 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelector('[data-testid=desk-access]') && !document.querySelector('#draft-list-title, #draft-results, #create-draft')`, 'F-17 session loss during refresh immediately clears the private list and create');
   await gate.fulfill(lateCreate, 201, { ...cards[0], document: { format: 'markdown', source: '' } });
   await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-  check(gate.postCount === latePosts && await page.eval(`location.pathname==='/ban-viet' && !document.querySelector('#draft-results, #create-draft')`), 'F-17 a late create acknowledgement cannot restore or navigate a denied session');
+  check(gate.postCount === latePosts && await page.eval(`location.pathname==='/desk' && !document.querySelector('#draft-results, #create-draft')`), 'F-17 a late create acknowledgement cannot restore or navigate a denied session');
   gate.holdGets = true;
   gate.list = { body: { drafts: [] } };
   await page.reload();
@@ -4150,7 +4158,7 @@ async function draftDashboard(page) {
   check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true'`), 'permission rejection requires an access recheck before another create');
   // Return to the real store for the commit + lost response case.
   gate.list = null;
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('.vk-draft-row__link')`, 'real authorized list');
   const before = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const priorSnapshot = await page.eval(`fetch('/api/v1/author/works?limit=24').then(r=>r.json())`);
@@ -4172,7 +4180,7 @@ async function draftDashboard(page) {
   gate.holdGets = false;
   await page.waitFor(`document.querySelector('[data-testid=draft-content]').getAttribute('aria-busy') === 'false'`, 'the earlier refresh settles after the lost create response');
   check(gate.droppedStatus === 201 && gate.postCount === postsBefore, 'one real POST committed and its ack was dropped without duplicate submissions');
-  check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true' && location.pathname === '/ban-viet'`), 'F-17 the earlier read cannot reconcile the uncertain POST or unlock creation');
+  check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true' && location.pathname === '/desk'`), 'F-17 the earlier read cannot reconcile the uncertain POST or unlock creation');
   check(await page.eval(`!!document.querySelector('[data-testid=create-notice] [data-panel="error:uncertain"] .vk-ui-panel__actions #reconcile-drafts')`), 'uncertain creation offers GET reconciliation in its own warning panel');
   await captureRecovery(page, 'desk-uncertain-create', '[data-testid=create-notice]');
   // Failed reconciliation must keep creation blocked.
@@ -4187,34 +4195,34 @@ async function draftDashboard(page) {
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
   check(created.length === 1 && gate.postCount === postsBefore, 'GET reconciliation found the committed draft without retrying POST');
-  check(await page.eval(`!!document.querySelector('.vk-draft-row__link[href="/ban-viet/${created[0]}"]')`), 'reconciled draft is an ordinary row');
-  const editorLink = '.vk-draft-row__link[href="/ban-viet/' + created[0] + '"]';
+  check(await page.eval(`!!document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}"]')`), 'reconciled draft is an ordinary row');
+  const editorLink = '.vk-draft-row__link[href="/desk/' + created[0] + '"]';
   for (const [width,height] of [[768,1024], [360,800], [390,844]]) {
     await page.viewport(width,height);
     check(await page.eval(`!document.querySelector(${JSON.stringify(editorLink + ' .vk-draft-row__open')})`), `#410 the editor link has no decorative arrow at ${width}×${height}`);
   }
   await page.click(editorLink + ' .vk-author-work__status');
-  await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/ban-viet/${created[0]}'`, 'row opens the real draft and its tags');
+  await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'row opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
   await page.typeAtEnd('textarea[name=title]', renamed);
   await page.key('Enter');
   await page.waitStatus('saved', 'title Enter submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('.vk-draft-row__link')`, 'return to dashboard');
-  check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/ban-viet/${created[0]}"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('.vk-draft-row__link')`, 'return to dashboard');
+  check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
   check((await (await fetch(args.base+'/api/v1/drafts/'+created[0])).json()).version===2, 'the real saved DTO version/CAS still advances without a visible version');
   // The same real row opens by keyboard and by a browser touch event, without a
   // second nested target or a tooltip/disclosure needed to read its full title.
   await page.viewport(390);
-  const realRow = '.vk-draft-row__link[href="/ban-viet/' + created[0] + '"]';
+  const realRow = '.vk-draft-row__link[href="/desk/' + created[0] + '"]';
   await page.eval(`document.querySelector(${JSON.stringify(realRow)}).focus()`);
   await page.key('Tab'); await page.key('Tab', SHIFT);
   check(await page.eval(`document.activeElement.matches(${JSON.stringify(realRow)} + ':focus-visible')`), 'recent row has visible keyboard focus');
   const { nodes: rowAX } = await page.send('Accessibility.getFullAXTree');
   check(rowAX.some(node => node.role?.value === 'link' && node.name?.value.includes(renamed)), 'recent row accessibility name retains the complete title');
   await page.key('Enter');
-  await page.waitFor(`${EDITOR_READY} && location.pathname === '/ban-viet/${created[0]}'`, 'keyboard opens the same real row');
+  await page.waitFor(`${EDITOR_READY} && location.pathname === '/desk/${created[0]}'`, 'keyboard opens the same real row');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return to the same recent row');
   const point = await page.eval(`(() => {
@@ -4225,11 +4233,11 @@ async function draftDashboard(page) {
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 1 }] });
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.waitFor(`${EDITOR_READY} && location.pathname === '/ban-viet/${created[0]}'`, 'touch opens the same real row');
+  await page.waitFor(`${EDITOR_READY} && location.pathname === '/desk/${created[0]}'`, 'touch opens the same real row');
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return after touch navigation');
-  const rowUrl = `${args.base}/ban-viet/${created[0]}`;
+  const rowUrl = `${args.base}/desk/${created[0]}`;
   const priorTargets = (await page.cdp.send('Target.getTargets')).targetInfos.map(target => target.targetId);
   await page.click(realRow, page.mod);
   let opened;
@@ -4238,7 +4246,7 @@ async function draftDashboard(page) {
     opened = targetInfos.find(target => target.type === 'page' && target.url === rowUrl && !priorTargets.includes(target.targetId));
     if (!opened) await sleep(100);
   }
-  check(opened && await page.eval(`location.pathname === '/ban-viet'`), 'modifier-click opens the same draft in a new tab, leaving the Desk in place');
+  check(opened && await page.eval(`location.pathname === '/desk'`), 'modifier-click opens the same draft in a new tab, leaving the Desk in place');
   await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
   await page.viewport(1440);
   await page.click('#create-draft');
@@ -4624,7 +4632,7 @@ async function editorChrome(page) {
   await editorWriting(page, { args, check, setEditorScene, captureEditorScene, editorTarget, fitsEditorAction });
   console.log('editor chrome: reflow, save races and recovery:');
   await page.viewport(1440);
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'desk for editor chrome');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'chrome draft');
@@ -5154,13 +5162,13 @@ async function editorChrome(page) {
   await page.waitFor(EDITOR_READY, 'chrome editor reloaded');
   check((await page.draft(workId)).title === title && paragraphs((await page.draft(workId)).document).length === 9, 'long title and poetry survive explicit recovery and reload');
   await page.click('.vk-editor-heading__back');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft')`, 'clean editor leaves before Forward scenario');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'clean editor leaves before Forward scenario');
   await page.eval(`history.back()`);
-  await page.waitFor(`location.pathname === '/ban-viet/${workId}' && ${EDITOR_READY}`, 'Back reopens the clean editor');
+  await page.waitFor(`location.pathname === '/desk/${workId}' && ${EDITOR_READY}`, 'Back reopens the clean editor');
   await page.typeInBody(' Chữ mới trước nút Tiến.');
   await page.eval(`history.forward()`);
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'Forward is held while dirty');
-  check(await page.eval(`location.pathname === '/ban-viet/${workId}'`), 'Forward restores the editor URL before the router leaves');
+  check(await page.eval(`location.pathname === '/desk/${workId}'`), 'Forward restores the editor URL before the router leaves');
   await page.click('#leave-stay');
   check((await page.body()).endsWith('Chữ mới trước nút Tiến.'), 'Stay after Forward keeps the local text');
   await page.click('#save');
@@ -5253,10 +5261,10 @@ async function editorChrome(page) {
   check(fitsEditorAction(await editorTarget(page, '#discard-confirm')) &&
     (await editorTarget(page, '#discard-confirm')).focused, 'Tab reveals confirmation before a destructive activation');
   await page.key('Enter');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft')`, 'discard left the editor');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'discard left the editor');
   await page.send('Fetch.continueRequest', { requestId: heldRead });
   await sleep(700);
-  check(postDiscardWrites === 0 && await page.eval(`location.pathname === '/ban-viet'`), 'late reconciliation cannot start PUT or navigate after discard');
+  check(postDiscardWrites === 0 && await page.eval(`location.pathname === '/desk'`), 'late reconciliation cannot start PUT or navigate after discard');
   await page.send('Fetch.disable');
   page.cdp.listeners = page.cdp.listeners.filter(item => item !== holdRead);
   check((await page.draft(workId)).version === beforeDiscard.version, 'discard before PUT leaves the server version unchanged');
@@ -5299,13 +5307,13 @@ async function editorChrome(page) {
   await page.click('#leave-discard');
   await page.waitFor(`document.querySelector('#discard-confirm')`, 'explicit discard confirmation before disposal');
   await page.click('#discard-confirm');
-  await page.waitFor(`location.pathname==='/ban-viet' && document.querySelector('#create-draft')`, 'disposed old editor');
+  await page.waitFor(`location.pathname==='/desk' && document.querySelector('#create-draft')`, 'disposed old editor');
   await page.click('#create-draft'); await page.waitFor(EDITOR_READY, 'new draft before old ACK');
   const nextWork = await page.eval(`location.pathname.split('/').pop()`);
   await page.eval(`document.querySelector('#draft-title').focus(); window.__newDraftTitle=document.activeElement`);
   await disposedGate.release(disposedAck);
   await sleep(700);
-  check(nextWork!==disposedWork && await page.eval(`location.pathname==='/ban-viet/${nextWork}' && document.activeElement===__newDraftTitle && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal title focus or open tools in a new draft');
+  check(nextWork!==disposedWork && await page.eval(`location.pathname==='/desk/${nextWork}' && document.activeElement===__newDraftTitle && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal title focus or open tools in a new draft');
   await disposedGate.disable();
   // The rest of mainPhase uses the desktop rail after opening a fresh reader document.
   await page.viewport(1440);
@@ -5405,7 +5413,7 @@ async function appearanceShellPhase(page) {
   // The nav matrix persists its last page-theme choice; later main steps start from the
   // system preference that adaptiveShell restored, not from a leaked explicit theme.
   await page.viewport(1440, 900);
-  await page.goto(args.base + '/toi');
+  await page.goto(args.base + '/me');
   await chooseTheme(page, 'system', 'page-theme');
   await page.eval(`document.documentElement.style.fontSize = ''; scrollTo(0, 0)`);
 }
@@ -5484,11 +5492,11 @@ async function editorPhase(page) {
   }
   console.log('client navigation and draft creation:');
   await page.eval(`window.__vinkNavigation = 'kept'`);
-  await page.click('#navigation-primary a[href="/ban-viet"]');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('#create-draft')`, 'desk list');
+  await page.click('#navigation-primary a[href="/desk"]');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'desk list');
   check(await page.eval(`window.__vinkNavigation === 'kept'`), 'navigation stayed in the hydrated app (no full reload)');
   await page.click('#create-draft');
-  await page.waitFor(`/^\\/ban-viet\\/[0-9a-f-]{36}$/.test(location.pathname) && ${EDITOR_READY} && ${TAGS_READY}`, 'new draft editor and tags');
+  await page.waitFor(`/^\\/desk\\/[0-9a-f-]{36}$/.test(location.pathname) && ${EDITOR_READY} && ${TAGS_READY}`, 'new draft editor and tags');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
   check((await page.status()) === 'saved', 'new draft starts saved at version 1');
 
@@ -5560,7 +5568,7 @@ async function editorPhase(page) {
   await page.click('#navigation-toggle');
   await page.click(RAIL_ME);
   await page.waitFor(`document.querySelector('[data-testid=leave-editor]').open`, 'profile navigation from a conflicted editor uses the guard');
-  check(await page.eval(`location.pathname === '/ban-viet/${workId}' && document.querySelector('.cm-editor').__appearanceConflictView === 'kept'`) && (await page.body()) === BODY + TAIL && (await page.status()) === 'conflict', 'rail toggles and guarded Tôi navigation retain the conflicted editor and text');
+  check(await page.eval(`location.pathname === '/desk/${workId}' && document.querySelector('.cm-editor').__appearanceConflictView === 'kept'`) && (await page.body()) === BODY + TAIL && (await page.status()) === 'conflict', 'rail toggles and guarded Tôi navigation retain the conflicted editor and text');
   await page.key('Escape');
   await openTextConflict(page);
   await page.click('#keep-mine');
@@ -5569,9 +5577,9 @@ async function editorPhase(page) {
   check(final.version === 4 && final.title === TITLE, 'author chose to keep local text: version 4');
 
   console.log('confirmed text leaves without asking; reopening through the app:');
-  const editorPath = `/ban-viet/${workId}`;
+  const editorPath = `/desk/${workId}`;
   await page.click('.vk-editor-heading__back');
-  await page.waitFor(`location.pathname === '/ban-viet' && document.querySelector('a[href="${editorPath}"]')`, 'desk list');
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('a[href="${editorPath}"]')`, 'desk list');
   check(!(await page.dialogOpen('leave-editor')), 'no leave dialog for server-confirmed text');
   await page.click(`a[href="${editorPath}"]`);
   await page.waitFor(`location.pathname === '${editorPath}' && ${EDITOR_READY}`, 'editor reopened');
@@ -5666,7 +5674,7 @@ async function editorPhase(page) {
     await page.eval(`document.querySelector('[data-testid=leave-editor]').dispatchEvent(new Event('close'))`);
     check(await page.eval(`document.querySelector('[data-testid=leave-editor]').open`), 'queued close from a previous dialog cannot dismiss the reopened leave intent');
     await page.click('#leave-save');
-    await page.waitFor(`location.pathname === '/ban-viet'`, 'save and leave');
+    await page.waitFor(`location.pathname === '/desk'`, 'save and leave');
     const afterLeave = await page.draft(workId);
     check(afterLeave.version === 6 && paragraphs(afterLeave.document).at(-1).lines.at(-1) === `${LAST_LINE} Thêm Lui lại.`, 'left only after the server confirmed the latest text (version 6)');
 
@@ -5715,7 +5723,7 @@ async function editorPhase(page) {
     check(await page.eval(`document.activeElement?.id === 'discard-back'`), 'confirmation focuses “Quay lại”, not the loss');
     await page.click('#discard-confirm');
     await page.waitFor(`location.pathname === '/'`, 'left without saving');
-    await page.click('#navigation-primary a[href="/ban-viet"]');
+    await page.click('#navigation-primary a[href="/desk"]');
     await page.waitFor(`document.querySelector('#draft-search') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, 'desk first page');
     // Other tests create more than one page. Find the intended draft through the real query.
     const otherDraft = await page.draft(SAMPLE_WORK);
@@ -5723,13 +5731,13 @@ async function editorPhase(page) {
     await page.eval(`document.querySelector('#draft-search').focus(); document.querySelector('#draft-search').select()`);
     await page.send('Input.insertText', { text: otherDraft.title });
     await page.key('Enter');
-    await page.waitFor(`document.querySelector('a[href="/ban-viet/${SAMPLE_WORK}"]')`, 'desk list');
-    await page.click(`a[href="/ban-viet/${SAMPLE_WORK}"]`);
-    await page.waitFor(`location.pathname === '/ban-viet/${SAMPLE_WORK}' && ${EDITOR_READY}`, 'another draft');
+    await page.waitFor(`document.querySelector('a[href="/desk/${SAMPLE_WORK}"]')`, 'desk list');
+    await page.click(`a[href="/desk/${SAMPLE_WORK}"]`);
+    await page.waitFor(`location.pathname === '/desk/${SAMPLE_WORK}' && ${EDITOR_READY}`, 'another draft');
     await page.typeInBody(' Bản khác.');
     await gate.release(late);
     await sleep(1000);
-    check((await page.eval(`location.pathname`)) === `/ban-viet/${SAMPLE_WORK}`, 'the late acknowledgement did not navigate again');
+    check((await page.eval(`location.pathname`)) === `/desk/${SAMPLE_WORK}`, 'the late acknowledgement did not navigate again');
     check((await page.status()) === 'unsaved', 'nor marked the other draft saved');
   } finally {
     await gate.disable();
@@ -5743,7 +5751,7 @@ async function editorPhase(page) {
 async function editorFormatPhase(page) {
   if (args.phase !== 'main') {
     await page.viewport(1440, 900);
-    await page.goto(`${args.base}/ban-viet`);
+    await page.goto(`${args.base}/desk`);
     await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'hydrated Desk before opening format fixtures');
   }
   await deskBudget(page, { args, check });
@@ -5790,7 +5798,7 @@ async function deskRefusesLossyOpen(page) {
       return { id: draft.work_id, status: put.status };
     })()`);
     check(created.status === 200, 'Markdown draft saved through the API');
-    await page.goto(`${args.base}/ban-viet/${created.id}`);
+    await page.goto(`${args.base}/desk/${created.id}`);
     await page.waitFor(EDITOR_READY, 'Markdown draft opens in Bàn viết');
     const mdDiag = await page.eval(`(() => ({
       unavailable: Boolean(document.querySelector('[data-testid=desk-format-unavailable]')),
@@ -5817,7 +5825,7 @@ async function deskRefusesLossyOpen(page) {
       return { id: draft.work_id, status: put.status };
     })()`);
     check(created.status === 200, 'CRLF draft saved through the API');
-    await page.goto(`${args.base}/ban-viet/${created.id}`);
+    await page.goto(`${args.base}/desk/${created.id}`);
     await page.waitFor(`document.querySelector('[data-testid=desk-format-unavailable]')`, 'CRLF stop state');
     check(!(await page.eval(`!!document.querySelector('.cm-content')`)), 'CRLF: no editor, so nothing can be re-saved');
     const stored = await page.draft(created.id);
@@ -5836,7 +5844,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   console.log('editor live preview (#256), outline (#257), format picker (#262) & send/save button:');
   const cmView = `document.querySelector('.cm-content').cmTile.root.view`;
   await page.viewport(1440, 900);
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft') && document.querySelector('#create-draft-format') && document.documentElement.dataset.hydrated === 'true'`, 'desk index with format selector');
   check(await page.eval(`Boolean(document.querySelector('#create-draft-format').closest('[data-select-variant="inset-16"]'))`), '#create-draft-format uses SelectVariant::Inset16');
   await page.eval(`const sel = document.querySelector('#create-draft-format'); sel.value = 'markdown'; sel.dispatchEvent(new Event('change', { bubbles: true }))`);
@@ -6174,7 +6182,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.click('#leave-discard');
   await page.waitFor("document.activeElement?.id === 'discard-back'", 'discard confirmation ready');
   await page.click('#discard-confirm');
-  await page.waitFor("location.pathname === '/ban-viet'", 'discard kept the newer server version');
+  await page.waitFor("location.pathname === '/desk'", 'discard kept the newer server version');
   // A browser Back can dispose a clean editor even while a conversion's reply is in transit.
   const newDraft = async () => {
     await page.waitFor("document.querySelector('#create-draft') && document.querySelector('#create-draft-format')", 'draft creation ready');
@@ -6191,7 +6199,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
     await page.click('#format-convert-apply');
     const held = await lateReply.next();
     await page.eval('window.__conversionPage = true; history.back()');
-    await page.waitFor("location.pathname === '/ban-viet' && !document.querySelector('.cm-editor')", 'conversion owner disposed');
+    await page.waitFor("location.pathname === '/desk' && !document.querySelector('.cm-editor')", 'conversion owner disposed');
     const nextWork = await newDraft();
     await page.typeInBody('Văn bản đang viết.');
     await page.waitStatus('unsaved');
@@ -6213,12 +6221,12 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.viewport(1440);
   await page.click(RAIL_ME);
   await waitForPageAccount(page);
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-text input:checked')`, 'Tôi opens from the saved editor');
+  await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text input:checked')`, 'Cài đặt opens from the saved editor');
   try {
     for (const scale of [100, 150]) {
       await chooseTextSize(page, scale);
       await page.viewport(1023, 900);
-      await page.goto(`${args.base}/ban-viet/${closingWork}`);
+      await page.goto(`${args.base}/desk/${closingWork}`);
       await page.waitFor(`${EDITOR_READY} && document.querySelector('#editor-tab-outline')`, 'saved Markdown opens with the chosen text preference');
       await openPanel(page, 'outline');
       for (const width of [1023, 1024]) {
@@ -6244,12 +6252,12 @@ async function markdownLivePreviewAndFormatPicker(page) {
       await page.viewport(1440);
       await page.click(RAIL_ME);
       await waitForPageAccount(page);
-      await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-text input:checked')`, 'return to Tôi from the saved Markdown draft');
+      await page.waitFor(`location.pathname === '/settings' && document.querySelector('#page-text input:checked')`, 'return to Cài đặt from the saved Markdown draft');
     }
   } finally {
-    if (await page.eval("location.pathname !== '/toi'")) {
+    if (await page.eval("location.pathname !== '/settings' && location.pathname !== '/me'")) {
       await page.viewport(1440);
-      await page.goto(`${args.base}/toi`);
+      await page.goto(`${args.base}/settings`);
     }
     await waitForPageAccount(page);
     await chooseTextSize(page, 100);
@@ -6395,7 +6403,7 @@ async function checkTopicSearchRecovery(page) {
  * Đô thị). Tag saves are real writes; every outcome is read back from the server. */
 async function draftTags(page, workId) {
   console.log('draft tags: real catalog, metadata-only leave guard, IME, save/reload, conflict, lost ACK:');
-  const editorPath = `/ban-viet/${workId}`;
+  const editorPath = `/desk/${workId}`;
   // The previous step leaves another draft with unsaved text on purpose; accept only that
   // browser unload prompt to load this editor without writing the other draft.
   const acceptUnload = (message) => {
@@ -6723,7 +6731,7 @@ async function draftTags(page, workId) {
   await page.waitFor(`document.querySelector('[data-testid=leave-editor]').open`, 'leave dialog for text and tags');
   check((await page.eval(`document.querySelector('#leave-editor-context').textContent`)).includes('Chữ và thẻ'), 'the dialog names both parts');
   await page.click('#leave-save');
-  await page.waitFor(`location.pathname === '/ban-viet'`, 'left after both saves');
+  await page.waitFor(`location.pathname === '/desk'`, 'left after both saves');
   stored = await draftTagsOf(page, workId);
   const text = await page.draft(workId);
   check(stored.version === 6 && stored.themes.map((t) => t.label).join() === 'Đô thị' && text.version === textVersion + 1 && paragraphs(text.document).at(-1).lines.at(-1).endsWith(' Cùng thẻ.'), 'left only after the text and the tags were both confirmed');
@@ -7979,7 +7987,7 @@ async function captureDiscussionMatrix(page, name, anchor, boundary) {
 
 async function prepareRestartPhase(page) {
   await page.viewport(1440, 900);
-  await page.goto(`${args.base}/ban-viet`);
+  await page.goto(`${args.base}/desk`);
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#create-draft')", 'restart fixture Desk');
   await page.click('#create-draft');
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY}`, 'new restart fixture draft');
@@ -8009,7 +8017,7 @@ async function afterRestartPhase(page) {
   const state = JSON.parse(readFileSync(args.state, 'utf8'));
   console.log('after server restart:');
   await publicFilterRecovery(page, { args, check }, 'đô-thị', 'retired');
-  await page.goto(`${args.base}/ban-viet/${state.workId}`);
+  await page.goto(`${args.base}/desk/${state.workId}`);
   await page.waitFor(`${EDITOR_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor');
   check((await page.body()) === state.text, 'confirmed text survived the restart');
   check((await page.eval(`document.querySelector('textarea[name=title]').value`)) === state.title, 'title survived the restart');
@@ -8108,7 +8116,7 @@ try {
     ]}};
     await gate.enable();
     try {
-      await page.goto(args.base+'/ban-viet');
+      await page.goto(args.base+'/desk');
       await page.waitFor("document.querySelectorAll('.vk-draft-row time').length===2 && !document.querySelector('.vk-draft-row time').innerText.includes('UTC')", 'Desk local presentation');
       await page.capture('time-desk',{scenario:'#619',target:'.vk-draft-row time'});
     } finally { await gate.disable(); }
@@ -8205,7 +8213,7 @@ try {
   else if (args.phase === 'bottom-navigation') await bottomNavigationRegression(page);
   else if (args.phase === 'appearance') await adaptiveShell(page);
   else if (args.phase === 'first-paint') {
-    await page.goto(`${args.base}/toi`);
+    await page.goto(`${args.base}/me`);
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'appearance hydration');
     await appearanceFirstPaint(page);
   }

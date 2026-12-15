@@ -39,7 +39,7 @@ export async function deskStartup(page, {args, check, newPage}) {
   const latency = Number(args.latency ?? 180);
   const runs = Number(args.runs ?? 10);
   const cpu = Number(args.cpu ?? 1);
-  const url = args.base + '/ban-viet';
+  const url = args.base + '/desk';
   const prepare = async (tab) => {
     await tab.send('Page.addScriptToEvaluateOnNewDocument', {source: setup});
     await tab.send('Emulation.setCPUThrottlingRate', {rate: cpu});
@@ -87,7 +87,7 @@ export async function deskStartup(page, {args, check, newPage}) {
       const scan = () => { if (!deskSpa.ready && ${ROW}) { deskSpa.ready = performance.now(); observer.disconnect(); } };
       const observer = new MutationObserver(scan);
       observer.observe(document, {childList: true, subtree: true});
-      document.querySelector('.vk-ui-rail a[href="/ban-viet"], .vk-ui-bottom-nav a[href="/ban-viet"]').click();
+      document.querySelector('.vk-ui-rail a[href="/desk"], .vk-ui-bottom-nav a[href="/desk"]').click();
       return deskSpa.start;
     })()`);
     await page.waitFor(`window.deskSpa?.ready`, 'Desk list after SPA navigation');

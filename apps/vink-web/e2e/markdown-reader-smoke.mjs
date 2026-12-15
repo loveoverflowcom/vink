@@ -190,10 +190,10 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     check(firstMetadata.status === 200, 'the author saves the first tag projection');
 
     const publicBefore = await request(admin, readerAPI, { etag: '*' });
-    const draftHtml = await request(author, '/ban-viet/' + work);
+    const draftHtml = await request(author, '/desk/' + work);
     check(publicBefore.status === 404 && publicBefore.cache === 'no-store' && !publicBefore.etag, 'a private Markdown work has no public validator');
     check(!draftHtml.text.includes(poem.title) && !draftHtml.text.includes(networkHost), 'the private draft is absent from SSR and hydration strings');
-    await page.goto(author + '/ban-viet/' + work);
+    await page.goto(author + '/desk/' + work);
     await page.waitFor(`${ready} && document.querySelector('.cm-content')`, 'real Markdown editor');
     check(!draftHtml.text.includes('id="draft-preview"') && !draftHtml.text.includes('id="preview"')
       && await page.eval("!document.querySelector('#preview, #draft-preview') && document.querySelector('.cm-content').textContent.includes('Lời đề')"),
@@ -296,12 +296,12 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const draftOnlySearch = await request(reviewer, '/api/v1/works?q=' + encodeURIComponent(privateTitle));
     check(!draftOnlySearch.data.works.some(card => card.work_id === work), 'public search cannot match a draft H1');
 
-    await page.goto(author + '/ban-viet');
+    await page.goto(author + '/desk');
     await page.waitFor(`${ready} && document.querySelector('#draft-search')`, 'Desk search');
     await page.click('#open-draft-search');
     await page.typeAtEnd('#draft-search', privateTitle);
     await page.click('.vk-draft-search button[type=submit]');
-    const deskRow = `[data-testid="draft-row"] a[href="/ban-viet/${work}"]`;
+    const deskRow = `[data-testid="draft-row"] a[href="/desk/${work}"]`;
     await page.waitFor(`document.querySelector(${JSON.stringify(deskRow)})?.textContent.includes(${JSON.stringify(privateTitle)})`, 'Desk search shows the later draft title');
 
     const r2 = await capture(edited.data.version, changedTags.data.version, 'markdown-reader-r2');
@@ -309,7 +309,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const publicState = await request(author, workApi + '/publication/state');
     const resubmitted = await submit(r2.data.revision_id, publicState.data.generation, 'markdown-reader-submit-r2');
     check(resubmitted.status === 200 && (await request(reviewer, readerAPI, { etag: live.etag })).status === 304, 'r1 remains current while r2 waits for a decision');
-    await page.goto(author + '/ban-viet');
+    await page.goto(author + '/desk');
     const reviewTrigger = `#desk-review-trigger-${work}`;
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for r2 pending');
     await page.click(reviewTrigger);
@@ -334,7 +334,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     check(r8.title[0] === '14px' && r8.title[1] === '600' && r8.titleMuted && r8.status[0] === '24px' && r8.status[1] === '600'
       && r8.label === 'Chờ duyệt' && r8.ordered && !r8.decided && !r8.tile && r8.heading === 'H3' && !r8.leaked,
       `#1003 AC-01 the dialog leads with the result; its title is a 14/600 muted label ${JSON.stringify(r8)}`);
-    check(r8.submitted === `/ban-viet/${work}/ban/${r2.data.revision_id}` && r8.publicPage === `/tac-pham/${work}`
+    check(r8.submitted === `/desk/${work}/revisions/${r2.data.revision_id}` && r8.publicPage === `/tac-pham/${work}`
       && r8.publication.startsWith('Một bản khác đang công khai') && !r8.publication.includes('bản này') && !r8.edit,
       `#1003 AC-02/03 Xem bản đã gửi names r2, the Reader link follows the r1 pointer, a pending result offers no Sửa bài ${JSON.stringify(r8)}`);
     const pointerFocus = await reviewTitleFocus(page);
@@ -402,7 +402,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       && changed.data.revision_id === r2.data.revision_id && changed.data.title === privateTitle
       && changed.data.document.source === changedSource && changed.data.tags[0].tag_id === nextTag.tag_id,
     'a new public pointer changes JSON and keeps the stable URL');
-    await page.goto(author + '/ban-viet');
+    await page.goto(author + '/desk');
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row with the long real decision message');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 Desk long decision message');
@@ -428,7 +428,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       check, request, author, reviewer, work, r1: r1.data.revision_id, r2: r2.data.revision_id,
       poem, privateTitle, firstTag, nextTag, network,
     });
-    await page.goto(author + '/ban-viet');
+    await page.goto(author + '/desk');
     await page.waitFor(`document.querySelector('${reviewTrigger}')`, '#706 Desk row for three real revisions');
     await page.click(reviewTrigger);
     await page.waitFor(`document.querySelector('${historyToggle}')`, '#706 multi-revision Desk history');
@@ -441,7 +441,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       `#706 same-day revision groups preserve messages and newest-first order ${JSON.stringify(groups)}`);
     check(groups[0].includes('Công khai') && !groups[1].includes('Công khai') &&
       entries[0].revision === r2.data.revision_id && entries[1].revision === r1.data.revision_id &&
-      entries[0].link === `/ban-viet/${work}/ban/${r2.data.revision_id}` && entries[1].link === `/ban-viet/${work}/ban/${r1.data.revision_id}` &&
+      entries[0].link === `/desk/${work}/revisions/${r2.data.revision_id}` && entries[1].link === `/desk/${work}/revisions/${r1.data.revision_id}` &&
       groups.every(text => text.includes('Đã duyệt') && text.includes('Quyết định lúc') && text.includes('Xem bản này') &&
         ![work, r1.data.revision_id, r2.data.revision_id, privateTitle, poem.title].some(value => text.includes(value)) && !/Quyết định\s+\d/.test(text)),
       `#894/#1003 AC-02 history marks the actual public revision and links each row to its own revision without raw IDs ${JSON.stringify(entries)}`);
@@ -463,7 +463,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       `#1000 a keyboard press on the row keeps a >=3:1 title ring ${JSON.stringify(keyboardFocus)}`);
     await page.key('Escape');
     await page.waitFor(`location.search === '' && document.activeElement?.matches('${reviewTrigger}')`, '#1000 Escape returns focus to the row after a keyboard open');
-    await page.goto(`${author}/ban-viet?review=${work}`);
+    await page.goto(`${author}/desk?review=${work}`);
     await page.waitFor(`document.activeElement?.matches('#desk-review[open] .vk-ui-dialog__title')`, '#1000 a direct review link opens the dialog');
     const unknownFocus = await reviewTitleFocus(page);
     check(unknownFocus?.modality === 'pointer' && unknownFocus.outline === 'none',
@@ -477,20 +477,20 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     })()`), '#1000 the first Tab after an unknown-modality open shows the ring on the next control');
     await page.key('Escape');
     await page.waitFor(`!document.querySelector('#desk-review[open]') && location.search === ''`, '#1000 Escape closes the direct-link review');
-    await page.goto(`${author}/ban-viet?review=${work}`);
+    await page.goto(`${author}/desk?review=${work}`);
     await page.waitFor(`document.querySelector('#desk-review[open] #review-submitted')`, '#1003 the dialog links its submitted revision');
     await page.click('#review-submitted');
-    await page.waitFor(`location.pathname === '/ban-viet/${work}/ban/${r3.data.revision_id}' && document.querySelector('#submitted-content')?.dataset.revision === ${JSON.stringify(r3.data.revision_id)}`,
+    await page.waitFor(`location.pathname === '/desk/${work}/revisions/${r3.data.revision_id}' && document.querySelector('#submitted-content')?.dataset.revision === ${JSON.stringify(r3.data.revision_id)}`,
       '#1003 AC-02 Xem bản đã gửi opens the revision on view');
     await page.eval('history.back()');
     await page.waitFor(`document.querySelector('#desk-review[open] ${historyToggle}')`, '#1003 Back reopens the dialog');
     await page.click(historyToggle);
     await page.click(`${deskHistory} .vk-review-history__entry[data-review-revision="${r1.data.revision_id}"] .vk-review-history__link a`);
-    await page.waitFor(`location.pathname === '/ban-viet/${work}/ban/${r1.data.revision_id}' && document.querySelector('#submitted-content')?.dataset.revision === ${JSON.stringify(r1.data.revision_id)}`,
+    await page.waitFor(`location.pathname === '/desk/${work}/revisions/${r1.data.revision_id}' && document.querySelector('#submitted-content')?.dataset.revision === ${JSON.stringify(r1.data.revision_id)}`,
       '#1003 AC-02 Xem bản này opens the history row\'s own revision');
     const secondDecision = authorReview.data.decisions.find(item => item.revision_id === r2.data.revision_id && item.is_current);
     check(Number.isSafeInteger(secondDecision?.decision_version), '#706 exact r2 decision version comes from owner review');
-    await page.goto(`${author}/ban-viet?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);
+    await page.goto(`${author}/desk?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);
     await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 exact long decision message');
     await reviewMessageMatrix(page, check, longReason, 'exact');
     await page.goto(reviewer + readerPath);

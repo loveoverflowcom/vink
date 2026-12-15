@@ -219,10 +219,10 @@ export async function enterAdmin(page, ctx, address, penName) {
 }
 
 export async function newDraft(page, base, title, body) {
-  await page.goto(`${base}/ban-viet`);
+  await page.goto(`${base}/desk`);
   await page.waitFor(`${HYDRATED} && ${q('#create-draft')}`, 'the desk');
   await page.click('#create-draft');
-  await page.waitFor(`location.pathname.startsWith('/ban-viet/') && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')`, 'the editor with its publication region');
+  await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')`, 'the editor with its publication region');
   const work = await page.eval(`location.pathname.split('/').pop()`);
   await fill(page, '#draft-title', title);
   await page.typeInBody(body);
@@ -233,7 +233,7 @@ export async function newDraft(page, base, title, body) {
 async function submissionStructure(author, base, check) {
   let pending;
   for (const format of ['default', 'markdown']) {
-    await author.goto(base + '/ban-viet');
+    await author.goto(base + '/desk');
     await author.waitFor(HYDRATED + " && document.querySelector('#create-draft-format')", 'draft format');
     await author.eval(`const select = document.querySelector('#create-draft-format'); select.value = ${JSON.stringify(format)}; select.dispatchEvent(new Event('change', {bubbles:true}))`);
     await author.click('#create-draft');
@@ -326,7 +326,7 @@ async function retiredRoutes(page, base, role, check) {
   const panel = '[data-panel="error:not-found"]';
   const reads = new Wire(page);
   try {
-    await page.goto(base + '/toi');
+    await page.goto(base + '/me');
     await page.waitFor(HYDRATED, 'account hydration');
     for (const path of ['/kiem-duyet', '/kiem-duyet/ca/' + id, '/kiem-duyet/phan-doi/' + id]) {
       const direct = await page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({ status: r.status, html: await r.text() }))`);
@@ -940,7 +940,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   check(await author.eval(`document.querySelector('#editor-review-status')?.textContent.includes('kiểm duyệt')`), 'the link to Desk review stays in the region');
 
   await literaryPopulated(author, { base, call, check, fixtures, published: work, pending, principal: principalA });
-  await author.goto(`${base}/ban-viet/${work}`);
+  await author.goto(`${base}/desk/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
   check(await author.body() === BODY_1, 'reopening restores the exact Vietnamese combining marks and blank line');
   check(await author.eval(`document.querySelector('#editor-heading')?.textContent === 'Chỉnh sửa bài viết'
@@ -978,7 +978,7 @@ async function readsAfterSession({ author, base, editorPath, check }) {
 
 async function rest(env) {
   const { author, mod, work, r1, base, check, openPage } = env;
-  const editorPath = `/ban-viet/${work}`;
+  const editorPath = `/desk/${work}`;
   const reopen = async (page) => {
     // Leaving a page that still holds unsaved text raises the browser's own unload prompt;
     // this scenario leaves on purpose (the text it wrote is already checked), so accept only that.
@@ -1014,7 +1014,7 @@ async function rest(env) {
   check(rejected.revisions.find((revision) => revision.revision_id === r2)?.moderation === 'rejected' &&
     rejected.pointer?.revision_id === r1 && (await publicRead(base, work)).body.revision_id === r1,
     'r2 is rejected while r1 remains the public revision');
-  const deskReview = `/ban-viet?review=${work}`;
+  const deskReview = `/desk?review=${work}`;
   check(await author.eval(`document.querySelector('#editor-review-status')?.getAttribute('href') === '${deskReview}'`), 'the Editor links to the selected work in Desk');
   await author.click('#editor-review-status');
   await author.waitFor(`location.pathname + location.search === '${deskReview}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal-"]') && !document.querySelector('[id^="appeal-reason-"]')`, 'the Desk dialog offers the appeal without an open reason field');
@@ -1048,11 +1048,11 @@ async function rest(env) {
   }
   await author.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đang xem xét lại') && !document.querySelector('[id^="file-appeal-"],[id^="start-appeal-"],[id^="appeal-reason-"]')`, 'the receipt shows the appeal and removes the duplicate action');
   await author.click('#desk-review-close');
-  await author.waitFor(`location.pathname === '/ban-viet' && location.search === '' && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
+  await author.waitFor(`location.pathname === '/desk' && location.search === '' && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
   try {
     const trigger = `#desk-review-trigger-${work}`;
-    await author.goto(`${base}/ban-viet`);
+    await author.goto(`${base}/desk`);
     await author.waitFor(`document.querySelector('${trigger}')`, 'the work has its own review trigger');
     const countDetails = () => wire.count('GET', '/publication/review') +
       wire.count('GET', '/publication/state') +
@@ -1526,13 +1526,13 @@ async function sessions({ author, work, base, check, openPage, reopen, ctx }) {
 
   // A real answer that arrives after the session ended in another tab.
   const other = await openPage();
-  await other.goto(`${base}/toi`);
+  await other.goto(`${base}/me`);
   await other.waitFor(`${HYDRATED_EXPR} && ${STANDING} === 'active'`, 'the same account in a second tab');
   const detailTab = await openPage();
   const detailWire = new Wire(detailTab);
   detailWire.holdResponse = { method: 'GET', suffix: '/publication/review' };
   await detailWire.enable();
-  await detailTab.goto(`${base}/ban-viet?review=${work}`);
+  await detailTab.goto(`${base}/desk?review=${work}`);
   await detailWire.heldAnswer();
   // Keep this edit dirty while the publication refresh waits out its cooldown.
   await holdEditorDebounce(author);
@@ -1579,6 +1579,6 @@ async function sessions({ author, work, base, check, openPage, reopen, ctx }) {
   await detailTab.send('Page.close');
   const foreign = await call(other, `/api/v1/works/${work}/publication/state`);
   check(foreign.status === 404 && foreign.cache === 'no-store', 'the other account asking for the author’s state gets 404 no-store');
-  const html = await (await fetch(`${base}/ban-viet/${work}`)).text();
+  const html = await (await fetch(`${base}/desk/${work}`)).text();
   check(!html.includes(title) && !html.includes('Đang công khai') && !html.includes('audience'), 'the server-rendered editor carries no publication state or private text');
 }

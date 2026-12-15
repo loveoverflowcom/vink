@@ -412,7 +412,9 @@ async fn draft_cursor_never_supplies_authority_and_http_preserves_legacy_privacy
     assert_eq!(cache.as_deref(), Some("no-store"));
     assert_eq!(json(&body)["drafts"], json!([]));
     assert!(json(&body).get("next_cursor").is_none());
-    let (_, _, body) = call(&app, "GET", "/ban-viet", author, None, None).await;
+    let (status, cache, body) = call(&app, "GET", "/desk", author, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cache.as_deref(), Some("no-store"));
     assert!(!body.contains("Bản cũ duy nhất") && !body.contains("PRIVATE-MANUSCRIPT"));
 }
 

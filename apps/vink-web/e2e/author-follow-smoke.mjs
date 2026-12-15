@@ -316,9 +316,8 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
 }
 
 async function relationshipR6Layouts(page, base, handle, {check, chooseAppearance}) {
-  const account = base + '/toi';
   const openAppearance = async () => {
-    await page.goto(account + '?quan-ly=cai-dat');
+    await page.goto(base + '/settings');
     await page.waitFor(q('#page-appearance'), 'member appearance controls ready');
   };
   await page.send('Page.bringToFront');
@@ -709,7 +708,7 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
   await assertPrivate(other, 'Member before opening');
   await page.goto(base + profile);
   await page.waitFor(q(indicator + '[data-visibility=self] [data-icon=lock-outline]'), 'owner sees the confirmed lock');
-  await page.goto(base + '/toi/chinh-ho-so#quyen-rieng-tu');
+  await page.goto(base + '/me/edit#quyen-rieng-tu');
   await page.send('Page.bringToFront');
   await page.waitFor(option('self'), '#714 settings starts private');
   const before = await ownProfile(page);
@@ -795,7 +794,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   const handleB = profB.handle;
   check(Boolean(handleA && handleB && handleA !== handleB), 'distinct initial author handles for A and B');
 
-  // 1. SSR HTML & Guest CTA -> /toi?next= return + open-redirect rejection.
+  // 1. SSR HTML & Guest CTA -> /me?next= return + open-redirect rejection.
   const {browserContextId: guestContext} = await page.cdp.send('Target.createBrowserContext');
   const guest = await openPage(guestContext);
   await guest.goto(`${base}/@${handleB}`);
@@ -810,8 +809,8 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     'guest sees only the compact Theo dõi action in the header social row');
   const signInHref = await guest.eval(`${q('#follow-sign-in')}.getAttribute('href')`);
   const signIn = new URL(signInHref, base);
-  check(signIn.origin === new URL(base).origin && signIn.pathname === '/toi' &&
-    signIn.searchParams.get('next') === `/@${handleB}`, `guest CTA points to /toi?next=... (${signInHref})`);
+  check(signIn.origin === new URL(base).origin && signIn.pathname === '/me' &&
+    signIn.searchParams.get('next') === `/@${handleB}`, `guest CTA points to /me?next=... (${signInHref})`);
 
   // The link behaves as a native GET without hydration. No authenticated intent is queued.
   await guest.send('Emulation.setScriptExecutionDisabled', {value: true});
@@ -819,7 +818,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await guest.goto(`${base}/@${handleB}`);
     await guest.eval(`${q('#follow-sign-in')}.focus()`);
     await guest.key('Enter', 0, {settle: false});
-    await guest.waitFor(`document.readyState === 'complete' && location.pathname === '/toi' &&
+    await guest.waitFor(`document.readyState === 'complete' && location.pathname === '/me' &&
       new URLSearchParams(location.search).get('next') === '/@${handleB}'`, 'no-JS Follow activates the same Auth destination');
   } finally {
     await guest.send('Emulation.setScriptExecutionDisabled', {value: false});
@@ -845,11 +844,11 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await page.cdp.send('Target.disposeBrowserContext', {browserContextId: authContext});
   }
 
-  await page.goto(`${base}/toi?next=${encodeURIComponent(`/@${handleB}`)}`);
-  await page.waitFor(q('#me-return-link'), 'active session shows validated internal return link on /toi');
+  await page.goto(`${base}/me?next=${encodeURIComponent(`/@${handleB}`)}`);
+  await page.waitFor(q('#me-return-link'), 'active session shows validated internal return link on /me');
   check((await page.eval(`${q('#me-return-link')}.getAttribute('href')`)) === `/@${handleB}`, 'return link targets canonical author profile');
 
-  await page.goto(`${base}/toi?next=https://evil.example/%40${handleB}`);
+  await page.goto(`${base}/me?next=https://evil.example/%40${handleB}`);
   await page.waitFor(q('#me-title'), 'Me loads with rejected external next');
   check(await page.eval(`!${q('#me-return-link')}`), 'open redirect next URL is rejected');
 
@@ -864,7 +863,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
       .some(entry => entry.responseStatus === 503) && ${q('#own-profile-edit-link')}`,
       'own profile proves ownership after the Graph 503 reaches the browser');
     check(ownerGraphDown.requests() === 1 && await page.eval(`!${q('#follow-action')} && !${q('#follow-retry')} &&
-      ${q('#own-profile-edit-link')}.getAttribute('href') === '/toi/chinh-ho-so'`),
+      ${q('#own-profile-edit-link')}.getAttribute('href') === '/me/edit'`),
       'Graph-only 503 preserves Chỉnh hồ sơ and hides viewer-only controls');
   } finally {
     await ownerGraphDown.finish();
@@ -872,7 +871,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.goto(`${base}/@${handleA}`);
   await page.waitFor(q('#profile-following-link'), 'owner sees Following link despite default self policy');
   await page.waitFor(q('#own-profile-edit-link'), 'owner sees the Edit Profile action');
-  check(await page.eval(`!${q('#follow-action')} && ${q('#own-profile-edit-link')}.getAttribute('href') === '/toi/chinh-ho-so'`),
+  check(await page.eval(`!${q('#follow-action')} && ${q('#own-profile-edit-link')}.getAttribute('href') === '/me/edit'`),
     'owner can edit the profile and sees no self-follow action');
   await page.click('#profile-following-link');
   await page.waitFor(q('#relationship-title'), 'owner navigates to own following list');

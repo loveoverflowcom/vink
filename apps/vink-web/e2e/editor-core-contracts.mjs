@@ -91,7 +91,7 @@ async function checkPendingImports(page, args, check, sampleWork) {
   for (const leave of [false, true]) {
     await page.goto('about:blank');
     const gate = await holdAnswer(page, 'GET', path);
-    await page.goto(args.base + '/ban-viet/' + sampleWork);
+    await page.goto(args.base + '/desk/' + sampleWork);
     await gate.held();
     await page.waitFor("document.querySelector('[data-testid=editor-body][data-state=loading]')", 'loading editor host');
     if (leave) {
@@ -108,7 +108,7 @@ async function checkPendingImports(page, args, check, sampleWork) {
         pendingProbe.observer = observer;
         document.querySelector('#back-to-desk').click();
       })()`);
-      await page.waitFor("location.pathname === '/ban-viet' && window.pendingProbe && !pendingProbe.host.isConnected", 'client navigation disposed the original editor host');
+      await page.waitFor("location.pathname === '/desk' && window.pendingProbe && !pendingProbe.host.isConnected", 'client navigation disposed the original editor host');
     }
     await gate.finish(!leave, true);
     if (leave) {

@@ -276,7 +276,7 @@ export async function discoveryReturnPosition(page, { args, check }) {
 
     for (const status of [200, 503]) {
       // Cold client navigation from a new document: no tab snapshot to invent a result.
-      await page.goto(args.base + '/toi');
+      await page.goto(args.base + '/me');
       await page.waitFor(READY, 'fresh utility document');
       await heldList(page, args.base, () => navigate(href), async () => ({ status, body: status === 200 ?
         { ...listed, works: listed.works.filter(work => 'work-' + work.work_id !== anchor) } :

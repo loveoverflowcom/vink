@@ -13,8 +13,9 @@ use vink_ui::{
 use crate::appearance::{AccountAvatar, Appearance, rail_bootstrap};
 use crate::navigation::use_navigation_guard;
 use crate::notifications::{BELL, INBOX_PATH, InboxPopover, Notifications, POPOVER, RailBell};
+use crate::routes::{DESK_PATH, ME_PATH};
 
-// Giao diện lives only on Tôi (`/toi`); the rail carries no appearance utility (#413).
+// Giao diện lives only under Settings (`/settings`); the rail carries no appearance utility (#413).
 const RAIL_MODAL: &str = "navigation-modal";
 
 /// Set only while the follow region has confirmed the active viewer owns this profile.
@@ -37,10 +38,16 @@ impl Destination {
     /// routes in `lib.rs`; anything the router renders as NotFound marks none.
     pub fn for_path(path: &str) -> Option<Self> {
         match segments(path)[..] {
-            [] | ["tac-pham", _] | ["tac-pham", _, "tham", _] | ["the", _] => Some(Self::Explore),
-            ["ban-viet"] | ["ban-viet", _] | ["ban-viet", _, "kiem-duyet"] => Some(Self::Desk),
-            ["thong-bao"] => Some(Self::Notifications),
-            ["toi"] | ["toi", "dia-chi" | "chinh-ho-so" | "quyen-rieng-tu"] => Some(Self::Me),
+            [] | ["tac-pham", _] | ["bo-suu-tap", _] | ["the", _] => Some(Self::Explore),
+            ["desk"] | ["desk", _] | ["desk", _, "revisions", _] => Some(Self::Desk),
+            ["notifications"]
+            | ["notifications", "comments", _, _]
+            | ["notifications", "works", _, "endorsers", _] => Some(Self::Notifications),
+            ["me"]
+            | ["me", "saved" | "edit"]
+            | ["settings"]
+            | ["settings", "account" | "privacy"]
+            | ["settings", "account", "delete"] => Some(Self::Me),
             [name] if name.starts_with('@') => Some(Self::Explore),
             [name, "nguoi-theo-doi" | "dang-theo-doi"] if name.starts_with('@') => {
                 Some(Self::Explore)
@@ -61,9 +68,9 @@ impl Destination {
     fn nav(self) -> NavDestination {
         let (label, icon, href) = match self {
             Self::Explore => ("Khám phá", IconName::Explore, "/"),
-            Self::Desk => ("Bàn viết", IconName::Edit, "/ban-viet"),
+            Self::Desk => ("Bàn viết", IconName::Edit, DESK_PATH),
             Self::Notifications => ("Thông báo", IconName::NotificationsNone, INBOX_PATH),
-            Self::Me => ("Tài khoản", IconName::Person, "/toi"),
+            Self::Me => ("Tài khoản", IconName::Person, ME_PATH),
         };
         NavDestination::new(self.key(), label, icon, href)
     }
@@ -73,9 +80,16 @@ fn segments(path: &str) -> Vec<&str> {
     path.split('/').filter(|part| !part.is_empty()).collect()
 }
 
+/// Only the inbox list page itself activates inbox loading and disables the bell popover.
+/// Sub-routes such as comment decisions or endorsers keep Notifications active without loading
+/// the inbox in the background (#1123).
+fn is_inbox_page(path: &str) -> bool {
+    matches!(segments(path)[..], ["notifications"])
+}
+
 /// The open draft editor: focused work, so the rail defaults to compact and the bar hides.
 fn editor_context(path: &str) -> NavContext {
-    let editor = matches!(segments(path)[..], ["ban-viet", id] if id != "bo-suu-tap");
+    let editor = matches!(segments(path)[..], ["desk", id] if id != "collections");
     NavContext {
         compact_rail: editor,
         hide_bar: editor,
@@ -129,7 +143,9 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
     let overlays = RwSignal::new(OverlayLayer::default());
     let rail_open = Memo::new(move |_| overlays.with(|layer| layer.is_open(RAIL_MODAL)));
     let rail_modal = NodeRef::<html::Dialog>::new();
-    let inbox_route = Memo::new(move |_| current.get() == Some(Destination::Notifications));
+    let notifications_active =
+        Memo::new(move |_| current.get() == Some(Destination::Notifications));
+    let inbox_route = Memo::new(move |_| location.pathname.with(|path| is_inbox_page(path)));
     let popover = NodeRef::<html::Dialog>::new();
     let popover_open = Memo::new(move |_| overlays.with(|layer| layer.is_open(POPOVER)));
     let large_text = RwSignal::new(false);
@@ -202,9 +218,9 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
             let is_inbox = inbox_route.get();
             if was_inbox == Some(true)
                 && !is_inbox
-                && location.pathname.with_untracked(|path| {
-                    matches!(segments(path)[..], [] | ["ban-viet"] | ["toi"])
-                })
+                && location
+                    .pathname
+                    .with_untracked(|path| matches!(segments(path)[..], [] | ["desk"] | ["me"]))
             {
                 request_animation_frame(restore_inbox_focus);
             }
@@ -275,7 +291,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         collapse_label="Thu gọn điều hướng"
                         on_toggle=toggle
                         destinations=primary(false)
-                        utility=move || view! { <RailBell current=inbox_route.into() open=popover_open.into()
+                        utility=move || view! { <RailBell current=notifications_active.into() open=popover_open.into()
                             page_only on_open=open_notifications /> }
                         account=move || view! {
                             <AccountLink guest=guest.into() current=active(Destination::Me) />
@@ -292,7 +308,7 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         destinations=primary(false)
                         trailing=move || view! {
                             <Show when=move || notifications.available()>
-                                <NavItem destination=Destination::Notifications.nav() active=inbox_route
+                                <NavItem destination=Destination::Notifications.nav() active=notifications_active
                                     active_icon=IconName::Notifications accessible_label=notification_name
                                     badge=move || view! { <NotificationBadge state=badge /> } />
                             </Show>
@@ -372,7 +388,7 @@ fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
     move || {
         if guest.get() {
             view! {
-                <NavItem destination=NavDestination::new(Destination::Me.key(), label, icon, "/toi")
+                <NavItem destination=NavDestination::new(Destination::Me.key(), label, icon, ME_PATH)
                     active=current accessible_label=Signal::stored(label.to_owned()) />
             }
             .into_any()
@@ -634,6 +650,50 @@ fn current_window_class() -> WindowClass {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        nav_destinations: Vec<NavCase>,
+    }
+
+    #[derive(Deserialize)]
+    struct NavCase {
+        path: String,
+        destination: Option<String>,
+        inbox_page: bool,
+        editor_context: bool,
+    }
+
+    #[test]
+    fn shared_fixture_nav_destinations_inbox_and_editor_context_match() {
+        let data: Fixture = serde_json::from_str(include_str!(
+            "../../../docs/architecture/canonical-urls-fixtures.json"
+        ))
+        .expect("canonical URLs fixture parses");
+        assert!(!data.nav_destinations.is_empty());
+        for case in &data.nav_destinations {
+            let expected = match case.destination.as_deref() {
+                Some("explore") => Some(Destination::Explore),
+                Some("desk") => Some(Destination::Desk),
+                Some("notifications") => Some(Destination::Notifications),
+                Some("me") => Some(Destination::Me),
+                None => None,
+                other => panic!("unexpected destination {other:?} for {}", case.path),
+            };
+            assert_eq!(Destination::for_path(&case.path), expected, "{}", case.path);
+            assert_eq!(is_inbox_page(&case.path), case.inbox_page, "{}", case.path);
+            let expected_ctx = if case.editor_context {
+                NavContext {
+                    compact_rail: true,
+                    hide_bar: true,
+                }
+            } else {
+                NavContext::default()
+            };
+            assert_eq!(editor_context(&case.path), expected_ctx, "{}", case.path);
+        }
+    }
 
     #[test]
     fn readers_belong_to_explore_editors_to_desk_and_unknown_routes_to_none() {
@@ -643,22 +703,41 @@ mod tests {
                 "/tac-pham/33333333-3333-4333-8333-333333333333",
                 Some(Destination::Explore),
             ),
+            (
+                "/bo-suu-tap/33333333-3333-4333-8333-333333333333",
+                Some(Destination::Explore),
+            ),
             ("/the/ký-ức", Some(Destination::Explore)),
             ("/the/a/b", None),
-            ("/ban-viet", Some(Destination::Desk)),
-            ("/ban-viet/", Some(Destination::Desk)),
-            ("/ban-viet/abc", Some(Destination::Desk)),
-            ("/ban-viet/abc/kiem-duyet", Some(Destination::Desk)),
-            ("/toi", Some(Destination::Me)),
-            ("/toi/quyen-rieng-tu", Some(Destination::Me)),
-            ("/thong-bao/", Some(Destination::Notifications)),
-            ("/thong-bao/khac", None),
+            ("/desk", Some(Destination::Desk)),
+            ("/desk/", Some(Destination::Desk)),
+            ("/desk/collections", Some(Destination::Desk)),
+            ("/desk/abc", Some(Destination::Desk)),
+            ("/desk/abc/revisions/rev1", Some(Destination::Desk)),
+            ("/me", Some(Destination::Me)),
+            ("/me/saved", Some(Destination::Me)),
+            ("/me/edit", Some(Destination::Me)),
+            ("/settings", Some(Destination::Me)),
+            ("/settings/account", Some(Destination::Me)),
+            ("/settings/account/delete", Some(Destination::Me)),
+            ("/settings/privacy", Some(Destination::Me)),
+            ("/notifications/", Some(Destination::Notifications)),
+            (
+                "/notifications/comments/c1/1",
+                Some(Destination::Notifications),
+            ),
+            (
+                "/notifications/works/w1/endorsers/r1",
+                Some(Destination::Notifications),
+            ),
+            ("/notifications/khac", None),
             // Prefixes and deeper paths are NotFound, not a lit tab.
-            ("/ban-vietnam", None),
-            ("/ban-viet/abc/kiem-duyet/khac", None),
+            ("/desk-other", None),
+            ("/desk/abc/revisions/r1/extra", None),
             ("/kiem-duyet", None),
             ("/kiem-duyet/ca/abc", None),
-            ("/toi/khac", None),
+            ("/me/khac", None),
+            ("/settings/khac", None),
             ("/tac-pham", None),
             ("/tac-pham/a/b", None),
             ("/kham-pha", None),
@@ -670,7 +749,7 @@ mod tests {
     #[test]
     fn only_the_open_editor_is_focused_work() {
         assert_eq!(
-            editor_context("/ban-viet/abc"),
+            editor_context("/desk/abc"),
             NavContext {
                 compact_rail: true,
                 hide_bar: true
@@ -678,11 +757,13 @@ mod tests {
         );
         for path in [
             "/",
-            "/ban-viet",
-            "/toi",
+            "/desk",
+            "/desk/collections",
+            "/desk/abc/revisions/r1",
+            "/me",
+            "/settings",
             "/tac-pham/a",
-            "/ban-vietnam/x",
-            "/ban-viet/abc/kiem-duyet",
+            "/desk-other/x",
         ] {
             assert_eq!(editor_context(path), NavContext::default(), "{path}");
         }
@@ -703,9 +784,9 @@ mod tests {
             hrefs,
             [
                 ("Khám phá".to_string(), "/".to_string()),
-                ("Bàn viết".to_string(), "/ban-viet".to_string()),
-                ("Thông báo".to_string(), "/thong-bao".to_string()),
-                ("Tài khoản".to_string(), "/toi".to_string()),
+                ("Bàn viết".to_string(), "/desk".to_string()),
+                ("Thông báo".to_string(), "/notifications".to_string()),
+                ("Tài khoản".to_string(), "/me".to_string()),
             ]
         );
     }

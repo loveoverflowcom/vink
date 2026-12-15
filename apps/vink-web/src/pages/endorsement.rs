@@ -375,7 +375,10 @@ pub(crate) fn WorkEndorsement(
     let previous_revision = Memo::new(move |_| {
         search.with(|search| {
             url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes()).any(
-                |(key, value)| key == "ban-tham" && value.as_ref() != shown_revision.get_value(),
+                |(key, value)| {
+                    (key == "endorsement-revision" || key == "ban-tham")
+                        && value.as_ref() != shown_revision.get_value()
+                },
             )
         })
     });
@@ -383,7 +386,7 @@ pub(crate) fn WorkEndorsement(
     Effect::new(move |_| {
         if search.with(|search| {
             url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes())
-                .any(|(key, _)| key == "ban-tham")
+                .any(|(key, _)| key == "endorsement-revision" || key == "ban-tham")
         }) {
             super::focus_recovery("work-endorsement");
         }
@@ -507,9 +510,9 @@ mod tests {
         assert!(html.contains("1.234"), "grouped public count: {html}");
         assert!(!html.contains("Vink chưa mở đăng nhập."), "{html}");
         assert!(html.contains("aria-disabled=\"true\""), "{html}");
-        assert!(!html.contains("href=\"/toi"), "no fake login link: {html}");
+        assert!(!html.contains("href=\"/me"), "no fake login link: {html}");
         assert!(
-            html.contains("href=\"/tac-pham/w/tham/r1\""),
+            html.contains("href=\"/notifications/works/w/endorsers/r1\""),
             "a guest can open the real public list: {html}"
         );
         assert!(!html.contains("Kiểm tra lại"), "{html}");

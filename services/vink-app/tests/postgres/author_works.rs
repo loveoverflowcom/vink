@@ -273,15 +273,17 @@ async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
     let legacy: vink_web::contract::DraftList = serde_json::from_str(&body).unwrap();
     assert_eq!(legacy.drafts.len(), 88);
     // Public SSR emits shell only, including when an owner session is present.
-    let (_, _, html) = call(
+    let (status, cache, html) = call(
         &app,
         "GET",
-        "/ban-viet",
+        "/desk",
         Some(dev_seed::SAMPLE_AUTHOR),
         None,
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cache.as_deref(), Some("no-store"));
     assert!(!html.contains("ĐƯỜNG VỀ") && !html.contains("current_public"));
 }
 

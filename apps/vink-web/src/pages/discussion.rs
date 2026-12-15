@@ -542,9 +542,18 @@ pub(super) fn ReaderDiscussion(
     let search = leptos_router::hooks::use_location().search;
     let target = Memo::new(move |_| {
         search.with(|search| {
-            url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes())
-                .find(|(key, _)| key == "nhan-xet")
-                .map(|(_, value)| value.into_owned())
+            let mut legacy = None;
+            for (key, value) in
+                url::form_urlencoded::parse(search.trim_start_matches('?').as_bytes())
+            {
+                if key == "comment" {
+                    return Some(value.into_owned());
+                }
+                if key == "nhan-xet" && legacy.is_none() {
+                    legacy = Some(value.into_owned());
+                }
+            }
+            legacy
         })
     });
     move || {

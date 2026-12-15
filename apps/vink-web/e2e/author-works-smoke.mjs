@@ -11,12 +11,12 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     }
   };
   page.cdp.listeners.push(recordReview);
-  await page.goto(args.base+'/ban-viet');
+  await page.goto(args.base+'/desk');
   await page.waitFor(`document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, 'real author list');
   const real=await page.eval(`fetch('/api/v1/author/works?limit=24').then(async r=>({status:r.status,cache:r.headers.get('cache-control'),body:await r.json()}))`);
   check(real.status===200 && real.cache==='no-store' && !JSON.stringify(real.body).includes('document'), 'real author API is no-store and contains no manuscript');
   const published=real.body.works.find(w=>w.publication?.current_public);
-  check(await page.eval(`fetch('/ban-viet').then(r => r.text()).then(html => {
+  check(await page.eval(`fetch('/desk').then(r => r.text()).then(html => {
     const ssr = new DOMParser().parseFromString(html, 'text/html');
     return !ssr.querySelector('#delete-work-dialog, [id^=desk-delete-work-], #draft-results details');
   })`), '#810 server-rendered Desk has no deletion entry or confirmation');
@@ -51,9 +51,9 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         icons[0]==='pen-flight' && icons[1]==='chat-bubble-outline' && icons[2]==='visibility-outline';
     })()`), 'real public row renders Thấm -> Nhận xét -> Lượt xem and has no Desk Read button (D-01/D-02)');
     await page.click(`#draft-row-${published.work_id} .vk-draft-row__link`);
-    await page.waitFor(`location.pathname==='/ban-viet/${published.work_id}'`, '#514 D-02 selecting a work row opens the Editor');
+    await page.waitFor(`location.pathname==='/desk/${published.work_id}'`, '#514 D-02 selecting a work row opens the Editor');
     await page.eval('history.back()');
-    await page.waitFor(`location.pathname==='/ban-viet' && document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, '#514 browser Back restores the Desk');
+    await page.waitFor(`location.pathname==='/desk' && document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, '#514 browser Back restores the Desk');
   }
   page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== recordReview);
   const title='Những ngày mưa ở khuỷu đường cũ, nơi người trở về vẫn nhớ tiếng Việt và những khổ thơ chưa kịp đặt tên'.normalize('NFD');
@@ -108,7 +108,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     })()`), '#410 untitled works use an italic placeholder and retain the authoritative timestamp');
     check(await page.eval(`document.querySelector('#draft-row-${works[5].work_id} .vk-author-work__status').querySelector('[title="Chỉ mình tôi"]') && document.querySelector('#draft-row-${works[5].work_id}').textContent.includes('Không có bản nháp để sửa') && !document.querySelector('#draft-row-${works[5].work_id} a')`), 'a private work without a draft has truthful status and no fabricated editor target');
     check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id}').textContent.includes('Đã đăng · Có bản sửa') && document.querySelector('#draft-row-${works[2].work_id}').textContent.includes('không được duyệt') && document.querySelector('#draft-row-${works[6].work_id}').textContent.includes('Đã ẩn')`), 'public pointer coexists with pending/rejected newer revisions and withdrawn status');
-    check(await page.eval(`document.querySelector('#draft-row-${works[4].work_id}').querySelector('[title="Chưa tải được số Thấm"]') && !!document.querySelector('#draft-row-${works[4].work_id} a[href^="/ban-viet/"]')`), 'unavailable metrics keep the editor link usable');
+    check(await page.eval(`document.querySelector('#draft-row-${works[4].work_id}').querySelector('[title="Chưa tải được số Thấm"]') && !!document.querySelector('#draft-row-${works[4].work_id} a[href^="/desk/"]')`), 'unavailable metrics keep the editor link usable');
     check(await page.eval(`(() => {
       const list = document.querySelector('#draft-results');
       const interactive = 'a, button, input, select, textarea, [role=button], [role=link]';
@@ -141,7 +141,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       const title=row.querySelector('.vk-draft-row__title'), metadata=row.querySelector('.vk-author-work__status');
       const editor=row.querySelector('.vk-draft-row__link');
       return editor.contains(title) && editor.contains(metadata) && !row.querySelector('.vk-author-work__reader') &&
-        editor.getAttribute('href')==='/ban-viet/${works[0].work_id}';
+        editor.getAttribute('href')==='/desk/${works[0].work_id}';
     })()`), '#514 D-02 editor link covers status, title and metrics with no sibling Read link');
     // Compare the resting row independently of the prior pointer position.
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});

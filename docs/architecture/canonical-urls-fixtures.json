@@ -1,0 +1,515 @@
+{
+  "version": 1,
+  "description": "Shared canonical URL contract vectors for Product Web, Axum SSR, Cloudflare Worker and Mobile CMP (#1123-#1126).",
+  "static_redirects": [
+    {
+      "id": "toi-root",
+      "input": "/toi",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-root-trailing-slash",
+      "input": "/toi/",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-account-management",
+      "input": "/toi?quan-ly=tai-khoan",
+      "status": 301,
+      "location": "/settings/account",
+      "private": true
+    },
+    {
+      "id": "toi-account-deletion",
+      "input": "/toi?quan-ly=xoa",
+      "status": 301,
+      "location": "/settings/account/delete",
+      "private": true
+    },
+    {
+      "id": "toi-settings",
+      "input": "/toi?quan-ly=cai-dat",
+      "status": 301,
+      "location": "/settings",
+      "private": true
+    },
+    {
+      "id": "toi-saved",
+      "input": "/toi?quan-ly=da-luu",
+      "status": 301,
+      "location": "/me/saved",
+      "private": true
+    },
+    {
+      "id": "toi-unknown-mode-falls-back-to-hub",
+      "input": "/toi?quan-ly=bao-mat",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-duplicate-conflicting-mode-dropped",
+      "input": "/toi?quan-ly=xoa&quan-ly=cai-dat",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-next-legacy-desk-canonicalized",
+      "input": "/toi?next=%2Fban-viet",
+      "status": 301,
+      "location": "/me?next=%2Fdesk",
+      "private": true
+    },
+    {
+      "id": "toi-next-canonical-desk",
+      "input": "/toi?next=%2Fdesk",
+      "status": 301,
+      "location": "/me?next=%2Fdesk",
+      "private": true
+    },
+    {
+      "id": "toi-next-legacy-desk-review",
+      "input": "/toi?next=%2Fban-viet%3Freview%3D33333333-3333-4333-8333-333333333333",
+      "status": 301,
+      "location": "/me?next=%2Fdesk%3Freview%3D33333333-3333-4333-8333-333333333333",
+      "private": true
+    },
+    {
+      "id": "toi-next-legacy-submitted-revision",
+      "input": "/toi?next=%2Fban-viet%2F33333333-3333-4333-8333-333333333333%2Fban%2F44444444-4444-4444-8444-444444444444",
+      "status": 301,
+      "location": "/me?next=%2Fdesk%2F33333333-3333-4333-8333-333333333333%2Frevisions%2F44444444-4444-4444-8444-444444444444",
+      "private": true
+    },
+    {
+      "id": "toi-next-author-profile",
+      "input": "/toi?next=%2F%40an-nhien",
+      "status": 301,
+      "location": "/me?next=%2F%40an-nhien",
+      "private": true
+    },
+    {
+      "id": "toi-next-following-mode",
+      "input": "/toi?next=%2F%3Fmode%3Dfollowing",
+      "status": 301,
+      "location": "/me?next=%2F%3Fmode%3Dfollowing",
+      "private": true
+    },
+    {
+      "id": "toi-next-external-https-dropped",
+      "input": "/toi?next=https%3A%2F%2Fevil.example%2Fphish",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-next-protocol-relative-dropped",
+      "input": "/toi?next=%2F%2Fevil.example%2Fphish",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-next-backslash-dropped",
+      "input": "/toi?next=%2F%5Cevil.example",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-next-encoded-slash-dropped",
+      "input": "/toi?next=%2F%252f%2Fevil.example",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-next-duplicate-dropped",
+      "input": "/toi?next=%2Fdesk&next=%2F%40an-nhien",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-submode-drops-next",
+      "input": "/toi?quan-ly=xoa&next=%2Fdesk",
+      "status": 301,
+      "location": "/settings/account/delete",
+      "private": true
+    },
+    {
+      "id": "toi-privacy",
+      "input": "/toi/quyen-rieng-tu",
+      "status": 301,
+      "location": "/settings/privacy",
+      "private": true
+    },
+    {
+      "id": "toi-privacy-trailing-slash",
+      "input": "/toi/quyen-rieng-tu/",
+      "status": 301,
+      "location": "/settings/privacy",
+      "private": true
+    },
+    {
+      "id": "toi-edit-profile",
+      "input": "/toi/chinh-ho-so",
+      "status": 301,
+      "location": "/me/edit",
+      "private": true
+    },
+    {
+      "id": "toi-handle-direct-fragment",
+      "input": "/toi/dia-chi",
+      "status": 301,
+      "location": "/me/edit#dia-chi-tac-gia",
+      "private": true
+    },
+    {
+      "id": "toi-handle-trailing-slash",
+      "input": "/toi/dia-chi/",
+      "status": 301,
+      "location": "/me/edit#dia-chi-tac-gia",
+      "private": true
+    },
+    {
+      "id": "desk-root",
+      "input": "/ban-viet",
+      "status": 301,
+      "location": "/desk",
+      "private": true
+    },
+    {
+      "id": "desk-root-trailing-slash",
+      "input": "/ban-viet/",
+      "status": 301,
+      "location": "/desk",
+      "private": true
+    },
+    {
+      "id": "desk-review-query",
+      "input": "/ban-viet?review=33333333-3333-4333-8333-333333333333",
+      "status": 301,
+      "location": "/desk?review=33333333-3333-4333-8333-333333333333",
+      "private": true
+    },
+    {
+      "id": "desk-exact-decision-query",
+      "input": "/ban-viet?review=33333333-3333-4333-8333-333333333333&revision=44444444-4444-4444-8444-444444444444&decision=2",
+      "status": 301,
+      "location": "/desk?review=33333333-3333-4333-8333-333333333333&revision=44444444-4444-4444-8444-444444444444&decision=2",
+      "private": true
+    },
+    {
+      "id": "desk-duplicate-review-query-dropped",
+      "input": "/ban-viet?review=33333333-3333-4333-8333-333333333333&review=44444444-4444-4444-8444-444444444444",
+      "status": 301,
+      "location": "/desk",
+      "private": true
+    },
+    {
+      "id": "desk-collections-beats-draft-id",
+      "input": "/ban-viet/bo-suu-tap",
+      "status": 301,
+      "location": "/desk/collections",
+      "private": true
+    },
+    {
+      "id": "desk-collections-trailing-slash",
+      "input": "/ban-viet/bo-suu-tap/",
+      "status": 301,
+      "location": "/desk/collections",
+      "private": true
+    },
+    {
+      "id": "desk-draft-editor",
+      "input": "/ban-viet/33333333-3333-4333-8333-333333333333",
+      "status": 301,
+      "location": "/desk/33333333-3333-4333-8333-333333333333",
+      "private": true
+    },
+    {
+      "id": "desk-legacy-review-single-hop",
+      "input": "/ban-viet/33333333-3333-4333-8333-333333333333/kiem-duyet",
+      "status": 301,
+      "location": "/desk?review=33333333-3333-4333-8333-333333333333",
+      "private": true
+    },
+    {
+      "id": "desk-legacy-review-with-decision",
+      "input": "/ban-viet/33333333-3333-4333-8333-333333333333/kiem-duyet?revision=44444444-4444-4444-8444-444444444444&decision=3",
+      "status": 301,
+      "location": "/desk?review=33333333-3333-4333-8333-333333333333&revision=44444444-4444-4444-8444-444444444444&decision=3",
+      "private": true
+    },
+    {
+      "id": "desk-submitted-revision",
+      "input": "/ban-viet/33333333-3333-4333-8333-333333333333/ban/44444444-4444-4444-8444-444444444444",
+      "status": 301,
+      "location": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444",
+      "private": true
+    },
+    {
+      "id": "notifications-inbox",
+      "input": "/thong-bao",
+      "status": 301,
+      "location": "/notifications",
+      "private": true
+    },
+    {
+      "id": "notifications-inbox-trailing-slash",
+      "input": "/thong-bao/",
+      "status": 301,
+      "location": "/notifications",
+      "private": true
+    },
+    {
+      "id": "notifications-comment-decision",
+      "input": "/thong-bao/nhan-xet/33333333-3333-4333-8333-333333333333/2",
+      "status": 301,
+      "location": "/notifications/comments/33333333-3333-4333-8333-333333333333/2",
+      "private": true
+    },
+    {
+      "id": "notifications-work-endorsers",
+      "input": "/tac-pham/33333333-3333-4333-8333-333333333333/tham/44444444-4444-4444-8444-444444444444",
+      "status": 301,
+      "location": "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444",
+      "private": true
+    },
+    {
+      "id": "canonical-me-trailing-slash",
+      "input": "/me/",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "canonical-me-trailing-slash-with-safe-next",
+      "input": "/me/?next=%2Fdesk",
+      "status": 301,
+      "location": "/me?next=%2Fdesk",
+      "private": true
+    },
+    {
+      "id": "canonical-me-saved-trailing-slash",
+      "input": "/me/saved/",
+      "status": 301,
+      "location": "/me/saved",
+      "private": true
+    },
+    {
+      "id": "canonical-me-edit-trailing-slash",
+      "input": "/me/edit/",
+      "status": 301,
+      "location": "/me/edit",
+      "private": true
+    },
+    {
+      "id": "canonical-settings-trailing-slash",
+      "input": "/settings/",
+      "status": 301,
+      "location": "/settings",
+      "private": true
+    },
+    {
+      "id": "canonical-settings-account-trailing-slash",
+      "input": "/settings/account/",
+      "status": 301,
+      "location": "/settings/account",
+      "private": true
+    },
+    {
+      "id": "canonical-settings-account-delete-trailing-slash",
+      "input": "/settings/account/delete/",
+      "status": 301,
+      "location": "/settings/account/delete",
+      "private": true
+    },
+    {
+      "id": "canonical-settings-privacy-trailing-slash",
+      "input": "/settings/privacy/",
+      "status": 301,
+      "location": "/settings/privacy",
+      "private": true
+    },
+    {
+      "id": "canonical-desk-trailing-slash",
+      "input": "/desk/",
+      "status": 301,
+      "location": "/desk",
+      "private": true
+    },
+    {
+      "id": "canonical-desk-collections-trailing-slash",
+      "input": "/desk/collections/",
+      "status": 301,
+      "location": "/desk/collections",
+      "private": true
+    },
+    {
+      "id": "canonical-desk-draft-trailing-slash",
+      "input": "/desk/33333333-3333-4333-8333-333333333333/",
+      "status": 301,
+      "location": "/desk/33333333-3333-4333-8333-333333333333",
+      "private": true
+    },
+    {
+      "id": "canonical-desk-revision-trailing-slash",
+      "input": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444/",
+      "status": 301,
+      "location": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444",
+      "private": true
+    },
+    {
+      "id": "canonical-notifications-trailing-slash",
+      "input": "/notifications/",
+      "status": 301,
+      "location": "/notifications",
+      "private": true
+    },
+    {
+      "id": "canonical-notifications-comment-trailing-slash",
+      "input": "/notifications/comments/33333333-3333-4333-8333-333333333333/2/",
+      "status": 301,
+      "location": "/notifications/comments/33333333-3333-4333-8333-333333333333/2",
+      "private": true
+    },
+    {
+      "id": "canonical-notifications-endorsers-trailing-slash",
+      "input": "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444/",
+      "status": 301,
+      "location": "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444",
+      "private": true
+    }
+  ],
+  "no_static_redirect": [
+    "/",
+    "/?mode=following",
+    "/me",
+    "/me?next=%2Fdesk",
+    "/me/saved",
+    "/me/edit",
+    "/settings",
+    "/settings/account",
+    "/settings/account/delete",
+    "/settings/privacy",
+    "/desk",
+    "/desk?review=33333333-3333-4333-8333-333333333333",
+    "/desk/collections",
+    "/desk/33333333-3333-4333-8333-333333333333",
+    "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444",
+    "/notifications",
+    "/notifications/comments/33333333-3333-4333-8333-333333333333/2",
+    "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444",
+    "/@an-nhien/da-luu",
+    "/@an-nhien/da-luu/",
+    "/tac-pham/33333333-3333-4333-8333-333333333333",
+    "/bo-suu-tap/33333333-3333-4333-8333-333333333333",
+    "/the/th%C6%A1",
+    "/@an-nhien",
+    "/@an-nhien/nguoi-theo-doi",
+    "/@an-nhien/dang-theo-doi",
+    "/api/v1/works",
+    "/health/ready",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/vink-service-worker.js",
+    "/ban-viet/a%2Fb",
+    "/ban-viet/a%5Cb",
+    "/ban-viet/..",
+    "/ban-viet/.",
+    "/ban-viet/a/ban/b%2Fc",
+    "/thong-bao/nhan-xet/a%2Fb/1",
+    "/tac-pham/a%2Fb/tham/c",
+    "//ban-viet",
+    "/toi/khac",
+    "/ban-vietnam",
+    "/ban-viet/abc/kiem-duyet/khac",
+    "/kiem-duyet",
+    "/explore",
+    "/login"
+  ],
+  "private_documents": [
+    { "url": "/", "private": false },
+    { "url": "/?mode=ranking", "private": false },
+    { "url": "/?mode=following", "private": true },
+    { "url": "/tac-pham/33333333-3333-4333-8333-333333333333", "private": false },
+    { "url": "/bo-suu-tap/33333333-3333-4333-8333-333333333333", "private": false },
+    { "url": "/the/tho", "private": false },
+    { "url": "/@toi-nguyen", "private": false },
+    { "url": "/@me-author", "private": false },
+    { "url": "/@desk-writer", "private": false },
+    { "url": "/@an-nhien/da-luu", "private": true },
+    { "url": "/me", "private": true },
+    { "url": "/me/saved", "private": true },
+    { "url": "/me/edit", "private": true },
+    { "url": "/settings", "private": true },
+    { "url": "/settings/account", "private": true },
+    { "url": "/settings/account/delete", "private": true },
+    { "url": "/settings/privacy", "private": true },
+    { "url": "/desk", "private": true },
+    { "url": "/desk/collections", "private": true },
+    { "url": "/desk/33333333-3333-4333-8333-333333333333", "private": true },
+    { "url": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444", "private": true },
+    { "url": "/notifications", "private": true },
+    { "url": "/notifications/comments/33333333-3333-4333-8333-333333333333/2", "private": true },
+    { "url": "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444", "private": true },
+    { "url": "/toi", "private": true },
+    { "url": "/toi/quyen-rieng-tu", "private": true },
+    { "url": "/ban-viet", "private": true },
+    { "url": "/ban-viet/edit", "private": true },
+    { "url": "/thong-bao", "private": true },
+    { "url": "/tac-pham/123/tham/abc", "private": true }
+  ],
+  "nav_destinations": [
+    { "path": "/", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/tac-pham/33333333-3333-4333-8333-333333333333", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/bo-suu-tap/33333333-3333-4333-8333-333333333333", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/the/k%C3%BD-%E1%BB%A9c", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/@an-nhien", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/@an-nhien/nguoi-theo-doi", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/@an-nhien/dang-theo-doi", "destination": "explore", "inbox_page": false, "editor_context": false },
+    { "path": "/@an-nhien/da-luu", "destination": null, "inbox_page": false, "editor_context": false },
+    { "path": "/desk", "destination": "desk", "inbox_page": false, "editor_context": false },
+    { "path": "/desk/", "destination": "desk", "inbox_page": false, "editor_context": false },
+    { "path": "/desk/collections", "destination": "desk", "inbox_page": false, "editor_context": false },
+    { "path": "/desk/33333333-3333-4333-8333-333333333333", "destination": "desk", "inbox_page": false, "editor_context": true },
+    { "path": "/desk/33333333-3333-4333-8333-333333333333/revisions/44444444-4444-4444-8444-444444444444", "destination": "desk", "inbox_page": false, "editor_context": false },
+    { "path": "/notifications", "destination": "notifications", "inbox_page": true, "editor_context": false },
+    { "path": "/notifications/", "destination": "notifications", "inbox_page": true, "editor_context": false },
+    { "path": "/notifications/comments/33333333-3333-4333-8333-333333333333/2", "destination": "notifications", "inbox_page": false, "editor_context": false },
+    { "path": "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444", "destination": "notifications", "inbox_page": false, "editor_context": false },
+    { "path": "/me", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/me/saved", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/me/edit", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/settings", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/settings/account", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/settings/account/delete", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/settings/privacy", "destination": "me", "inbox_page": false, "editor_context": false },
+    { "path": "/notifications/unknown", "destination": null, "inbox_page": false, "editor_context": false },
+    { "path": "/me/unknown", "destination": null, "inbox_page": false, "editor_context": false },
+    { "path": "/settings/unknown", "destination": null, "inbox_page": false, "editor_context": false },
+    { "path": "/desk/abc/extra", "destination": null, "inbox_page": false, "editor_context": false },
+    { "path": "/kiem-duyet", "destination": null, "inbox_page": false, "editor_context": false }
+  ],
+  "slug_vectors": [
+    { "input": "Đêm — ở Huế!", "fallback": "work", "expected": "dem-o-hue" },
+    { "input": "Đe\u0302m — o\u031b\u0309 Hue\u0302\u0301!", "fallback": "work", "expected": "dem-o-hue" },
+    { "input": "ma", "fallback": "tag", "expected": "ma" },
+    { "input": "má", "fallback": "tag", "expected": "ma" },
+    { "input": "   --- !!! 🌱 ---   ", "fallback": "work", "expected": "work" },
+    { "input": "", "fallback": "collection", "expected": "collection" },
+    { "input": "", "fallback": "tag", "expected": "tag" },
+    { "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbb", "fallback": "work", "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  ],
+  "reserved_handles": {
+    "existing": ["admin", "api", "vink", "support", "moderator", "toi", "ban-viet", "kiem-duyet"],
+    "approved_additions": ["me", "settings", "login", "desk", "notifications", "w", "collections", "tags", "explore"]
+  }
+}

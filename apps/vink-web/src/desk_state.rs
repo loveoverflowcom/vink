@@ -688,11 +688,11 @@ mod tests {
     fn save_and_leave_goes_only_after_the_latest_text_is_acknowledged() {
         let mut s = dirty(1);
         let mut guard = LeaveGuard::default();
-        assert!(guard.request(&s, "/ban-viet"));
+        assert!(guard.request(&s, "/desk"));
         let ticket = guard.save_and_leave(&mut s).unwrap();
         assert_eq!(stage(&guard), Some(LeaveStage::Saving { ticket }));
         s.save_succeeded(ticket, 2);
-        assert_eq!(guard.save_settled(&s), Some("/ban-viet".into()));
+        assert_eq!(guard.save_settled(&s), Some("/desk".into()));
         assert!(guard.released());
         assert!(!guard.request(&s, "/"), "nothing left to protect");
     }
@@ -720,9 +720,9 @@ mod tests {
         let mut guard = LeaveGuard::default();
         guard.request(&s, "/");
         let ticket = guard.save_and_leave(&mut s).unwrap();
-        assert!(guard.request(&s, "/ban-viet"), "back button while saving");
+        assert!(guard.request(&s, "/desk"), "back button while saving");
         let intent = guard.pending().unwrap().clone();
-        assert_eq!(intent.destination, "/ban-viet");
+        assert_eq!(intent.destination, "/desk");
         assert_eq!(intent.stage, LeaveStage::Choosing { notice: None });
         s.save_succeeded(ticket, 2);
         assert_eq!(guard.save_settled(&s), None);
@@ -820,14 +820,14 @@ mod tests {
     fn discarding_while_a_save_waits_ignores_its_late_acknowledgement() {
         let mut s = dirty(1);
         let mut guard = LeaveGuard::default();
-        guard.request(&s, "/ban-viet");
+        guard.request(&s, "/desk");
         let ticket = guard.save_and_leave(&mut s).unwrap();
         assert!(
             guard.can_discard(&s),
             "a hanging save must not trap the author"
         );
         guard.ask_discard(&s);
-        assert_eq!(guard.confirm_discard(), Some("/ban-viet".into()));
+        assert_eq!(guard.confirm_discard(), Some("/desk".into()));
         s.save_succeeded(ticket, 2);
         assert_eq!(guard.save_settled(&s), None, "no second navigation");
     }
@@ -856,11 +856,11 @@ mod tests {
         draft.text.edited();
         let writing = draft.text.begin_save().unwrap();
         let mut guard = LeaveGuard::default();
-        assert!(guard.request(&draft, "/ban-viet"));
+        assert!(guard.request(&draft, "/desk"));
         draft.text.save_succeeded(writing, 3);
         assert_eq!(guard.save_settled(&draft), None);
         assert_eq!(guard.save_and_leave(&mut draft), None);
-        assert_eq!(guard.save_settled(&draft).as_deref(), Some("/ban-viet"));
+        assert_eq!(guard.save_settled(&draft).as_deref(), Some("/desk"));
         assert!(draft.in_flight().is_empty());
     }
 
@@ -868,14 +868,11 @@ mod tests {
     fn a_tag_only_change_holds_the_navigation_and_saves_only_the_tags() {
         let mut d = draft(false, true);
         let mut guard = LeaveGuard::<DraftTicket>::default();
-        assert!(
-            guard.request(&d, "/ban-viet"),
-            "tags alone are unsaved work"
-        );
+        assert!(guard.request(&d, "/desk"), "tags alone are unsaved work");
         let sent = guard.save_and_leave(&mut d).unwrap();
         assert!(sent.text.is_none() && sent.tags.is_some());
         tags_ok(&mut d, sent, 2);
-        assert_eq!(guard.save_settled(&d), Some("/ban-viet".into()));
+        assert_eq!(guard.save_settled(&d), Some("/desk".into()));
     }
 
     #[test]

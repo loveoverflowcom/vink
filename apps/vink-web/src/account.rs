@@ -352,17 +352,17 @@ pub(crate) fn AuthEntry(#[prop(optional)] reader: Option<ReaderPresentation>) ->
     }
 }
 
-pub(crate) const ACCOUNT_DELETION_HREF: &str = "/toi?quan-ly=xoa";
-pub(crate) const SETTINGS_HREF: &str = "/toi?quan-ly=cai-dat";
-pub(crate) const SAVED_HREF: &str = "/toi?quan-ly=da-luu";
-pub(crate) const ACCOUNT_MANAGEMENT_HREF: &str = "/toi?quan-ly=tai-khoan";
+pub(crate) const ACCOUNT_DELETION_HREF: &str = crate::routes::SETTINGS_ACCOUNT_DELETE_PATH;
+pub(crate) const SETTINGS_HREF: &str = crate::routes::SETTINGS_PATH;
+pub(crate) const SAVED_HREF: &str = crate::routes::ME_SAVED_PATH;
+pub(crate) const ACCOUNT_MANAGEMENT_HREF: &str = crate::routes::SETTINGS_ACCOUNT_PATH;
 
 /// Deletion and management modes are real-account surfaces; the local identity fixture has neither.
 pub(crate) fn account_deletion_available() -> bool {
     crate::api::local_discussion_fixture_scope().is_none()
 }
 
-/// One explicit mode of Tôi, independent of AuthEntry and of the session standing.
+/// One explicit mode of Tài khoản, independent of AuthEntry and of the session standing.
 #[component]
 pub(crate) fn AccountDeletionPage() -> impl IntoView {
     let session = Session::current();
@@ -371,10 +371,10 @@ pub(crate) fn AccountDeletionPage() -> impl IntoView {
     view! {
         <div id="page-account-deletion" class="vk-account grid min-w-0 gap-vk-4">
             <div>{move || if managed.get() {
-                view! { <BackLink href="/toi?quan-ly=tai-khoan#account-deletion-link" label="Quản lý tài khoản"
+                view! { <BackLink href="/settings/account#account-deletion-link" label="Quản lý tài khoản"
                     attr:id="account-deletion-back" attr:data-profile-return="true" /> }.into_any()
             } else {
-                view! { <BackLink href="/toi" label="Tài khoản" /> }.into_any()
+                view! { <BackLink href=crate::routes::ME_PATH label="Tài khoản" /> }.into_any()
             }}</div>
             <h1 id="account-deletion-title" class="vk-ui-type-title" tabindex="-1">"Quản lý xóa tài khoản"</h1>
             <p>"Bạn có thể yêu cầu xóa tài khoản bằng mật khẩu hoặc mã gửi đến email đã xác minh."</p>
@@ -410,7 +410,7 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
     let standing = session.standing;
     view! {
         <div id="page-account-management" class="vk-account grid min-w-0 gap-vk-4">
-            <div><BackLink href="/toi?quan-ly=cai-dat#account-management-link" label="Cài đặt"
+            <div><BackLink href="/settings#account-management-link" label="Cài đặt"
                 attr:id="account-management-back" attr:data-profile-return="true" /></div>
             <div class="vk-account-management-head grid min-w-0 gap-vk-1">
                 <h1 id="account-management-title" class="vk-ui-type-headline m-0 wrap-anywhere" tabindex="-1">"Quản lý tài khoản"</h1>
@@ -562,7 +562,7 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
                 )
             {
                 navigate(
-                    "/toi",
+                    crate::routes::ME_PATH,
                     leptos_router::NavigateOptions {
                         replace: true,
                         ..Default::default()
@@ -572,9 +572,9 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
         });
     }
     let (back, heading, title) = if saved {
-        ("/toi#saved-profile-link", "saved-heading", "Đã lưu")
+        ("/me#saved-profile-link", "saved-heading", "Đã lưu")
     } else {
-        ("/toi#settings-link", "account-settings-title", "Cài đặt")
+        ("/me#settings-link", "account-settings-title", "Cài đặt")
     };
     view! {
         <div id="account-session" data-standing=move || session.standing.with(standing_id) class="grid min-w-0 gap-vk-6">
@@ -587,7 +587,7 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
                     Standing::Active(_) => view! { <SignedInSettings epoch fixture /> }.into_any(),
                     Standing::Unknown => view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any(),
                     Standing::Unavailable => view! { <UnavailableSession id="session-retry" /> }.into_any(),
-                    _ => view! { <Link variant=LinkVariant::Standalone href="/toi">"Mở Tài khoản để tiếp tục"</Link> }.into_any(),
+                    _ => view! { <Link variant=LinkVariant::Standalone href=crate::routes::ME_PATH>"Mở Tài khoản để tiếp tục"</Link> }.into_any(),
                 }
             }}
         </div>

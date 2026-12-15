@@ -19,7 +19,9 @@ struct Saved {
 thread_local! {static SAVED_ROWS: RefCell<VecDeque<Saved>> = const {RefCell::new(VecDeque::new())};}
 fn on_page(path: &str) -> bool {
     match path {
-        "recent" | "preview" => window().location().pathname().as_deref() == Ok("/toi"),
+        "recent" | "preview" => {
+            window().location().pathname().as_deref() == Ok(crate::routes::ME_PATH)
+        }
         _ => window().location().pathname().as_deref() == Ok(path),
     }
 }

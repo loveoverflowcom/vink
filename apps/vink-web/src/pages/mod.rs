@@ -87,6 +87,20 @@ impl ResponseStatus {
             );
         }
     }
+
+    pub(crate) fn set_private_headers(&self) {
+        #[cfg(feature = "ssr")]
+        if let Some(options) = &self.0 {
+            options.insert_header(
+                http::header::CACHE_CONTROL,
+                http::HeaderValue::from_static("no-store"),
+            );
+            options.insert_header(
+                http::header::HeaderName::from_static("x-robots-tag"),
+                http::HeaderValue::from_static(crate::routes::PRIVATE_ROBOTS_CONTENT),
+            );
+        }
+    }
 }
 
 #[component]
@@ -717,5 +731,54 @@ fn restore_explore_position(
 #[component]
 pub fn NotFound() -> impl IntoView {
     ResponseStatus::capture().set(404);
-    view! { <Meta name="robots" content="noindex" /><NotFoundContent /> }
+    #[cfg(feature = "browser")]
+    {
+        let location = leptos_router::hooks::use_location();
+        let navigate = leptos_router::hooks::use_navigate();
+        let legacy_redirect = Memo::new(move |_| {
+            let path = location.pathname.get();
+            let search = location.search.get();
+            let hash = location.hash.get();
+            let mut target = crate::routes::resolve_static_redirect(&path, &search)?;
+            if !target.contains('#') && !hash.is_empty() {
+                if !hash.starts_with('#') {
+                    target.push('#');
+                }
+                target.push_str(&hash);
+            }
+            let current = format!(
+                "{}{}{}",
+                path,
+                if search.is_empty() {
+                    String::new()
+                } else if search.starts_with('?') {
+                    search
+                } else {
+                    format!("?{search}")
+                },
+                hash
+            );
+            (target != current).then_some(target)
+        });
+        Effect::new(move |_| {
+            if let Some(target) = legacy_redirect.get() {
+                navigate(
+                    &target,
+                    leptos_router::NavigateOptions {
+                        replace: true,
+                        ..Default::default()
+                    },
+                );
+            }
+        });
+        return view! {
+            <Meta name="robots" content="noindex, nofollow" />
+            <Show when=move || legacy_redirect.with(Option::is_none)>
+                <NotFoundContent />
+            </Show>
+        }
+        .into_any();
+    }
+    #[cfg(not(feature = "browser"))]
+    view! { <Meta name="robots" content="noindex" /><NotFoundContent /> }.into_any()
 }

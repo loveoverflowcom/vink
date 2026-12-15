@@ -121,7 +121,7 @@ export async function checkRetiredSettings(page, check) {
 }
 
 export async function openAccount(page, base, standing) {
-  await page.goto(`${base}/toi`);
+  await page.goto(`${base}/me`);
   await page.waitFor(`${HYDRATED} && ${STANDING} === ${JSON.stringify(standing)}`, `Tôi: ${standing}`);
 }
 
@@ -247,7 +247,7 @@ export async function authWeb(page, { args, check, openPage }) {
   const mailC = `nguoi-quen-ma-${stamp}@vi-du.vn`;
 
   console.log('Auth Web: a guest, and nothing about a session in server HTML:');
-  const html = await (await fetch(`${base}/toi`)).text();
+  const html = await (await fetch(`${base}/me`)).text();
   check(html.includes('name="vink-sign-in"') && html.includes('data-standing="unknown"') && !html.includes('id="sign-in-email"'), 'SSR says only whether sign-in is open; the standing is unknown until the browser asks');
   await openAccount(page, base, 'anonymous');
   check(await page.eval(`${q('#password-login')} && ${q('#use-email-code')} && !${q('#sign-out')} && !${q('#auth-appearance, #page-appearance')} && !${q('#pen-name-form')}`), 'a guest sees password sign-in first and can choose email');
@@ -255,7 +255,7 @@ export async function authWeb(page, { args, check, openPage }) {
     document.querySelector('#page-account h1#me-title')?.textContent === 'Tài khoản' &&
     document.querySelector('.vk-auth-heading h2')?.textContent === 'Đăng nhập' &&
     !document.querySelector('.vk-account-status, #bottom-navigation [data-destination=notifications]')`),
-  '#520 guest /toi retains the semantic page title and the visible sign-in heading');
+  '#520 guest /me retains the semantic page title and the visible sign-in heading');
   check(await page.eval(`!document.querySelector('#sign-in-email')`), 'only one guest form is visible');
   // A real email-only deployment: the App gate is open, but the Identity method is unavailable.
   await fill(page, '#password-login-password', 'local browser fixture');
@@ -267,12 +267,12 @@ export async function authWeb(page, { args, check, openPage }) {
   check(loginPosts.count() === 1, 'Enter after autofill submits login once');
   loginPosts.close();
   check(await page.eval(`Boolean(${q('#use-email-code')} && !${q('#auth-appearance, #page-appearance')})`), '#327 real 501 on password login leaves email available');
-  await page.goto(`${base}/ban-viet`);
+  await page.goto(`${base}/desk`);
   await page.waitFor(`${HYDRATED} && ${q('#desk-sign-in')}`, 'guest desk');
-  check(await page.eval(`${q('#desk-sign-in')}.getAttribute('href') === '/toi?next=/ban-viet' && !${q('#create-draft')} && !${q('[data-testid=draft-empty]')}`), 'F-06 Bàn viết points a guest to Tôi with a return target and no private controls');
-  await page.goto(`${base}/ban-viet/33333333-3333-4333-8333-333333333333`);
+  check(await page.eval(`${q('#desk-sign-in')}.getAttribute('href') === '/me?next=%2Fdesk' && !${q('#create-draft')} && !${q('[data-testid=draft-empty]')}`), 'F-06 Bàn viết points a guest to Tôi with a return target and no private controls');
+  await page.goto(`${base}/desk/33333333-3333-4333-8333-333333333333`);
   await page.waitFor(`${HYDRATED} && ${q('[data-testid=desk-error] #desk-sign-in')}`, 'guest opens a private draft link');
-  check(await page.eval(`${q('#desk-sign-in')}.getAttribute('href') === '/toi?next=/ban-viet'`), 'F-06 a private draft also returns its guest to the Desk after sign-in');
+  check(await page.eval(`${q('#desk-sign-in')}.getAttribute('href') === '/me?next=%2Fdesk'`), 'F-06 a private draft also returns its guest to the Desk after sign-in');
 
   console.log('Auth Web: code request failures keep the typed address:');
   await openAccount(page, base, 'anonymous');
@@ -365,10 +365,10 @@ export async function authWeb(page, { args, check, openPage }) {
   check(again.status < 500 && afterRetry.body.principal_id === principalA && afterRetry.body.display_name === PEN_NAME_A && (again.body?.principal_id ?? principalA) === principalA, `a repeated principal request (${again.status}) creates no second account and changes nothing`);
 
   console.log('Auth Web: Bàn viết through the real session:');
-  await page.click('#navigation-primary a[href="/ban-viet"]');
-  await page.waitFor(`location.pathname === '/ban-viet' && ${q('#create-draft')}`, 'own desk');
+  await page.click('#navigation-primary a[href="/desk"]');
+  await page.waitFor(`location.pathname === '/desk' && ${q('#create-draft')}`, 'own desk');
   await page.click('#create-draft');
-  await page.waitFor(`location.pathname.startsWith('/ban-viet/') && ${EDITOR_READY}`, 'new draft editor');
+  await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft editor');
   const workA = await page.eval(`location.pathname.split('/').pop()`);
   await fill(page, '#draft-title', TITLE_A);
   await page.typeInBody(BODY_A);
@@ -423,7 +423,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.waitStatus('unsaved');
   const desk = await openPage();
   const gate = new ListGate(desk);
-  await desk.goto(`${base}/ban-viet`);
+  await desk.goto(`${base}/desk`);
   await desk.waitFor(`${q('[data-testid=draft-row]')} && document.body.textContent.includes(${JSON.stringify(TITLE_A)})`, "A's desk in a third tab");
   await gate.enable();
   await wakeDesk(desk);

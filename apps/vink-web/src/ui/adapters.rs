@@ -95,7 +95,7 @@ pub fn draft_summary(draft: &DraftCard) -> DraftSummary {
         title: crate::draft_list::display_name(&draft.title, draft.label.as_deref()),
         version: draft.version,
         updated_at: draft.updated_at.clone(),
-        href: format!("/ban-viet/{}", draft.work_id),
+        href: crate::routes::desk_draft_href(&draft.work_id),
     }
 }
 
@@ -623,7 +623,7 @@ pub fn author_work_summary(
         editor_href: work
             .draft_version
             .filter(|v| *v >= 1)
-            .map(|_| format!("/ban-viet/{}", work.work_id)),
+            .map(|_| crate::routes::desk_draft_href(&work.work_id)),
         status,
         public,
         views,

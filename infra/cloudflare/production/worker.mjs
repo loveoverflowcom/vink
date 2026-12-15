@@ -21,8 +21,227 @@ const textError = (status, message) => new Response(message, {
     "x-robots-tag": "noindex", "x-content-type-options": "nosniff" },
 });
 
+const PRIVATE_ROBOTS = "noindex, nofollow";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HANDLE_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const POSITIVE_INT_RE = /^[1-9][0-9]*$/;
+const RESERVED_HANDLES = new Set(["admin", "api", "vink", "support", "moderator", "toi", "ban-viet", "kiem-duyet"]);
+const encodeSegment = value =>
+  encodeURIComponent(value).replace(/[!'()*]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase());
+
+function decodeSafeSegment(raw) {
+  if (!raw || raw === "." || raw === "..") return null;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || raw[i] === "/" || raw[i] === "\\" || raw[i] === "?" || raw[i] === "#" || raw[i] === " ") {
+      return null;
+    }
+    if (raw[i] === "%") {
+      if (i + 2 >= raw.length || !/^[0-9a-fA-F]{2}$/.test(raw.slice(i + 1, i + 3))) return null;
+      const decoded = parseInt(raw.slice(i + 1, i + 3), 16);
+      if (decoded <= 0x1f || decoded === 0x7f || decoded === 0x2f || decoded === 0x5c || decoded === 0x3f || decoded === 0x23) {
+        return null;
+      }
+      i += 2;
+    }
+  }
+  let decoded;
+  try { decoded = decodeURIComponent(raw); } catch { return null; }
+  if (!decoded || decoded === "." || decoded === "..") return null;
+  for (let i = 0; i < decoded.length; i++) {
+    const code = decoded.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || decoded[i] === "/" || decoded[i] === "\\" || decoded[i] === "?" || decoded[i] === "#") {
+      return null;
+    }
+  }
+  return decoded;
+}
+
+function validCanonicalHandle(handle) {
+  return handle.length >= 1 && handle.length <= 40 && !RESERVED_HANDLES.has(handle) && HANDLE_RE.test(handle);
+}
+
+function singleParam(params, name) {
+  const all = params.getAll(name);
+  return all.length === 1 ? all[0] : null;
+}
+
+function parseValidDeskQuery(params) {
+  const reviewVals = params.getAll("review");
+  const revVals = params.getAll("revision");
+  const decVals = params.getAll("decision");
+  if (reviewVals.length !== 1 || revVals.length > 1 || decVals.length > 1) return null;
+  if (!UUID_RE.test(reviewVals[0])) return null;
+  const out = new URLSearchParams();
+  out.append("review", reviewVals[0].toLowerCase());
+  if (revVals.length === 0 && decVals.length === 0) return out.toString();
+  if (revVals.length === 1 && decVals.length === 1 && UUID_RE.test(revVals[0]) && POSITIVE_INT_RE.test(decVals[0])) {
+    out.append("revision", revVals[0].toLowerCase());
+    out.append("decision", String(Number(decVals[0])));
+    return out.toString();
+  }
+  return null;
+}
+
+function parseValidDecisionPair(params) {
+  const revVals = params.getAll("revision");
+  const decVals = params.getAll("decision");
+  if (revVals.length !== 1 || decVals.length !== 1) return null;
+  if (!UUID_RE.test(revVals[0]) || !POSITIVE_INT_RE.test(decVals[0])) return null;
+  return [revVals[0].toLowerCase(), String(Number(decVals[0]))];
+}
+
+function safeInternalNext(raw) {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || raw.includes("#")) return null;
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return null;
+  }
+  const lower = raw.toLowerCase();
+  if (lower.includes("%2f") || lower.includes("%5c") || lower.includes("%2e")) return null;
+  if (raw === "/?mode=following") return raw;
+  if (raw === "/desk" || raw === "/ban-viet") return "/desk";
+  if (raw.startsWith("/desk?") || raw.startsWith("/ban-viet?")) {
+    const q = raw.slice(raw.indexOf("?") + 1);
+    const normalized = parseValidDeskQuery(new URLSearchParams(q));
+    return normalized ? `/desk?${normalized}` : null;
+  }
+  const submitted = /^\/(?:desk|ban-viet)\/([^/]+)\/(?:revisions|ban)\/([^/]+)$/.exec(raw);
+  if (submitted && UUID_RE.test(submitted[1]) && UUID_RE.test(submitted[2])) {
+    return `/desk/${submitted[1].toLowerCase()}/revisions/${submitted[2].toLowerCase()}`;
+  }
+  if (raw.startsWith("/@") && !raw.includes("?") && !raw.includes("%")) {
+    const rest = raw.slice(2);
+    const slash = rest.indexOf("/");
+    if (slash === -1) return validCanonicalHandle(rest) ? `/@${rest}` : null;
+    const handle = rest.slice(0, slash);
+    const suffix = rest.slice(slash + 1);
+    if ((suffix === "nguoi-theo-doi" || suffix === "dang-theo-doi") && validCanonicalHandle(handle)) {
+      return `/@${handle}/${suffix}`;
+    }
+  }
+  return null;
+}
+
+export function resolveStaticRedirect(rawPath, rawSearch = "") {
+  if (!rawPath || !rawPath.startsWith("/") || rawPath.includes("//") || rawPath.includes("\\")) return null;
+  for (let i = 0; i < rawPath.length; i++) {
+    const code = rawPath.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || rawPath[i] === "?" || rawPath[i] === "#") return null;
+  }
+  const trailingSlash = rawPath.length > 1 && rawPath.endsWith("/");
+  const trimmed = trailingSlash ? rawPath.slice(0, -1) : rawPath;
+  const parts = trimmed.split("/").slice(1);
+  if (parts.some(part => !part)) return null;
+  const params = new URLSearchParams(rawSearch.startsWith("?") ? rawSearch.slice(1) : rawSearch);
+
+  const meWithNext = () => {
+    const next = singleParam(params, "next");
+    const safe = next ? safeInternalNext(next) : null;
+    if (!safe) return "/me";
+    const out = new URLSearchParams();
+    out.append("next", safe);
+    return `/me?${out.toString()}`;
+  };
+  const deskWithQuery = () => {
+    const normalized = parseValidDeskQuery(params);
+    return normalized ? `/desk?${normalized}` : "/desk";
+  };
+
+  const [s0, s1, s2, s3, s4] = parts;
+  if (parts.length === 1) {
+    if (s0 === "toi") {
+      const mode = singleParam(params, "quan-ly");
+      if (mode === "tai-khoan") return "/settings/account";
+      if (mode === "xoa") return "/settings/account/delete";
+      if (mode === "cai-dat") return "/settings";
+      if (mode === "da-luu") return "/me/saved";
+      return meWithNext();
+    }
+    if (s0 === "ban-viet") return deskWithQuery();
+    if (s0 === "thong-bao") return "/notifications";
+    if (trailingSlash) {
+      if (s0 === "me") return meWithNext();
+      if (s0 === "settings") return "/settings";
+      if (s0 === "desk") return deskWithQuery();
+      if (s0 === "notifications") return "/notifications";
+    }
+    return null;
+  }
+  if (parts.length === 2) {
+    if (s0 === "toi" && s1 === "quyen-rieng-tu") return "/settings/privacy";
+    if (s0 === "toi" && s1 === "chinh-ho-so") return "/me/edit";
+    if (s0 === "toi" && s1 === "dia-chi") return "/me/edit#dia-chi-tac-gia";
+    if (s0 === "ban-viet" && s1 === "bo-suu-tap") return "/desk/collections";
+    if (s0 === "ban-viet") {
+      const id = decodeSafeSegment(s1);
+      return id ? `/desk/${encodeSegment(id)}` : null;
+    }
+    if (trailingSlash) {
+      if (s0 === "me" && (s1 === "saved" || s1 === "edit")) return `/me/${s1}`;
+      if (s0 === "settings" && (s1 === "account" || s1 === "privacy")) return `/settings/${s1}`;
+      if (s0 === "desk" && s1 === "collections") return "/desk/collections";
+      if (s0 === "desk") {
+        const id = decodeSafeSegment(s1);
+        return id ? `/desk/${encodeSegment(id)}` : null;
+      }
+    }
+    return null;
+  }
+  if (parts.length === 3) {
+    if (s0 === "ban-viet" && s2 === "kiem-duyet") {
+      const id = decodeSafeSegment(s1);
+      if (!id) return null;
+      const out = new URLSearchParams();
+      out.append("review", UUID_RE.test(id) ? id.toLowerCase() : id);
+      const pair = parseValidDecisionPair(params);
+      if (pair) {
+        out.append("revision", pair[0]);
+        out.append("decision", pair[1]);
+      }
+      return `/desk?${out.toString()}`;
+    }
+    if (trailingSlash && s0 === "settings" && s1 === "account" && s2 === "delete") {
+      return "/settings/account/delete";
+    }
+    return null;
+  }
+  if (parts.length === 4) {
+    if (s0 === "ban-viet" && s2 === "ban") {
+      const id = decodeSafeSegment(s1), rev = decodeSafeSegment(s3);
+      return id && rev ? `/desk/${encodeSegment(id)}/revisions/${encodeSegment(rev)}` : null;
+    }
+    if (s0 === "thong-bao" && s1 === "nhan-xet") {
+      const id = decodeSafeSegment(s2), ver = decodeSafeSegment(s3);
+      return id && ver ? `/notifications/comments/${encodeSegment(id)}/${encodeSegment(ver)}` : null;
+    }
+    if (s0 === "tac-pham" && s2 === "tham") {
+      const id = decodeSafeSegment(s1), rev = decodeSafeSegment(s3);
+      return id && rev ? `/notifications/works/${encodeSegment(id)}/endorsers/${encodeSegment(rev)}` : null;
+    }
+    if (trailingSlash && s0 === "desk" && s2 === "revisions") {
+      const id = decodeSafeSegment(s1), rev = decodeSafeSegment(s3);
+      return id && rev ? `/desk/${encodeSegment(id)}/revisions/${encodeSegment(rev)}` : null;
+    }
+    if (trailingSlash && s0 === "notifications" && s1 === "comments") {
+      const id = decodeSafeSegment(s2), ver = decodeSafeSegment(s3);
+      return id && ver ? `/notifications/comments/${encodeSegment(id)}/${encodeSegment(ver)}` : null;
+    }
+    return null;
+  }
+  if (parts.length === 5 && trailingSlash && s0 === "notifications" && s1 === "works" && s3 === "endorsers") {
+    const id = decodeSafeSegment(s2), rev = decodeSafeSegment(s4);
+    return id && rev ? `/notifications/works/${encodeSegment(id)}/endorsers/${encodeSegment(rev)}` : null;
+  }
+  return null;
+}
+
+export function staticRedirect(url) {
+  return resolveStaticRedirect(url.pathname, url.search);
+}
+
 export function privateDocument(url) {
-  return /^\/(?:ban-viet|toi|thong-bao)(?:\/|$)/.test(url.pathname) ||
+  return /^\/(?:me|settings|desk|notifications|ban-viet|toi|thong-bao)(?:\/|$)/.test(url.pathname) ||
     /^\/@[^/]+\/da-luu\/?$/.test(url.pathname) ||
     /^\/tac-pham\/[^/]+\/tham\/[^/]+\/?$/.test(url.pathname) ||
     (url.pathname === "/" && url.searchParams.get("mode") === "following");
@@ -52,9 +271,17 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       return textError(508, "Origin routing loop");
     }
     if (url.hostname === "www.vink.forum" || (url.hostname === publicHost && url.protocol === "http:")) {
-      url.protocol = "https:";
-      url.host = publicHost;
-      return Response.redirect(url.href, request.url.startsWith("http:") ? 308 : 301);
+      const status = request.url.startsWith("http:") ? 308 : 301;
+      const canonical = ["GET", "HEAD"].includes(request.method) ? staticRedirect(url) : null;
+      const target = canonical ? new URL(canonical, `https://${publicHost}`) : new URL(url.href);
+      target.protocol = "https:";
+      target.host = publicHost;
+      const headers = { location: target.href, "x-content-type-options": "nosniff" };
+      if (canonical || privateDocument(url)) {
+        headers["cache-control"] = "no-store";
+        headers["x-robots-tag"] = PRIVATE_ROBOTS;
+      }
+      return new Response(null, { status, headers });
     }
     const preview = url.hostname !== publicHost;
     const serviceWorker = url.pathname === serviceWorkerPath;
@@ -128,6 +355,20 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
     }
     // Provider and preview URLs may qualify public bytes, never read production sessions.
     if (preview) return textError(404, "Use the canonical site");
+    if (["GET", "HEAD"].includes(request.method)) {
+      const redirect = staticRedirect(url);
+      if (redirect) {
+        return new Response(null, {
+          status: 301,
+          headers: {
+            location: redirect,
+            "cache-control": "no-store",
+            "x-robots-tag": PRIVATE_ROBOTS,
+            "x-content-type-options": "nosniff",
+          },
+        });
+      }
+    }
     // Only the standalone packager emits a root document in the inventory.
     if (Object.hasOwn(inventory, "/")) {
       const route = spaRoute(url.pathname, request.method, request.headers.get("accept"));
@@ -142,7 +383,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
           return new Response(request.method === "HEAD" ? null : page.body, { headers: {
             "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
             "content-security-policy": "worker-src 'self'",
-            ...(privateDocument(url) && { "x-robots-tag": "noindex" }),
+            ...(privateDocument(url) && { "x-robots-tag": PRIVATE_ROBOTS }),
             "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
           } });
         } catch { return textError(502, "Document storage unavailable"); }
@@ -168,7 +409,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       const upstream = await originFetch(new Request(target, { method: request.method,
         body: request.body, duplex: "half", headers, redirect: "manual" }), { cache: "no-store" });
       const result = new Response(upstream.body, upstream);
-      if (privateDocument(url)) result.headers.set("x-robots-tag", "noindex");
+      if (privateDocument(url)) result.headers.set("x-robots-tag", PRIVATE_ROBOTS);
       // READ-01 endpoints alone may retain an App-supplied private revalidation contract.
       const publicRead = /^\/api\/v1\/works(?:\/[0-9a-f-]+\/(?:reader|publication))?$/.test(url.pathname);
       if (!publicRead || !["GET", "HEAD"].includes(request.method) || headers.has("cookie") ||

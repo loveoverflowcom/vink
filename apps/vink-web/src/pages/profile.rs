@@ -4,34 +4,14 @@ use leptos_meta::{Meta, Title};
 use vink_ui::{BackLink, Heading, HeadingLevel, Link, TypeRole};
 
 use crate::account::Session;
-
-pub(crate) const EDIT_PATH: &str = "/toi/chinh-ho-so";
-pub(crate) const PRIVACY_PATH: &str = "/toi/quyen-rieng-tu";
 #[cfg(any(feature = "browser", test))]
-pub(crate) const LEGACY_PRIVACY_HREF: &str = "/toi/chinh-ho-so#quyen-rieng-tu";
-const HANDLE_PATH: &str = "/toi/chinh-ho-so#dia-chi-tac-gia";
+use crate::routes::ME_EDIT_LEGACY_PRIVACY_HREF;
+use crate::routes::{ME_EDIT_PATH, ME_PATH, PRIVATE_ROBOTS_CONTENT, SETTINGS_PRIVACY_PATH};
 
-/// The old private address only redirects. No profile or Handle request is made here.
-#[component]
-pub(crate) fn LegacyHandle() -> impl IntoView {
-    let status = super::ResponseStatus::capture();
-    status.set_no_store();
-    status.redirect(HANDLE_PATH);
-    #[cfg(feature = "browser")]
-    {
-        let navigate = leptos_router::hooks::use_navigate();
-        Effect::new(move |_| {
-            navigate(
-                HANDLE_PATH,
-                leptos_router::NavigateOptions {
-                    replace: true,
-                    ..Default::default()
-                },
-            );
-        });
-    }
-    view! { <Link href=HANDLE_PATH>"Chỉnh địa chỉ tác giả trong hồ sơ"</Link> }
-}
+pub(crate) const EDIT_PATH: &str = ME_EDIT_PATH;
+pub(crate) const PRIVACY_PATH: &str = SETTINGS_PRIVACY_PATH;
+#[cfg(any(feature = "browser", test))]
+pub(crate) const LEGACY_PRIVACY_HREF: &str = ME_EDIT_LEGACY_PRIVACY_HREF;
 
 #[component]
 pub(crate) fn ProfileActions() -> impl IntoView {
@@ -77,27 +57,27 @@ pub(crate) fn ProfilePrivacy() -> impl IntoView {
 #[component]
 fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
     let session = Session::current();
-    super::ResponseStatus::capture().set_no_store();
+    super::ResponseStatus::capture().set_private_headers();
     let (title, document_title, heading, back, back_id) = match page {
         ProfilePage::Edit => (
             "Chỉnh hồ sơ",
             "Chỉnh hồ sơ · Vink",
             "edit-profile-heading",
-            "/toi#edit-profile-link",
+            "/me#edit-profile-link",
             "profile-back",
         ),
         ProfilePage::Privacy => (
             "Quyền riêng tư",
             "Quyền riêng tư · Vink",
             "privacy-heading",
-            "/toi?quan-ly=cai-dat#profile-privacy-link",
+            "/settings#profile-privacy-link",
             "privacy-back",
         ),
     };
 
     view! {
         <Title text=document_title />
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=PRIVATE_ROBOTS_CONTENT />
         <section class="vk-me vk-profile-edit grid w-full [max-inline-size:var(--vk-measure)] min-w-0 gap-vk-6" aria-labelledby=heading>
             <header class="grid min-w-0 justify-items-start gap-vk-3">
                 <BackLink href=back label=if page == ProfilePage::Privacy { "Cài đặt" } else { "Tài khoản" } attr:id=back_id attr:data-profile-return="true" />
@@ -122,7 +102,7 @@ fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
                             </vink_ui::Button>
                         }.into_any()
                     } else {
-                        view! { <p><Link href="/toi">"Mở Tài khoản"</Link></p> }.into_any()
+                        view! { <p><Link href=ME_PATH>"Mở Tài khoản"</Link></p> }.into_any()
                     }}
                 </Show>
             </div>

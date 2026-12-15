@@ -5,9 +5,10 @@ use std::sync::{Arc, OnceLock};
 
 use axum::{
     Router,
-    http::{HeaderValue, StatusCode, header},
-    middleware,
-    response::Response,
+    extract::Request,
+    http::{HeaderName, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
 };
 use leptos::prelude::provide_context;
 use leptos_axum::{
@@ -339,6 +340,74 @@ fn route_list() -> Vec<AxumRouteListing> {
     ROUTES.get_or_init(|| generate_route_list(App)).clone()
 }
 
+fn is_non_document_path(path: &str) -> bool {
+    path.starts_with("/api/")
+        || path == "/api"
+        || path.starts_with("/health/")
+        || path == "/health"
+        || path.starts_with("/pkg/")
+        || path.starts_with("/_v/")
+        || path.starts_with("/_h/")
+        || path.starts_with("/_z/")
+        || path == "/robots.txt"
+        || path == "/vink-service-worker.js"
+        || (path.starts_with("/sitemap") && path.ends_with(".xml"))
+}
+
+async fn canonical_url_middleware(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let query = request.uri().query().unwrap_or("").to_owned();
+
+    if !is_non_document_path(&path) {
+        let is_read = matches!(method, Method::GET | Method::HEAD);
+        if is_read {
+            if let Some(location) = vink_web::routes::resolve_static_redirect(&path, &query)
+                && let Ok(value) = HeaderValue::from_str(&location)
+            {
+                let mut response = StatusCode::MOVED_PERMANENTLY.into_response();
+                let headers = response.headers_mut();
+                headers.insert(header::LOCATION, value);
+                headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                headers.insert(
+                    HeaderName::from_static("x-robots-tag"),
+                    HeaderValue::from_static(vink_web::routes::PRIVATE_ROBOTS_CONTENT),
+                );
+                headers.insert(
+                    header::X_CONTENT_TYPE_OPTIONS,
+                    HeaderValue::from_static("nosniff"),
+                );
+                return response;
+            }
+        } else if vink_web::routes::is_read_only_html_path(&path) {
+            let mut response = StatusCode::METHOD_NOT_ALLOWED.into_response();
+            let headers = response.headers_mut();
+            headers.insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            headers.insert(
+                HeaderName::from_static("x-robots-tag"),
+                HeaderValue::from_static(vink_web::routes::PRIVATE_ROBOTS_CONTENT),
+            );
+            headers.insert(
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            );
+            return response;
+        }
+    }
+
+    let mut response = next.run(request).await;
+    if !is_non_document_path(&path) && vink_web::routes::is_private_document(&path, &query) {
+        let headers = response.headers_mut();
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        headers.insert(
+            HeaderName::from_static("x-robots-tag"),
+            HeaderValue::from_static(vink_web::routes::PRIVATE_ROBOTS_CONTENT),
+        );
+    }
+    response
+}
+
 pub fn routes(state: &AppState) -> Router<AppState> {
     let reads: SharedPublicReads = Arc::new(PublicReadsAdapter {
         vink: state.vink.clone(),
@@ -408,4 +477,5 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .fallback(file_and_error_handler_with_context::<AppState, _>(
             context, shell,
         ))
+        .layer(middleware::from_fn(canonical_url_middleware))
 }

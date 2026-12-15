@@ -156,12 +156,12 @@ bridge. Chỉ thêm feature `web-sys`; Rust giữ session, scope, command key v�
 Service Worker là script duy nhất được thêm vào [inventory](../../engineering/web-preview-boundary.md#script-trong-product-web).
 Đối chứng gói CSR và cold/warm boot theo [baseline hiệu năng Web](../../engineering/web-performance-baseline.md).
 
-- **Cài đặt trên Web (#1109).** Mở hàng thu gọn ngay trên danh sách ở `/thong-bao`, rồi bật
+- **Cài đặt trên Web (#1109, chuẩn hóa URL #1123).** Mở hàng thu gọn ngay trên danh sách ở `/notifications` (`/thong-bao` chuyển hướng 301), rồi bật
   công tắc. Hai thao tác này giữ cài đặt gần hộp thư kể cả khi danh sách dài. Chỉ thao tác bật
   mới được hỏi quyền. Không nhắc khi gửi bài. Xem [LayoutSpec §10](design.md#10-công-tắc-web-push-trên-thiết-bị-940).
   Khi tab hiện lại hoặc nhận focus, cập nhật quyền trình duyệt tại chỗ. Nếu lời nhắc không xuất hiện,
   người dùng có thể cho phép trong cài đặt trang web, kiểm tra lại rồi chủ động bật.
-- **Đọc lại.** Trang `/thong-bao` đọc subscription của browser. Chỉ khi có subscription mới gọi
+- **Đọc lại.** Trang `/notifications` đọc subscription của browser. Chỉ khi có subscription mới gọi
   `POST config` để đọc binding của phiên hiện tại, nên thiết bị chưa opt-in không gửi request push.
   Đổi phiên hoặc scope đọc lại và bỏ kết quả đang bay. Không lưu endpoint/keys vào Web Storage,
   không dựa vào `pushsubscriptionchange`.
@@ -174,7 +174,7 @@ Service Worker là script duy nhất được thêm vào [inventory](../../engin
 - **Service Worker.** [Script](../../../apps/vink-web/service-worker/vink-service-worker.js) không có
   `fetch` listener, cache hay request mạng. Mọi push hiện “Vink · Bạn có thông báo mới” với tag `vink-inbox`
   qua `waitUntil(showNotification(...))`, kể cả payload thiếu, lỗi hay khác version. Click đóng thông báo,
-  focus tab đang ở `/thong-bao` cùng origin, nếu không thì mở tab mới tại `/thong-bao`; các tab khác giữ
+  focus tab đang ở `/notifications` cùng origin, nếu không thì mở tab mới tại `/notifications`; các tab khác giữ
   nguyên trang và chữ chưa lưu. Push và click không đánh Seen/Read.
 - **Phân phối.** `cargo xtask build bundle` và `build spa` copy script ra gốc site, ngoài namespace
   `pkg/` theo revision. Host SSR phục vụ file qua route riêng với `Cache-Control: no-cache`, vì route

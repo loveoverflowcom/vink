@@ -19,7 +19,7 @@ pub(crate) fn SavedProfile() -> impl IntoView {
 #[component]
 fn SavedRoute(segment: String) -> impl IntoView {
     let status = super::ResponseStatus::capture();
-    status.set_no_store();
+    status.set_private_headers();
     status.set(404);
     #[cfg(feature = "browser")]
     let owner = browser::route_owner(segment);
@@ -40,7 +40,10 @@ fn SavedRoute(segment: String) -> impl IntoView {
             }
         });
     }
-    view! { <crate::ui::empty_state::NotFoundContent /> }
+    view! {
+        <leptos_meta::Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
+        <crate::ui::empty_state::NotFoundContent />
+    }
 }
 
 #[component]

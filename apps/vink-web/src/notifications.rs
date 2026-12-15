@@ -35,7 +35,7 @@ pub(crate) use destinations::{
 };
 pub(crate) use inbox::{InboxPage, InboxPopover};
 
-pub(crate) const INBOX_PATH: &str = "/thong-bao";
+pub(crate) const INBOX_PATH: &str = crate::routes::NOTIFICATIONS_PATH;
 pub(crate) const BELL: &str = "notification-bell";
 pub(crate) const POPOVER: &str = "notification-popover";
 

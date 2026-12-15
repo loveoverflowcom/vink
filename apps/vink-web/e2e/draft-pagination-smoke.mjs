@@ -36,7 +36,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     select.value = ${JSON.stringify(value)};
     select.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
-  await page.goto(args.base + '/ban-viet');
+  await page.goto(args.base + '/desk');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
   // A status-only miss must leave the filter usable, even before a title search.

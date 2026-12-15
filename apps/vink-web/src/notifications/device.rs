@@ -172,7 +172,7 @@ impl Snapshot {
     }
 }
 
-/// The device switch on `/thong-bao`. Server render and hydration both start at `Unknown`.
+/// The device switch on `/notifications`. Server render and hydration both start at `Unknown`.
 #[component]
 pub(super) fn DevicePush(owner: Notifications) -> impl IntoView {
     let snapshot = RwSignal::new(Snapshot::default());

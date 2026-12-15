@@ -1,6 +1,6 @@
 //! The account-scoped results region of Khám phá.
 use leptos::prelude::*;
-use leptos_meta::{Link, Meta, Title};
+use leptos_meta::{Meta, Title};
 use vink_ui::{Heading, HeadingLevel};
 
 #[cfg(feature = "browser")]
@@ -45,8 +45,7 @@ pub(super) fn FollowingFeed(context: crate::discovery::ExploreContext) -> impl I
 
     view! {
         <Title text="Đang theo dõi — Vink" />
-        <Meta name="robots" content="noindex" />
-        <Link rel="canonical" href=crate::canonical_url(crate::discovery::ExploreMode::FOLLOWING_HREF) />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <section node_ref=stream id="community-stream" aria-labelledby="following-feed-heading" tabindex="-1">
             <Heading id="following-feed-heading" level=HeadingLevel::H2 role=vink_ui::TypeRole::Title attr:tabindex="-1">"Đang theo dõi"</Heading>
             {

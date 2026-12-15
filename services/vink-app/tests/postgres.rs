@@ -1302,7 +1302,7 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     let (status, _, html) = call(
         &app,
         "GET",
-        &format!("/ban-viet/{work}"),
+        &format!("/desk/{work}"),
         Some(dev_seed::SAMPLE_AUTHOR),
         None,
         None,
