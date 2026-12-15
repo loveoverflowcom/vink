@@ -3,6 +3,7 @@ import { openSettings } from './auth-smoke.mjs';
 // The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
 // The equal-expiry fixture covers form state only. Don't log bodies, credentials or cookies.
 
+import { chooseAudience } from './editor-panel.mjs';
 import { checkAuthR31, checkModeSwitches, createContrastMeasure, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
 import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
@@ -2174,8 +2175,7 @@ export async function standalone(page, {args, check, openPage}) {
   check((await page.body()).endsWith(' Chưa lưu.'), 'staying in the editor keeps the unsaved text');
   await page.click('#save');
   await page.waitStatus('saved');
-  await page.waitFor(q('#audience-public'), 'author publication controls');
-  await page.eval("document.querySelector('#audience-public').click()");
+  await chooseAudience(page, 'public');
   await page.waitFor(q('#publication-primary'), 'request review of the saved revision');
   await page.eval("document.querySelector('#publication-primary').click()");
   await page.waitFor(`document.querySelector('#publication')?.dataset.phase === 'reconciled' && document.querySelector('#publication-status')?.textContent.trim() === 'Đang chờ kiểm duyệt'`, 'pending review');

@@ -2,6 +2,7 @@
 // case decisions, post-review unpublish/hide/OP-03 A restore, proactive corrections, appeals
 // & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
 // and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
+import { chooseAudience } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
@@ -105,10 +106,7 @@ async function captureR2(page, scene, sizes) {
 export async function submitPublicWork(authorPage, base, title, body) {
   const work = await newDraft(authorPage, base, title, body);
   await pickFormTag(authorPage);
-  await authorPage.eval(`(() => {
-    const sw = document.querySelector('#audience-public');
-    if (sw && !sw.checked) sw.click();
-  })()`);
+  await chooseAudience(authorPage, 'public');
   await authorPage.waitFor(
     "document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled",
     'public submission button enabled',

@@ -454,6 +454,7 @@ enum EditorPanelTab {
 }
 
 impl EditorPanelTab {
+    #[cfg(feature = "browser")]
     const fn as_str(self) -> &'static str {
         match self {
             Self::Options => "options",
@@ -579,7 +580,7 @@ fn WorkActions(
             </div>
             <Show when=move || can_delete.get()>
                 <div class="vk-editor-work-actions__danger">
-                    <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog" autofocus=true
+                    <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog"
                         on_press=move |_| {
                             #[cfg(feature = "browser")]
                             {
@@ -662,6 +663,31 @@ fn Editor(draft: Draft) -> impl IntoView {
     // Layout state: keeps the draft and its controls mounted across panel/focus transitions.
     let layout = RwSignal::new(EditorLayoutState::desktop_default());
     let viewport_tier = RwSignal::new(EditorViewport::Desktop);
+    let drawer = NodeRef::<html::Dialog>::new();
+    #[cfg(feature = "browser")]
+    Effect::new(move |_| {
+        let Some(panel) = drawer.get() else { return };
+        let visible = layout.with(|l| l.panel_expanded && !l.writing_focus);
+        let modal = viewport_tier.get() != EditorViewport::Desktop;
+        if panel.open() && (!visible || panel.matches(":modal").unwrap_or(false) != modal) {
+            panel.close();
+        }
+        if visible && !panel.open() {
+            if modal {
+                let _ = panel.show_modal();
+                focus_element_by_id(
+                    if layout.with_untracked(|l| l.panel_tab == EditorPanelTab::Outline) {
+                        "editor-tab-outline"
+                    } else {
+                        "editor-tab-options"
+                    },
+                );
+            } else {
+                // Docked content must never take focus from a newly mounted editor.
+                panel.set_open(true);
+            }
+        }
+    });
     let writing_focus = Signal::derive(move || layout.with(|l| l.writing_focus));
     let panel_expanded = Signal::derive(move || layout.with(|l| l.panel_expanded));
     let panel_tab = Signal::derive(move || layout.with(|l| l.panel_tab));
@@ -684,7 +710,12 @@ fn Editor(draft: Draft) -> impl IntoView {
         issues.set(missing);
         #[cfg(feature = "browser")]
         if !missing.is_empty() {
-            layout.update(|l| l.open_tab(EditorPanelTab::Options));
+            if viewport_tier.get_untracked() != EditorViewport::Desktop
+                && let Some(panel) = drawer.get_untracked()
+            {
+                panel.close();
+                layout.update(|l| l.panel_expanded = false);
+            }
             if missing.title_missing && format.get_untracked() == DocumentFormatDto::Default {
                 if let Some(input) = title_input.get_untracked() {
                     let _ = input.focus();
@@ -759,6 +790,14 @@ fn Editor(draft: Draft) -> impl IntoView {
             let next = EditorViewport::from_width(width);
             let prev = viewport_tier.get_untracked();
             if next != prev {
+                let restore = document().active_element().is_some_and(|element| {
+                    element
+                        .closest("#work-options, #editor-mobile-panel-toggle")
+                        .ok()
+                        .flatten()
+                        .is_some()
+                });
+                close_editor_popover(super::work_info::PICKER_ID);
                 viewport_tier.set(next);
                 let principal = author_session.appearance_principal.get_untracked();
                 let restored_expanded = match next {
@@ -773,6 +812,14 @@ fn Editor(draft: Draft) -> impl IntoView {
                     EditorViewport::Tablet | EditorViewport::Mobile => false,
                 };
                 layout.update(|l| l.panel_expanded = restored_expanded);
+                if restore {
+                    let target = match next {
+                        EditorViewport::Mobile => "editor-mobile-panel-toggle",
+                        EditorViewport::Desktop if restored_expanded => "work-options-toggle",
+                        _ => "editor-rail-expand",
+                    };
+                    request_animation_frame(move || focus_element_by_id(target));
+                }
             }
         };
         Effect::new(move |_| {
@@ -1449,10 +1496,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                 RecoveryTarget::TagConflict | RecoveryTarget::TagRefused | RecoveryTarget::TagLoad
             );
             let focus_target = move || {
-                if reveal_tags {
-                    layout.update(|l| l.open_tab(EditorPanelTab::Options));
-                    remember_panel_choice(true, EditorPanelTab::Options);
-                }
                 if let Some(el) = doc
                     .query_selector(selector)
                     .ok()
@@ -1462,7 +1505,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     let _ = el.focus();
                 }
             };
-            if reveal_tags && writing_focus.get_untracked() {
+            if reveal_tags {
                 // Wait for the options to rejoin the layout before focusing their controls.
                 layout.update(|l| l.open_tab(EditorPanelTab::Options));
                 request_animation_frame(focus_target);
@@ -1562,21 +1605,15 @@ fn Editor(draft: Draft) -> impl IntoView {
         remember_panel_choice(expanded, tab);
     };
     let collapse_panel = move || {
-        layout.update(|l| l.panel_expanded = false);
         remember_panel_choice(false, layout.with_untracked(|l| l.panel_tab));
-        #[cfg(feature = "browser")]
-        {
-            close_editor_popover(super::work_info::PICKER_ID);
-            let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
-                "editor-mobile-panel-toggle"
-            } else {
-                "editor-rail-expand"
-            };
-            request_animation_frame(move || focus_element_by_id(target));
-        }
+        close_overlay_panel();
     };
     let on_outline_jump = Callback::new(move |()| {
         if viewport_tier.get_untracked() != EditorViewport::Desktop {
+            #[cfg(feature = "browser")]
+            if let Some(panel) = drawer.get_untracked() {
+                panel.close();
+            }
             layout.update(|l| l.panel_expanded = false);
         }
         body.focus();
@@ -1620,12 +1657,23 @@ fn Editor(draft: Draft) -> impl IntoView {
                     && !event.shift_key()
                     && event.key() == "\\";
                 if panel_shortcut {
-                    if event.is_composing() || convert_preview.with_untracked(Option::is_some) {
+                    if event.is_composing() || composing.get_untracked() || body.is_composing()
+                        || convert_preview.with_untracked(Option::is_some) {
                         return;
                     }
                     event.prevent_default();
                     heading_menu_open.set(false);
+                    #[cfg(feature = "browser")]
+                    let in_panel = document().active_element().is_some_and(|active|
+                        active.closest("#work-options").ok().flatten().is_some());
                     layout.update(EditorLayoutState::toggle_panel);
+                    #[cfg(feature = "browser")]
+                    if in_panel {
+                        let target = if panel_expanded.get_untracked() { "work-options-toggle" }
+                            else if viewport_tier.get_untracked() == EditorViewport::Mobile { "editor-mobile-panel-toggle" }
+                            else { "editor-rail-expand" };
+                        request_animation_frame(move || focus_element_by_id(target));
+                    }
                     let (expanded, tab) = layout.with_untracked(|l| (l.panel_expanded, l.panel_tab));
                     remember_panel_choice(expanded, tab);
                     return;
@@ -1634,7 +1682,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     #[cfg(feature = "browser")]
                     {
                         let has_open_overlay = document()
-                            .query_selector("dialog[open], :popover-open")
+                            .query_selector("dialog:modal, :popover-open")
                             .ok()
                             .flatten()
                             .is_some();
@@ -1660,7 +1708,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         >
             <h1 id="editor-heading" class="vk-ui-visually-hidden">{EDITOR_HEADING}</h1>
-            <header class="vk-editor-topbar">
+            <header class="vk-editor-topbar" id="editor-toolbar" data-testid="editor-toolbar">
                 <div class="vk-editor-topbar__left">
                     <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
@@ -2048,12 +2096,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </div>
                     </div>
                 </article>
-                <div
-                    class="vk-editor-scrim"
-                    hidden=move || !panel_expanded.get() || writing_focus.get() || viewport_tier.get() == EditorViewport::Desktop
-                    aria-hidden="true"
-                    on:click=move |_| close_overlay_panel()
-                ></div>
                 <aside
                     id="work-options"
                     class="vk-editor-panel"
@@ -2076,9 +2118,11 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 on_press=move |_| {
                                     let tab = layout.with_untracked(|l| l.panel_tab);
                                     select_panel_tab(tab, true);
-                                    request_animation_frame(move || {
-                                        focus_element_by_id("work-options-toggle");
-                                    });
+                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                                        request_animation_frame(move || {
+                                            focus_element_by_id("work-options-toggle");
+                                        });
+                                    }
                                 }
                             >
                                 {render_editor_icon(EditorIcon::PanelRight)}
@@ -2092,9 +2136,11 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 accessible_label=Signal::stored("Mở tùy chọn bài viết".to_owned())
                                 on_press=move |_| {
                                     select_panel_tab(EditorPanelTab::Options, true);
-                                    request_animation_frame(move || {
-                                        focus_element_by_id("editor-tab-options");
-                                    });
+                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                                        request_animation_frame(move || {
+                                            focus_element_by_id("editor-tab-options");
+                                        });
+                                    }
                                 }
                             >
                                 {render_editor_icon(EditorIcon::Sliders)}
@@ -2108,19 +2154,42 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 accessible_label=Signal::stored("Mở mục lục bài viết".to_owned())
                                 on_press=move |_| {
                                     select_panel_tab(EditorPanelTab::Outline, true);
-                                    request_animation_frame(move || {
-                                        focus_element_by_id("editor-tab-outline");
-                                    });
+                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                                        request_animation_frame(move || {
+                                            focus_element_by_id("editor-tab-outline");
+                                        });
+                                    }
                                 }
                             >
                                 {render_editor_icon(EditorIcon::OutlineList)}
                             </Button>
                         </PlainTooltip>
                     </div>
-                    <div
+                    <dialog
+                        node_ref=drawer
                         id="editor-panel-content"
                         class="vk-editor-panel__drawer"
-                        hidden=move || !panel_expanded.get() || writing_focus.get()
+                        aria-label="Tùy chọn và mục lục bài viết"
+                        role=move || (viewport_tier.get() == EditorViewport::Desktop).then_some("group")
+                        on:cancel=move |ev: leptos::ev::Event| {
+                            ev.prevent_default();
+                            close_overlay_panel();
+                        }
+                        on:click=move |ev: leptos::ev::MouseEvent| {
+                            #[cfg(feature = "browser")]
+                            if let Some(panel) = drawer.get_untracked()
+                                && viewport_tier.get_untracked() != EditorViewport::Desktop
+                                && ev.target().as_ref() == Some(panel.as_ref())
+                            {
+                                let r = panel.get_bounding_client_rect();
+                                let (x, y) = (f64::from(ev.client_x()), f64::from(ev.client_y()));
+                                if x < r.left() || x >= r.right() || y < r.top() || y >= r.bottom() {
+                                    close_overlay_panel();
+                                }
+                            }
+                            #[cfg(not(feature = "browser"))]
+                            let _ = ev;
+                        }
                     >
                         <div class="vk-editor-panel__header">
                             <div
@@ -2188,7 +2257,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         <div class="vk-editor-panel__body">
                             <div
                                 id="editor-panel-options"
-                                class="vk-work-options__body grid gap-vk-6 min-w-0"
+                                class="vk-work-options__body gap-vk-6 min-w-0"
                                 role="tabpanel"
                                 aria-labelledby="editor-tab-options"
                                 hidden=move || panel_tab.get() != EditorPanelTab::Options
@@ -2276,7 +2345,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 }}
                             </div>
                         </div>
-                    </div>
+                    </dialog>
                 </aside>
             </div>
         </form>

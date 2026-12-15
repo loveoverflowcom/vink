@@ -1,3 +1,4 @@
+import { openPanel } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
 import { checkSelectGeometry, selectCharacter } from '../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
 
@@ -66,9 +67,9 @@ export async function firstDraftFormat(page, { args, check }) {
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
     document.querySelectorAll('.cm-editor').length === 1`), `#262 reload opens the stored ${format} editor and controls`);
   if (format === 'markdown') await markdownPlaceholder(page, { check, id });
-  else check(await page.eval(`!document.querySelector('.vk-editor-placeholder') &&
+  else check(await page.eval(`document.querySelector('.vk-editor-placeholder[aria-hidden=true]')?.checkVisibility() &&
     document.querySelector('#draft-title').getAttribute('placeholder') === 'Chưa đặt tên'`),
-  '#1008 AC-04 Mặc định keeps “Chưa đặt tên” on the title and adds no body hint');
+  '#1008 AC-04 Mặc định keeps “Chưa đặt tên” on the title and has a decorative body hint');
   const row = '#draft-row-' + id;
   const link = row + ' .vk-draft-row__link';
   const status = row + ' .vk-author-work__label';
@@ -137,7 +138,7 @@ export async function firstDraftFormat(page, { args, check }) {
 
 const PLACEHOLDER = '[data-vink-editor=document] > .vk-editor-placeholder';
 const HINT_SHOWN = `Boolean(document.querySelector('${PLACEHOLDER}')?.checkVisibility())`;
-const PLACEHOLDER_WORDS = ['Tên tác phẩm', 'Viết nội dung dưới dòng tiêu đề'];
+const PLACEHOLDER_WORDS = ['Tiêu đề bài viết', 'Bắt đầu viết nội dung bài viết'];
 
 // #1008: an empty Markdown body shows how the first H1 names the work. The hint is CodeMirror's
 // aria-hidden placeholder: never source, never saved, never a title, and gone while composing.
@@ -156,7 +157,7 @@ async function markdownPlaceholder(page, { check, id }) {
       outsideEditable: !${CM}.contentDOM.contains(hint), empty: ${CM}.state.doc.length === 0,
     };
   })()`);
-  check(fixture.text?.startsWith('# Tên tác phẩm') && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
+  check(fixture.text?.startsWith('# Tiêu đề bài viết') && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
     fixture.font === fixture.reading && fixture.outsideEditable && fixture.empty,
   `#1008 AC-01 an empty Markdown body shows the H1 hint in on-surface-variant reading type outside the source ${JSON.stringify(fixture)}`);
   const stored = await page.draft(id);
@@ -168,14 +169,14 @@ async function markdownPlaceholder(page, { check, id }) {
     snapshot.body.error?.issues?.some(issue => issue.field === 'title' && issue.code === 'missing_title'),
   '#1008 AC-01 the visible hint is not stored and MISSING_H1 still refuses the submission');
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  const box = nodes.find(node => node.role?.value === 'textbox' && node.name?.value === 'Nội dung');
+  const box = nodes.find(node => node.role?.value === 'textbox' && node.name?.value === 'Nội dung bài viết');
   const reads = nodes.filter(node => !node.ignored && PLACEHOLDER_WORDS.some(word =>
     node.name?.value?.includes(word) || node.value?.value?.includes(word)));
   const ax = node => node && { role: node.role?.value, name: node.name?.value, value: node.value?.value,
     description: node.description?.value, properties: node.properties?.map(p => [p.name, p.value?.value]) };
   // An empty CodeMirror line is exposed as "\n"; anything beyond whitespace would be the hint.
   check(Boolean(box) && !box.value?.value?.trim() && reads.length === 0,
-  `#1008 AC-03 the body keeps the accessible name “Nội dung” and the AX tree never reads the hint as text ${JSON.stringify({ box: ax(box), reads: reads.map(ax) })}`);
+  `#1008 AC-03 the body keeps the accessible name “Nội dung bài viết” and the AX tree never reads the hint as text ${JSON.stringify({ box: ax(box), reads: reads.map(ax) })}`);
   const restore = await page.eval(`({ text: document.documentElement.dataset.text, theme: document.documentElement.dataset.theme, width: innerWidth })`);
   try {
     for (const width of [320, 390, 1440]) for (const scale of [100, 200]) for (const theme of ['light', 'dark']) {
@@ -402,7 +403,8 @@ async function titleValidation(page, { args, check }) {
   page.cdp.listeners.push(observe);
   try {
     await page.key('s', page.mod);
-    await page.eval(`const options = document.querySelector('#work-options'); if (!options.open) options.querySelector('summary').click();
+    await openPanel(page);
+  await page.eval(`
       const select = document.querySelector('#work-tags-form-select');
       select.value = select.options[1].value;
       select.dispatchEvent(new Event('change', { bubbles: true }));`);
@@ -478,7 +480,7 @@ async function outlineOffsets(page, { args, check }) {
   const tail = source.lastIndexOf('## ' + label);
   const labelStart = tail + 3;
   const end = labelStart + label.length;
-  const item = from => `#editor-outline-panel button:has([data-heading-from="${from}"])`;
+  const item = from => `#editor-panel-outline button:has([data-heading-from="${from}"])`;
   const at = from => `document.querySelector(${JSON.stringify(item(from))})`;
   const finalHeading = source.lastIndexOf('### Mục sau');
   const expected = [
@@ -488,19 +490,19 @@ async function outlineOffsets(page, { args, check }) {
     ['Mục sau', 3, finalHeading],
   ];
   async function checkReadyOutline() {
-    await page.waitFor(`${at(finalHeading)} && !document.querySelector('#editor-outline-panel .vk-editor-outline__empty')`,
+    await page.waitFor(`${at(finalHeading)} && !document.querySelector('#editor-panel-outline .vk-editor-outline__empty')`,
       'the final heading is present and partial parsing has finished');
-    const headings = await page.eval(`[...document.querySelectorAll('#editor-outline-panel [data-heading-from]')]
+    const headings = await page.eval(`[...document.querySelectorAll('#editor-panel-outline [data-heading-from]')]
       .map(el => [el.textContent, Number(el.dataset.headingLevel), Number(el.dataset.headingFrom)])`);
     deepStrictEqual(headings, expected, 'only AST headings appear, with their levels and UTF-16 offsets');
   }
   await openDraft(page, args.base, check, { format: 'default', source }, 'Đối chứng văn bản');
   check(await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(source)} &&
-    !document.querySelector('#outline-toggle, #editor-outline-panel')`),
+    !document.querySelector('#editor-panel-outline [data-heading-from]')`),
   '#553 the same source opens verbatim as Default without a Markdown outline');
 
   const id = await openDraft(page, args.base, check, { format: 'markdown', source });
-  await page.click('#outline-toggle');
+  await openPanel(page, 'outline');
   await checkReadyOutline();
 
   check(await page.eval(`(() => {
@@ -523,13 +525,14 @@ async function outlineOffsets(page, { args, check }) {
 
   await page.viewport(320, 900);
   await page.eval("document.documentElement.dataset.text = '200'");
-  await page.waitFor("document.querySelector('#editor-outline-panel:modal')?.contains(document.activeElement)", 'wide outline becomes a focused sheet at 320px / text200');
+  await openPanel(page, 'outline');
+  await page.waitFor("document.querySelector('#editor-panel-content:modal')?.contains(document.activeElement)", 'wide outline becomes a focused sheet at 320px / text200');
   await page.key('Escape');
-  await page.waitFor("document.activeElement?.id === 'outline-toggle' && !document.querySelector('#editor-outline-panel')", 'Escape restores the sheet trigger');
+  await page.waitFor("document.activeElement?.id === 'editor-mobile-panel-toggle' && !document.querySelector('#editor-panel-content').open", 'Escape restores the sheet trigger');
   await page.key('Enter');
-  await page.waitFor("document.querySelector('#editor-outline-panel:modal')?.contains(document.activeElement)", 'keyboard reopens the outline sheet');
+  await page.waitFor("document.querySelector('#editor-panel-content:modal')?.contains(document.activeElement)", 'keyboard reopens the outline sheet');
   await page.click(item(tail));
-  await page.waitFor(`!document.querySelector('#editor-outline-panel') && document.activeElement === ${CM}.contentDOM &&
+  await page.waitFor(`!document.querySelector('#editor-panel-content').open && document.activeElement === ${CM}.contentDOM &&
     ${CM}.state.selection.main.head === ${end}`, 'sheet selection returns focus to the chosen heading');
   await page.viewport(1440, 900);
   await page.eval("delete document.documentElement.dataset.text");
@@ -541,7 +544,7 @@ async function outlineOffsets(page, { args, check }) {
   await page.click(SAVE);
   await page.waitStatus('conflict');
   check(await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(source)}`), '#257 a version conflict preserves the local source and editor');
-  await page.click('#outline-toggle');
+  await openPanel(page, 'outline');
   await page.waitFor(at(tail), 'the local outline remains usable during a save conflict');
   await page.click('#save-recovery-jump');
   await page.waitFor("document.querySelector('#editor-text-conflict')?.open", 'text conflict confirmation');
@@ -549,11 +552,11 @@ async function outlineOffsets(page, { args, check }) {
   await page.waitStatus('saved');
   await page.reload();
   await page.waitFor(CM, 'resolved draft reloads');
-  await page.click('#outline-toggle');
+  await openPanel(page, 'outline');
   await checkReadyOutline();
   check(await page.eval(`${SOURCE} === ${JSON.stringify(source)}`), '#257 reload restores full source and rebuilds the tail outline after explicit conflict recovery');
   await page.capture('markdown-outline-reopened', {
-    scenario: 'editor.outline-headings', target: '#editor-outline-title',
+    scenario: 'editor.outline-headings', target: '#editor-tab-outline',
     state: 'saved Markdown reopened, full AST with four headings',
     boundary: 'Product SSR/hydrate, local fixture principal, real PostgreSQL draft',
   });

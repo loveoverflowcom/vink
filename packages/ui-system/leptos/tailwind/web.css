@@ -175,12 +175,14 @@
 }
 
 @media (min-width: 768px) {
-  [data-vink-editor="document"] .cm-heading-marker-1 { margin-inline-start: -2.2ch; padding-inline-end: 0.2ch; }
-  [data-vink-editor="document"] .cm-heading-marker-2 { margin-inline-start: -3.2ch; padding-inline-end: 0.2ch; }
-  [data-vink-editor="document"] .cm-heading-marker-3 { margin-inline-start: -4.2ch; padding-inline-end: 0.2ch; }
-  [data-vink-editor="document"] .cm-heading-marker-4 { margin-inline-start: -5.2ch; padding-inline-end: 0.2ch; }
-  [data-vink-editor="document"] .cm-heading-marker-5 { margin-inline-start: -6.2ch; padding-inline-end: 0.2ch; }
-  [data-vink-editor="document"] .cm-heading-marker-6 { margin-inline-start: -7.2ch; padding-inline-end: 0.2ch; }
+  /* The paper already scrolls. A nested overflow box clips the editable prefix. */
+  [data-vink-editor="document"] .cm-editor .cm-scroller { overflow: visible; }
+  [data-vink-editor="document"] .cm-heading-marker {
+    tab-size: 1;
+    letter-spacing: normal;
+    margin-inline-start: calc(-1 * var(--vk-heading-prefix) - 0.2ch);
+    padding-inline-end: 0.2ch;
+  }
 }
 
 [data-vink-editor] .cm-writing-bold {

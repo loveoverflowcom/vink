@@ -92,8 +92,10 @@ pub(crate) mod editor_options {
     const COLLAPSED: &str = "collapsed";
     const OPEN: &str = "open";
     const SESSION_PANEL: &str = "editor-panel-state";
+    #[cfg(feature = "browser")]
     const SESSION_TAB: &str = "editor-panel-tab";
     const ANON_SESSION_PANEL: &str = "vink.ui.editor.panel.state";
+    #[cfg(feature = "browser")]
     const ANON_SESSION_TAB: &str = "vink.ui.editor.panel.tab";
 
     fn key(principal: &str) -> String {

@@ -1310,7 +1310,14 @@ a {
   min-inline-size: 0;
 }
 
+.vk-editor-topbar__left {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
 .vk-editor-topbar__right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
   flex: none;
   gap: var(--vk-space-2);
 }
@@ -1323,8 +1330,8 @@ a {
   gap: var(--vk-space-2);
   box-sizing: border-box;
   max-inline-size: 100%;
-  min-block-size: 40px;
-  min-inline-size: 40px;
+  min-block-size: var(--vk-density-control-height);
+  min-inline-size: var(--vk-density-control-height);
   margin-inline-start: 0;
   padding: var(--vk-space-2) var(--vk-space-4) var(--vk-space-2) var(--vk-space-3);
   border: 0;
@@ -1362,7 +1369,7 @@ a {
 .vk-editor-heading__back .vk-ui-icon { margin: 0; flex-shrink: 0; }
 
 .vk-editor-topbar #save {
-  min-block-size: 40px;
+  min-block-size: var(--vk-density-control-height);
   padding-inline: var(--vk-space-4);
   border-radius: var(--vk-radius-full);
 }
@@ -1379,10 +1386,10 @@ a {
 }
 
 .vk-editor-topbar :is(#editor-focus-toggle, #editor-mobile-panel-toggle, #editor-work-actions-toggle) {
-  inline-size: 40px;
-  block-size: 40px;
-  min-inline-size: 40px;
-  min-block-size: 40px;
+  inline-size: var(--vk-density-control-height);
+  block-size: var(--vk-density-control-height);
+  min-inline-size: var(--vk-density-control-height);
+  min-block-size: var(--vk-density-control-height);
   padding: 0;
   border: 0;
   border-radius: var(--vk-radius-full);
@@ -1459,6 +1466,7 @@ a {
   display: inline-flex;
   align-items: center;
   min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .vk-editor-topbar .vk-save-slot__readout {
@@ -1470,6 +1478,29 @@ a {
   display: inline-flex;
   align-items: center;
   gap: var(--vk-space-2);
+  justify-content: flex-end;
+  max-inline-size: 100%;
+}
+
+/* Keep the sheet in place when Save becomes a pending or recovery action (#1007).
+   Narrow rows wrap the same way even while autosave is silent. */
+.vk-editor-topbar :is(.vk-save-slot__action, .vk-save-slot__readout) {
+  min-block-size: max(var(--vk-density-control-height), 3.25rem);
+}
+.vk-editor-topbar .vk-save-slot__action .vk-ui-button {
+  min-block-size: var(--vk-density-control-height);
+  padding-block: var(--vk-space-1);
+}
+@container vk-editor-page (max-width: 52rem) {
+  .vk-editor-topbar :is(.vk-save-slot, .vk-save-slot__action) { inline-size: 10rem; }
+  .vk-editor-topbar .vk-save-slot__readout { inline-size: 100%; }
+  .vk-editor-topbar__right { margin-inline-start: auto; }
+}
+@container vk-editor-page (max-width: 15rem) {
+  .vk-editor-topbar .vk-save-slot__readout {
+    min-block-size: calc(2 * var(--vk-type-label-size) * var(--vk-type-label-line-height) + var(--vk-space-2));
+  }
+  .vk-editor-topbar .vk-save-slot__action .vk-ui-button { padding-inline: var(--vk-space-2); }
 }
 
 .vk-editor :is(input, button, summary) {
@@ -1530,7 +1561,43 @@ a {
   overflow: hidden;
   resize: none;
 }
-.vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
+@media (forced-colors: none) {
+  .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
+
+  /* Share the field's grid area so the cue never adds width or height to the text. */
+  .vk-editor-title .vk-ui-field__control,
+  .vk-editor-paper .vk-editor-body[data-state="ready"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vk-editor-paper #draft-title,
+  .vk-editor-paper .vk-editor-body > .cm-editor {
+    grid-area: 1 / 1;
+  }
+
+  /* Start beside the padded writing line, then stay in the gutter while scrolling. */
+  :is(.vk-editor-title .vk-ui-field__control:has(> #draft-title:focus:not([aria-invalid="true"])),
+      .vk-editor-paper .vk-editor-body:focus-within)::before {
+    content: "";
+    grid-area: 1 / 1;
+    place-self: start;
+    position: sticky;
+    inset-block-start: var(--vk-writing-inset);
+    margin-block-start: var(--vk-writing-inset);
+    margin-inline-start: calc(-1 * var(--vk-writing-inset));
+    inline-size: var(--vk-size-focus-ring);
+    block-size: 1lh;
+    border-radius: var(--vk-radius-full);
+    background: var(--vk-focus-ring);
+    pointer-events: none;
+  }
+
+  /* Markdown decoration varies by line. This cue uses the body's prose line box. */
+  .vk-editor-paper .vk-editor-body::before {
+    font-size: var(--vk-text-reading);
+    line-height: var(--vk-leading-reading);
+  }
+}
 
 .vk-editor-paper .vk-field { min-inline-size: 0; }
 #submission-body-errors { flex-direction: column; }
@@ -1611,13 +1678,7 @@ a {
 }
 
 /* Right Panel: Expanded Drawer + Collapsed Rail (Gemini Notebook pattern) */
-.vk-editor-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  background: var(--vk-scrim);
-}
-.vk-editor-scrim[hidden] { display: none; }
+.vk-editor-panel__drawer::backdrop { background: var(--vk-scrim); }
 
 .vk-editor-panel {
   flex: 0 0 auto;
@@ -1671,6 +1732,15 @@ a {
 }
 
 .vk-editor-panel__drawer {
+  position: static;
+  margin: 0;
+  border: 0;
+  background: inherit;
+  color: inherit;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -1678,7 +1748,10 @@ a {
   padding: var(--vk-space-4);
   gap: var(--vk-space-4);
 }
-.vk-editor-panel__drawer[hidden] { display: none; }
+.vk-editor-panel__drawer:not([open]) { display: none; }
+@media (min-width: 1024px) {
+  .vk-editor-panel__drawer { min-inline-size: 300px; }
+}
 
 .vk-editor-panel__header {
   flex: none;
@@ -1689,6 +1762,7 @@ a {
 }
 
 .vk-editor-tabs {
+  min-inline-size: 0;
   display: inline-flex;
   align-items: center;
   padding: 3px;
@@ -1700,7 +1774,9 @@ a {
 .vk-editor-tabs .vk-ui-button {
   min-block-size: 32px;
   min-inline-size: 0;
-  padding: 0 var(--vk-space-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 0 var(--vk-space-2);
   border: 0;
   border-radius: var(--vk-radius-full);
   background: transparent;
@@ -1714,6 +1790,8 @@ a {
   background: var(--vk-surface-container-highest);
   color: var(--vk-on-surface);
 }
+
+.vk-editor-panel__header > .vk-ui-plain-tooltip { flex: none; }
 
 #work-options-toggle {
   inline-size: 36px;
@@ -1736,6 +1814,7 @@ a {
 }
 
 .vk-work-options__body {
+  display: grid;
   padding: 0;
 }
 .vk-work-options__body[hidden],
@@ -1815,6 +1894,8 @@ a {
 }
 
 @container vk-editor-panel (max-width: 13rem) {
+  .vk-editor-tabs .vk-ui-button { padding-inline: var(--vk-space-1); }
+  .vk-editor-panel__drawer { padding: var(--vk-space-2); }
   .vk-editor-panel .vk-ui-group--segmented > .vk-ui-segmented {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1907,7 +1988,7 @@ a {
 .vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--h2) {
   font-family: var(--vk-font-ui);
   font-size: var(--vk-type-label-size);
-  font-weight: var(--vk-type-label-weight);
+  font-weight: var(--vk-type-section-weight);
   line-height: var(--vk-type-label-line-height);
 }
 
@@ -1935,14 +2016,12 @@ a {
   opacity: 1;
 }
 
-.vk-editor[data-writing-focus] .vk-md-toolbar {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  block-size: 0;
-  margin-block-end: 0;
-  padding-block: 0;
-  overflow: hidden;
+.vk-editor[data-writing-focus] .vk-md-toolbar { display: none; }
+
+/* Only desktop constrains the paper height. On narrower screens the document
+   scrolls, so an intermediate scrollport would strand the sticky focus cue. */
+@media (max-width: 1023px) {
+  .vk-editor-paper { overflow: visible; }
 }
 
 /* Tablet (768px - 1023px): Rail by default, expanded becomes floating right sheet */
@@ -1950,9 +2029,15 @@ a {
   .vk-editor-topbar {
     padding-inline: var(--vk-space-4);
   }
-  .vk-editor-panel[data-panel-state="expanded"] {
+  .vk-editor-panel { transition: none; }
+  .vk-editor-panel[data-panel-state="expanded"] { inline-size: 0; }
+  .vk-editor-panel__drawer:modal {
     position: fixed;
+    background: var(--vk-surface-container);
+    inset: auto;
+    border-radius: var(--vk-radius-xl);
     inset-block: var(--vk-space-4);
+    block-size: calc(100dvh - 2 * var(--vk-space-4));
     inset-inline-end: var(--vk-space-4);
     inline-size: min(320px, calc(100vw - 2 * var(--vk-space-4)));
     z-index: 40;
@@ -1963,6 +2048,7 @@ a {
 /* Mobile (< 768px): Full-bleed canvas, rail hidden, top bar button opens modal bottom sheet */
 @media (max-width: 767px) {
   .vk-editor-topbar {
+    flex-wrap: wrap;
     padding-inline: var(--vk-space-3);
   }
   .vk-editor-mobile-panel-btn {
@@ -1976,8 +2062,13 @@ a {
     border-radius: 0;
     padding: var(--vk-space-4);
   }
-  .vk-editor-panel[data-panel-state="expanded"] {
+  .vk-editor-panel { transition: none; }
+  .vk-editor-panel[data-panel-state="expanded"] { inline-size: 0; }
+  .vk-editor-panel__drawer:modal {
     position: fixed;
+    background: var(--vk-surface-container);
+    inset: auto;
+    border-radius: var(--vk-radius-xl);
     inset-inline: 0;
     inset-block-end: 0;
     inline-size: 100%;
@@ -1988,7 +2079,12 @@ a {
   }
 }
 
-/* Forced colors support */
+@media (prefers-reduced-motion: reduce) {
+  .vk-editor :is(.vk-editor-panel, .vk-editor-paper, .vk-editor-topbar, .vk-md-toolbar, .vk-ui-segmented__target) {
+    transition: none;
+  }
+}
+
 @media (forced-colors: active) {
   .vk-editor-heading__back {
     border: 1px solid LinkText;

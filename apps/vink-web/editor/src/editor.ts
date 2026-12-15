@@ -154,7 +154,11 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
       }
       const head = handle.view.state.selection.main.head;
       const coords = handle.view.coordsAtPos(head);
-      const hidden = !coords || coords.top < 0 || coords.bottom > window.innerHeight;
+      // Desktop scrolls the paper independently. A caret behind the top bar can still
+      // be inside the window. Comment editors retain their viewport boundary.
+      const paper = preset === 'document' ? host.closest('.vk-editor-paper')?.getBoundingClientRect() : null;
+      const hidden = !coords || coords.top < Math.max(0, paper?.top ?? 0) ||
+        coords.bottom > Math.min(window.innerHeight, paper?.bottom ?? window.innerHeight);
       if (hidden && scrollEnsureLeft > 0) {
         scrollEnsureLeft -= 1;
         handle.view.dispatch({ effects: EditorView.scrollIntoView(head) });
@@ -223,6 +227,10 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
                   view.focus();
                 }
                 restoringFocus = false;
+                if (preset === 'document' && view.hasFocus) {
+                  scrollEnsureLeft = 2;
+                  ensureCaretVisible();
+                }
               });
             });
             return false;

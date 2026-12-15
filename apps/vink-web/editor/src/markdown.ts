@@ -192,11 +192,14 @@ export function extractFirstH1(source: string): string {
 export const compactMarkdown = Facet.define<boolean, boolean>({ combine: values => values.includes(true) });
 
 const markerDeco = Decoration.mark({ class: 'cm-markdown-marker' });
-const headingMarkerDecos = Array.from({ length: 6 }, (_, idx) =>
-  Decoration.mark({
-    class: `cm-markdown-marker cm-heading-marker cm-heading-marker-${idx + 1}`,
-  }),
-);
+// Measure the actual ATX prefix, including optional whitespace. Each tab occupies
+// one cell in this decoration only. The source and selection offsets are unchanged.
+function headingMarker(columns: number) {
+  return Decoration.mark({
+    class: 'cm-markdown-marker cm-heading-marker',
+    attributes: { style: `--vk-heading-prefix: ${columns}ch` },
+  });
+}
 const hideDeco = Decoration.replace({});
 const boldDeco = Decoration.mark({ class: 'cm-writing-bold' });
 const italicDeco = Decoration.mark({ class: 'cm-writing-italic' });
@@ -274,7 +277,7 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
                   doc.sliceString(mark.to, markLine.to).match(/^[ \t]+/)?.[0].length ?? 0;
                 const start = mark.from;
                 if (active || !hasContent) {
-                  pushRange(headingMarkerDecos[level - 1], mark.from, mark.to + afterSpaces);
+                  pushRange(headingMarker(mark.to - mark.from + afterSpaces), mark.from, mark.to + afterSpaces);
                 } else {
                   pushRange(hideDeco, start, mark.to + afterSpaces);
                 }

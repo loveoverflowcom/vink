@@ -16,6 +16,7 @@
 // stands in for a success. Every outcome is read back from the server (state/draft/public reads)
 // and not from the page's own words.
 
+import { chooseAudience as choose, openPanel } from './editor-panel.mjs';
 import { execFileSync } from 'node:child_process';
 import { rename } from 'node:fs/promises';
 import { EDITOR_READY, HYDRATED, STANDING, account, mailedCode, fabricate, fill, openAccount, q, registrationProof, signIn, signOut } from './auth-smoke.mjs';
@@ -52,7 +53,6 @@ const phase = (page) => page.eval(`document.querySelector('${PUBLICATION}')?.dat
 const waitPhase = (page, wanted, what, timeout) =>
   page.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === ${JSON.stringify(wanted)}`, what ?? `publication ${wanted}`, timeout);
 const panelText = (page) => page.eval(`document.querySelector('${PUBLICATION}')?.innerText ?? ''`);
-const choose = (page, value) => page.eval(`(() => { const switchInput = document.querySelector('#audience-public'); if (switchInput.checked !== (${JSON.stringify(value)} === 'public')) switchInput.click(); })()`);
 const primary = (page) => page.eval(`document.querySelector('#publication-primary')?.innerText ?? null`);
 // R3 refreshes on returning to a visible tab, with a two-second cooldown.
 // Observe the actual GET so a prior visibility event cannot consume the test's return.
@@ -239,7 +239,7 @@ async function submissionStructure(author, base, check) {
     await author.click('#create-draft');
     await author.waitFor(EDITOR_READY + " && document.querySelector('#publication')?.dataset.phase === 'ready'", 'new editor and publication facts');
     const work = await author.eval("location.pathname.split('/').pop()");
-    await author.eval("document.querySelector('#work-options').open = true");
+    await openPanel(author);
     const summary = "document.querySelector('#submission-summary').textContent.trim()";
     await choose(author, 'public');
     await author.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'explicit submit enabled');
@@ -296,7 +296,8 @@ async function submissionStructure(author, base, check) {
 
 export async function pickFormTag(page) {
   await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'form tags from the catalog');
-  await page.eval(`const options = document.querySelector('#work-options'); if (!options.open) options.querySelector('summary').click();
+  await openPanel(page);
+  await page.eval(`
     const select = document.querySelector('#work-tags-form-select');
     select.value = [...select.options].find(option => option.textContent === 'Tản văn').value;
     select.dispatchEvent(new Event('change', { bubbles: true }));`);
@@ -942,11 +943,11 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await author.goto(`${base}/ban-viet/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
   check(await author.body() === BODY_1, 'reopening restores the exact Vietnamese combining marks and blank line');
-  check(await author.eval(`document.querySelector('#editor-heading')?.textContent === 'Chỉnh sửa tác phẩm'
-    && document.title === 'Chỉnh sửa tác phẩm — Bàn viết — Vink'`),
+  check(await author.eval(`document.querySelector('#editor-heading')?.textContent === 'Chỉnh sửa bài viết'
+    && document.title === 'Chỉnh sửa bài viết — Bàn viết — Vink'`),
     '#894 reopening a public work shows the functional editor heading');
   await waitPhase(author, 'ready');
-  await author.eval("document.querySelector('#work-options').open = true");
+  await openPanel(author);
   await rest({ author, mod, work, r1, base, ctx, check, openPage });
 }
 
@@ -1291,7 +1292,7 @@ async function retries({ author, mod, work, base, check, reopen }) {
  * A's request is then released and refused. Leaves A in a generation conflict. */
 async function slowVersusWithdrawal({ author, other, work, check, label }) {
   await refreshOnReturn(other);
-  await other.waitFor(`document.querySelector('#audience-public')?.checked`, 'the second tab reads the public state');
+  await other.waitFor(`document.querySelector('#audience-visibility input[value=public]')?.checked`, 'the second tab reads the public state');
   const wire = new Wire(author);
   wire.hold = { method: 'POST', suffix: '/publication/request-public' };
   await wire.enable();
@@ -1332,7 +1333,7 @@ async function twoTabs({ author, mod, work, base, check, openPage, reopen, edito
   await author.waitFor(`!document.querySelector('#publication-recovery')`, 'the notice is gone');
   await sleep(300);
   const dismissed = await focusKept(author);
-  check(dismissed.kept && dismissed.at === 'audience-public', `dismissing with no primary action left returns focus to the audience switch (focus: ${dismissed.at})`);
+  check(dismissed.kept && dismissed.at === 'audience-visibility-public', `dismissing with no primary action left returns focus to the audience radio (focus: ${dismissed.at})`);
 
   // Back to a pending public submission, then a second slow request that is sent again on purpose.
   await choose(author, 'public');
@@ -1460,10 +1461,9 @@ async function matrix(page, name, check) {
       for (const width of SHOTS) {
         await page.viewport(width, scale === 200 ? (width < 700 ? 4200 : 2600) : 1300);
         await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}; document.documentElement.style.fontSize = '${scale}%';`);
+        await openPanel(page);
         await page.eval(`(async () => {
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const options = document.querySelector('#work-options');
-          if (!options.open) options.querySelector('summary').click();
           document.querySelector('#publication').scrollIntoView({ block: 'start' });
         })()`);
         await sleep(150);

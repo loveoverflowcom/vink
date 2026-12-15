@@ -141,9 +141,14 @@ export async function documentBudget(page, { args, check }) {
           v.dispatch({selection:{anchor:mid,head:mid+1}});
           await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
           const held=v.state.selection.toJSON(),raw=v.state.doc.toString();
-          const options=document.querySelector('#work-options');
-          options.open=!options.open;await new Promise(r=>requestAnimationFrame(r));
-          options.open=!options.open;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          const drawer=document.querySelector('#editor-panel-content');
+          const opened=drawer.open;
+          for (let i=0; i<2; i++) {
+            const trigger=drawer.open ? '#work-options-toggle' : innerWidth<768 ? '#editor-mobile-panel-toggle' : '#editor-rail-expand';
+            document.querySelector(trigger).click();
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+            if (drawer.open !== (i===0 ? !opened : opened)) throw new Error('panel toggle failed');
+          }
           return {same_view:v===${view},same_text:raw===v.state.doc.toString(),same_selection:JSON.stringify(held)===JSON.stringify(v.state.selection.toJSON()),
             rendered_cm_lines:document.querySelectorAll('.cm-line').length,total_lines:v.state.doc.lines,
             horizontal_overflow:document.documentElement.scrollWidth>innerWidth+1};})()`);

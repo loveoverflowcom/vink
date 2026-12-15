@@ -1,3 +1,4 @@
+import { openPanel } from './editor-panel.mjs';
 import { deepStrictEqual, rejects, strictEqual } from 'node:assert';
 import { EDITOR_READY, HYDRATED, account } from './auth-smoke.mjs';
 import { LITERARY_CORPUS, MARKDOWN, PROSE, VERSE } from './fixtures/literary-review.mjs';
@@ -5,7 +6,7 @@ import { LITERARY_CORPUS, MARKDOWN, PROSE, VERSE } from './fixtures/literary-rev
 const BOUNDARY = 'Product SSR/hydrate · Identity email-code · scratch PostgreSQL';
 const DESK_READY = `${HYDRATED} && document.querySelector('[data-testid=draft-content][aria-busy=false]')`;
 const CM = "document.querySelector('.cm-content')?.cmTile?.root?.view";
-const OUTLINE = '#editor-outline-panel';
+const OUTLINE = '#editor-panel-outline';
 const DESKTOP = { width: 1440, height: 900, theme: 'light', scale: 100 };
 const MOBILE = { width: 390, height: 844, theme: 'dark', scale: 100 };
 const row = id => `#draft-row-${id}`;
@@ -114,7 +115,7 @@ async function assertEditor(page, call, fixtures, id, fixture) {
   deepStrictEqual(actual, { format: fixture.format, source: fixture.source, editorCount: 1, visible: true },
     'one visible editor must render the exact saved fixture');
   if (!fixture.headings) {
-    strictEqual(await page.eval(`Boolean(document.querySelector('#outline-toggle, ${OUTLINE}'))`), false,
+    strictEqual(await page.eval(`Boolean(document.querySelector('${OUTLINE} [data-heading-from]'))`), false,
       'Default text has no Markdown outline');
     return;
   }
@@ -123,13 +124,13 @@ async function assertEditor(page, call, fixtures, id, fixture) {
   const headings = await page.eval(`[...document.querySelectorAll('${OUTLINE} [data-heading-from]')]
     .map(el => [el.textContent, Number(el.dataset.headingLevel), Number(el.dataset.headingFrom)])`);
   deepStrictEqual(headings, fixture.headings, 'exact Markdown AST, excluding the fenced false heading');
-  strictEqual(await page.eval(`document.querySelector('${OUTLINE}[open]')?.checkVisibility()`), true,
+  strictEqual(await page.eval(`document.querySelector('${OUTLINE}')?.checkVisibility()`), true,
     'the completed outline is visible');
 }
 
 async function captureEditor(page, call, fixtures, id, fixture, scene) {
   await assertEditor(page, call, fixtures, id, fixture);
-  const targets = fixture.headings ? ['#editor-outline-title', `${OUTLINE} [data-heading-from="0"]`] : ['#draft-title', '.cm-content'];
+  const targets = fixture.headings ? ['#editor-tab-outline', `${OUTLINE} [data-heading-from="0"]`] : ['#draft-title', '.cm-content'];
   const kind = fixture.headings ? 'saved Markdown reopened with full outline' : 'saved Default draft reopened';
   return capture(page, `editor-${fixture.id}`, kind, scene, targets, fixture.id,
     { version: 2, format: fixture.format, headings: fixture.headings ?? [], deskRow: true });
@@ -162,7 +163,7 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
     const firstScene = fixture === VERSE ? MOBILE : DESKTOP;
     await setScene(page, firstScene);
     if (fixture === MARKDOWN) {
-      await page.click('#outline-toggle');
+      await openPanel(page, 'outline');
       await captureEditor(page, call, fixtures, id, fixture, DESKTOP);
       await rejects(captureEditor(page, call, fixtures, id, { ...fixture, source: '# Nội dung sai\n' }, DESKTOP),
         /saved fixture document mismatch/);
@@ -180,7 +181,7 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
         await page.waitFor(`${active} === 'location' && ${caret} === ${duplicateEnd}`,
           'desktop jumps to the second duplicate and marks it active');
       } catch (cause) {
-        const state = await page.eval(`({ active: ${active}, caret: ${caret}, modal: Boolean(document.querySelector('${OUTLINE}:modal')) })`);
+        const state = await page.eval(`({ active: ${active}, caret: ${caret}, modal: Boolean(document.querySelector('#editor-panel-content:modal')) })`);
         throw new Error(`outline jump from ${duplicateFrom}, expected caret ${duplicateEnd}: ${JSON.stringify(state)}`, { cause });
       }
       for (const scene of [
@@ -188,12 +189,13 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
         { ...MOBILE, scale: 150 }, { ...MOBILE, width: 320, height: 800, scale: 200 },
       ]) {
         await setScene(page, scene);
-        await page.waitFor(`document.querySelector('${OUTLINE}${scene.width < 760 ? ':modal' : ':not(:modal)'}')?.open`,
+        await openPanel(page, 'outline');
+        await page.waitFor(`document.querySelector('#editor-panel-content${scene.width < 1024 ? ':modal' : ':not(:modal)'}')?.open`,
           'outline surface follows viewport');
         await captureEditor(page, call, fixtures, id, fixture, scene);
       }
       await page.click(duplicate);
-      await page.waitFor(`!document.querySelector('${OUTLINE}') &&
+      await page.waitFor(`!document.querySelector('#editor-panel-content').open &&
         document.activeElement === ${CM}.contentDOM && ${caret} === ${duplicateEnd}`,
       'mobile sheet closes and focuses the second duplicate in the editor');
     } else {
