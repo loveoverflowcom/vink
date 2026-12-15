@@ -337,7 +337,10 @@ export async function discoveryReturnPosition(page, { args, check }) {
         document.activeElement?.getAttribute('aria-label')==='Tác phẩm khám phá'`), { injection: 'only list transport', status });
     }
     check(raw.cases.every(c => c.pass), 'return-position regression: ' + raw.cases.filter(c => !c.pass).map(c => c.case_id).join(', '));
-    if (process.env.VINK_PAGED_TIMER === '1') {
+    // xtask clears VINK_* capabilities before starting Node. Opt in with
+    // RUN_PAGED_WAKE_TIMER=1 cargo xtask verify web --scenario return-position --capture checks.
+    if (process.env.RUN_PAGED_WAKE_TIMER === '1') {
+      await page.send('Emulation.setFocusEmulationEnabled', { enabled:false });
       // A second, genuinely hidden tab has the same real 120 s budget as
       // the foreground timer. No clock overrides in either document.
       const { targetId } = await page.cdp.send('Target.createTarget', {url:'about:blank'});
@@ -376,8 +379,24 @@ export async function discoveryReturnPosition(page, { args, check }) {
       await hidden.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'two live checks after foregrounding');
       await hidden.eval(frames);
       check(await hidden.eval(`${ROWS}===24 && initialRow.isConnected && initialRow===document.activeElement && Math.abs(initialY-initialRow.getBoundingClientRect().top)<=2`), 'real tab switch retains filtered page two');
+      // Cross-document traversal. A fresh document is not a BFCache hit.
+      await hidden.eval(`window.addEventListener('pageshow', event => {
+        window.realRestore = event.isTrusted && event.persisted;
+      }, {once:true}); performance.clearResourceTimings()`);
+      await hidden.goto('about:blank');
+      await hidden.eval('history.back()');
+      await hidden.waitFor(`location.origin === ${JSON.stringify(args.base)} && ${READY}`, 'cross-document Back');
+      const persisted = await hidden.eval('window.realRestore === true');
+      console.log('1122 natural public persisted pageshow', persisted);
+      if (persisted) {
+        await hidden.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'restored document verifies both pages');
+        await hidden.eval(frames);
+        check(await hidden.eval(`${ROWS}===24 && initialRow.isConnected && Math.abs(initialY - initialRow.getBoundingClientRect().top)<=2`), 'natural restore retains the second-page anchor');
+      }
+      check(!hidden.errors.length, 'no console errors in the second tab');
       await page.cdp.send('Target.closeTarget', {targetId});
       await page.send('Page.bringToFront');
+      await page.send('Emulation.setFocusEmulationEnabled', { enabled:true });
     }
     raw.status = raw.read_owner_status === 'MEASURED' ? 'PASS' : 'MEASURED_PARTIAL';
   } catch (error) {
