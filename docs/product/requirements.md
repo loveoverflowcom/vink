@@ -88,7 +88,7 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (ED-01…
 
 ## 8. Xác thực, dữ liệu và vận hành
 
-Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-01…ACC-03)](../domains/accounts/README.md#acc-01) · [Vận hành và phục hồi (OPS-01…OPS-03)](../engineering/requirements-and-evidence.md#ops-01).
+Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-01…ACC-05)](../domains/accounts/README.md#acc-01) · [Vận hành và phục hồi (OPS-01…OPS-03)](../engineering/requirements-and-evidence.md#ops-01).
 
 ## 9. Các yêu cầu phi chức năng cần đặt ngân sách
 
@@ -232,6 +232,8 @@ Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (HTG-01�
 
 ### 14.6. Tài khoản (ACC-03)
 
+**Đích Web của [#1117](https://github.com/loveoverflowcom/vink/issues/1117).** Sau khi xác nhận phiên, Tài khoản ưu tiên [Đọc gần đây và Đã lưu](../domains/accounts/README.md#acc-04). [Tối đa 15 bài gần đây](../domains/accounts/README.md#acc-05) đồng bộ theo tài khoản, chưa có nút xóa lịch sử. Cài đặt mở riêng và chứa tùy chọn giao diện. Xem [bố cục, vòng đời và phạm vi kiểm chứng](../domains/accounts/personal-library.md).
+
 Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)](../domains/accounts/README.md#acc-03).
 
 **Hiện trạng `persistence-api`.** Backend native có đăng ký và đăng nhập bằng username/mật khẩu
@@ -359,6 +361,8 @@ Yêu cầu và điều kiện liên quan: [Lượt xem (VIEW-01…VIEW-12)](../d
 **Must — Pilot · COM-05.** Ngày 21/11/2026, chủ sản phẩm mô tả mục tiêu: “Lưu lại, giống nút lưu trên youtube này, lưu những bài viết mình muốn xem lại, và mở danh sách này ở trang cá nhân của mình.” Ngày 25/11, chủ sản phẩm duyệt D1–D12, vòng đời bên dưới và phạm vi hoãn. Các mã D trong mục này thuộc riêng Epic #384. [Nguồn lựa chọn 21/11 và lời duyệt tại §8](https://github.com/loveoverflowcom/vink/issues/384).
 
 Yêu cầu và điều kiện liên quan: [Lưu bài (SAV-01…SAV-04)](../domains/saved-works/README.md#sav-01).
+
+**Thay đổi điểm vào ngày 15/12/2026.** Theo [SAV-02](../domains/saved-works/README.md#sav-02), Đã lưu chuyển từ tab hồ sơ sang Tài khoản. Chủ mở được danh sách trước khi đặt địa chỉ tác giả. Giữ URL cũ cho đúng chủ. Duyệt lại bài trong Đọc gần đây không tự lưu bài.
 
 ### Vòng đời và quyền tại lần đọc/ghi
 

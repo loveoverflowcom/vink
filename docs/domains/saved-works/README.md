@@ -16,7 +16,8 @@ Mỗi người có một danh sách bài để đọc lại. Trạng thái duy�
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Lưu tác phẩm để đọc lại trong hồ sơ của chính mình](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) · `VDR-SAVED-WORKS@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Lưu tác phẩm để đọc lại trong hồ sơ của chính mình](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r1.toml) · `VDR-SAVED-WORKS@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Mở danh sách Đã lưu riêng từ Tài khoản](../../../docs/decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) · `VDR-SAVED-WORKS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 18. Lưu bài để đọc lại (Saved Works)
 
@@ -37,10 +38,13 @@ Một danh sách theo `WorkId` cho mỗi tài khoản. Được lưu bài công 
 
 ### SAV-02 · Quyền riêng tư của danh sách
 
-“Chỉ mình tôi”: chỉ chủ thấy tab “Đã lưu” trên hồ sơ của mình và đọc/sửa được danh sách.
+**VDR-SAVED-WORKS@r2 · PENDING** — Đích điều hướng của #1117. Quy tắc Lưu trong r1 được giữ nguyên ngoài thay đổi điểm vào.
+
+Chỉ chủ đọc và sửa danh sách riêng từ mục Đã lưu trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Hồ sơ tác giả bỏ tab Đã lưu. Liên kết cũ `/@handle/da-luu` mở danh sách riêng sau khi xác nhận đúng chủ và handle hiện hành.
 
 - **Ngoại lệ và giới hạn** — Khách và người khác mở `/@handle/da-luu` thấy cùng trang như URL không tồn tại.
-- **Nghiệm thu** — So hồ sơ từ hai tài khoản: chỉ chủ thấy tab sau khi xác nhận phiên. Đọc HTML công khai hoặc đổi handle/ID trong request không tiết lộ quan hệ.
+- **Nghiệm thu** — Cả chủ và người khác đều không thấy tab trên hồ sơ. Kiểm tra lối vào từ Tài khoản, Reader và URL cũ. HTML công khai và request đổi handle/ID không tiết lộ quan hệ.
+- **Mốc truy vết trong nguồn** — [Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) đổi điểm vào của #389. Xem [LayoutSpec](../accounts/personal-library.md) và [mức triển khai](implementation.md).
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 <a name="sav-03"></a>

@@ -1,5 +1,7 @@
 # Lưu bài · registry triển khai và bàn giao
 
+**Đích tiếp theo, chưa triển khai.** [SAV-02](README.md#sav-02) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) (`PENDING`) đổi điểm vào theo [#1117](../accounts/personal-library.md). Bằng chứng của #389 chỉ bao phủ tab cũ.
+
 | Chiều | Trạng thái sau #389 |
 | --- | --- |
 | Sản phẩm | SAV-01..04 (21/11), D1–D12, vòng đời và phạm vi DEFERRED (25/11) đã được chủ sản phẩm duyệt tại [Epic #384 §8](https://github.com/loveoverflowcom/vink/issues/384). [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works) sở hữu quy tắc và ví dụ SAV-INV-01..05. |
