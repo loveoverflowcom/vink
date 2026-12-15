@@ -56,6 +56,8 @@ struct Feed {
     phase: Phase,
     works: Vec<WorkCard>,
     append_error: bool,
+    refresh_error: bool,
+    origin: Option<(String, String)>,
     return_scope: Option<String>,
 }
 
@@ -66,15 +68,17 @@ impl Feed {
         self.phase = phase;
         self.works.clear();
         self.append_error = false;
+        self.refresh_error = false;
+        self.origin = None;
         self.return_scope = None;
     }
 
-    fn recheck(&mut self, checked: &[String], fresh: Vec<WorkCard>) {
+    fn recheck(works: &mut Vec<WorkCard>, checked: &[String], fresh: Vec<WorkCard>) {
         let mut by_id: HashMap<_, _> = fresh
             .into_iter()
             .map(|work| (work.work_id.clone(), work))
             .collect();
-        self.works.retain_mut(|work| {
+        works.retain_mut(|work| {
             if !checked.contains(&work.work_id) {
                 return true;
             }
@@ -92,8 +96,15 @@ impl Feed {
             ApiError::Unauthenticated => self.reset(Phase::Expired),
             ApiError::Forbidden | ApiError::FollowActorUnavailable => self.reset(Phase::Restricted),
             ApiError::NotFound => self.reset(Phase::Disabled),
-            _ if intent == Intent::Append => {
-                self.append_error = true;
+            ApiError::Unavailable
+            | ApiError::Network
+            | ApiError::Unexpected {
+                status: 408 | 429 | 500..=599,
+            } if intent == Intent::Append
+                || intent == Intent::Refresh && matches!(self.phase, Phase::Ready { .. }) =>
+            {
+                self.append_error = intent == Intent::Append;
+                self.refresh_error = intent == Intent::Refresh;
                 // Keep the retained rows, but a failed check cannot confirm their badges.
                 for work in &mut self.works {
                     if let Some(AuthorProjection::Linked(author)) = &mut work.author {
@@ -173,6 +184,8 @@ pub(super) fn ActiveFeed(
         phase: Phase::Loading,
         works: Vec::new(),
         append_error: false,
+        refresh_error: false,
+        origin: None,
         return_scope: None,
     });
     provide_context(ReturnScope(Signal::derive(move || {
@@ -205,13 +218,23 @@ pub(super) fn ActiveFeed(
         else {
             return;
         };
-        let returning = intent != Intent::Append && !return_completed.get_untracked();
+        // A direct visit has no history target, so its restore callback never
+        // runs. Do not treat every later wake as another first-page return.
+        let hash = location.hash.get_untracked();
+        let returning = intent != Intent::Append
+            && !return_completed.get_untracked()
+            && (hash == "#community-stream"
+                || hash.starts_with("#work-")
+                || crate::pages::profile_return_work().is_some());
         if returning {
             restore.set(None);
         }
-        let around = returning
-            .then(|| return_hint(&location.hash.get_untracked()))
-            .flatten();
+        let around = returning.then(|| return_hint(&hash)).flatten().or_else(|| {
+            feed.with_untracked(|state| state.origin.clone())
+                .filter(|_| intent == Intent::Refresh && !returning)
+        });
+        let (depth, binding) =
+            feed.with_untracked(|state| (state.chain.pages, state.return_scope.clone()));
         let checked = if intent == Intent::Append {
             feed.with_untracked(|state| {
                 state
@@ -239,7 +262,7 @@ pub(super) fn ActiveFeed(
                 match result {
                     Ok((FeedResponse::Checked { viewer, retained }, _)) if viewer == principal => {
                         recover_removed_focus();
-                        feed.update(|state| state.recheck(batch, retained));
+                        feed.update(|state| Feed::recheck(&mut state.works, batch, retained));
                     }
                     other => {
                         reply = Some(other);
@@ -263,6 +286,111 @@ pub(super) fn ActiveFeed(
             };
             if !live(&ticket) {
                 return;
+            }
+            // A head is not a watermark for the tail. Rebuild from new cursors
+            // under the same session ticket and publish the whole chain once.
+            if intent == Intent::Refresh && !returning {
+                let mut answer = result;
+                let mut seen = Vec::new();
+                let mut pages = PageChain::default();
+                let mut fresh = Vec::new();
+                let mut local = ReadOwner::new(());
+                let mut page = local.begin(Intent::Initial, None).unwrap();
+                loop {
+                    match answer {
+                        Ok((
+                            FeedResponse::Page {
+                                viewer,
+                                has_following,
+                                works,
+                                next_cursor,
+                                retained,
+                            },
+                            scope,
+                        )) if viewer == principal => {
+                            if binding.is_some() && scope != binding {
+                                // The same principal can be using a new credential.
+                                feed.update(|state| state.reset(Phase::Loading));
+                                session.fence_profile();
+                                return;
+                            }
+                            if !pages.accept_page(
+                                &local,
+                                &page,
+                                works.iter().map(|w| w.work_id.clone()),
+                                next_cursor,
+                            ) {
+                                feed.update(|state| state.reset(Phase::Restart));
+                                return;
+                            }
+                            Feed::recheck(&mut fresh, &seen, retained);
+                            fresh.extend(works);
+                            local.finish(&page);
+                            if pages.pages < depth
+                                && let Some(cursor) = pages.next_cursor.clone()
+                            {
+                                page = local.begin(Intent::Append, Some(cursor.clone())).unwrap();
+                                // Reconcile the most recent cards again in the next
+                                // snapshot, within the existing HTTP batch limit.
+                                seen = fresh
+                                    .iter()
+                                    .rev()
+                                    .take(CHECK_LIMIT)
+                                    .map(|w| w.work_id.clone())
+                                    .collect();
+                                answer = api::load_following_feed(
+                                    &page_query(Some(&cursor), None, &seen),
+                                    None,
+                                )
+                                .await;
+                                if !live(&ticket) {
+                                    return;
+                                }
+                                continue;
+                            }
+                            crate::pages::list_position::preserve(
+                                "#following-cards > li",
+                                "community-stream",
+                            );
+                            feed.update(|state| {
+                                state.works = fresh;
+                                state.chain = pages;
+                                state.phase = Phase::Ready { has_following };
+                                state.return_scope = scope;
+                                state.refresh_error = false;
+                                state.owner.finish(&ticket);
+                            });
+                        }
+                        Ok((FeedResponse::Restart, _)) => {
+                            feed.update(|state| state.reset(Phase::Restart))
+                        }
+                        Ok((other, _)) => {
+                            feed.update(|state| state.reset(Phase::Loading));
+                            if other.viewer().is_some_and(|viewer| viewer != principal) {
+                                session.fence_profile();
+                            } else {
+                                feed.update(|state| state.reset(Phase::Unavailable));
+                            }
+                        }
+                        Err(error) => {
+                            crate::pages::list_position::preserve(
+                                "#following-cards > li",
+                                "community-stream",
+                            );
+                            feed.update(|state| {
+                                // If the confirmed prefix changed, do not resurrect the
+                                // superseded projection on a later network failure.
+                                if !fresh.is_empty() && !state.works.starts_with(&fresh) {
+                                    state.works = fresh;
+                                    state.chain = pages;
+                                }
+                                state.fail(intent, error);
+                                state.owner.finish(&ticket);
+                            });
+                        }
+                    }
+                    return;
+                }
             }
             recover_removed_focus();
             let viewer_changed = result
@@ -296,10 +424,11 @@ pub(super) fn ActiveFeed(
                             state.fail(intent, ApiError::Unexpected { status: 200 });
                         } else {
                             if intent == Intent::Append {
-                                state.recheck(first, retained);
+                                Feed::recheck(&mut state.works, first, retained);
                                 state.works.extend(works);
                             } else {
                                 state.works = works;
+                                state.origin = around.clone();
                             }
                             state.return_scope = return_scope;
                             state.phase = Phase::Ready { has_following };
@@ -334,13 +463,25 @@ pub(super) fn ActiveFeed(
     Effect::new(move |_| read.run(Intent::Initial));
     super::super::super::follow::observe_changes(restart);
     super::super::super::profile::observe_changes(restart);
+    let restored = StoredValue::new(false);
     crate::read_events::observe_lifecycle(move |hint| {
-        if crate::read_events::visible() {
-            match hint {
-                crate::read_events::Hint::HistoryRestored => restart(),
-                crate::read_events::Hint::Wake => read.run(Intent::Refresh),
-            }
+        if hint == crate::read_events::Hint::HistoryRestored {
+            restored.set_value(true);
+            restart();
         }
+    });
+    crate::read_events::observe_projection(move |force| {
+        if restored.try_update_value(std::mem::take) == Some(true) {
+            return;
+        }
+        if force {
+            feed.update(|state| {
+                if state.owner.in_flight_intent() == Some(Intent::Refresh) {
+                    state.owner.invalidate();
+                }
+            });
+        }
+        read.run(Intent::Refresh);
     });
     // A frozen history document must never paint rows from before revalidation.
     let pagehide = window_event_listener(leptos::ev::pagehide, move |_| {
@@ -421,10 +562,14 @@ pub(super) fn ActiveFeed(
                     } />
                 </ul>
             </Show>
+            <Show when=move || feed.with(|state| state.refresh_error)>
+                <p role="alert" data-feed-state="refresh-error">"Chưa làm mới được. Bạn đang xem bản đã tải."</p>
+                <Button id="feed-retry" variant=ButtonVariant::Tonal on_press=move |_| read.run(Intent::Refresh)>"Thử lại"</Button>
+            </Show>
             <Show when=move || can_append.get()>
                 <div class="my-vk-6">
                     <Button id="feed-load-more" variant=ButtonVariant::Tonal
-                        state=Signal::derive(move || if appending.get() { ActionState::pending("Đang tải thêm") } else { ActionState::Enabled })
+                        state=Signal::derive(move || if appending.get() { ActionState::pending("Đang tải thêm") } else if refreshing.get() || feed.with(|s| s.refresh_error) { ActionState::Disabled { reason: None } } else { ActionState::Enabled })
                         on_press=move |_| read.run(Intent::Append)>"Tải thêm"</Button>
                     <Show when=move || feed.with(|state| state.append_error)>
                         <p role="alert" data-feed-state="append-error">"Chưa tải thêm được tác phẩm. Hãy thử lại."</p>

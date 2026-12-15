@@ -1,3 +1,4 @@
+import { pagedWake } from './paged-wake.mjs';
 // #236: same-document return geometry and focus. Run via the existing CDP / scratch App.
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -67,6 +68,76 @@ export async function discoveryReturnPosition(page, { args, check }) {
     const secondPageHref = await page.eval("document.querySelector('#public-next')?.getAttribute('href')");
     await page.click('#public-next');
     await page.waitFor(`${ROWS}>12`, 'in-place append adds the second page');
+    await pagedWake(page, check, 'work-list', '.vk-public-row:nth-child(15) .vk-public-row__link', ROWS, 24, true);
+    // Use the large unfiltered scratch corpus so each boundary is real.
+    await page.goto(args.base + '/');
+    await page.waitFor(`${READY} && ${ROWS}===12`, 'public head for paged refresh');
+    for (const depth of [2, 3, 4]) {
+      await page.click('#public-next');
+      await page.waitFor(`${ROWS}===${depth * 12}`, 'real continuation ' + depth);
+      if (depth === 2) continue;
+      await pagedWake(page, check, 'work-list', `.vk-public-row:nth-child(${depth * 12 - 3}) .vk-public-row__link`, ROWS, depth * 12, true);
+    }
+    const ids = "[...document.querySelectorAll('.vk-public-row')].map(row => row.dataset.workId)";
+    const original = await page.eval(ids);
+    const advance = () => page.eval(`(() => {
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + 136000;
+      window.dispatchEvent(new Event('online'));
+    })()`);
+    const cursorURLs = await page.eval("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works' && new URL(e.name).searchParams.has('cursor')).map(e => e.name)");
+    const tail = await (await fetch(cursorURLs[1])).json();
+    check(original[24] === tail.works[0].work_id, 'independent page-three oracle matches the real cursor');
+    // Only page three changes. The head has the same IDs and cursor.
+    const edited = { ...tail, works: tail.works.slice(1).map((w, i) => i ? w : {...w, title:'Metadata 1122'}) };
+    await heldList(page, args.base, advance, async () => {
+      await page.eval("document.querySelector('#public-next').click()");
+      check(await page.eval(ROWS+'===48 && !location.search.includes("cursor")'), 'refresh fences continuation at the four-page limit');
+      return {status:200, body:edited};
+    }, new URL(cursorURLs[1]).pathname + new URL(cursorURLs[1]).search);
+    await page.waitFor(`${ROWS}===47 && document.querySelector('#public-collection[aria-busy=false]')`, 'held page-three update committed');
+    const wanted = original.filter(id => id !== original[24]);
+    check(JSON.stringify(await page.eval(ids)) === JSON.stringify(wanted) &&
+      await page.eval("document.querySelectorAll('.vk-public-row__link')[24].textContent.includes('Metadata 1122') && document.activeElement===window.pagedProbe.node"),
+      'CDP withdrawal and metadata edit with identical head retain order, focus and unique IDs');
+    // Reintroduce a work in a new origin response. The fixture does not
+    // authorize resurrection from an unverified local tail.
+    await advance();
+    await page.waitFor(`${ROWS}===48 && document.querySelector('#public-collection[aria-busy=false]')`, 'fresh origin adds a work on page three');
+    check(JSON.stringify(await page.eval(ids)) === JSON.stringify(original), 'freshly inserted work shifts the boundary without overlap or gaps');
+
+    // Persisted history invalidates attribution for all pages, including
+    // work cards outside the head managed by the tab's read coordinator.
+    const anchorId = original[44];
+    await heldList(page, args.base, () => page.eval(`(() => {
+      performance.clearResourceTimings();
+      const link = document.querySelectorAll('.vk-public-row__link')[44];
+      link.focus(); link.scrollIntoView({block:'center'});
+      window.restoreTop = link.getBoundingClientRect().top;
+      window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+    })()`), async () => {
+      await page.eval(frames);
+      check(await page.eval(`${ROWS}===48 && !document.querySelector('.vk-public-row__byline a')`),
+        'simulated persisted check redacts all bylines without losing work pages');
+      return {status:200, body:await (await fetch(args.base + '/api/v1/works')).json()};
+    }, '/api/v1/works*');
+    await page.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=4 && document.querySelector('#public-collection[aria-busy=false]')", 'all four pages rechecked on simulated restore');
+    await page.eval(frames);
+    check(JSON.stringify(await page.eval(ids)) === JSON.stringify(original) && await page.eval(`
+      document.activeElement.closest('.vk-public-row')?.dataset.workId===${JSON.stringify(anchorId)} &&
+      Math.abs(document.activeElement.getBoundingClientRect().top - restoreTop)<=2`),
+      'simulated persisted restore keeps the focused work and its viewport offset');
+
+    await page.goto(args.base + '/');
+    await page.waitFor(`${READY} && ${ROWS}===12`, 'head before delayed continuation');
+    await heldList(page, args.base, () => page.click('#public-next'), async () => {
+      await page.eval("performance.clearResourceTimings(); document.querySelector('.vk-public-row__link').focus()");
+      await advance();
+      await page.waitFor("performance.getEntriesByType('resource').some(e => new URL(e.name).pathname==='/api/v1/works' && !new URL(e.name).searchParams.has('cursor')) && document.querySelector('#public-collection[aria-busy=false]')", 'refresh supersedes a held append');
+      return {status:200, body:await (await fetch(cursorURLs[0])).json()};
+    }, '/api/v1/works*cursor=*');
+    await page.eval(frames);
+    check(await page.eval(ROWS+"===12 && document.activeElement===document.querySelector('.vk-public-row__link')"), 'late public continuation cannot append after a head check or steal focus');
     // Also exercise the canonical cursor URL directly so the 50-cycle return checks keep
     // testing the exact bounded 12-row page-two document and its mounted readers.
     await page.goto(args.base + secondPageHref);
@@ -288,6 +359,67 @@ export async function discoveryReturnPosition(page, { args, check }) {
         document.activeElement?.getAttribute('aria-label')==='Tác phẩm khám phá'`), { injection: 'only list transport', status });
     }
     check(raw.cases.every(c => c.pass), 'return-position regression: ' + raw.cases.filter(c => !c.pass).map(c => c.case_id).join(', '));
+    // xtask clears VINK_* capabilities before starting Node. Opt in with
+    // RUN_PAGED_WAKE_TIMER=1 cargo xtask verify web --scenario return-position --capture checks.
+    if (process.env.RUN_PAGED_WAKE_TIMER === '1') {
+      await page.send('Emulation.setFocusEmulationEnabled', { enabled:false });
+      // A second, genuinely hidden tab has the same real 120 s budget as
+      // the foreground timer. No clock overrides in either document.
+      const { targetId } = await page.cdp.send('Target.createTarget', {url:'about:blank'});
+      const { sessionId } = await page.cdp.send('Target.attachToTarget', {targetId, flatten:true});
+      const hidden = new page.constructor(page.cdp, sessionId);
+      await hidden.send('Page.enable');
+      await hidden.send('Runtime.enable');
+      await hidden.send('Network.enable');
+      await hidden.send('Page.bringToFront');
+      await hidden.goto(args.base + first);
+      await hidden.waitFor(`${READY} && ${ROWS}===12`, 'wake: filtered head');
+      await hidden.click('#public-next');
+      await hidden.waitFor(`${ROWS}===24`, 'wake: filtered page two');
+      await hidden.eval(`window.initialRow = document.querySelectorAll('.vk-public-row__link')[15];
+        initialRow.focus(); initialRow.scrollIntoView({block:'center'});
+        window.initialY = initialRow.getBoundingClientRect().top; performance.clearResourceTimings()`);
+      const hiddenSince = Date.now();
+      await page.send('Page.bringToFront');
+      await hidden.waitFor('document.hidden', 'real hidden document');
+      await page.goto(args.base + '/');
+      await page.waitFor(`${READY} && ${ROWS}===12`, 'timer: newly hydrated head');
+      await page.click('#public-next');
+      await page.waitFor(`${ROWS}===24`, 'timer: second page ready');
+      await page.eval(`window.timerRow = document.querySelectorAll('.vk-public-row__link')[18];
+        timerRow.focus(); timerRow.scrollIntoView({block:'center'});
+        window.timerY = timerRow.getBoundingClientRect().top; performance.clearResourceTimings()`);
+      const started = Date.now();
+      await page.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'real head timer and continuation', 155000);
+      const elapsed = Date.now() - started;
+      check(await page.eval(`${ROWS}===24 && timerRow.isConnected && timerRow===document.activeElement && Math.abs(timerY - timerRow.getBoundingClientRect().top)<=2`), 'real 120–135s timer retains the second page, node and focus');
+      console.log('1122 real timer ms after append', elapsed);
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, 121000 - (Date.now() - hiddenSince))));
+      check(await hidden.eval("document.hidden && !performance.getEntriesByType('resource').some(e => new URL(e.name).pathname==='/api/v1/works')"), 'hidden tab did not poll');
+      console.log('1122 real hidden ms', Date.now() - hiddenSince);
+      await hidden.send('Page.bringToFront');
+      await hidden.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'two live checks after foregrounding');
+      await hidden.eval(frames);
+      check(await hidden.eval(`${ROWS}===24 && initialRow.isConnected && initialRow===document.activeElement && Math.abs(initialY-initialRow.getBoundingClientRect().top)<=2`), 'real tab switch retains filtered page two');
+      // Cross-document traversal. A fresh document is not a BFCache hit.
+      await hidden.eval(`window.addEventListener('pageshow', event => {
+        window.realRestore = event.isTrusted && event.persisted;
+      }, {once:true}); window.savedRowId = initialRow.closest('li').id; performance.clearResourceTimings()`);
+      await hidden.goto('about:blank');
+      await hidden.eval('history.back()');
+      await hidden.waitFor(`location.origin === ${JSON.stringify(args.base)} && ${READY}`, 'cross-document Back');
+      const persisted = await hidden.eval('window.realRestore === true');
+      console.log('1122 natural public persisted pageshow', persisted);
+      if (persisted) {
+        await hidden.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'restored document verifies both pages');
+        await hidden.eval(frames);
+        check(await hidden.eval(`${ROWS}===24 && document.getElementById(savedRowId) && Math.abs(initialY - document.getElementById(savedRowId).querySelector('.vk-public-row__link').getBoundingClientRect().top)<=2`), 'natural restore retains the second-page anchor');
+      }
+      check(!hidden.errors.length, 'no console errors in the second tab');
+      await page.cdp.send('Target.closeTarget', {targetId});
+      await page.send('Page.bringToFront');
+      await page.send('Emulation.setFocusEmulationEnabled', { enabled:true });
+    }
     raw.status = raw.read_owner_status === 'MEASURED' ? 'PASS' : 'MEASURED_PARTIAL';
   } catch (error) {
     raw.error = error.message;

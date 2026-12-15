@@ -32,24 +32,24 @@ pub enum Snapshot {
 }
 
 #[cfg(any(feature = "browser", test))]
+pub(crate) fn clear_card_attribution(card: &mut crate::contract::WorkCard) {
+    card.author_display_name.clear();
+    card.author = Some(crate::contract::AuthorProjection::Unsupported);
+}
+
+#[cfg(any(feature = "browser", test))]
 impl Snapshot {
     fn clear_attribution(&mut self) {
         use crate::contract::AuthorProjection;
-        fn clear(label: &mut String, author: &mut Option<AuthorProjection>) {
-            label.clear();
-            *author = Some(AuthorProjection::Unsupported);
-        }
         match self {
             Self::Works(list) => {
                 for card in &mut list.works {
-                    clear(&mut card.author_display_name, &mut card.author);
+                    clear_card_attribution(card);
                 }
             }
             Self::Publication(publication) => {
-                clear(
-                    &mut publication.author_display_name,
-                    &mut publication.author,
-                );
+                publication.author_display_name.clear();
+                publication.author = Some(AuthorProjection::Unsupported);
             }
             Self::Control(ReaderResponse::ReviewWithdrawn { author_name, .. }) => {
                 *author_name = "Chưa xác nhận được tác giả".into();
@@ -331,6 +331,44 @@ where
     }
 }
 
+/// Cursor continuations belong to a particular mounted chain. A cached
+/// resource (or an outstanding read for an older chain) cannot confirm that
+/// boundary. Use the same conditional HTTP transport without retaining a copy.
+#[cfg(feature = "browser")]
+pub(crate) async fn continuation(
+    query: &crate::discovery::ExploreQuery,
+) -> Result<WorkList, LoadError> {
+    use crate::freshness::Outcome;
+    match crate::api::fetch_public_typed::<WorkList>(&query.api_path()).await {
+        Outcome::Fresh(page) if !page.works.is_empty() => Ok(page),
+        Outcome::Fresh(_) | Outcome::Removed => {
+            Err(LoadError::Invalid(crate::api::InvalidRead::RestartCursor))
+        }
+        Outcome::Rejected(error) => Err(LoadError::Invalid(error)),
+        Outcome::Temporary { .. } => Err(LoadError::Unavailable),
+    }
+}
+
+#[cfg(feature = "browser")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PageFence {
+    withdrawn: u64,
+    attribution: u64,
+    storage: u64,
+}
+
+#[cfg(feature = "browser")]
+impl PageFence {
+    pub(crate) fn resets_pages(self, previous: Self) -> bool {
+        self.withdrawn != previous.withdrawn || self.storage != previous.storage
+    }
+}
+
+#[cfg(feature = "browser")]
+pub(crate) fn page_fence() -> Memo<PageFence> {
+    Memo::new(move |_| browser::page_fence())
+}
+
 /// The value a public `Resource` resolves to in the browser: a permitted cached snapshot at
 /// once, otherwise the (shared) request's result.
 #[cfg(feature = "browser")]
@@ -439,6 +477,15 @@ mod coordinator {
             let id = WaiterId(self.next_waiter);
             self.next_waiter += 1;
             id
+        }
+
+        #[cfg(feature = "browser")]
+        pub(super) fn page_fence(&self) -> super::PageFence {
+            super::PageFence {
+                withdrawn: self.seq,
+                attribution: self.attribution_barrier.to_bits(),
+                storage: self.seed_barrier.to_bits(),
+            }
         }
 
         fn prune_withdrawn(&mut self, at: Millis) {
@@ -1033,6 +1080,11 @@ mod browser {
     /// Never hold the borrow across a reactive notification, a spawn or a send.
     fn with<R>(f: impl FnOnce(&mut Owner) -> R) -> R {
         OWNER.with(|owner| f(&mut owner.borrow_mut()))
+    }
+
+    pub(super) fn page_fence() -> super::PageFence {
+        CHANGED.with(|trigger| trigger.track());
+        with(|owner| owner.coord.page_fence())
     }
 
     fn changed() {

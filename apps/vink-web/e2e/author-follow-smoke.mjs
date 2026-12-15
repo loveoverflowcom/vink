@@ -1,3 +1,4 @@
+import { pagedWake } from './paged-wake.mjs';
 import { profileWake } from './profile-wake.mjs';
 // #294 Social Follow Graph E2E: real Chrome, password sessions, App and scratch PostgreSQL.
 import { randomUUID } from 'node:crypto';
@@ -1224,6 +1225,21 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   check(await guest.eval(`${q(firstPerson)}.getAttribute('aria-label')?.includes('@') &&
     ${q(firstPerson)}.querySelector('.vk-ui-byline__handle')`), 'person link exposes the handle in its byline and accessible name');
 
+  const listAPI = `/api/v1/authors/${handleB}/followers`;
+  const latePage = await holdAnswer(guest, 'GET', listAPI, url => url.searchParams.has('cursor'));
+  await guest.click('#rel-load-more');
+  check(await latePage.held() === 200, 'relationship continuation is held before wake');
+  await guest.eval(`performance.clearResourceTimings(); ${q(firstPerson)}.focus(); window.dispatchEvent(new Event('online'))`);
+  await guest.waitFor(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '${listAPI}' && !new URL(e.name).searchParams.has('cursor'))`, 'new head commits before obsolete page');
+  await latePage.finish(false, true);
+  check(await guest.eval(`document.activeElement===${q(firstPerson)} && document.querySelectorAll('.vk-rel-item').length===12`), 'late relationship append cannot replace fresh rows or move focus');
+  const heldHead = await holdAnswer(guest, 'GET', listAPI);
+  await guest.eval("window.dispatchEvent(new Event('online'))");
+  check(await heldHead.held() === 200, 'relationship refresh is pending');
+  await guest.eval(`${q('#rel-load-more')}.click()`);
+  await heldHead.finish(false, true);
+  check(await guest.eval(`document.activeElement===${q(firstPerson)} && document.querySelectorAll('.vk-rel-item').length===12`), 'relationship append yields to refresh without loading takeover');
+
   // A transport failure leaves the rows and the focused pagination button mounted.
   const dropAppend = await holdAnswer(guest, 'GET', `/api/v1/authors/${handleB}/followers`);
   await guest.eval(`window.__append = ${q('#rel-load-more')}; window.__person = ${q(firstPerson)}; window.__append.focus()`);
@@ -1241,6 +1257,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   const appendedId = await guest.eval("document.activeElement.id");
   const appendedLink = q('#' + appendedId);
   const listPath = `/@${handleB}/nguoi-theo-doi`;
+  await pagedWake(guest, check, 'relationship', '#' + appendedId, "document.querySelectorAll('.vk-rel-item').length", 15);
   await guest.key('Enter');
   await guest.waitFor("document.activeElement?.id === 'author-profile-heading'", 'open a profile from appended page 2');
   await guest.eval('history.back()');

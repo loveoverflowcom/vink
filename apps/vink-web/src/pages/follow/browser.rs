@@ -11,13 +11,13 @@ use vink_ui::{
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
-use super::{LiveListState, RelationshipPersonRow};
+use super::{LiveListState, RelationshipPersonRow, extend_page};
 use crate::account::Session;
 use crate::api::{self, LoadError};
 use crate::contract::ApiError;
 use crate::contract::follow::{
     AuthorRelationshipsLoad, FollowDirection, OwnRelationshipList, OwnRelationshipsSummary,
-    PublicRelationshipList, PublicRelationships, ViewerRelationship,
+    PublicRelationships, ViewerRelationship,
 };
 use crate::follow_state::{
     FollowController, FollowInvalidation, FollowPhase, FollowScope, own_relationship_list_matches,
@@ -582,6 +582,7 @@ pub(super) fn ListSyncHost(
     ssr_data: Resource<(u64, Result<AuthorRelationshipsLoad, LoadError>)>,
     live_state: RwSignal<Option<LiveListState>>,
     append_trigger: RwSignal<u64>,
+    direction_trigger: RwSignal<u64>,
     reload_trigger: RwSignal<u64>,
     first_trigger: RwSignal<u64>,
 ) -> impl IntoView {
@@ -612,13 +613,33 @@ pub(super) fn ListSyncHost(
         }
     });
 
-    let load_fresh = move |cursor_override: Option<String>, force_public: bool| {
-        request_heading();
-        let generation = list_gen.with_untracked(|g| *g) + 1;
+    let current_page = move || {
+        live_state
+            .get_untracked()
+            .or_else(|| ssr_data.get_untracked()?.1.ok().map(LiveListState::from))
+    };
+    let refreshing = StoredValue::new(false);
+    let load_fresh = move |cursor_override: Option<String>,
+                           force_public: bool,
+                           background: bool| {
+        let generation = list_gen.get_untracked() + 1;
         list_gen.set(generation);
         let handle = stored_name.get_value();
         let active_scope = session.profile_scope.get_untracked();
-        live_state.set(Some(LiveListState::Loading));
+        let depth = if background && let Some(LiveListState::Page { people, .. }) = current_page() {
+            direction_trigger.update(|n| *n += 1);
+            // Consecutive rows share the cursor which produced them. Back can
+            // start with a nonempty cursor, so count boundaries, not non-null IDs.
+            1 + people
+                .windows(2)
+                .filter(|pair| pair[0].return_cursor != pair[1].return_cursor)
+                .count()
+        } else {
+            request_heading();
+            live_state.set(Some(LiveListState::Loading));
+            1
+        };
+        refreshing.set_value(true);
 
         spawn_local(async move {
             let is_own = !force_public
@@ -660,6 +681,31 @@ pub(super) fn ListSyncHost(
                     row.return_cursor.clone_from(&cursor_override);
                 }
             }
+            for _ in 1..depth {
+                let LiveListState::Page {
+                    next_cursor: Some(next),
+                    is_own: own,
+                    ..
+                } = &state
+                else {
+                    break;
+                };
+                if *own != is_own {
+                    break;
+                }
+                let next = next.clone();
+                let page = read_relationship_page(&handle, direction, is_own, Some(&next)).await;
+                if !still_current() {
+                    return;
+                }
+                if !extend_page(&mut state, page, &next) {
+                    break;
+                }
+            }
+            refreshing.set_value(false);
+            if background {
+                crate::pages::list_position::preserve(".vk-rel-item a[id]", "relationship-title");
+            }
             live_state.set(Some(state));
             if let Some(saved) = saved_cursor {
                 pending_return.set_value(None);
@@ -686,7 +732,7 @@ pub(super) fn ListSyncHost(
                 || previous.as_ref().is_some_and(|old| old.1.is_some()))
             && previous.as_ref() != Some(&current)
         {
-            load_fresh(requested_cursor(), false);
+            load_fresh(requested_cursor(), false, false);
         }
         current
     });
@@ -700,7 +746,7 @@ pub(super) fn ListSyncHost(
                     crate::session::Standing::Unknown
                 ))
         {
-            load_fresh(requested_cursor(), false);
+            load_fresh(requested_cursor(), false, false);
         }
         cur
     });
@@ -711,7 +757,7 @@ pub(super) fn ListSyncHost(
             super::super::clear_profile_return();
             pending_return.set_value(None);
             resume_cursor.set(None);
-            load_fresh(None, false);
+            load_fresh(None, false, false);
         }
         current
     });
@@ -722,9 +768,10 @@ pub(super) fn ListSyncHost(
         if prev.is_none_or(|p| p == cur) {
             return cur;
         }
-        let snapshot = live_state
-            .get_untracked()
-            .or_else(|| ssr_data.get_untracked()?.1.ok().map(LiveListState::from));
+        if refreshing.get_value() {
+            return cur;
+        }
+        let snapshot = current_page();
         let Some(mut page_snapshot) = snapshot else {
             return cur;
         };
@@ -749,211 +796,80 @@ pub(super) fn ListSyncHost(
         let handle = stored_name.get_value();
         if is_own && active_scope.is_none() {
             resume_cursor.set(None);
-            load_fresh(None, true);
+            load_fresh(None, true, false);
             return cur;
         }
-        live_state.set(Some(page_snapshot));
+        direction_trigger.update(|n| *n += 1);
+        live_state.set(Some(page_snapshot.clone()));
 
         spawn_local(async move {
-            // The HTTP request is already tied to this cursor. Before applying any reply,
-            // verify that the mounted list still owns that exact append and session scope.
-            let owns_append = || {
-                list_gen.try_get_untracked() == Some(generation)
-                    && session.profile_scope.try_get_untracked() == Some(active_scope.clone())
-                    && live_state.try_with_untracked(|state| {
-                        matches!(state,
-                            Some(LiveListState::Page { next_cursor, appending: true, .. })
-                                if next_cursor.as_deref() == Some(cursor.as_str())
-                        )
-                    }) == Some(true)
-            };
-            if is_own {
-                let result = api::load_own_relationships(direction, Some(&cursor)).await;
-                if !owns_append() {
-                    return;
+            let page = read_relationship_page(&handle, direction, is_own, Some(&cursor)).await;
+            if list_gen.try_get_untracked() != Some(generation)
+                || session.profile_scope.try_get_untracked() != Some(active_scope)
+            {
+                return;
+            }
+            match &page {
+                LiveListState::Page { is_own: own, .. } if *own != is_own => {
+                    resume_cursor.set(None);
+                    load_fresh(None, true, false);
                 }
-                match result {
-                    Ok(ref answer)
-                        if !own_relationship_list_matches(answer, &handle, direction) =>
+                LiveListState::Page { people, .. } => {
+                    let focus = append_focus(people.first().map(|row| &row.author));
+                    if extend_page(&mut page_snapshot, page, &cursor) {
+                        live_state.set(Some(page_snapshot));
+                        if let Some(id) = focus {
+                            focus_list_after_render(id);
+                        }
+                    } else {
+                        resume_cursor.set(None);
+                        load_fresh(None, false, false);
+                    }
+                }
+                LiveListState::Restart { .. } => {
+                    resume_cursor.set(None);
+                    load_fresh(None, false, false);
+                }
+                LiveListState::Unavailable => {
+                    if let LiveListState::Page {
+                        appending,
+                        append_error,
+                        ..
+                    } = &mut page_snapshot
                     {
-                        resume_cursor.set(None);
-                        load_fresh(None, true);
+                        *appending = false;
+                        *append_error = true;
                     }
-                    Ok(OwnRelationshipList::Page {
-                        count,
-                        people,
-                        next_cursor,
-                        ..
-                    }) => {
-                        let focus = append_focus(people.first().map(|row| &row.author));
-                        live_state.update(|s| {
-                            if let Some(LiveListState::Page {
-                                count: c,
-                                people: existing,
-                                next_cursor: nc,
-                                appending,
-                                append_error,
-                                ..
-                            }) = s
-                            {
-                                *c = Some(count);
-                                existing.extend(people.into_iter().map(|p| {
-                                    RelationshipPersonRow {
-                                        author: p.author,
-                                        mutual: p.mutual,
-                                        return_cursor: Some(cursor.clone()),
-                                    }
-                                }));
-                                *nc = next_cursor;
-                                *appending = false;
-                                *append_error = false;
-                            }
-                        });
-                        if let Some(id) = focus {
-                            focus_list_after_render(id);
-                        }
-                    }
-                    Ok(OwnRelationshipList::Restart { .. }) => {
-                        resume_cursor.set(None);
-                        load_fresh(None, false);
-                    }
-                    Err(ApiError::RelationshipListPrivate) => {
-                        request_heading();
-                        live_state.set(Some(LiveListState::Private));
-                    }
-                    Err(ApiError::ProfileGone) => {
-                        request_heading();
-                        live_state.set(Some(LiveListState::Gone));
-                    }
-                    Err(ApiError::NotFound) => {
-                        request_heading();
-                        live_state.set(Some(LiveListState::Missing));
-                    }
-                    Err(
-                        ApiError::Unauthenticated
-                        | ApiError::Forbidden
-                        | ApiError::FollowActorUnavailable,
-                    ) => {
-                        resume_cursor.set(None);
-                        load_fresh(None, true);
-                    }
-                    Err(_) => {
-                        live_state.update(|s| {
-                            if let Some(LiveListState::Page {
-                                appending,
-                                append_error,
-                                ..
-                            }) = s
-                            {
-                                *appending = false;
-                                *append_error = true;
-                            }
-                        });
-                    }
+                    live_state.set(Some(page_snapshot));
                 }
-            } else {
-                let result =
-                    api::load_public_relationships(&handle, direction, Some(&cursor)).await;
-                if !owns_append() {
-                    return;
-                }
-                match result {
-                    Ok(PublicRelationshipList::Page {
-                        count,
-                        people,
-                        next_cursor,
-                        ..
-                    }) => {
-                        if list_gen.try_get_untracked() != Some(generation) {
-                            return;
-                        }
-                        let focus = append_focus(people.first());
-                        live_state.update(|s| {
-                            if let Some(LiveListState::Page {
-                                count: c,
-                                people: existing,
-                                next_cursor: nc,
-                                appending,
-                                append_error,
-                                ..
-                            }) = s
-                            {
-                                *c = count;
-                                existing.extend(people.into_iter().map(|author| {
-                                    RelationshipPersonRow {
-                                        author,
-                                        mutual: false,
-                                        return_cursor: Some(cursor.clone()),
-                                    }
-                                }));
-                                *nc = next_cursor;
-                                *appending = false;
-                                *append_error = false;
-                            }
-                        });
-                        if let Some(id) = focus {
-                            focus_list_after_render(id);
-                        }
-                    }
-                    Ok(PublicRelationshipList::Alias { href }) => {
-                        if list_gen.try_get_untracked() == Some(generation) {
-                            super::super::handle::redirect_alias(
-                                &super::super::ResponseStatus::capture(),
-                                &format!("/@{handle}/{}", direction.web_segment()),
-                                &href,
-                            );
-                        }
-                    }
-                    Ok(PublicRelationshipList::Restart { .. }) => {
-                        if list_gen.try_get_untracked() == Some(generation) {
-                            resume_cursor.set(None);
-                            load_fresh(None, false);
-                        }
-                    }
-                    Err(ApiError::RelationshipListPrivate) => {
-                        if list_gen.try_get_untracked() == Some(generation) {
-                            request_heading();
-                            live_state.set(Some(LiveListState::Private));
-                        }
-                    }
-                    Err(ApiError::ProfileGone) => {
-                        if list_gen.try_get_untracked() == Some(generation) {
-                            request_heading();
-                            live_state.set(Some(LiveListState::Gone));
-                        }
-                    }
-                    Err(ApiError::NotFound) => {
-                        if list_gen.try_get_untracked() == Some(generation) {
-                            request_heading();
-                            live_state.set(Some(LiveListState::Missing));
-                        }
-                    }
-                    Err(_) => {
-                        if list_gen.try_get_untracked() == Some(generation) {
-                            live_state.update(|s| {
-                                if let Some(LiveListState::Page {
-                                    appending,
-                                    append_error,
-                                    ..
-                                }) = s
-                                {
-                                    *appending = false;
-                                    *append_error = true;
-                                }
-                            });
-                        }
-                    }
+                _ => {
+                    request_heading();
+                    live_state.set(Some(page));
                 }
             }
         });
-
         cur
     });
 
     super::super::profile::observe_changes(move || reload_trigger.update(|n| *n += 1));
-    crate::read_events::observe(move || {
-        if crate::read_events::visible() {
-            reload_trigger.update(|n| *n += 1);
+    crate::read_events::observe_projection(move |force| {
+        if (force || !refreshing.get_value()) && !pending_return.with_value(Option::is_some) {
+            load_fresh(requested_cursor(), false, true);
+        }
+    });
+    let mask = move || {
+        list_gen.update(|n| *n += 1);
+        refreshing.set_value(false);
+        live_state.set(Some(LiveListState::Loading));
+        if let Some(region) = document().get_element_by_id("relationship-list") {
+            let _ = region.set_attribute("hidden", "");
+        }
+    };
+    let hide = window_event_listener(leptos::ev::pagehide, move |_| mask());
+    on_cleanup(move || hide.remove());
+    crate::read_events::observe_lifecycle(move |hint| {
+        if hint == crate::read_events::Hint::HistoryRestored {
+            mask();
         }
     });
     observe_changes(move || reload_trigger.update(|n| *n += 1));

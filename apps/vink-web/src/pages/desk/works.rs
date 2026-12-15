@@ -147,9 +147,9 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     if reads.try_with_value(|r| r.accepts(&ticket)) != Some(true) || !in_scope() {
                         return;
                     }
-                    let anchor = (intent == Intent::Refresh)
-                        .then(capture_desk_anchor)
-                        .flatten();
+                    if intent == Intent::Refresh && answer.is_ok() {
+                        crate::pages::list_position::preserve(".vk-draft-row", "draft-list-title");
+                    }
                     // Read focus before the commit, which can hide the tools or the list.
                     let active = document().active_element();
                     let focused_tool = active.clone().filter(|element| {
@@ -210,8 +210,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                             if let Some(tool) = focused_tool.filter(|_| !show_tools.get_untracked())
                             {
                                 recover_hidden_tool_focus(tool, show_tools);
-                            } else if let Some(anchor) = anchor {
-                                restore_desk_anchor(anchor);
                             }
                         }
                         _ => {}
@@ -230,7 +228,14 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             list.update(AuthorWorkReads::change_scope);
             read_list.run(Intent::Initial);
         });
-        crate::read_events::observe(move || {
+        // The tab already fences private scopes on persisted pagehide and
+        // checks the session on pageshow. Only a surviving scope needs to
+        // supersede an old flight here. Keep its input and selection mounted.
+        crate::read_events::observe_lifecycle(move |hint| {
+            if hint == crate::read_events::Hint::HistoryRestored && in_scope() {
+                reads.update_value(|r| r.invalidate());
+                wake.set_value(crate::read_events::WakePolicy::default());
+            }
             if crate::read_events::visible()
                 && wake.with_value(|w| w.due(crate::read_events::now()))
             {
@@ -469,32 +474,6 @@ fn recover_hidden_tool_focus(tool: web_sys::Element, show_tools: Signal<bool>) {
             && let Ok(title) = title.dyn_into::<web_sys::HtmlElement>()
         {
             let _ = title.focus();
-        }
-    });
-}
-
-#[cfg(feature = "browser")]
-fn capture_desk_anchor() -> Option<(String, f64)> {
-    use wasm_bindgen::JsCast;
-    let rows = document().query_selector_all(".vk-draft-row").ok()?;
-    for i in 0..rows.length() {
-        let row = rows.item(i)?.dyn_into::<web_sys::Element>().ok()?;
-        let rect = row.get_bounding_client_rect();
-        if rect.bottom() > 0.0 && rect.top() < window().inner_height().ok()?.as_f64()? {
-            return Some((row.id(), rect.top()));
-        }
-    }
-    None
-}
-#[cfg(feature = "browser")]
-fn restore_desk_anchor((id, top): (String, f64)) {
-    let path = window().location().pathname().ok();
-    request_animation_frame(move || {
-        if window().location().pathname().ok() == path
-            && let Some(row) = document().get_element_by_id(&id)
-            && let Ok(y) = window().scroll_y()
-        {
-            window().scroll_to_with_x_and_y(0.0, y + row.get_bounding_client_rect().top() - top);
         }
     });
 }

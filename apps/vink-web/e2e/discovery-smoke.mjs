@@ -1,3 +1,4 @@
+import { pagedWake } from './paged-wake.mjs';
 // TAG-PR-06. Real server reads unless a case explicitly says transport fixture.
 // SQL publications in the dedicated phase qualify public reading, never author publication.
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
@@ -1236,6 +1237,9 @@ async function unifiedSearch(page, { args, check, textContrast }) {
       'Retry recovers both same-name authors without publications');
     check(requests.filter(request => request.path === '/api/v1/works' && request.q === query).length === 1,
       '#677 group retry does not reread works');
+    const groupSize = await page.eval("document.querySelectorAll('#public-results .vk-public-row').length");
+    await pagedWake(page, check, 'combined', '.vk-public-row__link', "document.querySelectorAll('#public-results .vk-public-row').length", groupSize, true);
+    check(await page.eval("!!document.querySelector('#search-more-works') && !!document.querySelector('#search-author-mau-kiem-thu-1') && !document.querySelector('#public-next')"), 'combined refresh keeps separate result groups and no append');
     const beforeWorks = requests.length;
     await page.click(workLink);
     await page.waitFor(`${qs('search')} === 'works' && ${qs('q')} === '${query}' &&
@@ -1579,6 +1583,10 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   await page.goto(args.base+tagContext);
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('.vk-public-row__link')", 'real tag page');
   await page.viewport(1440);
+  await page.click('#public-next');
+  await page.waitFor("document.querySelectorAll('.vk-public-row').length===14", 'tag continuation');
+  await pagedWake(page, check, 'tag', '.vk-public-row:nth-child(13) .vk-public-row__link', "document.querySelectorAll('.vk-public-row').length", 14, true);
+  await page.eval("window.scrollTo(0,0)");
   await page.capture('discovery-real-tag-desktop', {boundary:'real-api+SQL-publication-fixture',scenario:'tag-detail-with-results'});
   await page.click('.vk-public-row__link');
   await page.waitFor("document.querySelector('#reader-return')", 'reader from tag page');
