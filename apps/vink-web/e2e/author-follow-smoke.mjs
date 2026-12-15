@@ -1,3 +1,4 @@
+import { profileWake } from './profile-wake.mjs';
 // #294 Social Follow Graph E2E: real Chrome, password sessions, App and scratch PostgreSQL.
 import { randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
@@ -807,6 +808,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     !document.querySelector('main').textContent.includes('Đăng nhập để theo dõi') &&
     ${q('.vk-author-social')}.contains(${q('#follow-sign-in')})`),
     'guest sees only the compact Theo dõi action in the header social row');
+  await profileWake(guest, await openPage(guestContext), '#follow-sign-in', check);
   const signInHref = await guest.eval(`${q('#follow-sign-in')}.getAttribute('href')`);
   const signIn = new URL(signInHref, base);
   check(signIn.origin === new URL(base).origin && signIn.pathname === '/me' &&
@@ -862,6 +864,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await page.waitFor(`performance.getEntriesByName(${JSON.stringify(ownerGraphUrl)}, 'resource')
       .some(entry => entry.responseStatus === 503) && ${q('#own-profile-edit-link')}`,
       'own profile proves ownership after the Graph 503 reaches the browser');
+    console.log('1121 graph503',ownerGraphDown.requests(),await page.eval("!!document.querySelector('#follow-retry')"));
     check(ownerGraphDown.requests() === 1 && await page.eval(`!${q('#follow-action')} && !${q('#follow-retry')} &&
       ${q('#own-profile-edit-link')}.getAttribute('href') === '/me/edit'`),
       'Graph-only 503 preserves Chỉnh hồ sơ and hides viewer-only controls');
@@ -907,6 +910,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   // 3. Keyboard Follow/Unfollow keeping focus + Mutual matrix across A, B and Guest.
   await page.goto(`${base}/@${handleB}`);
   await page.waitFor(q('#follow-action'), 'member sees #follow-action on other profile');
+  await profileWake(page, await openPage(), '#follow-action', check);
   const followButton = q('#follow-action');
   const actionPath = `/api/v1/authors/${handleB}/relationship/me`;
   const confirm = '#follow-confirm[open]';
@@ -914,10 +918,15 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   check(ax.nodes.some(node => node.role?.value === 'button' && node.name?.value === 'Theo dõi' &&
     node.properties?.some(prop => prop.name === 'pressed' && prop.value.value === 'false')),
     'Follow exposes its accessible name and unpressed state');
-  await page.eval(`${followButton}.focus()`);
+  const oldProfile = await holdAnswer(page, 'GET', '/api/v1/authors/' + handleB);
+  await page.eval(`${followButton}.focus(); window.dispatchEvent(new Event('focus'))`);
+  check(await oldProfile.held() === 200, 'old Profile response held before keyboard Follow');
   await page.key('Enter');
   await page.waitFor(`${q('#follow-action')}?.getAttribute('aria-pressed') === 'true' &&
     ${q('#follow-status')}?.textContent?.trim() === 'Đã theo dõi tác giả.'`, 'keyboard Follow commits and announces once');
+  await oldProfile.finish(false, true);
+  check(await page.eval(`${q('#profile-followers-link .vk-rel-num')}?.textContent === '1'`),
+    'late pre-Follow response cannot roll back the confirmed count');
   check(await page.eval(`document.activeElement?.id === 'follow-action'`), 'focus stays on #follow-action after keyboard Follow');
   ax = await page.send('Accessibility.getFullAXTree');
   check(ax.nodes.some(node => node.role?.value === 'button' && node.name?.value === 'Bỏ theo dõi' &&

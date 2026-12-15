@@ -6,6 +6,9 @@ use vink_ui::{HiddenField, Link as UiLink};
 
 use crate::ui::empty_state::{EmptyState, NotFoundContent};
 
+type SummaryUpdate = Callback<Option<crate::contract::follow::PublicRelationships>>;
+type ProfileResult = Result<AuthorResolution, crate::api::LoadError>;
+
 const NO_PUBLIC_WORKS: &str = "Chưa có tác phẩm công khai.";
 
 #[component]
@@ -32,8 +35,13 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
     let own_relationships: RwSignal<
         Option<(String, crate::contract::follow::OwnRelationshipsSummary)>,
     > = RwSignal::new(None);
+    let summary_update = StoredValue::new(None::<SummaryUpdate>);
+    let replacement = RwSignal::new(None::<(u64, ProfileResult)>);
+    let refresh_error = RwSignal::new(false);
     let retry_focus = RwSignal::new(false);
     let renew = move || {
+        refresh_error.set(false);
+        replacement.set(None);
         own_relationships.set(None);
         advance.update(|stamp| *stamp += 1);
         set_floor.set(generation.get_untracked());
@@ -42,18 +50,98 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
     let status = super::ResponseStatus::capture();
     status.set_no_store();
     #[cfg(feature = "browser")]
-    {
+    let accepted = StoredValue::new(None::<(u64, ProfileResult)>);
+    #[cfg(feature = "browser")]
+    let refresh = {
         super::profile::observe_changes(renew);
-        crate::read_events::observe(move || {
-            if crate::read_events::visible() {
-                advance.update(|stamp| *stamp += 1);
+        let target = StoredValue::new((name.clone(), cursor.clone()));
+        let flight = crate::read_events::ProjectionFlight::new();
+        let refresh = Callback::new(move |force: bool| {
+            let Some((stamp, mut previous)) = accepted.get_value() else {
+                return;
+            };
+            if generation.get_untracked() != stamp {
+                return;
+            }
+            let Some(ticket) = flight.begin(force) else {
+                return;
+            };
+            let (handle, cursor) = target.get_value();
+            leptos::task::spawn_local_scoped_with_cancellation(async move {
+                let answer = crate::api::refresh_author(&handle, cursor.as_deref()).await;
+                if !flight.finish(ticket) || generation.try_get_untracked() != Some(stamp) {
+                    return;
+                }
+                let next = match answer {
+                    Ok(value) => Ok(value),
+                    Err(error)
+                        if crate::api::temporary_read(&error)
+                            && matches!(previous, Ok(AuthorResolution::Current { .. })) =>
+                    {
+                        refresh_error.set(true);
+                        return;
+                    }
+                    Err(crate::contract::ApiError::NotFound) => Ok(AuthorResolution::Missing),
+                    Err(crate::contract::ApiError::ProfileGone) => Ok(AuthorResolution::Gone),
+                    Err(_) => Err(crate::api::LoadError::Unavailable),
+                };
+                if refresh_error.get_untracked()
+                    && document().active_element().is_some_and(|el| {
+                        el.closest("#profile-refresh-error")
+                            .ok()
+                            .flatten()
+                            .is_some()
+                    })
+                {
+                    crate::shell::focus_without_scroll(
+                        document().get_element_by_id("author-profile-heading"),
+                    );
+                }
+                refresh_error.set(false);
+                // Counts and links have their own reactive owner. Changes on that axis
+                // alone must not remount the action, score or collections.
+                if let (
+                    Ok(AuthorResolution::Current {
+                        relationships: old, ..
+                    }),
+                    Ok(AuthorResolution::Current {
+                        relationships: new, ..
+                    }),
+                ) = (&mut previous, &next)
+                {
+                    old.clone_from(new);
+                }
+                if next != previous {
+                    own_relationships.set(None);
+                    replacement.set(Some((stamp, next)));
+                } else if let Ok(AuthorResolution::Current { relationships, .. }) = next
+                    && let Some(publish) = summary_update.get_value()
+                {
+                    // Even an identical GET supersedes the post-write overlay and its pending read.
+                    publish.run(Some(*relationships));
+                }
+            });
+        });
+        // The write ACK supplies a newer public summary. Supersede only an
+        // overlapping pre-write GET so it cannot restore earlier counts or grants.
+        super::follow::observe_targets(move |changed| {
+            if flight.pending() && target.with_value(|(handle, _)| changed.as_ref() == Some(handle))
+            {
+                refresh.run(true);
             }
         });
-    }
+        crate::read_events::observe_projection(move |_| refresh.run(true));
+        Callback::new(move |()| refresh.run(false))
+    };
+    #[cfg(not(feature = "browser"))]
+    let refresh = Callback::new(|()| {});
     view! {
         <Transition fallback=|| view! { <crate::ui::PendingRead label="Đang mở trang tác giả…" shape=vink_ui::SkeletonShape::ListItem /> }>
             {move || match data.get() {
                 Some((stamp, result)) if stamp >= floor.get() => {
+                    let result = replacement.get().filter(|(key,_)| *key == stamp).map_or(result, |(_,next)| next);
+                    #[cfg(feature="browser")]
+                    accepted.set_value(Some((stamp,result.clone())));
                     if retry_focus.get_untracked() {
                         retry_focus.set(false);
                         super::focus_recovery("author-profile-heading");
@@ -64,6 +152,7 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                         &name,
                         cursor.clone(),
                         own_relationships,
+                        summary_update,
                         move || {
                             #[cfg(feature = "browser")]
                             retry_focus.set(document().active_element().is_some_and(|el| el.id() == "profile-retry"));
@@ -74,6 +163,11 @@ fn PublicProfile(name: String, cursor: Option<String>) -> impl IntoView {
                 _ => view! { <crate::ui::PendingRead label="Đang mở trang tác giả…" shape=vink_ui::SkeletonShape::ListItem /> }.into_any(),
             }}
         </Transition>
+        <Show when=move || refresh_error.get()>
+            <div id="profile-refresh-error">
+                <crate::ui::empty_state::ReadFailure message="Chưa làm mới được hồ sơ" inline=true retry=refresh />
+            </div>
+        </Show>
     }
 }
 
@@ -83,6 +177,7 @@ fn render_profile(
     name: &str,
     cursor: Option<String>,
     own_relationships: RwSignal<Option<(String, crate::contract::follow::OwnRelationshipsSummary)>>,
+    summary_update: StoredValue<Option<SummaryUpdate>>,
     retry: impl Fn() + Copy + Send + Sync + 'static,
 ) -> AnyView {
     let continued = cursor.is_some();
@@ -100,6 +195,7 @@ fn render_profile(
             // may have revoked a list or count since the write; no old overlay may outlive it.
             let (public_summary, on_summary) =
                 profile_summary(author.handle.clone(), *relationships);
+            summary_update.set_value(Some(on_summary));
             let profile_handle = author.handle.clone();
             let score_handle = profile_handle.clone();
             let description = bio.as_deref().filter(|s| !s.trim().is_empty()).map_or_else(
@@ -502,7 +598,7 @@ mod tests {
             let cursor = cursor.map(str::to_owned);
             view! {
                 <leptos_router::components::Router>
-                    {render_profile(Ok(resolution), &status, "le-thu", cursor, RwSignal::new(None), || {})}
+                    {render_profile(Ok(resolution), &status, "le-thu", cursor, RwSignal::new(None), StoredValue::new(None), || {})}
                 </leptos_router::components::Router>
             }
             .to_html()
@@ -610,6 +706,7 @@ mod tests {
                     "le-thu",
                     None,
                     RwSignal::new(None),
+                    StoredValue::new(None),
                     || {},
                 )
                 .to_html()

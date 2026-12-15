@@ -1,5 +1,6 @@
 //! Hydrated browser controller for `#follow` and paginated `/:author/:relation` views (#294).
 
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use leptos::{prelude::*, task::spawn_local};
@@ -23,33 +24,68 @@ use crate::follow_state::{
 };
 
 pub(in crate::pages) fn observe_changes(on_change: impl Fn() + Clone + 'static) {
+    observe_targets(move |_| on_change());
+}
+
+// Only the local event carries a target. An unkeyed hint must reconcile the entire view.
+pub(in crate::pages) fn observe_targets(on_change: impl Fn(Option<String>) + Clone + 'static) {
     let owner = Owner::current().map(|owner| owner.downgrade());
     let local = {
         let owner = owner.clone();
         let on_change = on_change.clone();
-        window_event_listener_untyped("vink:follow-changed", move |_| {
+        window_event_listener_untyped("vink:follow-changed", move |event| {
             if let Some(owner) = owner.as_ref().and_then(|owner| owner.upgrade()) {
-                owner.with(&on_change);
+                let handle = js_sys::Reflect::get(&event, &"detail".into())
+                    .ok()
+                    .and_then(|detail| js_sys::Reflect::get(&detail, &"handle".into()).ok())
+                    .and_then(|value| value.as_string())
+                    .filter(|handle| crate::contract::follow::valid_canonical_handle(handle));
+                owner.with(|| on_change(handle));
             }
         })
     };
     on_cleanup(move || local.remove());
-    if let Ok(channel) = web_sys::BroadcastChannel::new(FOLLOW_CHANNEL) {
+    if let Some(channel) = follow_channel() {
         let listener = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |_| {
             if let Some(owner) = owner.as_ref().and_then(|owner| owner.upgrade()) {
-                owner.with(&on_change);
+                owner.with(|| on_change(None));
             }
         });
-        channel.set_onmessage(Some(listener.as_ref().unchecked_ref()));
+        if channel
+            .add_event_listener_with_callback("message", listener.as_ref().unchecked_ref())
+            .is_err()
+        {
+            return;
+        }
         let guard = SendWrapper::new((channel, listener));
         on_cleanup(move || {
-            guard.0.set_onmessage(None);
-            guard.0.close();
+            let _ = guard
+                .0
+                .remove_event_listener_with_callback("message", guard.1.as_ref().unchecked_ref());
+            if Rc::strong_count(&guard.0) == 1 {
+                guard.0.close();
+            }
         });
     }
 }
 
 const FOLLOW_CHANNEL: &str = "vink-follow-changes";
+// BroadcastChannel excludes the sending object, not its entire tab. A second
+// object here would echo our keyed local event as an unkeyed full refresh.
+fn follow_channel() -> Option<Rc<web_sys::BroadcastChannel>> {
+    thread_local! {
+        static CHANNEL: std::cell::RefCell<Weak<web_sys::BroadcastChannel>> = const { std::cell::RefCell::new(Weak::new()) };
+    }
+    CHANNEL.with_borrow_mut(|slot| {
+        if let Some(channel) = slot.upgrade() {
+            return Some(channel);
+        }
+        let channel = Rc::new(web_sys::BroadcastChannel::new(FOLLOW_CHANNEL).ok()?);
+        *slot = Rc::downgrade(&channel);
+        Some(channel)
+    })
+}
+
 const SLOW_RECONCILE_DELAY_MS: i32 = 1000;
 
 static NEXT_SCOPE_ID: AtomicU64 = AtomicU64::new(1);
@@ -100,10 +136,12 @@ pub(in crate::pages) fn announce_follow_changed(invalidation: &FollowInvalidatio
         let _ = js_sys::Reflect::set(&event, &JsValue::from_str("detail"), &detail);
         let _ = window().dispatch_event(&event);
     }
-    if let Ok(channel) = web_sys::BroadcastChannel::new(FOLLOW_CHANNEL) {
+    if let Some(channel) = follow_channel() {
         // Other tabs only need to revalidate with their own current session.
         let _ = channel.post_message(&JsValue::NULL);
-        channel.close();
+        if Rc::strong_count(&channel) == 1 {
+            channel.close();
+        }
     }
 }
 
@@ -123,7 +161,7 @@ pub(super) fn ActiveFollowRegion(
     };
     let controller = RwSignal::new(FollowController::new(follow_scope.clone()));
     let slow_pending = RwSignal::new(false);
-    let load_ticket = RwSignal::new(0u64);
+    let flight = crate::read_events::ProjectionFlight::new();
     let confirm_open = RwSignal::new(false);
     let action_ref = NodeRef::<leptos::html::Button>::new();
 
@@ -154,15 +192,27 @@ pub(super) fn ActiveFollowRegion(
         announce_follow_changed(&invalidation);
     };
 
-    let trigger_load = move || {
+    let trigger_load = move |force| {
+        if !still_live()
+            || controller.with_untracked(|c| {
+                matches!(
+                    c.phase(),
+                    FollowPhase::Pending { .. } | FollowPhase::Reconciling { .. }
+                )
+            })
+        {
+            return;
+        }
+        let Some(ticket) = flight.begin(force) else {
+            return;
+        };
         let target = stored_handle.get_value();
         let my_scope = typed_scope.get_value();
-        let my_ticket = load_ticket.with_untracked(|n| *n) + 1;
-        load_ticket.set(my_ticket);
+
         controller.update(|c| c.retry_load());
         spawn_local(async move {
             let result = api::load_viewer_relationship(&target).await;
-            if !still_live() || load_ticket.get_untracked() != my_ticket {
+            if !still_live() || !flight.finish(ticket) {
                 return;
             }
             let was_focused = focus_element_in_follow();
@@ -182,7 +232,9 @@ pub(super) fn ActiveFollowRegion(
         });
     };
 
-    trigger_load();
+    trigger_load(false);
+    // The edge and mutual flag can change independently of the public profile.
+    crate::read_events::observe_projection(trigger_load);
 
     let run_reconcile = move |command_id: String| {
         if reconcile_in_flight.with_untracked(|id| id.as_ref() == Some(&command_id))
@@ -242,6 +294,8 @@ pub(super) fn ActiveFollowRegion(
         else {
             return;
         };
+        // A read started before the write must never replace its receipt or notice.
+        flight.invalidate();
         slow_pending.set(false);
         let my_scope = typed_scope.get_value();
         let target = stored_handle.get_value();
@@ -479,7 +533,7 @@ pub(super) fn ActiveFollowRegion(
                 <Button
                     id="follow-retry" leading=vink_ui::IconName::Refresh
                     variant=ButtonVariant::Tonal
-                    on_press=Callback::new(move |()| trigger_load())>
+                    on_press=Callback::new(move |()| trigger_load(false))>
                     "Thử lại"
                 </Button>
             </Show>

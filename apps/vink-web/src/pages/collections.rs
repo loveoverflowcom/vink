@@ -48,6 +48,17 @@ pub(super) fn ReaderCollections(work: String) -> AnyView {
 
 #[component]
 fn PublicRegion(read: PublicRead) -> AnyView {
+    // Give each visit a new owner, even when navigating A → B → A with the same cursor.
+    let query = use_query_map();
+    view! {
+        <For each=move || vec![query.with(|q| q.get(CANONICAL_CURSOR).or_else(|| q.get(CURSOR)))] key=Clone::clone
+            children=move |cursor| view! { <PublicPage read=read.clone() cursor /> } />
+    }
+    .into_any()
+}
+
+#[component]
+fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
     let is_profile = matches!(read, PublicRead::Author(_));
     let is_detail = matches!(read, PublicRead::Detail(_));
     let is_reader = matches!(read, PublicRead::Reader { .. });
@@ -58,46 +69,75 @@ fn PublicRegion(read: PublicRead) -> AnyView {
             ..
         }
     );
-    let query = use_query_map();
     let generation = RwSignal::new(0_u64);
-    let page = Memo::new(move |_| {
-        (
-            generation.get(),
-            query.with(|query| query.get(CANONICAL_CURSOR).or_else(|| query.get(CURSOR))),
-        )
-    });
+    let page = Memo::new(move |_| (generation.get(), cursor.clone()));
     let status = super::ResponseStatus::capture();
     let result = collections::resource(read.clone(), page);
 
     #[cfg(feature = "browser")]
-    let (reader_snapshot, reader_replacement, reader_error, reader_wake) = {
-        type ReaderSnapshot = Option<(collections::PageStamp, collections::CollectionResult)>;
-        let reader_snapshot = StoredValue::<ReaderSnapshot>::new(None);
-        let reader_replacement = RwSignal::<ReaderSnapshot>::new(None);
-        let reader_error = RwSignal::<Option<collections::PageStamp>>::new(None);
-        let busy = StoredValue::new(false);
+    let (snapshot, replacement, refresh_error, refresh) = {
+        type Snapshot = Option<(collections::PageStamp, collections::CollectionResult)>;
+        let snapshot = StoredValue::<Snapshot>::new(None);
+        let replacement = RwSignal::<Snapshot>::new(None);
+        let refresh_error = RwSignal::<Option<collections::PageStamp>>::new(None);
+        let flight = crate::read_events::ProjectionFlight::new();
         let owner = Owner::current().map(|owner| owner.downgrade());
-        let reader_wake = Callback::new(move |()| {
+        let refresh = Callback::new(move |force: bool| {
             let requested = page.get_untracked();
             let key = collections::page_stamp(&requested);
-            let Some((_, accepted)) = reader_snapshot
-                .get_value()
-                .filter(|(stamp, _)| *stamp == key)
+            let Some((_, accepted)) = snapshot.get_value().filter(|(stamp, _)| *stamp == key)
             else {
                 return;
             };
-            if busy.get_value() {
+            let Some(ticket) = flight.begin(force) else {
                 return;
-            }
+            };
             let Some(owner) = owner.as_ref().and_then(|owner| owner.upgrade()) else {
                 return;
             };
-            busy.set_value(true);
+
             let read = read.clone();
             owner.with(|| {
                 leptos::task::spawn_local_scoped_with_cancellation(async move {
-                    let next = collections::refresh_reader(read, requested.1.as_deref()).await;
-                    busy.try_set_value(false);
+                    let mut next =
+                        collections::refresh_public(read.clone(), requested.1.as_deref()).await;
+                    if next == Err(LoadError::NotFound)
+                        && let PublicRead::Reader {
+                            work,
+                            selected: Some(_),
+                        } = read
+                        && flight.accepts(&ticket)
+                        && page
+                            .try_get_untracked()
+                            .as_ref()
+                            .map(collections::page_stamp)
+                            == Some(key)
+                    {
+                        replacement.set(Some((key, next)));
+                        next = collections::refresh_public(
+                            PublicRead::Reader {
+                                work,
+                                selected: None,
+                            },
+                            requested.1.as_deref(),
+                        )
+                        .await;
+                        if !flight.finish(ticket)
+                            || page
+                                .try_get_untracked()
+                                .as_ref()
+                                .map(collections::page_stamp)
+                                != Some(key)
+                        {
+                            return;
+                        }
+                        refresh_error.set(None);
+                        replacement.set(Some((key, next)));
+                        return;
+                    }
+                    if !flight.finish(ticket) {
+                        return;
+                    }
                     if page
                         .try_get_untracked()
                         .as_ref()
@@ -108,50 +148,39 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                     }
                     let retain = accepted.is_ok() && matches!(&next, Err(LoadError::Unavailable));
                     if !retain
-                        && reader_error.get_untracked() == Some(key)
+                        && refresh_error.get_untracked() == Some(key)
                         && document().active_element().is_some_and(|element| {
                             element
-                                .closest("#reader-collections-refresh-error")
+                                .closest(".vk-collections-refresh-error")
                                 .ok()
                                 .flatten()
                                 .is_some()
                         })
                     {
-                        super::focus_recovery("feedback-heading");
+                        let heading = if is_reader {
+                            "feedback-heading"
+                        } else if is_detail {
+                            "collection-title"
+                        } else {
+                            "collections-title"
+                        };
+                        crate::shell::focus_without_scroll(document().get_element_by_id(heading));
                     }
-                    reader_error.try_set(retain.then_some(key));
+                    if refresh_error.get_untracked() != retain.then_some(key) {
+                        refresh_error.set(retain.then_some(key));
+                    }
                     if !retain && next != accepted {
-                        reader_replacement.try_set(Some((key, next)));
+                        replacement.try_set(Some((key, next)));
                     }
                 });
             });
         });
-        (
-            reader_snapshot,
-            reader_replacement,
-            reader_error,
-            reader_wake,
-        )
+        (snapshot, replacement, refresh_error, refresh)
     };
     #[cfg(not(feature = "browser"))]
     let _ = read;
     #[cfg(feature = "browser")]
-    let settled = StoredValue::new(None);
-    #[cfg(feature = "browser")]
-    crate::read_events::observe(move || {
-        // Resource reads register their loading task with the ambient Suspense, even
-        // untracked. Use the stamp published by the Collections boundary so a wake
-        // cannot detach the whole Reader while this secondary read refreshes.
-        if crate::read_events::visible()
-            && settled.get_value() == Some(collections::page_stamp(&page.get_untracked()))
-        {
-            if is_reader {
-                reader_wake.run(());
-            } else {
-                generation.update(|stamp| *stamp += 1);
-            }
-        }
-    });
+    crate::read_events::observe_projection(move |force| refresh.run(force));
     let retry = move |()| generation.update(|stamp| *stamp += 1);
     view! {
         <Suspense fallback=move || if is_reader { ().into_any() } else {
@@ -166,15 +195,11 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                 return ().into_any();
             }
             #[cfg(feature = "browser")]
-            settled.set_value(Some(key));
-            #[cfg(feature = "browser")]
-            let result = if is_reader {
-                let result = reader_replacement.get()
+            let result = {
+                let result = replacement.get()
                     .filter(|(stamp, _)| *stamp == key)
                     .map_or(result, |(_, updated)| updated);
-                reader_snapshot.set_value(Some((key, result.clone())));
-                result
-            } else {
+                snapshot.set_value(Some((key, result.clone())));
                 result
             };
             let continued = requested.1.is_some();
@@ -197,7 +222,7 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                             <div class="vk-collections__title-row">
                                 <Avatar name=name.clone() identity_key=id.clone() size=AvatarSize::Medium
                                     kind=AvatarKind::Collection decorative=true />
-                                <h1 id="collection-title" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
+                                <h1 id="collection-title" tabindex="-1" class="vk-ui-heading vk-ui-type-page-title">{name}</h1>
                             </div>
                             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
                             <p class="vk-muted">{count_label(count)}</p>
@@ -225,7 +250,7 @@ fn PublicRegion(read: PublicRead) -> AnyView {
                     view! {
                         <section class="vk-collections vk-collections--region"
                             class:vk-profile-section=is_profile aria-labelledby="collections-title">
-                            <h2 id="collections-title" class="vk-ui-heading" class:vk-profile-section__heading=is_profile>{heading}</h2>
+                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-profile-section__heading=is_profile>{heading}</h2>
                             {if page.items.is_empty() && is_profile && !continued && page.next_cursor.is_none() {
                                 view! {
                                     <EmptyState region=true icon=IconName::BookmarkBorder
@@ -277,11 +302,11 @@ fn PublicRegion(read: PublicRead) -> AnyView {
         </Suspense>
         {move || {
             #[cfg(feature = "browser")]
-            if is_reader && reader_error.get() == Some(collections::page_stamp(&page.get())) {
+            if refresh_error.get() == Some(collections::page_stamp(&page.get())) {
                 return view! {
-                    <div id="reader-collections-refresh-error">
+                    <div class="vk-collections-refresh-error" id=if is_reader {"reader-collections-refresh-error"} else {"collections-refresh-error"}>
                         <crate::ui::empty_state::ReadFailure message="Chưa làm mới được bộ sưu tập"
-                            inline=true retry=reader_wake />
+                            inline=true retry=Callback::new(move |()| refresh.run(false)) />
                     </div>
                 }.into_any();
             }

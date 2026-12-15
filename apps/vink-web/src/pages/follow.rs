@@ -26,7 +26,9 @@ use vink_intl::format_vi_count;
 #[cfg(feature = "browser")]
 mod browser;
 #[cfg(feature = "browser")]
-pub(super) use browser::{announce_follow_changed, generate_command_id, observe_changes};
+pub(super) use browser::{
+    announce_follow_changed, generate_command_id, observe_changes, observe_targets,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RelationshipPersonRow {
@@ -218,7 +220,7 @@ fn ProfileRelationships(
     on_retry: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
-    let summary = Signal::derive(move || {
+    let summary = Memo::new(move |_| {
         if let Some((scope, own_rel)) = own.get()
             && session.profile_scope.get().as_deref() == Some(scope.as_str())
         {

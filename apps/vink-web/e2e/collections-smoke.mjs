@@ -1,3 +1,4 @@
+import { ledger, burst } from './profile-wake.mjs';
 import { publicHeadMatrix } from './public-head.mjs';
 import { splitJourney } from './web-split-performance.mjs';
 // Product Web and v1 Collections across separate native sessions; local outbox and test verdicts.
@@ -1401,6 +1402,25 @@ export async function collections(author, { args, check, openPage }) {
   await standalone.waitFor(`document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`,
     'approved collection deep link in CSR');
   await (await splitJourney(standalone)).expect('approved public collection', 'collection');
+  await standalone.send('Page.bringToFront');
+  await standalone.eval("performance.clearResourceTimings(); window.linkNode = document.querySelector('.vk-collections__items a'); linkNode.focus()");
+  await standalone.eval(burst);
+  await standalone.waitFor(`(${ledger}).some(r => r.endpoint === 'collections/:id')`, 'collection rechecked');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const collectionReads = await standalone.eval(ledger);
+  console.log('1121 collection', JSON.stringify(collectionReads));
+  check(collectionReads.filter(r => r.endpoint === 'collections/:id').length === 1 &&
+    await standalone.eval('document.activeElement === linkNode && linkNode.isConnected'), 'collection revalidates without replacing a focused item');
+  await standalone.send('Network.setBlockedURLs', {urls:[csr + publicApi]});
+  try {
+    await standalone.eval(burst);
+    await standalone.waitFor("document.querySelector('#collections-refresh-error button')", 'collection refresh offers inline retry');
+    check(await standalone.eval('document.activeElement === linkNode && linkNode.isConnected'), 'temporary outage retains the authorized list');
+  } finally {
+    await standalone.send('Network.setBlockedURLs', {urls:[]});
+  }
+  await standalone.click('#collections-refresh-error button');
+  await standalone.waitFor("linkNode.isConnected && !document.querySelector('#collections-refresh-error')", 'collection retry succeeds');
 
   await standalone.send('Emulation.setEmulatedMedia', { features:[{ name:'prefers-color-scheme', value:'dark' }, { name:'prefers-reduced-motion', value:'reduce' }] });
   await standalone.viewport(320, 850);
@@ -1562,6 +1582,22 @@ export async function collections(author, { args, check, openPage }) {
   await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 1", 'browser receives and renders the second authorized page');
   await guest.click(`#collections-title ~ nav a[href="/@${handle}"]`);
   await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 20", 'browser returns to the first page');
+  // The canonical cursor and the legacy link must select the same authorized page.
+  const canonicalPage = nextHref.replace('trang-bo-suu-tap=', 'collection-cursor=');
+  await guest.goto(base + canonicalPage);
+  await guest.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelectorAll('#collections-title + ul > li').length === 1",
+    'canonical cursor opens the authorized continuation');
+  const priorPage = await holdAnswer(guest, 'GET', profilePath, url => url.searchParams.has('cursor'));
+  await guest.eval(burst);
+  check(await priorPage.held() === 200, 'canonical cursor revalidates the second page');
+  try {
+    await guest.click(`#collections-title ~ nav a[href="/@${handle}"]`);
+    await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 20", 'first page replaces the pending cursor');
+  } finally {
+    await priorPage.finish(false, true);
+  }
+  check(await guest.eval("document.querySelectorAll('#collections-title + ul > li').length === 20"),
+    'late response from the previous cursor cannot replace the first page');
   const samples = [];
   for (let index = 0; index < 5; index++) {
     const start = performance.now();
