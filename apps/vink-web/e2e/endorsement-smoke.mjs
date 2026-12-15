@@ -368,9 +368,10 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     check(await page.eval(`(() => {
       const modal = document.querySelector('#work-endorsers');
       const title = modal.querySelector('h2'), close = modal.querySelector('button').getBoundingClientRect();
-      const row = modal.querySelector('li > a'), r = row.getBoundingClientRect(), box = modal.getBoundingClientRect();
+      const row = modal.querySelector('.vk-notif-endorsers li > :is(a, div)'), r = row.getBoundingClientRect(), box = modal.getBoundingClientRect();
       return title.textContent === '1 người đã Thấm' && close.left >= title.getBoundingClientRect().right
         && close.top <= title.getBoundingClientRect().bottom && Math.abs(r.left - box.left - (box.right - r.right)) < 2
+        && row.matches('a') === !!row.querySelector('.vk-ui-identity-handle')
         && getComputedStyle(row).textDecorationLine === 'none' && document.getElementById('endorse-work').ariaPressed === 'true';
     })()`), 'dialog shows a counted heading and aligned close button with centred profile rows');
     await page.capture('reader-tham-list', {target:'#work-endorsers', boundary:'real-reader-endorsement'});

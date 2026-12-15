@@ -3875,7 +3875,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--vk-space-1);
+  column-gap: var(--vk-space-1);
   min-inline-size: 0;
   padding-inline: min(12px, 3cqi);
   border-radius: var(--vk-radius-md);
@@ -3957,6 +3957,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   grid-column: 4;
   grid-row: 2;
   justify-self: end;
+  margin-block: 4px 8px;
   padding-inline: var(--vk-space-3) var(--vk-space-4);
 }
 .vk-comment-format .vk-ui-button,
@@ -3972,9 +3973,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   .vk-comment-toolbar:not([hidden]) { grid-column: 1 / -1; grid-row: 3; }
 }
 @container discussion-composer (max-width: 14rem) {
+  .vk-comment-toolbar:not([hidden]) { grid-row: 4; }
   .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-ui-button {
     grid-column: 1 / -1;
-    grid-row: 4;
+    grid-row: 3;
     padding-inline: var(--vk-space-1);
   }
 }
