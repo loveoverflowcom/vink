@@ -845,6 +845,22 @@ Tác giả, quyết định bị từ chối còn đủ điều kiện.
 - Bộ lọc test: `catalog_matches_api_router`
 - Fixture: [appeal.open.json](../../services/vink-app/contracts/http/v1/fixtures/appeal.open.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
 
+## `GET /api/v1/me/recent-reads`
+
+Phiên Product trùng principal dự kiến, Origin Product khi ghi, private, no-store.
+
+- `product.recent_reads.list` · recent_reads · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/saved_works.rs)
+- Bộ lọc test: `http::saved_works::tests::`
+- Fixture: [recent-reads.json](../../services/vink-app/contracts/http/v1/fixtures/recent-reads.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+
+## `POST /api/v1/me/recent-reads`
+
+Phiên Product trùng principal dự kiến, Origin Product khi ghi, private, no-store.
+
+- `product.recent_reads.record` · recent_reads · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/saved_works.rs)
+- Bộ lọc test: `http::saved_works::tests::`
+- Fixture: [record-read.json](../../services/vink-app/contracts/http/v1/fixtures/record-read.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+
 ## `GET /api/v1/moderation/reports`
 
 Moderator toàn Vink còn hiệu lực, chỉ báo cáo nội dung còn mở và đủ điều kiện tự né.

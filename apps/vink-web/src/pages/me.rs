@@ -10,6 +10,8 @@ use crate::session::Standing;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Hub,
+    Saved,
+    Settings,
     Management,
     Deletion,
 }
@@ -22,6 +24,8 @@ pub(super) fn profile_hub(value: Option<&str>) -> bool {
 impl Mode {
     fn parse(value: Option<&str>, real_account: bool) -> Self {
         match value {
+            Some("da-luu") => Self::Saved,
+            Some("cai-dat") => Self::Settings,
             _ if !real_account => Self::Hub,
             Some("xoa") => Self::Deletion,
             Some("tai-khoan") => Self::Management,
@@ -91,10 +95,14 @@ pub fn Me() -> impl IntoView {
             Mode::Deletion => "Quản lý xóa tài khoản — Vink",
             Mode::Management => "Quản lý tài khoản — Vink",
             Mode::Hub => "Tài khoản — Vink",
+            Mode::Saved => "Đã lưu — Vink",
+            Mode::Settings => "Cài đặt — Vink",
         } />
         <Meta name="robots" content="noindex" />
         <section id="me" class="vk-me grid gap-vk-6" aria-labelledby=move || match mode.get() {
             Mode::Hub => "me-title",
+            Mode::Saved => "saved-heading",
+            Mode::Settings => "account-settings-title",
             Mode::Management => "account-management-title",
             Mode::Deletion => "account-deletion-title",
         }>
@@ -124,6 +132,8 @@ pub fn Me() -> impl IntoView {
                 </AccountHub>
             }>
                 {move || match mode.get() {
+                    Mode::Saved => view! { <crate::account::LibraryPage saved=true /> }.into_any(),
+                    Mode::Settings => view! { <crate::account::LibraryPage saved=false /> }.into_any(),
                     Mode::Management => view! { <AccountManagementPage /> }.into_any(),
                     _ => view! { <AccountDeletionPage /> }.into_any(),
                 }}
@@ -140,6 +150,10 @@ mod tests {
     fn account_modes_keep_the_legacy_deletion_link_and_ignore_unknown_values() {
         assert_eq!(Mode::parse(Some("xoa"), true), Mode::Deletion);
         assert_eq!(Mode::parse(Some("tai-khoan"), true), Mode::Management);
+        for real in [true, false] {
+            assert_eq!(Mode::parse(Some("cai-dat"), real), Mode::Settings);
+            assert_eq!(Mode::parse(Some("da-luu"), real), Mode::Saved);
+        }
         for value in [
             None,
             Some(""),

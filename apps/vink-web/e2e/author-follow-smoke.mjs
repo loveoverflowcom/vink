@@ -318,7 +318,7 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
 async function relationshipR6Layouts(page, base, handle, {check, chooseAppearance}) {
   const account = base + '/toi';
   const openAppearance = async () => {
-    await page.goto(account);
+    await page.goto(account + '?quan-ly=cai-dat');
     await page.waitFor(q('#page-appearance'), 'member appearance controls ready');
   };
   await page.send('Page.bringToFront');

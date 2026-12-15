@@ -289,11 +289,11 @@ mod browser {
             .unwrap_or(false)
     }
 
-    fn visible_foreground() -> bool {
+    pub(crate) fn visible_foreground() -> bool {
         read_events::visible() && !is_prerendering()
     }
 
-    fn mint_browser_uuid_v7() -> Option<String> {
+    pub(crate) fn mint_browser_uuid_v7() -> Option<String> {
         let mut random = [0_u8; 10];
         web_sys::window()?
             .crypto()
@@ -541,7 +541,7 @@ mod browser {
 }
 
 #[cfg(feature = "browser")]
-pub(crate) use browser::track_publication_visit;
+pub(crate) use browser::{mint_browser_uuid_v7, track_publication_visit, visible_foreground};
 
 #[cfg(test)]
 mod tests {

@@ -211,13 +211,13 @@ fn fallback(id: &str) -> &'static str {
             | "follow-sign-in"
     ) {
         "author-profile-heading"
+    } else if id == "saved-profile-link" {
+        "saved-preview-heading"
+    } else if matches!(id, "profile-privacy-link" | "account-management-link") {
+        "account-settings-title"
     } else if matches!(
         id,
-        "edit-profile-link"
-            | "view-profile-link"
-            | "profile-privacy-link"
-            | "account-management-link"
-            | "account-deletion-link"
+        "settings-link" | "edit-profile-link" | "view-profile-link" | "account-deletion-link"
     ) {
         "me-title"
     } else {
@@ -229,7 +229,9 @@ pub(super) fn restore(history: bool) {
     ACCEPT_FOCUS.set(true);
     let Some(e) = locator() else {
         let current = address();
-        if history {
+        // The list owns focus on return from Reader. A simultaneous heading
+        // request would cancel the row's frame when the list resolves quickly.
+        if history && !(current == crate::account::SAVED_HREF && super::saved::pending_return()) {
             let heading = settings_heading(&current)
                 .or_else(|| (current == LEGACY_PRIVACY_HREF).then_some("quyen-rieng-tu"));
             if let Some(id) = heading {

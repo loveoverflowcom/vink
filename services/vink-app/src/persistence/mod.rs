@@ -31,6 +31,7 @@ pub(crate) mod postgres;
 mod principal;
 mod profile;
 pub(crate) mod publication;
+mod recent_reads;
 pub mod recovery;
 mod reports;
 pub mod reputation;

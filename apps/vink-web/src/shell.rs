@@ -17,6 +17,11 @@ use crate::notifications::{BELL, INBOX_PATH, InboxPopover, Notifications, POPOVE
 // Giao diện lives only on Tôi (`/toi`); the rail carries no appearance utility (#413).
 const RAIL_MODAL: &str = "navigation-modal";
 
+/// Set only while the follow region has confirmed the active viewer owns this profile.
+#[cfg(feature = "browser")]
+#[derive(Clone, Copy)]
+pub(crate) struct OwnProfileNav(pub RwSignal<Option<String>>);
+
 /// Vink's destinations. Reader pages belong to Khám phá, the editor to Bàn viết. Order is a
 /// navigation policy: it never changes the launch route `/`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +106,21 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
         )
     });
     let location = use_location();
-    let current = Memo::new(move |_| location.pathname.with(|path| Destination::for_path(path)));
+    #[cfg(feature = "browser")]
+    let own = {
+        let nav = OwnProfileNav(RwSignal::new(None));
+        provide_context(nav);
+        nav.0
+    };
+    let current = Memo::new(move |_| {
+        location.pathname.with(|path| {
+            #[cfg(feature = "browser")]
+            if own.with(|owner| owner.as_deref() == Some(path.trim_end_matches('/'))) {
+                return Some(Destination::Me);
+            }
+            Destination::for_path(path)
+        })
+    });
     let context = Memo::new(move |_| location.pathname.with(|path| editor_context(path)));
     let window_class = RwSignal::new(current_window_class());
     let layout = Memo::new(move |_| {

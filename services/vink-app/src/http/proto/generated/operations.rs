@@ -1458,6 +1458,34 @@ pub const PRODUCT_PUBLICATION_SUBMITTED_REVISION: OperationMeta = OperationMeta 
     cacheable: false,
 };
 
+pub const PRODUCT_RECENT_READS_LIST: OperationMeta = OperationMeta {
+    operation_id: "product.recent_reads.list",
+    domain: "recent_reads",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/me/recent-reads",
+    proto_schema: "vink/product/saved_works/v1/saved_works.proto",
+    proto_request: None,
+    proto_response: "vink.product.saved_works.v1.RecentReads",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_RECENT_READS_RECORD: OperationMeta = OperationMeta {
+    operation_id: "product.recent_reads.record",
+    domain: "recent_reads",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/me/recent-reads",
+    proto_schema: "vink/product/saved_works/v1/saved_works.proto",
+    proto_request: Some("vink.product.saved_works.v1.RecordReadRequest"),
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(1024),
+    cacheable: false,
+};
+
 pub const PRODUCT_REPORTS_DETAIL: OperationMeta = OperationMeta {
     operation_id: "product.reports.detail",
     domain: "reports",

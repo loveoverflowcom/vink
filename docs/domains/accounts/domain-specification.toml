@@ -45,16 +45,16 @@ id = "ACC-04"
 title = "Tài khoản ưu tiên bài đọc và mở Cài đặt riêng"
 statement = "Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã lưu ngay trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Mở Cài đặt để truy cập Quyền riêng tư, Quản lý tài khoản, Giao diện và Đăng xuất."
 acceptance = "Từ /toi mở được từng mục độc lập. Khi một mục lỗi vẫn mở được mục còn lại và Cài đặt. Trở về đúng điểm xuất phát. Giữ luồng thiết lập địa chỉ và quyền truy cập hiện hành."
-source_note = "[Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Đích Web, chưa triển khai."
+source_note = "[Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md)."
 brief_status = "product_confirmed"
 
 [[section.requirement]]
 id = "ACC-05"
 title = "Đọc gần đây đồng bộ theo tài khoản"
-statement = "Mỗi tài khoản có danh sách riêng tối đa 15 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử."
-acceptance = "Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 16 loại bài cũ nhất. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn."
+statement = "Mỗi tài khoản có danh sách riêng tối đa 16 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử."
+acceptance = "Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 17 loại bài cũ nhất. Xem trước tối đa 15 bài, mỗi trang 2–4 thẻ. Bấm nút không viền hoặc vuốt để chuyển trang. Chỉ Đã lưu có Xem tất cả. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn."
 design_proposal = "Ghi khi chủ động mở và thân bài công khai đã hiện ở tab hoạt động. Chỉ chiếu bài còn đọc được. Dọn theo DEL-08. Tách khỏi Lượt xem, Lưu bài và xếp hạng."
-source_note = "[Vòng đời và kiểm chứng](personal-library.md) · Đích Web, chưa triển khai."
+source_note = "[Vòng đời và kiểm chứng](personal-library.md) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md)."
 brief_status = "product_confirmed"
 
 [[section]]
@@ -104,7 +104,7 @@ title = "Thời hạn dọn và dữ liệu lưu tối thiểu"
 statement = "Dọn dữ liệu chính ngay nếu khả thi, tối đa 30 ngày. Giữ tối thiểu tombstone, binding bất biến, biên nhận chống replay và audit cần thiết."
 
 [[decision_reading]]
-revision = "VDR-PERSONAL-LIBRARY@r1"
-payload_sha256 = "9789c943ad0cf26b39669a6df9560a762d5141dce129e713ced3fce5ba0e0e0e"
+revision = "VDR-PERSONAL-LIBRARY@r2"
+payload_sha256 = "1f12e46d21ac6313b9dfc78fa3b74d9699908f7351a314c64d09c5d9dcf3915f"
 requirement_id = "ACC-04"
 explanation = "Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này."

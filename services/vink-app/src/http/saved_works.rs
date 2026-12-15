@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::proto::{common_pb, saved_works_pb};
-use super::wire::{ToProto, Wired};
+use super::wire::{FromProto, ToProto, WireBody, Wired};
 use super::{Actor, ApiError, AppState, contract::AuthorProjection, drafts::decode};
 use crate::{
     application::saved_works::{ListItem, SavedWorksError},
@@ -22,6 +22,12 @@ use crate::{
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
+        .route(
+            "/me/recent-reads",
+            get(recent)
+                .post(record)
+                .layer(axum::extract::DefaultBodyLimit::max(1024)),
+        )
         .route("/me/saved-works", get(list))
         .route("/me/saved-works/{work_id}", get(state).put(set).delete(set))
         .route_layer(axum::middleware::from_fn(super::wire::negotiate))
@@ -293,12 +299,161 @@ async fn list(
     }))
 }
 
+#[derive(serde::Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct RecordRead {
+    work_id: String,
+    event_id: String,
+}
+
+impl FromProto for RecordRead {
+    type Proto = saved_works_pb::RecordReadRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            work_id: pb.work_id,
+            event_id: pb.event_id,
+        })
+    }
+}
+
+#[derive(Serialize)]
+struct RecentItem {
+    work_id: String,
+    title: String,
+    author: AuthorProjection,
+    #[serde(with = "time::serde::rfc3339")]
+    opened_at: OffsetDateTime,
+}
+
+#[derive(Serialize)]
+struct RecentPage {
+    items: Vec<RecentItem>,
+}
+
+impl ToProto for RecentPage {
+    type Proto = saved_works_pb::RecentReads;
+    fn to_proto(&self) -> Self::Proto {
+        saved_works_pb::RecentReads {
+            items: self
+                .items
+                .iter()
+                .map(|r| saved_works_pb::RecentRead {
+                    work_id: r.work_id.clone(),
+                    title: r.title.clone(),
+                    author: Some((&r.author).into()),
+                    opened_at_rfc3339: super::proto::rfc3339(r.opened_at),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn reader(
+    actor: Option<PrincipalId>,
+    headers: &HeaderMap,
+    raw: RawQuery,
+) -> Result<PrincipalId, ApiError> {
+    let actor = actor.ok_or(ApiError::Unauthenticated)?;
+    if expected_principal(headers)?.ok_or_else(|| invalid("expected_principal"))? != actor {
+        return Err(ApiError::Forbidden);
+    }
+    parameter(raw, "")?;
+    Ok(actor)
+}
+
+async fn recent(
+    State(app): State<AppState>,
+    Actor(actor): Actor,
+    headers: HeaderMap,
+    raw: RawQuery,
+) -> Result<Wired<RecentPage>, ApiError> {
+    let actor = reader(actor, &headers, raw)?;
+    let items = app
+        .vink
+        .recent_reads(actor)
+        .await?
+        .into_iter()
+        .map(|r| RecentItem {
+            work_id: r.work.to_string(),
+            title: r.title,
+            author: (&r.author).into(),
+            opened_at: r.opened_at,
+        })
+        .collect();
+    Ok(Wired(RecentPage { items }))
+}
+
+#[derive(Serialize)]
+struct Recorded;
+impl ToProto for Recorded {
+    type Proto = common_pb::Empty;
+    fn to_proto(&self) -> Self::Proto {
+        common_pb::Empty {}
+    }
+}
+
+async fn record(
+    State(app): State<AppState>,
+    Actor(actor): Actor,
+    headers: HeaderMap,
+    raw: RawQuery,
+    body: Result<WireBody<RecordRead>, super::wire::WireBodyRejection>,
+) -> Result<Wired<Recorded>, ApiError> {
+    use crate::application::recent_reads::RecordError;
+    let actor = reader(actor, &headers, raw)?;
+    let WireBody(input) = body.map_err(super::wire::WireBodyRejection::into_api)?;
+    let work = WorkId::parse(&input.work_id).ok_or(ApiError::NotFound)?;
+    let event = Uuid::parse_str(&input.event_id).map_err(|_| invalid("event_id"))?;
+    app.vink
+        .record_read(actor, work, event)
+        .await
+        .map_err(|error| match error {
+            RecordError::Store(e) => ApiError::from(e),
+            RecordError::NotReadable => ApiError::NotFound,
+            RecordError::InvalidEvent => invalid("event_id"),
+        })?;
+    Ok(Wired(Recorded))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::application::profile::AuthorAttribution;
     use serde_json::Value;
     use time::macros::datetime;
+
+    #[test]
+    fn recent_reads_contract() {
+        use crate::http::proto_fixtures::{assert_pair, json_fixture, request};
+        let req = request::<RecordRead>(
+            "record-read.pb",
+            saved_works_pb::RecordReadRequest {
+                work_id: "33333333-3333-4333-8333-333333333333".into(),
+                event_id: "019b0000-0000-7000-8000-000000000001".into(),
+            },
+        );
+        assert_eq!(
+            serde_json::to_value(&req).unwrap(),
+            json_fixture("record-read.json")
+        );
+        assert_pair(
+            "recent-reads.json",
+            "recent-reads.pb",
+            &RecentPage {
+                items: vec![RecentItem {
+                    work_id: req.work_id,
+                    title: "Mưa trên phố cũ".into(),
+                    author: (&AuthorAttribution::project(
+                        "Nhật Ánh".into(),
+                        Some("ngay-nang".into()),
+                        false,
+                    ))
+                        .into(),
+                    opened_at: datetime!(2026-11-25 08:00 UTC),
+                }],
+            },
+        );
+    }
 
     #[test]
     fn saved_works_contract_fixtures() {

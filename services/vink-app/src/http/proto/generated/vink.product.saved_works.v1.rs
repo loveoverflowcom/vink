@@ -58,3 +58,29 @@ pub struct SavedWorksPage {
     #[prost(string, optional, tag = "2")]
     pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
 }
+/// A visible Reader visit, independent from view counters and saved memberships.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RecordReadRequest {
+    #[prost(string, tag = "1")]
+    pub work_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub event_id: ::prost::alloc::string::String,
+}
+/// A currently public work in the authenticated reader's history.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RecentRead {
+    #[prost(string, tag = "1")]
+    pub work_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub title: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub author: ::core::option::Option<super::super::common::v1::AuthorProjection>,
+    #[prost(string, tag = "4")]
+    pub opened_at_rfc3339: ::prost::alloc::string::String,
+}
+/// At most sixteen readable works in server order, newest first.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct RecentReads {
+    #[prost(message, repeated, tag = "1")]
+    pub items: ::prost::alloc::vec::Vec<RecentRead>,
+}

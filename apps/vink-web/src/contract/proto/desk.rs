@@ -880,3 +880,37 @@ impl WireEncode for Command {
         }
     }
 }
+
+impl WireEncode for crate::contract::RecordRead {
+    type Proto = saved_works_pb::RecordReadRequest;
+    fn to_proto(&self) -> Self::Proto {
+        saved_works_pb::RecordReadRequest {
+            work_id: self.work_id.clone(),
+            event_id: self.event_id.clone(),
+        }
+    }
+}
+
+impl TryFrom<saved_works_pb::RecentReads> for crate::contract::RecentReads {
+    type Error = Refusal;
+    fn try_from(pb: saved_works_pb::RecentReads) -> Result<Self, Refusal> {
+        Ok(Self {
+            items: pb
+                .items
+                .into_iter()
+                .map(|r| {
+                    Ok(crate::contract::RecentRead {
+                        work_id: r.work_id,
+                        title: r.title,
+                        author: required(r.author, "missing recent author")?.into(),
+                        opened_at: r.opened_at_rfc3339,
+                    })
+                })
+                .collect::<Result<_, Refusal>>()?,
+        })
+    }
+}
+
+impl WireDecode for crate::contract::RecentReads {
+    type Proto = saved_works_pb::RecentReads;
+}

@@ -19,6 +19,7 @@ pub mod ports;
 pub mod post_review;
 pub mod profile;
 pub mod publication;
+pub mod recent_reads;
 pub mod reports;
 pub mod reputation;
 pub mod saved_works;

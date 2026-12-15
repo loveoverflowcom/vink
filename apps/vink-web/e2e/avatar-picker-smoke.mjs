@@ -374,6 +374,11 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
     await guest.send('Network.setBlockedURLs', { urls: [] });
 
     const tab = await openPage();
+    await tab.goto(base + '/@' + profile.handle);
+    await tab.waitFor(`${q('#own-profile-edit-link')} && ${q('.vk-author-seal img')}?.naturalWidth === 256`,
+      'direct public entry shows the owner portrait');
+    check(await tab.eval(`${q('.vk-author-seal img')}.getAttribute('src') === ${JSON.stringify(avatar.url_256)}`),
+      'Profile retains the owner avatar');
     await tab.goto(base + '/toi/chinh-ho-so');
     await tab.waitFor(q(ENTRY), 'second tab sees the same Profile');
     await open(page);

@@ -253,8 +253,10 @@ fn click(event: Event) {
     } else {
         let heading = match href.as_str() {
             "/toi#edit-profile-link" => "edit-profile-link",
-            "/toi#profile-privacy-link" => "profile-privacy-link",
-            "/toi#account-management-link" => "account-management-link",
+            "/toi#settings-link" => "settings-link",
+            "/toi#saved-profile-link" => "saved-profile-link",
+            "/toi?quan-ly=cai-dat#profile-privacy-link" => "profile-privacy-link",
+            "/toi?quan-ly=cai-dat#account-management-link" => "account-management-link",
             "/toi?quan-ly=tai-khoan#account-deletion-link" => "account-deletion-link",
             _ => "",
         };
@@ -295,7 +297,11 @@ fn click(event: Event) {
             expected: href,
             id: heading.into(),
             entry: None,
-            fallback: String::new(),
+            fallback: if heading == "saved-profile-link" {
+                "saved-preview-heading".into()
+            } else {
+                String::new()
+            },
             source: Some(link.into()),
             scroll,
         });

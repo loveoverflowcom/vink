@@ -2456,3 +2456,22 @@ mod follow_contract_tests {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentReads {
+    pub items: Vec<RecentRead>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentRead {
+    pub work_id: String,
+    pub title: String,
+    pub author: AuthorProjection,
+    pub opened_at: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct RecordRead {
+    pub work_id: String,
+    pub event_id: String,
+}

@@ -718,7 +718,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       '#625 Reader save opens the shared Key login with a native accessible button');
     check(await page.eval(`
       ${q('#reader-auth-title')}.textContent === 'Đăng nhập để lưu bài' &&
-      ${q('#reader-auth-lead')}.textContent === 'Bài sẽ nằm trong danh sách Đã lưu riêng trên hồ sơ của bạn.' &&
+      ${q('#reader-auth-lead')}.textContent === 'Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.' &&
       ${q(DIALOG)}.getAttribute('aria-describedby') === 'reader-auth-lead'
     `), '#559 Reader save keeps its contextual title and lead');
     const saveR3 = await checkAuthR31(page, check, 'Reader save desktop');

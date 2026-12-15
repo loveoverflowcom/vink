@@ -1,6 +1,6 @@
 # Lưu bài · registry triển khai và bàn giao
 
-**Đích tiếp theo, chưa triển khai.** [SAV-02](README.md#sav-02) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) (`PENDING`) đổi điểm vào theo [#1117](../accounts/personal-library.md). Bằng chứng của #389 chỉ bao phủ tab cũ.
+**Web hiện tại.** [SAV-02](README.md#sav-02) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) (`PENDING`) đổi điểm vào theo [#1117](../accounts/personal-library.md). Tài khoản xem trước ba dòng từ trang đầu. Reader và Xem tất cả cùng mở `/toi?quan-ly=da-luu`. URL cũ chỉ chuyển hướng sau khi xác minh chủ. Bằng chứng của #389 chỉ bao phủ tab cũ.
 
 | Chiều | Trạng thái sau #389 |
 | --- | --- |
@@ -31,7 +31,7 @@ Khi App ghi fence xóa tài khoản hoặc thu hồi handle theo đường cũ, 
 
 ## Hồ sơ Web (#389)
 
-Tab “Đã lưu” dùng `/@handle/da-luu`. Web chỉ hiện tab và tải danh sách khi `SessionOwner` xác nhận `profile_scope` và `GET /api/v1/me/profile` xác nhận đúng principal, handle hiện hành. SSR dùng trang 404 chung. Cả trang công khai và Reader giữ nguyên ranh giới dữ liệu công khai.
+Ở mốc #389, tab “Đã lưu” dùng `/@handle/da-luu`. Web chỉ hiện tab và tải danh sách khi `SessionOwner` xác nhận `profile_scope` và `GET /api/v1/me/profile` xác nhận đúng principal, handle hiện hành. SSR dùng trang 404 chung. Cả trang công khai và Reader giữ nguyên ranh giới dữ liệu công khai.
 
 `ReadOwner` và `PageChain` quản lý các trang 20 dòng. Khi mở Reader, Web chỉ ghi một dấu ngẫu nhiên vào lịch sử. Cùng tài liệu và phiên, bộ nhớ tab giữ WorkId, vị trí và số trang đã mở. Back dựng lại chuỗi cursor từ đầu trước khi trả focus. Nếu scope đã đổi, tài liệu đã tải lại hoặc thẻ đọc không còn, focus về tiêu đề sau khi xác minh.
 

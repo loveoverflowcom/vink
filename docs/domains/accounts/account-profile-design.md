@@ -1,7 +1,7 @@
 
 # Tài khoản và Chỉnh hồ sơ R5
 
-> [Tài khoản theo #1117](personal-library.md) thay bố cục trang chính R5 và chuyển điểm quay lại của A3, A4 về Cài đặt ở đích Web tiếp theo. Luồng Chỉnh hồ sơ, thiết lập địa chỉ và các điều kiện xác nhận phiên bên dưới vẫn áp dụng.
+> [Tài khoản theo #1117](personal-library.md) thay bố cục trang chính R5 và chuyển điểm quay lại của A3, A4 về Cài đặt. Luồng Chỉnh hồ sơ, thiết lập địa chỉ và các điều kiện xác nhận phiên bên dưới vẫn áp dụng.
 
 Hướng Quiet Lavender và ảnh 26/11 ở [#589](https://github.com/loveoverflowcom/vink/issues/589).
 [HTML R5 v1](https://drive.google.com/file/d/1yQmt7mfxwqgLSgeVV1aw8HPbyUvn0u5e/view)

@@ -63,12 +63,13 @@ kiểm focus/GET riêng. OS IME, named screen reader và thiết bị thật là
 
 ## Hồ sơ công khai (#587)
 
-CHOICE-01 (#587) = B (`DESIGN_PROPOSED`: agent chọn khi triển khai, chưa phải quyết định của
-owner): empty thật của trang đầu `/@handle` (trang `page` rỗng, không cursor và không
-`next_cursor`, hoặc `publications` vắng khi `has_public_works=false`) dùng `EmptyState region`
-với `NoPublicWorks` và một câu “Chưa có tác phẩm công khai.”, không action.
-`--region` nằm trong luồng của vùng Tác phẩm dưới header: căn giữa theo trục ngang, khoảng thở
-riêng, ảnh `min(192px, 100%)` (<760px `min(160px, 100%)`), không card/viền/gradient. Chuỗi
+Theo [LayoutSpec Tài khoản](../domains/accounts/personal-library.md) của #1117, trang
+`/@handle` dùng biểu tượng bút nét đơn sắc `EditOutline` cho Tác phẩm và dấu trang nét
+đơn sắc cho Bộ sưu tập. Chỉ dùng `EmptyState region` với câu “Chưa có tác phẩm công khai.”
+khi trang đầu rỗng, không cursor và không `next_cursor`, hoặc khi thiếu `publications` và
+`has_public_works=false`. Biểu tượng chỉ để trang trí. Không thêm thao tác.
+Giữ thông báo trong luồng của từng mục, cùng trục với tiêu đề, không thêm thẻ hay viền.
+Chuỗi
 `.vk-main:has(...)` loại `--region` như `--compact` vì một state full-size sẽ biến `.vk-main` thành
 flex cột và làm `.vk-author-public` (có `margin-inline: auto`) co theo nội dung. Trang continuation
 rỗng, restart, lỗi đọc danh sách và 404/410/503 không có artwork.

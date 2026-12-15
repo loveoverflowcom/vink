@@ -11,8 +11,8 @@ pub(in crate::account) use email::EmailSettings;
 use leptos::{html::Input, prelude::*};
 use unicode_normalization::UnicodeNormalization;
 use vink_ui::{
-    ActionState, Announce, Button, ButtonKind, ButtonVariant, FieldVariant, Heading, HeadingLevel,
-    Icon, IconName, InlineNotice, Link, LinkVariant, TextField, TextInput, TextKind, Tone,
+    ActionState, Announce, Button, ButtonKind, ButtonVariant, FieldVariant, Icon, IconName,
+    InlineNotice, Link, LinkVariant, TextField, TextInput, TextKind, Tone,
 };
 use vink_ui::{FieldMode, OtpField};
 
@@ -927,7 +927,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
     let session = Session::current();
     view! {
         <section class="vk-account-settings grid w-full min-w-0 gap-vk-2" aria-labelledby="account-settings-title">
-            <Heading id="account-settings-title" level=HeadingLevel::H2 role=vink_ui::TypeRole::Title>"Cài đặt"</Heading>
+            <div class="vk-account-settings__list">
             <Show when=move || session.profile_scope.with(Option::is_some)>
                 <Link attr:id="profile-privacy-link" attr:data-profile-return="true" attr:class="vk-account-setting-row vk-account-setting-link"
                     variant=LinkVariant::Standalone leading=IconName::VerifiedUserOutline href=crate::pages::profile::PRIVACY_PATH>
@@ -947,6 +947,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
                     </Link>
                 }.into_any()
             }}
+            </div>
             <Show when=move || session.appearance_principal.with(Option::is_some)>
                 <super::AccountAppearance />
             </Show>

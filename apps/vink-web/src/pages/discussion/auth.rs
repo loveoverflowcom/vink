@@ -37,7 +37,7 @@ impl ReaderAuthPurpose {
             },
             Self::Save => ReaderPresentation {
                 title: "Đăng nhập để lưu bài",
-                lead: Some("Bài sẽ nằm trong danh sách Đã lưu riêng trên hồ sơ của bạn."),
+                lead: Some("Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản."),
             },
             Self::WorkEndorsement => ReaderPresentation {
                 title: "Đăng nhập để Thấm",

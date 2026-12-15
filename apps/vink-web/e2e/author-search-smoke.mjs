@@ -290,6 +290,8 @@ async function followingGuest(page, base, check, outbox, openSibling) {
 
   const sibling = await openSibling();
   await sibling.goto(base + '/toi');
+  await sibling.waitFor(q('#settings-link'), 'signed in');
+  await sibling.click('#settings-link');
   await sibling.waitFor(q('#sign-out'), 'registered account can sign out');
   await sibling.click('#sign-out');
   await sibling.waitFor(`${STANDING} === 'anonymous'`, 'Identity confirms sign-out');

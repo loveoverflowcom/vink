@@ -7,7 +7,7 @@ import { inflateSync } from 'node:zlib';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 import { requestBytes } from './protobuf-request.mjs';
-import { EDITOR_READY, fill, HYDRATED } from './auth-smoke.mjs';
+import { EDITOR_READY, fill, HYDRATED, openSettings } from './auth-smoke.mjs';
 import { defaultDocument } from './document.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import { enter, enterAdmin } from './publication-author-smoke.mjs';
@@ -1295,7 +1295,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.capture('collections-owner-mobile-light', { scenario:'collections-owner', boundary:'Product Web, App, Identity, PostgreSQL; CDP touch' });
 
   await author.goto(base + '/toi');
-  await author.waitFor("document.querySelector('#page-text')", 'actual Appearance controls');
+  await openSettings(author);
   await author.click('#page-theme label:has([value="dark"])');
   await author.click('#page-text label:has([value="150"])');
   await author.waitFor("document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.text === '150'", 'dark theme and large text set through Tài khoản');

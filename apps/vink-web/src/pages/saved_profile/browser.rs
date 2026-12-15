@@ -1,6 +1,7 @@
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
-use leptos_meta::{Meta, Title};
-use vink_ui::{Icon, IconName};
+mod preview;
+pub(super) use list::SavedList;
+pub(super) use preview::Preview;
 
 use crate::follow_state::safe_profile_return_for_owner;
 use crate::{account::Session, api, contract::profile::OwnProfile};
@@ -10,7 +11,7 @@ mod list;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct VerifiedOwner {
     pub scope: String,
-    pub profile: OwnProfile,
+    pub principal: String,
 }
 
 pub(super) fn verified_owner(handle: String) -> (Memo<Option<VerifiedOwner>>, Memo<bool>) {
@@ -50,7 +51,7 @@ pub(super) fn verified_owner(handle: String) -> (Memo<Option<VerifiedOwner>>, Me
         let (scope, _, profile) = verified.get()?;
         Some(VerifiedOwner {
             scope,
-            profile: profile?,
+            principal: profile?.principal_id,
         })
     });
     (owner, Memo::new(move |_| verified.with(Option::is_some)))
@@ -83,67 +84,4 @@ pub(super) fn route_owner(segment: String) -> Memo<Option<VerifiedOwner>> {
         }
     });
     owner
-}
-
-#[component]
-pub(super) fn OwnSavedProfile(owner: VerifiedOwner) -> impl IntoView {
-    use super::super::{follow, handle};
-    let profile = owner.profile.clone();
-    let own = RwSignal::new(None);
-    let (public, on_summary) = handle::profile_summary(profile.handle.clone(), Default::default());
-    let name = profile.pen_name;
-    let profile_handle = profile.handle.clone();
-    view! {
-        <Title text=format!("Đã lưu · {name} · Vink") />
-        <Meta name="robots" content="noindex" />
-        <article class="vk-author-public">
-            <handle::MobileBrand />
-            <follow::ProfileSocial handle=profile_handle pen_name=name bio=profile.bio
-                public=public.into() on_summary own_relationships=own />
-            <section class="vk-saved-section" aria-labelledby="saved-heading">
-                <div id="profile-view-slot" class="vk-profile-view-slot">
-                    <Modes handle=profile.handle saved=true />
-                </div>
-                <list::SavedList owner />
-            </section>
-        </article>
-    }
-}
-
-#[component]
-pub(super) fn Modes(handle: String, saved: bool) -> impl IntoView {
-    let works_href = format!("/@{handle}");
-    let saved_target = format!("{works_href}/da-luu");
-    let saved_href = safe_profile_return_for_owner(&saved_target, Some(&handle))
-        .expect("verified canonical profile handle");
-    const PRIVACY: &str = "profile-saved-privacy";
-    let links = move |suffix: &str| {
-        [(false, "Tác phẩm", works_href.clone()), (true, "Đã lưu", saved_href.clone())]
-            .into_iter()
-            .map(|(is_saved, label, href)| {
-                let id = if is_saved { "profile-mode-saved" } else { "profile-mode-works" };
-                view! {
-                    <a id=format!("{id}{suffix}") href=href aria-current=(is_saved == saved).then_some("page")
-                        aria-describedby=is_saved.then_some(PRIVACY)>
-                        {(is_saved || !saved).then(|| view! {
-                            <Icon name=if is_saved { IconName::Lock } else { IconName::Check } />
-                        })}
-                        {label}
-                    </a>
-                }
-            }).collect_view()
-    };
-    view! {
-        <nav id="profile-modes" class="vk-profile-modes" aria-label="Hồ sơ của tôi">
-            <span id=PRIVACY class="vk-ui-visually-hidden">"Danh sách riêng tư, chỉ bạn xem được."</span>
-            <div class="vk-explore-modes vk-profile-modes__wide">{links("")}</div>
-            <details class="vk-profile-modes__compact">
-                <summary data-saved=saved.then_some("true") aria-describedby=saved.then_some(PRIVACY)>
-                    {saved.then(|| view! { <Icon name=IconName::Lock /> })}
-                    {if saved { "Đã lưu" } else { "Tác phẩm" }}
-                </summary>
-                <div class="vk-explore-modes">{links("-compact")}</div>
-            </details>
-        </nav>
-    }
 }

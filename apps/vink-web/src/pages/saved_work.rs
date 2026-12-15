@@ -151,9 +151,6 @@ mod browser {
         pub(super) fn press(&self, desired: bool) {
             match self.controller.try_update(|c| c.press(desired)) {
                 Some(Press::Send(command)) => {
-                    if desired {
-                        self.load_list_href();
-                    }
                     self.send(command);
                 }
                 Some(Press::SignIn) => self.sign_in(),
@@ -218,40 +215,6 @@ mod browser {
                     .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
                 {
                     let _ = button.focus();
-                }
-            });
-        }
-
-        /// The viewer's own handle for “Mở Đã lưu”, read once per scope from `/me/profile`.
-        /// The link targets `/@handle/da-luu`, the owner-only page of #389; until #389 ships it
-        /// resolves to the same NotFound as any unknown URL (accepted 26/11/2026, PR #546).
-        fn load_list_href(&self) {
-            let Some((scope, known)) = self
-                .controller
-                .with_untracked(|c| c.scope().map(|s| (s.to_owned(), c.has_list_href())))
-            else {
-                return;
-            };
-            if known {
-                return;
-            }
-            let this = *self;
-            let principal = scope.split_once('/').map(|(p, _)| p.to_owned());
-            this.spawn(async move {
-                use crate::contract::follow::valid_canonical_handle;
-                let href = crate::api::load_own_profile()
-                    .await
-                    .ok()
-                    // The current canonical handle, also before its one-time setup: the list
-                    // belongs to the principal, not to a chosen address.
-                    .filter(|profile| {
-                        Some(&profile.principal_id) == principal.as_ref()
-                            && valid_canonical_handle(&profile.handle)
-                    })
-                    .map(|profile| format!("/@{}/da-luu", profile.handle));
-                if href.is_some() {
-                    this.controller
-                        .try_update(|c| c.set_list_href(&scope, href));
                 }
             });
         }

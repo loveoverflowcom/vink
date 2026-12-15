@@ -11,10 +11,26 @@ const count = (n) => `document.querySelectorAll('#saved-list > li').length === $
 
 function seed(principal) {
   if (!/^[0-9a-f-]{36}$/.test(principal)) throw new Error('expected a scratch principal UUID');
+  const authors = [
+    ['Trịnh Uyên Khiết', 'trinh-uyen-khiet'], ['Minh An', 'minh-an'],
+    ['Hoàng Nam', 'hoang-nam'], ['Nguyễn Phương Thảo Nguyên', 'thao-nguyen'],
+  ].map(([name, handle]) => ({ id:randomUUID(), name, handle:'mau-' + handle }));
+  const attribution = authors.map(({id, name, handle}) => `
+    INSERT INTO principals(id,display_name) VALUES ('${id}', '${name}');
+    INSERT INTO principal_bindings(principal_id,authority,subject_id) VALUES ('${id}','vink-identity','${id}');
+    INSERT INTO author_handle_names(principal_id,handle) VALUES ('${id}', '${handle}');
+    INSERT INTO author_profiles(principal_id,current_handle) VALUES ('${id}', '${handle}');`).join('\n');
+  const titles = [
+    'Mưa trên phố cũ', 'Những mùa đông đi qua phố', 'Đào tẩu nhân sinh', 'Chuyện bên hiên nhà gỗ',
+    'Hồi ức mùa mưa', 'Từ bến sông xưa', 'Mây qua dốc nhỏ', 'Tháng chạp trên những mái nhà',
+    'Lá trong vườn', 'Bức thư viết dở', 'Phía bên kia triền đê', 'Màu của gió',
+    'Lời hẹn tháng ba', 'Con đường về biển', 'Giữa hai mùa nước', 'Ngày cũ',
+  ];
   const records = Array.from({length: 23}, (_, n) => ({
-    id: randomUUID(), title: 'Đọc lại trong một chiều mưa ' + (n + 1), order: n,
+    id: randomUUID(), title: titles[22 - n] ?? 'Đọc lại trong một chiều mưa ' + (n + 1), order: n,
   }));
   const statements = records.map(({ id, title, order }) => {
+    const author = authors[order % authors.length].id;
     const source = 'Mưa bên bậc cửa rồi lặng.';
     const hash = createHash('sha256').update('vink-document-content');
     for (const text of ['default', title, source]) {
@@ -24,19 +40,101 @@ function seed(principal) {
       hash.update(length).update(bytes);
     }
     return `
-      INSERT INTO works(id,owner_id) VALUES ('${id}', '${principal}');
+      INSERT INTO works(id,owner_id) VALUES ('${id}', '${author}');
       INSERT INTO revisions(id,work_id,title,document,content_hash,created_by) VALUES
-        ('${id}', '${id}', '${title}', '${JSON.stringify({format:'default', source})}', '${hash.digest('hex')}', '${principal}');
+        ('${id}', '${id}', '${title}', '${JSON.stringify({format:'default', source})}', '${hash.digest('hex')}', '${author}');
       INSERT INTO work_publications(work_id,audience,lifecycle,generation,intent_revision_id,intent_generation,
         pointer_revision_id,pointer_intent_generation,ever_public,public_epoch)
       VALUES ('${id}', 'public', 'active', 2, '${id}', 2, '${id}', 2, ARRAY['${id}'::uuid], 1);
       INSERT INTO publications(work_id,revision_id,generation,published_at)
       VALUES ('${id}', '${id}', 2, '2026-01-01');
       INSERT INTO saved_works(principal_id,work_id,generation,saved_at)
-      VALUES ('${principal}', '${id}', 2, '2026-02-01 00:00:00Z'::timestamptz + ${order} * interval '1 minute');`;
+      VALUES ('${principal}', '${id}', 2, now() - (22 - ${order}) * interval '1 day');`;
   }).join('\n');
-  sql(`BEGIN; ${statements} COMMIT;`);
+  sql(`BEGIN; ${attribution} ${statements} COMMIT;`);
   return records;
+}
+
+async function libraryPages(page, { base, check, principal, records }) {
+  const recent = records.slice(-16).reverse();
+  sql(`BEGIN;
+    UPDATE author_profiles SET setup_complete=true WHERE principal_id='${principal}';
+    DELETE FROM recent_reads WHERE principal_id='${principal}';
+    INSERT INTO recent_reads(principal_id,work_id,opened_at) VALUES
+    ${recent.map(({id}, i) =>
+      "('" + principal + "', '" + id + "', now() - interval '" + (i * 3) + " hours')"
+    ).reverse().join(',')};
+    COMMIT;`);
+  const row = q('#recent-works');
+  await page.goto(base + '/toi');
+  await page.waitFor(`document.querySelectorAll('#recent-works li').length === 15 &&
+    document.querySelectorAll('#saved-preview li').length === 3 && ${q('#view-profile-link')}`,
+    '#1117 complete previews and confirmed account');
+  check(await page.eval(`fetch('/api/v1/me/recent-reads', {
+    headers:{'X-Vink-Expected-Principal':'${principal}'}, cache:'no-store'
+  }).then(r => r.ok ? r.json() : null).then(data =>
+    data?.items?.length === 16 && data.items.every(({work_id}, i) =>
+      (i === 15 ? !document.getElementById('recent-open-' + work_id) :
+      ${row}.children[i].firstElementChild.id === 'recent-open-' + work_id)))`),
+    '#1117 API retains 16 and the account previews only the 15 newest in order');
+  check(await page.eval(`!${q('section[aria-labelledby=recent-heading] .vk-library-head a')} &&
+    ${q('#saved-profile-link')}.textContent.includes('Xem tất cả') &&
+    [${q('#recent-prev')}, ${q('#recent-next')}].every(b => getComputedStyle(b).borderTopWidth === '0px')`),
+    '#1117 borderless controls and only Saved has the full list link');
+  const at = (first, visible) => `(() => {
+    const row = ${row}, bounds = row.getBoundingClientRect();
+    const hits = [...row.children].filter(li => {
+      const r = li.getBoundingClientRect();
+      return r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
+    });
+    return hits.length === ${visible} && hits[0] === row.children[${first}] &&
+      Math.abs(hits[0].getBoundingClientRect().left - bounds.left) <= 1;
+  })()`;
+  for (const [width, height, theme, size] of [[1440,960,'light',4], [834,960,'dark',3], [390,844,'light',2]]) {
+    await page.viewport(width, height);
+    await page.eval(`document.documentElement.dataset.theme = '${theme}';
+      scrollTo(0,0); document.fonts.ready`);
+    await page.waitFor(at(0, size) + " && " + q('#recent-prev') + ".getAttribute('aria-disabled') === 'true'",
+      '#1117 first page at ' + width);
+    check(await page.eval(`document.scrollingElement.scrollWidth <= innerWidth + 1 &&
+      [...${row}.querySelectorAll('.vk-library-byline')].every(el =>
+        el.clientHeight < 32 && el.scrollWidth <= el.clientWidth + 1)`),
+      '#1117 compact author lines fit at ' + width);
+    const capture = suffix => page.capture(`account-pages-${width}-${theme}-${suffix}`, {
+      boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
+    });
+    await capture('first');
+    if (width === 390) {
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
+      try {
+        const y = await page.eval(`${row}.getBoundingClientRect().top + 50`);
+        const touch = (type, x) => page.send('Input.dispatchTouchEvent', {
+          type, touchPoints:x ? [{x, y}] : [],
+        });
+        await touch('touchStart', 336);
+        for (const x of [306, 260, 205, 150, 108, 60]) await touch('touchMove', x);
+        await touch('touchEnd');
+        await page.waitFor(at(2, 2), '#1117 swipe snaps to the next pair');
+        await capture('swipe');
+      } finally {
+        await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
+      }
+    } else {
+      for (let offset = size; offset < 15; offset += size) {
+        await page.click('#recent-next');
+        await page.waitFor(at(offset, Math.min(size, 15 - offset)), '#1117 page starts at ' + offset);
+      }
+      check(await page.eval(`${q('#recent-next')}.getAttribute('aria-disabled') === 'true'`),
+        '#1117 last page has no forward action at ' + width);
+      // Return by the real controls before changing breakpoints. Resizing mid-list
+      // keeps the current snap target and is not a request to go to page one.
+      for (let offset = Math.floor(14 / size) * size - size; offset >= 0; offset -= size) {
+        await page.click('#recent-prev');
+        await page.waitFor(at(offset, size), '#1117 previous page starts at ' + offset);
+      }
+    }
+  }
+  await page.viewport(1024, 900);
 }
 
 function hide(id) {
@@ -95,6 +193,7 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
   const [withdrawn, deleted, admin] = records.slice(-3);
   const latest = records.at(-4);
   try {
+    await libraryPages(page, { base, check, principal, records });
     removeByAdmin(admin.id);
     await page.goto(base + path);
     await page.waitFor(`${count(20)} && ${q('#saved-more')}`, '#389 first page has 20 shown rows');

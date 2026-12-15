@@ -1314,7 +1314,7 @@ pub fn SaveAction(
             .with(|f| f.outcome.clone())
             .map(|outcome| match outcome {
                 SaveOutcome::Saved { list_href } => ToggleOutcome {
-                    text: "Đã lưu vào hồ sơ của bạn.".into(),
+                    text: "Đã lưu vào Tài khoản.".into(),
                     confirmed: true,
                     link: list_href.map(|href| ToggleLink {
                         id: list_id.clone(),
@@ -1486,7 +1486,7 @@ mod tests {
             "filled + check: {on}"
         );
         assert!(
-            on.contains("Đã lưu vào hồ sơ của bạn.")
+            on.contains("Đã lưu vào Tài khoản.")
                 && on.contains("href=\"/@an/da-luu\"")
                 && on.contains("Mở Đã lưu"),
             "{on}"

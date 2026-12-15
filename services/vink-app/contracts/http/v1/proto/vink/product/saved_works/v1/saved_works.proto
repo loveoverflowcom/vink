@@ -44,3 +44,22 @@ message SavedWorksPage {
   repeated SavedWorkRow items = 1;
   optional string next_cursor = 2;
 }
+
+// A visible Reader visit, independent from view counters and saved memberships.
+message RecordReadRequest {
+  string work_id = 1;
+  string event_id = 2;
+}
+
+// A currently public work in the authenticated reader's history.
+message RecentRead {
+  string work_id = 1;
+  string title = 2;
+  vink.product.common.v1.AuthorProjection author = 3;
+  string opened_at_rfc3339 = 4;
+}
+
+// At most sixteen readable works in server order, newest first.
+message RecentReads {
+  repeated RecentRead items = 1;
+}
