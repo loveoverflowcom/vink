@@ -55,15 +55,9 @@
 }
 
 [data-vink-editor="comment"] .cm-editor .cm-content {
-  min-height: calc(3lh + 2 * var(--vk-space-2));
+  min-height: max(48px, calc(1lh + 2 * var(--vk-space-2)));
   box-sizing: border-box;
-  padding: var(--vk-space-2) var(--vk-space-3);
-}
-
-@media (max-height: 500px) {
-  [data-vink-editor="comment"] .cm-editor .cm-content {
-    min-height: calc(2lh + 2 * var(--vk-space-2));
-  }
+  padding: var(--vk-space-2) 0;
 }
 
 [data-vink-editor="comment"] .cm-editor.cm-focused { outline: none; }

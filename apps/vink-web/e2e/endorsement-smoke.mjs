@@ -110,7 +110,7 @@ function measureCounts(controls) {
   }, 0);
   return controls.map(({ id, region }) => {
     const button = document.getElementById(id);
-    const count = button.querySelector('[data-count="known"]');
+    const count = document.getElementById(id + '-count');
     if (!count) return { region, ordered: false };
     const glyph = button.querySelector('.vk-ui-toggle__glyph').getBoundingClientRect();
     const label = button.querySelector('.vk-ui-toggle__label').getBoundingClientRect();
@@ -119,7 +119,7 @@ function measureCounts(controls) {
     const digit = count.firstElementChild;
     const style = getComputedStyle(digit);
     const alpha = Number(style.opacity);
-    let surface = button;
+    let surface = count;
     while (getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
     const bg = rgb(getComputedStyle(surface).backgroundColor);
     const fg = rgb(style.color).map((c, i) => c * alpha + bg[i] * (1 - alpha));
@@ -128,8 +128,9 @@ function measureCounts(controls) {
     return {
       region, digits: digit.textContent, contrast: (high + 0.05) / (low + 0.05),
       ordered: Math.abs(label.left - glyph.right - (gap - 2)) < 0.5 &&
-        Math.abs(box.left - label.right - gap) < 0.5 &&
-        Math.abs(digit.getBoundingClientRect().left - box.left - gap - 1) < 0.5 &&
+        (region === 'work' ? count.closest('.vk-reader-count').getBoundingClientRect().left >= label.right &&
+          box.left >= button.getBoundingClientRect().right : Math.abs(box.left - label.right - gap) < 0.5 &&
+        Math.abs(digit.getBoundingClientRect().left - box.left - gap - 1) < 0.5) &&
         rule.width === '1px' && rule.height === (gap + 6) + 'px' && rule.opacity === '0.28' &&
         alpha === 0.78 && style.fontWeight === '400' && style.fontVariantNumeric === 'tabular-nums',
       fits: button.scrollWidth <= button.clientWidth && document.documentElement.scrollWidth <= innerWidth,
@@ -314,8 +315,11 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
       && ${focused ? 'document.activeElement === target' : 'true'}
       && document.querySelectorAll(${JSON.stringify(`#${id}`)}).length === 1
       && !target.querySelector('button, a, input, [tabindex]')
-      && count?.tagName === 'SPAN' && count.closest('button') === target;
-  })()`), `#226 ${phase}: same ${id} node${focused ? ' and focus' : ''}, one target and a noninteractive count`);
+      && count?.tagName === 'SPAN' && (target.id === 'endorse-work'
+        ? target.nextElementSibling?.contains(count) && !count.closest('button') &&
+          !!count.closest('a') === (count.firstElementChild.textContent !== '0')
+        : count.closest('button') === target);
+  })()`), `#226 ${phase}: same ${id} node${focused ? ' and focus' : ''}, one toggle and the expected count target`);
 
   const gate = writeGate(page, args);
   await gate.enable();
@@ -344,19 +348,32 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.waitFor('!!document.querySelector("#work-endorsers-link")', 'public endorsers link appears on the confirmed count');
     check(await page.eval(`(() => {
       const link = document.getElementById('work-endorsers-link');
-      const pair = document.getElementById('sv-pair').getBoundingClientRect();
+      const toggle = document.getElementById('endorse-work').getBoundingClientRect();
       const rect = link.getBoundingClientRect();
-      return link.getAttribute('aria-label') === 'Xem danh sách người đã Thấm'
-        && link.textContent.trim() === '' && rect.width >= 48 && rect.height >= 48 && rect.left >= pair.right;
-    })()`), '#860 separate named icon is next to the pair, with its own 48px target');
+      return link.getAttribute('aria-label') === 'Xem danh sách 1 người đã Thấm'
+        && link.contains(document.getElementById('endorse-work-count')) && rect.width >= 48 && rect.height >= 48
+        && Math.abs(rect.left - toggle.right) < 1 && Math.abs(rect.top - toggle.top) < 1;
+    })()`), 'the public count has its own 48px link next to Thấm');
     const confirmedWork = await measureLayout(page, workAnchors);
     check(layoutDrift(idleWork, pendingWork) <= 1 && layoutDrift(idleWork, confirmedWork) <= 1,
       '#860 Thấm 0 → 1: pending and ACK (including the new public link) keep layout within 1 CSS px ' +
       JSON.stringify({ idleWork, pendingWork, confirmedWork, shifts: await layoutShifts(page) }));
     await page.viewport(1440);
-    await page.click('#work-endorsement a[href*="/tham/"]');
+    await page.eval("document.getElementById('endorse-work').focus()");
+    await page.key('Tab');
+    check(await page.eval("document.activeElement.id === 'work-endorsers-link'"), 'Tab reaches the public count before Lưu');
+    await page.key('Enter');
     await page.waitFor(`document.querySelector('#work-endorsers')?.open
       && document.querySelector('#work-endorsers .vk-notif-endorsers li')`, 'real public Thấm membership in desktop dialog');
+    check(await page.eval(`(() => {
+      const modal = document.querySelector('#work-endorsers');
+      const title = modal.querySelector('h2'), close = modal.querySelector('button').getBoundingClientRect();
+      const row = modal.querySelector('li > a'), r = row.getBoundingClientRect(), box = modal.getBoundingClientRect();
+      return title.textContent === '1 người đã Thấm' && close.left >= title.getBoundingClientRect().right
+        && close.top <= title.getBoundingClientRect().bottom && Math.abs(r.left - box.left - (box.right - r.right)) < 2
+        && getComputedStyle(row).textDecorationLine === 'none' && document.getElementById('endorse-work').ariaPressed === 'true';
+    })()`), 'dialog shows a counted heading and aligned close button with centred profile rows');
+    await page.capture('reader-tham-list', {target:'#work-endorsers', boundary:'real-reader-endorsement'});
     await page.key('Escape');
     await page.waitFor(`!document.querySelector('#work-endorsers').open
       && document.activeElement?.matches('#work-endorsement a[href*="/tham/"]')`, 'Thấm dialog restores focus');
@@ -437,7 +454,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await sameTarget('endorse-work', 'failed intent with observed Off', false);
     const failedWork = await measureLayout(page, workAnchors);
     check(layoutDrift(beforeStaleWork, pendingStaleWork) <= 1 && layoutDrift(beforeStaleWork, failedWork) <= 1,
-      '#860 failed Thấm remains in the reserved feedback line ' +
+      '#860 failed Thấm fits beside the actions without moving the discussion ' +
       JSON.stringify({ beforeStaleWork, pendingStaleWork, failedWork, shifts: await layoutShifts(page) }));
     await sleep(300);
     check(gate.held.length === 4, 'the old intent is not resent with the new order');

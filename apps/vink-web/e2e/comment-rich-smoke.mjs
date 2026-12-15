@@ -208,9 +208,11 @@ export async function commentFormatState(page, {args, check}) {
       send = document.querySelector('${root}-send'), surface = field.closest('.vk-feedback-composer__compact');
     const f = field.getBoundingClientRect(), a = aa.closest('.vk-comment-format').getBoundingClientRect(), b = send.getBoundingClientRect(), s = surface.getBoundingClientRect();
     const style = getComputedStyle(field), label = send.querySelector('.vk-ui-button__label');
-    const bar = getComputedStyle(field.closest('.vk-ui-field__control'), '::after');
+    const bar = getComputedStyle(surface);
     return { height:f.height, pointerRing:style.outlineStyle, bg:getComputedStyle(surface).backgroundColor,
-      line:style.boxShadow, bar:bar.transform, barHeight:bar.height, fullWidth:f.width >= s.width - 1,
+      line:style.boxShadow, ring:bar.outlineStyle, ringWidth:bar.outlineWidth,
+      fullWidth:Math.abs(f.left - s.left - (s.right - f.right)) < 1 && f.width >= s.width - 25,
+      hint:field.matches(':placeholder-shown') && field.placeholder === 'Chia sẻ cảm nhận của bạn…',
       clipped:a.width <= 1 && b.width <= 1, separated:f.bottom <= a.top + 1 && f.bottom <= b.top + 1 && a.right <= b.left + 1,
       name:field.labels[0]?.textContent.trim(), sendWidth:b.width, sendHeight:b.height,
       textVisible:getComputedStyle(label).position !== 'absolute',
@@ -218,28 +220,34 @@ export async function commentFormatState(page, {args, check}) {
   })()`);
   const idle = await nativeLayout();
   check(idle.fullWidth && idle.clipped && idle.name === 'Viết nhận xét' && idle.nativeOnly &&
-    idle.bg === 'rgba(0, 0, 0, 0)' && /1px/.test(idle.line) && idle.bar !== 'none',
-    '#976 idle composer is one named underline field; Aa and Gửi stay clipped in the focus order ' + JSON.stringify(idle));
+    idle.bg !== 'rgba(0, 0, 0, 0)' && idle.line === 'none' && idle.hint,
+    'idle composer is one named tonal field; Aa and Gửi stay clipped in the focus order ' + JSON.stringify(idle));
   await page.eval(`document.querySelector('${root}').scrollIntoView({block:'center'})`);
   await page.capture('849-idle-native-390', {target:root, boundary:'real-reader'});
   await page.click(root);
-  await page.waitFor(`getComputedStyle(document.querySelector('${root}').closest('.vk-ui-field__control'), '::after').transform === 'none'`, 'focus bar opens');
+  await page.waitFor(`document.activeElement === document.querySelector('${root}')`, 'editor active');
   const pointer = await nativeLayout();
-  check(pointer.focused && pointer.separated && pointer.height > idle.height && pointer.textVisible && pointer.nativeOnly &&
-    pointer.bg === idle.bg && pointer.pointerRing === 'none' && pointer.bar === 'none' && pointer.barHeight === '2px' &&
+  check(pointer.focused && pointer.separated && pointer.height === idle.height && pointer.hint && pointer.textVisible && pointer.nativeOnly &&
+    pointer.bg === idle.bg && pointer.pointerRing === 'none' && pointer.ring === 'solid' && pointer.ringWidth === '2px' &&
     pointer.sendWidth >= 48 && pointer.sendHeight >= 48,
-    '#976 pointer reveals Aa · Gửi under the same native field with a 2px primary bar, no surface or outline ' + JSON.stringify({idle, pointer}));
+    'pointer reveals actions without expanding an empty field ' + JSON.stringify({idle, pointer}));
   await page.capture('849-pointer-native-390', {target:root, boundary:'real-reader'});
   await page.key('Tab', 0);
   await page.key('Tab', 8);
-  await page.waitFor(`getComputedStyle(document.querySelector('${root}').closest('.vk-ui-field__control'), '::after').transform === 'none'`, 'keyboard focus bar');
+  await page.waitFor(`document.activeElement === document.querySelector('${root}')`, 'keyboard focus');
   const keyboard = await nativeLayout();
-  check(keyboard.focused && keyboard.bar === 'none' && keyboard.separated, 'Tab back to the editor shows the 2px focus bar and the action row');
+  check(keyboard.focused && keyboard.ring === 'solid' && keyboard.separated, 'Tab back to the editor shows the focus outline and the action row');
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'forced-colors',value:'active'}]});
   await page.click(root);
   check((await nativeLayout()).pointerRing === 'solid', 'forced colors retains the focus outline under pointer input');
   await page.send('Emulation.setEmulatedMedia', {features:[]});
   await page.typeAtEnd(root, 'mưa');
+  await page.eval("window.vkBeforeFold = document.querySelector('#root-composer')");
+  await page.click(root + '-cancel');
+  check((await nativeLayout()).clipped, 'Hủy folds the action row');
+  await page.click(root);
+  check(await page.eval("window.vkBeforeFold === document.activeElement && window.vkBeforeFold.value === 'mưa'"),
+    'Hủy and reopen preserve the Vietnamese draft and editor node');
   await page.eval(`(() => { const e = document.querySelector('${root}'); window.vkFormatNative = e;
     e.setSelectionRange(0, 3); e.dispatchEvent(new MouseEvent('mouseup', {bubbles:true})); })()`);
   await page.waitFor(`document.querySelector('${bold}')?.checkVisibility()`, 'native selection toolbar');

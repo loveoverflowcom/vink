@@ -7442,7 +7442,7 @@ async function discussionReadingAndWrites(page) {
       return region.width > 0 && empty.classList.contains('vk-empty-state--compact')
         && getComputedStyle(empty).backgroundColor === 'rgba(0, 0, 0, 0)'
         && text.getAttribute('role') === 'status' && heading.textContent === 'Chưa có nhận xét công khai'
-        && text.querySelector('.vk-empty-state__message').textContent === 'Chia sẻ cảm nhận của bạn.'
+        && text.querySelector('.vk-empty-state__message').textContent === 'Hãy mở đầu cuộc trò chuyện.'
         && empty.querySelector('.vk-discussion-empty__mark[aria-hidden="true"]')?.children.length === 2
         && !empty.querySelector('button, a')
         && Math.abs((box.left + box.right) / 2 - center) <= 1

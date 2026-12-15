@@ -295,7 +295,7 @@ vùng riêng, xác nhận gỡ, biên nhận chờ duyệt và thông báo đón
 
 ## Composer Markdown compact (#618)
 
-Nhận xét gốc và phản hồi dùng chung ô soạn gạch chân theo [delta #976](#976-ô-soạn-gạch-chân-và-phân-tầng-nhận-xét). Chọn chữ hoặc bấm Aa mở một hàng định dạng trong composer, dành chỗ cho nội dung và không phủ heading hoặc hành động; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Đậm và Nghiêng báo trạng thái đang áp dụng trên vùng chọn hoặc caret bằng pressed; trạng thái pha trộn không giả là toàn bộ đang bật. Lệnh Comment chia hoặc bỏ dấu Markdown khi có thể bảo toàn cấu trúc; vùng chọn cắt qua cấu trúc lồng phức tạp được giữ nguyên và báo lỗi thay vì sửa sai nháp. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
+Nhận xét gốc và phản hồi dùng chung ô soạn theo [delta #976](#976-ô-soạn-gạch-chân-và-phân-tầng-nhận-xét). Chọn chữ hoặc bấm Aa mở một hàng định dạng trong composer, dành chỗ cho nội dung và không phủ heading hoặc hành động; B/I/liên kết ở hàng chính, trích dẫn và danh sách trong mục thêm. Đậm và Nghiêng báo trạng thái đang áp dụng trên vùng chọn hoặc caret bằng pressed; trạng thái pha trộn không giả là toàn bộ đang bật. Lệnh Comment chia hoặc bỏ dấu Markdown khi có thể bảo toàn cấu trúc; vùng chọn cắt qua cấu trúc lồng phức tạp được giữ nguyên và báo lỗi thay vì sửa sai nháp. Escape, bỏ chọn hoặc rời vùng đóng thanh. Trường HTML hoạt động ngay khi Reader xuất hiện. Tải runtime khi người viết yêu cầu định dạng; nếu đã gõ, tiếp tục dùng textarea hiện hữu và lệnh Markdown chung thay vì thay editor. Với nháp trống chưa chỉnh, có thể nâng cấp sang Comment preset sau khi kiểm lại owner/focus/IME.
 
 Enter xuống dòng; xác thực trả về nháp. Khi đóng nhận xét, controller giữ nội dung và chỉ hiện phục hồi sao chép nếu có nháp; không mount editor cho đến khi mở lại. Khi đổi chủ sở hữu, giải phóng view và đọc lại nháp của controller. Nội dung đã gửi dùng renderer của Reader, heading hiển thị cỡ chữ nhận xét và ảnh chỉ hiện nhãn. Giữ inset tác giả, đường nối và vị trí phản hồi theo #616.
 
@@ -390,7 +390,7 @@ này. Kích thước, theme và SHA của ảnh crop chưa được xác định
 | Nghỉ | Một nền `--vk-surface-container`. Gợi ý “Chia sẻ cảm nhận…” hoặc “Viết phản hồi…”, nhãn HTML còn trong cây trợ năng. Aa và Gửi dạng icon nằm cùng hàng, nút rộng và cao ít nhất 48 CSS px. |
 | Focus bằng chuột/chạm | Nền `--vk-surface-container-high`, caret do trình duyệt/editor vẽ. Nội dung mở ít nhất ba dòng khi đủ chiều cao, hai dòng khi viewport thấp. Viền focus dành cho bàn phím và forced-colors. |
 | Có chữ / định dạng | Nội dung giữ bề rộng cột, cuộn trong ô khi dài. Aa và một nút Gửi có chữ cùng icon nằm sau ô nhập. Thanh định dạng xuống hàng theo bề rộng. Focus, selection và draft owner tiếp tục do adapter hiện có quản lý. |
-| Công khai rỗng | Hai bóng thoại trang trí ẩn khỏi cây trợ năng, căn giữa cùng tiêu đề “Chưa có nhận xét công khai”. Khi mở và trang cho phép viết, thêm “Chia sẻ cảm nhận của bạn.” vào cùng status. Trang chỉ đọc hoặc tác giả đã đóng dùng tiêu đề trung tính. |
+| Công khai rỗng | Hai bóng thoại trang trí ẩn khỏi cây trợ năng, căn giữa cùng tiêu đề “Chưa có nhận xét công khai”. Khi mở và trang cho phép viết, thêm “Hãy mở đầu cuộc trò chuyện.” vào cùng status. Trang chỉ đọc hoặc tác giả đã đóng dùng tiêu đề trung tính. |
 | Đang tải / lỗi / chưa rõ lần gửi | Dùng skeleton, lý do lỗi và hành động khôi phục hiện có. Một trang công khai có cursor tiếp theo vẫn có phần dữ liệu cần tải. |
 
 `CompactField` và CSS Web sở hữu bố cục root/reply. `FeedbackComposer` nhóm ô nhập và
@@ -410,12 +410,10 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
 
 ```text
 #feedback-region · h2 Nhận xét (Literata)
-  #root-composer · nền trang, không pill hoặc viền bao
-    nghỉ: [ô nhập Literata 1 dòng · gạch chân 1px --vk-field-outline]
-          Aa và Gửi ẩn bằng clip, vẫn trong cây trợ năng và thứ tự Tab
-    mở (focus trong ô, có chữ, CodeMirror, thanh định dạng, lỗi định dạng, lý do chặn):
-      [ô nhập 3–8 dòng · focus: vạch 2px --vk-primary mở từ giữa]
-      [Aa] [B · I · Liên kết · ⋯ · xuống dòng] ………… [Gửi]
+  #root-composer · nền surface-container, bo góc
+    nghỉ: ô nhập một dòng, biểu tượng hội thoại khi đủ rộng và “Chia sẻ cảm nhận của bạn…”
+    mở: ô nhập tự tăng đến 8 dòng, viền focus 2px primary
+      [Aa] [B · I · Liên kết · ⋯] ………… [Hủy] [Gửi]
       lý do chặn gửi · lỗi định dạng
   biên nhận · Bạn đã gửi · Công khai · #root-list như #808/#849
   #thread-[id] · container vk-discussion-thread
@@ -423,18 +421,16 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
     trục phản hồi: rail 1px --vk-outline-variant qua tâm avatar gốc
       phản hồi: [avatar 32] | Tên · thời gian → Đang trả lời <tên> → thân → thao tác
       đích đang trả lời: đoạn rail 2px --vk-primary, không nền
-      ô trả lời: đoạn rail 2px --vk-primary · Trả lời <tên> · Về nhận xét gốc · × → ô soạn gạch chân
+      ô trả lời: đoạn rail 2px --vk-primary · Trả lời <tên> · Về nhận xét gốc · × → ô soạn
 ```
 
-- **Ô soạn.** Textarea native dùng `FieldVariant::Underline`; host CodeMirror dùng cùng gạch chân,
-  padding 8px dọc, không padding ngang, font Literata cỡ body, line-height body. Hover đổi
-  vạch 1px sang `--vk-on-surface`. Focus vẽ vạch 2px `--vk-primary` mở từ giữa trong
-  `--vk-duration-short`; giảm chuyển động thì hiện ngay. Forced-colors dùng outline Highlight.
-  Đổi native ↔ CodeMirror giữ hàng 1 của cùng grid nên chiều ngang và vạch không đổi.
-- **Thao tác ô soạn.** Hàng sau ô nhập: Aa (Text 48px), thanh định dạng ngay sau Aa và tự xuống
-  dòng, Gửi cuối hàng. Gửi là Tonal khi rỗng và vẫn bấm được để giải thích hoặc mở Auth, Filled
-  khi có chữ, luôn có icon và chữ “Gửi”. Khi ô soạn hẹp hơn 20rem, thanh định dạng xuống một hàng
-  riêng dưới Aa/Gửi. Nhấn Gửi khi đang gõ không đóng hàng này trước mouse-up.
+- **Ô soạn hiện hành.** Giữ cách mở dần của #976. Nền chung bao cả vùng nhập và hàng thao tác.
+  Dùng font UI cho textarea và CodeMirror. Khi ô rỗng nhận focus, giữ gợi ý và chiều cao dòng
+  nhập. Chữ dài hoặc xuống dòng mới tăng chiều cao. Forced-colors dùng outline Highlight.
+- **Thao tác ô soạn.** Aa mở định dạng. Hủy thu gọn, giữ nháp và editor của cùng phiên,
+  không gửi hoặc xóa. Khi đang ghép chữ, chờ IME kết thúc. Gửi mở Auth theo quyền hiện có
+  hoặc gửi nội dung hợp lệ. Từ 32rem trở xuống thanh định dạng xuống hàng. Từ 14rem trở
+  xuống nút Gửi có hàng riêng.
 - **Phân tầng.** Khi nhánh rộng từ 20rem, thân, ngữ cảnh, trạng thái và thao tác nằm trong cột
   nội dung: gốc lùi `--vk-discussion-root-author-inset` (44 + space-3), phản hồi lùi avatar 32 +
   space-3. Hẹp hơn (320/200%) thì nội dung về biên như #616. Trục phản hồi bắt đầu từ cột nội
@@ -446,15 +442,15 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
 
 | Trạng thái | Trình bày |
 | --- | --- |
-| Nghỉ / hover | Vạch 1px outline; hover vạch on-surface; Aa/Gửi ẩn bằng clip |
-| Focus chuột, chạm hoặc Tab | Vạch 2px primary, ô 3 dòng, hàng Aa · Gửi hiện, không đổi nền |
+| Nghỉ / hover | Gợi ý trên nền dịu. Aa, Hủy và Gửi thu gọn, vẫn nhận Tab |
+| Focus chuột, chạm hoặc Tab | Viền 2px primary, ô trống một dòng, hiện Aa · Hủy · Gửi |
 | Có chữ / định dạng | Gửi Filled; thanh B · I · Liên kết · ⋯ ngay sau Aa |
 | Lỗi định dạng / gửi bị chặn | Lý do hiện dưới hàng thao tác, kể cả khi ô không có focus |
 | Đang gửi / chưa rõ / biên nhận | Gửi pending; khối biên nhận và đối soát như #808 |
 | Trả lời | Đích và ô trả lời có đoạn rail 2px primary; Trả lời gốc mở dùng secondary-container |
 | Đóng / chỉ đọc | Như #722/#808: không ô soạn, thẻ nháp giữ nguyên |
 
-| Lựa chọn | Quyết định và lý do |
+| Lựa chọn ban đầu của #976 | Lý do trước khi cập nhật ô soạn |
 | --- | --- |
 | CHOICE-01 | **Footer mở dần (B).** Ô nghỉ chỉ có vạch. Aa/Gửi dùng clip thay vì `display:none`, nên Tab, `.focus()` và trình đọc màn hình vẫn tìm thấy; khách bấm vào ô rồi Gửi để mở Auth như trước. Lý do chặn luôn hiện cùng hàng thao tác |
 | CHOICE-02 | **Phẳng + rail (A).** Bỏ nền đích trả lời; đoạn rail 2px primary cùng tiêu đề “Trả lời <tên>” và × nên tín hiệu không chỉ dựa vào màu |

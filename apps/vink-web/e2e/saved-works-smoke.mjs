@@ -53,10 +53,10 @@ async function openReader(page, base, state) {
 async function pairFacts(page) {
   return page.eval(`(() => {
     const pair = ${q('#sv-pair')}, host = pair.parentElement;
-    const [a, b] = [${q('#endorse-work')}, ${q(SAVE)}].map(el => el.getBoundingClientRect());
+    const [a, b] = [${q('#sv-pair .vk-ui-toggle__split')}, ${q(SAVE)}].map(el => el.getBoundingClientRect());
     const style = getComputedStyle(${q(SAVE)});
     const label = ${q('#endorse-work .vk-ui-toggle__label')}.getBoundingClientRect();
-    const count = ${q('#endorse-work .vk-ui-toggle__count')}?.getBoundingClientRect();
+    const count = ${q('#endorse-work-count')}?.getBoundingClientRect();
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     // The pair and everything in it stay inside the viewport and inside their host.
     const hostBox = host.getBoundingClientRect();
@@ -65,7 +65,7 @@ async function pairFacts(page) {
     return {
       stacked: Math.abs(a.left - b.left) < 1, hostRem: host.getBoundingClientRect().width / rem,
       heights: [a.height, b.height], widths: [a.width, b.width], gap: Math.abs(a.left - b.left) < 1 ? b.top - a.bottom : b.left - a.right,
-      pairWidth: pair.getBoundingClientRect().width, rem,
+      pairWidth: Math.max(a.right, b.right) - a.left, rem,
       oneLine: !count || Math.abs(label.top - count.top) < 2,
       overflow: !inside || host.scrollWidth > host.clientWidth + 0.5,
       pageOverflow: document.scrollingElement.scrollWidth > innerWidth + 0.5,
@@ -94,8 +94,8 @@ async function geometryMatrix(page, check, base) {
         // D5 keeps “Thấm + số” on one line up to 200%; at 150% app × 200% browser it may wrap.
         const extreme = scale === '300';
         const equal = (extreme || Math.abs(f.heights[0] - f.heights[1]) <= 0.5) && Math.abs(f.widths[0] - f.widths[1]) <= 0.5;
-        const base100 = scale !== '100' || (Math.abs(f.heights[0] - 48) <= 0.5 && f.pairWidth <= 336.5 && Math.abs(f.gap - 2) <= 0.5);
-        const stackRule = f.stacked === (f.hostRem < 20);
+        const base100 = scale !== '100' || (Math.abs(f.heights[0] - 48) <= 0.5 && f.pairWidth <= 336.5 && Math.abs(f.gap - (f.stacked ? 8 : 12)) <= 0.5);
+        const stackRule = f.stacked === (f.hostRem <= 20);
         if (!(equal && base100 && stackRule && !f.overflow && (extreme || f.oneLine))) fail.push(`${id}: ${JSON.stringify(f)}`);
         if ((width !== 1024 && scale !== '300') || id === '1024-light-100' || id === '320-light-300') {
           await page.eval(settledPaint);
@@ -105,7 +105,7 @@ async function geometryMatrix(page, check, base) {
     }
   }
   if (pageOverflow.length) console.log(`  ..  page-level horizontal overflow outside the pair (not this AC): ${pageOverflow.join(', ')}`);
-  check(fail.length === 0, `#388/#860 pair: equal halves, 48px/≤336px/2px gap at 100%, stacks exactly when its host is below 20rem, no horizontal overflow, Thấm + count on one line across ${rows.length} viewport/theme/text rows${fail.length ? ' — ' + fail.join(' | ') : ''}`);
+  check(fail.length === 0, `#388/#860 pair: equal halves, 48px/≤336px/8–12px gap at 100%, stacks exactly when its host is below 20rem, no horizontal overflow, Thấm + count on one line across ${rows.length} viewport/theme/text rows${fail.length ? ' — ' + fail.join(' | ') : ''}`);
   // Long counts: only the count text changes, to measure the reflow of the real component.
   const longFail = [];
   for (const digits of ['9', '10', '99', '100', '12.480', '1.234.567']) {
@@ -113,11 +113,11 @@ async function geometryMatrix(page, check, base) {
       await page.viewport(width, 844);
       await page.eval(`document.documentElement.dataset.theme = 'light';
         document.documentElement.style.fontSize = ${JSON.stringify(scale === '100' ? '' : scale + '%')};
-        { const shown = ${q('#endorse-work .vk-ui-toggle__count')}?.firstElementChild; if (shown) {
+        { const shown = ${q('#endorse-work-count')}?.firstElementChild; if (shown) {
           shown.textContent = ${JSON.stringify(digits)};
           shown.parentElement.toggleAttribute('data-count-grouped', shown.textContent.includes('.'));
         } }`);
-      if (!await page.eval(`${q('#endorse-work .vk-ui-toggle__count')}?.firstElementChild?.textContent === ${JSON.stringify(digits)}`)) {
+      if (!await page.eval(`${q('#endorse-work-count')}?.firstElementChild?.textContent === ${JSON.stringify(digits)}`)) {
         longFail.push(`${digits}: no visible Thấm count to measure`);
         continue;
       }

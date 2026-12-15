@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
-use vink_ui::{Avatar, AvatarSize, Button, ButtonVariant, Dialog, Icon, IconButton, IconName};
+use vink_ui::{Avatar, AvatarSize, Button, ButtonVariant, CountFact, Dialog, IconButton, IconName};
 
 use super::contract::{CommentDecision, Endorsers, segment};
 use super::inbox::{BackButton, Loading};
@@ -128,19 +128,63 @@ fn Gone() -> impl IntoView {
     }
 }
 
-fn endorsers_href(work: &str, revision: &str) -> String {
+pub(crate) fn endorsers_href(work: &str, revision: &str) -> String {
     format!("/tac-pham/{}/tham/{}", segment(work), segment(revision))
 }
 
 #[component]
 pub(crate) fn EndorsersTrigger(
+    href: String,
+    open: RwSignal<bool>,
+    count: Signal<CountFact>,
+) -> impl IntoView {
+    let digits = move || count.get().text().unwrap_or_default();
+    let number = move || {
+        view! {
+            <span id="endorse-work-count" class="vk-ui-toggle__count" data-count="known"
+                data-count-grouped=move || matches!(count.get(), CountFact::Known(1_000..)).then_some("")>
+                <span>{digits}</span><span class="vk-ui-visually-hidden">" lượt Thấm"</span>
+            </span>
+        }
+    };
+    view! {
+        <Show when=move || matches!(count.get(), CountFact::Known(0))>
+            <span class="vk-reader-count">{number()}</span>
+        </Show>
+        <Show when=move || matches!(count.get(), CountFact::Known(1..))>
+            <a id="work-endorsers-link" class="vk-reader-count" href=href.clone()
+                aria-label=move || format!("Xem danh sách {} người đã Thấm", digits())
+                title="Xem danh sách người đã Thấm"
+                on:click=move |event: leptos::ev::MouseEvent| {
+                    #[cfg(feature = "browser")]
+                    if desktop() && event.button() == 0 && !event.default_prevented()
+                        && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key())
+                    {
+                        event.prevent_default();
+                        open.set(true);
+                    }
+                    #[cfg(not(feature = "browser"))]
+                    let _ = (event, open);
+                }>{number()}</a>
+        </Show>
+    }
+}
+
+#[component]
+pub(crate) fn EndorsersDialog(
     work: String,
     revision: String,
     title: String,
-    total: Signal<u64>,
+    open: RwSignal<bool>,
 ) -> impl IntoView {
-    let open = RwSignal::new(false);
-    let href = endorsers_href(&work, &revision);
+    let total = RwSignal::new(None::<u64>);
+    let heading = Signal::derive(move || match total.get() {
+        Some(n) => format!(
+            "{} người đã Thấm",
+            CountFact::Known(n).text().unwrap_or_default()
+        ),
+        None => "Người đã Thấm".to_string(),
+    });
     #[cfg(feature = "browser")]
     {
         let navigation = crate::navigation::use_navigation_guard();
@@ -162,27 +206,12 @@ pub(crate) fn EndorsersTrigger(
         });
     }
     view! {
-        <Show when=move || { total.get() > 0 }>
-            <a id="work-endorsers-link" class=ButtonVariant::Text.classes() href=href.clone()
-                aria-label="Xem danh sách người đã Thấm" title="Xem danh sách người đã Thấm"
-                on:click=move |event: leptos::ev::MouseEvent| {
-                    #[cfg(feature = "browser")]
-                    if desktop() && event.button() == 0 && !event.default_prevented()
-                        && !(event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key())
-                    {
-                        event.prevent_default();
-                        open.set(true);
-                    }
-                    #[cfg(not(feature = "browser"))]
-                    let _ = event;
-                }><Icon name=IconName::PersonOutline /></a>
-        </Show>
-        <Dialog id="work-endorsers" title="Người đã Thấm" open focus_title=true
+        <Dialog id="work-endorsers" title=heading open focus_title=true
             on_dismiss=move |_| open.set(false)
             header_action=move || view! { <IconButton label="Đóng danh sách người đã Thấm"
                 icon=IconName::Close on_press=move |_| open.set(false) /> }>
             <Show when=move || open.get()>
-                <SessionEndorsers work=work.clone() revision=revision.clone() title=title.clone() compact=true />
+                <SessionEndorsers work=work.clone() revision=revision.clone() title=title.clone() compact=true total />
             </Show>
         </Dialog>
     }
@@ -215,18 +244,35 @@ pub(crate) fn EndorsersPage() -> impl IntoView {
 }
 
 #[component]
-fn SessionEndorsers(work: String, revision: String, title: String, compact: bool) -> impl IntoView {
+fn SessionEndorsers(
+    work: String,
+    revision: String,
+    title: String,
+    compact: bool,
+    #[prop(optional)] total: Option<RwSignal<Option<u64>>>,
+) -> impl IntoView {
     let session = Session::current();
     view! {
         <For each=move || Some(session.profile_scope.get().zip(session.notification_scope.get()))
             key=Clone::clone
-            children=move |_| view! { <EndorserList work=work.clone() revision=revision.clone() title=title.clone() compact /> } />
+            children=move |_| view! { <EndorserList work=work.clone() revision=revision.clone() title=title.clone() compact total /> } />
     }
 }
 
 /// `compact` is the dialog region; the page variant centres its settled states in the page slot.
 #[component]
-fn EndorserList(work: String, revision: String, title: String, compact: bool) -> impl IntoView {
+fn EndorserList(
+    work: String,
+    revision: String,
+    title: String,
+    compact: bool,
+    #[prop(optional_no_strip)] total: Option<RwSignal<Option<u64>>>,
+) -> impl IntoView {
+    if let Some(total) = total {
+        on_cleanup(move || {
+            total.try_set(None);
+        });
+    }
     let data = RwSignal::new(None::<Endorsers>);
     let loading = RwSignal::new(true);
     let problem = RwSignal::new(None::<ApiError>);
@@ -267,6 +313,9 @@ fn EndorserList(work: String, revision: String, title: String, compact: bool) ->
                 loading.set(false);
                 match result {
                     Ok(mut page) => {
+                        if let Some(total) = total {
+                            total.set(Some(page.total_count));
+                        }
                         data.update(|data| {
                             if more && let Some(previous) = data.as_mut() {
                                 let mut old = std::mem::take(&mut previous.items);
@@ -278,6 +327,9 @@ fn EndorserList(work: String, revision: String, title: String, compact: bool) ->
                     }
                     Err(error) => {
                         if matches!(error, ApiError::NotFound | ApiError::RevisionChanged { .. }) {
+                            if let Some(total) = total {
+                                total.set(None);
+                            }
                             data.set(None);
                         }
                         problem.set(Some(error));
@@ -321,9 +373,9 @@ fn EndorserList(work: String, revision: String, title: String, compact: bool) ->
                 }.into_any();
             }
             let title = title.get();
-            let total = if title.is_empty() { format!("{} người", page.total_count) } else { format!("{} người · {title}", page.total_count) };
+            let subtitle = if compact { title } else { format!("{} người", page.total_count) };
             view! {
-                <p class="vk-notif-endorser-total">{total}</p>
+                {(!subtitle.is_empty()).then(|| view! { <p class="vk-notif-endorser-total">{subtitle}</p> })}
                 <ul class="vk-notif-endorsers">
                     {page.items.into_iter().map(|item| {
                         let name = item.author.label().to_owned();

@@ -187,7 +187,11 @@ Screen #decision-work — vùng Kết quả kiểm duyệt của Bàn viết (#4
     Column #actions — "Sửa bài" (filled, action_required) · "Xem xét lại" (chỉ can_appeal; mở ô lý do + Hủy/Gửi) · "Lịch sử"
     (khung dùng chung với dialog Bàn viết — #477 R1)
 Screen #decision-comment — như trên, không #actions, không chữ nhận xét
-Overlay/Screen #tham-list — Dialog 480 (desktop) | trang (mobile): Heading + tổng · List · Xem thêm
+Overlay/Screen #tham-list — số lượt ở chân bài mở Dialog 480 (desktop) | trang (mobile)
+  Dialog: tiêu đề “N người đã Thấm” khi có tổng từ danh sách · Đóng cùng hàng bên phải
+    Tên tác phẩm nếu còn đúng phiên bản → danh sách → Xem thêm
+    Mỗi hàng có avatar, bút danh, handle nhỏ hơn. Chỉ liên kết khi có hồ sơ.
+  Trang: tiêu đề “Người đã Thấm” → tổng → danh sách → Xem thêm
 Screen #gone — StatePanel: icon shape + h1 "Nội dung này không còn khả dụng." + CTA Về Khám phá
 Invariants: không tên/ID người duyệt; không chữ nhận xét đã gỡ; "Đã được duyệt" ≠ "Đang công khai";
   trạng thái lỗi danh sách Thấm không bao giờ giống trống
