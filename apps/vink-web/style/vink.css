@@ -1795,6 +1795,29 @@ a {
 
 .vk-editor-panel__header > .vk-ui-plain-tooltip { flex: none; }
 
+/* The panel moves and its text can scale after keyboard focus. Keep the hint
+   beside its own button even when the original measured coordinates go stale. */
+.vk-editor-panel__header > .vk-ui-plain-tooltip,
+.vk-editor-rail > .vk-ui-plain-tooltip,
+.vk-editor-topbar__right > .vk-ui-plain-tooltip { align-self: center; }
+@supports (anchor-scope: --vk-panel-button) and (top: anchor(bottom)) {
+  .vk-editor-panel__header,
+  .vk-editor-rail > .vk-ui-plain-tooltip {
+    anchor-scope: --vk-panel-button;
+    anchor-name: --vk-panel-button;
+  }
+  .vk-editor-panel__header .vk-ui-plain-tooltip__text,
+  .vk-editor-rail .vk-ui-plain-tooltip__text {
+    position-anchor: --vk-panel-button;
+    /* Override only the fallback coordinates written by PlainTooltip. */
+    inset: anchor(bottom) var(--vk-space-2) auto auto !important;
+    position-try-fallbacks: flip-block;
+  }
+  .vk-editor-rail .vk-ui-plain-tooltip__text {
+    inset: anchor(top) anchor(left) auto auto !important;
+  }
+}
+
 #work-options-toggle {
   inline-size: 36px;
   block-size: 36px;

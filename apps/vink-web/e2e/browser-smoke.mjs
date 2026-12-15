@@ -6000,6 +6000,24 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.waitFor("document.activeElement.id === 'editor-rail-expand' && document.querySelector('#work-options').dataset.panelState === 'rail'", 'collapse returns focus to rail');
   await page.key('Enter');
   await page.waitFor("document.activeElement.id === 'work-options-toggle'", 'expand restores drawer focus');
+  await page.waitFor("!document.querySelector('#work-options').getAnimations().length", 'expanded drawer settles');
+  // A focused hint must follow the control while the text preference changes.
+  try {
+    for (const scale of [150, 200]) {
+      await page.eval(`document.documentElement.dataset.text = '${scale}'`);
+      await editorLayoutReady(page);
+      check(await page.eval(`(() => {
+        const trigger = document.querySelector('#work-options-toggle');
+        const r = trigger.getBoundingClientRect();
+        const hint = document.querySelector('#panel-collapse-tooltip').getBoundingClientRect();
+        return document.activeElement === trigger && hint.width > 0 && hint.left >= 0 &&
+          hint.right <= document.documentElement.clientWidth &&
+          trigger.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      })()`), 'panel hint and collapse target fit after text scaling to ' + scale);
+    }
+  } finally {
+    await page.eval('delete document.documentElement.dataset.text');
+  }
   await openPanel(page, 'outline');
   const outlineItems = await page.eval(`[...document.querySelectorAll('.vk-editor-outline__item')].map(el => {
     const btn = el.closest('button');
