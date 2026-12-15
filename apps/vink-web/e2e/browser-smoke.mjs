@@ -9,6 +9,7 @@
 // Input.dispatchKeyEvent, which is programmatic input, not a real OS IME or keyboard layout. One
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
+import { openPanel, previewFormat } from './editor-panel.mjs';
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
 import { DESK_FORMAT_LABEL, draftCreateFormat, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
@@ -937,10 +938,10 @@ class Page {
         desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort'), searchLauncher: geometry('#open-draft-search'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search__clip > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-field:nth-child(2)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
-          toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-save-details > summary'),
+          toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
           paper: geometry('.vk-editor-paper'), title: geometry('#draft-title'), body: geometry('[data-testid=editor-body]'), firstLine: geometry('.cm-line'),
           fonts: { ui: document.fonts.check('16px "Be Vietnam Pro"'), reading: document.fonts.check('16px Literata') },
-          colors: Object.fromEntries(['.vk-ui-scaffold','.vk-editor-paper','#editor-toolbar','[data-testid=save-status]','#editor-save-details > summary'].flatMap(selector => {
+          colors: Object.fromEntries(['.vk-ui-scaffold','.vk-editor-paper','#editor-toolbar','[data-testid=save-status]','#editor-work-actions-toggle'].flatMap(selector => {
             const el=document.querySelector(selector); if (!el) return []; const s=getComputedStyle(el); return [[selector,{color:s.color,background:s.backgroundColor}]];
           })), conflict: geometry('#editor-text-conflict[open]'), leave: geometry('#leave-editor[open]') },
         explore: { heading: geometry('#explore-heading'), toolbar: geometry('.vk-discovery-toolbar'), tools: geometry('#discovery-tools'), brand: geometry('.vk-brand'), search: geometry('#public-search'), input: geometry('#public-query'), label: geometry('#public-query-label'), shell: geometry('#public-search .vk-ui-search__shell'), clear: geometry('#clear-public-search'), submit: geometry('#public-search button[type=submit]'), stream: geometry('#community-stream'), firstRow: geometry('.vk-public-row'), byline: geometry('.vk-public-row__byline'), author: geometry('.vk-public-row__byline .vk-ui-byline__name'), title: geometry('.vk-public-row__title'), excerpt: geometry('.vk-public-row__excerpt'), context: geometry('#context') },
@@ -1079,7 +1080,7 @@ class Page {
     // Direct DOM focus can leave Chrome's transient caret at zero while CodeMirror is
     // restoring its selection, racing the next synthetic key only a millisecond later.
     if (!await this.eval(`document.activeElement?.classList.contains('cm-content')`)) {
-      await this.eval(`document.querySelector('#draft-title, #outline-toggle, #editor-save-details > summary')?.focus()`);
+      await this.eval(`(document.querySelector('#draft-title') ?? document.querySelector('#editor-work-actions-toggle'))?.focus()`);
       await this.tabToBody();
     }
     await this.key(this.mac ? 'ArrowDown' : 'End', this.mod);
@@ -2201,12 +2202,12 @@ async function brandAssets(page) {
 
 async function textContrast(page, theme, surface = 'shell', targets) {
   const selectors = targets ?? (surface.startsWith('editor-') ? (() => {
-    const list = ['.vk-editor-heading__back', '[data-testid=save-status]', '#editor-save-details > summary', '#work-options-toggle', '#draft-title', '#editor-body-label', '#editor-body-hint', '[data-testid=editor-body]'];
+    const list = ['.vk-editor-heading__back', '[data-testid=save-status]', '#editor-work-actions-toggle', '#work-options-toggle', '#draft-title', '#editor-body-label', '#editor-body-hint', '[data-testid=editor-body]'];
     if (surface === 'editor-dirty' || surface === 'editor-saving' || surface === 'editor-failed') list.push('#save');
     if (surface === 'editor-conflict') list.push('#save-recovery-jump');
     return list;
   })() : {
-    outline: ['#editor-outline-title', '.vk-editor-outline__item--title', '#editor-outline-panel [aria-current="location"] button'],
+    outline: ['#editor-tab-outline', '.vk-editor-outline__item--title', '#editor-panel-outline [aria-current="location"] button'],
     desk: ['.vk-desk-create .vk-ui-button', '.vk-draft-row__title', '.vk-draft-row .vk-draft-meta', '.vk-draft-search input', '#draft-sort', '#draft-sort-label', '#draft-scope'],
     explore: ['#explore-heading h1', '#open-tag-filters', '.vk-public-row__eyebrow', '.vk-feed-date', '.vk-public-row__title', '.vk-public-row__byline .vk-ui-byline__name', '.vk-public-row__byline .vk-ui-avatar', '.vk-public-row__excerpt', '.vk-public-scope'],
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
@@ -4374,7 +4375,14 @@ async function openTextConflict(page) {
 async function editorRecoveryScene(page, kind, scene, stem) {
   const conflict = kind === 'conflict';
   const trigger = conflict ? '#save-recovery-jump' : '#save';
-  const workspace = "() => ['#editor-paper', '#work-options'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y + scrollY, r.width]; })";
+  const workspace = `() => ['#editor-paper', '#work-options'].map(s => {
+    const el = document.querySelector(s);
+    // A hidden mobile rail has no document coordinates. Tracking its zero rect
+    // plus scrollY would count a scroll to the menu as movement of the paper.
+    if (!el.checkVisibility()) return null;
+    const r = el.getBoundingClientRect();
+    return [r.x, r.y + scrollY, r.width];
+  })`;
   await page.eval(`document.querySelector('${trigger}').scrollIntoView({block:'start'})`);
   await editorLayoutReady(page);
   check(fitsEditorAction(await editorTarget(page, trigger)), `${stem}: toolbar recovery fits`);
@@ -4387,16 +4395,18 @@ async function editorRecoveryScene(page, kind, scene, stem) {
     await page.key('Tab');
     check(await page.eval("document.activeElement.id === 'keep-mine'"), 'overwrite remains a separate explicit action');
   } else {
-    await page.click('#editor-save-details > summary');
-    await page.waitFor("document.querySelector('#editor-save-details').open", 'retry details open');
+    await page.click('#editor-work-actions-toggle');
+    await page.waitFor("document.querySelector('#editor-work-actions').matches(':popover-open')", 'retry details open');
   }
-  check(JSON.stringify(await page.eval(`(${workspace})()`)) === JSON.stringify(before), `${stem}: recovery leaves paper and options geometry intact`);
+  const after = await page.eval(`(${workspace})()`);
+  check(before[0] && JSON.stringify(after) === JSON.stringify(before),
+    `${stem}: recovery leaves paper and options geometry intact ${JSON.stringify({ before, after })}`);
   await captureEditorScene(page, stem, scene, { target: conflict ? '#editor-text-conflict' : '#editor-save-details' });
   if (conflict) {
     await page.key('Escape');
     await page.waitFor("!document.querySelector('#editor-text-conflict').open && document.activeElement.id === 'save-recovery-jump'", 'Escape restores conflict trigger focus');
   } else {
-    await page.click('#editor-save-details > summary');
+    await page.click('#editor-work-actions-toggle');
   }
 }
 
@@ -4606,6 +4616,7 @@ async function setEditorScene(page, { width, height, scale, theme }) {
   await page.viewport(width, height);
   await page.eval(`document.documentElement.style.fontSize='${scale}%'; document.documentElement.dataset.theme='${theme}'`);
   await editorLayoutReady(page);
+  await page.waitFor("!document.querySelector('#work-options')?.getAnimations().length", 'panel transition finished');
 }
 
 async function editorChrome(page) {
@@ -4637,6 +4648,13 @@ async function editorChrome(page) {
   await page.send('Input.insertText', { text: title });
   check(await page.eval(`window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value.length === 200 && document.activeElement === window.__titleInput && window.__titleInput.selectionStart === 200`), 'filled 200-character title keeps native input identity, focus and caret position');
   await page.typeInBody(poem);
+  await page.waitFor(`(() => {
+    const paper = document.querySelector('#editor-paper'), box = paper.getBoundingClientRect();
+    const view = document.querySelector('.cm-content').cmTile.root.view;
+    const caret = view.coordsAtPos(view.state.selection.main.head);
+    return paper.scrollTop > 0 && scrollY === 0 && box.bottom <= innerHeight &&
+      caret && caret.top >= box.top && caret.bottom <= box.bottom;
+  })()`, 'desktop scrolls the paper alone and keeps the last verse visible');
   await page.click('#save');
   await page.waitStatus('saved');
   const live = `window.__chromeEditor === document.querySelector('.cm-editor') && document.querySelectorAll('.cm-editor').length === 1 && window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value === ${JSON.stringify(title)}`;
@@ -4680,7 +4698,7 @@ async function editorChrome(page) {
             // details stay the visible focus owner and the internal states stay truthful.
             const cleanSlotOk = '${state}' !== 'clean' || (!document.querySelector('#save') && !document.querySelector('#save-slot .vk-save-slot__icon') &&
               !document.querySelector('[data-testid=tag-status]') && !document.querySelector('#save-slot').textContent.includes('Đã lưu') && !document.querySelector('#work-info')?.textContent.includes('Đã lưu thẻ') &&
-              document.querySelector('#save-slot').dataset.status === 'saved' && document.querySelector('#editor-save-details > summary').checkVisibility() &&
+              document.querySelector('#save-slot').dataset.status === 'saved' && document.querySelector('#editor-work-actions-toggle').checkVisibility() &&
               getComputedStyle(document.querySelector('[data-testid=save-status]'), '::before').content === 'none');
             const problemSlotOk = '${state}' !== 'conflict' || (!document.querySelector('#save') && Boolean(document.querySelector('#save-recovery-jump')));
             return flat && cleanSlotOk && problemSlotOk &&
@@ -4693,22 +4711,14 @@ async function editorChrome(page) {
               getComputedStyle(document.querySelector('#editor-body-hint')).position === 'absolute';
           })()`), `${scenario}: one uninterrupted writing sheet, flat resting chrome, complete descriptions and one live status owner`);
 
-          // #1007 CHOICE-01 A: a quiet docked bar keeps “Bàn viết · Chỉnh sửa tác phẩm · Quản lý”
-          // on one line and one row with the save bar; nothing reserves width for a hidden action.
           if (state === 'clean' && scale === 100 && [1280, 1440].includes(width)) {
-            const header = await page.eval(`(() => {
-              const box = s => document.querySelector(s)?.getBoundingClientRect().toJSON();
-              const h1 = document.querySelector('#editor-heading');
-              const [back, heading, management, toolbar] = ['.vk-editor-heading__back', '#editor-heading', '#editor-work-actions-toggle', '#editor-toolbar'].map(box);
-              const lineHeight = parseFloat(getComputedStyle(h1).lineHeight);
-              const rows = [back, heading, management, toolbar];
-              return { back, heading, management, toolbar, lineHeight,
-                oneLine: heading.height <= lineHeight + 1,
-                sameRow: rows.every(Boolean) && Math.max(...rows.map(r => r.top)) < Math.min(...rows.map(r => r.bottom)),
-                ordered: Boolean(management) && back.right <= heading.left + 1 && heading.right <= management.left + 1 && management.right <= toolbar.left + 1 };
-            })()`);
-            check(header.oneLine && header.sameRow && header.ordered,
-              `${scenario}: #1007 AC-01 one-line screen heading shares the docked row with Back, Quản lý and the quiet save bar ${JSON.stringify(header)}`);
+            check(await page.eval(`(() => {
+              const [back, focus, menu] = ['#back-to-desk', '#editor-focus-toggle', '#editor-work-actions-toggle']
+                .map(s => document.querySelector(s).getBoundingClientRect());
+              return document.querySelector('#editor-heading').textContent === 'Chỉnh sửa bài viết' &&
+                back.right < focus.left && focus.right <= menu.left &&
+                Math.max(back.top, focus.top, menu.top) < Math.min(back.bottom, focus.bottom, menu.bottom);
+            })()`), `${scenario}: single row for Back, focus and menu, with a named screen`);
           }
 
           if (([1440, 1280, 390].includes(width) && scale <= 150) ||
@@ -4741,17 +4751,19 @@ async function editorChrome(page) {
               const options = document.querySelector('#work-options');
               const paper = document.querySelector('#editor-paper').getBoundingClientRect();
               const box = options.getBoundingClientRect();
-              const docked = getComputedStyle(options).getPropertyValue('--vk-editor-options-docked').trim() === '1';
-              return docked ? box.left > paper.right && Math.abs(box.top - paper.top) < 1 : box.top >= paper.bottom && Math.abs(box.left - paper.left) < 1;
-            })()`, `${scenario}: article options dock beside or below the paper`);
+              return innerWidth < 768 ? !options.checkVisibility() :
+                box.left > paper.right && Math.abs(box.top - paper.top) < 1 &&
+                Math.abs(box.width - (innerWidth >= 1024 ? 300 : 56)) < 1;
+            })()`, `${scenario}: drawer, rail or full paper`);
             await page.eval("window.__metadataQuery=document.querySelector('#work-tags-query')");
-            const wasOpen = await page.eval("document.querySelector('#work-options').open");
-            await page.eval("document.querySelector('#work-options-toggle').focus()");
+            const trigger = width >= 1024 ? 'work-options-toggle' : width < 768 ? 'editor-mobile-panel-toggle' : 'editor-rail-expand';
+            const wasOpen = await page.eval("document.querySelector('#editor-panel-content').open");
+            await page.eval(`document.getElementById('${trigger}').focus()`);
             await page.key('Enter');
-            check(await page.eval(`document.querySelector('#work-options').open !== ${wasOpen} && window.__metadataQuery===document.querySelector('#work-tags-query') && ${live}`),
+            check(await page.eval(`document.querySelector('#editor-panel-content').open !== ${wasOpen} && window.__metadataQuery===document.querySelector('#work-tags-query') && ${live}`),
               `${scenario}: options toggle without remounting the editor or tag search`);
-            await page.key('Space');
-            check(await page.eval(`document.querySelector('#work-options').open === ${wasOpen} && document.activeElement.id === 'work-options-toggle'`),
+            await page.key(wasOpen ? 'Space' : 'Escape');
+            check(await page.eval(`document.querySelector('#editor-panel-content').open === ${wasOpen} && document.activeElement.id === '${trigger}'`),
               `${scenario}: options restore their initial state with focus`);
           }
           if (width <= 390 && scale === 200) {
@@ -4775,9 +4787,9 @@ async function editorChrome(page) {
       new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
   };
   await geometry('clean');
-  await page.eval(`document.querySelector('#editor-save-details > summary').focus()`);
+  await page.eval(`document.querySelector('#editor-work-actions-toggle').focus()`);
   await page.key('Enter');
-  check(await page.eval(`document.querySelector('#editor-save-details').open && document.querySelector('#editor-save-details').textContent.includes('phiên bản 2') && document.querySelector('#editor-save-details').textContent.includes('trên máy chủ') && !document.querySelector('#editor-save-details').textContent.includes('Đã lưu trên máy') && !document.querySelector('#editor-save-details').textContent.includes('tự động') && getComputedStyle(document.querySelector('#editor-toolbar')).position==='static' && ${live}`), 'native tools expand in document flow and state server truth without device/autosave claims');
+  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.querySelector('#editor-save-details').textContent.includes('phiên bản 2') && document.querySelector('#editor-save-details').textContent.includes('trên máy chủ') && !document.querySelector('#editor-save-details').textContent.includes('Đã lưu trên máy') && !document.querySelector('#editor-save-details').textContent.includes('tự động') && getComputedStyle(document.querySelector('#editor-toolbar')).position==='static' && ${live}`), 'work menu gives server version without device or autosave claims');
   await page.key('Enter');
   // Clean activation, clean Ctrl/Cmd+S and clean title Enter must never issue a redundant PUT.
   let cleanWrites = 0;
@@ -4785,14 +4797,15 @@ async function editorChrome(page) {
     if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent' && message.params.request.method === 'PUT') cleanWrites++;
   };
   page.cdp.listeners.push(cleanPutListener);
-  await page.click('#save-slot .vk-save-slot__readout');
+  await page.click('#editor-work-actions-toggle');
+  await page.key('Escape');
   await page.eval(`document.querySelector('#draft-title').focus()`);
   await page.key('Enter');
   await page.key('s', page.mod);
   await sleep(200);
   page.cdp.listeners = page.cdp.listeners.filter((item) => item !== cleanPutListener);
   check(cleanWrites === 0 && (await page.status()) === 'saved', 'clean save slot, clean Ctrl/Cmd+S and clean title Enter issue zero PUT writes');
-  await page.eval("document.querySelector('#editor-save-details > summary').focus()");
+  await page.eval("document.querySelector('#editor-work-actions-toggle').focus()");
   await page.key('Tab');
   check(await page.eval("document.activeElement.id === 'draft-title' && !document.querySelector('#preview, #draft-preview')"),
     'Tab moves from the closed save details to the title without a standalone preview');
@@ -4835,12 +4848,14 @@ async function editorChrome(page) {
   await page.eval(`document.querySelector('.cm-content').dispatchEvent(new KeyboardEvent('keydown', {key:'s',ctrlKey:true,isComposing:true,bubbles:true,cancelable:true}))`);
   check((await page.status()) === 'unsaved', 'composing shortcut never saves a partial syllable (synthetic guard check)');
   check(!await page.eval(`Boolean(document.querySelector('.vk-editor-help'))`), 'quiet editor removes long line-break writing help');
-  // Editor R4 keeps Save and its native details adjacent in the dirty toolbar.
+  // Desktop R5 places the writing-focus toggle between Save and the work menu.
   await page.eval(`document.querySelector('#save').focus()`);
   await page.key('Tab');
+  check(await page.eval("document.activeElement.id === 'editor-focus-toggle'"), 'Tab from Save reaches writing focus');
+  await page.key('Tab');
   check(await page.eval(`!document.querySelector('#preview, #draft-preview') &&
-    document.activeElement.matches('#editor-save-details > summary') && document.activeElement.checkVisibility()`),
-    'dirty editor Tab goes directly from Save to visible tools with no standalone preview');
+    document.activeElement.matches('#editor-work-actions-toggle') && document.activeElement.checkVisibility()`),
+    'dirty editor Tab reaches visible tools with no standalone preview');
   await page.key('Tab');
   check(await page.eval(`document.activeElement.id==='draft-title'`), 'dirty closed Thêm reaches the native title directly');
   await page.key('Tab');
@@ -4885,23 +4900,23 @@ async function editorChrome(page) {
   }
   await setEditorScene(page, { width: 1440, height: 900, scale: 100, theme: 'light' });
   check(await page.eval(`document.querySelector('#editor-save-details').textContent.includes('chưa rõ') &&
-    !document.querySelector('#editor-save-details').open && !document.querySelector('#editor-save-details').contains(document.querySelector('#save')) &&
+    !document.querySelector('#editor-work-actions').matches(':popover-open') && !document.querySelector('#editor-save-details').contains(document.querySelector('#save')) &&
     !document.querySelector('#export-failed')`), 'retry stays in the toolbar and uncertain save details remain available');
-  await page.click('#editor-save-details > summary');
-  check(await page.eval(`document.querySelector('#editor-save-details').open && document.querySelector('#editor-save-details').textContent.includes('chưa có bản khôi phục tự động') && ${live}`), 'pointer opens truthful native failure detail without remounting the editor');
+  await page.click('#editor-work-actions-toggle');
+  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.querySelector('#editor-save-details').textContent.includes('chưa có bản khôi phục tự động') && ${live}`), 'pointer opens truthful native failure detail without remounting the editor');
   await page.key('Space');
-  check(await page.eval(`!document.querySelector('#editor-save-details').open && document.activeElement.matches('#editor-save-details > summary')`), 'Space closes native detail while retaining its trigger focus');
+  check(await page.eval(`!document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.matches('#editor-work-actions-toggle')`), 'Space closes native detail while retaining its trigger focus');
   await page.viewport(320);
-  await page.eval(`document.documentElement.style.fontSize='200%';document.querySelector('#editor-save-details > summary').scrollIntoView({block:'center'})`);
-  const detailPoint = await page.eval(`(() => {const r=document.querySelector('#editor-save-details > summary').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+  await page.eval(`document.documentElement.style.fontSize='200%';document.querySelector('#editor-work-actions-toggle').scrollIntoView({block:'center'})`);
+  const detailPoint = await page.eval(`(() => {const r=document.querySelector('#editor-work-actions-toggle').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
   await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{...detailPoint,id:1}]});
   await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
-  await page.waitFor(`document.querySelector('#editor-save-details').open`, 'touch opens failure detail');
+  await page.waitFor(`document.querySelector('#editor-work-actions').matches(':popover-open')`, 'touch opens failure detail');
   check(await page.eval(`document.documentElement.scrollWidth<=innerWidth && ${live}`), 'native recovery detail supports touch and complete 200% text at 320px without losing the editor');
   await page.capture('editor-failure-detail-touch-320-200-light');
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
-  await page.eval(`document.querySelector('#editor-save-details').open=false;document.documentElement.style.fontSize=''`);
+  await page.eval(`document.querySelector('#editor-work-actions').hidePopover();document.documentElement.style.fontSize=''`);
   await page.viewport(1440);
   // CodeMirror only mounts the visible lines. Read its document across viewport changes.
   const source = "document.querySelector('.cm-content').cmTile.root.view.state.doc.toString()";
@@ -5151,7 +5166,7 @@ async function editorChrome(page) {
   await page.click('#save');
   await page.waitStatus('saved');
 
-  // Verify dirty -> pending -> saved keyboard handoff keeps focus on save-details summary cleanly
+  // Verify dirty -> pending -> saved keyboard handoff to the work menu trigger
   // without leaking focus to <body>, and Ctrl/Cmd+S from body preserves CodeMirror focus.
   await gate.enable();
   await page.eval(`window.__afterReloadEditor = document.querySelector('.cm-editor')`);
@@ -5163,8 +5178,8 @@ async function editorChrome(page) {
   await page.waitStatus('saving');
   await gate.release(handoffReq);
   await page.waitStatus('saved');
-  await page.waitFor(`document.activeElement?.matches('#editor-save-details > summary')`, 'focus moves cleanly to save details summary when #save hides on clean');
-  check(await page.eval(`document.querySelector('#save') === null && document.activeElement?.matches('#editor-save-details > summary') && document.activeElement.checkVisibility() && !document.querySelector('#editor-save-details').open`), 'keyboard save dirty -> pending -> saved hands focus to visible closed tools');
+  await page.waitFor(`document.activeElement?.matches('#editor-work-actions-toggle')`, 'save acknowledgement moves focus to the work menu trigger');
+  check(await page.eval(`document.querySelector('#save') === null && document.activeElement?.matches('#editor-work-actions-toggle') && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'keyboard save dirty -> pending -> saved hands focus to visible closed tools');
   // Reflow can move the destination to a new row: check actual clipping/hit testing,
   // not only activeElement, in a narrow enlarged-text short viewport.
   await setEditorScene(page, {width:320,height:420,scale:200,theme:'dark'});
@@ -5172,21 +5187,20 @@ async function editorChrome(page) {
   await page.click('#save');
   const narrowAck = await gate.next();
   await gate.release(narrowAck); await page.waitStatus('saved');
-  await page.waitFor(`document.activeElement.matches('#editor-save-details > summary')`, 'narrow ACK destination');
-  const narrowFocus = await editorTarget(page, '#editor-save-details > summary');
-  check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-save-details').open`), '320x420/text200 ACK hands off to a fully visible closed tools trigger');
+  await page.waitFor(`document.activeElement.matches('#editor-work-actions-toggle')`, 'narrow ACK destination');
+  const narrowFocus = await editorTarget(page, '#editor-work-actions-toggle');
+  check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open')`), '320x420/text200 ACK hands off to a fully visible closed tools trigger');
   await captureEditorScene(page, 'paper-ack-focus', {width:320,height:420,scale:200,theme:'dark'}, {action:narrowFocus});
   await setEditorScene(page, {width:1440,height:900,scale:100,theme:'light'});
-  // An already open native disclosure remains open through ACK; the same visible
-  // summary is safe in both states. No auto-open or hidden nested focus destination.
+  // A keyboard save should keep an open menu and hand focus back to its trigger.
   await page.key('Space');
   await page.typeInBody(' Lưu khi công cụ còn mở.');
   await page.eval(`document.querySelector('#save').focus()`);
   await page.key('Enter');
   await gate.release(await gate.next());
   await page.waitStatus('saved');
-  await page.waitFor(`document.activeElement.matches('#editor-save-details > summary')`, 'open-tools ACK focus');
-  check(await page.eval(`document.querySelector('#editor-save-details').open && document.activeElement.checkVisibility()`), 'save ACK retains open tools and focuses its live summary');
+  await page.waitFor(`document.activeElement.matches('#editor-work-actions-toggle')`, 'open-tools ACK focus');
+  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.checkVisibility()`), 'save ACK retains open tools and focuses the work menu trigger');
   await page.key('Space');
   await page.eval(`document.querySelector('.cm-content').focus()`);
   await page.typeInBody(' Giữ con trỏ.');
@@ -5291,7 +5305,7 @@ async function editorChrome(page) {
   await page.eval(`document.querySelector('#draft-title').focus(); window.__newDraftTitle=document.activeElement`);
   await disposedGate.release(disposedAck);
   await sleep(700);
-  check(nextWork!==disposedWork && await page.eval(`location.pathname==='/ban-viet/${nextWork}' && document.activeElement===__newDraftTitle && document.activeElement.checkVisibility() && !document.querySelector('#editor-save-details').open`), 'disposed draft late ACK cannot steal title focus or open tools in a new draft');
+  check(nextWork!==disposedWork && await page.eval(`location.pathname==='/ban-viet/${nextWork}' && document.activeElement===__newDraftTitle && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal title focus or open tools in a new draft');
   await disposedGate.disable();
   // The rest of mainPhase uses the desktop rail after opening a fresh reader document.
   await page.viewport(1440);
@@ -5439,10 +5453,14 @@ async function writingFocusLayout(page, markdown) {
       Math.abs(paper.left + paper.right - document.documentElement.clientWidth) < 2 &&
       !document.querySelector('#navigation').checkVisibility() && !__focusOptions.checkVisibility() &&
       !document.querySelector('#editor-markdown-toolbar')?.checkVisibility() &&
-      !document.querySelector('#editor-work-actions-toggle') &&
-      document.querySelector('${toggle}').textContent.trim() === 'Thoát tập trung' &&
+      document.querySelector('#editor-work-actions-toggle').checkVisibility() &&
+      document.querySelector('${toggle}').getAttribute('aria-label') === 'Thoát tập trung' &&
       document.querySelector('#save').checkVisibility();
-  })()`) && await source() === raw, '#1077 Enter centers the same selected manuscript and keeps save available');
+  })()`) && await source() === raw, '#1077 Enter centers the same selected manuscript and keeps save available ' +
+    JSON.stringify(await page.eval(`({intact: ${intact}, focused: __focusView.hasFocus,
+      paper: document.querySelector('#editor-paper').getBoundingClientRect().toJSON(), width: innerWidth,
+      focus: document.querySelector('#editor-focus-toggle').getAttribute('aria-pressed'),
+      chrome: ['#navigation', '#editor-markdown-toolbar', '#work-options'].map(s => document.querySelector(s)?.checkVisibility())})`)));
   if (markdown) {
     await page.click('#back-to-desk');
     await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
@@ -5451,7 +5469,7 @@ async function writingFocusLayout(page, markdown) {
   }
   await page.click(toggle);
   check(await page.eval(`${intact} && document.querySelector('#navigation').checkVisibility() &&
-    __focusOptions.checkVisibility() && document.querySelector('${toggle}').textContent.trim() === 'Tập trung' &&
+    __focusOptions.checkVisibility() && document.querySelector('${toggle}').getAttribute('aria-label') === 'Tập trung' &&
     Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility()) === ${markdown}`) &&
     await source() === raw, '#1077 exit restores tools without replacing the view, selection or options');
   await page.eval('delete window.__focusView; delete window.__focusOptions');
@@ -5479,7 +5497,7 @@ async function editorPhase(page) {
   const runtime = await page.eval(`performance.getEntriesByType('resource').find((e) => e.name.endsWith('/pkg/vink-editor.js'))?.responseStatus ?? null`);
   const runtimeType = await page.eval(`fetch('/pkg/vink-editor.js').then((r) => r.headers.get('content-type'))`);
   check(runtime === 200 && /javascript/.test(runtimeType), `editor runtime loaded from /pkg/vink-editor.js (${runtimeType})`);
-  check(await page.eval(`document.getElementById(document.querySelector('.cm-content').getAttribute('aria-labelledby'))?.textContent === 'Nội dung'`), 'text box is named by the visible “Nội dung” label');
+  check(await page.eval(`document.getElementById(document.querySelector('.cm-content').getAttribute('aria-labelledby'))?.textContent === 'Nội dung bài viết'`), 'text box is named by “Nội dung bài viết”');
   check(await page.eval(`document.activeElement?.name === 'title'`), 'a new, empty draft starts with focus on its title');
   check(await page.eval(`document.querySelector('textarea[name=title]').maxLength === 200`), 'title input keeps the API limit of 200');
 
@@ -5809,14 +5827,9 @@ async function deskRefusesLossyOpen(page) {
 
 // #256/#257/#262 + nut-gui-luu: Markdown format choice, single-editor Live Preview,
 // AST Mục lục (Cách 1), Send/Save state icon transitions and conversion dialog.
-// Editor R4 (#475) docks the outline at 50rem of available editor content.
+// The R5 drawer docks only in the desktop viewport tier.
 async function outlineNeedsSheet(page) {
-  return page.eval(`(() => {
-    const editor = document.querySelector('.vk-desk--editor');
-    const style = getComputedStyle(editor);
-    const width = editor.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    return width < 50 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-  })()`);
+  return page.eval('innerWidth < 1024');
 }
 
 async function markdownLivePreviewAndFormatPicker(page) {
@@ -5834,7 +5847,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.eval(`window.__mdView = ${cmView}; true`);
   await writingFocus(page, { check, setEditorScene, shift: SHIFT, format: 'markdown' });
 
-  const sample = '# Tiếng mưa qua hiên\n\n## Hiên nhà\n\nMái ngói **gạch ướt** và *thưa dần* bên [Vink](https://vink.vn).\n\nĐoạn văn thường giữ nguyên.\n\n```\n# Không phải heading\n```\n';
+  const sample = '# Tiếng mưa qua hiên\n\n##   Hiên nhà\n\nMái ngói **gạch ướt** và *thưa dần* bên [Vink](https://vink.vn).\n\nĐoạn văn thường giữ nguyên.\n\n```\n# Không phải heading\n```\n';
   await page.typeInBody(sample);
   await page.waitStatus('unsaved');
 
@@ -5896,15 +5909,32 @@ async function markdownLivePreviewAndFormatPicker(page) {
   // #256 Live Preview: reveal ## when caret enters H2 line, hide when moving back to paragraph.
   await page.eval(`(() => {
     const v = ${cmView};
-    const pos = v.state.doc.line(3).from + 4;
+    const pos = v.state.doc.line(3).from + 6;
     v.focus();
     v.dispatch({ selection: { anchor: pos } });
   })()`);
   await page.waitFor(`(() => {
     const lines = [...document.querySelectorAll('.cm-line')];
     const h2 = lines.find(l => l.textContent.includes('Hiên nhà'));
-    return Boolean(h2?.classList.contains('cm-writing-h2')) && [...(h2?.querySelectorAll('.cm-markdown-marker') || [])].some(m => m.textContent === '##');
+    return Boolean(h2?.classList.contains('cm-writing-h2')) && [...(h2?.querySelectorAll('.cm-markdown-marker') || [])].some(m => m.textContent.trimEnd() === '##');
   })()`, 'caret in H2 reveals ## marker');
+  await page.waitFor("!document.querySelector('#work-options').getAnimations().length", 'paper width settles');
+  const headingX = await page.eval(`(() => {
+    const v = ${cmView}, mark = document.querySelector('.cm-writing-h2 .cm-heading-marker');
+    const r = mark.getBoundingClientRect();
+    if (!mark.contains(document.elementFromPoint(r.left + 2, r.top + r.height / 2))) return null;
+    return v.coordsAtPos(v.state.doc.line(3).from + mark.textContent.length, 1)?.left;
+  })()`);
+  check(Number.isFinite(headingX) && await page.eval("document.querySelector('#md-heading-tool').getAttribute('aria-pressed') === 'true'"),
+    'the editable prefix is reachable and the toolbar follows the caret');
+  await page.eval("document.querySelector('#editor-tab-options').focus()");
+  await page.waitFor("!document.querySelector('.cm-heading-marker')", 'blur hides heading prefix');
+  const blurredHeading = await page.eval(`(() => {
+    const v = ${cmView}, pos = v.state.doc.line(3).from + 5;
+    return { x: v.coordsAtPos(pos, 1).left, caret: v.state.selection.main.head - pos };
+  })()`);
+  check(Math.abs(blurredHeading.x - headingX) < 1 && blurredHeading.caret === 1,
+    'extra spaces in a heading do not shift the text or selection on blur ' + JSON.stringify({ headingX, blurredHeading }));
 
   await page.eval(`(() => {
     const v = ${cmView};
@@ -5920,6 +5950,18 @@ async function markdownLivePreviewAndFormatPicker(page) {
 
   // Toolbar formatting buttons (B, I, Link, H menu), Undo/Redo & IME composition on the same EditorView.
   const beforeFmt = await page.eval(`${cmView}.state.doc.toString()`);
+  for (const [key, button] of [['b', 'bold'], ['i', 'italic'], ['k', 'link']]) {
+    await page.eval(`(() => {
+      const v = ${cmView}, line = v.state.doc.line(7);
+      v.focus();
+      v.dispatch({ selection: { anchor: line.from, head: line.from + 4 } });
+    })()`);
+    await page.key(key, page.mod);
+    check(await page.eval(`${cmView}.hasFocus && document.querySelector('#md-${button}[aria-pressed=true]') !== null &&
+      ${cmView}.state.doc.toString() !== ${JSON.stringify(beforeFmt)}`), button + ' shortcut keeps focus and updates the toolbar');
+    await page.key('z', page.mod);
+    await page.waitFor(`${cmView}.state.doc.toString() === ${JSON.stringify(beforeFmt)}`, 'undo ' + button + ' shortcut');
+  }
   await page.eval(`(() => {
     const v = ${cmView};
     const line = v.state.doc.line(7);
@@ -5927,7 +5969,8 @@ async function markdownLivePreviewAndFormatPicker(page) {
     v.dispatch({ selection: { anchor: line.from, head: line.from + 4 } });
   })()`);
   await page.click('#md-bold');
-  await page.waitFor(`${cmView}.state.doc.toString().includes('**Đoạn**')`, '#md-bold wraps selection');
+  await page.waitFor(`${cmView}.state.doc.toString().includes('**Đoạn**') && ${cmView}.hasFocus &&
+    document.querySelector('#md-bold[aria-pressed=true]')`, '#md-bold wraps selection and keeps focus');
   await new Promise(r => setTimeout(r, 600));
   await page.click('#md-heading-tool');
   await page.waitFor(`document.querySelector('#md-heading-menu')`, 'heading menu opens');
@@ -5952,8 +5995,30 @@ async function markdownLivePreviewAndFormatPicker(page) {
   }
 
   // #257 Mục lục Cách 1: AST headings, fenced code excluded, click jump without dirtying, responsive & Escape.
-  await page.click('#outline-toggle');
-  await page.waitFor(`document.querySelector('#editor-outline-panel')`, 'Mục lục panel opens');
+  await openPanel(page);
+  await page.click('#work-options-toggle');
+  await page.waitFor("document.activeElement.id === 'editor-rail-expand' && document.querySelector('#work-options').dataset.panelState === 'rail'", 'collapse returns focus to rail');
+  await page.key('Enter');
+  await page.waitFor("document.activeElement.id === 'work-options-toggle'", 'expand restores drawer focus');
+  await page.waitFor("!document.querySelector('#work-options').getAnimations().length", 'expanded drawer settles');
+  // A focused hint must follow the control while the text preference changes.
+  try {
+    for (const scale of [150, 200]) {
+      await page.eval(`document.documentElement.dataset.text = '${scale}'`);
+      await editorLayoutReady(page);
+      check(await page.eval(`(() => {
+        const trigger = document.querySelector('#work-options-toggle');
+        const r = trigger.getBoundingClientRect();
+        const hint = document.querySelector('#panel-collapse-tooltip').getBoundingClientRect();
+        return document.activeElement === trigger && hint.width > 0 && hint.left >= 0 &&
+          hint.right <= document.documentElement.clientWidth &&
+          trigger.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      })()`), 'panel hint and collapse target fit after text scaling to ' + scale);
+    }
+  } finally {
+    await page.eval('delete document.documentElement.dataset.text');
+  }
+  await openPanel(page, 'outline');
   const outlineItems = await page.eval(`[...document.querySelectorAll('.vk-editor-outline__item')].map(el => {
     const btn = el.closest('button');
     const cs = btn ? getComputedStyle(btn) : null;
@@ -5975,11 +6040,11 @@ async function markdownLivePreviewAndFormatPicker(page) {
     && outlineItems[1].weight === '600',
     `Mục lục Cách 1 renders Literata title + semibold H2 and skips code-fence # (${JSON.stringify(outlineItems)})`);
 
-  await page.click('#editor-outline-panel button:has(.vk-editor-outline__item--h2)');
+  await page.click('#editor-panel-outline button:has(.vk-editor-outline__item--h2)');
   await page.waitFor(`(() => {
-    const active = document.querySelector('#editor-outline-panel [aria-current="location"] .vk-editor-outline__item');
+    const active = document.querySelector('#editor-panel-outline [aria-current="location"] .vk-editor-outline__item');
     const h2Line = [...document.querySelectorAll('.cm-line')].find(l => l.textContent.includes('Hiên nhà'));
-    return active?.textContent.trim() === 'Hiên nhà' && [...(h2Line?.querySelectorAll('.cm-markdown-marker') || [])].some(m => m.textContent === '##');
+    return active?.textContent.trim() === 'Hiên nhà' && [...(h2Line?.querySelectorAll('.cm-markdown-marker') || [])].some(m => m.textContent.trimEnd() === '##');
   })()`, 'outline item click jumps caret, reveals ##, and highlights active heading');
   check((await page.status()) === 'saved', 'jumping through outline never marks draft dirty');
 
@@ -5990,18 +6055,19 @@ async function markdownLivePreviewAndFormatPicker(page) {
       }))))) {
       await page.viewport(scene.width, 900);
       await page.eval(`document.documentElement.dataset.text = '${scene.scale}'; document.documentElement.dataset.theme = '${scene.theme}'; new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+      await openPanel(page, 'outline');
       const overlay = await outlineNeedsSheet(page);
       if (scene.width === 320 || (scene.width === 1440 && scene.scale === '100')) {
         check(overlay === (scene.width === 320), `outline matrix covers compact and docked layouts at ${scene.width}/${scene.scale}`);
       }
-      await page.waitFor(`document.querySelector('#editor-outline-panel[open]')?.matches(':modal') === ${overlay}`,
+      await page.waitFor(`document.querySelector('#editor-panel-content[open]')?.matches(':modal') === ${overlay}`,
         `outline switches between sheet and sidebar at ${scene.width}/${scene.scale}/${scene.theme}`);
       const layout = await page.eval(`(() => {
-        const panel = document.querySelector('#editor-outline-panel');
+        const panel = document.querySelector('#editor-panel-content');
         return {
           overflow: document.documentElement.scrollWidth > innerWidth,
           pos: panel ? getComputedStyle(panel).position : null,
-          besidePaper: panel?.closest('.vk-editor-side') != null &&
+          besidePaper: panel?.closest('#work-options') != null &&
             panel.getBoundingClientRect().left >= document.querySelector('#editor-paper').getBoundingClientRect().right,
           modal: panel?.matches(':modal'),
           role: panel?.getAttribute('role'),
@@ -6010,7 +6076,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
       })()`);
       check(!layout.overflow && layout.rootFont === 16 * Number(scene.scale) / 100 &&
         (overlay ? layout.pos === 'fixed' && layout.modal && layout.role === null
-          : layout.pos === 'static' && layout.besidePaper && !layout.modal && layout.role === 'complementary'),
+          : layout.pos === 'static' && layout.besidePaper && !layout.modal && layout.role === 'group'),
         `Markdown + Mục lục scene ${scene.width}/${scene.scale}/${scene.theme} has no horizontal overflow (${JSON.stringify(layout)})`);
       if ((scene.width === 320 && scene.scale === '200' && scene.theme === 'dark') ||
           (scene.width === 1440 && scene.scale === '100' && scene.theme === 'light') ||
@@ -6018,21 +6084,28 @@ async function markdownLivePreviewAndFormatPicker(page) {
         await page.waitFor(APPEARANCE_SETTLED, 'outline theme and highlight colors settled');
         await textContrast(page, scene.theme, 'outline');
         await page.capture('markdown-outline-' + [scene.width, scene.scale, scene.theme].join('-'), {
-          scenario: 'markdown-outline', target: '#editor-outline-title', boundary: 'Chrome, seeded private draft',
+          scenario: 'markdown-outline', target: '#editor-tab-outline', boundary: 'Chrome, seeded private draft',
           textScaleLane: 'dom-override-geometry-only',
         });
       }
     }
-    await page.waitFor(`document.querySelector('#editor-outline-panel:modal')?.contains(document.activeElement)`,
+    await page.viewport(390, 844);
+    await openPanel(page, 'outline');
+    await page.waitFor(`document.querySelector('#editor-panel-content:modal')?.contains(document.activeElement)`,
       'the compact outline takes focus when it becomes a modal sheet');
-    check(await page.eval(`Boolean(document.querySelector('#editor-outline-panel li > ul > li button'))`),
+    check(await page.eval(`Boolean(document.querySelector('#editor-panel-outline li > ul > li button'))`),
       'H2 is a nested list item of the first H1 for assistive technology');
     await page.key('Tab');
-    check(await page.eval(`document.querySelector('#editor-outline-panel').contains(document.activeElement)`),
+    check(await page.eval(`document.querySelector('#editor-panel-content').contains(document.activeElement)`),
       'Tab stays inside the outline sheet');
+    check(await page.eval("document.activeElement.id === 'work-options-toggle' && !document.querySelector('#panel-collapse-tooltip').hidden"),
+      'Tab reaches the collapse button and its tooltip');
     await page.key('Escape');
-    await page.waitFor(`!document.querySelector('#editor-outline-panel') && document.activeElement?.id === 'outline-toggle'`,
-      'Escape closes mobile Mục lục sheet and restores focus to #outline-toggle');
+    check(await page.eval("document.querySelector('#panel-collapse-tooltip').hidden && document.querySelector('#editor-panel-content:modal')"),
+      'Escape dismisses the tooltip before the sheet');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#editor-panel-content').open && document.activeElement?.id === 'editor-mobile-panel-toggle'`,
+      'Escape closes mobile Mục lục sheet and restores focus to the panel trigger');
   } finally {
     await page.viewport(1440, 900);
     await page.eval(`delete document.documentElement.dataset.text; document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)`);
@@ -6040,7 +6113,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
 
   const beforeLongTitle = await page.draft(workId);
   await page.eval(`(() => { const v = ${cmView}; window.__sourceBeforeLong = v.state.doc.toString(); v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'# ' + 'ế'.repeat(201)}}); })()`);
-  await page.eval(`(() => { const s = document.querySelector('#editor-format-select'); s.focus(); s.value = 'default'; s.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+  await previewFormat(page, 'Mặc định');
   await page.waitFor(`document.querySelector('#format-convert-dialog[open] [role=alert]')?.textContent.includes('200') && document.querySelector('#format-convert-apply')?.getAttribute('aria-disabled') === 'true'`,
     '201-scalar first H1 blocks conversion with a visible repair instruction');
   await page.key('Escape');
@@ -6051,16 +6124,16 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.eval(`(() => { const v = ${cmView}; v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'# ' + ${JSON.stringify(longConvertedTitle)} + '\\n\\n' + window.__sourceBeforeLong}}); })()`);
 
   // #262 Format switcher: preview dialog Cancel resets select cleanly; Apply persists Default cleanly on same EditorView.
-  await page.eval(`(() => { const s = document.querySelector('#editor-format-select'); s.focus(); s.value = 'default'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await previewFormat(page, 'Mặc định');
   await page.waitFor(`document.querySelector('#format-convert-dialog')?.open === true`, 'format conversion preview opens');
   check(await page.eval(`document.querySelector('#format-convert-dialog').textContent.includes(${JSON.stringify(longConvertedTitle)})`),
     'format conversion preview shows converted title');
   await page.key('Escape');
   await page.waitFor(`!document.querySelector('#format-convert-dialog')?.open`, 'cancel closes format conversion dialog');
-  check(await page.eval(`document.activeElement?.id === 'editor-format-select' && document.querySelector('#editor-format-select').value === 'markdown' && document.querySelector('.vk-editor')?.dataset.format === 'markdown' && window.__mdView === ${cmView}`),
+  check(await page.eval(`document.activeElement?.matches('#editor-format-group input[type=radio]') && document.querySelector('#editor-format-group :checked').value === 'markdown' && document.querySelector('.vk-editor')?.dataset.format === 'markdown' && window.__mdView === ${cmView}`),
     'canceling conversion resets select and keeps Markdown EditorView untouched');
 
-  await page.eval(`(() => { const s = document.querySelector('#editor-format-select'); s.value = 'default'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await previewFormat(page, 'Mặc định');
   await page.waitFor(`document.querySelector('#format-convert-dialog')?.open === true`, 'reopen format conversion dialog');
   const ack = new SaveGate(page, 'Response');
   try {
@@ -6081,7 +6154,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.waitFor(`${EDITOR_READY} && document.querySelector('#draft-title') && document.documentElement.dataset.hydrated === 'true'`, 'converted Default editor reloads');
   check(await page.eval(`document.querySelector('#draft-title').value === ${JSON.stringify(longConvertedTitle)} && document.querySelector('.vk-editor').dataset.format === 'default'`), 'long converted title survives reload');
   await page.eval(`window.__mdView = ${cmView}; true`);
-  const chooseMarkdown = () => page.eval(`(() => { const s = document.querySelector('#editor-format-select'); s.focus(); s.value = 'markdown'; s.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+  const chooseMarkdown = () => previewFormat(page, 'Markdown');
   // Establish a newer server version after preview, without changing the open editor.
   await chooseMarkdown();
   await page.waitFor(`document.querySelector('#format-convert-dialog')?.open`, 'conversion pending author confirmation');
@@ -6146,24 +6219,26 @@ async function markdownLivePreviewAndFormatPicker(page) {
       await chooseTextSize(page, scale);
       await page.viewport(1023, 900);
       await page.goto(`${args.base}/ban-viet/${closingWork}`);
-      await page.waitFor(`${EDITOR_READY} && document.querySelector('#outline-toggle')`, 'saved Markdown opens with the chosen text preference');
-      await page.click('#outline-toggle');
+      await page.waitFor(`${EDITOR_READY} && document.querySelector('#editor-tab-outline')`, 'saved Markdown opens with the chosen text preference');
+      await openPanel(page, 'outline');
       for (const width of [1023, 1024]) {
         await page.viewport(width, 900);
         const modal = await outlineNeedsSheet(page);
         await page.waitFor(`(() => {
-          const root = document.documentElement, panel = document.querySelector('#editor-outline-panel[open]');
+          const root = document.documentElement, panel = document.querySelector('#editor-panel-content[open]');
           const expectedText = ${scale === 150 ? "'150'" : 'undefined'};
           return root.dataset.text === expectedText && !root.style.fontSize &&
             getComputedStyle(root).fontSize === '${16 * scale / 100}px' && root.scrollWidth <= innerWidth &&
             panel && panel.matches(':modal') === ${modal} &&
             getComputedStyle(panel).position === '${modal ? 'fixed' : 'static'}' &&
-            panel.getAttribute('role') === ${modal ? 'null' : "'complementary'"};
+            panel.getAttribute('role') === ${modal ? 'null' : "'group'"};
         })()`, `Mục lục at ${width}px with the app's ${scale}% text preference`);
       }
       if (scale === 150) {
+        await page.viewport(390, 844);
+        await openPanel(page, 'outline');
         await page.key('Escape');
-        await page.waitFor(`!document.querySelector('#editor-outline-panel') && document.activeElement?.id === 'outline-toggle'`,
+        await page.waitFor(`!document.querySelector('#editor-panel-content').open && document.activeElement?.id === 'editor-mobile-panel-toggle'`,
           'Escape returns focus to Mục lục at Lớn 150%');
       }
       await page.viewport(1440);
@@ -6230,7 +6305,7 @@ async function checkTopicPickerLayout(page) {
       for (const theme of ['light', 'dark']) {
         const scene = { width, height: 900, scale, theme };
         await setEditorScene(page, scene);
-        if (!await page.eval("document.querySelector('#work-options').open")) await page.click('#work-options-toggle');
+        await openPanel(page);
         await page.eval("document.querySelector('#work-tags-query-toggle').scrollIntoView({block:'center'})");
         const paper = await page.eval("document.querySelector('.vk-editor-paper').getBoundingClientRect().toJSON()");
         await openTopicPicker(page);
@@ -6271,7 +6346,7 @@ async function checkTopicPickerLayout(page) {
   await page.viewport(original.width, original.height);
   await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.font)};
     ${original.theme ? 'document.documentElement.dataset.theme = ' + JSON.stringify(original.theme) : 'delete document.documentElement.dataset.theme'}`);
-  await page.waitFor("document.querySelector('#work-options').open", 'restore docked writing options');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'restore docked writing options');
 }
 
 async function checkTopicSearchRecovery(page) {
@@ -6340,15 +6415,15 @@ async function draftTags(page, workId) {
   await page.eval(`document.querySelector('.cm-editor').__vinkTagsView = 'kept'`);
   const view = `document.querySelector('.cm-editor')?.__vinkTagsView === 'kept' && document.querySelectorAll('.cm-editor').length === 1`;
   const bodyBefore = await page.body();
-  await page.waitFor("document.querySelector('#work-options').open", 'desktop options open by default');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'desktop options open by default');
   await page.click('#work-options-toggle');
-  check(await page.eval("!document.querySelector('#work-options').open && document.querySelector('#work-tags-form-select').value === ''"),
+  check(await page.eval("!document.querySelector('#editor-panel-content').open && document.querySelector('#work-tags-form-select').value === ''"),
     'collapsed options retain the mounted initial selection');
-  await page.eval(`window.__tagQuery = document.querySelector('#work-tags-query'); document.querySelector('#work-options-toggle').focus()`);
+  await page.eval(`window.__tagQuery = document.querySelector('#work-tags-query'); document.querySelector('#editor-rail-expand').focus()`);
   await page.key('Enter');
-  check(await page.eval(`document.querySelector('#work-options').open && window.__tagQuery===document.querySelector('#work-tags-query') && ${view}`), 'Enter opens the existing TagSelector in place');
+  check(await page.eval(`document.querySelector('#editor-panel-content').open && window.__tagQuery===document.querySelector('#work-tags-query') && ${view}`), 'Enter opens the existing TagSelector in place');
   await page.key('Space');
-  check(await page.eval(`!document.querySelector('#work-options').open && document.activeElement.matches('#work-options-toggle') && ${view}`), 'Space closes metadata without losing focus, selector or EditorView');
+  check(await page.eval(`!document.querySelector('#editor-panel-content').open && document.activeElement.matches('#editor-rail-expand') && ${view}`), 'Space closes metadata without losing focus, selector or EditorView');
   await page.key('Enter');
 
   // A metadata-only change is unsaved work: the toolbar says so and leaving is held.
@@ -6359,14 +6434,14 @@ async function draftTags(page, workId) {
   await waitTagStatus(page, 'unsaved');
   check((await page.status()) === 'unsaved', 'the toolbar status covers a tag-only change');
   await page.click('#work-options-toggle');
-  check(await page.eval(`!document.querySelector('#work-options').open && document.querySelector('#work-tags-form-select').selectedOptions[0].textContent.trim() === 'Tản văn'`), 'closing options retains the mounted unsaved selection');
+  check(await page.eval(`!document.querySelector('#editor-panel-content').open && document.querySelector('#work-tags-form-select').selectedOptions[0].textContent.trim() === 'Tản văn'`), 'closing options retains the mounted unsaved selection');
   await page.click('#navigation-primary a[href="/"]');
   await page.waitFor(`document.querySelector('[data-testid=leave-editor]').open`, 'leave dialog for a tag-only change');
   check((await page.eval(`document.querySelector('#leave-editor-context').textContent`)).includes('Thẻ đã chọn'), 'the dialog names the unsaved tags');
   await page.key('Escape');
   await page.waitFor(`!document.querySelector('[data-testid=leave-editor]').open`, 'stayed');
   check((await page.eval(`location.pathname`)) === editorPath, 'a tag-only change held the navigation');
-  check(await page.eval(`!document.querySelector('#work-options').open && document.activeElement.matches('#work-options-toggle')`), 'staying returns focus to the visible closed metadata trigger');
+  check(await page.eval(`!document.querySelector('#editor-panel-content').open && document.activeElement.matches('#editor-rail-options')`), 'staying returns focus to the visible closed metadata trigger');
   await page.key('Enter');
 
   // IME: Enter while composing neither chooses a theme nor submits the editor form.
@@ -6376,7 +6451,7 @@ async function draftTags(page, workId) {
   };
   page.cdp.listeners.push(countPuts);
   const header = await page.eval(`(() => {
-    const heading = document.querySelector('#editor-heading').getBoundingClientRect();
+    const heading = document.querySelector('#back-to-desk').getBoundingClientRect();
     const management = document.querySelector('#editor-work-actions-toggle').getBoundingClientRect();
     const toolbar = document.querySelector('#editor-toolbar').getBoundingClientRect();
     return {
@@ -6386,13 +6461,14 @@ async function draftTags(page, workId) {
       managementRight: Math.round(management.right),
       toolbarLeft: Math.round(toolbar.left),
       sameRow: management.top < toolbar.bottom && toolbar.top < management.bottom,
-      room: heading.right <= management.left + 1 && management.right <= toolbar.left + 1,
+      room: heading.right <= management.left + 1 && management.right <= toolbar.right + 1,
     };
   })()`);
   check(header.sameRow && header.room, `#894 heading, work management and save fit in the docked editor ${JSON.stringify(header)}`);
   await page.capture('869-editor-closed');
   await page.click('#editor-work-actions-toggle');
-  await page.waitFor("document.querySelector('#editor-work-actions').matches(':popover-open')", 'work management is open');
+  await page.waitFor("document.querySelector('#editor-work-actions:popover-open #editor-save-details')?.checkVisibility()", 'work management shows save details');
+  check(await page.eval("document.activeElement.id === 'editor-work-actions-toggle'"), 'opening save details never focuses Delete');
   await page.capture('869-editor-work-management', { requiredTargets: ['#editor-work-actions-toggle', '#editor-delete-work'] });
   await page.click('#editor-delete-work');
   await page.waitFor("document.querySelector('#delete-work-dialog').open", 'author deletion confirmation is open');
@@ -6425,7 +6501,7 @@ async function draftTags(page, workId) {
   await page.key('Tab');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement?.tagName !== 'BODY'`, 'Tab leaves the picker and keeps focus on the next control');
   await openTopicPicker(page);
-  await page.click('#editor-heading');
+  await page.click('#draft-title');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'outside click dismisses the picker');
   await page.eval("location.hash = '869-topic-picker'");
   await page.waitFor("location.hash === '#869-topic-picker'", 'fragment for Back while choosing a topic');
@@ -6439,9 +6515,9 @@ async function draftTags(page, workId) {
   await page.send('Input.insertText', { text: 'hồi' });
   await page.waitFor(`document.querySelector('#work-tags-options')?.textContent.includes('qua tên “Hồi ức”')`, 'suggestions for the committed query');
   await page.viewport(390, 844);
-  await page.waitFor("!document.querySelector('#work-options').open && document.activeElement.id === 'work-options-toggle'", 'resize collapses options and returns focus');
+  await page.waitFor("!document.querySelector('#editor-panel-content').open && document.activeElement.id === 'editor-mobile-panel-toggle'", 'resize collapses options and returns focus');
   await page.viewport(1440, 900);
-  await page.waitFor("document.querySelector('#work-options').open", 'wide options reopen');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'wide options reopen');
   check(await page.eval(`window.__tagQuery === document.querySelector('#work-tags-query') && window.__tagQuery.value === 'hồi' && ${view}`)
     && puts === 0, 'resize retains the live tag search, editor and zero mutations');
   check(await page.eval(`!(${TOPIC_PICKER_OPEN})`), 'folding the options dismisses their picker');
@@ -6508,7 +6584,7 @@ async function draftTags(page, workId) {
   await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'tags restored');
   check((await chipLabels(page)).join() === 'Ký ức,Đô thị' && await page.eval(`document.querySelector('#work-tags-form-select').selectedOptions[0].textContent.trim() === 'Tản văn'`), 'reload shows the confirmed tags');
 
-  await page.waitFor("document.querySelector('#work-options').open", 'desktop options reopen on reload');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'desktop options reopen on reload');
 
   // #1012: the author's docked collapse is remembered for this member; the docked layout keeps
   // its default when storage is unavailable, and reopening clears the flag.
@@ -6521,31 +6597,31 @@ async function draftTags(page, workId) {
   check((await page.eval(`${OPTIONS_FLAG}.length`)) === 0, '1012: no flag before the author collapses the docked options');
   const openGeometry = await page.eval(optionsGeometry);
   await page.click('#work-options-toggle');
-  check(await page.eval(`!document.querySelector('#work-options').open && ${OPTIONS_FLAG}.join() === 'collapsed'`), '1012: a docked collapse stores one member-scoped display flag');
+  check(await page.eval(`!document.querySelector('#editor-panel-content').open && ${OPTIONS_FLAG}.join() === 'collapsed'`), '1012: a docked collapse stores one member-scoped display flag');
   const collapsedGeometry = await page.eval(optionsGeometry);
   console.log(`  ..  1012 measured at ${await page.eval('innerWidth')}px: open ${JSON.stringify(openGeometry)}; collapsed ${JSON.stringify(collapsedGeometry)}`);
   await page.eval(`window.__vinkBeforeReload = true`);
   await page.send('Page.reload');
   await page.waitFor(`window.__vinkBeforeReload === undefined && ${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, '1012: editor after reload');
   await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  check(await page.eval(`!document.querySelector('#work-options').open
-    && getComputedStyle(document.querySelector('#work-options')).getPropertyValue('--vk-editor-options-docked').trim() === '1'
+  check(await page.eval(`!document.querySelector('#editor-panel-content').open
+    && document.querySelector('#work-options').dataset.viewport === 'desktop'
     && !document.querySelector('#work-options').contains(document.activeElement)`), '1012: reload keeps the docked options collapsed without moving focus into them');
   await page.eval(`window.__vinkGetItem = Storage.prototype.getItem;
     window.__vinkBlockedReads = 0;
     Storage.prototype.getItem = function () { window.__vinkBlockedReads++; throw new DOMException('blocked', 'SecurityError'); };`);
   await page.viewport(390, 844);
-  await page.waitFor("getComputedStyle(document.querySelector('#work-options')).getPropertyValue('--vk-editor-options-docked').trim() !== '1'", '1012: narrow layout');
+  await page.waitFor("document.querySelector('#work-options').dataset.viewport === 'mobile'", '1012: narrow layout');
   // Let the ResizeObserver report the narrow layout before widening again.
   await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  check(await page.eval("!document.querySelector('#work-options').open"), '1012: narrow options stay collapsed');
+  check(await page.eval("!document.querySelector('#editor-panel-content').open"), '1012: narrow options stay collapsed');
   await page.viewport(1440, 900);
-  await page.waitFor("document.querySelector('#work-options').open", '1012: unreadable storage falls back to open docked options');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", '1012: unreadable storage falls back to open docked options');
   check(await page.eval(`window.__vinkBlockedReads > 0`), '1012: the fallback came from a refused storage read');
   await page.eval(`Storage.prototype.getItem = window.__vinkGetItem; delete window.__vinkGetItem; delete window.__vinkBlockedReads;`);
   await page.click('#work-options-toggle');
-  await page.click('#work-options-toggle');
-  check(await page.eval(`document.querySelector('#work-options').open && ${OPTIONS_FLAG}.length === 0`), '1012: reopening while docked clears the flag');
+  await page.click('#editor-rail-expand');
+  check(await page.eval(`document.querySelector('#editor-panel-content').open && ${OPTIONS_FLAG}.length === 0`), '1012: reopening while docked clears the flag');
 
   // Another tab saves first: the stale save writes nothing; the author chooses.
   const mua = (await page.eval(`fetch('/api/v1/tags?facet=theme').then((r) => r.json())`)).tags.find((t) => t.label === 'Mùa');
@@ -6575,7 +6651,7 @@ async function draftTags(page, workId) {
   const tagConflictScene = { width: 320, height: 800, scale: 200, theme: 'dark' };
   const beforeScene = await page.eval(`({width:innerWidth,height:innerHeight,font:document.documentElement.style.fontSize,theme:document.documentElement.dataset.theme ?? null})`);
   await setEditorScene(page, tagConflictScene);
-  await page.waitFor("!document.querySelector('#work-options').open", 'narrow options fold on resize');
+  await page.waitFor("!document.querySelector('#editor-panel-content').open", 'narrow options fold on resize');
   await page.click('#editor-focus-toggle');
   check(await page.eval(`!document.querySelector('#work-options').checkVisibility() &&
     document.querySelector('#save-recovery-jump').checkVisibility() &&
@@ -6584,8 +6660,9 @@ async function draftTags(page, workId) {
     '#1077 at 320px and 200% the exit and tag recovery fit the focused layout');
   await page.click('#save-recovery-jump');
   await page.waitFor("document.activeElement.id === 'editor-tag-conflict'", 'tag recovery leaves focus mode and focuses the conflict');
-  check(await page.eval("!document.querySelector('#export-tags') && document.querySelector('#work-options').open && document.querySelector('#tags-keep-mine')?.checkVisibility()"),
+  check(await page.eval("!document.querySelector('#export-tags') && document.querySelector('#editor-panel-content').open && document.querySelector('#tags-keep-mine')?.checkVisibility()"),
     'toolbar recovery reveals the deliberate tag overwrite without exporting');
+  await page.key('Escape');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave with tag conflict');
   await leaveActionScene(page, tagConflictScene, 'tag-conflict',
@@ -6596,11 +6673,11 @@ async function draftTags(page, workId) {
   check(await page.eval(`document.querySelector('#leave-editor').open`) && (await draftTagsOf(page, workId)).version === 3,
     'disabled save-and-leave preserves tag conflict and stored version');
   await page.key('Escape');
-  await page.waitFor(`!document.querySelector('#leave-editor').open && ['work-tags-query', 'work-tags-query-toggle'].includes(document.activeElement.id)`, 'Escape returns from tag conflict to its writing context');
+  await page.waitFor(`!document.querySelector('#leave-editor').open && document.activeElement.id === 'editor-mobile-panel-toggle'`, 'Escape returns from tag conflict to its writing context');
   await page.viewport(beforeScene.width, beforeScene.height);
   await page.eval(`document.documentElement.style.fontSize=${JSON.stringify(beforeScene.font)};
     ${beforeScene.theme ? 'document.documentElement.dataset.theme=' + JSON.stringify(beforeScene.theme) : 'delete document.documentElement.dataset.theme'}`);
-  await page.waitFor("document.querySelector('#work-options').open", 'wide options are open for explicit tag recovery');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'wide options are open for explicit tag recovery');
   await page.click('#tags-keep-mine');
   await waitTagStatus(page, 'saved', 'explicit tag overwrite');
   stored = await draftTagsOf(page, workId);
@@ -6628,10 +6705,10 @@ async function draftTags(page, workId) {
   check((await page.eval(`location.pathname`)) === editorPath, 'a lost tag acknowledgement keeps the author in the editor');
   await page.click('#leave-stay');
   check(await page.eval(`(() => {
-    const options = document.querySelector('#work-options[open]');
+    const options = document.querySelector('#editor-panel-content[open]');
     const retry = options?.querySelector('[data-testid=tag-failed] button#tags-retry');
     return !document.querySelector('#export-tags') && retry?.checkVisibility() && !retry.disabled &&
-      retry.closest('details') === options && !retry.closest('dialog');
+      retry.closest('dialog') === options && !options.matches(':modal');
   })()`), 'uncertain tags expose direct retry in open work options without export or another disclosure');
   await page.click('#tags-retry');
   await waitTagStatus(page, 'unsaved', 'reconciled version with a newer local selection');
@@ -6659,7 +6736,7 @@ async function retiredTagAfterRestart(page, workId) {
   await page.waitFor(`${TAGS_READY} && document.querySelector('#work-tags-theme-0')`, 'tags after restart');
   check(await page.eval(`(() => { const chip = document.getElementById('work-tags-theme-0'); return chip.dataset.status === 'retired' && chip.textContent.includes('Đô thị') && chip.textContent.includes('Đã ngừng dùng'); })()`), 'the retired tag is kept and written as retired');
   check((await tagStatus(page)) === 'saved' && (await page.status()) === 'saved', 'a kept retired tag is not an unsaved change');
-  await page.eval("const options=document.querySelector('#work-options'); if (!options.open) options.querySelector('summary').click()");
+  await openPanel(page);
   await page.click('#work-tags-theme-0-replace');
   await waitTagStatus(page, 'unsaved');
   check((await chipLabels(page)).join() === 'Mùa', 'the curator\'s successor replaced it in place');
@@ -7909,7 +7986,7 @@ async function prepareRestartPhase(page) {
   const workId = await page.eval("location.pathname.split('/').pop()");
   await page.typeAtEnd('#draft-title', TITLE);
   await page.typeInBody(BODY);
-  await page.waitFor("document.querySelector('#work-options').open", 'restart fixture options');
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'restart fixture options');
   await openTopicPicker(page);
   await chooseTopicByKeyboard(page, 'Đô thị');
   await page.waitFor("document.querySelector('#work-tags-theme-0')?.textContent.includes('Đô thị')", 'restart fixture active tag selection');

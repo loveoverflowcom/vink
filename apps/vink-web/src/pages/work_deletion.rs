@@ -171,7 +171,7 @@ impl WorkDeletion {
                     }
                     Ok(_) | Err(ApiError::NotFound | ApiError::WorkUnavailable) => unavailable(),
                     Err(ApiError::Unauthenticated | ApiError::Forbidden) => access_lost(),
-                    Err(_) => Phase::ReadAgain("Chưa đọc được trạng thái tác phẩm. Hãy thử lại."),
+                    Err(_) => Phase::ReadAgain("Chưa đọc được trạng thái bài viết. Hãy thử lại."),
                 });
             });
         }
@@ -238,12 +238,12 @@ impl WorkDeletion {
 
 #[cfg(feature = "browser")]
 fn unavailable() -> Phase {
-    Phase::Unavailable("Tác phẩm này không còn khả dụng.")
+    Phase::Unavailable("Bài viết này không còn khả dụng.")
 }
 
 #[cfg(feature = "browser")]
 fn access_lost() -> Phase {
-    Phase::Unavailable("Phiên hiện tại không có quyền xóa tác phẩm này.")
+    Phase::Unavailable("Phiên hiện tại không có quyền xóa bài viết này.")
 }
 
 #[component]
@@ -263,7 +263,7 @@ pub(super) fn DeleteWorkDialog(
         on_cleanup(move || navigation.clear_overlay(registration));
     }
     view! {
-        <Dialog id="delete-work-dialog" open=deletion.open title="Xóa tác phẩm?" focus_title=true
+        <Dialog id="delete-work-dialog" open=deletion.open title="Xóa bài viết?" focus_title=true
             role=DialogRole::AlertDialog kind=DialogKind::Sheet on_dismiss=move |_| deletion.dismiss()
             context=Signal::derive(move || deletion.target.with(|t| {
                 t.as_ref().map(|target| format!(
@@ -274,7 +274,7 @@ pub(super) fn DeleteWorkDialog(
             actions=move || view! {
                 <Button variant=ButtonVariant::Tonal id="cancel-work-deletion"
                     state=Signal::derive(move || if deletion.sending() {
-                        ActionState::disabled("Đang xóa tác phẩm.")
+                        ActionState::disabled("Đang xóa bài viết.")
                     } else { ActionState::Enabled })
                     on_press=move |_| deletion.dismiss()>
                     {move || if deletion.phase.with(|p| matches!(p, Phase::Uncertain(_) | Phase::Unavailable(_))) { "Đóng" } else { "Hủy" }}
@@ -285,7 +285,7 @@ pub(super) fn DeleteWorkDialog(
                         } else { ButtonVariant::Danger })
                         id="confirm-work-deletion"
                         state=Signal::derive(move || deletion.phase.with(|phase| match phase {
-                            Phase::Reading => ActionState::disabled("Đang đọc trạng thái tác phẩm."),
+                            Phase::Reading => ActionState::disabled("Đang đọc trạng thái bài viết."),
                             Phase::Sending => ActionState::pending("Đang xóa…"),
                             _ => ActionState::Enabled,
                         }))
@@ -293,7 +293,7 @@ pub(super) fn DeleteWorkDialog(
                             {move || deletion.phase.with(|phase| match phase {
                                 Phase::Uncertain(_) | Phase::ReadAgain(_) => "Kiểm tra lại",
                                 Phase::Sending => "Đang xóa…",
-                                _ => "Xóa tác phẩm",
+                                _ => "Xóa bài viết",
                             })}
                     </Button>
                 </Show>
@@ -301,9 +301,9 @@ pub(super) fn DeleteWorkDialog(
             attr:data-testid="delete-work-dialog">
             <p role="status" class="wrap-anywhere empty:hidden" data-testid="delete-work-status">
                 {move || deletion.phase.with(|phase| match phase {
-                    Phase::Reading => "Đang đọc trạng thái tác phẩm…",
+                    Phase::Reading => "Đang đọc trạng thái bài viết…",
                     Phase::Ready(_) => "",
-                    Phase::Sending => "Đang xóa tác phẩm…",
+                    Phase::Sending => "Đang xóa bài viết…",
                     Phase::Uncertain(_) => "Chưa xác nhận được kết quả. Hãy kiểm tra lại yêu cầu đã gửi.",
                     Phase::ReadAgain(message) | Phase::Unavailable(message) => *message,
                 })}

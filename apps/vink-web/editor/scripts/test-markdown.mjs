@@ -198,6 +198,21 @@ try {
   assert.equal(md.activeHeadingFrom(outline.items, 0), outline.items[0].from);
   assert.equal(md.activeHeadingFrom(outline.items, outline.items[3].from + 4), outline.items[3].from);
 
+  // Document format bitmask tracks bold, italic, heading and link at caret.
+  {
+    const fmtSource = '# Tiêu đề\n\n**đậm** *nghiêng* [link](https://vink.vn)';
+    const fmtState = (anchor) => EditorState.create({
+      doc: fmtSource,
+      selection: { anchor },
+      extensions: [md.markdownExtension[0]],
+    });
+    assert.equal(md.documentFormatState(fmtState(4)) & md.FORMAT_HEADING, md.FORMAT_HEADING);
+    assert.equal(md.documentFormatState(fmtState(14)) & md.FORMAT_BOLD, md.FORMAT_BOLD);
+    assert.equal(md.documentFormatState(fmtState(21)) & md.FORMAT_ITALIC, md.FORMAT_ITALIC);
+    assert.equal(md.documentFormatState(fmtState(31)) & md.FORMAT_LINK, md.FORMAT_LINK);
+    assert.equal(md.documentFormatState(fmtState(18)), 0);
+  }
+
   // 200,000-character document remains bounded and preserves first H1.
   const start = '# Tiêu đề đầu dài\n\n';
   const end = '\n\n## Kết thúc\n';

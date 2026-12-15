@@ -202,6 +202,10 @@ pub fn Button(
     #[prop(optional)]
     has_popup: Option<&'static str>,
     #[prop(optional)] button_ref: NodeRef<leptos::html::Button>,
+    #[prop(optional)] role: Option<&'static str>,
+    #[prop(optional, into)] selected: Option<Signal<bool>>,
+    #[prop(optional, into)] controls: Option<String>,
+    #[prop(optional, into)] tab_index: Option<Signal<i32>>,
     children: Children,
 ) -> impl IntoView {
     let note_id = id.as_ref().map(|id| format!("{id}-note"));
@@ -222,14 +226,17 @@ pub fn Button(
                     ButtonKind::Submit => "submit",
                 }
                 id=id
+                role=role
                 class=move || variant.get().classes()
                 data-state=move || state.with(ActionState::id)
                 aria-disabled=move || (!state.with(ActionState::is_enabled)).then_some("true")
                 aria-busy=move || state.with(|s| matches!(s, ActionState::Pending { .. })).then_some("true")
                 aria-expanded=move || expanded.and_then(|value| value.try_get()).map(|value| value.to_string())
+                aria-selected=move || selected.and_then(|value| value.try_get()).map(|value| value.to_string())
                 {..custom_attribute("popovertarget", popover_target.clone())}
-                aria-controls=popover_target
+                aria-controls=controls.or(popover_target)
                 aria-pressed=move || pressed.and_then(|value| value.try_get()).map(|value| value.to_string())
+                tabindex=move || tab_index.and_then(|value| value.try_get())
                 autofocus=autofocus
                 aria-haspopup=has_popup
                 aria-label=move || accessible_label.map(|label| label.get())
@@ -296,6 +303,9 @@ pub fn IconButton(
     /// The id of the region this disclosure opens (`aria-controls`).
     #[prop(optional, into)]
     controls: Option<String>,
+    /// Opens a native popover by ID, preserving its browser focus and dismissal behavior.
+    #[prop(optional, into)]
+    popover_target: Option<String>,
     #[prop(optional, into)] on_press: Option<Callback<()>>,
 ) -> impl IntoView {
     let note_id = id.map(|id| Signal::derive(move || format!("{}-note", id.get())));
@@ -308,7 +318,8 @@ pub fn IconButton(
                 data-surface=move || surface.get().id()
                 aria-label=label
                 aria-expanded=move || expanded.map(|value| value.get().to_string())
-                aria-controls=controls
+                {..custom_attribute("popovertarget", popover_target.clone())}
+                aria-controls=controls.or(popover_target)
                 aria-haspopup=move || dialog_popup.filter(|show| show.get()).map(|_| "dialog")
                 aria-pressed=move || pressed.map(|p| if p.get() { "true" } else { "false" })
                 data-state=move || state.with(ActionState::id)

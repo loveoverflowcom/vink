@@ -61,7 +61,13 @@ pub const BODY_TITLE_ERROR_ID: &str = "editor-body-title-error";
 /// the work. The editor runtime shows it as an aria-hidden overlay beside the contenteditable; it
 /// never enters the source, the saved draft, the title or the text box value, and `MissingTitle`
 /// still refuses submission without a real H1.
-pub const MARKDOWN_BODY_PLACEHOLDER: &str = "# Tên tác phẩm\n\nViết nội dung dưới dòng tiêu đề.";
+pub const MARKDOWN_BODY_PLACEHOLDER: &str = "# Tiêu đề bài viết\n\nBắt đầu viết nội dung bài viết…";
+pub const PLAIN_BODY_PLACEHOLDER: &str = "Bắt đầu viết nội dung bài viết…";
+
+pub const FORMAT_BIT_BOLD: u8 = 1;
+pub const FORMAT_BIT_ITALIC: u8 = 2;
+pub const FORMAT_BIT_HEADING: u8 = 4;
+pub const FORMAT_BIT_LINK: u8 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BodyState {
@@ -106,6 +112,7 @@ pub struct BodySource {
     view: StoredValue<Option<bridge::EditorHandle>, LocalStorage>,
     pub state: RwSignal<BodyState>,
     pub outline: RwSignal<OutlineSnapshot>,
+    pub format_state: RwSignal<u8>,
 }
 
 impl BodySource {
@@ -117,7 +124,24 @@ impl BodySource {
             view: StoredValue::new_local(None),
             state: RwSignal::new(BodyState::Loading),
             outline: RwSignal::new(OutlineSnapshot::default()),
+            format_state: RwSignal::new(0),
         }
+    }
+
+    pub fn is_bold(&self) -> bool {
+        (self.format_state.get() & FORMAT_BIT_BOLD) != 0
+    }
+
+    pub fn is_italic(&self) -> bool {
+        (self.format_state.get() & FORMAT_BIT_ITALIC) != 0
+    }
+
+    pub fn is_heading(&self) -> bool {
+        (self.format_state.get() & FORMAT_BIT_HEADING) != 0
+    }
+
+    pub fn is_link(&self) -> bool {
+        (self.format_state.get() & FORMAT_BIT_LINK) != 0
     }
 
     /// The text being written right now. Before the view mounts nothing can have changed it.
@@ -252,6 +276,7 @@ pub fn BodyEditor(
                     return;
                 }
                 let outline_signal = source.outline;
+                let format_state_signal = source.format_state;
                 let format = source.format.get_value();
                 let mounted = loaded.and_then(|()| {
                     bridge::EditorHandle::mount(
@@ -265,6 +290,7 @@ pub fn BodyEditor(
                                 "{BODY_HINT_ID} {BODY_TITLE_ERROR_ID} submission-body-errors"
                             ),
                             read_only: false,
+                            plain_placeholder: Some(PLAIN_BODY_PLACEHOLDER),
                             markdown_placeholder: Some(MARKDOWN_BODY_PLACEHOLDER),
                             on_change: Box::new(move || on_change.run(())),
                             // The desk form observes composition from title, body and tag inputs.
@@ -274,6 +300,9 @@ pub fn BodyEditor(
                                 {
                                     outline_signal.try_set(snapshot);
                                 }
+                            })),
+                            on_format_state: Some(Box::new(move |bits: u8| {
+                                format_state_signal.try_set(bits);
                             })),
                         },
                     )
@@ -355,11 +384,14 @@ pub mod bridge {
         pub labelled_by: &'a str,
         pub described_by: &'a str,
         pub read_only: bool,
+        /// Placeholder of an empty default document body; comments pass `None`.
+        pub plain_placeholder: Option<&'a str>,
         /// Placeholder of an empty Markdown document body; comments pass `None`.
         pub markdown_placeholder: Option<&'a str>,
         pub on_change: Box<dyn FnMut()>,
         pub on_composition: Option<Box<dyn FnMut(bool)>>,
         pub on_outline: Option<Box<dyn FnMut(String)>>,
+        pub on_format_state: Option<Box<dyn FnMut(u8)>>,
     }
 
     /// A mounted view. Dropping it destroys the view, then releases the callbacks.
@@ -368,6 +400,7 @@ pub mod bridge {
         _on_change: Closure<dyn FnMut()>,
         _on_outline: Option<Closure<dyn FnMut(String)>>,
         _on_composition: Option<Closure<dyn FnMut(bool)>>,
+        _on_format_state: Option<Closure<dyn FnMut(u8)>>,
     }
 
     impl EditorHandle {
@@ -394,6 +427,10 @@ pub mod bridge {
                 .on_outline
                 .filter(|_| config.preset == EditorPreset::Document)
                 .map(Closure::wrap);
+            let on_format_state = config
+                .on_format_state
+                .filter(|_| config.preset == EditorPreset::Document)
+                .map(Closure::wrap);
             let options = Object::new();
             for (key, value) in [
                 ("text", config.text),
@@ -405,9 +442,14 @@ pub mod bridge {
                 Reflect::set(&options, &key.into(), &value.into())?;
             }
             Reflect::set(&options, &"readOnly".into(), &config.read_only.into())?;
-            if let Some(hint) = config.markdown_placeholder {
+            if config.plain_placeholder.is_some() || config.markdown_placeholder.is_some() {
                 let placeholders = Object::new();
-                Reflect::set(&placeholders, &"markdown".into(), &hint.into())?;
+                if let Some(hint) = config.plain_placeholder {
+                    Reflect::set(&placeholders, &"plain".into(), &hint.into())?;
+                }
+                if let Some(hint) = config.markdown_placeholder {
+                    Reflect::set(&placeholders, &"markdown".into(), &hint.into())?;
+                }
                 Reflect::set(&options, &"placeholders".into(), &placeholders)?;
             }
             Reflect::set(&options, &"onChange".into(), on_change.as_ref())?;
@@ -417,12 +459,16 @@ pub mod bridge {
             if let Some(callback) = &on_composition {
                 Reflect::set(&options, &"onComposition".into(), callback.as_ref())?;
             }
+            if let Some(callback) = &on_format_state {
+                Reflect::set(&options, &"onFormatState".into(), callback.as_ref())?;
+            }
             let handle = create_editor(host, &options)?;
             Ok(Self {
                 handle,
                 _on_change: on_change,
                 _on_outline: on_outline,
                 _on_composition: on_composition,
+                _on_format_state: on_format_state,
             })
         }
 
@@ -479,5 +525,18 @@ mod tests {
         assert_eq!(EditorPreset::Document.as_str(), "document");
         assert_eq!(EditorPreset::Comment.as_str(), "comment");
         assert_eq!(DocumentFormatDto::Default.as_str(), "default");
+    }
+
+    #[test]
+    fn format_state_helpers_decode_independent_bits() {
+        Owner::new().with(|| {
+            let body = BodySource::new(DocumentFormatDto::Markdown, String::new());
+            assert!(!body.is_bold() && !body.is_italic() && !body.is_heading() && !body.is_link());
+            body.format_state.set(FORMAT_BIT_BOLD | FORMAT_BIT_LINK);
+            assert!(body.is_bold());
+            assert!(!body.is_italic());
+            assert!(!body.is_heading());
+            assert!(body.is_link());
+        });
     }
 }

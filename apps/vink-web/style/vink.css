@@ -1245,108 +1245,83 @@ a {
 #draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 .vk-empty-state__actions > .vk-desk-create { justify-content: center; text-align: start; }
 
-/* R4 editor (#475): the manuscript and article options share one workspace. */
+/* R5 Quiet Editor: Borderless tonal layering, floating pill toolbar, collapsible notebook panel & focus mode. */
 
-.vk-ui-scaffold:has(.vk-desk--editor) { background: var(--vk-bg-page); }
+.vk-ui-scaffold:has(.vk-desk--editor) {
+  background: var(--vk-surface);
+}
+
+.vk-main:has(> .vk-desk--editor) {
+  inline-size: 100%;
+  max-inline-size: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 .vk-desk--editor {
-  --vk-editor-column-gap: calc(var(--vk-space-4) + var(--vk-space-1));
-  /* #593: the options column grows from 17rem to 19rem only from space the 48rem paper does
-     not use; cqi resolves against this element's vk-editor-page container where it is used. */
-  --vk-editor-side: clamp(17rem, 100cqi - 48rem - var(--vk-editor-column-gap), 19rem);
-  max-inline-size: calc(48rem + 19rem + var(--vk-editor-column-gap));
-  margin-inline: auto;
+  flex: 1 1 auto;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
   container: vk-editor-page / inline-size;
 }
 
+.vk-editor {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  gap: 0;
+}
+
+@media (min-width: 1024px) {
+  .vk-main:has(> .vk-desk--editor) {
+    /* The scaffold's flex basis otherwise grows with the entire manuscript. */
+    max-block-size: 100dvh;
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+  .vk-desk--editor,
+  .vk-editor {
+    block-size: 100%;
+  }
+}
+
 .vk-editor-topbar {
+  flex: none;
   inline-size: 100%;
-  max-inline-size: 48rem;
-  margin-inline: auto;
-  --vk-ui-control-radius: var(--vk-radius-control-48);
-}
-
-.vk-editor-topbar__heading,
-.vk-editor-heading { flex-wrap: wrap; }
-
-.vk-editor-work-actions {
-  display: none;
-  position: fixed;
-  inset: 0;
-  max-inline-size: calc(100% - 2 * var(--vk-space-3));
+  min-block-size: 64px;
   box-sizing: border-box;
-  padding: var(--vk-space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-3);
+  padding: var(--vk-space-2) var(--vk-space-6);
   border: 0;
-  border-radius: var(--vk-radius-lg);
-  background: var(--vk-surface-container-high);
-  color: var(--vk-on-surface);
-  box-shadow: var(--vk-shadow);
-}
-.vk-editor-work-actions:popover-open { display: block; }
-@supports (position-area: block-end span-inline-end) {
-  .vk-editor-work-actions {
-    inset: auto;
-    margin: var(--vk-space-1) 0;
-    position-area: block-end span-inline-end;
-    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
-  }
-}
-.vk-editor-topbar .vk-save-slot__readout {
-  box-sizing: border-box;
-  inline-size: 10rem;
-  max-inline-size: 100%;
-  /* Include the warning's vertical padding even before a problem appears. */
-  --vk-save-line: calc(var(--vk-type-label-size) * var(--vk-type-label-line-height));
-  min-block-size: max(var(--vk-density-control-height), calc(var(--vk-save-line) + var(--vk-space-2)));
-}
-.vk-editor-topbar .vk-save-slot__action {
-  display: inline-flex;
-  inline-size: 10rem;
-  max-inline-size: 100%;
-  /* Reserve the pending button and its line box at the current text scale. */
-  min-block-size: max(var(--vk-density-control-height), 3.5rem);
-}
-@container vk-editor-page (max-width: 38rem) {
-  .vk-editor-topbar .vk-editor-toolbar { inline-size: 100%; flex-wrap: nowrap; }
-  .vk-editor-topbar .vk-save-slot { flex: 1; }
-}
-@container vk-editor-page (max-width: 15rem) {
-  /* At 320px with 200% text both the failure and its action can wrap to two lines.
-     Keep that space even while the live status is empty. */
-  .vk-editor-topbar .vk-editor-toolbar { column-gap: var(--vk-space-2); }
-  .vk-editor-topbar .vk-save-slot__readout {
-    min-block-size: max(var(--vk-density-control-height), calc(2 * var(--vk-save-line) + var(--vk-space-2)));
-  }
-  .vk-editor-topbar .vk-save-slot__action .vk-ui-button {
-    padding: var(--vk-space-1) var(--vk-space-2);
-  }
-}
-.vk-editor-topbar .vk-editor-tools { position: relative; }
-.vk-editor-topbar .vk-editor-tools[open] { flex-basis: auto; }
-.vk-editor-topbar .vk-editor-tools > summary {
-  min-inline-size: var(--vk-density-control-height);
-  padding-inline: var(--vk-space-2);
-  border-radius: var(--vk-radius-control-48);
   background: transparent;
+  transition: opacity var(--vk-duration-short) var(--vk-ease-emphasized);
+  --vk-ui-control-radius: var(--vk-radius-full);
 }
-.vk-editor-topbar .vk-editor-tools > summary:hover { background: var(--vk-state-hover); }
-.vk-editor-topbar .vk-editor-tools > summary:active { background: var(--vk-state-pressed); }
-.vk-editor-topbar .vk-editor-tools__content {
-  position: absolute;
-  inset: calc(100% + var(--vk-space-1)) 0 auto auto;
-  z-index: 20;
-  inline-size: min(16rem, 45vw);
-  box-sizing: border-box;
-  border: 1px solid var(--vk-outline-variant);
-  border-radius: var(--vk-radius-card);
-  background: var(--vk-bg-content);
+
+.vk-editor-topbar__left,
+.vk-editor-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
 }
-@container vk-editor-page (max-width: 32rem) {
-  .vk-editor-topbar .vk-editor-tools { position: static; }
-  .vk-editor-topbar { position: relative; }
-  .vk-editor-topbar .vk-editor-tools__content {
-    inline-size: min(16rem, 100%);
-  }
+
+.vk-editor-topbar__left {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+.vk-editor-topbar__right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  flex: none;
+  gap: var(--vk-space-2);
 }
 
 .vk-editor-heading__back {
@@ -1360,10 +1335,10 @@ a {
   min-block-size: var(--vk-density-control-height);
   min-inline-size: var(--vk-density-control-height);
   margin-inline-start: 0;
-  padding: var(--vk-density-control-padding) var(--vk-space-4) var(--vk-density-control-padding) var(--vk-space-3);
-  border: 1px solid transparent;
-  border-radius: var(--vk-radius-control-48);
-  background-color: transparent;
+  padding: var(--vk-space-2) var(--vk-space-4) var(--vk-space-2) var(--vk-space-3);
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background-color: var(--vk-surface-container-high);
   color: var(--vk-on-surface);
   font-family: var(--vk-type-label-font);
   font-size: var(--vk-type-label-size);
@@ -1373,8 +1348,7 @@ a {
   overflow: hidden;
   transition:
     background-color var(--vk-duration-short) var(--vk-ease-emphasized),
-    color var(--vk-duration-short) var(--vk-ease-emphasized),
-    border-color var(--vk-duration-short) var(--vk-ease-emphasized);
+    color var(--vk-duration-short) var(--vk-ease-emphasized);
 }
 
 .vk-editor-heading__back::after {
@@ -1388,61 +1362,190 @@ a {
   transition: opacity var(--vk-duration-short) var(--vk-ease-emphasized);
 }
 
-.vk-editor-heading__back:hover::after {
-  opacity: 0.08;
-}
-
-.vk-editor-heading__back:active::after {
-  opacity: 0.12;
-}
-
+.vk-editor-heading__back:hover::after { opacity: 0.08; }
+.vk-editor-heading__back:active::after { opacity: 0.12; }
 .vk-editor-heading__back:focus-visible {
-  outline: 2px solid var(--vk-focus-ring);
-  outline-offset: 0;
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
+}
+.vk-editor-heading__back .vk-ui-icon { margin: 0; flex-shrink: 0; }
+
+.vk-editor-topbar #save {
+  min-block-size: var(--vk-density-control-height);
+  padding-inline: var(--vk-space-4);
+  border-radius: var(--vk-radius-full);
 }
 
-.vk-editor-heading__back .vk-ui-icon {
+.vk-editor-glyph {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+}
+
+.vk-md-toolbar .vk-editor-glyph {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.vk-editor-topbar :is(#editor-focus-toggle, #editor-mobile-panel-toggle, #editor-work-actions-toggle) {
+  inline-size: var(--vk-density-control-height);
+  block-size: var(--vk-density-control-height);
+  min-inline-size: var(--vk-density-control-height);
+  min-block-size: var(--vk-density-control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  justify-content: center;
+}
+
+.vk-editor-topbar #editor-focus-toggle[aria-pressed="true"] {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+}
+
+.vk-editor-mobile-panel-btn {
+  display: none;
+}
+
+.vk-editor-work-actions {
+  display: none;
+  position: fixed;
+  inset: 0;
+  inline-size: min(20rem, calc(100vw - 2 * var(--vk-space-4)));
+  box-sizing: border-box;
+  padding: var(--vk-space-3);
+  border: 0;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  box-shadow: var(--vk-shadow);
+  z-index: 50;
+}
+.vk-editor-work-actions:popover-open {
+  display: grid;
+  gap: var(--vk-space-2);
+}
+@supports (position-area: block-end span-inline-start) {
+  .vk-editor-work-actions {
+    inset: auto;
+    margin: var(--vk-space-1) 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+
+.vk-editor-work-actions__info {
+  display: grid;
+  gap: var(--vk-space-1);
+  padding: var(--vk-space-2);
+  border-radius: var(--vk-radius-md);
+  background: var(--vk-surface-container);
+}
+
+.vk-editor-work-actions__detail,
+.vk-editor-work-actions__shortcuts {
   margin: 0;
-  flex-shrink: 0;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
 }
 
-@media (forced-colors: active) {
-  .vk-editor-heading__back {
-    border-color: LinkText;
-    background-color: Canvas;
-    color: LinkText;
-  }
-
-  .vk-editor-heading__back:focus-visible {
-    outline-color: Highlight;
-  }
-
-  .vk-editor-heading__back::after {
-    display: none;
-  }
+.vk-editor-work-actions__danger {
+  padding-block-start: var(--vk-space-1);
 }
 
-/* Nothing floats above the text, even with enlarged text or a short writing viewport. */
+.vk-editor-work-actions__danger .vk-ui-action,
+.vk-editor-work-actions__danger .vk-ui-button {
+  inline-size: 100%;
+  justify-content: flex-start;
+  border-radius: var(--vk-radius-full);
+}
+
+.vk-editor-topbar .vk-save-slot {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-editor-topbar .vk-save-slot__readout {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+}
+
+.vk-editor-topbar .vk-save-slot__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  justify-content: flex-end;
+  max-inline-size: 100%;
+}
+
+/* Keep the sheet in place when Save becomes a pending or recovery action (#1007).
+   Narrow rows wrap the same way even while autosave is silent. */
+.vk-editor-topbar :is(.vk-save-slot__action, .vk-save-slot__readout) {
+  min-block-size: max(var(--vk-density-control-height), 3.25rem);
+}
+.vk-editor-topbar .vk-save-slot__action .vk-ui-button {
+  min-block-size: var(--vk-density-control-height);
+  padding-block: var(--vk-space-1);
+}
+@container vk-editor-page (max-width: 52rem) {
+  .vk-editor-topbar :is(.vk-save-slot, .vk-save-slot__action) { inline-size: 10rem; }
+  .vk-editor-topbar .vk-save-slot__readout { inline-size: 100%; }
+  .vk-editor-topbar__right { margin-inline-start: auto; }
+}
+@container vk-editor-page (max-width: 15rem) {
+  .vk-editor-topbar .vk-save-slot__readout {
+    min-block-size: calc(2 * var(--vk-type-label-size) * var(--vk-type-label-line-height) + var(--vk-space-2));
+  }
+  .vk-editor-topbar .vk-save-slot__action .vk-ui-button { padding-inline: var(--vk-space-2); }
+}
+
 .vk-editor :is(input, button, summary) {
   scroll-margin-top: var(--vk-space-3);
 }
 
-/* #1013 CHOICE-04 A: the writing line is as long as the Reader's (--vk-measure). The paper keeps
-   the 48rem column it shares with the top bar; its inline padding takes the width the measure
-   does not use and never drops below the inset, so a narrower paper only loses padding. The
-   percentage resolves against the paper's grid column, which the paper fills. */
+/* Workspace: borderless floating canvas + right collapsible panel */
+.vk-editor-workspace {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  align-items: stretch;
+  gap: var(--vk-space-4);
+  padding: 0 var(--vk-space-4) var(--vk-space-4);
+  min-inline-size: 0;
+}
+
 .vk-editor-paper {
   --vk-writing-inset: var(--vk-space-2);
-  --vk-editor-paper-inset: clamp(var(--vk-space-4), 3vw, var(--vk-space-6));
+  --vk-editor-paper-inset: clamp(var(--vk-space-6), 4vw, var(--vk-space-12));
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+  border: 0;
+  border-radius: var(--vk-radius-xl);
+  background: var(--vk-surface-container-low);
+  padding: var(--vk-space-8) var(--vk-editor-paper-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: margin var(--vk-duration-medium) var(--vk-ease-emphasized);
+}
+
+.vk-editor-paper__column {
+  inline-size: 100%;
+  max-inline-size: var(--vk-measure);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: var(--vk-space-4);
-  min-inline-size: 0;
-  padding: var(--vk-editor-paper-inset);
-  padding-inline: max(var(--vk-editor-paper-inset), calc((100% - var(--vk-measure)) / 2));
 }
 
-.vk-editor-paper > .vk-editor-title, .vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
+.vk-editor-paper__column > .vk-editor-title,
+.vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
 .vk-editor-title .vk-ui-field__control {
   font-size: var(--vk-text-draft-title);
   line-height: var(--vk-type-page-title-line-height);
@@ -1452,14 +1555,6 @@ a {
   font-size: inherit;
   font-weight: var(--vk-type-page-title-weight);
   line-height: inherit;
-}
-.vk-editor-paper .vk-field__label {
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-caption-size);
-  line-height: var(--vk-type-caption-line-height);
-}
-
-.vk-editor-paper #draft-title {
   background: transparent;
   padding-block: var(--vk-writing-inset) calc(var(--vk-writing-inset) + var(--vk-title-overflow, 0px));
   padding-inline: 0;
@@ -1468,7 +1563,6 @@ a {
   overflow: hidden;
   resize: none;
 }
-
 @media (forced-colors: none) {
   .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
 
@@ -1506,37 +1600,551 @@ a {
     line-height: var(--vk-leading-reading);
   }
 }
-.vk-editor-paper > .vk-field { min-inline-size: 0; }
+
+.vk-editor-paper .vk-field { min-inline-size: 0; }
 #submission-body-errors { flex-direction: column; }
 #submission-body-errors p { margin: 0; }
 #submission-body-errors[hidden], #submission-summary[hidden] { display: none; }
-/* Bound decoration on phones independently of the user's text size. The page and paper
-   each retain a token gutter for focus; the line still never exceeds the Reader measure
-   (#1013), and all targets stay intact. */
-@media (max-width: 759px) {
-  .vk-main:has(> .vk-desk--editor) { padding-inline: var(--vk-size-gutter-narrow); }
-  .vk-desk--editor .vk-editor-paper {
-    padding-inline: max(min(var(--vk-space-4), 5vw), calc((100% - var(--vk-measure)) / 2));
+
+/* Floating Pill Toolbar */
+.vk-md-toolbar {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-1);
+  margin-block-end: var(--vk-space-4);
+  padding: var(--vk-space-1) var(--vk-space-2);
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container);
+  transition:
+    opacity var(--vk-duration-short) var(--vk-ease-emphasized),
+    visibility var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link) {
+  inline-size: 38px;
+  block-size: 36px;
+  min-inline-size: 38px;
+  min-block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  justify-content: center;
+  background: transparent;
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link):hover {
+  background: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface);
+}
+
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link):is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+
+#md-bold .vk-ui-button__label { font-weight: bold; }
+#md-italic .vk-ui-button__label {
+  font-family: var(--vk-font-reading);
+  font-style: italic;
+}
+
+.vk-md-heading-menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--vk-space-2));
+  inset-inline-start: 0;
+  z-index: 30;
+  display: grid;
+  gap: var(--vk-space-1);
+  min-inline-size: min(14rem, calc(100vw - 2 * var(--vk-space-4)));
+  max-inline-size: calc(100vw - 2 * var(--vk-space-4));
+  padding: var(--vk-space-2);
+  border: 0;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface);
+  box-shadow: var(--vk-shadow);
+}
+.vk-md-heading-menu__entry { min-inline-size: 0; }
+.vk-md-heading-menu__entry .vk-ui-action { display: flex; width: 100%; }
+.vk-md-heading-menu__entry .vk-ui-button {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: var(--vk-space-3);
+  border-radius: var(--vk-radius-full);
+  color: var(--vk-on-surface);
+  font-weight: var(--vk-type-body-weight);
+  text-align: start;
+}
+
+/* Right Panel: Expanded Drawer + Collapsed Rail (Gemini Notebook pattern) */
+.vk-editor-panel__drawer::backdrop { background: var(--vk-scrim); }
+
+.vk-editor-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border: 0;
+  border-radius: var(--vk-radius-xl);
+  background: var(--vk-surface-container);
+  color: var(--vk-on-surface);
+  overflow: hidden;
+  container: vk-editor-panel / inline-size;
+  --vk-ui-control-radius: var(--vk-radius-full);
+  transition:
+    inline-size var(--vk-duration-medium) var(--vk-ease-emphasized),
+    opacity var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+
+.vk-editor-panel[data-panel-state="expanded"] {
+  inline-size: 300px;
+}
+
+.vk-editor-panel[data-panel-state="rail"] {
+  inline-size: 56px;
+}
+
+.vk-editor-panel[data-panel-state="hidden"] {
+  display: none;
+}
+
+.vk-editor-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: var(--vk-space-3);
+  gap: var(--vk-space-3);
+}
+.vk-editor-rail[hidden] { display: none; }
+
+.vk-editor-rail :is(#editor-rail-expand, #editor-rail-options, #editor-rail-outline) {
+  inline-size: 40px;
+  block-size: 40px;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  justify-content: center;
+}
+
+.vk-editor-panel__drawer {
+  position: static;
+  margin: 0;
+  border: 0;
+  background: inherit;
+  color: inherit;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: var(--vk-space-4);
+  gap: var(--vk-space-4);
+}
+.vk-editor-panel__drawer:not([open]) { display: none; }
+@media (min-width: 1024px) {
+  .vk-editor-panel__drawer { min-inline-size: 300px; }
+}
+
+.vk-editor-panel__header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+}
+
+.vk-editor-tabs {
+  min-inline-size: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-low);
+  gap: 2px;
+}
+
+.vk-editor-tabs .vk-ui-button {
+  min-block-size: 32px;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 0 var(--vk-space-2);
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: transparent;
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+}
+
+.vk-editor-tabs .vk-ui-button[aria-selected="true"] {
+  background: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface);
+}
+
+.vk-editor-panel__header > .vk-ui-plain-tooltip { flex: none; }
+
+/* The panel moves and its text can scale after keyboard focus. Keep the hint
+   beside its own button even when the original measured coordinates go stale. */
+.vk-editor-panel__header > .vk-ui-plain-tooltip,
+.vk-editor-rail > .vk-ui-plain-tooltip,
+.vk-editor-topbar__right > .vk-ui-plain-tooltip { align-self: center; }
+@supports (anchor-scope: --vk-panel-button) and (top: anchor(bottom)) {
+  .vk-editor-panel__header,
+  .vk-editor-rail > .vk-ui-plain-tooltip {
+    anchor-scope: --vk-panel-button;
+    anchor-name: --vk-panel-button;
+  }
+  .vk-editor-panel__header .vk-ui-plain-tooltip__text,
+  .vk-editor-rail .vk-ui-plain-tooltip__text {
+    position-anchor: --vk-panel-button;
+    /* Override only the fallback coordinates written by PlainTooltip. */
+    inset: anchor(bottom) var(--vk-space-2) auto auto !important;
+    position-try-fallbacks: flip-block;
+  }
+  .vk-editor-rail .vk-ui-plain-tooltip__text {
+    inset: anchor(top) anchor(left) auto auto !important;
   }
 }
-.vk-desk--editor .vk-notice__actions > .vk-ui-action { flex: 0 1 auto; min-width: 0; }
-.vk-desk--editor .vk-notice__actions .vk-ui-button__label { overflow-wrap: normal; }
-.vk-editor-recovery { display: grid; gap: var(--vk-space-2); min-inline-size: 0; padding: var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-error-container); color: var(--vk-on-error-container); }
-.vk-editor-recovery[data-tone="warning"] { background: var(--vk-warning-container); color: var(--vk-on-warning-container); }
-/* Child .vk-ui-notice reset and icon hide moved to utility variants on .vk-editor-recovery (W01 cascade coexistence). */
-.vk-editor-recovery .vk-ui-button--text { color: inherit; }
 
-/* WorkInfo keeps the taxonomy status and recovery inside the article options. */
-.vk-work-info__status { color: var(--vk-on-surface-variant); }
-.vk-work-info__status:is([data-status="failed"], [data-status="refused"]) { color: var(--vk-error); }
-.vk-work-options .vk-tag-themes__controls {
+#work-options-toggle {
+  inline-size: 36px;
+  block-size: 36px;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  justify-content: center;
+}
+
+.vk-editor-panel__body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.vk-work-options__body {
+  display: grid;
+  padding: 0;
+}
+.vk-work-options__body[hidden],
+.vk-editor-outline[hidden] { display: none; }
+
+/* Connected Button Group inside the Right Panel (Format & Audience Visibility) */
+.vk-editor-panel .vk-ui-group--segmented {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.vk-editor-panel .vk-ui-group--segmented > legend {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-type-caption-font);
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-caption-line-height);
+}
+
+.vk-editor-panel .vk-ui-group--segmented > .vk-ui-segmented {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--vk-size-notification-segment-gap);
+}
+
+.vk-editor-panel .vk-ui-segmented__check { display: none; }
+
+.vk-editor-panel .vk-ui-segmented__target {
+  min-block-size: 40px;
+  min-inline-size: 0;
+  padding: var(--vk-space-2) var(--vk-space-3);
+  border: 0;
+  border-radius: var(--vk-radius-sm);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  transition:
+    border-radius var(--vk-duration-short) var(--vk-ease-emphasized),
+    background-color var(--vk-duration-short) var(--vk-ease-emphasized),
+    color var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+
+.vk-editor-panel .vk-ui-segmented__target:first-child {
+  border-start-start-radius: var(--vk-radius-full);
+  border-end-start-radius: var(--vk-radius-full);
+  border-start-end-radius: var(--vk-radius-sm);
+  border-end-end-radius: var(--vk-radius-sm);
+}
+
+.vk-editor-panel .vk-ui-segmented__target:last-child {
+  border-start-start-radius: var(--vk-radius-sm);
+  border-end-start-radius: var(--vk-radius-sm);
+  border-start-end-radius: var(--vk-radius-full);
+  border-end-end-radius: var(--vk-radius-full);
+}
+
+.vk-editor-panel .vk-ui-segmented__target:has(:checked) {
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-primary);
+  color: var(--vk-on-primary);
+}
+
+.vk-editor-panel .vk-ui-segmented__target:hover:not(:has(:checked, :disabled)) {
+  background: var(--vk-surface-container-highest);
+}
+
+.vk-editor-panel .vk-ui-segmented__target:has(:focus-visible) {
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
+}
+
+@container vk-editor-panel (max-width: 13rem) {
+  .vk-editor-tabs .vk-ui-button { padding-inline: var(--vk-space-1); }
+  .vk-editor-panel__drawer { padding: var(--vk-space-2); }
+  .vk-editor-panel .vk-ui-group--segmented > .vk-ui-segmented {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vk-editor-panel .vk-ui-segmented__target:first-child,
+  .vk-editor-panel .vk-ui-segmented__target:last-child {
+    border-radius: var(--vk-radius-full);
+  }
+}
+
+/* Tags & Publication inside Panel */
+.vk-editor-panel .vk-tag-themes__controls {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--vk-space-2);
 }
-.vk-work-options .vk-tag-themes__controls > ul { margin: 0; }
-.vk-work-options .vk-tag-themes__controls .vk-ui-button { padding-inline: var(--vk-space-4); }
+.vk-editor-panel .vk-tag-themes__controls > ul { margin: 0; }
+.vk-editor-panel #work-tags-query-toggle {
+  min-block-size: 38px;
+  padding-inline: var(--vk-space-4);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+}
+.vk-editor-panel .vk-tag-chip__body {
+  border-radius: var(--vk-radius-full);
+}
+.vk-editor-panel .vk-publication__actions > .vk-ui-action { flex: 1 1 100%; align-items: stretch; }
+.vk-editor-panel .vk-publication__actions .vk-ui-button {
+  inline-size: 100%;
+  justify-content: center;
+  border-radius: var(--vk-radius-full);
+}
+
+/* Outline inside Panel */
+.vk-editor-outline {
+  --outline-step: 14px;
+  display: grid;
+  align-content: start;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+}
+
+.vk-editor-outline__empty {
+  margin: 0;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-editor-outline__list {
+  display: grid;
+  gap: var(--vk-space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vk-editor-outline__entry {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.vk-editor-outline__entry > .vk-ui-action {
+  box-sizing: border-box;
+  padding-inline-start: calc(var(--outline-indent, 0) * var(--outline-step));
+  display: flex;
+  width: 100%;
+}
+
+.vk-editor-outline__entry .vk-ui-button {
+  width: 100%;
+  min-block-size: 36px;
+  justify-content: flex-start;
+  padding: var(--vk-space-1) var(--vk-space-3);
+  border-radius: var(--vk-radius-full);
+  color: var(--vk-on-surface);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--title) {
+  font-family: var(--vk-font-reading);
+  font-size: var(--vk-type-body-size);
+  font-weight: bold;
+  line-height: var(--vk-type-label-line-height);
+}
+
+.vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--h2) {
+  font-family: var(--vk-font-ui);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-label-line-height);
+}
+
+.vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--sub) {
+  font-family: var(--vk-font-ui);
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-body-weight);
+  line-height: var(--vk-type-caption-line-height);
+  color: var(--vk-on-surface-variant);
+}
+
+.vk-editor-outline__entry > .vk-ui-action[aria-current="location"] > .vk-ui-button {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+}
+
+/* Focus Mode */
+.vk-ui-scaffold:has(.vk-editor[data-writing-focus]) #navigation { display: none; }
+.vk-ui-scaffold:has(.vk-editor[data-writing-focus]) .vk-ui-scaffold__content { margin-inline-start: 0; }
+
+.vk-editor[data-writing-focus] .vk-editor-topbar {
+  opacity: 0.45;
+}
+.vk-editor[data-writing-focus] .vk-editor-topbar:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+.vk-editor[data-writing-focus] .vk-md-toolbar { display: none; }
+
+/* Only desktop constrains the paper height. On narrower screens the document
+   scrolls, so an intermediate scrollport would strand the sticky focus cue. */
+@media (max-width: 1023px) {
+  .vk-editor-paper { overflow: visible; }
+}
+
+/* Tablet (768px - 1023px): Rail by default, expanded becomes floating right sheet */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vk-editor-topbar {
+    padding-inline: var(--vk-space-4);
+  }
+  .vk-editor-panel { transition: none; }
+  .vk-editor-panel[data-panel-state="expanded"] { inline-size: 0; }
+  .vk-editor-panel__drawer:modal {
+    position: fixed;
+    background: var(--vk-surface-container);
+    inset: auto;
+    border-radius: var(--vk-radius-xl);
+    inset-block: var(--vk-space-4);
+    block-size: calc(100dvh - 2 * var(--vk-space-4));
+    inset-inline-end: var(--vk-space-4);
+    inline-size: min(320px, calc(100vw - 2 * var(--vk-space-4)));
+    z-index: 40;
+    box-shadow: var(--vk-shadow);
+  }
+}
+
+/* Mobile (< 768px): Full-bleed canvas, rail hidden, top bar button opens modal bottom sheet */
+@media (max-width: 767px) {
+  .vk-editor-topbar {
+    flex-wrap: wrap;
+    padding-inline: var(--vk-space-3);
+  }
+  .vk-editor-mobile-panel-btn {
+    display: inline-flex;
+  }
+  .vk-editor-workspace {
+    padding: 0;
+    gap: 0;
+  }
+  .vk-editor-paper {
+    border-radius: 0;
+    padding: var(--vk-space-4);
+  }
+  .vk-editor-panel { transition: none; }
+  .vk-editor-panel[data-panel-state="expanded"] { inline-size: 0; }
+  .vk-editor-panel__drawer:modal {
+    position: fixed;
+    background: var(--vk-surface-container);
+    inset: auto;
+    border-radius: var(--vk-radius-xl);
+    inset-inline: 0;
+    inset-block-end: 0;
+    inline-size: 100%;
+    max-block-size: 82dvh;
+    border-radius: var(--vk-radius-xl) var(--vk-radius-xl) 0 0;
+    z-index: 40;
+    box-shadow: var(--vk-shadow);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vk-editor :is(.vk-editor-panel, .vk-editor-paper, .vk-editor-topbar, .vk-md-toolbar, .vk-ui-segmented__target) {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .vk-editor-heading__back {
+    border: 1px solid LinkText;
+    background-color: Canvas;
+    color: LinkText;
+  }
+  .vk-editor-heading__back::after { display: none; }
+  .vk-editor-paper,
+  .vk-editor-panel,
+  .vk-md-toolbar {
+    border: 1px solid CanvasText;
+  }
+  .vk-editor-panel .vk-ui-segmented__target {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .vk-editor-panel .vk-ui-segmented__target:has(:checked) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .vk-editor-panel .vk-ui-segmented__target:has(:focus-visible) {
+    outline: 2px solid Highlight;
+  }
+}
+
+.vk-desk--editor .vk-notice__actions > .vk-ui-action { flex: 0 1 auto; min-width: 0; }
+.vk-desk--editor .vk-notice__actions .vk-ui-button__label { overflow-wrap: normal; }
+.vk-editor-recovery { display: grid; gap: var(--vk-space-2); min-inline-size: 0; padding: var(--vk-space-4); border-radius: var(--vk-radius-lg); background: var(--vk-error-container); color: var(--vk-on-error-container); }
+.vk-editor-recovery[data-tone="warning"] { background: var(--vk-warning-container); color: var(--vk-on-warning-container); }
+.vk-editor-recovery .vk-ui-button--text { color: inherit; }
+
+/* WorkInfo keeps the taxonomy status and recovery inside the article options. */
+.vk-work-info__status { color: var(--vk-on-surface-variant); }
+.vk-work-info__status:is([data-status="failed"], [data-status="refused"]) { color: var(--vk-error); }
 
 /* Publication (PUB-AUTHOR-WEB-01): shares the Desk content background with no border or separate
    colored container. Keep live region visibility and recovery composition with container rules. */
@@ -1559,11 +2167,6 @@ a {
   line-height: var(--vk-type-caption-line-height);
 }
 .vk-publication > .vk-editor-recovery { padding: var(--vk-space-3); }
-/* The recovery notice sits inside the region's own surface, so its padding comes on top of the
-   region's. When the region is narrow for its text (rem-relative: it is reached at 200% text on a
-   phone, not at 100%) the nested card gives up its padding, its actions take the full width, and
-   the region's buttons follow the shared narrow-container recipe (`vk-state-panel`, 16rem: less
-   horizontal padding so whole Vietnamese words fit). */
 @container vk-publication (max-width: 16rem) {
   .vk-publication .vk-ui-button { padding-inline: var(--vk-space-3); }
   .vk-publication > .vk-editor-recovery { padding: var(--vk-space-2); }
@@ -1659,7 +2262,6 @@ a {
   background: var(--vk-primary);
 }
 
-/* Quiet save (#593 AC-12): an empty readout keeps its reserved box, so nothing shifts. */
 .vk-save-status[data-quiet]::before {
   content: none;
 }
@@ -1695,285 +2297,6 @@ a {
   inline-size: var(--vk-size-draft-action-icon);
   block-size: var(--vk-size-draft-action-icon);
   flex: none;
-}
-
-/* Workspace, Markdown formatting toolbar, Live Preview tokens (#256) and AST Outline C1 (#257). */
-.vk-editor-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--vk-editor-column-gap);
-  inline-size: 100%;
-  max-inline-size: 48rem;
-  margin-inline: auto;
-  min-inline-size: 0;
-}
-
-.vk-work-options {
-  --vk-editor-options-docked: 0;
-  /* #593 AC-09: selects, chips and actions keep the shared full-round control shape. */
-  --vk-ui-control-radius: var(--vk-radius-full);
-}
-.vk-work-options__toggle {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  min-block-size: var(--vk-density-control-height);
-  gap: var(--vk-space-2);
-  padding-inline: var(--vk-space-4);
-  border-radius: var(--vk-radius-card);
-  cursor: pointer;
-  list-style: none;
-  font-family: var(--vk-type-section-font);
-  font-size: var(--vk-type-section-size);
-  font-weight: var(--vk-type-section-weight);
-  line-height: var(--vk-type-section-line-height);
-  overflow-wrap: anywhere;
-}
-.vk-work-options__toggle::-webkit-details-marker { display: none; }
-.vk-work-options__toggle:focus-visible {
-  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
-  outline-offset: var(--vk-size-focus-offset);
-}
-.vk-work-options__toggle > .vk-ui-icon:last-child { margin-inline-start: auto; }
-.vk-work-options[open] > .vk-work-options__toggle > .vk-ui-icon:last-child { transform: rotate(180deg); }
-.vk-work-options[open] .vk-work-options__review { display: none; }
-.vk-work-options__review { color: var(--vk-on-surface-variant); font-size: var(--vk-type-label-size); }
-.vk-work-options__body { padding: var(--vk-space-1) var(--vk-space-4) var(--vk-space-4); }
-/* One principal action spans the panel; the review link stays a quieter link below it. */
-.vk-work-options .vk-publication__actions > .vk-ui-action { flex: 1 1 100%; align-items: stretch; }
-.vk-work-options .vk-publication__actions .vk-ui-button { inline-size: 100%; justify-content: center; }
-
-.vk-md-toolbar .vk-ui-button {
-  min-inline-size: var(--vk-density-control-height);
-  padding-inline: var(--vk-space-3);
-  border-radius: var(--vk-radius-control-40);
-}
-
-#md-bold .vk-ui-button__label {
-  font-weight: bold;
-}
-
-#md-italic .vk-ui-button__label {
-  font-family: var(--vk-font-reading);
-  font-style: italic;
-}
-
-.vk-md-heading-menu {
-  position: absolute;
-  inset-block-start: calc(100% + var(--vk-space-1));
-  inset-inline-start: 0;
-  z-index: 20;
-  display: grid;
-  gap: var(--vk-space-1);
-  min-inline-size: min(14rem, calc(100vw - 2 * var(--vk-space-4)));
-  max-inline-size: calc(100vw - 2 * var(--vk-space-4));
-  padding: var(--vk-space-2);
-  border: 1px solid var(--vk-outline-variant);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-surface-container-highest);
-  color: var(--vk-on-surface);
-}
-
-.vk-md-heading-menu__entry {
-  min-inline-size: 0;
-}
-
-.vk-md-heading-menu__entry .vk-ui-action {
-  display: flex;
-  width: 100%;
-}
-
-.vk-md-heading-menu__entry .vk-ui-button {
-  width: 100%;
-  justify-content: flex-start;
-  padding-inline: var(--vk-space-3);
-  border-radius: var(--vk-radius-sm);
-  color: var(--vk-on-surface);
-  font-weight: var(--vk-type-body-weight);
-  text-align: start;
-}
-
-/* Mục lục Cách 1 (#257): overlay sheet on phones/tablet/200%, sticky 17rem aside on desktop. */
-.vk-editor-outline::backdrop {
-  background: var(--vk-scrim);
-}
-
-.vk-editor-outline {
-  --outline-step: 12px;
-  margin: 0;
-  border: 0;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: none;
-  top: auto;
-  position: fixed;
-  inset-block-end: 0;
-  inset-inline: 0;
-  z-index: 40;
-  display: grid;
-  align-content: start;
-  gap: var(--vk-space-3);
-  min-inline-size: 0;
-  max-block-size: min(82dvh, 38rem);
-  padding: var(--vk-space-4);
-  border-radius: var(--vk-radius-xl) var(--vk-radius-xl) 0 0;
-  background: var(--vk-surface);
-  color: var(--vk-on-surface);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.vk-editor-outline__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--vk-space-2);
-}
-
-.vk-editor-outline__heading {
-  margin: 0;
-  font-family: var(--vk-font-ui);
-  font-size: var(--vk-type-label-size);
-  font-weight: var(--vk-type-label-weight);
-  color: var(--vk-on-surface-variant);
-}
-
-.vk-editor-outline__empty {
-  margin: 0;
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-body-size);
-  overflow-wrap: anywhere;
-}
-
-.vk-editor-outline__list {
-  display: grid;
-  gap: var(--vk-space-1);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.vk-editor-outline__entry {
-  min-inline-size: 0;
-  margin: 0;
-
-}
-
-.vk-editor-outline__entry > .vk-ui-action {
-  box-sizing: border-box;
-  padding-inline-start: calc(var(--outline-indent, 0) * var(--outline-step));
-  display: flex;
-  width: 100%;
-}
-
-.vk-editor-outline__entry .vk-ui-button {
-  width: 100%;
-  justify-content: flex-start;
-  padding: var(--vk-space-2) var(--vk-space-3);
-  border-radius: var(--vk-radius-md);
-  color: var(--vk-on-surface);
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-.vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--title) {
-  font-family: var(--vk-font-reading);
-  font-size: calc(var(--vk-type-body-size) * 1.12);
-  font-weight: bold;
-  line-height: var(--vk-type-headline-line-height);
-}
-
-.vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--h2) {
-  font-family: var(--vk-font-ui);
-  font-size: calc(var(--vk-type-body-size) * 0.89);
-  font-weight: var(--vk-type-section-weight);
-  line-height: var(--vk-type-label-line-height);
-}
-
-.vk-editor-outline__entry .vk-ui-button:has(.vk-editor-outline__item--sub) {
-  font-family: var(--vk-font-ui);
-  font-size: calc(var(--vk-type-body-size) * 0.83);
-  font-weight: var(--vk-type-body-weight);
-  line-height: var(--vk-type-label-line-height);
-  color: var(--vk-on-surface-variant);
-}
-
-.vk-editor-outline__entry > .vk-ui-action[aria-current="location"] > .vk-ui-button {
-  background: var(--vk-primary-container);
-  color: var(--vk-on-primary-container);
-}
-
-@container vk-editor-page (min-width: 50rem) {
-  .vk-editor-workspace {
-    max-inline-size: none;
-    grid-template-columns: minmax(0, 1fr) var(--vk-editor-side);
-  }
-
-  .vk-editor-topbar {
-    max-inline-size: none;
-    inline-size: calc(100% - var(--vk-editor-side) - var(--vk-editor-column-gap));
-    margin-inline-start: 0;
-  }
-
-  /* Keep the full save/retry slot beside the heading. The options column has its own
-     free space above it until the writer hides that column. */
-  .vk-editor:not([data-writing-focus]) .vk-editor-topbar { position: relative; }
-  .vk-editor:not([data-writing-focus]) .vk-ui-action:has(> #editor-focus-toggle) {
-    position: absolute;
-    inset-inline-start: calc(100% + var(--vk-editor-column-gap));
-    inline-size: var(--vk-editor-side);
-  }
-
-  .vk-editor-topbar__heading { flex: 1 1 16rem; flex-wrap: nowrap; }
-  .vk-editor-topbar__heading .vk-editor-heading { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; }
-  .vk-editor-topbar__heading .vk-editor-heading__back,
-  .vk-editor-topbar__heading > .vk-ui-action { flex: none; }
-  .vk-editor-topbar__heading #editor-heading { min-inline-size: 0; overflow-wrap: anywhere; }
-
-  .vk-work-options { --vk-editor-options-docked: 1; }
-
-  .vk-editor-outline {
-    --outline-step: 16px;
-    position: static;
-    inset: auto;
-    z-index: auto;
-    max-block-size: calc(100dvh - 2 * var(--vk-space-4));
-    border-radius: var(--vk-radius-card);
-    background: var(--vk-bg-content);
-  }
-
-  #editor-outline-close { display: none; }
-}
-
-/* CHOICE-01 A (#1007): beside the screen heading the action cell reserves no width, so a quiet
-   bar leaves “Bàn viết · Chỉnh sửa tác phẩm · Quản lý” on one line. Its block reservation stays.
-   From 64rem the docked top bar is at least 45.75rem, enough for the 16rem heading basis, the
-   10rem readout and the longest save action on one row, so a Lưu, Thử lại or Sửa tiêu đề that
-   appears never wraps the bar and the paper keeps its place. Narrower containers, including
-   enlarged text, keep the reserved width and wrap the same way in every save state. */
-@container vk-editor-page (min-width: 64rem) {
-  .vk-editor-topbar .vk-save-slot__action { inline-size: auto; }
-}
-
-/* Focus belongs to the mounted draft. Removing the rail must also release its gutter,
-   without changing the member's rail preference or the paper's reading measure. */
-.vk-ui-scaffold:has(.vk-editor[data-writing-focus]) #navigation { display: none; }
-.vk-ui-scaffold:has(.vk-editor[data-writing-focus]) .vk-ui-scaffold__content { margin-inline-start: 0; }
-.vk-editor[data-writing-focus] :is(.vk-editor-workspace, .vk-editor-topbar) {
-  inline-size: 100%;
-  max-inline-size: 48rem;
-  margin-inline: auto;
-}
-.vk-editor[data-writing-focus] .vk-editor-workspace { grid-template-columns: minmax(0, 1fr); }
-/* The screen heading still names the form and remains available to heading navigation. */
-.vk-editor[data-writing-focus] #editor-heading {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* Format conversion (#262): the app owns the confirmation dialog’s reading measure. */

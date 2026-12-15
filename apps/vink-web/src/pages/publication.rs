@@ -10,7 +10,10 @@
 //!   tab's session scope and the route, and is never stored: not the manuscript, not a token.
 
 use leptos::prelude::*;
-use vink_ui::{ActionState, Announce, Button, ButtonVariant, InlineNotice, Switch, Tone};
+use vink_ui::{
+    ActionState, Announce, Button, ButtonVariant, ChoiceOption, InlineNotice, RadioGroup,
+    RadioVariant, Tone,
+};
 
 use crate::contract::publication::{Audience, AuthorPublicationState, Decision};
 use crate::desk_state::DraftSession;
@@ -41,6 +44,14 @@ pub(crate) fn decision_label(decision: Decision) -> &'static str {
         Decision::Rejected => "Bị từ chối",
         Decision::Unknown => "Trạng thái chưa nhận diện được",
     }
+}
+
+/// Hide the redundant default private status line when there is no review/publication context.
+fn show_visible_status(summary: &Summary) -> bool {
+    !(summary.public.is_none()
+        && summary.requested.is_none()
+        && summary.audience == Audience::Private
+        && summary.unsent == 0)
 }
 
 /// One concise status line from server facts only.
@@ -114,10 +125,10 @@ fn blocked_note(blocked: Blocked, phase: Phase) -> Option<&'static str> {
         }
         Blocked::NotRead => Some("Đang đọc trạng thái công khai."),
         Blocked::Unreadable => Some("Chưa hiểu trạng thái máy chủ trả về."),
-        Blocked::NotActive => Some("Tác phẩm không còn hoạt động."),
-        Blocked::TagsNotLoaded => Some("Thông tin tác phẩm chưa tải xong."),
+        Blocked::NotActive => Some("Bài viết không còn hoạt động."),
+        Blocked::TagsNotLoaded => Some("Thông tin bài viết chưa tải xong."),
         Blocked::TextConflict => Some("Bản nháp đang xung đột. Xử lý ở thanh lưu phía trên."),
-        Blocked::TagsBlocked => Some("Thẻ chưa lưu được. Xử lý ở phần Thông tin tác phẩm."),
+        Blocked::TagsBlocked => Some("Thẻ chưa lưu được. Xử lý ở phần Tùy chọn bài viết."),
         Blocked::SaveFailing => Some("Bản nháp chưa lưu được. Thử lại ở thanh lưu phía trên."),
         Blocked::Busy | Blocked::NotPublic | Blocked::NotFresh => None,
     }
@@ -187,8 +198,8 @@ fn notice_text(phase: Phase, captured: bool) -> Option<(Tone, String, String)> {
         )),
         Phase::Conflict(Conflict::Metadata { current }) => Some((
             Tone::Warning,
-            format!("Thông tin tác phẩm (thẻ) đã đổi ở nơi khác (phiên bản {current})."),
-            "Chưa gửi gì. Xem lại phần Thông tin tác phẩm, lưu rồi gửi lại.".to_string(),
+            format!("Thông tin bài viết (thẻ) đã đổi ở nơi khác (phiên bản {current})."),
+            "Chưa gửi gì. Xem lại phần Tùy chọn bài viết, lưu rồi gửi lại.".to_string(),
         )),
         Phase::Conflict(Conflict::Generation { .. }) => Some((
             Tone::Warning,
@@ -221,7 +232,7 @@ fn notice_text(phase: Phase, captured: bool) -> Option<(Tone, String, String)> {
             "Bản nháp không tồn tại hoặc không thuộc về bạn.",
         ),
         Phase::Failed(Refusal::WorkUnavailable) => error(
-            "Tác phẩm không còn hoạt động.",
+            "Bài viết không còn hoạt động.",
             "Chưa có gì được ghi.",
         ),
         Phase::Failed(Refusal::RevisionRejected) => error(
@@ -229,7 +240,7 @@ fn notice_text(phase: Phase, captured: bool) -> Option<(Tone, String, String)> {
             "Sửa bản thảo, lưu rồi gửi bản mới. Lý do nằm ở trang kết quả kiểm duyệt.",
         ),
         Phase::Failed(Refusal::UnknownRevision) => error(
-            "Không tìm thấy bản đã chụp trên tác phẩm này.",
+            "Không tìm thấy bản đã chụp trên bài viết này.",
             "Đã đọc lại trạng thái. Hãy gửi lại từ đầu.",
         ),
         Phase::Failed(Refusal::KeyReused) => error(
@@ -455,9 +466,11 @@ fn restore_lost_focus() {
         }
         let target = [
             "publication-primary",
-            "audience-public",
+            "audience-visibility-public",
+            "audience-visibility-private",
             "publication",
             "work-options-toggle",
+            "editor-rail-expand",
         ]
         .into_iter()
         .filter_map(|id| document().get_element_by_id(id))
@@ -777,7 +790,13 @@ pub fn PublicationPanel(
         })
     };
 
-    let status = Memo::new(move |_| summary.with(|s| s.as_ref().map(status_line)));
+    let status = Memo::new(move |_| {
+        summary.with(|s| {
+            s.as_ref()
+                .filter(|sum| show_visible_status(sum))
+                .map(status_line)
+        })
+    });
     let review_link_visible = Memo::new(move |_| {
         let phase = phase.get();
         controller.with(|c| show_review_link(c.facts(), phase))
@@ -793,16 +812,22 @@ pub fn PublicationPanel(
             data-phase=move || phase_token(phase.get())
         >
             <div class="vk-publication__choice min-w-0" id="audience-choice">
-                <Switch
-                    id="audience-public"
-                    label="Công khai"
-                    checked=Signal::derive(move || choice.with(|value| value == PUBLIC))
+                <RadioGroup
+                    id="audience-visibility"
+                    legend="Quyền hiển thị"
+                    variant=RadioVariant::Segmented
+                    options=vec![
+                        ChoiceOption::new(PRIVATE, "Chỉ mình tôi"),
+                        ChoiceOption::new(PUBLIC, "Công khai"),
+                    ]
+                    value=Signal::derive(move || (!choice.get().is_empty()).then(|| choice.get()))
                     disabled=Signal::derive(move || working.get() || facts_audience.get().is_none())
-                    show_state=false
-                    on_change=move |checked: bool| {
-                        if !checked { issues.set(SubmissionIssues::default()); }
-                        choice.set(if checked { PUBLIC } else { PRIVATE }.into());
-                    }
+                    on_change=Callback::new(move |picked: String| {
+                        if picked == PRIVATE {
+                            issues.set(SubmissionIssues::default());
+                        }
+                        choice.set(picked);
+                    })
                 />
             </div>
             // #975 XB-09: the durable status leads; the polite live sentence follows it as a
@@ -812,7 +837,14 @@ pub fn PublicationPanel(
                     {move || status.get().unwrap_or_default()}
                 </p>
             </Show>
-            <p class="vk-publication__live" class:vk-ui-visually-hidden=move || has_issues.get() id="publication-live" role="status" aria-atomic="true" data-testid="publication-live">
+            <p
+                class="vk-publication__live"
+                class:vk-ui-visually-hidden=move || has_issues.get() || matches!(phase.get(), Phase::Reconciled(_))
+                id="publication-live"
+                role="status"
+                aria-atomic="true"
+                data-testid="publication-live"
+            >
                 {move || if has_issues.get() { "Bài còn thiếu thông tin để gửi duyệt." } else { live_text(phase.get()) }}
             </p>
             <p id="submission-summary" class="vk-ui-field__error" hidden=move || !has_issues.get() && !matches!(phase.get(), Phase::Failed(Refusal::InvalidSubmission(_)))>
@@ -1146,5 +1178,20 @@ mod tests {
             blocked_note(Blocked::Busy, Phase::Uncertain(UncertainStage::Requesting)).is_some()
         );
         assert!(blocked_note(Blocked::Busy, Phase::Acknowledged(Done::Requested)).is_some());
+    }
+
+    #[test]
+    fn visible_status_hides_default_private_state_without_context() {
+        let plain_private = Summary::of(&state(Audience::Private));
+        assert!(!show_visible_status(&plain_private));
+
+        let mut with_unsent = state(Audience::Private);
+        with_unsent
+            .revisions
+            .push(revision("r1", "Bản một", Decision::Unsubmitted, None));
+        assert!(show_visible_status(&Summary::of(&with_unsent)));
+
+        let public_waiting = Summary::of(&state(Audience::Public));
+        assert!(show_visible_status(&public_waiting));
     }
 }

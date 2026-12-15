@@ -8,9 +8,10 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 
 use vink_ui::{
-    ActionState, Announce, Button, ButtonKind, ButtonVariant, ChoiceOption, Heading, HeadingLevel,
-    Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind, PlainTooltip,
-    ProblemKind, Select, SelectVariant, StatePanel, TextArea, Tone, TypeRole,
+    ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, ChoiceOption, Heading,
+    HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind,
+    PlainTooltip, ProblemKind, RadioGroup, RadioVariant, Select, SelectVariant, StatePanel,
+    TextArea, Tone, TypeRole,
 };
 
 use crate::contract::{ApiError, DocumentFormatDto, Draft};
@@ -394,7 +395,7 @@ pub(crate) fn draft_editor_content(draft: DraftResource) -> impl IntoView {
     view! {
         <Meta name="robots" content="noindex" />
         <Suspense fallback=|| view! {
-            <DraftEditorFrame><EditorHeading /><crate::ui::PendingRead label="Đang mở tác phẩm…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /></DraftEditorFrame>
+            <DraftEditorFrame><EditorHeading /><crate::ui::PendingRead label="Đang mở bài viết…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /></DraftEditorFrame>
         }>
             {move || Suspend::new(async move {
                 match draft.await {
@@ -428,17 +429,17 @@ fn DraftEditorFrame(children: Children) -> impl IntoView {
     }
 }
 
-const EDITOR_HEADING: &str = "Chỉnh sửa tác phẩm";
+const EDITOR_HEADING: &str = "Chỉnh sửa bài viết";
 
 #[component]
 fn EditorHeading() -> impl IntoView {
     view! {
-        <div class="vk-editor-heading flex items-center gap-x-vk-3 gap-y-vk-2 m-0 [&>.vk-ui-heading]:[font-family:var(--vk-font-ui)] [&>.vk-ui-heading]:m-0 [&>.vk-ui-heading]:text-vk-on-surface-variant [&>.vk-ui-heading]:text-[length:var(--vk-type-body-size)] [&>.vk-ui-heading]:[font-weight:var(--vk-type-label-weight)]">
+        <div class="vk-editor-heading flex items-center gap-x-vk-3 gap-y-vk-2 m-0">
             <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
                 <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                 <span>"Bàn viết"</span>
             </a>
-            <Heading level=HeadingLevel::H1 role=TypeRole::Title id="editor-heading">{EDITOR_HEADING}</Heading>
+            <Heading level=HeadingLevel::H1 role=TypeRole::Title id="editor-heading" class:vk-ui-visually-hidden=true>{EDITOR_HEADING}</Heading>
         </div>
     }
 }
@@ -446,8 +447,112 @@ fn EditorHeading() -> impl IntoView {
 const WORK_ACTIONS_TRIGGER: &str = "editor-work-actions-toggle";
 const WORK_ACTIONS_PANEL: &str = "editor-work-actions";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EditorPanelTab {
+    Options,
+    Outline,
+}
+
+impl EditorPanelTab {
+    #[cfg(feature = "browser")]
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Options => "options",
+            Self::Outline => "outline",
+        }
+    }
+
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
+    fn parse(value: &str) -> Self {
+        match value {
+            "outline" => Self::Outline,
+            _ => Self::Options,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EditorViewport {
+    Desktop,
+    Tablet,
+    Mobile,
+}
+
+impl EditorViewport {
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
+    fn from_width(width: f64) -> Self {
+        if width >= 1024.0 {
+            Self::Desktop
+        } else if width >= 768.0 {
+            Self::Tablet
+        } else {
+            Self::Mobile
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Desktop => "desktop",
+            Self::Tablet => "tablet",
+            Self::Mobile => "mobile",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct EditorLayoutState {
+    panel_expanded: bool,
+    panel_tab: EditorPanelTab,
+    writing_focus: bool,
+}
+
+impl EditorLayoutState {
+    fn desktop_default() -> Self {
+        Self {
+            panel_expanded: true,
+            panel_tab: EditorPanelTab::Options,
+            writing_focus: false,
+        }
+    }
+
+    fn toggle_focus(&mut self) {
+        self.writing_focus = !self.writing_focus;
+    }
+
+    fn toggle_panel(&mut self) {
+        if self.writing_focus {
+            self.writing_focus = false;
+            self.panel_expanded = true;
+        } else {
+            self.panel_expanded = !self.panel_expanded;
+        }
+    }
+
+    fn open_tab(&mut self, tab: EditorPanelTab) {
+        self.writing_focus = false;
+        self.panel_tab = tab;
+        self.panel_expanded = true;
+    }
+
+    const fn effective_panel_state(self, viewport: EditorViewport) -> &'static str {
+        if self.writing_focus {
+            "hidden"
+        } else if self.panel_expanded {
+            "expanded"
+        } else if matches!(viewport, EditorViewport::Mobile) {
+            "hidden"
+        } else {
+            "rail"
+        }
+    }
+}
+
 #[component]
-fn WorkActions(#[prop(into)] on_delete: Callback<()>) -> impl IntoView {
+fn WorkActions(
+    status_detail: Signal<String>,
+    can_delete: Signal<bool>,
+    #[prop(into)] on_delete: Callback<()>,
+) -> impl IntoView {
     #[cfg(feature = "browser")]
     if let Some(navigation) = use_context::<NavigationGuard>() {
         let registration =
@@ -456,23 +561,38 @@ fn WorkActions(#[prop(into)] on_delete: Callback<()>) -> impl IntoView {
     }
 
     view! {
-        <Button id=WORK_ACTIONS_TRIGGER variant=ButtonVariant::Text leading=IconName::MoreVert
-            popover_target=WORK_ACTIONS_PANEL accessible_label=Signal::stored("Quản lý tác phẩm".to_owned())>
-            "Quản lý"
-        </Button>
+        <IconButton
+            id=Signal::stored(WORK_ACTIONS_TRIGGER.to_owned())
+            icon=IconName::MoreVert
+            surface=ActionSurface::Tonal
+            popover_target=WORK_ACTIONS_PANEL
+            label=Signal::stored("Tùy chọn bài viết".to_owned())
+        />
         <div id=WORK_ACTIONS_PANEL class="vk-editor-work-actions" {..custom_attribute("popover", "auto")}
-            role="group" aria-label="Quản lý tác phẩm">
-            <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog" autofocus=true
-                on_press=move |_| {
-                    #[cfg(feature = "browser")]
-                    {
-                        close_editor_popover(WORK_ACTIONS_PANEL);
-                        focus_element_by_id(WORK_ACTIONS_TRIGGER);
-                    }
-                    on_delete.run(());
-                }>
-                "Xóa tác phẩm"
-            </Button>
+            role="group" aria-label="Tùy chọn bài viết">
+            <div id="editor-save-details" class="vk-editor-work-actions__info">
+                <p id="save-details-status" class="vk-editor-work-actions__detail">
+                    <strong>"Thông tin bài viết. "</strong>{move || status_detail.get()}
+                </p>
+                <p class="vk-editor-work-actions__shortcuts">
+                    "Phím tắt: Ctrl/⌘+S lưu · Ctrl/⌘+\\ bảng · Esc thoát tập trung"
+                </p>
+            </div>
+            <Show when=move || can_delete.get()>
+                <div class="vk-editor-work-actions__danger">
+                    <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog"
+                        on_press=move |_| {
+                            #[cfg(feature = "browser")]
+                            {
+                                close_editor_popover(WORK_ACTIONS_PANEL);
+                                focus_element_by_id(WORK_ACTIONS_TRIGGER);
+                            }
+                            on_delete.run(());
+                        }>
+                        "Xóa bài viết"
+                    </Button>
+                </div>
+            </Show>
         </div>
     }
 }
@@ -540,9 +660,37 @@ fn Editor(draft: Draft) -> impl IntoView {
     let last_field = StoredValue::new(Field::Body);
     let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
-    // A temporary layout of this editor only. Keep the draft and its controls mounted.
-    let writing_focus = RwSignal::new(false);
-    let options_panel = NodeRef::<html::Details>::new();
+    // Layout state: keeps the draft and its controls mounted across panel/focus transitions.
+    let layout = RwSignal::new(EditorLayoutState::desktop_default());
+    let viewport_tier = RwSignal::new(EditorViewport::Desktop);
+    let drawer = NodeRef::<html::Dialog>::new();
+    #[cfg(feature = "browser")]
+    Effect::new(move |_| {
+        let Some(panel) = drawer.get() else { return };
+        let visible = layout.with(|l| l.panel_expanded && !l.writing_focus);
+        let modal = viewport_tier.get() != EditorViewport::Desktop;
+        if panel.open() && (!visible || panel.matches(":modal").unwrap_or(false) != modal) {
+            panel.close();
+        }
+        if visible && !panel.open() {
+            if modal {
+                let _ = panel.show_modal();
+                focus_element_by_id(
+                    if layout.with_untracked(|l| l.panel_tab == EditorPanelTab::Outline) {
+                        "editor-tab-outline"
+                    } else {
+                        "editor-tab-options"
+                    },
+                );
+            } else {
+                // Docked content must never take focus from a newly mounted editor.
+                panel.set_open(true);
+            }
+        }
+    });
+    let writing_focus = Signal::derive(move || layout.with(|l| l.writing_focus));
+    let panel_expanded = Signal::derive(move || layout.with(|l| l.panel_expanded));
+    let panel_tab = Signal::derive(move || layout.with(|l| l.panel_tab));
     let review_pending = RwSignal::new(false);
     let issues = RwSignal::new(SubmissionIssues::default());
     let validate = Callback::new(move |()| {
@@ -562,8 +710,11 @@ fn Editor(draft: Draft) -> impl IntoView {
         issues.set(missing);
         #[cfg(feature = "browser")]
         if !missing.is_empty() {
-            if let Some(panel) = options_panel.get_untracked() {
-                panel.set_open(true);
+            if viewport_tier.get_untracked() != EditorViewport::Desktop
+                && let Some(panel) = drawer.get_untracked()
+            {
+                panel.close();
+                layout.update(|l| l.panel_expanded = false);
             }
             if missing.title_missing && format.get_untracked() == DocumentFormatDto::Default {
                 if let Some(input) = title_input.get_untracked() {
@@ -607,25 +758,106 @@ fn Editor(draft: Draft) -> impl IntoView {
             on_cleanup(move || timer.clear());
         }
     });
-    #[cfg(feature = "browser")]
-    observe_editor_options(options_panel, author_session.appearance_principal);
-    let outline_open = RwSignal::new(false);
-    let outline_panel = NodeRef::<html::Dialog>::new();
-    #[cfg(feature = "browser")]
-    observe_outline_layout(outline_panel);
-    let close_outline = move || {
+    let remember_panel_choice = move |expanded: bool, tab: EditorPanelTab| {
         #[cfg(feature = "browser")]
-        if let Some(panel) = outline_panel.get_untracked() {
-            panel.close();
+        {
+            let principal = author_session.appearance_principal.get_untracked();
+            if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                crate::appearance::editor_options::remember_session_collapsed(
+                    principal.as_deref(),
+                    !expanded,
+                );
+                if let Some(ref p) = principal {
+                    crate::appearance::editor_options::remember(p, !expanded);
+                }
+            }
+            crate::appearance::editor_options::remember_session_tab(
+                principal.as_deref(),
+                tab.as_str(),
+            );
         }
-        outline_open.set(false);
-        focus_element_by_id("outline-toggle");
+        #[cfg(not(feature = "browser"))]
+        let _ = (expanded, tab);
     };
+    #[cfg(feature = "browser")]
+    {
+        let sync_viewport = move || {
+            let width = window()
+                .inner_width()
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1280.0);
+            let next = EditorViewport::from_width(width);
+            let prev = viewport_tier.get_untracked();
+            if next != prev {
+                let restore = document().active_element().is_some_and(|element| {
+                    element
+                        .closest("#work-options, #editor-mobile-panel-toggle")
+                        .ok()
+                        .flatten()
+                        .is_some()
+                });
+                close_editor_popover(super::work_info::PICKER_ID);
+                viewport_tier.set(next);
+                let principal = author_session.appearance_principal.get_untracked();
+                let restored_expanded = match next {
+                    EditorViewport::Desktop => {
+                        !crate::appearance::editor_options::session_collapsed(principal.as_deref())
+                            .unwrap_or_else(|| {
+                                principal
+                                    .as_deref()
+                                    .is_some_and(crate::appearance::editor_options::collapsed)
+                            })
+                    }
+                    EditorViewport::Tablet | EditorViewport::Mobile => false,
+                };
+                layout.update(|l| l.panel_expanded = restored_expanded);
+                if restore {
+                    let target = match next {
+                        EditorViewport::Mobile => "editor-mobile-panel-toggle",
+                        EditorViewport::Desktop if restored_expanded => "work-options-toggle",
+                        _ => "editor-rail-expand",
+                    };
+                    request_animation_frame(move || focus_element_by_id(target));
+                }
+            }
+        };
+        Effect::new(move |_| {
+            let principal = author_session.appearance_principal.get();
+            let width = window()
+                .inner_width()
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1280.0);
+            let tier = EditorViewport::from_width(width);
+            viewport_tier.set(tier);
+            let tab = crate::appearance::editor_options::session_tab(principal.as_deref())
+                .map(EditorPanelTab::parse)
+                .unwrap_or(EditorPanelTab::Options);
+            let expanded = match tier {
+                EditorViewport::Desktop => {
+                    !crate::appearance::editor_options::session_collapsed(principal.as_deref())
+                        .unwrap_or_else(|| {
+                            principal
+                                .as_deref()
+                                .is_some_and(crate::appearance::editor_options::collapsed)
+                        })
+                }
+                EditorViewport::Tablet | EditorViewport::Mobile => false,
+            };
+            layout.update(|l| {
+                l.panel_tab = tab;
+                l.panel_expanded = expanded;
+            });
+        });
+        let resize_listener = window_event_listener(leptos::ev::resize, move |_| sync_viewport());
+        on_cleanup(move || resize_listener.remove());
+    }
     let heading_menu_open = RwSignal::new(false);
     let convert_preview = RwSignal::new(None::<ConversionPreview>);
     let converting = RwSignal::new(false);
     let conversion_notice = RwSignal::new(None::<String>);
-    let format_select_sync = RwSignal::new(0_u32);
+    let format_sync = RwSignal::new(0_u32);
     // Normal text autosave stays quiet (#593 AC-12). An edit the timer will send hides the
     // readout for a grace period; a send the timer started shows progress only once slow.
     let quiet_autosave = RwSignal::new(false);
@@ -642,18 +874,8 @@ fn Editor(draft: Draft) -> impl IntoView {
     #[cfg(feature = "browser")]
     on_cleanup(end_quiet_autosave);
 
-    let reset_format_select = move || {
-        format_select_sync.update(|n| *n = n.wrapping_add(1));
-        #[cfg(feature = "browser")]
-        {
-            use wasm_bindgen::JsCast;
-            if let Some(el) = document()
-                .get_element_by_id("editor-format-select")
-                .and_then(|node| node.dyn_into::<web_sys::HtmlSelectElement>().ok())
-            {
-                el.set_value(format.get_untracked().as_str());
-            }
-        }
+    let reset_format_group = move || {
+        format_sync.update(|n| *n = n.wrapping_add(1));
     };
 
     // Leaves once every save the pending intent waits for has settled with nothing unconfirmed.
@@ -922,11 +1144,14 @@ fn Editor(draft: Draft) -> impl IntoView {
         Field::Tags => {
             #[cfg(feature = "browser")]
             {
-                let target = if document()
-                    .get_element_by_id("work-options")
-                    .is_some_and(|details| !details.has_attribute("open"))
+                let target = if !panel_expanded.get_untracked()
+                    || panel_tab.get_untracked() != EditorPanelTab::Options
                 {
-                    "work-options-toggle"
+                    if viewport_tier.get_untracked() == EditorViewport::Mobile {
+                        "editor-mobile-panel-toggle"
+                    } else {
+                        "editor-rail-options"
+                    }
                 } else if document()
                     .get_element_by_id("work-tags-query-toggle")
                     .is_some_and(|button| {
@@ -1064,16 +1289,18 @@ fn Editor(draft: Draft) -> impl IntoView {
 
     let restore_format_focus = move || {
         #[cfg(feature = "browser")]
-        if options_panel
-            .get_untracked()
-            .is_some_and(|panel| !panel.has_attribute("open"))
-        {
+        if !panel_expanded.get_untracked() {
             request_animation_frame(move || {
                 let lost = document()
                     .active_element()
                     .is_none_or(|active| active.tag_name() == "BODY");
                 if lost {
-                    focus_element_by_id("work-options-toggle");
+                    let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
+                        "editor-mobile-panel-toggle"
+                    } else {
+                        "editor-rail-options"
+                    };
+                    focus_element_by_id(target);
                 }
             });
         }
@@ -1083,17 +1310,17 @@ fn Editor(draft: Draft) -> impl IntoView {
             return;
         }
         convert_preview.set(None);
-        reset_format_select();
+        reset_format_group();
         restore_scroll(page_scroll);
         restore_format_focus();
     };
     let on_format_change = Callback::new(move |selected: Option<String>| {
         if converting.get_untracked() {
-            reset_format_select();
+            reset_format_group();
             return;
         }
         let Some(target) = selected.as_deref().and_then(DocumentFormatDto::parse) else {
-            reset_format_select();
+            reset_format_group();
             return;
         };
         let current = format.get_untracked();
@@ -1101,12 +1328,12 @@ fn Editor(draft: Draft) -> impl IntoView {
             return;
         }
         if body.is_composing() || title_composing.get_value() {
-            reset_format_select();
+            reset_format_group();
             return;
         }
         let blocked_by_session = session.with_untracked(|s| !s.can_convert());
         if blocked_by_session {
-            reset_format_select();
+            reset_format_group();
             return;
         }
         let source = body.snapshot();
@@ -1207,7 +1434,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                     let next_title = conversion.title.trim().to_owned();
                     format.set(conversion.target_format);
                     title.set(next_title);
-                    outline_open.set(false);
                     heading_menu_open.set(false);
                     body.apply_converted_document(conversion.target_format, &conversion.source);
                 } else if let Err(error) = &outcome {
@@ -1222,7 +1448,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     )));
                 }
                 convert_preview.set(None);
-                reset_format_select();
+                reset_format_group();
                 restore_scroll(page_scroll);
                 restore_format_focus();
                 settle_leave();
@@ -1270,12 +1496,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                 RecoveryTarget::TagConflict | RecoveryTarget::TagRefused | RecoveryTarget::TagLoad
             );
             let focus_target = move || {
-                if reveal_tags {
-                    let Some(panel) = options_panel.get_untracked() else {
-                        return;
-                    };
-                    panel.set_open(true);
-                }
                 if let Some(el) = doc
                     .query_selector(selector)
                     .ok()
@@ -1285,16 +1505,16 @@ fn Editor(draft: Draft) -> impl IntoView {
                     let _ = el.focus();
                 }
             };
-            if reveal_tags && writing_focus.get_untracked() {
+            if reveal_tags {
                 // Wait for the options to rejoin the layout before focusing their controls.
-                writing_focus.set(false);
+                layout.update(|l| l.open_tab(EditorPanelTab::Options));
                 request_animation_frame(focus_target);
             } else {
                 focus_target();
             }
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (target, options_panel);
+        let _ = (target, layout, remember_panel_choice);
     };
     let on_jump_recovery = Callback::new(jump_to_recovery);
 
@@ -1317,6 +1537,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let slot_detail = Memo::new(move |_| slot_view.with(|v| v.detail_text.clone()));
     let slot_action = Memo::new(move |_| slot_view.with(|v| v.action));
     let shortcut = RwSignal::new("Lưu nháp (Ctrl/⌘ + S)".to_string());
+    let is_mac = RwSignal::new(false);
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
         let platform = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
@@ -1324,9 +1545,11 @@ fn Editor(draft: Draft) -> impl IntoView {
             .and_then(|navigator| js_sys::Reflect::get(&navigator, &"platform".into()).ok())
             .and_then(|value| value.as_string())
             .unwrap_or_default();
+        let apple =
+            platform.contains("Mac") || platform.contains("iPhone") || platform.contains("iPad");
+        is_mac.set(apple);
         shortcut.set(
-            if platform.contains("Mac") || platform.contains("iPhone") || platform.contains("iPad")
-            {
+            if apple {
                 "Lưu nháp (⌘ + S)"
             } else {
                 "Lưu nháp (Ctrl + S)"
@@ -1348,21 +1571,66 @@ fn Editor(draft: Draft) -> impl IntoView {
         ChoiceOption::new("markdown", "Markdown"),
     ];
     let selected_format = Signal::derive(move || {
-        let _ = format_select_sync.get();
+        let _ = format_sync.get();
         Some(format.get().as_str().to_string())
     });
     let md_tools_disabled = move || body.state.get() != BodyState::Ready || converting.get();
     let format_select_disabled =
         Signal::derive(move || converting.get() || session.with(|s| !s.can_convert()));
+    let can_delete_work = Signal::derive(move || {
+        !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()
+    });
+    let close_overlay_panel = move || {
+        layout.update(|l| l.panel_expanded = false);
+        #[cfg(feature = "browser")]
+        {
+            close_editor_popover(super::work_info::PICKER_ID);
+            let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
+                "editor-mobile-panel-toggle"
+            } else {
+                "editor-rail-expand"
+            };
+            request_animation_frame(move || focus_element_by_id(target));
+        }
+    };
+    let select_panel_tab = move |tab: EditorPanelTab, expand: bool| {
+        layout.update(|l| {
+            if expand {
+                l.open_tab(tab);
+            } else {
+                l.panel_tab = tab;
+            }
+        });
+        let expanded = layout.with_untracked(|l| l.panel_expanded);
+        remember_panel_choice(expanded, tab);
+    };
+    let collapse_panel = move || {
+        remember_panel_choice(false, layout.with_untracked(|l| l.panel_tab));
+        close_overlay_panel();
+    };
+    let on_outline_jump = Callback::new(move |()| {
+        if viewport_tier.get_untracked() != EditorViewport::Desktop {
+            #[cfg(feature = "browser")]
+            if let Some(panel) = drawer.get_untracked() {
+                panel.close();
+            }
+            layout.update(|l| l.panel_expanded = false);
+        }
+        body.focus();
+    });
+    let slot_problem = move || status_problem.get();
+    let slot_quiet = move || status_label.with(String::is_empty).then_some("true");
+
     view! {
         <form
-            class="vk-editor flex flex-col gap-vk-4"
+            class="vk-editor flex flex-col"
             aria-labelledby="editor-heading"
             data-format=move || format.get().as_str()
             data-writing-focus=move || writing_focus.get().then_some("true")
+            data-panel-state=move || layout.with(|l| l.effective_panel_state(viewport_tier.get()))
+            data-viewport=move || viewport_tier.get().as_str()
             on:compositionstart=move |_| composing.set(true)
             on:compositionend=move |_| composing.set(false)
-            data-outline-open=move || if outline_open.get() { "true" } else { "false" }
             on:submit=move |event| {
                 event.prevent_default();
                 if convert_preview.with_untracked(Option::is_some) {
@@ -1371,9 +1639,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                 save_manual();
             }
             on:keydown=move |event| {
-                let shortcut = (event.ctrl_key() || event.meta_key())
+                let save_shortcut = (event.ctrl_key() || event.meta_key())
                     && event.key().eq_ignore_ascii_case("s");
-                if shortcut {
+                if save_shortcut {
                     event.prevent_default();
                     if convert_preview.with_untracked(Option::is_some) {
                         return;
@@ -1382,140 +1650,282 @@ fn Editor(draft: Draft) -> impl IntoView {
                     if !event.is_composing() {
                         save_manual();
                     }
+                    return;
+                }
+                let panel_shortcut = (event.ctrl_key() || event.meta_key())
+                    && !event.alt_key()
+                    && !event.shift_key()
+                    && event.key() == "\\";
+                if panel_shortcut {
+                    if event.is_composing() || composing.get_untracked() || body.is_composing()
+                        || convert_preview.with_untracked(Option::is_some) {
+                        return;
+                    }
+                    event.prevent_default();
+                    heading_menu_open.set(false);
+                    #[cfg(feature = "browser")]
+                    let in_panel = document().active_element().is_some_and(|active|
+                        active.closest("#work-options").ok().flatten().is_some());
+                    layout.update(EditorLayoutState::toggle_panel);
+                    #[cfg(feature = "browser")]
+                    if in_panel {
+                        let target = if panel_expanded.get_untracked() { "work-options-toggle" }
+                            else if viewport_tier.get_untracked() == EditorViewport::Mobile { "editor-mobile-panel-toggle" }
+                            else { "editor-rail-expand" };
+                        request_animation_frame(move || focus_element_by_id(target));
+                    }
+                    let (expanded, tab) = layout.with_untracked(|l| (l.panel_expanded, l.panel_tab));
+                    remember_panel_choice(expanded, tab);
+                    return;
+                }
+                if event.key() == "Escape" && !event.is_composing() {
+                    #[cfg(feature = "browser")]
+                    {
+                        let has_open_overlay = document()
+                            .query_selector("dialog:modal, :popover-open")
+                            .ok()
+                            .flatten()
+                            .is_some();
+                        if has_open_overlay {
+                            return;
+                        }
+                    }
+                    if heading_menu_open.get_untracked() {
+                        event.prevent_default();
+                        heading_menu_open.set(false);
+                        focus_element_by_id("md-heading-tool");
+                    } else if layout.with_untracked(|l| l.panel_expanded && !l.writing_focus)
+                        && viewport_tier.get_untracked() != EditorViewport::Desktop
+                    {
+                        event.prevent_default();
+                        close_overlay_panel();
+                    } else if writing_focus.get_untracked() {
+                        event.prevent_default();
+                        layout.update(EditorLayoutState::toggle_focus);
+                        focus_element_by_id("editor-focus-toggle");
+                    }
                 }
             }
         >
-            <header class="vk-editor-topbar flex flex-wrap items-center justify-between gap-vk-3">
-                <div class="vk-editor-topbar__heading flex items-center gap-vk-2 min-w-0">
-                    <EditorHeading />
-                    <Show when=move || !writing_focus.get() && !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()>
-                        <WorkActions on_delete=move |_| {
-                            deletion.show(work_id.get_value(), untitled(&title.get_untracked()), WORK_ACTIONS_TRIGGER.into());
-                        } />
-                    </Show>
-                    <Button id="editor-focus-toggle" variant=ButtonVariant::Text
-                        on_press=move |_| {
-                            if composing.get_untracked() || body.is_composing() || title_composing.get_value() {
-                                return;
-                            }
-                            heading_menu_open.set(false);
-                            outline_open.set(false);
-                            writing_focus.update(|active| *active = !*active);
-                            if writing_focus.get_untracked() {
-                                focus_last_field();
-                            }
-                        }>
-                        {move || if writing_focus.get() { "Thoát tập trung" } else { "Tập trung" }}
-                    </Button>
-                </div>
-                <crate::ui::patterns::EditorToolbar attr:id="editor-toolbar" attr:data-testid="editor-toolbar"
-                    status=Signal::derive(move || status_label.get())
-                    status_token=Signal::derive(move || status_token.get())
-                    status_problem=Signal::derive(move || status_problem.get())
-                    status_detail=Signal::derive(move || slot_detail.get())
-                    save_action=std::sync::Arc::new(move || view! {
-                        <>
-                            <Show when=action_is_save_or_retry>
-                                <PlainTooltip id="save-tooltip" text=Signal::derive(move || shortcut.get())>
-                                    <Button
-                                        variant=Signal::derive(move || match slot_action.get() {
-                                            SaveSlotAction::Retry { .. } => ButtonVariant::Tonal,
-                                            _ => ButtonVariant::Filled,
-                                        })
-                                        kind=ButtonKind::Submit
-                                        id="save"
-                                        described_by="save-tooltip"
-                                        state=Signal::derive(move || match slot_action.get() {
-                                            SaveSlotAction::Save { pending: true, .. }
-                                            | SaveSlotAction::Retry { pending: true, .. } => ActionState::pending(""),
-                                            _ => ActionState::Enabled,
-                                        })
-                                    >
-                                        <span
-                                            class="vk-draft-action-content"
-                                            data-draft-icon=move || match slot_action.get() {
-                                                SaveSlotAction::Save { icon, .. }
-                                                | SaveSlotAction::Retry { icon, .. } => icon.id(),
-                                                _ => DraftActionIcon::Save.id(),
+            <h1 id="editor-heading" class="vk-ui-visually-hidden">{EDITOR_HEADING}</h1>
+            <header class="vk-editor-topbar" id="editor-toolbar" data-testid="editor-toolbar">
+                <div class="vk-editor-topbar__left">
+                    <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
+                        <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
+                        <span>"Bàn viết"</span>
+                    </a>
+                    <div
+                        id="save-slot"
+                        class="vk-save-slot"
+                        data-status=move || status_token.get()
+                        data-problem=slot_problem
+                        data-quiet=slot_quiet
+                    >
+                        <span class="vk-save-slot__readout inline-flex items-center gap-vk-2 min-w-0">
+                            <Show when=move || {
+                                slot_quiet().is_none()
+                                    && matches!(status_token.get().as_str(), "failed" | "conflict")
+                            }>
+                                <span class="vk-save-slot__icon inline-flex flex-none items-center" aria-hidden="true">
+                                    {move || {
+                                        let token = status_token.get();
+                                        let kind = slot_problem();
+                                        match token.as_str() {
+                                            "conflict" => view! { <Icon name=IconName::Warning size=IconSize::Small /> }.into_any(),
+                                            "failed" if kind.as_deref() == Some("uncertain") => {
+                                                view! { <Icon name=IconName::Warning size=IconSize::Small /> }.into_any()
                                             }
-                                        >
-                                            {move || match slot_action.get() {
-                                                SaveSlotAction::Save { icon, .. }
-                                                | SaveSlotAction::Retry { icon, .. } => {
-                                                    render_draft_action_icon(icon).into_any()
-                                                }
-                                                _ => render_draft_action_icon(DraftActionIcon::Save).into_any(),
-                                            }}
-                                            <span>
-                                                {move || match slot_action.get() {
-                                                    SaveSlotAction::Save { label, .. } => label,
-                                                    SaveSlotAction::Retry { label, .. } => label,
-                                                    _ => "Đang lưu…",
-                                                }}
-                                            </span>
-                                        </span>
-                                    </Button>
-                                </PlainTooltip>
-                            </Show>
-                            <Show when=action_is_recover>
-                                <Button
-                                    variant=ButtonVariant::Tonal
-                                    id="save-recovery-jump"
-                                    on_press=move |_| {
-                                        if let SaveSlotAction::Recover { target, .. } = slot_action.get_untracked() {
-                                            on_jump_recovery.run(target);
+                                            "failed" => view! { <Icon name=IconName::Error size=IconSize::Small /> }.into_any(),
+                                            _ => ().into_any(),
                                         }
-                                    }
-                                >
-                                    {move || match slot_action.get() {
-                                        SaveSlotAction::Recover { label, .. } => label,
-                                        _ => "",
                                     }}
+                                </span>
+                            </Show>
+                            <p
+                                class="vk-save-status"
+                                role="status"
+                                aria-live="polite"
+                                aria-atomic="true"
+                                data-testid="save-status"
+                                data-status=move || status_token.get()
+                                data-problem=slot_problem
+                                data-quiet=slot_quiet
+                            >
+                                {move || status_label.get()}
+                            </p>
+                        </span>
+                    </div>
+                </div>
+                <div class="vk-editor-topbar__right">
+                    <div class="vk-save-slot__action">
+                        <Show when=action_is_save_or_retry>
+                            <PlainTooltip id="save-tooltip" text=Signal::derive(move || shortcut.get())>
+                                <Button
+                                    variant=Signal::derive(move || match slot_action.get() {
+                                        SaveSlotAction::Retry { .. } => ButtonVariant::Tonal,
+                                        _ if writing_focus.get() => ButtonVariant::Tonal,
+                                        _ => ButtonVariant::Filled,
+                                    })
+                                    kind=ButtonKind::Submit
+                                    id="save"
+                                    described_by="save-tooltip"
+                                    state=Signal::derive(move || match slot_action.get() {
+                                        SaveSlotAction::Save { pending: true, .. }
+                                        | SaveSlotAction::Retry { pending: true, .. } => ActionState::pending(""),
+                                        _ => ActionState::Enabled,
+                                    })
+                                >
+                                    <span
+                                        class="vk-draft-action-content"
+                                        data-draft-icon=move || match slot_action.get() {
+                                            SaveSlotAction::Save { icon, .. }
+                                            | SaveSlotAction::Retry { icon, .. } => icon.id(),
+                                            _ => DraftActionIcon::Save.id(),
+                                        }
+                                    >
+                                        {move || match slot_action.get() {
+                                            SaveSlotAction::Save { icon, .. }
+                                            | SaveSlotAction::Retry { icon, .. } => {
+                                                render_draft_action_icon(icon).into_any()
+                                            }
+                                            _ => render_draft_action_icon(DraftActionIcon::Save).into_any(),
+                                        }}
+                                        <span>
+                                            {move || match slot_action.get() {
+                                                SaveSlotAction::Save { label, .. } => label,
+                                                SaveSlotAction::Retry { label, .. } => label,
+                                                _ => "Đang lưu…",
+                                            }}
+                                        </span>
+                                    </span>
                                 </Button>
-                            </Show>
-                            <Show when=move || matches!(status(), SaveStatus::Conflict { .. })
-                                && !matches!(slot_action.get(), SaveSlotAction::Recover { target: RecoveryTarget::TextConflict, .. })>
-                                <Button variant=ButtonVariant::Tonal id="editor-text-conflict-action"
-                                    on_press=move |_| conflict_open.set(true)>"Xử lý xung đột chữ"</Button>
-                            </Show>
-                        </>
-                    }.into_any())
-                />
+                            </PlainTooltip>
+                        </Show>
+                        <Show when=action_is_recover>
+                            <Button
+                                variant=ButtonVariant::Tonal
+                                id="save-recovery-jump"
+                                on_press=move |_| {
+                                    if let SaveSlotAction::Recover { target, .. } = slot_action.get_untracked() {
+                                        on_jump_recovery.run(target);
+                                    }
+                                }
+                            >
+                                {move || match slot_action.get() {
+                                    SaveSlotAction::Recover { label, .. } => label,
+                                    _ => "",
+                                }}
+                            </Button>
+                        </Show>
+                        <Show when=move || matches!(status(), SaveStatus::Conflict { .. })
+                            && !matches!(slot_action.get(), SaveSlotAction::Recover { target: RecoveryTarget::TextConflict, .. })>
+                            <Button variant=ButtonVariant::Tonal id="editor-text-conflict-action"
+                                on_press=move |_| conflict_open.set(true)>"Xử lý xung đột chữ"</Button>
+                        </Show>
+                    </div>
+                    <span class="vk-editor-mobile-panel-btn">
+                        <PlainTooltip id="mobile-panel-tooltip" text=Signal::stored("Tùy chọn & Mục lục".to_owned())>
+                            <Button
+                                id="editor-mobile-panel-toggle"
+                                variant=ButtonVariant::Tonal
+                                expanded=Signal::derive(move || panel_expanded.get())
+                                controls="editor-panel-content".to_owned()
+                                described_by="mobile-panel-tooltip"
+                                accessible_label=Signal::stored("Tùy chọn và mục lục bài viết".to_owned())
+                                on_press=move |_| {
+                                    heading_menu_open.set(false);
+                                    layout.update(EditorLayoutState::toggle_panel);
+                                }
+                            >
+                                {render_editor_icon(EditorIcon::Sliders)}
+                            </Button>
+                        </PlainTooltip>
+                    </span>
+                    <PlainTooltip id="focus-tooltip" text=Signal::derive(move || {
+                        if writing_focus.get() {
+                            "Thoát tập trung (Esc)".to_owned()
+                        } else {
+                            "Tập trung".to_owned()
+                        }
+                    })>
+                        <Button
+                            id="editor-focus-toggle"
+                            variant=ButtonVariant::Tonal
+                            pressed=Signal::derive(move || writing_focus.get())
+                            described_by="focus-tooltip"
+                            accessible_label=Signal::derive(move || {
+                                if writing_focus.get() {
+                                    "Thoát tập trung".to_owned()
+                                } else {
+                                    "Tập trung".to_owned()
+                                }
+                            })
+                            on_press=move |_| {
+                                if composing.get_untracked() || body.is_composing() || title_composing.get_value() {
+                                    return;
+                                }
+                                heading_menu_open.set(false);
+                                layout.update(EditorLayoutState::toggle_focus);
+                                if writing_focus.get_untracked() {
+                                    focus_last_field();
+                                }
+                            }
+                        >
+                            {move || {
+                                if writing_focus.get() {
+                                    render_editor_icon(EditorIcon::FocusCollapse)
+                                } else {
+                                    render_editor_icon(EditorIcon::FocusExpand)
+                                }
+                            }}
+                        </Button>
+                    </PlainTooltip>
+                    <WorkActions
+                        status_detail=Signal::derive(move || slot_detail.get())
+                        can_delete=can_delete_work
+                        on_delete=move |_| {
+                            deletion.show(work_id.get_value(), untitled(&title.get_untracked()), WORK_ACTIONS_TRIGGER.into());
+                        }
+                    />
+                </div>
             </header>
             <div class="vk-editor-workspace">
-                <article id="editor-paper" class="vk-editor-paper rounded-vk-card bg-vk-bg-content [&_#draft-title-label]:sr-only">
-                    <Show when=move || format.get() == DocumentFormatDto::Markdown>
-                        <div
-                            id="editor-markdown-toolbar"
-                            class:flex=move || !writing_focus.get()
-                            class:hidden=move || writing_focus.get()
-                            class="vk-md-toolbar flex-wrap items-center justify-between gap-vk-2 [min-inline-size:0] [padding-block-end:var(--vk-space-3)] [border-block-end:1px_solid_var(--vk-outline-variant)]"
-                            role="toolbar"
-                            aria-label="Công cụ soạn thảo Markdown"
-                        >
+                <article id="editor-paper" class="vk-editor-paper [&_#draft-title-label]:sr-only">
+                    <div class="vk-editor-paper__column">
+                        <Show when=move || format.get() == DocumentFormatDto::Markdown>
                             <div
-                                class="vk-md-toolbar__formats flex flex-wrap items-center gap-vk-2 [min-inline-size:0]"
+                                id="editor-markdown-toolbar"
+                                class="vk-md-toolbar"
+                                aria-hidden=move || writing_focus.get().then_some("true")
+                                role="toolbar"
+                                aria-label="Công cụ định dạng"
                                 on:mousedown=move |ev| ev.prevent_default()
                             >
                                 <div
-                                    class="vk-md-heading-wrap relative [max-inline-size:100%]"
+                                    class="vk-md-heading-wrap relative"
                                     on:keydown=move |ev| {
                                         if ev.key() == "Escape" && heading_menu_open.get_untracked() {
                                             ev.prevent_default();
+                                            ev.stop_propagation();
                                             heading_menu_open.set(false);
                                             focus_element_by_id("md-heading-tool");
                                         }
                                     }
                                 >
-                                    <Button
-                                        id="md-heading-tool"
-                                        variant=ButtonVariant::Tonal
-                                        expanded=Signal::derive(move || heading_menu_open.get())
-                                        state=Signal::derive(move || blocked(md_tools_disabled()))
-                                        on_press=move |_| heading_menu_open.update(|open| *open = !*open)
-                                    >
-                                        "H"
-                                    </Button>
+                                    <PlainTooltip id="md-heading-tooltip" text=Signal::stored("Tiêu đề mục".to_owned())>
+                                        <Button
+                                            id="md-heading-tool"
+                                            variant=ButtonVariant::Text
+                                            pressed=Signal::derive(move || body.is_heading())
+                                            expanded=Signal::derive(move || heading_menu_open.get())
+                                            described_by="md-heading-tooltip"
+                                            accessible_label=Signal::stored("Tiêu đề mục".to_owned())
+                                            state=Signal::derive(move || blocked(md_tools_disabled()))
+                                            on_press=move |_| heading_menu_open.update(|open| *open = !*open)
+                                        >
+                                            "H"
+                                        </Button>
+                                    </PlainTooltip>
                                     <Show when=move || heading_menu_open.get()>
                                         <div
                                             id="md-heading-menu"
@@ -1553,282 +1963,390 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         </div>
                                     </Show>
                                 </div>
-                                <Button
-                                    id="md-bold"
-                                    variant=ButtonVariant::Tonal
-                                    state=Signal::derive(move || blocked(md_tools_disabled()))
-                                    on_press=move |_| {
-                                        heading_menu_open.set(false);
-                                        body.apply_inline_format("bold");
-                                    }
-                                >
-                                    "B"
-                                </Button>
-                                <Button
-                                    id="md-italic"
-                                    variant=ButtonVariant::Tonal
-                                    state=Signal::derive(move || blocked(md_tools_disabled()))
-                                    on_press=move |_| {
-                                        heading_menu_open.set(false);
-                                        body.apply_inline_format("italic");
-                                    }
-                                >
-                                    "I"
-                                </Button>
-                                <Button
-                                    id="md-link"
-                                    variant=ButtonVariant::Tonal
-                                    state=Signal::derive(move || blocked(md_tools_disabled()))
-                                    on_press=move |_| {
-                                        heading_menu_open.set(false);
-                                        body.apply_inline_format("link");
-                                    }
-                                >
-                                    "Liên kết"
-                                </Button>
+                                <PlainTooltip id="md-bold-tooltip" text=Signal::derive(move || {
+                                    if is_mac.get() { "In đậm (⌘+B)".to_owned() } else { "In đậm (Ctrl+B)".to_owned() }
+                                })>
+                                    <Button
+                                        id="md-bold"
+                                        variant=ButtonVariant::Text
+                                        pressed=Signal::derive(move || body.is_bold())
+                                        described_by="md-bold-tooltip"
+                                        accessible_label=Signal::stored("In đậm".to_owned())
+                                        state=Signal::derive(move || blocked(md_tools_disabled()))
+                                        on_press=move |_| {
+                                            heading_menu_open.set(false);
+                                            body.apply_inline_format("bold");
+                                        }
+                                    >
+                                        "B"
+                                    </Button>
+                                </PlainTooltip>
+                                <PlainTooltip id="md-italic-tooltip" text=Signal::derive(move || {
+                                    if is_mac.get() { "In nghiêng (⌘+I)".to_owned() } else { "In nghiêng (Ctrl+I)".to_owned() }
+                                })>
+                                    <Button
+                                        id="md-italic"
+                                        variant=ButtonVariant::Text
+                                        pressed=Signal::derive(move || body.is_italic())
+                                        described_by="md-italic-tooltip"
+                                        accessible_label=Signal::stored("In nghiêng".to_owned())
+                                        state=Signal::derive(move || blocked(md_tools_disabled()))
+                                        on_press=move |_| {
+                                            heading_menu_open.set(false);
+                                            body.apply_inline_format("italic");
+                                        }
+                                    >
+                                        "I"
+                                    </Button>
+                                </PlainTooltip>
+                                <PlainTooltip id="md-link-tooltip" text=Signal::derive(move || {
+                                    if is_mac.get() { "Chèn liên kết (⌘+K)".to_owned() } else { "Chèn liên kết (Ctrl+K)".to_owned() }
+                                })>
+                                    <Button
+                                        id="md-link"
+                                        variant=ButtonVariant::Text
+                                        pressed=Signal::derive(move || body.is_link())
+                                        described_by="md-link-tooltip"
+                                        accessible_label=Signal::stored("Chèn liên kết".to_owned())
+                                        state=Signal::derive(move || blocked(md_tools_disabled()))
+                                        on_press=move |_| {
+                                            heading_menu_open.set(false);
+                                            body.apply_inline_format("link");
+                                        }
+                                    >
+                                        {render_editor_icon(EditorIcon::Link)}
+                                    </Button>
+                                </PlainTooltip>
                             </div>
-                            <Button
-                                id="outline-toggle"
-                                variant=Signal::derive(move || {
-                                    if outline_open.get() {
-                                        ButtonVariant::Filled
-                                    } else {
-                                        ButtonVariant::Tonal
+                        </Show>
+                        <Show when=move || format.get() == DocumentFormatDto::Default>
+                            <div class="vk-editor-title" on:keydown=move |event| {
+                                if event.key() == "Enter" {
+                                    event.prevent_default();
+                                    if !event.is_composing() && event.key_code() != 229 && !title_composing.get_value() {
+                                        save_manual();
                                     }
-                                })
-                                expanded=Signal::derive(move || outline_open.get())
-                                on_press=move |_| {
-                                    heading_menu_open.set(false);
-                                    outline_open.update(|open| *open = !*open);
                                 }
-                            >
-                                "Mục lục"
-                            </Button>
-                        </div>
-                    </Show>
-                    <Show when=move || format.get() == DocumentFormatDto::Default>
-                        <div class="vk-editor-title" on:keydown=move |event| {
-                            if event.key() == "Enter" {
-                                event.prevent_default();
-                                if !event.is_composing() && event.key_code() != 229 && !title_composing.get_value() {
-                                    save_manual();
-                                }
-                            }
-                        } on:beforeinput=move |event: leptos::ev::InputEvent| {
-                            #[cfg(feature = "browser")]
-                            if !event.is_composing()
-                                && let Some(text) = event.data()
-                                && (text.contains('\r') || text.contains('\n'))
-                                && insert_single_line(&text)
-                            {
-                                event.prevent_default();
-                            }
-                            #[cfg(not(feature = "browser"))]
-                            let _ = event;
-                        } on:paste=move |event: leptos::ev::ClipboardEvent| {
-                            #[cfg(feature = "browser")]
-                            if let Some(data) = event.clipboard_data()
-                                && let Ok(text) = data.get_data("text/plain")
-                                && (text.contains('\r') || text.contains('\n'))
-                                && insert_single_line(&text) { event.prevent_default(); }
-                            #[cfg(not(feature = "browser"))]
-                            let _ = event;
-                        }>
-                        <TextArea id="draft-title" label="Tiêu đề" name="title" max_length=200 textarea_ref=title_input rows=1 grow=true grow_unbounded=true
-                            placeholder="Chưa đặt tên" autocomplete="off" value=title
-                            error=Signal::derive(move || if title_invalid() {
-                                Some("Tiêu đề cần tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển.".to_owned())
-                            } else { issues.get().title_missing.then(|| MISSING_TITLE.to_owned()) })
-                            on_focus=move |_| last_field.set_value(Field::Title)
-                            on_input=move |input: vink_ui::TextInput| {
-                                title_composing.set_value(input.composing);
-                                if title.get_untracked() != input.value {
-                                    title.set(input.value);
-                                    edited();
-                                }
-                            } />
-                        </div>
-                    </Show>
-                    <div class="vk-field" on:focusin=move |_| last_field.set_value(Field::Body)>
-                        <span
-                            id=BODY_LABEL_ID
-                            class="vk-field__label"
-                            on:click=move |_| body.focus()
-                        >
-                            "Nội dung"
-                        </span>
-                        <span id=BODY_HINT_ID class="vk-ui-visually-hidden">
-                            {move || shortcut.get()}
-                        </span>
-                        <p id=BODY_TITLE_ERROR_ID class="vk-ui-field__error" hidden=move || !markdown_title_invalid()>
-                            {move || markdown_title_invalid().then_some(
-                                "Sửa tiêu đề cấp 1 đầu tiên để có tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển."
-                            )}
-                        </p>
-                        <div id="submission-body-errors" class="vk-ui-field__error" hidden=move || {
-                            let missing = issues.get();
-                            !missing.body_missing && !(missing.title_missing && format.get() == DocumentFormatDto::Markdown)
-                        }>
-                            <Show when=move || format.get() == DocumentFormatDto::Markdown && issues.get().title_missing><p>{MISSING_H1}</p></Show>
-                            <Show when=move || issues.get().body_missing><p>{MISSING_BODY}</p></Show>
-                        </div>
-                        <BodyEditor source=body on_change=on_body_change on_ready=on_body_ready />
-                        <Show when=move || body.state.get() == BodyState::Loading>
-                            <crate::ui::PendingRead label="Đang mở trình soạn thảo…" shape=vink_ui::SkeletonShape::Text { lines: 6 } class:vk-editor-body__pending=true />
-                        </Show>
-                        <Show when=move || body.state.get() == BodyState::Failed>
-                            <InlineNotice tone=Tone::Error announce=Announce::Assertive
-                                message="Không mở được trình soạn thảo. Nội dung đã lưu trên máy chủ không bị ảnh hưởng; hãy tải lại trang."
-                                attr:data-testid="editor-failed" />
-                        </Show>
-                    </div>
-                </article>
-                <div class="vk-editor-side gap-vk-4 min-w-0"
-                    class:grid=move || !writing_focus.get() class:hidden=move || writing_focus.get()>
-                    <Show when=move || format.get() == DocumentFormatDto::Markdown && outline_open.get()>
-                        <dialog
-                            node_ref=outline_panel
-                            id="editor-outline-panel"
-                            class="vk-editor-outline"
-                            aria-labelledby="editor-outline-title"
-                            on:cancel=move |ev: leptos::ev::Event| {
-                                ev.prevent_default();
-                                close_outline();
-                            }
-                            on:click=move |ev: leptos::ev::MouseEvent| {
+                            } on:beforeinput=move |event: leptos::ev::InputEvent| {
                                 #[cfg(feature = "browser")]
-                                if let Some(panel) = outline_panel.get_untracked()
-                                    && ev.target().as_ref() == Some(panel.as_ref())
+                                if !event.is_composing()
+                                    && let Some(text) = event.data()
+                                    && (text.contains('\r') || text.contains('\n'))
+                                    && insert_single_line(&text)
                                 {
-                                    let r = panel.get_bounding_client_rect();
-                                    let (x, y) = (f64::from(ev.client_x()), f64::from(ev.client_y()));
-                                    if x < r.left() || x >= r.right() || y < r.top() || y >= r.bottom() {
-                                        close_outline();
-                                    }
+                                    event.prevent_default();
                                 }
                                 #[cfg(not(feature = "browser"))]
-                                let _ = ev;
-                            }
-                            on:keydown=move |ev| {
-                                if ev.key() == "Escape" {
-                                    ev.prevent_default();
-                                    ev.stop_propagation();
-                                    close_outline();
-                                }
-                            }
-                        >
-                            <div class="vk-editor-outline__head">
-                                <h2 id="editor-outline-title" class="vk-editor-outline__heading">"Mục lục"</h2>
-                                <IconButton
-                                    id="editor-outline-close"
-                                    icon=IconName::Close
-                                    label="Đóng mục lục"
-                                    on_press=move |_| {
-                                        close_outline();
-                                    }
-                                />
-                            </div>
-                            {move || {
-                                let snapshot = body.outline.get();
-                                if body.state.get() == BodyState::Failed {
-                                    view! { <p class="vk-editor-outline__empty">"Không mở được mục lục. Hãy tải lại trang."</p> }.into_any()
-                                } else if body.state.get() != BodyState::Ready || (snapshot.items.is_empty() && snapshot.status == OutlineStatus::Partial) {
-                                    view! {
-                                        <crate::ui::PendingRead label="Đang đọc mục lục…" shape=vink_ui::SkeletonShape::Text { lines: 3 } />
-                                    }
-                                    .into_any()
-                                } else if snapshot.items.is_empty() {
-                                    view! {
-                                        <p class="vk-editor-outline__empty">
-                                            "Chưa có đề mục. Dùng # hoặc nút H để tạo mục lục."
-                                        </p>
-                                    }
-                                    .into_any()
-                                } else {
-                                    let partial = snapshot.status == OutlineStatus::Partial;
-                                    view! {
-                                        <nav class="vk-editor-outline__nav" aria-labelledby="editor-outline-title">
-                                            {render_outline_items(
-                                                snapshot.items,
-                                                snapshot.generation,
-                                                snapshot.active_from,
-                                                body,
-                                                outline_open,
-                                            )}
-                                            <Show when=move || partial>
-                                                <p class="vk-editor-outline__empty">"Đang cập nhật phần còn lại…"</p>
-                                            </Show>
-                                        </nav>
-                                    }
-                                    .into_any()
-                                }
-                            }}
-                        </dialog>
-                    </Show>
-                    <details id="work-options" node_ref=options_panel class="vk-work-options rounded-vk-card bg-vk-bg-content min-w-0"
-                        on:toggle=move |_| {
-                            #[cfg(feature = "browser")]
-                            if options_panel.get_untracked().is_some_and(|panel| !panel.has_attribute("open"))
-                                && close_editor_popover(super::work_info::PICKER_ID)
-                            {
-                                focus_element_by_id("work-options-toggle");
-                            }
-                        }>
-                        <summary id="work-options-toggle" class="vk-work-options__toggle"
-                            on:click=move |_| {
-                                // Only the author's own toggle while docked is remembered. Reveals
-                                // for submission issues or tag recovery stay one-off (#1012).
+                                let _ = event;
+                            } on:paste=move |event: leptos::ev::ClipboardEvent| {
                                 #[cfg(feature = "browser")]
-                                if let (Some(panel), Some(principal)) = (
-                                    options_panel.get_untracked(),
-                                    author_session.appearance_principal.get_untracked(),
-                                ) && editor_options_docked(&panel)
-                                {
-                                    // Read before the native toggle: an open panel is collapsing.
-                                    crate::appearance::editor_options::remember(&principal, panel.open());
-                                }
+                                if let Some(data) = event.clipboard_data()
+                                    && let Ok(text) = data.get_data("text/plain")
+                                    && (text.contains('\r') || text.contains('\n'))
+                                    && insert_single_line(&text) { event.prevent_default(); }
+                                #[cfg(not(feature = "browser"))]
+                                let _ = event;
                             }>
-                            <vink_ui::Icon name=IconName::FilterList size=vink_ui::IconSize::Small />
-                            <span>"Tùy chọn bài viết"</span>
-                            <Show when=move || review_pending.get()>
-                                <span class="vk-work-options__review">"Chờ duyệt"</span>
+                            <TextArea id="draft-title" label="Tiêu đề" name="title" max_length=200 textarea_ref=title_input rows=1 grow=true grow_unbounded=true
+                                placeholder="Chưa đặt tên" autocomplete="off" value=title
+                                error=Signal::derive(move || if title_invalid() {
+                                    Some("Tiêu đề cần tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển.".to_owned())
+                                } else { issues.get().title_missing.then(|| MISSING_TITLE.to_owned()) })
+                                on_focus=move |_| last_field.set_value(Field::Title)
+                                on_input=move |input: vink_ui::TextInput| {
+                                    title_composing.set_value(input.composing);
+                                    if title.get_untracked() != input.value {
+                                        title.set(input.value);
+                                        edited();
+                                    }
+                                } />
+                            </div>
+                        </Show>
+                        <div class="vk-field" on:focusin=move |_| last_field.set_value(Field::Body)>
+                            <span
+                                id=BODY_LABEL_ID
+                                class="vk-ui-visually-hidden"
+                            >
+                                "Nội dung bài viết"
+                            </span>
+                            <span id=BODY_HINT_ID class="vk-ui-visually-hidden">
+                                {move || shortcut.get()}
+                            </span>
+                            <p id=BODY_TITLE_ERROR_ID class="vk-ui-field__error" hidden=move || !markdown_title_invalid()>
+                                {move || markdown_title_invalid().then_some(
+                                    "Sửa tiêu đề cấp 1 đầu tiên để có tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển."
+                                )}
+                            </p>
+                            <div id="submission-body-errors" class="vk-ui-field__error" hidden=move || {
+                                let missing = issues.get();
+                                !missing.body_missing && !(missing.title_missing && format.get() == DocumentFormatDto::Markdown)
+                            }>
+                                <Show when=move || format.get() == DocumentFormatDto::Markdown && issues.get().title_missing><p>{MISSING_H1}</p></Show>
+                                <Show when=move || issues.get().body_missing><p>{MISSING_BODY}</p></Show>
+                            </div>
+                            <BodyEditor source=body on_change=on_body_change on_ready=on_body_ready />
+                            <Show when=move || body.state.get() == BodyState::Loading>
+                                <crate::ui::PendingRead label="Đang mở trình soạn thảo…" shape=vink_ui::SkeletonShape::Text { lines: 6 } class:vk-editor-body__pending=true />
                             </Show>
-                            <vink_ui::Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small />
-                        </summary>
-                        <div class="vk-work-options__body grid gap-vk-6 min-w-0">
-                            <div on:focusin=move |_| last_field.set_value(Field::Tags)>
+                            <Show when=move || body.state.get() == BodyState::Failed>
+                                <InlineNotice tone=Tone::Error announce=Announce::Assertive
+                                    message="Không mở được trình soạn thảo. Nội dung đã lưu trên máy chủ không bị ảnh hưởng; hãy tải lại trang."
+                                    attr:data-testid="editor-failed" />
+                            </Show>
+                        </div>
+                    </div>
+                </article>
+                <aside
+                    id="work-options"
+                    class="vk-editor-panel"
+                    data-panel-state=move || layout.with(|l| l.effective_panel_state(viewport_tier.get()))
+                    data-viewport=move || viewport_tier.get().as_str()
+                    aria-label="Tùy chọn và mục lục bài viết"
+                >
+                    <div
+                        class="vk-editor-rail"
+                        hidden=move || panel_expanded.get() || writing_focus.get() || viewport_tier.get() == EditorViewport::Mobile
+                    >
+                        <PlainTooltip id="rail-expand-tooltip" text=Signal::stored("Mở rộng bảng".to_owned())>
+                            <Button
+                                id="editor-rail-expand"
+                                variant=ButtonVariant::Tonal
+                                expanded=Signal::stored(false)
+                                controls="editor-panel-content".to_owned()
+                                described_by="rail-expand-tooltip"
+                                accessible_label=Signal::stored("Mở rộng bảng".to_owned())
+                                on_press=move |_| {
+                                    let tab = layout.with_untracked(|l| l.panel_tab);
+                                    select_panel_tab(tab, true);
+                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                                        request_animation_frame(move || {
+                                            focus_element_by_id("work-options-toggle");
+                                        });
+                                    }
+                                }
+                            >
+                                {render_editor_icon(EditorIcon::PanelRight)}
+                            </Button>
+                        </PlainTooltip>
+                        <PlainTooltip id="rail-options-tooltip" text=Signal::stored("Tùy chọn".to_owned())>
+                            <Button
+                                id="editor-rail-options"
+                                variant=ButtonVariant::Tonal
+                                described_by="rail-options-tooltip"
+                                accessible_label=Signal::stored("Mở tùy chọn bài viết".to_owned())
+                                on_press=move |_| {
+                                    select_panel_tab(EditorPanelTab::Options, true);
+                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                                        request_animation_frame(move || {
+                                            focus_element_by_id("editor-tab-options");
+                                        });
+                                    }
+                                }
+                            >
+                                {render_editor_icon(EditorIcon::Sliders)}
+                            </Button>
+                        </PlainTooltip>
+                        <PlainTooltip id="rail-outline-tooltip" text=Signal::stored("Mục lục".to_owned())>
+                            <Button
+                                id="editor-rail-outline"
+                                variant=ButtonVariant::Tonal
+                                described_by="rail-outline-tooltip"
+                                accessible_label=Signal::stored("Mở mục lục bài viết".to_owned())
+                                on_press=move |_| {
+                                    select_panel_tab(EditorPanelTab::Outline, true);
+                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
+                                        request_animation_frame(move || {
+                                            focus_element_by_id("editor-tab-outline");
+                                        });
+                                    }
+                                }
+                            >
+                                {render_editor_icon(EditorIcon::OutlineList)}
+                            </Button>
+                        </PlainTooltip>
+                    </div>
+                    <dialog
+                        node_ref=drawer
+                        id="editor-panel-content"
+                        class="vk-editor-panel__drawer"
+                        aria-label="Tùy chọn và mục lục bài viết"
+                        role=move || (viewport_tier.get() == EditorViewport::Desktop).then_some("group")
+                        on:cancel=move |ev: leptos::ev::Event| {
+                            ev.prevent_default();
+                            close_overlay_panel();
+                        }
+                        on:click=move |ev: leptos::ev::MouseEvent| {
+                            #[cfg(feature = "browser")]
+                            if let Some(panel) = drawer.get_untracked()
+                                && viewport_tier.get_untracked() != EditorViewport::Desktop
+                                && ev.target().as_ref() == Some(panel.as_ref())
+                            {
+                                let r = panel.get_bounding_client_rect();
+                                let (x, y) = (f64::from(ev.client_x()), f64::from(ev.client_y()));
+                                if x < r.left() || x >= r.right() || y < r.top() || y >= r.bottom() {
+                                    close_overlay_panel();
+                                }
+                            }
+                            #[cfg(not(feature = "browser"))]
+                            let _ = ev;
+                        }
+                    >
+                        <div class="vk-editor-panel__header">
+                            <div
+                                class="vk-editor-tabs"
+                                role="tablist"
+                                aria-label="Mục bảng bài viết"
+                                on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                                    let next = match ev.key().as_str() {
+                                        "ArrowLeft" | "ArrowRight" => Some(match panel_tab.get_untracked() {
+                                            EditorPanelTab::Options => EditorPanelTab::Outline,
+                                            EditorPanelTab::Outline => EditorPanelTab::Options,
+                                        }),
+                                        "Home" => Some(EditorPanelTab::Options),
+                                        "End" => Some(EditorPanelTab::Outline),
+                                        _ => None,
+                                    };
+                                    if let Some(next) = next {
+                                        ev.prevent_default();
+                                        select_panel_tab(next, false);
+                                        let id = match next {
+                                            EditorPanelTab::Options => "editor-tab-options",
+                                            EditorPanelTab::Outline => "editor-tab-outline",
+                                        };
+                                        focus_element_by_id(id);
+                                    }
+                                }
+                            >
+                                <Button
+                                    id="editor-tab-options"
+                                    variant=ButtonVariant::Text
+                                    role="tab"
+                                    selected=Signal::derive(move || panel_tab.get() == EditorPanelTab::Options)
+                                    controls="editor-panel-options".to_owned()
+                                    tab_index=Signal::derive(move || if panel_tab.get() == EditorPanelTab::Options { 0 } else { -1 })
+                                    on_press=move |_| select_panel_tab(EditorPanelTab::Options, false)
+                                >
+                                    "Tùy chọn"
+                                </Button>
+                                <Button
+                                    id="editor-tab-outline"
+                                    variant=ButtonVariant::Text
+                                    role="tab"
+                                    selected=Signal::derive(move || panel_tab.get() == EditorPanelTab::Outline)
+                                    controls="editor-panel-outline".to_owned()
+                                    tab_index=Signal::derive(move || if panel_tab.get() == EditorPanelTab::Outline { 0 } else { -1 })
+                                    on_press=move |_| select_panel_tab(EditorPanelTab::Outline, false)
+                                >
+                                    "Mục lục"
+                                </Button>
+                            </div>
+                            <PlainTooltip id="panel-collapse-tooltip" text=Signal::stored("Thu gọn bảng".to_owned())>
+                                <Button
+                                    id="work-options-toggle"
+                                    variant=ButtonVariant::Tonal
+                                    expanded=Signal::derive(move || panel_expanded.get())
+                                    controls="editor-panel-content".to_owned()
+                                    described_by="panel-collapse-tooltip"
+                                    accessible_label=Signal::stored("Thu gọn bảng".to_owned())
+                                    on_press=move |_| collapse_panel()
+                                >
+                                    {render_editor_icon(EditorIcon::PanelRight)}
+                                </Button>
+                            </PlainTooltip>
+                        </div>
+                        <div class="vk-editor-panel__body">
+                            <div
+                                id="editor-panel-options"
+                                class="vk-work-options__body gap-vk-6 min-w-0"
+                                role="tabpanel"
+                                aria-labelledby="editor-tab-options"
+                                hidden=move || panel_tab.get() != EditorPanelTab::Options
+                            >
+                                <div on:focusin=move |_| last_field.set_value(Field::Tags)>
+                                    {view! {
+                                        <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
+                                            on_save=Callback::new(move |()| save()) tag_load=tag_load />
+                                    }.into_any()}
+                                </div>
+                                <section
+                                    id="editor-format-region"
+                                    class="grid gap-vk-2 min-w-0"
+                                    data-testid="editor-format-region"
+                                    aria-label="Định dạng"
+                                >
+                                    <RadioGroup
+                                        id="editor-format-group"
+                                        legend="Định dạng"
+                                        variant=RadioVariant::Segmented
+                                        options=format_options.clone()
+                                        value=selected_format
+                                        disabled=format_select_disabled
+                                        on_change=Callback::new(move |picked: String| on_format_change.run(Some(picked)))
+                                    />
+                                    {move || conversion_notice.get().map(|text| view! {
+                                        <p data-testid="conversion-notice" role="alert">{text}</p>
+                                    })}
+                                </section>
                                 {view! {
-                                    <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
-                                        on_save=Callback::new(move |()| save()) tag_load=tag_load />
+                                    <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session review_pending issues validate show_issues
+                                        on_save=Callback::new(move |()| save())
+                                        is_composing=Callback::new(move |()| title_composing.get_value() || body.is_composing()) />
                                 }.into_any()}
                             </div>
-                            <section
-                                id="editor-format-region"
-                                class="grid gap-vk-2 min-w-0"
-                                data-testid="editor-format-region"
-                                aria-labelledby="editor-format-select-label"
+                            <div
+                                id="editor-panel-outline"
+                                class="vk-editor-outline"
+                                role="tabpanel"
+                                aria-labelledby="editor-tab-outline"
+                                hidden=move || panel_tab.get() != EditorPanelTab::Outline
                             >
-                                <Select
-                                    id="editor-format-select"
-                                    label="Định dạng"
-                                    options=format_options.clone()
-                                    value=selected_format
-                                    variant=SelectVariant::Underline
-                                    disabled=format_select_disabled
-                                    on_change=on_format_change
-                                />
-                                {move || conversion_notice.get().map(|text| view! {
-                                    <p data-testid="conversion-notice" role="alert">{text}</p>
-                                })}
-                            </section>
-                            {view! {
-                                <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session review_pending issues validate show_issues
-                                    on_save=Callback::new(move |()| save())
-                                    is_composing=Callback::new(move |()| title_composing.get_value() || body.is_composing()) />
-                            }.into_any()}
+                                {move || {
+                                    if format.get() != DocumentFormatDto::Markdown {
+                                        return view! {
+                                            <p class="vk-editor-outline__empty">
+                                                "Thêm tiêu đề bằng H hoặc # để tạo mục lục"
+                                            </p>
+                                        }
+                                        .into_any();
+                                    }
+                                    let snapshot = body.outline.get();
+                                    if body.state.get() == BodyState::Failed {
+                                        view! { <p class="vk-editor-outline__empty">"Không mở được mục lục. Hãy tải lại trang."</p> }.into_any()
+                                    } else if body.state.get() != BodyState::Ready || (snapshot.items.is_empty() && snapshot.status == OutlineStatus::Partial) {
+                                        view! {
+                                            <crate::ui::PendingRead label="Đang đọc mục lục…" shape=vink_ui::SkeletonShape::Text { lines: 3 } />
+                                        }
+                                        .into_any()
+                                    } else if snapshot.items.is_empty() {
+                                        view! {
+                                            <p class="vk-editor-outline__empty">
+                                                "Thêm tiêu đề bằng H hoặc # để tạo mục lục"
+                                            </p>
+                                        }
+                                        .into_any()
+                                    } else {
+                                        let partial = snapshot.status == OutlineStatus::Partial;
+                                        view! {
+                                            <nav class="vk-editor-outline__nav" aria-label="Mục lục bài viết">
+                                                {render_outline_items(
+                                                    snapshot.items,
+                                                    snapshot.generation,
+                                                    snapshot.active_from,
+                                                    body,
+                                                    on_outline_jump,
+                                                )}
+                                                <Show when=move || partial>
+                                                    <p class="vk-editor-outline__empty">"Đang cập nhật phần còn lại…"</p>
+                                                </Show>
+                                            </nav>
+                                        }
+                                        .into_any()
+                                    }
+                                }}
+                            </div>
                         </div>
-                    </details>
-                </div>
+                    </dialog>
+                </aside>
             </div>
         </form>
         {
@@ -2048,123 +2566,6 @@ fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {
     }
 }
 
-// The same container query lays out the sidebar and sets the default disclosure state.
-#[cfg(feature = "browser")]
-fn editor_options_docked(panel: &web_sys::Element) -> bool {
-    window()
-        .get_computed_style(panel)
-        .ok()
-        .flatten()
-        .and_then(|css| css.get_property_value("--vk-editor-options-docked").ok())
-        .is_some_and(|value| value.trim() == "1")
-}
-
-// Docked, the panel opens unless this member last collapsed it there (#1012); narrow, it starts
-// collapsed. The state is applied on mount and when the layout crosses the breakpoint, never
-// while the author keeps typing in one layout.
-#[cfg(feature = "browser")]
-fn observe_editor_options(node: NodeRef<html::Details>, principal: Memo<Option<String>>) {
-    use std::cell::Cell;
-    use wasm_bindgen::{JsCast, closure::Closure};
-
-    Effect::new(move |_| {
-        let Some(panel) = node.get() else { return };
-        // The member's choice applies once the tab knows who is signed in.
-        let principal = principal.get();
-        let docked = Cell::new(None);
-        let sync = move || {
-            let Some(panel) = node.get_untracked() else {
-                return;
-            };
-            // The hidden panel has no box. Re-evaluate the real breakpoint on return.
-            if panel.offset_width() == 0 {
-                return;
-            }
-            let wide = editor_options_docked(&panel);
-            if docked.replace(Some(wide)) == Some(wide) {
-                return;
-            }
-            let collapsed = principal
-                .as_deref()
-                .is_some_and(crate::appearance::editor_options::collapsed);
-            if wide && !collapsed {
-                let _ = panel.set_attribute("open", "");
-            } else {
-                if document()
-                    .active_element()
-                    .is_some_and(|active| panel.contains(Some(&active)))
-                {
-                    focus_element_by_id("work-options-toggle");
-                }
-                let _ = panel.remove_attribute("open");
-            }
-        };
-        sync();
-        let callback = Closure::<dyn FnMut()>::new(sync);
-        if let Ok(observer) = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()) {
-            observer.observe(&panel);
-            if let Ok(Some(page)) = panel.closest(".vk-desk--editor") {
-                observer.observe(&page);
-            }
-            let cleanup = send_wrapper::SendWrapper::new((observer, callback));
-            on_cleanup(move || {
-                let (observer, _callback) = cleanup.take();
-                observer.disconnect();
-            });
-        }
-    });
-}
-
-// The CSS container query owns the breakpoint. Native modal focus containment follows the
-// actual painted layout, including changes to the rail width or text scale while open.
-#[cfg(feature = "browser")]
-fn observe_outline_layout(node: NodeRef<html::Dialog>) {
-    use wasm_bindgen::{JsCast, closure::Closure};
-    Effect::new(move |_| {
-        let Some(panel) = node.get() else { return };
-        let sync = move || {
-            if !panel.is_connected() {
-                return;
-            }
-            let modal = window()
-                .get_computed_style(&panel)
-                .ok()
-                .flatten()
-                .and_then(|css| css.get_property_value("position").ok())
-                .is_some_and(|position| position == "fixed");
-            if panel.open() && panel.matches(":modal").unwrap_or(false) == modal {
-                return;
-            }
-            if panel.open() {
-                panel.close();
-            }
-            if modal {
-                let _ = panel.remove_attribute("role");
-                let _ = panel.show_modal();
-                focus_element_by_id("editor-outline-close");
-            } else {
-                panel.show();
-                let _ = panel.set_attribute("role", "complementary");
-            }
-        };
-        sync();
-        let callback = Closure::<dyn FnMut()>::new(sync);
-        if let Ok(observer) = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()) {
-            if let Some(panel) = node.get_untracked() {
-                observer.observe(&panel);
-                if let Ok(Some(page)) = panel.closest(".vk-desk--editor") {
-                    observer.observe(&page);
-                }
-            }
-            let cleanup = send_wrapper::SendWrapper::new((observer, callback));
-            on_cleanup(move || {
-                let (observer, _callback) = cleanup.take();
-                observer.disconnect();
-            });
-        }
-    });
-}
-
 // The observer only adds a measured correction. It never clears and reapplies a
 // style in its own callback, which would repeatedly invalidate its observed box.
 #[cfg(feature = "browser")]
@@ -2256,7 +2657,7 @@ fn render_outline_items(
     generation: u64,
     active_from: Option<usize>,
     body: BodySource,
-    outline_open: RwSignal<bool>,
+    on_jump: Callback<()>,
 ) -> AnyView {
     render_outline_level(
         &mut items.into_iter().peekable(),
@@ -2264,7 +2665,7 @@ fn render_outline_items(
         generation,
         active_from,
         body,
-        outline_open,
+        on_jump,
     )
 }
 
@@ -2274,7 +2675,7 @@ fn render_outline_level(
     generation: u64,
     active_from: Option<usize>,
     body: BodySource,
-    outline_open: RwSignal<bool>,
+    on_jump: Callback<()>,
 ) -> AnyView {
     let mut rows = Vec::new();
     while items.peek().is_some_and(|i| i.level > parent_level) {
@@ -2285,30 +2686,14 @@ fn render_outline_level(
             .peek()
             .is_some_and(|next| next.level > item.level)
             .then(|| {
-                render_outline_level(
-                    items,
-                    item.level,
-                    generation,
-                    active_from,
-                    body,
-                    outline_open,
-                )
+                render_outline_level(items, item.level, generation, active_from, body, on_jump)
             });
         rows.push(view! {
             <li class="vk-editor-outline__entry" style=format!("--outline-indent: {indent}")>
                 <Button variant=ButtonVariant::Text attr:aria-current=(active_from == Some(from)).then_some("location")
                     on_press=move |_| {
                         if body.jump_to_heading(from, generation) {
-                            #[cfg(feature = "browser")]
-                            if let Some(panel) = document().get_element_by_id("editor-outline-panel")
-                                && panel.matches(":modal").unwrap_or(false) {
-                                use wasm_bindgen::JsCast;
-                                if let Some(dialog) = panel.dyn_ref::<web_sys::HtmlDialogElement>() { dialog.close(); }
-                                outline_open.set(false);
-                                body.focus();
-                            }
-                            #[cfg(not(feature = "browser"))]
-                            let _ = outline_open;
+                            on_jump.run(());
                         }
                     }>
                     <span class=tier_class data-heading-level=item.level.to_string() data-heading-from=from.to_string()>
@@ -2320,6 +2705,68 @@ fn render_outline_level(
         });
     }
     view! { <ul class="vk-editor-outline__list" role="list">{rows}</ul> }.into_any()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EditorIcon {
+    FocusExpand,
+    FocusCollapse,
+    Link,
+    PanelRight,
+    Sliders,
+    OutlineList,
+}
+
+fn render_editor_icon(icon: EditorIcon) -> AnyView {
+    let paths: &[&str] = match icon {
+        EditorIcon::FocusExpand => &["M15 3h6v6", "M9 21H3v-6", "m21 3-7 7", "m3 21 7-7"],
+        EditorIcon::FocusCollapse => &["M4 14h6v6", "M20 10h-6V4", "m14 10 7-7", "m3 21 7-7"],
+        EditorIcon::Link => &[
+            "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
+            "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+        ],
+        EditorIcon::PanelRight => &[
+            "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+            "M15 3v18",
+        ],
+        EditorIcon::Sliders => &[
+            "M21 4h-7",
+            "M10 4H3",
+            "M21 12h-9",
+            "M8 12H3",
+            "M21 20h-5",
+            "M12 20H3",
+            "M14 2v4",
+            "M8 10v4",
+            "M16 18v4",
+        ],
+        EditorIcon::OutlineList => &[
+            "M8 6h13",
+            "M8 12h13",
+            "M8 18h13",
+            "M3 6h.01",
+            "M3 12h.01",
+            "M3 18h.01",
+        ],
+    };
+    view! {
+        <svg
+            class="vk-editor-glyph"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+        >
+            {paths.iter().map(|d| view! { <path d=*d /> }).collect_view()}
+        </svg>
+    }
+    .into_any()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2655,7 +3102,7 @@ fn sync_save_slot_focus(
             return;
         };
         let target_selector = match next_action {
-            SaveSlotAction::None => Some("#editor-save-details > summary"),
+            SaveSlotAction::None => Some("#editor-work-actions-toggle"),
             SaveSlotAction::Recover { .. } => Some("#save-recovery-jump"),
             SaveSlotAction::Save { .. } | SaveSlotAction::Retry { .. } => None,
         };
@@ -3432,5 +3879,54 @@ mod editor_presentation_tests {
         );
         assert!(text_detail(conflict, false).contains("phiên bản 9"));
         assert!(text_detail(conflict, false).contains("chưa được lưu vào bản đó"));
+    }
+
+    #[test]
+    fn editor_layout_state_preserves_panel_state_across_focus_mode() {
+        let mut state = EditorLayoutState::desktop_default();
+        assert_eq!(
+            state.effective_panel_state(EditorViewport::Desktop),
+            "expanded"
+        );
+
+        // Collapse to rail, enter focus, exit focus -> rail is restored.
+        state.toggle_panel();
+        assert!(!state.panel_expanded);
+        assert_eq!(state.effective_panel_state(EditorViewport::Desktop), "rail");
+
+        state.toggle_focus();
+        assert!(state.writing_focus);
+        assert_eq!(
+            state.effective_panel_state(EditorViewport::Desktop),
+            "hidden"
+        );
+
+        state.toggle_focus();
+        assert!(!state.writing_focus);
+        assert!(!state.panel_expanded);
+        assert_eq!(state.effective_panel_state(EditorViewport::Desktop), "rail");
+
+        // Open Outline tab directly from rail.
+        state.open_tab(EditorPanelTab::Outline);
+        assert!(state.panel_expanded);
+        assert_eq!(state.panel_tab, EditorPanelTab::Outline);
+        assert_eq!(
+            state.effective_panel_state(EditorViewport::Desktop),
+            "expanded"
+        );
+
+        // Mobile hides rail when collapsed.
+        state.toggle_panel();
+        assert_eq!(
+            state.effective_panel_state(EditorViewport::Mobile),
+            "hidden"
+        );
+        assert_eq!(state.effective_panel_state(EditorViewport::Tablet), "rail");
+
+        assert_eq!(EditorPanelTab::parse("outline"), EditorPanelTab::Outline);
+        assert_eq!(EditorPanelTab::parse("other"), EditorPanelTab::Options);
+        assert_eq!(EditorViewport::from_width(1280.0), EditorViewport::Desktop);
+        assert_eq!(EditorViewport::from_width(800.0), EditorViewport::Tablet);
+        assert_eq!(EditorViewport::from_width(480.0), EditorViewport::Mobile);
     }
 }

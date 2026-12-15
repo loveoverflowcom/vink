@@ -1,5 +1,6 @@
 // Real author session, provider-only mock. The browser, App, Identity, worker, relay
 // and receiver use the same scratch deployment throughout this journey.
+import { chooseAudience } from './editor-panel.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -435,7 +436,7 @@ async function submittedWork(page, base, title, moderation = 'rejected') {
   const work = uuid(await newDraft(page, base, title, 'Nội dung riêng dùng để kiểm vòng đời hồ sơ.'));
   await pickFormTag(page);
   await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'draft ready');
-  await page.click('label:has(#audience-public)');
+  await chooseAudience(page, 'public');
   await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
   await page.click('#publication-primary');
   return eventually(async () => {
@@ -492,6 +493,8 @@ async function deleteAndCheck(page, other, base, work, {
   const openManagement = async () => {
     assert.equal(await page.eval(`document.querySelector('${entry}').checkVisibility()`), false);
     await page.click(management);
+    await page.waitFor("document.querySelector('#editor-work-actions:popover-open #editor-save-details')?.checkVisibility()", 'menu shows save details first');
+    await page.key('Tab');
     await page.waitFor(`document.querySelector('${entry}')?.checkVisibility() && document.activeElement?.matches('${entry}')`,
       'work management reveals and focuses the only delete action');
   };
@@ -838,7 +841,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     const humanWork = uuid(await newDraft(page, base, '[Mẫu] Chờ người duyệt', 'Nội dung riêng chờ người duyệt.'));
     await pickFormTag(page);
     await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'human review draft ready');
-    await page.click('label:has(#audience-public)');
+    await chooseAudience(page, 'public');
     await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'human review submission available');
     await page.click('#publication-primary');
     await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'human review submitted', 30000);
@@ -888,7 +891,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       const work = uuid(await newDraft(page, base, title, body));
       await pickFormTag(page);
       await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'private draft state');
-      await page.click('label:has(#audience-public)');
+      await chooseAudience(page, 'public');
       await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
       await page.click('#publication-primary');
       await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'submitted in Chrome', 30000);

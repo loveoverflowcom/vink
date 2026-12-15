@@ -38,9 +38,14 @@
 }
 
 /* The paper owns the inline inset and the Reader measure (#1013), so the text adds no inline
-   padding and keeps the paper's full writing line. */
+   padding and keeps the paper's full writing line. Rely solely on the native browser caret
+   for Vietnamese IME compatibility and zero duplicate cursors. */
 [data-vink-editor] .cm-editor .cm-content {
   caret-color: var(--vk-primary);
+}
+
+[data-vink-editor="document"] .cm-editor .cm-cursorLayer {
+  display: none;
 }
 
 [data-vink-editor="document"] .cm-editor .cm-content {
@@ -155,6 +160,29 @@
   font-size: var(--vk-type-caption-size);
   font-weight: var(--vk-type-label-weight);
   color: var(--vk-on-surface-variant);
+}
+
+[data-vink-editor="document"] .cm-heading-marker {
+  display: inline-block;
+  font-family: var(--vk-font-code);
+  font-size: calc(var(--vk-type-body-size) * 0.8);
+  font-weight: var(--vk-type-label-weight);
+  line-height: 1;
+  color: var(--vk-on-surface-variant);
+  opacity: 0.4;
+  vertical-align: middle;
+  white-space: pre;
+}
+
+@media (min-width: 768px) {
+  /* The paper already scrolls. A nested overflow box clips the editable prefix. */
+  [data-vink-editor="document"] .cm-editor .cm-scroller { overflow: visible; }
+  [data-vink-editor="document"] .cm-heading-marker {
+    tab-size: 1;
+    letter-spacing: normal;
+    margin-inline-start: calc(-1 * var(--vk-heading-prefix) - 0.2ch);
+    padding-inline-end: 0.2ch;
+  }
 }
 
 [data-vink-editor] .cm-writing-bold {

@@ -90,13 +90,43 @@ fn member_key_from_digest(digest: &str, preference: &str) -> String {
 pub(crate) mod editor_options {
     const PREFERENCE: &str = "editor-options";
     const COLLAPSED: &str = "collapsed";
+    const OPEN: &str = "open";
+    const SESSION_PANEL: &str = "editor-panel-state";
+    #[cfg(feature = "browser")]
+    const SESSION_TAB: &str = "editor-panel-tab";
+    const ANON_SESSION_PANEL: &str = "vink.ui.editor.panel.state";
+    #[cfg(feature = "browser")]
+    const ANON_SESSION_TAB: &str = "vink.ui.editor.panel.tab";
 
     fn key(principal: &str) -> String {
         super::member_key_from_digest(&super::principal_digest(principal), PREFERENCE)
     }
 
+    fn session_key(principal: Option<&str>, name: &str, fallback: &str) -> String {
+        match principal {
+            Some(p) => super::member_key_from_digest(&super::principal_digest(p), name),
+            None => fallback.to_owned(),
+        }
+    }
+
     fn parse(value: Option<&str>) -> bool {
         value == Some(COLLAPSED)
+    }
+
+    fn parse_session_collapsed(value: Option<&str>) -> Option<bool> {
+        match value {
+            Some(COLLAPSED) => Some(true),
+            Some(OPEN) => Some(false),
+            _ => None,
+        }
+    }
+
+    fn parse_session_tab(value: Option<&str>) -> Option<&'static str> {
+        match value {
+            Some("options") => Some("options"),
+            Some("outline") => Some("outline"),
+            _ => None,
+        }
     }
 
     #[cfg(feature = "browser")]
@@ -122,6 +152,55 @@ pub(crate) mod editor_options {
         }
     }
 
+    #[cfg(feature = "browser")]
+    pub(crate) fn session_collapsed(principal: Option<&str>) -> Option<bool> {
+        leptos::prelude::window()
+            .session_storage()
+            .ok()
+            .flatten()
+            .and_then(|storage| {
+                storage
+                    .get_item(&session_key(principal, SESSION_PANEL, ANON_SESSION_PANEL))
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|value| parse_session_collapsed(Some(&value)))
+    }
+
+    #[cfg(feature = "browser")]
+    pub(crate) fn remember_session_collapsed(principal: Option<&str>, collapsed: bool) {
+        if let Ok(Some(storage)) = leptos::prelude::window().session_storage() {
+            let key = session_key(principal, SESSION_PANEL, ANON_SESSION_PANEL);
+            let _ = storage.set_item(&key, if collapsed { COLLAPSED } else { OPEN });
+        }
+    }
+
+    #[cfg(feature = "browser")]
+    pub(crate) fn session_tab(principal: Option<&str>) -> Option<&'static str> {
+        leptos::prelude::window()
+            .session_storage()
+            .ok()
+            .flatten()
+            .and_then(|storage| {
+                storage
+                    .get_item(&session_key(principal, SESSION_TAB, ANON_SESSION_TAB))
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|value| parse_session_tab(Some(&value)))
+    }
+
+    #[cfg(feature = "browser")]
+    pub(crate) fn remember_session_tab(principal: Option<&str>, tab: &str) {
+        let Some(tab) = parse_session_tab(Some(tab)) else {
+            return;
+        };
+        if let Ok(Some(storage)) = leptos::prelude::window().session_storage() {
+            let key = session_key(principal, SESSION_TAB, ANON_SESSION_TAB);
+            let _ = storage.set_item(&key, tab);
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         #[test]
@@ -142,6 +221,39 @@ pub(crate) mod editor_options {
             ] {
                 assert!(!super::parse(value), "{value:?}");
             }
+        }
+
+        #[test]
+        fn session_panel_state_and_tab_parsers_reject_unknown_values() {
+            assert_eq!(
+                super::parse_session_collapsed(Some("collapsed")),
+                Some(true)
+            );
+            assert_eq!(super::parse_session_collapsed(Some("open")), Some(false));
+            assert_eq!(super::parse_session_collapsed(Some("other")), None);
+            assert_eq!(super::parse_session_collapsed(None), None);
+
+            assert_eq!(super::parse_session_tab(Some("options")), Some("options"));
+            assert_eq!(super::parse_session_tab(Some("outline")), Some("outline"));
+            assert_eq!(super::parse_session_tab(Some("invalid")), None);
+            assert_eq!(super::parse_session_tab(None), None);
+
+            assert_ne!(
+                super::session_key(
+                    Some("account-a"),
+                    super::SESSION_PANEL,
+                    super::ANON_SESSION_PANEL
+                ),
+                super::session_key(
+                    Some("account-b"),
+                    super::SESSION_PANEL,
+                    super::ANON_SESSION_PANEL
+                )
+            );
+            assert_eq!(
+                super::session_key(None, super::SESSION_PANEL, super::ANON_SESSION_PANEL),
+                super::ANON_SESSION_PANEL
+            );
         }
     }
 }

@@ -5,6 +5,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import {
   applyHeading as mdApplyHeading,
   applyInlineFormat as mdApplyInlineFormat,
+  documentFormatState,
   markdownExtension,
   compactMarkdown,
   formatEdit,
@@ -32,6 +33,8 @@ export interface EditorOptions {
   onChange: () => void;
   /** Called when the Markdown AST outline or active heading changes. */
   onOutline?: (json: string) => void;
+  /** Called when the document selection's active Markdown formatting bits change. */
+  onFormatState?: (bits: number) => void;
   /**
    * Hint shown while a document body is empty, per format (#1008). It is an aria-hidden overlay
    * beside the contenteditable, so it is never source, never saved, never a title and never part
@@ -99,9 +102,19 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
   };
   let onChange: EditorOptions['onChange'] | undefined = options.onChange;
   let onComposition = options.onComposition;
+  let onFormatState = options.onFormatState;
+  let lastFormatBits = -1;
   if (preset === 'document' && options.onOutline) {
     handle.outline = new DocumentOutline(handle, options.onOutline);
   }
+  const syncFormatState = (view: EditorView) => {
+    if (!onFormatState || handle.destroyed || handle.preset !== 'document') return;
+    const bits = handle.format === 'markdown' ? documentFormatState(view.state) : 0;
+    if (bits !== lastFormatBits) {
+      lastFormatBits = bits;
+      onFormatState(bits);
+    }
+  };
 
   const cancelFocusRestore = () => {
     if (focusFrame) cancelAnimationFrame(focusFrame);
@@ -124,6 +137,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     handle.outline = undefined;
     onChange = undefined;
     onComposition = undefined;
+    onFormatState = undefined;
     handle.view.destroy();
     hint?.remove();
     hint = undefined;
@@ -140,7 +154,11 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
       }
       const head = handle.view.state.selection.main.head;
       const coords = handle.view.coordsAtPos(head);
-      const hidden = !coords || coords.top < 0 || coords.bottom > window.innerHeight;
+      // Desktop scrolls the paper independently. A caret behind the top bar can still
+      // be inside the window. Comment editors retain their viewport boundary.
+      const paper = preset === 'document' ? host.closest('.vk-editor-paper')?.getBoundingClientRect() : null;
+      const hidden = !coords || coords.top < Math.max(0, paper?.top ?? 0) ||
+        coords.bottom > Math.min(window.innerHeight, paper?.bottom ?? window.innerHeight);
       if (hidden && scrollEnsureLeft > 0) {
         scrollEnsureLeft -= 1;
         handle.view.dispatch({ effects: EditorView.scrollIntoView(head) });
@@ -167,11 +185,11 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
         markdownCompartment.of(initialFormat === 'markdown' ? markdownExtension : []),
         // Enter breaks the line without copying indentation: alternating poem indents stay
         // the writer's choice, as in a plain text field. Tab is left to focus navigation.
-        preset === 'comment' ? keymap.of([
+        keymap.of([
           {key: 'Mod-b', run: () => applyInlineFormat(handle, 'bold')},
           {key: 'Mod-i', run: () => applyInlineFormat(handle, 'italic')},
           {key: 'Mod-k', run: () => applyInlineFormat(handle, 'link')},
-        ]) : [],
+        ]),
         keymap.of([{ key: 'Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
         // Native focus after a rail control or modal may place Chrome's DOM caret at the
@@ -209,6 +227,10 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
                   view.focus();
                 }
                 restoringFocus = false;
+                if (preset === 'document' && view.hasFocus) {
+                  scrollEnsureLeft = 2;
+                  ensureCaretVisible();
+                }
               });
             });
             return false;
@@ -295,6 +317,9 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           } else if (update.selectionSet && handle.format === 'markdown') {
             handle.outline?.selectionChanged();
           }
+          if (update.docChanged || update.selectionSet || update.focusChanged) {
+            syncFormatState(update.view);
+          }
         }),
       ],
     }),
@@ -303,6 +328,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
   handle.syncPlaceholder();
   try {
     if (initialFormat === 'markdown') handle.outline?.refresh();
+    syncFormatState(handle.view);
   } catch (error) {
     destroyEditor(handle);
     throw error;

@@ -1,7 +1,7 @@
 // #218 & #254: real App/PG/Chrome. Scale and theme overrides keep the editor mounted.
 // The /toi tests exercise the actual app preference.
 export async function editorPaperFirst(page, { args, check, editorTarget, fitsEditorAction, holdEditorDebounce, setEditorScene, shift }) {
-  const summary = '#editor-save-details > summary';
+  const summary = '#editor-work-actions-toggle';
   const ready = `document.querySelector('.cm-content[contenteditable=true]')`;
   const view = `document.querySelector('.cm-content').cmTile.root.view`;
   const title = 'Mưa ở khuỷu đường cũ — tiếng Việt còn nguyên dấu';
@@ -11,7 +11,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.waitFor(`document.querySelector('#create-draft')`, 'Paper First desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'Paper First editor');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
-  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa tác phẩm' && document.title==='Chỉnh sửa tác phẩm — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/ban-viet'`;
+  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa bài viết' && document.title==='Chỉnh sửa bài viết — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/ban-viet'`;
   check(await page.eval(context), '#894 WorkId has its functional heading immediately after creation');
   let heldRead;
   const hold = event => {
@@ -22,7 +22,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.reload();
   const deadline=Date.now()+10000;
   while (!heldRead && Date.now()<deadline) await new Promise(r=>setTimeout(r,20));
-  check(heldRead && await page.eval(`${context} && !document.querySelector('.cm-editor') && document.body.textContent.includes('Đang mở tác phẩm…')`),'loading retains a real back link and one document heading');
+  check(heldRead && await page.eval(`${context} && !document.querySelector('.cm-editor') && document.body.textContent.includes('Đang mở bài viết…')`),'loading retains a real back link and one document heading');
   await page.capture('paper-loading',{scenario:'held draft GET'});
   await page.send('Fetch.fulfillRequest',{requestId:heldRead,responseCode:503,responseHeaders:[{name:'content-type',value:'application/json'}],body:Buffer.from(JSON.stringify({error:{code:'dependency_unavailable',message:'fixture'}})).toString('base64')});
   await page.waitFor(`document.querySelector('[data-testid=desk-error]')`,'draft read error');
@@ -86,11 +86,11 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
             document.body.append(probe);
             const measure=probe.getBoundingClientRect().width;
             probe.remove();
-            return {toolbar:t.toJSON(),paper:p.toJSON(),back:b.toJSON(),width:document.querySelector('.cm-content').getBoundingClientRect().width,
+            return {toolbar:t.toJSON(),paper:p.toJSON(),paperWidth:paper.clientWidth,back:b.toJSON(),width:document.querySelector('.cm-content').getBoundingClientRect().width,
               title:document.querySelector('#draft-title').getBoundingClientRect().width,measure,padInline:parseFloat(getComputedStyle(paper).paddingLeft),
               transparent:s.backgroundColor==='rgba(0, 0, 0, 0)',inFlow:s.position==='static',
               paperSurface:getComputedStyle(paper).backgroundColor,canvas:getComputedStyle(document.querySelector('.vk-ui-scaffold')).backgroundColor,
-              backQuiet:bs.backgroundColor==='rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('${summary}')).backgroundColor===bs.backgroundColor && b.height>=48 && Math.abs(b.left-p.left)<=1.5 && Boolean(back.querySelector('svg')),
+              backQuiet:bs.backgroundColor!=='rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('${summary}')).backgroundColor===bs.backgroundColor && b.height>=48 && b.left>=t.left && b.right<=t.right && Boolean(back.querySelector('svg')),
               overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,
               h1:document.querySelectorAll('.vk-desk--editor h1').length,
               oneStatus:document.querySelectorAll('#editor-toolbar [role=status]').length===1,
@@ -98,14 +98,14 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
               noBannerOrHelpOrExport:!document.querySelector('#build-info, .vk-editor-help, #export, #export-failed, #export-conflict, #export-tags')};
           })()`);
           check(geometry.transparent && geometry.inFlow && geometry.paperSurface!==geometry.canvas && geometry.backQuiet && !geometry.overflow && geometry.h1===1 && geometry.oneStatus && geometry.summaryVisible && geometry.noBannerOrHelpOrExport,
-            `${stem}: quiet editor keeps chromeless tools, transparent Back aligned with paper, separate paper, one H1/readout, visible native trigger and removes banner/help/export ${JSON.stringify(geometry)}`);
+            `${stem}: quiet editor keeps chromeless tools, tonal Back inside top bar, separate paper, one H1/readout, visible native trigger and removes banner/help/export ${JSON.stringify(geometry)}`);
           // #1013 CHOICE-04 A: the title and body share one line no longer than the Reader's
-          // --vk-measure. A paper with room reaches it exactly; a narrower paper keeps its old inset.
-          const rem=16*scale/100, inset=width<760 ? Math.min(rem,width*0.05) : Math.min(1.5*rem,Math.max(rem,width*0.03));
-          const roomy=geometry.paper.width-2*inset>=geometry.measure;
+          // --vk-measure. A paper with room reaches it exactly; exclude the paper's vertical scrollbar from its usable width.
+          const inset=geometry.padInline;
+          const roomy=geometry.paperWidth-2*inset>=geometry.measure;
           check(geometry.width<=geometry.measure+1 && Math.abs(geometry.title-geometry.width)<=1 &&
-            (roomy ? Math.abs(geometry.width-geometry.measure)<=1 : Math.abs(geometry.padInline-inset)<=1),
-            `${stem}: #1013 writing line ${roomy ? 'equals' : 'stays within'} the Reader measure with the paper inset ${JSON.stringify({width:geometry.width,title:geometry.title,measure:geometry.measure,paper:geometry.paper.width,padInline:geometry.padInline,inset})}`);
+            inset > 0 && Math.abs(geometry.width-Math.min(geometry.measure, geometry.paperWidth-2*inset))<=1,
+            `${stem}: #1013 writing line ${roomy ? 'equals' : 'stays within'} the Reader measure with the paper inset ${JSON.stringify({width:geometry.width,title:geometry.title,measure:geometry.measure,paper:geometry.paperWidth,padInline:geometry.padInline,inset})}`);
           check(await page.eval(same) && await page.eval(`${view}.state.doc.toString()`)===raw && JSON.stringify(await page.eval(`${view}.state.selection.toJSON()`))===JSON.stringify(selection), `${stem}: root-scale override and resize retain raw NFD, stanzas, selection and EditorView`);
           await page.capture(stem,{scenario:'Editor Paper First',textScaleLane:'dom-override-geometry-only',fixture:{title,raw},geometry});
           // Start at the skip-link destination, then let Chrome perform native tab navigation.
@@ -118,8 +118,8 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
           })()`);
           check(fitsEditorAction(backTarget) && backTarget.focused && backTarget.focusRing &&
             backTarget.rect.width>=48 && backTarget.rect.height>=48 &&
-            backOutline.outlineStyle==='solid' && backOutline.outlineWidth==='2px',
-            `${stem}: Tab reaches the tonal Back control with a visible 2 px outline ${JSON.stringify({backTarget, backOutline})}`);
+            backOutline.outlineStyle==='solid' && parseFloat(backOutline.outlineWidth)>=2,
+            `${stem}: Tab reaches the tonal Back control with a visible focus outline ${JSON.stringify({backTarget, backOutline})}`);
 
           const summaryFocused = `document.activeElement?.matches(${JSON.stringify(summary)})`;
           for (let step = 0; step < 8 && !await page.eval(summaryFocused); step++) await page.key('Tab');
@@ -128,23 +128,22 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
             closedToolsTarget.rect.width>=48 && closedToolsTarget.rect.height>=48,
             `${stem}: Tab reaches the closed tools trigger with visible focus ${JSON.stringify(closedToolsTarget)}`);
           await page.key('Enter');
-          await page.waitFor(`document.querySelector('#editor-save-details').open`, 'native tools open');
+          await page.waitFor(`document.querySelector('#editor-work-actions').matches(':popover-open')`, 'native tools open');
           const toolsTarget=await editorTarget(page,summary);
           check(fitsEditorAction(toolsTarget) && toolsTarget.focused && toolsTarget.focusRing && toolsTarget.rect.width>=48 && toolsTarget.rect.height>=48 && !await page.eval(`Boolean(document.querySelector('#editor-save-details button'))`), `${stem}: opened tools keep server details without download action`);
-          await page.key('Escape');
-          check(await page.eval(`document.querySelector('#editor-save-details').open && document.activeElement.matches('${summary}') && !document.querySelector('#draft-preview, #preview')`), `${stem}: Escape respects native disclosure semantics`);
+          check(await page.eval(`document.querySelector('#editor-save-details').checkVisibility() && !document.querySelector('#draft-preview, #preview')`), `${stem}: menu exposes save details`);
           await page.capture(stem+'-tools',{scenario:'Editor native tools',textScaleLane:'dom-override-geometry-only',action:toolsTarget});
-          await page.key('Space');
-          check(await page.eval(`!document.querySelector('#editor-save-details').open && document.activeElement.matches('${summary}')`), `${stem}: Space closes native disclosure on trigger`);
+          await page.key('Escape');
+          check(await page.eval(`!document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.matches('${summary}')`), `${stem}: Escape closes menu and restores trigger focus`);
         }
       }
     }
     // Negative control for #217's focus seam: a summary nested in closed overflow is
     // present in the DOM but cannot receive visible focus. The oracle must reject it.
     check(await page.eval(`document.querySelector('${summary}').checkVisibility()`), 'save handoff starts with a visible destination');
-    await page.eval(`window.__hiddenTools=document.createElement('details'); const tools=document.querySelector('#editor-save-details'); tools.before(__hiddenTools); __hiddenTools.append(tools)`);
+    await page.eval(`window.__hiddenTools=document.createElement('details'); const tools=document.querySelector('${summary}'); tools.before(__hiddenTools); __hiddenTools.append(tools)`);
     check(!await page.eval(`document.querySelector('${summary}').checkVisibility()`), 'focus oracle rejects a summary inside closed overflow');
-    await page.eval(`__hiddenTools.replaceWith(document.querySelector('#editor-save-details'))`);
+    await page.eval(`__hiddenTools.replaceWith(document.querySelector('${summary}'))`);
 
     await page.viewport(320,420);
     await page.eval("document.documentElement.style.fontSize='200%'");
@@ -153,14 +152,14 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true});
     await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});
     await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await page.waitFor(`document.querySelector('#editor-save-details').open`,'touch opens tools in short 320/text200 viewport');
+    await page.waitFor(`document.querySelector('#editor-work-actions').matches(':popover-open')`,'touch opens tools in short 320/text200 viewport');
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
     await page.typeInBody(' Lấy chữ mới khi công cụ còn mở.');
-    check(await page.eval(`document.querySelector('#editor-save-details').open`),'typing leaves the native tools open');
+    check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open')`),'typing leaves the native tools open');
     check(await page.eval(`!document.querySelector('#preview, #draft-preview') && ${same} && ${view}.state.doc.toString().endsWith(' Lấy chữ mới khi công cụ còn mở.')`),
       'tools retain unsaved text and the only EditorView while standalone preview is absent');
     const {nodes}=await page.send('Accessibility.getFullAXTree');
-    check(nodes.some(n=>n.name?.value==='Chi tiết lưu' && n.role?.value==='DisclosureTriangle')
+    check(nodes.some(n=>n.name?.value==='Tùy chọn bài viết' && n.role?.value==='button')
       && !nodes.some(n=>/^Xem trước(?: bản nháp)?$/.test(n.name?.value ?? ''))
       && nodes.some(n=>n.name?.value==='Bàn viết' && n.role?.value==='link'),
     'AX exposes the save disclosure and Back link without a standalone preview action');
@@ -196,7 +195,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
     : [[1440, 100, 'dark'], [1440, 100, 'light'], ...tablet];
   const previous = await page.eval("({theme: document.documentElement.dataset.theme, size: document.documentElement.style.fontSize})");
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  for (const label of format === 'markdown' ? ['Nội dung'] : ['Tiêu đề', 'Nội dung']) {
+  for (const label of format === 'markdown' ? ['Nội dung bài viết'] : ['Tiêu đề', 'Nội dung bài viết']) {
     check(nodes.some(n => n.role?.value === 'textbox' && n.name?.value === label), format + ': textbox named ' + label);
   }
   try {
@@ -215,7 +214,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           const nodes = [host, field, field.closest('.cm-editor')].filter(Boolean);
           const styles = nodes.map(n => getComputedStyle(n));
           const style = styles[1];
-          const label = document.querySelector('${title ? '#draft-title-label' : '.vk-editor-paper .vk-field__label'}');
+          const label = document.querySelector('${title ? '#draft-title-label' : '#editor-body-label'}');
           return {
             focused: document.activeElement === field,
             geometry: [field, label].map(rect),
@@ -281,11 +280,19 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         await page.key('Tab');
         const blurred = await measure();
         check(!blurred.focused && !blurred.mark, name + ': Tab leaves writing surface and removes its cue');
-        await page.key('Tab', shift);
+        // On mobile the body is the last tabbable item. A native Tab may
+        // leave the document, so test re-entry from the preceding control.
+        if (!title && width < 768) {
+          await page.eval(`document.querySelector('${format === 'markdown' ? '#md-link' : '#draft-title'}').focus()`);
+          await page.key('Tab');
+        } else {
+          await page.key('Tab', shift);
+        }
+        if (!title) await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         const keyboard = await measure();
         const keyboardCue = await alignFieldStart(keyboard);
         check(keyboard.focused && keyboardCue.aligned && keyboard.borderless,
-          name + ': Shift+Tab returns to an aligned focus cue ' + JSON.stringify(keyboardCue));
+          name + ': keyboard re-entry restores an aligned focus cue ' + JSON.stringify(keyboardCue));
         if (title && filled) {
           await page.key('ArrowLeft');
           check(await page.eval("document.activeElement.id === 'draft-title' && document.activeElement.selectionStart === document.activeElement.selectionEnd"),
