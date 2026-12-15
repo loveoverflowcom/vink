@@ -392,6 +392,7 @@ pub(super) fn CompactField(
                             labelled_by: &label_id.get_value(),
                             described_by: &description.get_value(),
                             read_only: false,
+                            plain_placeholder: None,
                             markdown_placeholder: None,
                             on_change: Box::new({
                                 let emit_change = emit;
@@ -403,6 +404,7 @@ pub(super) fn CompactField(
                                 emit(state);
                             })),
                             on_outline: None,
+                            on_format_state: None,
                         },
                     )
                 });

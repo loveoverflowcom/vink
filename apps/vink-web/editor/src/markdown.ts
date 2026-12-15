@@ -192,6 +192,11 @@ export function extractFirstH1(source: string): string {
 export const compactMarkdown = Facet.define<boolean, boolean>({ combine: values => values.includes(true) });
 
 const markerDeco = Decoration.mark({ class: 'cm-markdown-marker' });
+const headingMarkerDecos = Array.from({ length: 6 }, (_, idx) =>
+  Decoration.mark({
+    class: `cm-markdown-marker cm-heading-marker cm-heading-marker-${idx + 1}`,
+  }),
+);
 const hideDeco = Decoration.replace({});
 const boldDeco = Decoration.mark({ class: 'cm-writing-bold' });
 const italicDeco = Decoration.mark({ class: 'cm-writing-italic' });
@@ -254,7 +259,7 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
           if (isAtx) {
             const line = doc.lineAt(nodeRef.from);
             pushLine(`cm-writing-h${level}`, line.from);
-            const active = selectionTouches(state, line.from, line.to);
+            const active = view.hasFocus && selectionTouches(state, line.from, line.to);
             const openingMark = marks[0];
             const hasContent =
               openingMark !== undefined &&
@@ -269,7 +274,7 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
                   doc.sliceString(mark.to, markLine.to).match(/^[ \t]+/)?.[0].length ?? 0;
                 const start = mark.from;
                 if (active || !hasContent) {
-                  pushRange(markerDeco, mark.from, mark.to);
+                  pushRange(headingMarkerDecos[level - 1], mark.from, mark.to + afterSpaces);
                 } else {
                   pushRange(hideDeco, start, mark.to + afterSpaces);
                 }
@@ -398,6 +403,7 @@ export const livePreviewPlugin = ViewPlugin.fromClass(
       if (
         update.docChanged ||
         update.selectionSet ||
+        update.focusChanged ||
         update.viewportChanged ||
         update.geometryChanged ||
         syntaxTree(update.startState) !== syntaxTree(update.state)
@@ -439,6 +445,37 @@ export function applyInlineFormat(view: EditorView, kind: 'bold' | 'italic' | 'l
     selection: EditorSelection.single(edit.anchor, edit.head), userEvent: 'input.format'});
   view.focus();
   return true;
+}
+
+export const FORMAT_BOLD = 1;
+export const FORMAT_ITALIC = 2;
+export const FORMAT_HEADING = 4;
+export const FORMAT_LINK = 8;
+
+/** Active inline/block formatting bits at the current document selection. */
+export function documentFormatState(state: EditorState): number {
+  const { anchor, head } = state.selection.main;
+  const from = Math.min(anchor, head);
+  const to = Math.max(anchor, head);
+  let bits = 0;
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter(nodeRef) {
+      const name = nodeRef.name;
+      if (name === 'StrongEmphasis' || name === 'Emphasis') {
+        const marks = nodeRef.node.getChildren('EmphasisMark');
+        if (marks.length >= 2 && from >= marks[0].to && to <= marks[marks.length - 1].from) {
+          bits |= name === 'StrongEmphasis' ? FORMAT_BOLD : FORMAT_ITALIC;
+        }
+      } else if (headingLevel(name)) {
+        bits |= FORMAT_HEADING;
+      } else if (name === 'Link' && from <= nodeRef.to && to >= nodeRef.from) {
+        bits |= FORMAT_LINK;
+      }
+    },
+  });
+  return bits;
 }
 
 /** Formats that cover the whole selection, or the caret's current inline content.
