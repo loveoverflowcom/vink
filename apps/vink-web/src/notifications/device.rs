@@ -1,7 +1,7 @@
 //! Web Push on this browser (#940). The browser grants permission; Vink records the opt-in.
 //! This model derives what the switch may show from both facts, without storing either.
 use leptos::prelude::*;
-use vink_ui::Switch;
+use vink_ui::{Button, ButtonVariant, Switch};
 
 use super::Notifications;
 
@@ -87,7 +87,9 @@ impl Problem {
         match self {
             Self::Offline => "Chưa có kết nối mạng. Thử lại khi có mạng.",
             Self::Network => "Chưa liên lạc được với Vink. Thông báo trên thiết bị chưa thay đổi.",
-            Self::Dismissed => "Bạn chưa cho phép thông báo. Bật lại khi muốn nhận thông báo.",
+            Self::Dismissed => {
+                "Chưa có quyền thông báo. Thử bật lại. Nếu không thấy lời nhắc, hãy cho phép thông báo trong cài đặt trang web của trình duyệt."
+            }
             Self::Subscribe => "Trình duyệt chưa tạo được đăng ký thông báo. Thử lại sau.",
             Self::Changed => "Trạng thái trên thiết bị vừa thay đổi. Thử lại.",
             Self::Quota => {
@@ -97,7 +99,7 @@ impl Problem {
             Self::Unavailable => {
                 "Vink tạm chưa nhận đăng ký thông báo. Hộp thư vẫn hoạt động như thường."
             }
-            Self::Rejected => "Vink chưa ghi nhận thiết bị này. Thông báo trên thiết bị vẫn tắt.",
+            Self::Rejected => "Vink chưa ghi nhận thay đổi. Vui lòng thử lại.",
         }
     }
 }
@@ -106,6 +108,7 @@ impl Problem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct View {
     pub checked: bool,
+    pub recheck: bool,
     pub enabled: bool,
     pub status: &'static str,
     pub guide: Option<&'static str>,
@@ -115,8 +118,7 @@ const OFF: &str = "Báo trên thiết bị này khi có thông báo mới, kể 
 const ON: &str = "Đang bật trên trình duyệt này. Màn khóa chỉ hiện “Bạn có thông báo mới”.";
 const ON_BLOCKED: &str = "Trình duyệt đang chặn thông báo nên thiết bị này không hiện được. Tắt tại đây, hoặc cho phép lại trong cài đặt trang web của trình duyệt.";
 const DENIED: &str = "Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại.";
-const UNSUPPORTED: &str =
-    "Trình duyệt này chưa hỗ trợ thông báo đẩy. Hộp thư vẫn hoạt động như thường.";
+const UNSUPPORTED: &str = "Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc đọc thông báo tại đây.";
 const HOME_SCREEN: &str = "Trên iPhone và iPad, mở Vink từ Màn hình chính để bật thông báo.";
 const HOME_SCREEN_GUIDE: &str =
     "Trong Safari, chạm Chia sẻ, chọn “Thêm vào MH chính”, rồi mở Vink từ biểu tượng mới.";
@@ -137,25 +139,32 @@ impl Snapshot {
             (Some(Busy::Reading), _) => "Đang kiểm tra trình duyệt…",
             (Some(Busy::Enabling), _) => "Đang bật…",
             (Some(Busy::Disabling), _) => "Đang tắt…",
-            (None, Some(problem)) => problem.message(),
-            (None, None) if on && self.permission == Permission::Denied => ON_BLOCKED,
-            (None, None) if on => ON,
-            (None, None) => match self.support {
-                Support::Unknown => "Đang kiểm tra trình duyệt…",
-                Support::Unsupported => UNSUPPORTED,
-                Support::NeedsHomeScreen => {
-                    guide = Some(HOME_SCREEN_GUIDE);
-                    HOME_SCREEN
-                }
-                Support::Available if self.permission == Permission::Denied => DENIED,
-                Support::Available if self.capability == Capability::Unavailable => {
-                    Problem::Unavailable.message()
-                }
-                Support::Available => OFF,
-            },
+            (None, _) if !on && self.support == Support::NeedsHomeScreen => {
+                guide = Some(HOME_SCREEN_GUIDE);
+                HOME_SCREEN
+            }
+            (None, _) if !on && self.support == Support::Unsupported => UNSUPPORTED,
+            (None, _) if !on && self.support == Support::Unknown => "Đang kiểm tra trình duyệt…",
+            (None, _) if !on && self.permission == Permission::Denied => DENIED,
+            (None, _) if !on && self.capability == Capability::Unavailable => {
+                Problem::Unavailable.message()
+            }
+            (None, Some(Problem::Dismissed)) if !on && self.permission == Permission::Default => {
+                Problem::Dismissed.message()
+            }
+            (None, Some(error)) if error != Problem::Dismissed => error.message(),
+            (None, _) if on && self.permission == Permission::Denied => ON_BLOCKED,
+            (None, _) if on => ON,
+            (None, _) => OFF,
         };
         View {
             checked: on,
+            recheck: self.support == Support::Available
+                && (self.permission == Permission::Denied
+                    || (!on && self.capability == Capability::Unavailable)
+                    || (!on
+                        && self.permission == Permission::Default
+                        && problem == Some(Problem::Dismissed))),
             enabled: enabled && self.support != Support::Unknown,
             status,
             guide,
@@ -185,20 +194,28 @@ pub(super) fn DevicePush(owner: Notifications) -> impl IntoView {
         let _ = enable;
     });
     view! {
-        <section class="vk-notif-device" aria-labelledby="device-push-title">
-            <h2 id="device-push-title" class="vk-notif-device__title">"Trên thiết bị này"</h2>
-            <Switch id=SWITCH label="Thông báo đẩy"
-                checked=Signal::derive(move || view.with(|view| view.checked))
-                disabled=Signal::derive(move || view.with(|view| !view.enabled))
-                on_change />
-            <p id="device-push-status" class="vk-notif-device__status" role="status"
-                aria-busy=move || busy.get().is_some().to_string()>
-                {move || view.with(|view| view.status)}
-            </p>
-            {move || view.with(|view| view.guide).map(|guide| view! {
-                <p class="vk-notif-device__guide">{guide}</p>
-            })}
-        </section>
+        <details class="vk-notif-device">
+            <summary class="vk-notif-device__title">"Thông báo đẩy trên thiết bị này"</summary>
+            <div class="vk-notif-device__settings">
+                <Switch id=SWITCH label="Thông báo đẩy"
+                    checked=Signal::derive(move || view.with(|view| view.checked))
+                    disabled=Signal::derive(move || view.with(|view| !view.enabled))
+                    on_change />
+                <p id="device-push-status" class="vk-notif-device__status" role="status"
+                    aria-busy=move || busy.get().is_some().to_string()>
+                    {move || view.with(|view| view.status)}
+                </p>
+                {move || view.with(|view| view.guide).map(|guide| view! {
+                    <p class="vk-notif-device__guide">{guide}</p>
+                })}
+                <Show when=move || view.with(|v| v.recheck)>
+                    <Button id="device-push-recheck" variant=ButtonVariant::Text on_press=move |_| {
+                        #[cfg(feature = "browser")]
+                        device.recheck();
+                    }>"Kiểm tra lại"</Button>
+                </Show>
+            </div>
+        </details>
     }
 }
 
@@ -307,6 +324,38 @@ mod tests {
         assert_eq!(view.guide, Some(HOME_SCREEN_GUIDE));
         let server = Snapshot::default().view(None, None);
         assert!(!server.enabled && !server.checked);
+    }
+
+    #[test]
+    fn dismissed_only_explains_an_actionable_default_permission() {
+        let dismissed = Some(Problem::Dismissed);
+        let default = available().view(None, dismissed);
+        assert!(default.enabled && !default.checked && default.recheck);
+        assert_eq!(default.status, Problem::Dismissed.message());
+        for snapshot in [
+            Snapshot {
+                permission: Permission::Denied,
+                ..available()
+            },
+            Snapshot {
+                permission: Permission::Granted,
+                ..available()
+            },
+            Snapshot {
+                support: Support::NeedsHomeScreen,
+                ..available()
+            },
+            Snapshot {
+                support: Support::Unsupported,
+                ..available()
+            },
+            Snapshot {
+                capability: Capability::Unavailable,
+                ..available()
+            },
+        ] {
+            assert_eq!(snapshot.view(None, dismissed), snapshot.view(None, None));
+        }
     }
 
     #[test]

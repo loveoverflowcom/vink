@@ -67,7 +67,27 @@ impl Device {
             this.problem.set(None);
             this.read();
         });
+        // Returning from site settings does not remount the inbox. Refresh only the
+        // browser fact here, without a config request, prompt or opt-in.
+        crate::read_events::observe(move || {
+            if crate::read_events::visible()
+                && this.busy.get_untracked().is_none()
+                && support() == Support::Available
+            {
+                let current = permission();
+                if current != this.snapshot.get_untracked().permission {
+                    this.snapshot.update(|s| s.permission = current);
+                    this.problem.set(None);
+                }
+            }
+        });
         this
+    }
+
+    pub(super) fn recheck(self) {
+        if self.busy.get_untracked().is_none() {
+            self.read();
+        }
     }
 
     fn begin(self, busy: Busy) -> Option<(u64, String)> {
@@ -80,9 +100,13 @@ impl Device {
         Some((self.epoch.get_value(), scope))
     }
 
-    fn settle(self, epoch: u64, next: Snapshot, problem: Option<Problem>) {
+    fn settle(self, epoch: u64, mut next: Snapshot, problem: Option<Problem>) {
         if self.epoch.try_get_value() != Some(epoch) {
             return;
+        }
+        // A settings change may have arrived while the read or command was busy.
+        if support() == Support::Available {
+            next.permission = permission();
         }
         self.snapshot.set(next);
         self.problem.set(problem);
@@ -146,15 +170,15 @@ impl Device {
             self.problem.set(Some(Problem::Offline));
             return;
         }
+        let start = self.snapshot.get_untracked();
+        let Some((epoch, scope)) = self.begin(Busy::Enabling) else {
+            return;
+        };
         // Ask before any await so the prompt keeps the click's user activation (WebKit
         // requires it). Granted or denied permission prompts nothing.
         let prompt = (support() == Support::Available && permission() == Permission::Default)
             .then(|| web_sys::Notification::request_permission().ok())
             .flatten();
-        let start = self.snapshot.get_untracked();
-        let Some((epoch, scope)) = self.begin(Busy::Enabling) else {
-            return;
-        };
         spawn_local(async move {
             let (next, problem) = self.enabling(start, scope, prompt).await;
             self.settle(epoch, next, problem);

@@ -3644,21 +3644,25 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   margin-block: var(--vk-space-2) calc(var(--vk-space-4) + var(--vk-space-1));
 }
 .vk-notif-page__head .vk-notif-header-row { inline-size: 100%; }
+.vk-notif-page__head:has(+ .vk-notif-device) { margin-block-end: var(--vk-space-1); }
 .vk-notif-device {
-  /* #940: the device switch closes the page, after the list and its load-more control. */
-  display: grid;
-  gap: var(--vk-space-2);
-  margin-block-start: calc(var(--vk-space-4) * 2);
-  padding-block-start: var(--vk-space-4);
-  border-block-start: 1px solid var(--vk-outline-variant);
+  margin-block-end: var(--vk-space-2);
+  border-block-end: 1px solid var(--vk-outline-variant);
 }
 .vk-notif-device__title {
-  margin: 0;
-  font-family: var(--vk-type-title-font);
-  font-size: var(--vk-type-title-size);
-  font-weight: var(--vk-type-title-weight);
-  line-height: var(--vk-type-title-line-height);
+  box-sizing: border-box;
+  min-block-size: var(--vk-size-hit-target);
+  padding-block: var(--vk-space-3);
+  cursor: pointer;
+  color: var(--vk-primary);
+  font-weight: var(--vk-type-label-weight);
 }
+.vk-notif-device__settings {
+  display: grid;
+  gap: var(--vk-space-2);
+  padding-block-end: var(--vk-space-3);
+}
+#device-push-recheck { justify-self: start; }
 .vk-notif-device__status,
 .vk-notif-device__guide {
   margin: 0;

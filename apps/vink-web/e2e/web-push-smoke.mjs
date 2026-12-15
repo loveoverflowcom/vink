@@ -111,6 +111,7 @@ function fakeSource(subscription, mode) {
     const request = Notification.requestPermission.bind(Notification);
     Notification.requestPermission = (...args) => {
       fixture.prompts.push(navigator.userActivation.isActive);
+      if (fixture.dismiss) return new Promise(resolve => { fixture.dismissPrompt = () => resolve('default'); });
       return request(...args);
     };
     const make = data => {
@@ -177,12 +178,20 @@ export async function webPush(page, { args, check, controlled, push }) {
       fixture: window.__vinkPushFixtureState, path: location.pathname })`).catch(() => 'unreadable');
     throw new Error(`${error.message}; page ${seen}; calls ${JSON.stringify(push.state.calls.map(c => [c.op, c.session]))}`);
   });
+  const summary = '.vk-notif-device summary';
   const open = async () => {
     await double.pending;
     await page.goto(`${args.base}/thong-bao`);
     await page.waitFor(`(() => { const status = document.querySelector('${STATUS}');
       return document.querySelector('${SWITCH}') && status?.getAttribute('aria-busy') === 'false'
         && !status.textContent.includes('Đang kiểm tra'); })()`, 'device switch settles on /thong-bao');
+    await expandSettings();
+  };
+  // A new account gets a fresh disclosure when the private scope remounts.
+  const expandSettings = async () => {
+    check(await page.eval("!document.querySelector('.vk-notif-device').open"), 'settings start collapsed');
+    await page.click(summary);
+    await page.waitFor("document.querySelector('.vk-notif-device').open", 'open device settings');
   };
   // The label is the one target of the switch; a trusted click carries user activation.
   const toggle = () => page.click('.vk-notif-device label');
@@ -202,21 +211,65 @@ export async function webPush(page, { args, check, controlled, push }) {
     'AC-04 no worker is registered before opt-in');
   check((await switchState()).role === 'switch' && !(await switchState()).checked, 'switch exposes role=switch, off');
 
-  // Dismissed or denied prompt: the request runs inside the click's activation.
+  const fixture = 'window.__vinkPushFixtureState';
+  check(await page.eval(`${fixture}.prompts.length === 0`), 'opening settings never prompts');
+  await page.eval(`document.querySelector('${summary}').focus()`);
+  await page.key('Enter');
+  check(await page.eval(`!document.querySelector('.vk-notif-device').open &&
+    document.activeElement.matches('${summary}')`), 'keyboard collapse keeps focus');
+  await page.key('Enter');
+  await page.key('Tab');
+  check(await page.eval(`document.activeElement.matches('${SWITCH}')`), 'Tab reaches the switch');
+
+  // Exercise the real browser request first. Headless may reject it or leave it unanswered.
   await toggle();
-  await page.waitFor(`document.querySelector('${STATUS}')?.getAttribute('aria-busy') === 'false'
-    && window.__vinkPushFixtureState.prompts.length === 1`, 'prompt result settles');
-  check(await page.eval('window.__vinkPushFixtureState.prompts[0] === true'),
-    'AC-01 permission is requested with transient user activation');
-  check(!(await switchState()).checked && calls('register').length === 0, 'AC-01 an unanswered prompt never enables push');
-  await permission('denied');
+  await page.waitFor(`document.querySelector('${STATUS}').getAttribute('aria-busy') === 'false'
+    && ${fixture}.prompts.length === 1`, 'browser prompt settles');
+  check(await page.eval(`${fixture}.prompts[0]`) && !calls().length, 'browser prompt has activation and no binding');
+  await permission('prompt');
   await open();
-  await settled(COPY.denied, 'denied permission explains the browser setting');
-  check((await switchState()).disabled, 'AC-01 denied permission disables enabling');
+  await page.eval(`document.querySelector('${SWITCH}').focus()`);
+
+  // Model a dismissed prompt deterministically. CDP still controls the browser permission.
+  await page.eval(`${fixture}.dismiss = true`);
+  await page.key('Space');
+  await page.waitFor(`${fixture}.prompts.length === 1`, 'keyboard prompt started');
+  check((await switchState()).disabled && !(await switchState()).checked, 'pending is locked and off');
+  await toggle();
+  await page.eval(`${fixture}.dismissPrompt()`);
+  await settled('Chưa có quyền thông báo', 'dismissal explains site settings');
+  check(await page.eval(`${fixture}.prompts.length === 1 && ${fixture}.prompts[0]`),
+    'permission is requested with transient user activation');
+  check(!(await switchState()).checked && !(await switchState()).disabled && !calls().length,
+    'dismissal leaves a usable switch without contacting the Gateway');
+  await toggle();
+  await page.waitFor(`${fixture}.prompts.length === 2 && ${fixture}.prompts[1]`, 'retry retains activation');
+  await page.eval(`${fixture}.dismissPrompt()`);
+  await settled('Chưa có quyền thông báo', 'dismissed again');
+  // Return from settings without navigation or another opt-in.
+  await permission('denied');
+  await page.eval("document.dispatchEvent(new Event('visibilitychange'))");
+  await settled(COPY.denied, 'denied replaces stale dismissal');
+  check((await switchState()).disabled, 'denied permission disables enabling');
+  await permission('granted');
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  await settled(COPY.off, 'permission recovers in the same tab');
+  check(!(await switchState()).disabled && !(await switchState()).checked && !calls().length,
+    'return does not prompt, subscribe or bind');
+  await permission('denied');
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  await settled(COPY.denied, 'blocked again');
+  await permission('granted');
+  await page.click('#device-push-recheck');
+  await settled(COPY.off, 'explicit recheck works without lifecycle events');
+  check(!calls().length && await page.eval(`${fixture}.prompts.length === 2`), 'recheck is read-only');
+  await page.eval("Object.defineProperty(navigator, 'onLine', {configurable:true, value:false})");
+  await toggle();
+  await settled('Chưa có kết nối mạng', 'offline');
+  check(!calls().length, 'offline sends no request');
+  await page.eval('delete navigator.onLine');
 
   // Subscribe failure, then register 503: neither reads as on and no subscription is left behind.
-  await permission('granted');
-  await open();
   await page.eval('window.__vinkPushFixtureState.failSubscribe = true');
   await toggle();
   await settled(COPY.subscribe, 'browser subscribe failure');
@@ -269,6 +322,7 @@ export async function webPush(page, { args, check, controlled, push }) {
   push.state.calls.length = 0;
   await controlled.change('B');
   await settled(COPY.off, 'account B sees the device off');
+  await expandSettings();
   check(calls().every(call => call.op === 'config') && !(await switchState()).checked,
     'AC-02 granted permission and A’s subscription do not enable B');
   const before = await page.eval('window.__vinkPushFixtureState.unsubscribes');
@@ -283,8 +337,16 @@ export async function webPush(page, { args, check, controlled, push }) {
   // Turning off revokes the current generation and removes the browser subscription.
   await controlled.change('B');
   await settled(COPY.on, 'B is on');
+  await expandSettings();
+  await permission('denied');
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  await settled('Trình duyệt đang chặn thông báo nên', 'bound but denied can revoke');
+  check(!(await switchState()).disabled && (await switchState()).checked, 'can still turn off');
   await toggle();
-  await settled(COPY.off, 'B turns push off');
+  await settled(COPY.denied, 'B turns push off');
+  await permission('granted');
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  await settled(COPY.off, 'off after reallowing permission');
   const revoke = calls('revoke').at(-1);
   check(revoke?.body.command.expected_binding_generation && await until(() => double.subscription === null) && !push.state.bindings.B.active,
     'AC-02 off revokes the bound generation and unsubscribes');
@@ -295,6 +357,9 @@ export async function webPush(page, { args, check, controlled, push }) {
   await settled(COPY.unavailable, 'disabled capability');
   check((await switchState()).disabled && double.subscription === null, 'AC-01 disabled capability creates no subscription');
   push.state.capability = 'available';
+  await page.click('#device-push-recheck');
+  await settled(COPY.off, 'retry available after capability reset');
+  check(!(await switchState()).disabled && !double.subscription, 'recheck does not subscribe');
 
   // Unsupported browsers and iPhone/iPad Safari before Home Screen.
   double.mode = 'none';

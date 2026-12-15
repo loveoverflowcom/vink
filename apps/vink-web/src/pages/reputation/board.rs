@@ -88,9 +88,9 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                         view! { <p role="status">{message}</p>
                             <Button variant=ButtonVariant::Tonal on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()
                     }
-                    Status::Ready if !more.get() => view! { <p role="status">{if rows.with(Vec::is_empty) {
-                        "Chưa có tác giả trong bảng hiện hành."
-                    } else { "Đã hết bảng xếp hạng." }}</p> }.into_any(),
+                    Status::Ready if rows.with(Vec::is_empty) && !more.get() => view! {
+                        <p role="status">"Chưa có tác giả trong bảng hiện hành."</p>
+                    }.into_any(),
                     _ => ().into_any(),
                 }}
             </div>
