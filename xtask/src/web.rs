@@ -1281,6 +1281,14 @@ fn verify_fixtures(
                             _ => IdentityPhase::PasswordAuth,
                         },
                     ),
+                    Scenario::AdminSystem => publication_author(
+                        &root,
+                        &server,
+                        url,
+                        &chrome,
+                        &state,
+                        IdentityPhase::AdminSystem,
+                    ),
                     Scenario::Publication => {
                         publication_author(
                             &root,

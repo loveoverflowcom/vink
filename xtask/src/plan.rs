@@ -331,6 +331,8 @@ pub enum Scenario {
     AuthorSearch,
     Reputation,
     Publication,
+    /// The cross-group Staff phase of Publication, selectable on its own.
+    AdminSystem,
     /// Vink Admin Thống kê (#1030) against real rollups, worker and both serving settings.
     AdminAnalytics,
     Collections,
@@ -364,7 +366,7 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 9] = [
+    const OPT_IN: [Self; 10] = [
         Self::Reputation,
         Self::EvaluatorMessage,
         Self::TaxonomyPlayground,
@@ -373,6 +375,7 @@ impl Scenario {
         Self::Standalone,
         Self::AccountDeletion,
         Self::Collections,
+        Self::AdminSystem,
         Self::AdminAnalytics,
     ];
 
@@ -422,6 +425,7 @@ impl Scenario {
             Self::EvaluatorMessage => "evaluator-message",
             Self::TaxonomyPlayground => "taxonomy-playground",
             Self::Publication => "publication",
+            Self::AdminSystem => "admin-system",
             Self::AdminAnalytics => "admin-analytics",
             Self::Collections => "collections",
             Self::Notifications => "notifications",
@@ -462,6 +466,7 @@ impl Scenario {
                 | Self::EvaluatorMessage
                 | Self::TaxonomyPlayground
                 | Self::Publication
+                | Self::AdminSystem
                 | Self::AdminAnalytics
                 | Self::Collections
                 | Self::Standalone
@@ -557,6 +562,9 @@ impl Scenario {
             }
             Self::Publication => {
                 "dedicated seeded App scratch/tag catalog and real Identity scratch/local outbox"
+            }
+            Self::AdminSystem => {
+                "cross-group Staff journey with seeded App, Identity scratch and Vink Admin"
             }
             Self::AdminAnalytics => {
                 "two App scratches with real Identity and Vink Admin: SQL view corpus rolled up by the worker; serving off with a traffic link"
@@ -674,6 +682,7 @@ impl Plan {
                 }
             }
             if plan.scenarios.contains(&Scenario::Publication)
+                || plan.scenarios.contains(&Scenario::AdminSystem)
                 || plan.scenarios.contains(&Scenario::AdminAnalytics)
             {
                 plan.artifacts.push(A::Admin);
@@ -959,7 +968,10 @@ mod tests {
             );
             assert_eq!(
                 p.artifacts.contains(&Artifact::Admin),
-                matches!(s, Scenario::Publication | Scenario::AdminAnalytics)
+                matches!(
+                    s,
+                    Scenario::Publication | Scenario::AdminSystem | Scenario::AdminAnalytics
+                )
             );
             assert_eq!(
                 p.artifacts.contains(&Artifact::Notifications),

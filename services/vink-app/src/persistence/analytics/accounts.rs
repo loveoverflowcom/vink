@@ -12,8 +12,9 @@ fn failed(error: sqlx::Error) -> Failure {
 pub async fn request(pool: &PgPool, bounds: Bounds) -> Result<(), Failure> {
     let mut tx = begin(pool, bounds).await?;
     sqlx::query(
-        "UPDATE analytics_source_state SET attempted_at = now(), disabled_at = NULL
-                  WHERE source = $1 RETURNING source",
+        "UPDATE analytics_source_state SET attempted_at = now(), disabled_at = NULL,
+                lease_holder = NULL, lease_until = NULL
+          WHERE source = $1 RETURNING source",
     )
     .bind(SOURCE)
     .fetch_one(&mut *tx)

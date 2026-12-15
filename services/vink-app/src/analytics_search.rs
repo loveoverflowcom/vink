@@ -331,7 +331,6 @@ impl SearchCollector {
                 sum.1.saturating_add(day.dropped),
             )
         });
-        self.dropped_total = self.dropped_total.saturating_add(dropped);
         let result = search::flush(
             &self.pool,
             self.settings.bounds,
@@ -341,6 +340,11 @@ impl SearchCollector {
             closing,
         )
         .await;
+        // A failed batch is restored with its dropped count. Count it exactly once,
+        // when it leaves the retry loop (including an unsuccessful final flush).
+        if result.is_ok() || closing {
+            self.dropped_total = self.dropped_total.saturating_add(dropped);
+        }
         match result {
             Ok(flushed) => {
                 if dropped > 0 {

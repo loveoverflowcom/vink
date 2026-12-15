@@ -19,7 +19,7 @@ const PROTOBUF = 'application/protobuf';
 const REASON = 'verify web #1030';
 const TRAFFIC = 'https://traffic.example.invalid/vink';
 const SCRATCHES = ['vink_admin_analytics_scratch_web', 'vink_admin_analytics_off_scratch_web'];
-const LOCK_APP = 'vink-1030-lock-holder';
+const LOCK_APP = 'vink-1030-lock-' + process.pid;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const frame = (page) => page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
@@ -39,6 +39,9 @@ function scratch() {
     PATH: process.env.PATH,
     PGHOST: url.hostname.replace(/^\[(.*)\]$/, '$1'),
     PGPORT: url.port,
+    // Loopback scratch only. Avoid a Kerberos negotiation on every short-lived
+    // psql connection that would include unrelated background work in the SQL ledger.
+    PGGSSENCMODE: 'disable',
     PGDATABASE: url.pathname.slice(1),
     PGUSER: decodeURIComponent(url.username),
     PGPASSWORD: decodeURIComponent(url.password),
@@ -248,12 +251,14 @@ async function failedPass(logDir, drain = false) {
     await until(() => sql(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
                             WHERE a.application_name = '${LOCK_APP}' AND l.granted
                               AND l.relation = 'analytics_view_days'::regclass;`) === '1', 'lock holder');
-    // The other sources run after the failed views pass in the same tick, each on its own lease.
+    // A nonempty watermark may belong to an earlier pass. Require independent progress.
+    const prior = sourceState();
     return await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled', VINK_WORKER_REPUTATION: drain ? 'enabled' : 'disabled' },
-      (s) => s.failure === 'lock' && s.responses !== '' && s.contributors !== '' && s.accounts !== '' &&
+      (s) => s.failure === 'lock' && ['responses', 'contributors', 'accounts'].every(
+        (source) => s[source] && s[source] !== prior[source]) &&
         (!drain || sql('SELECT count(*) FROM reputation_events') === '0'), 'a pass failed on the lock');
   } finally {
-    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
+    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND application_name = '${LOCK_APP}';`);
     await stop(holder);
   }
 }
@@ -549,14 +554,8 @@ export async function adminAnalyticsPhase(page, { args, check, openPage, serving
   else await offPhase({ page, check, openPage, ctx });
 }
 
-// Opt-in on the same throwaway cluster, with pg_stat_statements in template1.
-// Only aggregate counts and elapsed times leave the probe. No SQL text or request bodies.
-async function measureProduct({ page, args, openPage, ctx, check }, baseline = false) {
-  const logDir = dirname(args.state);
-  sql(seed(1000, 89));
-  execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'backfill-handles'], { stdio: 'pipe' });
-  const { product, staff } = await signedInStaff(page, openPage, ctx, 'tai');
-  const work = sql("SELECT md5('vink-1030:work16')::uuid");
+// Use the same Reader, first-page search and CAS draft writes for load and fault tests.
+async function productOperations(product, work) {
   const draft = await call(product, '/api/v1/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ format: 'default' }) });
   assert.equal(draft.status, 201);
@@ -573,6 +572,35 @@ async function measureProduct({ page, args, openPage, ctx, check }, baseline = f
       return result;
     },
   };
+  return { operations, draftPath: '/api/v1/drafts/' + draft.body.work_id };
+}
+
+async function checkProduct(product, work, check, label) {
+  const { operations, draftPath } = await productOperations(product, work);
+  const reader = await operations.reader();
+  const search = await operations.search();
+  const saved = await operations.save();
+  const stored = await call(product, draftPath);
+  check(reader.status === 200 && reader.body.status === 'published' && reader.body.work_id === work &&
+    search.status === 200 && search.body.works.some((item) => item.work_id === work) &&
+    saved.status === 200 && stored.status === 200 && stored.body.version === saved.body.version &&
+    stored.body.document.source === 'Một dòng.',
+  `#1036 ${label}: Product reads and finds a public work and persists the draft`);
+}
+
+// Opt-in on the same throwaway cluster, with pg_stat_statements in template1.
+// Only aggregate counts and elapsed times leave the probe. No SQL text or request bodies.
+async function measureProduct({ page, args, openPage, ctx, check }, baseline = false) {
+  const logDir = dirname(args.state);
+  sql(seed(1000, 89));
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'backfill-handles'], { stdio: 'pipe' });
+  // The bulk seed can race autoanalyze. With statistics only on large tables,
+  // PostgreSQL can rescan the tag lookup for every pair of works. Start both
+  // sides of the benchmark with the entire scratch corpus analyzed.
+  sql('ANALYZE');
+  const { product, staff } = await signedInStaff(page, openPage, ctx, 'tai');
+  const work = sql("SELECT md5('vink-1030:work16')::uuid");
+  const { operations } = await productOperations(product, work);
   // Isolate App calls before the mixed workload starts. Identity has its own database.
   const count = () => Number(sql(`SELECT coalesce(sum(calls),0) FROM pg_stat_statements
     WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
@@ -666,13 +694,22 @@ async function productToStaff(product, staff, logDir, cli, check) {
   await readAgain(staff, '30d');
   check(await row() === '1', '#1036: Admin renders the Product endorsement after the worker pass');
 
-  // Stop the worker first. Keep a stale candidate and the publication pointer deliberately.
-  sql(`UPDATE work_publications SET lifecycle='removed', audience='private',
-       intent_revision_id=NULL, intent_generation=NULL, pointer_revision_id=NULL,
-       pointer_intent_generation=NULL, generation=generation+1 WHERE work_id='${work}'`);
+  // Hide the revision while the worker is stopped. The public pointer goes away,
+  // but the candidate remains and Reader must return only the hidden notice.
+  sql(`BEGIN;
+       DELETE FROM publications WHERE work_id='${work}';
+       UPDATE work_publications SET audience='private', generation=generation+1,
+         hidden_revision_id=pointer_revision_id, hidden_intent_generation=pointer_intent_generation,
+         intent_revision_id=NULL, intent_generation=NULL, pointer_revision_id=NULL,
+         pointer_intent_generation=NULL WHERE work_id='${work}';
+       COMMIT;`);
   await readAgain(staff, '30d');
   const overview = async () => (await call(staff, OVERVIEW + '?period=30d')).body;
   const hidden = (await overview()).responses.top_endorsed;
+  const reader = await call(product, path + '/reader');
+  assert.equal(reader.status, 200);
+  assert.equal(reader.cache, 'no-store');
+  assert.deepEqual(reader.body, { status: 'hidden', work_id: work }, 'hidden Reader returns no publication data');
   check(candidate() === '1' && hidden.status.state === 'observed' && !hidden.top.some((r) => r.work_id === work)
     && await row() === null && (await call(product, path + '/publication')).status === 404,
   '#1036: Reader and Staff exclude the hidden work even with its old candidate still stored');
@@ -683,15 +720,20 @@ async function productToStaff(product, staff, logDir, cli, check) {
   try {
     await until(() => sql(`SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid)
       WHERE application_name='${LOCK_APP}' AND granted AND relation='analytics_top_works'::regclass`) === '1', 'Staff lock');
+    await checkProduct(product, sql("SELECT md5('vink-1030:work15')::uuid"), check, 'Top locked');
     const start = performance.now();
     const result = await overview();
     check(result.responses.top_endorsed.status.reason === 'read_timeout' &&
-      result.responses.top_endorsed.status.state === 'unavailable' && result.views.site.value != null,
+      result.responses.top_endorsed.status.state === 'unavailable' && !result.responses.top_endorsed.top.length &&
+      result.views.site.value != null && result.members.new_accounts.value != null,
     `#1036: only the locked block times out (${Math.round(performance.now() - start)} ms)`);
   } finally {
-    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '${LOCK_APP}';`);
+    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND application_name = '${LOCK_APP}';`);
     await stop(holder);
   }
+  const restored = (await overview()).responses.top_endorsed;
+  check(restored.status.state === 'observed' && !restored.top.length && candidate() === '1',
+    '#1036: after unlocking, Staff recovers without showing the hidden work or restarting the worker');
 }
 
 async function servingPhase({ page, args, check, openPage, ctx }) {
@@ -918,7 +960,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     check(off.disabled, '#1030 setup: the worker recorded the analytics job as switched off');
     const other = sql("SELECT md5('vink-1030:work15')::uuid");
     const path = `/api/v1/works/${other}`;
-    assert.equal((await call(product, path + '/reader')).status, 200);
+    await checkProduct(product, other, check, 'job disabled');
     await endorse(product, path, sql("SELECT md5('vink-1030:rev15')::uuid"));
     assert.ok(Number(sql('SELECT count(*) FROM reputation_events')) > 0);
     await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'disabled', VINK_WORKER_REPUTATION: 'enabled' },
@@ -933,6 +975,21 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       (await staff.eval("document.getElementById('analytics-views-days')?.textContent.trim()")).includes('Đang tắt ở cả 30 ngày'),
     '#1030 AC-03: a job switched off reads “Đang tắt” with its reason, the 30 days in one sentence');
     await capture(staff, 'thong-ke-job-disabled', check);
+
+    // Rebuild from the owners, including the Thấm committed during downtime.
+    await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' },
+      (s) => !s.disabled && !s.failure && s.watermark !== off.watermark && s.responses !== off.responses &&
+        s.contributors !== off.contributors && s.accounts !== off.accounts, 'all sources after restart');
+    await readAgain(staff, '30d');
+    api = (await call(staff, `${OVERVIEW}?period=30d`)).body;
+    const top = api.responses.top_endorsed;
+    const expected = [...sourceDays(api.first_day, api.last_day).values()].reduce((sum, n) => sum + n, 0);
+    check(top.status.state === 'observed' && top.top.length === 1 && top.top[0].work_id === other &&
+      top.top[0].value === 1 && api.views.site.value === expected && expected < monthTotal &&
+      sql("SELECT work_id FROM analytics_top_works WHERE board='endorsed'") === other &&
+      await staff.eval(`document.querySelector('#analytics-responses-top-endorsed tr[data-work="${other}"]')?.dataset.value === '1'`),
+    '#1036: restart catches up the new endorsement and drops the old candidate and hidden views');
+    sameTiles(await tiles(staff), api, '30 days after restart', check);
 
     // ---- AC-04: signing out removes the numbers -------------------------------------------------
     await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
