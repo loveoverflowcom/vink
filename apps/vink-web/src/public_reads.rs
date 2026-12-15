@@ -32,24 +32,24 @@ pub enum Snapshot {
 }
 
 #[cfg(any(feature = "browser", test))]
+pub(crate) fn clear_card_attribution(card: &mut crate::contract::WorkCard) {
+    card.author_display_name.clear();
+    card.author = Some(crate::contract::AuthorProjection::Unsupported);
+}
+
+#[cfg(any(feature = "browser", test))]
 impl Snapshot {
     fn clear_attribution(&mut self) {
         use crate::contract::AuthorProjection;
-        fn clear(label: &mut String, author: &mut Option<AuthorProjection>) {
-            label.clear();
-            *author = Some(AuthorProjection::Unsupported);
-        }
         match self {
             Self::Works(list) => {
                 for card in &mut list.works {
-                    clear(&mut card.author_display_name, &mut card.author);
+                    clear_card_attribution(card);
                 }
             }
             Self::Publication(publication) => {
-                clear(
-                    &mut publication.author_display_name,
-                    &mut publication.author,
-                );
+                publication.author_display_name.clear();
+                publication.author = Some(AuthorProjection::Unsupported);
             }
             Self::Control(ReaderResponse::ReviewWithdrawn { author_name, .. }) => {
                 *author_name = "Chưa xác nhận được tác giả".into();
@@ -350,7 +350,22 @@ pub(crate) async fn continuation(
 }
 
 #[cfg(feature = "browser")]
-pub(crate) fn page_fence() -> Memo<(u64, u64, u64)> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PageFence {
+    withdrawn: u64,
+    attribution: u64,
+    storage: u64,
+}
+
+#[cfg(feature = "browser")]
+impl PageFence {
+    pub(crate) fn resets_pages(self, previous: Self) -> bool {
+        self.withdrawn != previous.withdrawn || self.storage != previous.storage
+    }
+}
+
+#[cfg(feature = "browser")]
+pub(crate) fn page_fence() -> Memo<PageFence> {
     Memo::new(move |_| browser::page_fence())
 }
 
@@ -465,12 +480,12 @@ mod coordinator {
         }
 
         #[cfg(feature = "browser")]
-        pub(super) fn page_fence(&self) -> (u64, u64, u64) {
-            (
-                self.seq,
-                self.attribution_barrier.to_bits(),
-                self.seed_barrier.to_bits(),
-            )
+        pub(super) fn page_fence(&self) -> super::PageFence {
+            super::PageFence {
+                withdrawn: self.seq,
+                attribution: self.attribution_barrier.to_bits(),
+                storage: self.seed_barrier.to_bits(),
+            }
         }
 
         fn prune_withdrawn(&mut self, at: Millis) {
@@ -1067,7 +1082,7 @@ mod browser {
         OWNER.with(|owner| f(&mut owner.borrow_mut()))
     }
 
-    pub(super) fn page_fence() -> (u64, u64, u64) {
+    pub(super) fn page_fence() -> super::PageFence {
         CHANGED.with(|trigger| trigger.track());
         with(|owner| owner.coord.page_fence())
     }

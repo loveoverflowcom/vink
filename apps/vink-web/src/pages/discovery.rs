@@ -2168,15 +2168,36 @@ fn PublicResults(
                 },
                 move |(pending, list, failure, gone, invalid, epoch), previous, _| {
                     replay.invalidate();
-                    let fenced = previous.is_some_and(|old| old.5 != *epoch);
-                    if fenced || *gone || invalid.is_some() {
-                        // Storage/attribution/withdrawal fences also cover rows
+                    let reset = previous.is_some_and(|old| epoch.resets_pages(old.5));
+                    if reset || *gone || invalid.is_some() {
+                        // Storage/withdrawal fences also cover rows
                         // outside the observed head, even while the tab is hidden.
                         appended.set(AppendedWorks::default());
                         displayed.set(list.clone());
                         paging.set(start_chain(list));
                         rebuilding.set(false);
                         return;
+                    }
+                    if previous.is_some_and(|old| old.5 != *epoch) {
+                        // A persisted pageshow invalidates author facts, not the
+                        // work order. Redact both the displayed head and tail now,
+                        // then revalidate every page under the new epoch.
+                        crate::pages::list_position::preserve(
+                            "#public-results .vk-public-row",
+                            "community-stream",
+                        );
+                        displayed.update(|list| {
+                            list.works
+                                .iter_mut()
+                                .for_each(public_reads::clear_card_attribution);
+                        });
+                        appended.update(|tail| {
+                            for page in &mut tail.pages {
+                                page.works
+                                    .iter_mut()
+                                    .for_each(public_reads::clear_card_attribution);
+                            }
+                        });
                     }
                     if *pending {
                         paging.update(|(owner, _)| owner.invalidate());

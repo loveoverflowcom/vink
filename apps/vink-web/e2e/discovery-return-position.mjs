@@ -106,6 +106,28 @@ export async function discoveryReturnPosition(page, { args, check }) {
     await page.waitFor(`${ROWS}===48 && document.querySelector('#public-collection[aria-busy=false]')`, 'fresh origin adds a work on page three');
     check(JSON.stringify(await page.eval(ids)) === JSON.stringify(original), 'freshly inserted work shifts the boundary without overlap or gaps');
 
+    // Persisted history invalidates attribution for all pages, including
+    // work cards outside the head managed by the tab's read coordinator.
+    const anchorId = original[44];
+    await heldList(page, args.base, () => page.eval(`(() => {
+      performance.clearResourceTimings();
+      const link = document.querySelectorAll('.vk-public-row__link')[44];
+      link.focus(); link.scrollIntoView({block:'center'});
+      window.restoreTop = link.getBoundingClientRect().top;
+      window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+    })()`), async () => {
+      await page.eval(frames);
+      check(await page.eval(`${ROWS}===48 && !document.querySelector('.vk-public-row__byline a')`),
+        'simulated persisted check redacts all bylines without losing work pages');
+      return {status:200, body:await (await fetch(args.base + '/api/v1/works')).json()};
+    }, '/api/v1/works*');
+    await page.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=4 && document.querySelector('#public-collection[aria-busy=false]')", 'all four pages rechecked on simulated restore');
+    await page.eval(frames);
+    check(JSON.stringify(await page.eval(ids)) === JSON.stringify(original) && await page.eval(`
+      document.activeElement.closest('.vk-public-row')?.dataset.workId===${JSON.stringify(anchorId)} &&
+      Math.abs(document.activeElement.getBoundingClientRect().top - restoreTop)<=2`),
+      'simulated persisted restore keeps the focused work and its viewport offset');
+
     await page.goto(args.base + '/');
     await page.waitFor(`${READY} && ${ROWS}===12`, 'head before delayed continuation');
     await heldList(page, args.base, () => page.click('#public-next'), async () => {
@@ -382,7 +404,7 @@ export async function discoveryReturnPosition(page, { args, check }) {
       // Cross-document traversal. A fresh document is not a BFCache hit.
       await hidden.eval(`window.addEventListener('pageshow', event => {
         window.realRestore = event.isTrusted && event.persisted;
-      }, {once:true}); performance.clearResourceTimings()`);
+      }, {once:true}); window.savedRowId = initialRow.closest('li').id; performance.clearResourceTimings()`);
       await hidden.goto('about:blank');
       await hidden.eval('history.back()');
       await hidden.waitFor(`location.origin === ${JSON.stringify(args.base)} && ${READY}`, 'cross-document Back');
@@ -391,7 +413,7 @@ export async function discoveryReturnPosition(page, { args, check }) {
       if (persisted) {
         await hidden.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'restored document verifies both pages');
         await hidden.eval(frames);
-        check(await hidden.eval(`${ROWS}===24 && initialRow.isConnected && Math.abs(initialY - initialRow.getBoundingClientRect().top)<=2`), 'natural restore retains the second-page anchor');
+        check(await hidden.eval(`${ROWS}===24 && document.getElementById(savedRowId) && Math.abs(initialY - document.getElementById(savedRowId).querySelector('.vk-public-row__link').getBoundingClientRect().top)<=2`), 'natural restore retains the second-page anchor');
       }
       check(!hidden.errors.length, 'no console errors in the second tab');
       await page.cdp.send('Target.closeTarget', {targetId});
