@@ -1582,6 +1582,22 @@ export async function collections(author, { args, check, openPage }) {
   await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 1", 'browser receives and renders the second authorized page');
   await guest.click(`#collections-title ~ nav a[href="/@${handle}"]`);
   await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 20", 'browser returns to the first page');
+  // The canonical cursor and the legacy link must select the same authorized page.
+  const canonicalPage = nextHref.replace('trang-bo-suu-tap=', 'collection-cursor=');
+  await guest.goto(base + canonicalPage);
+  await guest.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelectorAll('#collections-title + ul > li').length === 1",
+    'canonical cursor opens the authorized continuation');
+  const priorPage = await holdAnswer(guest, 'GET', profilePath, url => url.searchParams.has('cursor'));
+  await guest.eval(burst);
+  check(await priorPage.held() === 200, 'canonical cursor revalidates the second page');
+  try {
+    await guest.click(`#collections-title ~ nav a[href="/@${handle}"]`);
+    await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 20", 'first page replaces the pending cursor');
+  } finally {
+    await priorPage.finish(false, true);
+  }
+  check(await guest.eval("document.querySelectorAll('#collections-title + ul > li').length === 20"),
+    'late response from the previous cursor cannot replace the first page');
   const samples = [];
   for (let index = 0; index < 5; index++) {
     const start = performance.now();
