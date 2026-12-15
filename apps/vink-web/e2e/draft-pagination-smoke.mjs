@@ -1,3 +1,4 @@
+import { pagedWake } from './paged-wake.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 
 // #201. The corpus and paging checks use real HTTP/PostgreSQL. DraftGate is used only
@@ -132,6 +133,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     gate.holdGets = false; await gate.answerGet(retry); await settled();
     check((await rows()).length === 48, 'retry appends the real next page once');
 
+    await pagedWake(page, check, 'desk-fresh', '[data-testid=draft-row]:nth-child(27) .vk-draft-row__link', "document.querySelectorAll('[data-testid=draft-row]').length", 48);
     // A refresh supersedes an in-flight append in the same query scope.
     gate.holdGets = true; await page.click('#load-more-drafts');
     const lateAppend = await gate.next('gets');

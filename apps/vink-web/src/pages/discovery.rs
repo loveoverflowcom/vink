@@ -2008,6 +2008,12 @@ struct AppendedWorks {
 fn focus_appended_work_row(work_id: Option<String>) {
     request_animation_frame(move || {
         use wasm_bindgen::JsCast;
+        if document()
+            .active_element()
+            .is_some_and(|el| el.tag_name() != "BODY" && el.id() != "public-next")
+        {
+            return;
+        }
         let focused = work_id
             .as_deref()
             .map(crate::public_list::work_anchor)
@@ -2027,8 +2033,16 @@ fn PublicResults(
     live: public_reads::Live<WorkList>,
     #[prop(optional_no_strip)] combined_author_read: Option<AuthorSearchRead>,
 ) -> AnyView {
-    let data = live.data;
-    let refreshing = live.refreshing;
+    let head = live.data;
+    let displayed = RwSignal::new(head.get_untracked());
+    let data = if context.scope == Some(SearchScope::All) {
+        head
+    } else {
+        Signal::from(displayed)
+    };
+    let checking = live.refreshing;
+    let rebuilding = RwSignal::new(false);
+    let refreshing = Signal::derive(move || checking.get() || rebuilding.get());
     let cached_unverified = live.cached_unverified;
     let failed = live.failed;
     let rejected = live.rejected;
@@ -2135,18 +2149,130 @@ fn PublicResults(
             (owner, chain)
         };
         let paging = RwSignal::new(data.with_untracked(&start_chain));
+        let fence = public_reads::page_fence();
+        let replay = crate::read_events::ProjectionFlight::new();
+        let mounted = component_owner.clone();
         if !combined {
-            // A changed head snapshot invalidates pages and requests issued from the previous head.
+            // The head may be byte-identical even when a work on page 3 was
+            // withdrawn. Watch the completion as well as the head value.
             Effect::watch(
-                move || data.get(),
-                move |list, _, _| {
-                    paging.set(start_chain(list));
-                    appended.set(AppendedWorks::default());
+                move || {
+                    (
+                        checking.get(),
+                        head.get(),
+                        failed.get(),
+                        removed.get(),
+                        rejected.get(),
+                        fence.get(),
+                    )
+                },
+                move |(pending, list, failure, gone, invalid, epoch), previous, _| {
+                    replay.invalidate();
+                    let fenced = previous.is_some_and(|old| old.5 != *epoch);
+                    if fenced || *gone || invalid.is_some() {
+                        // Storage/attribution/withdrawal fences also cover rows
+                        // outside the observed head, even while the tab is hidden.
+                        appended.set(AppendedWorks::default());
+                        displayed.set(list.clone());
+                        paging.set(start_chain(list));
+                        rebuilding.set(false);
+                        return;
+                    }
+                    if *pending {
+                        paging.update(|(owner, _)| owner.invalidate());
+                        appended.update(|state| state.appending = false);
+                        rebuilding.set(false);
+                        return;
+                    }
+                    if *failure {
+                        return;
+                    }
+                    let depth = appended.with_untracked(|state| state.pages.len());
+                    let mut fresh = start_chain(list);
+                    if depth == 0 || fresh.1.next_cursor.is_none() {
+                        crate::pages::list_position::preserve(
+                            "#public-results .vk-public-row",
+                            "community-stream",
+                        );
+                        paging.set(fresh);
+                        appended.set(AppendedWorks::default());
+                        displayed.set(list.clone());
+                        rebuilding.set(false);
+                        return;
+                    }
+                    rebuilding.set(true);
+                    let Some(flight) = replay.begin(false) else {
+                        return;
+                    };
+                    let list = list.clone();
+                    let epoch = *epoch;
+                    let task = async move {
+                        let mut tail = AppendedWorks::default();
+                        for _ in 0..depth {
+                            let Some(cursor) = fresh.1.next_cursor.clone() else {
+                                break;
+                            };
+                            let Some(ticket) = fresh.0.begin(Intent::Append, Some(cursor.clone()))
+                            else {
+                                return;
+                            };
+                            let mut query = ticket.scope.clone();
+                            query.cursor = Some(cursor.clone());
+                            let result = public_reads::continuation(&query).await;
+                            if !replay.accepts(&flight)
+                                || checking.try_get_untracked() != Some(false)
+                                || fence.try_get_untracked() != Some(epoch)
+                            {
+                                return;
+                            }
+                            match result {
+                                Ok(page)
+                                    if fresh.1.accept_page(
+                                        &fresh.0,
+                                        &ticket,
+                                        page.works.iter().map(|w| w.work_id.clone()),
+                                        page.next_cursor.clone(),
+                                    ) =>
+                                {
+                                    tail.next_cursor = Some(page.next_cursor);
+                                    tail.pages.push(AppendedWorkPage {
+                                        cursor,
+                                        works: page.works,
+                                    });
+                                }
+                                other => {
+                                    tail.append_error =
+                                        Some(other.err().unwrap_or(LoadError::Invalid(
+                                            InvalidRead::RestartCursor,
+                                        )));
+                                }
+                            }
+                            fresh.0.finish(&ticket);
+                            if tail.append_error.is_some() {
+                                break;
+                            }
+                        }
+                        crate::pages::list_position::preserve(
+                            "#public-results .vk-public-row",
+                            "community-stream",
+                        );
+                        replay.finish(flight);
+                        paging.set(fresh);
+                        appended.set(tail);
+                        displayed.set(list);
+                        rebuilding.set(false);
+                    };
+                    if let Some(owner) = mounted.as_ref() {
+                        owner.with(|| leptos::task::spawn_local_scoped_with_cancellation(task));
+                    }
                 },
                 false,
             );
         }
         move || -> bool {
+            if refreshing.get_untracked() {
+                return true;
+            }
             if combined || paging.with_untracked(|(_, chain)| chain.pages >= MAX_HYDRATED_PAGES) {
                 return false;
             }
@@ -2180,17 +2306,13 @@ fn PublicResults(
             });
             let mut next_query = ticket.scope.clone();
             next_query.cursor = Some(cursor.clone());
+            let epoch = fence.get_untracked();
             let run_append = async move {
-                let outcome =
-                    match public_reads::load(public_reads::PublicKey::Works(next_query)).await {
-                        Ok(public_reads::Snapshot::Works(list)) if list.works.is_empty() => {
-                            Err(LoadError::Invalid(InvalidRead::RestartCursor))
-                        }
-                        Ok(public_reads::Snapshot::Works(list)) => Ok(list),
-                        Ok(_) => Err(LoadError::Unavailable),
-                        Err(error) => Err(error),
-                    };
-                if paging.try_with_untracked(|(owner, _)| owner.accepts(&ticket)) != Some(true) {
+                let outcome = public_reads::continuation(&next_query).await;
+                if checking.try_get_untracked() != Some(false)
+                    || fence.try_get_untracked() != Some(epoch)
+                    || paging.try_with_untracked(|(owner, _)| owner.accepts(&ticket)) != Some(true)
+                {
                     return;
                 }
                 let mut focus_row: Option<Option<String>> = None;
@@ -2373,7 +2495,7 @@ fn PublicResults(
                                     {move || format!("{} tác phẩm", row_entries.read().len())}
                                 </p>
                                 <ul class=EXPLORE_WORK_LIST_CLASS role="list">
-                                    <For each=move || row_entries.get() key=|(work_id, _)| work_id.clone()
+                                    <For each=move || row_entries.get() key=|(work_id, context)| (work_id.clone(), context.query.cursor.clone())
                                         children=move |(work_id, row_context)| view! {
                                             <ResultRow work_id data appended cached_unverified context=row_context />
                                         } />
@@ -2418,7 +2540,7 @@ fn PublicResults(
                                         <Show when=move || show_next.get()>
                                             <div class="flex flex-wrap items-center gap-vk-3">
                                                 <a id="public-next" class="vk-ui-link"
-                                                    aria-disabled=move || appended.with(|state| state.appending).then_some("true")
+                                                    aria-disabled=move || (refreshing.get() || appended.with(|state| state.appending)).then_some("true")
                                                     href={
                                                         let next_context = next_context.clone();
                                                         move || {

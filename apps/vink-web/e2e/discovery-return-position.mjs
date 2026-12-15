@@ -1,3 +1,4 @@
+import { pagedWake } from './paged-wake.mjs';
 // #236: same-document return geometry and focus. Run via the existing CDP / scratch App.
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -67,6 +68,38 @@ export async function discoveryReturnPosition(page, { args, check }) {
     const secondPageHref = await page.eval("document.querySelector('#public-next')?.getAttribute('href')");
     await page.click('#public-next');
     await page.waitFor(`${ROWS}>12`, 'in-place append adds the second page');
+    await pagedWake(page, check, 'work-list', '.vk-public-row:nth-child(15) .vk-public-row__link', ROWS, 24, true);
+    // Use the large unfiltered scratch corpus so each boundary is real.
+    await page.goto(args.base + '/');
+    await page.waitFor(`${READY} && ${ROWS}===12`, 'public head for paged refresh');
+    for (const depth of [2, 3, 4]) {
+      await page.click('#public-next');
+      await page.waitFor(`${ROWS}===${depth * 12}`, 'real continuation ' + depth);
+      if (depth === 2) continue;
+      await pagedWake(page, check, 'work-list', `.vk-public-row:nth-child(${depth * 12 - 3}) .vk-public-row__link`, ROWS, depth * 12, true);
+    }
+    const ids = "[...document.querySelectorAll('.vk-public-row')].map(row => row.dataset.workId)";
+    const original = await page.eval(ids);
+    const advance = () => page.eval(`(() => {
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + 136000;
+      window.dispatchEvent(new Event('online'));
+    })()`);
+    const cursorURLs = await page.eval("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works' && new URL(e.name).searchParams.has('cursor')).map(e => e.name)");
+    const tail = await (await fetch(cursorURLs[1])).json();
+    check(original[24] === tail.works[0].work_id, 'independent page-three oracle matches the real cursor');
+    // Only page three changes. The head has the same IDs and cursor.
+    const edited = { ...tail, works: tail.works.slice(1).map((w, i) => i ? w : {...w, title:'Metadata 1122'}) };
+    await heldList(page, args.base, advance, async () => {
+      await page.eval("document.querySelector('#public-next').click()");
+      check(await page.eval(ROWS+'===48 && !location.search.includes("cursor")'), 'refresh fences continuation at the four-page limit');
+      return {status:200, body:edited};
+    }, new URL(cursorURLs[1]).pathname + new URL(cursorURLs[1]).search);
+    await page.waitFor(`${ROWS}===47 && document.querySelector('#public-collection[aria-busy=false]')`, 'held page-three update committed');
+    const wanted = original.filter(id => id !== original[24]);
+    check(JSON.stringify(await page.eval(ids)) === JSON.stringify(wanted) &&
+      await page.eval("document.querySelectorAll('.vk-public-row__link')[24].textContent.includes('Metadata 1122') && document.activeElement===window.pagedProbe.node"),
+      'CDP withdrawal and metadata edit with identical head retain order, focus and unique IDs');
     // Also exercise the canonical cursor URL directly so the 50-cycle return checks keep
     // testing the exact bounded 12-row page-two document and its mounted readers.
     await page.goto(args.base + secondPageHref);
@@ -288,6 +321,20 @@ export async function discoveryReturnPosition(page, { args, check }) {
         document.activeElement?.getAttribute('aria-label')==='Tác phẩm khám phá'`), { injection: 'only list transport', status });
     }
     check(raw.cases.every(c => c.pass), 'return-position regression: ' + raw.cases.filter(c => !c.pass).map(c => c.case_id).join(', '));
+    if (process.env.VINK_PAGED_TIMER === '1') {
+      await page.goto(args.base + '/');
+      await page.waitFor(`${READY} && ${ROWS}===12`, 'timer: newly hydrated head');
+      await page.click('#public-next');
+      await page.waitFor(`${ROWS}===24`, 'timer: second page ready');
+      await page.eval(`window.timerRow = document.querySelectorAll('.vk-public-row__link')[18];
+        timerRow.focus(); timerRow.scrollIntoView({block:'center'});
+        window.timerY = timerRow.getBoundingClientRect().top; performance.clearResourceTimings()`);
+      const started = Date.now();
+      await page.waitFor("performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname==='/api/v1/works').length>=2", 'real head timer and continuation', 155000);
+      const elapsed = Date.now() - started;
+      check(await page.eval(`${ROWS}===24 && timerRow.isConnected && timerRow===document.activeElement && Math.abs(timerY - timerRow.getBoundingClientRect().top)<=2`), 'real 120–135s timer retains the second page, node and focus');
+      console.log('1122 real timer ms after append', elapsed);
+    }
     raw.status = raw.read_owner_status === 'MEASURED' ? 'PASS' : 'MEASURED_PARTIAL';
   } catch (error) {
     raw.error = error.message;

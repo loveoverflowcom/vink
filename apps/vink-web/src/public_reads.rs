@@ -331,6 +331,29 @@ where
     }
 }
 
+/// Cursor continuations belong to a particular mounted chain. A cached
+/// resource (or an outstanding read for an older chain) cannot confirm that
+/// boundary. Use the same conditional HTTP transport without retaining a copy.
+#[cfg(feature = "browser")]
+pub(crate) async fn continuation(
+    query: &crate::discovery::ExploreQuery,
+) -> Result<WorkList, LoadError> {
+    use crate::freshness::Outcome;
+    match crate::api::fetch_public_typed::<WorkList>(&query.api_path()).await {
+        Outcome::Fresh(page) if !page.works.is_empty() => Ok(page),
+        Outcome::Fresh(_) | Outcome::Removed => {
+            Err(LoadError::Invalid(crate::api::InvalidRead::RestartCursor))
+        }
+        Outcome::Rejected(error) => Err(LoadError::Invalid(error)),
+        Outcome::Temporary { .. } => Err(LoadError::Unavailable),
+    }
+}
+
+#[cfg(feature = "browser")]
+pub(crate) fn page_fence() -> Memo<(u64, u64, u64)> {
+    Memo::new(move |_| browser::page_fence())
+}
+
 /// The value a public `Resource` resolves to in the browser: a permitted cached snapshot at
 /// once, otherwise the (shared) request's result.
 #[cfg(feature = "browser")]
@@ -439,6 +462,15 @@ mod coordinator {
             let id = WaiterId(self.next_waiter);
             self.next_waiter += 1;
             id
+        }
+
+        #[cfg(feature = "browser")]
+        pub(super) fn page_fence(&self) -> (u64, u64, u64) {
+            (
+                self.seq,
+                self.attribution_barrier.to_bits(),
+                self.seed_barrier.to_bits(),
+            )
         }
 
         fn prune_withdrawn(&mut self, at: Millis) {
@@ -1033,6 +1065,11 @@ mod browser {
     /// Never hold the borrow across a reactive notification, a spawn or a send.
     fn with<R>(f: impl FnOnce(&mut Owner) -> R) -> R {
         OWNER.with(|owner| f(&mut owner.borrow_mut()))
+    }
+
+    pub(super) fn page_fence() -> (u64, u64, u64) {
+        CHANGED.with(|trigger| trigger.track());
+        with(|owner| owner.coord.page_fence())
     }
 
     fn changed() {

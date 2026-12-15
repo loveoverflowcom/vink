@@ -394,6 +394,7 @@ fn RelationshipListPage(
     let live_state: RwSignal<Option<LiveListState>> = RwSignal::new(None);
     let hydrated = RwSignal::new(false);
     let append_trigger = RwSignal::new(0u64);
+    let direction_trigger = RwSignal::new(0u64);
     let reload_trigger = RwSignal::new(0u64);
     let first_trigger = RwSignal::new(0u64);
 
@@ -436,6 +437,7 @@ fn RelationshipListPage(
                             ssr_data=data
                             live_state
                             append_trigger
+                            direction_trigger
                             reload_trigger
                             first_trigger
                         />
@@ -457,7 +459,7 @@ fn RelationshipListPage(
                         initial=result.map_or(LiveListState::Unavailable, LiveListState::from)
                         live=live_state
                         hydrated
-                        append_generation=append_trigger.read_only()
+                        append_generation=direction_trigger.read_only()
                         on_append=Callback::new(move |()| append_trigger.update(|n| *n += 1))
                         on_retry=Callback::new(move |()| renew())
                         on_first=Callback::new(move |()| first_trigger.update(|n| *n += 1))

@@ -1,3 +1,4 @@
+import { pagedWake } from './paged-wake.mjs';
 // #296, #704: native password cookies, current Publication/Graph, CDP-delayed real responses.
 import { createHash, randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
@@ -341,8 +342,17 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   check(await refreshAnswer.held() === 200, 'member refresh contacts the private provider');
   await page.waitFor("document.querySelector('.vk-feed-content .vk-ui-edge')", 'held refresh shows edge progress');
   check(await page.eval(ROWS+"===12 && document.activeElement.dataset.refreshProbe==='true' && !!document.querySelector('.vk-feed-content[aria-busy=true]') && !document.querySelector('[data-feed-state=loading]')"), 'member refresh retains the focused row');
+  await page.eval("document.querySelector('#feed-load-more').click()");
   await refreshAnswer.finish();
   await page.waitFor("document.querySelector('.vk-feed-content[aria-busy=false]') && !document.querySelector('.vk-feed-content .vk-ui-edge')", 'refresh settles before further interactions');
+  check(await page.eval(ROWS+'===12'), 'refresh excludes an overlapping Feed append');
+  const obsoletePage = await holdAnswer(page, 'GET', API, url => url.searchParams.has('cursor'));
+  await page.click('#feed-load-more');
+  check(await obsoletePage.held() === 200, 'hold feed append while refreshing');
+  await page.eval("performance.clearResourceTimings(); document.querySelector('#following-cards a').focus(); window.dispatchEvent(new Event('online'))");
+  await page.waitFor(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '${API}' && !new URL(e.name).searchParams.has('cursor'))`, 'feed head arrives before append');
+  await obsoletePage.finish(false, true);
+  check(await page.eval(ROWS+"===12 && document.activeElement.matches('#following-cards a')"), 'obsolete Feed append rejected without stealing focus');
   const reposted = bWorks.at(-5);
   authorFixtureSql(`BEGIN;
   CREATE TEMP TABLE withdrawn ON COMMIT DROP AS
@@ -425,6 +435,14 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(`${ROWS}===15 && !${q(rowLink(removed))}`, 'next page revalidates previously displayed rows');
   const anchor = await page.eval("Array.from(document.querySelectorAll('#following-cards > li')).at(-2).dataset.workId");
   const selector = rowLink(anchor);
+  await pagedWake(page, check, 'feed', selector, ROWS, 15);
+  const lost = await holdAnswer(page, 'GET', API);
+  await page.eval("window.dispatchEvent(new Event('online'))");
+  check(await lost.held() === 200, 'hold refresh after real append');
+  await lost.finish(true, true);
+  await page.waitFor(`${state('refresh-error')} && ${ROWS}===15 && document.activeElement===${q(selector)}`, 'connection loss retains the bounded Feed and focus');
+  await page.click('#feed-retry');
+  await page.waitFor(`!${state('refresh-error')} && ${ROWS}===15 && ${q(selector)}`, 'Feed retries the entire visible chain');
   const sameDocument = await page.eval('performance.timeOrigin');
   const otherAuthor = randomUUID();
   const otherHandle = 'vink-feed-race-author';
