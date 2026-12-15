@@ -1,0 +1,23 @@
+version = 1
+id = "VDR-PERSONAL-LIBRARY"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng"
+resolution = """
+Tài khoản hiển thị hai mục riêng Đọc gần đây và Đã lưu ngay khi xác nhận được thành viên, kể cả trước khi đặt địa chỉ tác giả. Cài đặt mở riêng và chứa tùy chọn giao diện. Hồ sơ tác giả bỏ tab Đã lưu. Giữ liên kết cũ cho đúng chủ theo SAV-02.
+Đọc gần đây giữ tối đa 15 tác phẩm khác nhau theo tài khoản, đồng bộ giữa các thiết bị. Chưa có nút xóa lịch sử. Lịch sử riêng không làm thay đổi quan hệ lưu, bộ sưu tập hay chính sách Lượt xem.
+Đề xuất cho lần đầu triển khai là ghi lần mở khi thân bài công khai hiện ở tab hoạt động, đưa bài đọc lại lên đầu và loại bài cũ nhất khi vượt giới hạn. Chỉ chủ được đọc, kiểm lại quyền trên từng tác phẩm và dọn dữ liệu khi xóa tài khoản. Không dùng lịch sử cho AI, đề xuất hay xếp hạng.
+"""
+rationale = "Người đọc cần tìm lại bài mà không phải qua hồ sơ tác giả hay cuộn qua các tùy chọn ít dùng. Ngày 15/12/2026 chủ sản phẩm chọn đồng bộ theo tài khoản, tăng giới hạn lên 15, chưa cần nút xóa và bỏ tab nhưng giữ liên kết cũ. Xem https://github.com/loveoverflowcom/vink/issues/1117."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "ACC-04",
+    "ACC-05",
+    "DEL-08",
+    "SAV-02",
+    "SAV-03",
+    "VIEW-11",
+]

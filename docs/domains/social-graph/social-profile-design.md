@@ -1,5 +1,7 @@
 # Social Graph Web · LayoutSpec r2
 
+> Theo [đích Web #1117](../accounts/personal-library.md), hồ sơ tác giả giữ tác phẩm và bộ sưu tập công khai. Chủ có nút Chỉnh hồ sơ kèm bút. Danh sách Đã lưu chỉ xuất hiện trong khu vực riêng của Tài khoản.
+
 **18/11/2026 · [#289](https://github.com/loveoverflowcom/vink/issues/289) · `DESIGN_PROPOSED`.**
 Người đọc tìm đúng tác giả từ bút danh hoặc Khám phá, mở hồ sơ, Theo dõi, đọc bài và trở
 lại đúng kết quả. Chính chủ vào Tôi để sửa và biết ai thấy từng giá trị. Phạm vi là Web

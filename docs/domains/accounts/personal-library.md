@@ -1,0 +1,121 @@
+# Tài khoản · Đọc gần đây, Đã lưu và Cài đặt
+
+[Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Product Web · LayoutSpec R1, 15/12/2026
+
+Người đọc muốn mở tiếp một bài vừa xem hoặc tìm bài đã chủ động lưu. Trên Tài khoản,
+hai việc này đứng trước các tùy chọn ít dùng. Người đọc vẫn có thể mở Cài đặt từ đầu trang.
+
+| Chiều | Phạm vi |
+| --- | --- |
+| Sản phẩm | Chủ sản phẩm chọn 15 bài gần đây đồng bộ theo tài khoản, chưa có nút xóa lịch sử, Đã lưu có mục riêng, bỏ tab hồ sơ nhưng giữ liên kết cũ, mở Cài đặt riêng. Xem [ACC-04](README.md#acc-04), [ACC-05](README.md#acc-05) và [SAV-02](../saved-works/README.md#sav-02). |
+| Quyết định và kiến trúc | [VDR-PERSONAL-LIBRARY@r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) là đề xuất `PENDING`. Thời điểm ghi, cách trình bày, số dòng xem trước và cách lưu dưới đây là đề xuất triển khai. |
+| Triển khai | Mốc [develop 0c380579](https://github.com/loveoverflowcom/vink/tree/0c3805797b7a4052775d073f36defa4d4cbfa095) có [AccountHub](../../../apps/vink-web/src/account.rs) và [trang lưu riêng dựng lại đầu hồ sơ](../../../apps/vink-web/src/pages/saved_profile/browser.rs). PR 1 chỉ đặc tả. PR 2 tích hợp App, PostgreSQL và Web. |
+| Kiểm chứng | Ảnh Web tối do người dùng gửi cho thấy mất avatar, cụm Ấn và dấu chọn ở tab cũ. Chưa đo lượt tải. Ảnh YouTube “You” minh họa cách nhóm. Chưa có ảnh chuẩn duyệt theo pixel hay kết quả chạy bố cục mới. |
+
+## LayoutSpec R1
+
+Giữ nhãn **Tài khoản** trong điều hướng hiện có. Màn chính dành cho thành viên đã xác nhận
+phiên. Các ID dưới đây chỉ vùng thiết kế. PR 2 quyết định URL màn con theo
+[bộ định tuyến hiện hành](../../../apps/vink-web/src/pages/me.rs).
+
+```text
+Screen #account — /toi
+  Column #main — Tài khoản
+    Row #identity — ảnh đại diện, bút danh, @handle nếu đã thiết lập
+      Link #settings-entry — bánh răng và Cài đặt
+    Row #profile-actions — bút và Chỉnh hồ sơ, Xem hồ sơ khi có địa chỉ
+    Region #recent — Đọc gần đây
+      List #recent-works — tối đa 15 bài, mỗi thẻ có nhan đề và tác giả
+    Region #saved-preview — Đã lưu, Xem tất cả
+      List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ
+
+Screen #saved — về Tài khoản, Đã lưu
+  List #saved-list — bài mới lưu trước, Bỏ lưu trên từng dòng
+  Button #more — Xem thêm khi còn trang
+
+Screen #settings — về Tài khoản, Cài đặt
+  Link #privacy — Quyền riêng tư
+  Link #management — Quản lý tài khoản
+  Region #appearance — Chế độ màu, Cỡ chữ, Thanh điều hướng
+  Button #logout — Đăng xuất
+
+Screen #author — /@handle
+  Region #profile — ảnh, bút danh, địa chỉ, giới thiệu, số liệu theo quyền
+    Link #edit-own — bút và Chỉnh hồ sơ, chỉ dành cho chủ
+  Region #works — Tác phẩm công khai
+  Region #collections — Bộ sưu tập công khai
+```
+
+- **Nhận diện.** Giữ [quy tắc R5](account-profile-design.md) về ảnh, bút danh và thiết lập
+  địa chỉ. Chưa có địa chỉ vẫn chỉnh được hồ sơ và dùng cả hai mục riêng. Chỉ ẩn Xem hồ sơ
+  và địa chỉ chưa xác nhận. Lỗi đọc địa chỉ cho thử lại tại chỗ. Hồ sơ giữ avatar thật,
+  số theo dõi và Ấn khi được phép. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
+- **Bố cục.** Dùng cột `--vk-measure` của Tài khoản. Đọc gần đây chiếm một hàng thẻ chữ
+  cuộn ngang trong vùng, có nút Trước và Sau khi tràn. Không tự chạy. Đã lưu là danh sách
+  dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài có một liên kết
+  chính với tên truy cập đầy đủ. Tách Bỏ lưu khỏi liên kết bài trên màn đầy đủ.
+- **Màn hẹp và chữ lớn.** Cho tên và hàng thao tác xuống dòng, giữ nút Cài đặt dễ thấy.
+  Thẻ vừa vùng đọc, cho phép ngắt nhan đề dài. Ở mức phóng to 200%, có thể chuyển hàng thẻ
+  thành danh sách dọc thu gọn có nút Hiện thêm để vẫn đến đủ 15 bài. Trang không tràn ngang.
+  Không dùng lớp phủ mới hoặc đặt thao tác dưới thanh điều hướng cố định.
+- **Giao diện.** Sáng và tối dùng cùng thứ tự, token nền, chữ, focus và trạng thái chọn của
+  [hệ thiết kế](../../design-system/README.md). Đánh dấu Tài khoản khi ở các màn con.
+  Lựa chọn hiện hành trong Cài đặt có dấu chọn và trạng thái truy cập. Giữ
+  [Giao diện R1](../../design-system/appearance-preferences.md) theo phiên Active trên thiết bị,
+  gồm cỡ chữ 100% và 150%. Không tự đồng bộ tùy chọn này cùng lịch sử.
+
+## Interaction và phục hồi
+
+| Tình huống | Phản hồi và điểm trở về |
+| --- | --- |
+| Mở Tài khoản | Chờ xác nhận phiên trước khi tải dữ liệu riêng. Khách và tài khoản bị hạn chế giữ luồng xác thực, trợ giúp và xóa tài khoản hiện hành. Không chặn trang vì một trong hai danh sách chậm. |
+| Đang tải, rỗng, lỗi | Mỗi mục giữ tiêu đề và vùng tải riêng. Chỉ khi thành công mới hiện “Bạn chưa đọc bài nào gần đây.” hoặc “Bạn chưa lưu bài nào.” Lỗi có Thử lại trong mục. Làm mới cùng phiên giữ phần đầu trang đã xác nhận. |
+| Chọn bài | Chạm, click hoặc Enter mở Reader theo WorkId. Back khôi phục mục, trang, vị trí cuộn và focus theo WorkId sau khi đối soát thứ tự mới. Nếu bài biến mất, về bài kế tiếp hoặc tiêu đề mục. |
+| Duyệt bằng bàn phím | H1 cho màn, H2 cho mục, thứ tự Tab theo cây. Enter hoặc Space kích hoạt nút. Tự đưa thẻ đang focus vào vùng thấy được. Có tên truy cập cho nút biểu tượng. Tắt chuyển động cuộn khi người dùng giảm chuyển động. |
+| Xem tất cả | Focus tiêu đề Đã lưu. Giữ 20 bài mỗi trang và cursor. Bỏ lưu chờ xác nhận, cập nhật cả hai nơi, chuyển focus hợp lý. Khi mất phản hồi, giữ trạng thái đã biết và đọc lại. Back về Xem tất cả hoặc tiêu đề nếu đã rỗng. |
+| Mở Cài đặt | Trang chính không bày các tùy chọn. Mở màn con từ đầu, focus tiêu đề. Từ Quyền riêng tư và Quản lý tài khoản quay về đúng hàng trong Cài đặt. Từ Cài đặt quay về nút mở. Giữ các URL quản lý, xóa và quyền riêng tư hiện hành, kể cả khi truy cập trực tiếp. |
+| Đổi phiên, đăng xuất hoặc thu hồi quyền | Xóa trạng thái riêng khỏi màn, bỏ phản hồi cũ, kiểm lại phiên khi khôi phục trang từ bộ nhớ trình duyệt. Không để phím Back hiện dữ liệu người trước. Giữ bảo vệ thay đổi chưa lưu khi rời biểu mẫu. |
+
+### Liên kết Đã lưu
+
+Tài khoản và thao tác “Mở Đã lưu” của Reader dẫn thẳng tới danh sách của phiên hiện tại.
+Sửa [lời mời đăng nhập của Reader](../../../apps/vink-web/src/pages/discussion/auth.rs) thành
+“Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.” Sau đăng nhập, trả focus để người
+đọc tự bấm Lưu. Dùng lại [hợp đồng Lưu bài](../../../services/vink-app/contracts/http/v1/saved-works.md).
+Áp dụng cùng phép chiếu cho xem trước và danh sách đầy đủ, kể cả dòng trung tính khi
+tác giả ẩn hoặc xóa bài. Bài bị gỡ hoặc thiếu không hiện. Giữ thứ tự, phân trang, quyền
+bỏ lưu và đối soát theo [PRD §18](../../product/requirements.md#18-lưu-bài-để-đọc-lại-saved-works).
+
+Với `/@handle/da-luu`, chờ xác nhận phiên, chủ và handle hiện hành theo quy tắc cũ.
+Đúng chủ thì thay mục lịch sử điều hướng bằng màn Đã lưu để Back không lặp. Khách, người
+khác hoặc handle không khớp nhận cùng biểu diễn như URL không tồn tại. Không chuyển mọi
+URL về danh sách của người đang đăng nhập. HTML công khai, cache dùng chung và nhật ký
+không được chứa dữ liệu riêng. Không dựng đầu hồ sơ khi mở danh sách.
+
+## Đề xuất vòng đời Đọc gần đây
+
+1. **Ghi lần mở.** Reader đã hiện thân bài công khai trong tab hoạt động sau khi mở bài
+   với phiên thành viên hợp lệ. Tab mở nền chờ tới khi hiển thị. SSR, prefetch, dựng lại
+   giao diện, lỗi tải, bản nháp, preview và lần đọc khi còn là khách không tạo bản ghi.
+   Không nhập lại lịch sử trước khi tính năng hoạt động.
+2. **Giới hạn tại máy chủ.** App lấy chủ từ phiên, kiểm lại quyền và trạng thái công khai
+   khi ghi. Chỉ giữ định danh chủ, WorkId và thứ tự lần mở do máy chủ xác lập. Ghi lại cùng
+   bài đưa lên đầu. Hợp nhất và cắt còn 15 trong một giao dịch theo chủ, kể cả khi hai thiết
+   bị cùng mở. Phân biệt lần mở mới với gửi lại cùng thao tác. Lỗi ghi không cản đọc bài.
+3. **Đọc từ thiết bị khác.** Khi vào lại hoặc tải lại Tài khoản, lấy danh sách mới nhất đã
+   ghi thành công. Kiểm quyền từng bài, dùng nhan đề và tác giả hiện tại. Bỏ qua bài không
+   còn đọc được, không lộ nội dung cũ. Không sao chép nội dung, không đưa lịch sử vào HTML
+   công khai, URL, log, AI, đề xuất hoặc xếp hạng. Chưa có nút xóa lịch sử.
+4. **Tách dữ liệu.** Không dùng biên nhận, cửa sổ chống trùng hoặc bộ đếm
+   [Lượt xem](../work-views/README.md#view-11) để dựng danh sách. Một lần ghi lịch sử không
+   tự tăng lượt xem hay lưu bài. Bỏ lưu không xóa lần đọc. Xóa tài khoản thu hồi truy cập
+   ngay, chặn ghi muộn, dọn theo [DEL-08](README.md#del-08). Tài khoản đăng ký lại không
+   kế thừa lịch sử.
+
+## Kiểm chứng cho PR 2
+
+| Phạm vi | Kịch bản cần bằng chứng |
+| --- | --- |
+| App, API và PostgreSQL | Mở A–O, mở lại A, thêm P. Đầu danh sách là P, A, O và không còn B. Đối chiếu trên thiết bị thứ hai. Kiểm tra ghi đồng thời, gửi lặp, thu hồi phiên, bài mất quyền và xóa tài khoản. |
+| Web và Reader | Kiểm tra chưa có địa chỉ, URL cũ của chủ và người khác, mở trực tiếp, SSR và hydration, lỗi từng mục, đổi phiên, bỏ lưu mất phản hồi, phân trang rồi Back. Đo request phần hồ sơ, không tải lại thông tin tác giả chỉ để duyệt danh sách riêng. |
+| Hình ảnh và thao tác | Chụp cùng dữ liệu ở 360 và 1280 CSS px, sáng và tối. Kiểm tra bố cục ở 100%, cỡ Lớn 150%, phóng to 200%, bàn phím và giảm chuyển động. Đối chiếu ảnh, Ấn, bút và trạng thái chọn. Ghi SHA, kịch bản, kết quả và khoảng trống. |

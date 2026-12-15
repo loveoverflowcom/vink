@@ -154,7 +154,12 @@ Xem [PRD §19](../product/requirements.md#19-điểm-vink-reputation-v1), [đặ
 
 ### Lưu bài để đọc lại
 
-[VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.toml) (`PENDING`, [Epic #384 §8](https://github.com/loveoverflowcom/vink/issues/384)); xem [registry Lưu bài](../domains/saved-works/implementation.md).
+[Đọc gần đây và Cài đặt](proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) và
+[Đã lưu trong Tài khoản](proposals/saved-works/VDR-SAVED-WORKS.r2.toml) cùng ở trạng thái
+`PENDING` theo [Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117).
+Thay đổi điểm vào kế thừa quy tắc lưu của bản trước.
+
+Bản trước [VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.toml) vẫn `PENDING`. Xem [Epic #384 §8](https://github.com/loveoverflowcom/vink/issues/384) và [registry Lưu bài](../domains/saved-works/implementation.md).
 
 ### Bàn viết, Giao diện Web, Edge & Phân loại
 

@@ -17,6 +17,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [Tôi · Đăng nhập và đăng ký (AUTH-PASSWORD-WEB-01)](password-authentication-design.md)
 - [LayoutSpec · Quên mật khẩu (#181)](password-recovery-design.md)
 - [Khôi phục mật khẩu qua email — đặc tả #181](password-recovery.md)
+- [Tài khoản · Đọc gần đây, Đã lưu và Cài đặt](personal-library.md)
 - [Reader · Đăng nhập để nhận xét hoặc lưu bài (Auth Web R3.1, #559)](reader-authentication-design.md)
 - [Phiên Product và Staff (#744)](staff-session.md)
 - [Auth Web: mật khẩu, mã email và trạng thái phiên](web-authentication.md)
@@ -48,6 +49,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 | [Bỏ thêm mật khẩu sau đăng nhập](../../../docs/decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) · `VDR-AUTH-PASSWORD-ENROLLMENT@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Đăng ký 3 bước, phiên đăng ký 30 phút và luồng đăng nhập thống nhất](../../../docs/decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) · `VDR-AUTH-REGISTRATION-FLOW@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tạo tài khoản với đúng một email đã xác minh](../../../docs/decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) · `VDR-AUTH-VERIFIED-EMAIL@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng](../../../docs/decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) · `VDR-PERSONAL-LIBRARY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Tham số bảo mật của phiên Vink Admin (Staff)](../../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) · `VDR-STAFF-SECURITY@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 8. Xác thực, dữ liệu và vận hành
@@ -84,6 +86,33 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng username + mật khẩu tạo cùng loại phiên như hiện nay; bút danh đổi không đổi username; lỗi đăng nhập không tiết lộ username có tồn tại
 - **Đề xuất UX và dữ liệu** — Username: ASCII thường `a–z 0–9 _ .`, 3–30 ký tự, duy nhất không phân biệt hoa thường, không hiển thị công khai. Mật khẩu: ≥ 10 ký tự, không luật ký tự bắt buộc, Argon2id. **11/11/2026 (`O-12@r2`, `PRODUCT_CONFIRMED`):** chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; `Password::parse` đã theo (trước đó kiểm 10–128 byte UTF-8). Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`
+
+## 14.6. Tìm lại bài trong Tài khoản
+
+[Bối cảnh, ngoại lệ và nguồn của mục này](personal-library.md)
+
+<a name="acc-04"></a>
+
+### ACC-04 · Tài khoản ưu tiên bài đọc và mở Cài đặt riêng
+
+**VDR-PERSONAL-LIBRARY@r1 · PENDING** — Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này.
+
+Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã lưu ngay trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Mở Cài đặt để truy cập Quyền riêng tư, Quản lý tài khoản, Giao diện và Đăng xuất.
+
+- **Nghiệm thu** — Từ /toi mở được từng mục độc lập. Khi một mục lỗi vẫn mở được mục còn lại và Cài đặt. Trở về đúng điểm xuất phát. Giữ luồng thiết lập địa chỉ và quyền truy cập hiện hành.
+- **Mốc truy vết trong nguồn** — [Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Đích Web, chưa triển khai.
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
+<a name="acc-05"></a>
+
+### ACC-05 · Đọc gần đây đồng bộ theo tài khoản
+
+Mỗi tài khoản có danh sách riêng tối đa 15 tác phẩm gần nhất trên các thiết bị. Chưa cung cấp nút xóa lịch sử.
+
+- **Nghiệm thu** — Đọc lại cùng WorkId đưa bài lên đầu một lần. Mở bài thứ 16 loại bài cũ nhất. Thiết bị khác cùng tài khoản đọc được thứ tự mới sau khi tải lại. Đổi tài khoản không lộ dữ liệu, kể cả khi phản hồi cũ đến muộn.
+- **Đề xuất UX và dữ liệu** — Ghi khi chủ động mở và thân bài công khai đã hiện ở tab hoạt động. Chỉ chiếu bài còn đọc được. Dọn theo DEL-08. Tách khỏi Lượt xem, Lưu bài và xếp hạng.
+- **Mốc truy vết trong nguồn** — [Vòng đời và kiểm chứng](personal-library.md) · Đích Web, chưa triển khai.
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 ## 14.7. Xóa tài khoản
 

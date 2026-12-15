@@ -22,6 +22,9 @@ PR nằm trên GitHub.
 
 ## Hành trình trên Web
 
+[Đích Web của #1117](../domains/accounts/personal-library.md) chuyển Đã lưu sang Tài khoản,
+thêm Đọc gần đây và tách Cài đặt. Bảng dưới mô tả các điểm vào đang chạy trước thay đổi đó.
+
 Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>` (browser), test PostgreSQL
 (`services/vink-app/tests/postgres/<tên>.rs`, lane `postgres`) hoặc unit trong `verify quick`.
 
