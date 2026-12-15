@@ -34,6 +34,13 @@ enum class TypeRole(val id: String, val role: VinkTextRole) {
     Display("display", VinkTextRoles.Display),
     Headline("headline", VinkTextRoles.Headline),
     Title("title", VinkTextRoles.Title),
+    PageTitle("page-title", VinkTextRoles.PageTitle),
+    // A native large app bar pairs the UI face with the headline metrics.
+    LargeTitle("large-title", VinkTextRoles.PageTitle.copy(
+        size = VinkTextRoles.Headline.size, lineHeight = VinkTextRoles.Headline.lineHeight,
+    )),
+    Section("section", VinkTextRoles.Section),
+    Excerpt("excerpt", VinkTextRoles.Excerpt),
     Body("body", VinkTextRoles.Body),
     Label("label", VinkTextRoles.Label),
     Caption("caption", VinkTextRoles.Caption),
@@ -80,11 +87,13 @@ fun Space.dp(): Dp = when (this) {
 }
 
 enum class SurfaceTone(val id: String, val bg: ColorRole, val fg: ColorRole) {
+    Content("content", ColorRole.BgContent, ColorRole.OnSurface),
     Base("base", ColorRole.Surface, ColorRole.OnSurface),
     Low("low", ColorRole.SurfaceContainerLow, ColorRole.OnSurface),
     Container("container", ColorRole.SurfaceContainer, ColorRole.OnSurface),
     High("high", ColorRole.SurfaceContainerHigh, ColorRole.OnSurface),
     Highest("highest", ColorRole.SurfaceContainerHighest, ColorRole.OnSurface),
+    Tertiary("tertiary", ColorRole.TertiaryContainer, ColorRole.OnTertiaryContainer),
     Primary("primary", ColorRole.PrimaryContainer, ColorRole.OnPrimaryContainer),
 }
 
@@ -168,7 +177,8 @@ fun VinkGrid(modifier: Modifier = Modifier, min: GridMin = GridMin.Medium, gap: 
         val gapPx = g.roundToPx()
         val width = constraints.maxWidth
         val minPx = (min.dp * scale).roundToPx()
-        val columns = max(1, (width + gapPx) / (minPx + gapPx))
+        // Like auto-fit, collapse unused tracks when there are fewer children than columns.
+        val columns = max(1, minOf(measurables.size, (width + gapPx) / (minPx + gapPx)))
         val column = (width - gapPx * (columns - 1)) / columns
         val placeables = measurables.map { it.measure(Constraints(minWidth = column, maxWidth = column)) }
         val rows = placeables.chunked(columns)

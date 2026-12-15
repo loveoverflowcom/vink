@@ -93,7 +93,7 @@ fun validate(overrides: List<RoleOverride>): OverrideError? {
     return null
 }
 
-/** Font families per role; native defaults until a licensed TTF/OTF pipeline exists. */
+/** Font families per role; native defaults unless the host injects its licensed faces. */
 @Immutable
 class VinkFonts(
     val ui: FontFamily = FontFamily.SansSerif,

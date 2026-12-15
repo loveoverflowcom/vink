@@ -52,7 +52,7 @@ class ScreenCaptureTest {
                             val scene = ImageComposeScene(width, height, Density(1f, 1f)) {
                                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                                     VinkTheme(VinkPreferences(theme = theme), systemDark = false, fonts = fonts.fonts) {
-                                        Box(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.Surface]).padding(16.dp)) {
+                                        Box(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.BgPage]).padding(16.dp)) {
                                             ScreenRecipe(entry.id, scenario)
                                         }
                                     }

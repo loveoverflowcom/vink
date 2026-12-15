@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -67,7 +68,8 @@ import androidx.compose.ui.text.input.TextFieldValue
  */
 enum class FieldMode { Editable, ReadOnly, Disabled }
 
-enum class FieldVariant { ExternalLabel, FloatingTonal }
+/** Writing uses the surrounding paper as its fill. Title and body keep their native edit sessions. */
+enum class FieldVariant { ExternalLabel, FloatingTonal, Writing }
 
 enum class TextKind(val keyboard: KeyboardType) { Text(KeyboardType.Text), Email(KeyboardType.Email), Url(KeyboardType.Uri), Tel(KeyboardType.Phone) }
 
@@ -91,15 +93,16 @@ private fun Messages(help: String?, error: String?) {
 
 /** The native field retains selection/composition. Only its paint changes. */
 @Composable
-private fun tonalColors(): TextFieldColors {
+private fun tonalColors(writing: Boolean = false): TextFieldColors {
     val c = LocalVink.current.colors
+    val fill = if (writing) Color.Transparent else c[ColorRole.FieldContainer]
     return TextFieldDefaults.colors(
         focusedTextColor = c[ColorRole.OnSurface],
         unfocusedTextColor = c[ColorRole.OnSurface],
         errorTextColor = c[ColorRole.OnSurface],
-        focusedContainerColor = c[ColorRole.FieldContainer],
-        unfocusedContainerColor = c[ColorRole.FieldContainer],
-        errorContainerColor = c[ColorRole.FieldContainer],
+        focusedContainerColor = fill,
+        unfocusedContainerColor = fill,
+        errorContainerColor = fill,
         disabledContainerColor = c[ColorRole.DisabledContainer],
         disabledTextColor = c[ColorRole.DisabledContent],
         focusedIndicatorColor = Color.Transparent,
@@ -116,10 +119,10 @@ private fun tonalColors(): TextFieldColors {
 }
 
 @Composable
-private fun Modifier.tonalPerimeter(focused: Boolean, invalid: Boolean, enabled: Boolean): Modifier {
+private fun Modifier.tonalPerimeter(focused: Boolean, invalid: Boolean, enabled: Boolean, shape: RoundedCornerShape = RoundedCornerShape(VinkDimens.RadiusMd)): Modifier {
     if (!enabled || (!focused && !invalid)) return this
     val c = LocalVink.current.colors
-    return border(if (focused) 2.dp else 1.dp, c[if (invalid) ColorRole.Error else ColorRole.FocusRing], RoundedCornerShape(VinkDimens.RadiusMd))
+    return border(if (focused) 2.dp else 1.dp, c[if (invalid) ColorRole.Error else ColorRole.FocusRing], shape)
 }
 
 private enum class TextControl { Field, Area, Search }
@@ -161,16 +164,35 @@ private fun TextControlField(
             }
         }
     }
+    val writing = variant == FieldVariant.Writing
+    val shape = RoundedCornerShape(if (control == TextControl.Search) VinkDimens.RadiusFull else VinkDimens.RadiusMd)
+    val style = when {
+        !writing -> vink.text(VinkTextRoles.Body)
+        control == TextControl.Area -> vink.text(VinkTextRoles.Reading)
+        else -> {
+            val size = VinkDimens.TextDraftTitle.value.sp
+            val pageTitle = VinkTextRoles.PageTitle
+            vink.text(pageTitle).copy(
+                fontFamily = vink.fonts.reading, fontSize = size,
+                lineHeight = size * (pageTitle.lineHeight.value / pageTitle.size.value),
+            )
+        }
+    }
     val floating = variant == FieldVariant.FloatingTonal && control != TextControl.Area
     val leadingName = if (control == TextControl.Search) IconName.Search else leading
     val description = help ?: if (mode == FieldMode.Disabled) "Tính năng chưa khả dụng." else null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1)) {
-        if (!floating) Text(name, Modifier.clearAndSetSemantics {}, style = vink.text(VinkTextRoles.Label), color = c[ColorRole.OnSurface])
+        if (!floating) Text(
+            name,
+            (if (writing) Modifier.padding(start = VinkDimens.Space4) else Modifier).clearAndSetSemantics {},
+            style = vink.text(VinkTextRoles.Label),
+            color = c[if (writing) ColorRole.OnSurfaceVariant else ColorRole.OnSurface],
+        )
         TextField(
             value = value,
             onValueChange = onValueChange,
             modifier = inputModifier.focusRequester(inputFocus).fillMaxWidth().heightIn(min = maxOf(48.dp, VinkDimens.DensityControlHeight))
-                .tonalPerimeter(focused, shown != null, mode != FieldMode.Disabled)
+                .tonalPerimeter(focused, shown != null, mode != FieldMode.Disabled, shape)
                 .semantics {
                     if (!floating) text = AnnotatedString(name)
                     if (shown != null) error(shown)
@@ -179,7 +201,7 @@ private fun TextControlField(
             label = if (floating) { { Text(name, style = vink.text(VinkTextRoles.Label)) } } else null,
             enabled = mode != FieldMode.Disabled,
             readOnly = mode == FieldMode.ReadOnly,
-            textStyle = vink.text(VinkTextRoles.Body),
+            textStyle = style,
             placeholder = placeholder?.let { { Text(it, style = vink.text(VinkTextRoles.Body)) } },
             leadingIcon = leadingName?.let { name -> { VinkIcon(name) } },
             trailingIcon = if (control == TextControl.Search && value.text.isNotEmpty() && mode == FieldMode.Editable) {
@@ -200,10 +222,10 @@ private fun TextControlField(
                 onDone = { dispatch(ImeAction.Done) }, onSearch = { dispatch(ImeAction.Search) },
                 onGo = { dispatch(ImeAction.Go) }, onSend = { dispatch(ImeAction.Send) },
             ),
-            singleLine = control != TextControl.Area,
+            singleLine = control != TextControl.Area && !writing,
             minLines = minLines,
-            shape = RoundedCornerShape(VinkDimens.RadiusMd),
-            colors = tonalColors(),
+            shape = shape,
+            colors = tonalColors(writing),
         )
         Messages(description, shown)
     }
@@ -244,7 +266,8 @@ fun VinkTextArea(
     inputModifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Default,
     onImeAction: ((ImeAction) -> Unit)? = null,
-) = TextControlField(TextControl.Area, label, value, onValueChange, modifier, help, error, required, mode, TextKind.Text, placeholder, rows, null, FieldVariant.ExternalLabel, inputModifier, imeAction, onImeAction)
+    variant: FieldVariant = FieldVariant.ExternalLabel,
+) = TextControlField(TextControl.Area, label, value, onValueChange, modifier, help, error, required, mode, TextKind.Text, placeholder, rows, null, variant, inputModifier, imeAction, onImeAction)
 
 /** Search input with a clear button while it has text; the IME Search action calls [onSubmit]. */
 @Composable

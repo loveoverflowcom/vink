@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -184,7 +185,7 @@ fun Workbench(model: PreviewModel, fonts: LoadedFonts, scroll: Boolean = true) {
         ) {
             val vink = LocalVink.current
             // Fill the window (or the off-screen capture) so no area is left unpainted.
-            val page = Modifier.fillMaxSize().background(vink.colors[ColorRole.Surface]).padding(16.dp)
+            val page = Modifier.fillMaxSize().background(vink.colors[ColorRole.BgPage]).padding(16.dp)
             Column(
                 if (scroll) page.verticalScroll(rememberScrollState()) else page,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -355,13 +356,15 @@ private fun Stage(model: PreviewModel, fonts: LoadedFonts) {
 
 /** The specimen for an entry and scenario, inside the scope the inspector mirrors. */
 @Composable
-fun Specimen(id: String, scenario: String) {
+fun Specimen(id: String, scenario: String, accountChoice: MutableState<ThemePreference>? = null) {
     VinkScope(density = if (scenario == "compact") Density.Compact else null, reduceMotion = scenario == "reduced") {
         val vink = LocalVink.current
+        val screen = id.startsWith("screen.") || id == "composition.feedback"
+        val frame = if (screen) Modifier.background(vink.colors[ColorRole.BgPage])
+        else Modifier.background(vink.colors[ColorRole.SurfaceContainerLow], RoundedCornerShape(VinkDimens.RadiusXl))
+            .padding(VinkDimens.Space6)
         Column(
-            Modifier.fillMaxWidth().testTag("specimen:$id:$scenario")
-                .background(vink.colors[ColorRole.SurfaceContainerLow], RoundedCornerShape(VinkDimens.RadiusXl))
-                .padding(24.dp),
+            Modifier.fillMaxWidth().testTag("specimen:$id:$scenario").then(frame),
             verticalArrangement = Arrangement.spacedBy(VinkDensityDimens.StackGap.at(vink.density)),
         ) {
             // A new scenario starts from its own initial state.
@@ -373,7 +376,7 @@ fun Specimen(id: String, scenario: String) {
                 "foundation.motion" -> Motion()
                 // Mirrors the Leptos preview's note for its own `unsupported` entries.
                 else -> if (VinkCatalog.entries.first { it.id == id }.cmp == "unsupported") TextIn("CMP: unsupported. Mục này chỉ có specimen trong preview Leptos; CMP chưa có component tương ứng.", VinkTextRoles.Body)
-                else if (id.startsWith("screen.") || id == "composition.feedback") ScreenRecipe(id, scenario) else if (!EndorsementSpecimen(id, scenario) && !TagSpecimen(id, scenario) && !ComponentSpecimen(id, scenario)) TextIn("Chưa đăng ký trong preview CMP.", VinkTextRoles.Body)
+                else if (screen) ScreenRecipe(id, scenario, accountChoice) else if (!EndorsementSpecimen(id, scenario) && !TagSpecimen(id, scenario) && !ComponentSpecimen(id, scenario)) TextIn("Chưa đăng ký trong preview CMP.", VinkTextRoles.Body)
             }
             }
         }

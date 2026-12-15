@@ -96,6 +96,11 @@ control giữ chiều cao tối thiểu nhưng được cao thêm. Sáng/Tối: 
 
 ## Quiet Lavender R1 — Shared Controls (PR-01)
 
+Trong CMP, `FieldVariant.Writing` đặt tiêu đề và nội dung lên cùng mặt giấy,
+giữ nhãn, focus và lỗi. Nhan đề dài tự xuống dòng để đọc. Mẫu chuẩn hóa dấu
+xuống dòng được dán sau khi bộ gõ kết thúc tổ hợp. `VinkThemePicker` dùng
+nhóm chọn một với dấu kiểm, chuyển thành cột khi không đủ chỗ cho ba nhãn.
+
 `TextField` / `VinkTextField` thêm `variant: FieldVariant`:
 `ExternalLabel` (mặc định) và `FloatingTonal`. `FloatingTonal` là short field một dòng;
 PR-02 dùng `variant=FieldVariant::FloatingTonal` cho `draft-title` và giữ nguyên `id`, `name`,

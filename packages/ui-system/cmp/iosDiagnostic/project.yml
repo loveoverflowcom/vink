@@ -12,7 +12,11 @@ targets:
   VinkUIDiagnostic:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - path: Sources
+      - path: ../diagnostics/build/generated/diagnostic-fonts/compose-resources
+        type: folder
+        buildPhase: resources
     info:
       path: Info.plist
       properties:

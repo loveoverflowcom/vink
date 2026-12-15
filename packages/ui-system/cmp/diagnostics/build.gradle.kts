@@ -9,6 +9,38 @@ plugins {
     id("org.jetbrains.compose")
 }
 
+// The diagnostic apps use the same pinned, lossless TTF derivatives as Desktop.
+// The static iOS host is built by XcodeGen, so it also needs the resource folder in its app.
+val diagnosticFonts = layout.buildDirectory.dir("generated/diagnostic-fonts/compose-resources/composeResources/vink.ui.preview.resources")
+val fontSources = rootProject.layout.projectDirectory.dir("../../../apps/vink-preview/cmp/fonts")
+val fontProvenance = rootProject.layout.projectDirectory.dir("../../../apps/vink-web/assets/fonts")
+val prepareDiagnosticFonts by tasks.registering(Sync::class) {
+    from(fontSources) {
+        include("*.ttf")
+        rename { it.replace('-', '_') }
+        into("font")
+    }
+    from(fontProvenance) {
+        include("OFL-*.txt", "provenance.json")
+        into("files")
+    }
+    into(diagnosticFonts)
+    doFirst {
+        val manifest = JsonSlurper().parse(fontProvenance.file("provenance.json").asFile) as Map<*, *>
+        val faces = (manifest["files"] as Map<*, *>).values.map { (it as Map<*, *>)["desktop"] as Map<*, *> }
+        require(fontSources.asFile.listFiles()!!.filter { it.extension == "ttf" }.map { it.name }.toSet() == faces.map { it["file"] }.toSet())
+        for (face in faces) {
+            val bytes = fontSources.file(face["file"] as String).asFile.readBytes()
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            require(digest == face["sha256"]) { "Font hash mismatch: ${face["file"]}" }
+        }
+    }
+}
+compose.resources {
+    packageOfResClass = "vink.ui.preview.resources"
+    customDirectory("commonMain", prepareDiagnosticFonts.map { diagnosticFonts.get() })
+}
+
 // One provenance owner: #258's exact Web assets. No second checked-in image set or manifest.
 val emptyAssetDir = rootProject.layout.projectDirectory.dir("../../../apps/vink-web/assets/empty")
 val emptySourceDir = layout.buildDirectory.dir("generated/empty-artwork")
@@ -53,6 +85,7 @@ kotlin {
     sourceSets {
         commonMain { kotlin.srcDir(files(emptySourceDir).builtBy(generateEmptyArtwork)) }
         commonMain.dependencies {
+            implementation(compose.components.resources)
             api(project(":ui"))
             api(project(":patterns"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")

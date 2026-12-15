@@ -1,6 +1,18 @@
 package vink.patterns
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -28,42 +40,91 @@ fun WorkByline(author: Author, narrow: Boolean, size: AvatarSize = AvatarSize.Fe
     VinkAuthorByline(author.name, author.key, size = size, narrow = narrow, meta = listOf("${date(author.publishedAt)} (UTC)"))
 }
 
+/** One focus stop for the title and its supporting facts. No invented profile destination. */
 @Composable
-fun WorkCard(title: String, author: Author, href: String, onNavigate: (String) -> Unit, narrow: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
-        WorkByline(author, narrow)
-        VinkHeading(title, HeadingLevel.H3, role = TypeRole.Title)
-        VinkLink("Đọc tác phẩm →", href, onNavigate, variant = LinkVariant.Standalone)
+private fun LiteraryRow(
+    title: String,
+    href: String,
+    action: String,
+    onNavigate: (String) -> Unit,
+    tone: SurfaceTone = SurfaceTone.Content,
+    details: @Composable () -> Unit,
+) {
+    val target = safeHref(href)
+    val shape = RoundedCornerShape(VinkDimens.RadiusXl)
+    var focused by remember { mutableStateOf(false) }
+    val link = if (target == null) Modifier else Modifier
+        .clip(shape)
+        .onFocusChanged { focused = it.isFocused }
+        .clickable(role = Role.Button, onClickLabel = action) { onNavigate(target) }
+        .then(if (focused) Modifier.border(VinkDimens.SizeFocusRing, LocalVink.current.colors[ColorRole.FocusRing], shape) else Modifier)
+    VinkSurface(Modifier.fillMaxWidth().then(link), tone, Radius.Xl) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
+            VinkHeading(title, HeadingLevel.H2, role = TypeRole.Title)
+            details()
+        }
+    }
+}
+
+@Composable
+fun WorkCard(
+    title: String, author: Author, href: String, onNavigate: (String) -> Unit, narrow: Boolean,
+    excerpt: String? = null,
+) {
+    LiteraryRow(title, href, "Đọc tác phẩm", onNavigate) {
+        if (!excerpt.isNullOrBlank()) VinkText(excerpt, role = TypeRole.Excerpt)
+        Box(Modifier.padding(top = VinkDimens.Space2)) {
+            WorkByline(author, narrow, AvatarSize.List)
+        }
     }
 }
 
 @Composable
 fun ReaderHeader(title: String, author: Author, narrow: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
-        VinkText("Bản công khai", role = TypeRole.Caption, tone = TextTone.Muted)
-        VinkHeading(title, HeadingLevel.H1)
-        WorkByline(author, narrow, AvatarSize.Reader)
+        VinkHeading(title, HeadingLevel.H1, role = if (narrow) TypeRole.Headline else TypeRole.Display)
+        VinkAuthorByline(
+            author.name, author.key, size = AvatarSize.Reader, narrow = narrow,
+            meta = listOf("${date(author.publishedAt)} (UTC)", "Bản công khai"),
+        )
     }
 }
 
 @Composable
 fun DraftResume(draft: DraftSummary, onNavigate: (String) -> Unit) {
-    VinkSurface(tone = SurfaceTone.Primary, radius = Radius.Lg, padding = Space.S3) {
-        Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
-            VinkText("Trở lại trang đang viết", role = TypeRole.Label)
-            VinkHeading(draft.title, HeadingLevel.H2)
-            VinkText("Phiên bản ${draft.version} · Cập nhật ${date(draft.updatedAt)} UTC", role = TypeRole.Caption)
-            VinkLink("Viết tiếp", draft.href, onNavigate, variant = LinkVariant.Standalone)
+    LiteraryRow(draft.title, draft.href, "Viết tiếp", onNavigate, SurfaceTone.Primary) {
+        VinkText(
+            "Phiên bản ${draft.version} · Cập nhật ${date(draft.updatedAt)} UTC",
+            role = TypeRole.Caption,
+        )
+        // A visible affordance for the same target, never a second, nested button.
+        if (safeHref(draft.href) != null) {
+            val colors = LocalVink.current.colors
+            Row(
+                Modifier.padding(top = VinkDimens.Space3)
+                    .background(colors[ColorRole.ActionPrimaryContainer], RoundedCornerShape(VinkDimens.RadiusXl))
+                    .padding(horizontal = VinkDimens.Space6, vertical = VinkDimens.Space3),
+                horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val ink = colors[ColorRole.ActionPrimaryContent]
+                VinkIcon(IconName.Edit, tint = ink)
+                androidx.compose.material3.Text("Viết tiếp", color = ink, style = LocalVink.current.text(VinkTextRoles.Label))
+            }
         }
     }
 }
 
 @Composable
 fun EditorToolbar(status: String, actions: @Composable () -> Unit) {
-    VinkSurface(tone = SurfaceTone.High, radius = Radius.Lg) {
-        Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
-            VinkText(status, role = TypeRole.Label)
-            actions()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
+        if (status.isNotBlank()) VinkText(status, role = TypeRole.Caption, tone = TextTone.Muted)
+        VinkSurface(Modifier.fillMaxWidth(), SurfaceTone.High, Radius.Xl, Space.S2) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2),
+            ) { actions() }
         }
     }
 }
@@ -71,19 +132,20 @@ fun EditorToolbar(status: String, actions: @Composable () -> Unit) {
 @Composable
 fun ParticipantSummary(items: List<Feedback>) {
     val people = participants(items)
-    Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space2)) {
-        if (people.isNotEmpty()) VinkAvatarGroup(people, "Người góp ý")
-        VinkText(if (items.isEmpty()) "Mời một lời góp ý đầu tiên" else "${items.size} nhận xét trong danh sách", role = TypeRole.Caption)
+    Row(horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2), verticalAlignment = Alignment.CenterVertically) {
+        if (people.size > 1) VinkAvatarGroup(people, "Người góp ý")
+        VinkText(if (items.isEmpty()) "Mời một lời góp ý đầu tiên" else "${items.size} nhận xét", role = TypeRole.Caption, tone = TextTone.Muted)
     }
 }
 
 @Composable
 fun FeedbackItem(item: Feedback, onNavigate: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
-        VinkAuthorByline(item.person.name.orEmpty(), item.person.key)
-        VinkText(item.text)
-        VinkLink(item.context, item.href, onNavigate)
-        VinkDivider()
+    VinkSurface(Modifier.fillMaxWidth(), SurfaceTone.Content, Radius.Xl) {
+        Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
+            VinkAuthorByline(item.person.name.orEmpty(), item.person.key, size = AvatarSize.Medium)
+            VinkText(item.text)
+            VinkLink(item.context, item.href, onNavigate)
+        }
     }
 }
 
@@ -101,7 +163,14 @@ fun FeedbackComposer(intent: FeedbackIntent, value: TextFieldValue, onInput: (Te
     Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
         intent.label?.let { VinkText(it, role = TypeRole.Label) }
         VinkTextArea(if (intent == FeedbackIntent.Technique) "Góp ý kỹ thuật có ngữ cảnh" else "Nhận xét của bạn", value, onInput)
-        VinkButton("Gửi nhận xét", onSubmit, state = if (state is ActionState.Pending) state else if (commentsClosed) ActionState.Disabled("Tác giả đã tắt bình luận. Bản đang soạn được giữ lại.") else state)
+        Box(Modifier.align(Alignment.End)) {
+            val submitState = when {
+                state is ActionState.Pending -> state
+                commentsClosed -> ActionState.Disabled("Tác giả đã tắt bình luận. Bản đang soạn được giữ lại.")
+                else -> state
+            }
+            VinkButton("Gửi nhận xét", onSubmit, state = submitState, leading = IconName.Send)
+        }
     }
 }
 
@@ -151,8 +220,7 @@ private fun DiscussionCommentContent(comment: DiscussionComment, onReply: (Strin
 @Composable
 fun RecentFeedback(items: List<Feedback>, onNavigate: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(VinkDimens.Space4)) {
-        VinkHeading("Từ những cuộc trò chuyện", HeadingLevel.H2, role = TypeRole.Title)
-        VinkText("Mẫu · Không có dịch vụ nhận xét", role = TypeRole.Caption, tone = TextTone.Muted)
+        VinkHeading("Nhận xét", HeadingLevel.H2, role = TypeRole.LargeTitle)
         FeedbackThread(items, onNavigate)
     }
 }

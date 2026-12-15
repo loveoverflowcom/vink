@@ -1,6 +1,12 @@
 package vink.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -216,7 +222,7 @@ fun VinkNavUtility(
     current: Boolean = false,
     compact: Boolean = false,
 ) {
-    NavTarget(label, icon, current || open, compact, modifier.semantics { stateDescription = if (open) "Đang mở" else "Đã đóng" }, Role.Button, onOpen)
+    NavTarget(label, icon, current || open, compact, modifier.semantics { stateDescription = if (open) "Đang mở" else "Đã đóng" }, Role.Button, onClick = onOpen)
 }
 
 @Composable
@@ -227,6 +233,7 @@ private fun NavTarget(
     compact: Boolean,
     modifier: Modifier,
     role: Role,
+    bottom: Boolean = false,
     onClick: () -> Unit,
 ) {
     val glyph = when (icon) {
@@ -237,24 +244,40 @@ private fun NavTarget(
         else -> icon
     }
     val colors = LocalVink.current.colors
-    val content = if (selected) colors[ColorRole.OnPrimaryContainer] else colors[ColorRole.OnSurfaceVariant]
-    val shape = RoundedCornerShape(VinkDimens.RadiusXl)
+    val content = colors[if (selected) ColorRole.OnPrimaryContainer else ColorRole.OnSurfaceVariant]
+    val shape = RoundedCornerShape(if (compact) VinkDimens.RadiusControl40 else VinkDimens.RadiusXl)
+    val selectedFill by rememberEffectColor(if (selected) colors[ColorRole.PrimaryContainer] else Color.Transparent)
+    var focused by remember { mutableStateOf(false) }
     val target = modifier
         .fillMaxWidth()
         .heightIn(min = NativeTarget)
         .clip(shape)
-        .background(if (selected) colors[ColorRole.PrimaryContainer] else colors[ColorRole.SurfaceContainerLow].copy(alpha = 0f), shape)
+        .background(if (compact) Color.Transparent else selectedFill)
+        .then(if (focused) Modifier.border(VinkDimens.SizeFocusRing, colors[ColorRole.FocusRing], shape) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
         .selectable(selected = selected, role = role, onClick = onClick)
+    val vink = LocalVink.current
     CompositionLocalProvider(LocalContentColor provides content) {
         if (compact) {
-            Column(target.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                VinkIcon(glyph)
-                Text(label, color = content, fontSize = VinkTextRoles.Caption.size, fontWeight = FontWeight(VinkTextRoles.Label.weight), textAlign = TextAlign.Center)
+            Column(
+                target.padding(vertical = if (bottom) VinkDimens.Space1 else VinkDimens.Space2),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1),
+            ) {
+                Box(
+                    Modifier.size(if (bottom) 64.dp else 56.dp, 32.dp).background(selectedFill, shape),
+                    contentAlignment = Alignment.Center,
+                ) { VinkIcon(glyph) }
+                Text(
+                    label, color = colors[if (selected) ColorRole.OnSurface else ColorRole.OnSurfaceVariant],
+                    style = vink.text(VinkTextRoles.Caption), fontWeight = FontWeight(VinkTextRoles.Label.weight),
+                    textAlign = TextAlign.Center,
+                )
             }
         } else {
-            Row(target.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(target.padding(VinkDimens.Space3), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
                 VinkIcon(glyph)
-                Text(label, color = content, fontWeight = FontWeight(VinkTextRoles.Label.weight))
+                Text(label, color = content, style = vink.text(VinkTextRoles.Body), fontWeight = FontWeight(VinkTextRoles.Label.weight))
             }
         }
     }
@@ -285,7 +308,7 @@ fun VinkNavigationRail(
         modifier
             .width(if (expanded) VinkDimens.SizeRailExpanded else VinkDimens.SizeRailCompact)
             .fillMaxHeight()
-            .background(colors[ColorRole.SurfaceContainerLow])
+            .background(colors[ColorRole.BgNav])
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
     ) {
         // At least the rail's height, so the account sits at the foot; taller content scrolls.
@@ -335,15 +358,19 @@ fun VinkBottomNavigation(
     Row(
         modifier
             .fillMaxWidth()
-            .background(colors[ColorRole.SurfaceContainerLow])
+            .background(colors[ColorRole.BgNav])
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .heightIn(min = VinkDimens.SizeBottomBar)
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(VinkDimens.Space2)
+            .height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (destination in destinations) {
-            VinkNavItem(destination, destination.key == selected, onNavigate, Modifier.weight(1f), compact = true)
+            NavTarget(
+                destination.label, destination.icon, destination.key == selected, true,
+                Modifier.weight(1f).fillMaxHeight(), Role.Button, bottom = true,
+            ) { onNavigate(destination.key) }
         }
     }
 }
@@ -379,7 +406,7 @@ fun VinkAdaptiveScaffold(
     content: @Composable () -> Unit,
 ) {
     val colors = LocalVink.current.colors
-    Column(modifier.fillMaxSize().background(colors[ColorRole.Surface])) {
+    Column(modifier.fillMaxSize().background(colors[ColorRole.BgPage])) {
         if (!layout.isRail) topBar()
         Row(Modifier.weight(1f).fillMaxWidth()) {
             if (layout.isRail) rail()

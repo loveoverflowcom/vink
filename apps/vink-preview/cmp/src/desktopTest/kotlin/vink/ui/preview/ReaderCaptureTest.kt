@@ -51,7 +51,7 @@ class ReaderCaptureTest {
     private fun Themed(theme: ThemePreference, scale: Float, motion: MotionPreference, scenario: String) {
         VinkTheme(VinkPreferences(theme = theme, motion = motion), systemDark = false, fonts = fonts.fonts) {
             CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
-                Box(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.Surface]).padding(VinkDimens.Space4)) {
+                Box(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.BgPage]).padding(VinkDimens.Space4)) {
                     Specimen("screen.reader", scenario)
                 }
             }

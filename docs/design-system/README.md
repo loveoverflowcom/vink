@@ -3,6 +3,8 @@
 [Các miền](../domains/README.md) sở hữu LayoutSpec của từng tính năng. Thư mục này giữ **đặc tả thiết kế hiện hành bằng chữ**: LayoutSpec, quy tắc trạng thái, copy và
 lựa chọn đã chốt. Nó không giữ ảnh, canvas hay bằng chứng chụp màn hình.
 
+[Đối chiếu Web và Compose Multiplatform](cmp-parity.md) mô tả phạm vi, bố cục và giới hạn của từng mẫu.
+
 ## Nơi lưu từng loại thông tin
 
 | Thông tin | Owner |

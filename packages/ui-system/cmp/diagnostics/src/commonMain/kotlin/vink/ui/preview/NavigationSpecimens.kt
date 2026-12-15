@@ -224,7 +224,8 @@ class DiagnosticNavigator(start: Route = Route.Explore()) {
 
 private val explore = NavDestination("explore", "Khám phá", IconName.Explore)
 private val desk = NavDestination("desk", "Bàn viết", IconName.Edit)
-private val me = NavDestination("me", "Tôi", IconName.Person)
+private val me = NavDestination("me", "Tài khoản", IconName.Person)
+internal val sampleDestinations = listOf(explore, desk, me)
 private val exploreLong = NavDestination("explore", "Khám phá những tác phẩm mới công khai", IconName.Explore)
 private val deskLong = NavDestination("desk", "Bàn viết của tôi và các bản nháp", IconName.Edit)
 
@@ -233,7 +234,7 @@ private fun Route.label(): String = when (this) {
     is Route.Reader -> "Đọc $workId"
     Route.Desk -> "Bàn viết"
     is Route.Editor -> "Đang viết $draftId"
-    Route.Me -> "Tôi"
+    Route.Me -> "Tài khoản"
     is Route.NotFound -> "Không tìm thấy ($raw)"
 }
 
@@ -291,7 +292,7 @@ private fun Shell(
                 brand = { Brand() },
                 account = { compact ->
                     VinkNavUtility(
-                        label = if (long) "Tôi và giao diện của tôi" else "Tôi",
+                        label = if (long) "Tài khoản và giao diện của tôi" else "Tài khoản",
                         icon = IconName.Person,
                         open = host.overlays.isOpen(PROFILE),
                         current = host.current is Route.Me,
@@ -300,8 +301,8 @@ private fun Shell(
                         onOpen = {
                             log(
                                 when (val r = host.overlays.open(PROFILE)) {
-                                    OpenResult.Ok -> "Tôi → mở lớp phủ"
-                                    is OpenResult.Busy -> "Tôi → từ chối: ${r.active} đang mở"
+                                    OpenResult.Ok -> "Tài khoản → mở lớp phủ"
+                                    is OpenResult.Busy -> "Tài khoản → từ chối: ${r.active} đang mở"
                                 },
                             )
                         },
@@ -347,8 +348,8 @@ private fun Profile(host: DiagnosticNavigator) {
     val log = LocalPreviewLog.current
     VinkDialog(
         open = host.overlays.isOpen(PROFILE),
-        title = "Tôi",
-        context = "Chưa có thông tin tài khoản. Vink chưa mở đăng nhập.",
+        title = "Tài khoản",
+        context = "Mẫu này không kết nối tài khoản.",
         dismiss = DismissPolicy.EscapeAndOutside,
         onDismiss = { reason ->
             val closed = host.overlays.close(PROFILE, if (reason == DismissReason.Escape) CloseReason.Escape else CloseReason.Outside)
@@ -403,7 +404,7 @@ fun NavigationSpecimen(id: String, scenario: String): Boolean {
                     "reader" -> "Trang đọc thuộc Khám phá: Khám phá được chọn, không có đích Trang đọc."
                     "long-labels" -> "Stress rail 96dp với nhãn dài: chữ lớn có thể tách từ; dùng Mở rộng để đọc trong rail 220dp. Không coi đây là PASS khả năng đọc."
                     "guest" -> "Host cấp danh sách theo capability thật; thư viện không tự thêm hay ẩn đích."
-                    else -> "Rail 220dp: thương hiệu → nút thu/mở → Khám phá → Bàn viết; Tôi ở chân."
+                    else -> "Rail 220dp: thương hiệu → nút thu/mở → Khám phá → Bàn viết; Tài khoản ở chân."
                 },
             )
             Shell(
@@ -426,7 +427,7 @@ fun NavigationSpecimen(id: String, scenario: String): Boolean {
                     else -> Unit
                 }
             }
-            Hint("Cửa sổ hẹp: Khám phá → Bàn viết → Tôi; Tôi là màn, không phải lớp phủ.")
+            Hint("Cửa sổ hẹp: Khám phá → Bàn viết → Tài khoản; Tài khoản là màn, không phải lớp phủ.")
             Shell(host, WindowClass.Compact, long = scenario == "long-labels", height = 420)
         }
         "navigation.top-bar" -> {
@@ -451,7 +452,7 @@ fun NavigationSpecimen(id: String, scenario: String): Boolean {
                     "compact" -> "Cửa sổ hẹp: thanh dưới; preference rail không áp."
                     "editor" -> "Đang viết: rail 96dp trên cửa sổ rộng; trên cửa sổ hẹp thanh dưới ẩn. Bàn viết được chọn."
                     "toggle" -> "Bấm nút: 96 → 220 → 96. Trang, chữ và vùng chọn giữ nguyên; không lưu."
-                    "short" -> "Thấp hoặc ngang: rail cuộn, nút thu/mở và Tôi vẫn tới được."
+                    "short" -> "Thấp hoặc ngang: rail cuộn, nút thu/mở và Tài khoản vẫn tới được."
                     else -> "Cửa sổ rộng: rail 220dp."
                 },
             )
@@ -465,10 +466,10 @@ fun NavigationSpecimen(id: String, scenario: String): Boolean {
             if (scenario != "default") remember { host.overlays.open(PROFILE) }
             Hint(
                 when (scenario) {
-                    "open" -> "Tôi đang mở: một modal; Escape/bấm ngoài/Đóng đóng và trả focus."
+                    "open" -> "Tài khoản đang mở: một modal; Escape/bấm ngoài/Đóng đóng và trả focus."
                     "back" -> "Back khi lớp phủ mở chỉ đóng lớp phủ; Back sau mới rời màn."
-                    "busy" -> "Chỉ một modal: mở hộp thoại thứ hai khi Tôi đang mở bị từ chối."
-                    else -> "Đóng: bấm Tôi ở chân rail để mở lớp phủ."
+                    "busy" -> "Chỉ một modal: mở hộp thoại thứ hai khi Tài khoản đang mở bị từ chối."
+                    else -> "Đóng: bấm Tài khoản ở chân rail để mở lớp phủ."
                 },
             )
             Shell(host, WindowClass.Expanded) {

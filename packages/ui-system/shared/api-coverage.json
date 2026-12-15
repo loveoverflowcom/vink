@@ -568,6 +568,12 @@
     },
     {
       "renderer": "cmp",
+      "source": "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkThemePicker.kt",
+      "symbol": "VinkThemePicker",
+      "entry": "screen.me"
+    },
+    {
+      "renderer": "cmp",
       "source": "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkFields.kt",
       "symbol": "VinkSelect",
       "entry": "field.select"

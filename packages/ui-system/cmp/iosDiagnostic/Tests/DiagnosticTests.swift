@@ -16,11 +16,45 @@ final class DiagnosticTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: stationary, object: element)], timeout: 5), .completed)
     }
 
+    // Compose maps the polite live region to Other on iOS. Verify the identifier and
+    // the spoken result, independently of the native element classification.
+    private func assertResult(_ text: String, in app: XCUIApplication) {
+        let result = app.descendants(matching: .any).matching(identifier: "sample-result").firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(result.label, text)
+    }
+
     private func launch(_ entry: String, _ scenario: String = "default", _ theme: String = "light", _ scale: String = "100") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--entry=\(entry)", "--scenario=\(scenario)", "--theme=\(theme)", "--motion=reduce", "--scale=\(scale)"]
         app.launch()
         return app
+    }
+
+    func testSampleNavigationAndThemeSelection() {
+        let app = launch("screen.explore")
+        for label in ["Khám phá", "Bàn viết", "Tài khoản"] {
+            let tab = app.buttons[label]
+            XCTAssertTrue(tab.waitForExistence(timeout: 15))
+            if !tab.isSelected { tab.tap() }
+            XCTAssertTrue(tab.isSelected)
+            let capture = XCTAttachment(screenshot: app.screenshot())
+            capture.name = label
+            capture.lifetime = .keepAlways
+            add(capture)
+        }
+        let dark = app.buttons["Tối"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        dark.tap()
+        XCTAssertTrue(dark.isSelected)
+        XCTAssertFalse(app.buttons["Hệ thống"].isSelected)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Tài khoản – Tối"
+        capture.lifetime = .keepAlways
+        add(capture)
+        app.buttons["Bàn viết"].tap()
+        app.buttons["Tài khoản"].tap()
+        XCTAssertTrue(app.buttons["Hệ thống"].isSelected)
     }
 
     func testControlledInputThemeAndKeyboard() {
@@ -30,7 +64,8 @@ final class DiagnosticTests: XCTestCase {
         field.tap()
         field.typeText("Vink 2026")
         app.buttons["Đổi sáng/tối"].tap()
-        XCTAssertEqual(field.label, "Vink 2026")
+        // A named text view exposes the prompt as its label and the entered text as its value.
+        XCTAssertEqual(field.value as? String, "Vink 2026")
         XCTAssertTrue(field.isHittable)
     }
 
@@ -48,7 +83,7 @@ final class DiagnosticTests: XCTestCase {
         XCTAssertTrue(submit.isHittable)
         waitForStationary(submit)
         submit.tap()
-        XCTAssertTrue(app.staticTexts["Mẫu · Intent gửi nhận xét, chưa gửi hoặc lưu."].waitForExistence(timeout: 5))
+        assertResult("Mẫu · Intent gửi nhận xét, chưa gửi hoặc lưu.", in: app)
     }
 
     func testDisabledButtonHasNoDispatch() {
@@ -85,7 +120,7 @@ final class DiagnosticTests: XCTestCase {
         XCTAssertTrue(close.isHittable)
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "label CONTAINS %@", "Vink")).firstMatch.exists)
+        XCTAssertTrue(app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Vink")).firstMatch.exists)
     }
 
     func testWebpSpecimenShowsDecodedImageAndFailedFallback() {
@@ -117,11 +152,14 @@ final class DiagnosticTests: XCTestCase {
                     let label = scenario == "no-results" ? "Xóa tìm kiếm" :
                         (entry == "screen.desk" ? "Viết bản thảo đầu tiên" : "Bắt đầu viết")
                     let action = app.buttons[label]
-                    XCTAssertTrue(action.waitForExistence(timeout: 15))
+                    // With a two-line bar at 200%, Compose may only expose the button
+                    // to accessibility after its scroll parent brings it on screen.
+                    XCTAssertTrue(app.buttons["Đổi sáng/tối"].waitForExistence(timeout: 15))
                     for _ in 0..<6 {
-                        if action.isHittable { break }
+                        if action.exists && action.isHittable { break }
                         app.swipeUp()
                     }
+                    XCTAssertTrue(action.exists)
                     waitForStationary(action)
                     let capture = XCTAttachment(screenshot: app.screenshot())
                     capture.name = "\(entry)-\(scenario)-\(theme)-text200"
@@ -129,7 +167,7 @@ final class DiagnosticTests: XCTestCase {
                     add(capture)
                     action.tap()
                     let result = scenario == "no-results" ? "Mẫu · Đã xóa tìm kiếm; không gọi dịch vụ." : "Mẫu · Đích #screen.editor/dirty"
-                    XCTAssertTrue(app.staticTexts[result].waitForExistence(timeout: 5))
+                    assertResult(result, in: app)
                     app.terminate()
                 }
             }

@@ -29,7 +29,7 @@ class EmptyArtworkCaptureTest {
                             val scene = ImageComposeScene(width, 1000, Density(1f, 1f)) {
                                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                                     VinkTheme(VinkPreferences(theme = theme), fonts = fonts.fonts) {
-                                        Column(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.Surface])
+                                        Column(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.BgPage])
                                             .verticalScroll(rememberScrollState()).padding(16.dp)) {
                                             ScreenRecipe(id, scenario)
                                         }

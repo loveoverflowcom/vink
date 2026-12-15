@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.Font
 import vink.ui.*
+import vink.ui.preview.resources.*
 
 /** Bounded launch recipe. Unknown IDs/options fail visibly; no arbitrary screen schema or I/O. */
 fun replay(args: List<String>): PreviewConfig {
@@ -40,12 +45,31 @@ fun replay(args: List<String>): PreviewConfig {
     return PreviewConfig(entry = entry, scenario = scenario, theme = theme, motion = motion, textScale = scale)
 }
 
-/** Compact native host. Uses exactly the desktop specimens and exported library components. */
+/** Compose Resources resolves the pinned TTFs on Android and iOS. No network or system lookup. */
+@Composable
+private fun diagnosticFonts(): VinkFonts {
+    val ui = FontFamily(
+        Font(Res.font.be_vietnam_pro_400, FontWeight.Normal),
+        Font(Res.font.be_vietnam_pro_500, FontWeight.Medium),
+        Font(Res.font.be_vietnam_pro_600, FontWeight.SemiBold),
+    )
+    val reading = FontFamily(
+        Font(Res.font.literata_variable, FontWeight.Normal),
+        Font(Res.font.literata_variable, FontWeight.Medium),
+        Font(Res.font.literata_variable, FontWeight.SemiBold),
+    )
+    return remember(ui, reading) { VinkFonts(ui, reading) }
+}
+
+/** Adaptive native host. Uses exactly the desktop specimens and exported library components. */
 @Composable
 fun DiagnosticHost(model: PreviewModel) {
     val config = model.config
     val density = LocalDensity.current
-    VinkTheme(VinkPreferences(theme = config.theme, motion = config.motion), systemReducedMotion = config.systemReducedMotion) {
+    // Appearance belongs to this sample only. Leaving the entry restores the host preference.
+    val accountChoice = remember(config.entry, config.scenario) { mutableStateOf(ThemePreference.System) }
+    val theme = accountChoice.value.takeUnless { it == ThemePreference.System } ?: config.theme
+    VinkTheme(VinkPreferences(theme = theme, motion = config.motion), systemReducedMotion = config.systemReducedMotion, fonts = diagnosticFonts()) {
         CompositionLocalProvider(
             LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * config.textScale),
             LocalMotionActive provides config.hostActive,
@@ -53,32 +77,63 @@ fun DiagnosticHost(model: PreviewModel) {
         ) {
             var controls by remember { mutableStateOf(false) }
             val entry = VinkCatalog.entries.first { it.id == config.entry }
-            Column(
-                Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.Surface])
-                    .safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
-                    .padding(VinkDimens.Space4).testTag("diagnostic-root"),
-                verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
-            ) {
-                VinkHeading("Vink UI · Mẫu", HeadingLevel.H1)
-                VinkText("${entry.id}/${config.scenario} · tokens ${VinkTokens.VERSION} · catalog ${VinkCatalog.VERSION}", role = TypeRole.Caption)
-                VinkText("Font hệ thống · Không kết nối dịch vụ", role = TypeRole.Caption)
-                VinkButton("Điều khiển", { controls = !controls }, variant = ButtonVariant.Tonal)
-                if (controls) {
-                    VinkSelect("Thành phần", VinkCatalog.entries.map { ChoiceOption(it.id, it.label) }, config.entry, { id ->
-                        if (id != null) model.update("entry → $id") { it.copy(entry = id, scenario = "default") }
-                    })
-                    VinkSelect("Kịch bản", entry.scenarios.map { ChoiceOption(it.id, it.label) }, config.scenario, { id ->
-                        if (id != null) model.update("scenario → $id") { it.copy(scenario = id) }
-                    })
+            val current = sampleDestinations.firstOrNull { entry.id == "screen.${it.key}" }
+            val navigate: (String) -> Unit = { key ->
+                if (key != current?.key) model.update("entry → screen.$key") {
+                    it.copy(entry = "screen.$key", scenario = "default")
                 }
-                VinkButton("Đổi sáng/tối", {
-                    model.update("theme") { it.copy(theme = if (it.theme == ThemePreference.Dark) ThemePreference.Light else ThemePreference.Dark) }
-                }, variant = ButtonVariant.Text)
-                // One call site: utility/theme changes never replace an input's composition owner.
-                Specimen(entry.id, config.scenario)
-                VinkText("Hoạt động: ${config.hostActive} · Giảm chuyển động hệ thống: ${config.systemReducedMotion}", role = TypeRole.Caption, modifier = Modifier.testTag("host-activity"))
-                VinkText("Đồng hồ ${VinkFixture.CLOCK} · seed ${VinkFixture.SEED}", role = TypeRole.Caption)
-                if (controls) WorkbenchInspector(model)
+            }
+            var rail by remember { mutableStateOf<RailPreference?>(null) }
+            BoxWithConstraints(Modifier.fillMaxSize().background(LocalVink.current.colors[ColorRole.BgPage])
+                .safeDrawingPadding().imePadding()) {
+                val window = WindowClass.fromDp(maxWidth.value.toDouble())
+                val layout = if (current == null) NavLayout.BarHidden else NavLayout.resolve(window, NavContext(), rail)
+                VinkAdaptiveScaffold(
+                    layout = layout,
+                    rail = {
+                        VinkNavigationRail(
+                            layout.railExpanded, { rail = layout.nextPreference },
+                            sampleDestinations, current?.key, navigate, "Mở rộng", "Thu gọn",
+                        )
+                    },
+                    bar = { VinkBottomNavigation(sampleDestinations, current?.key, navigate) },
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(VinkDimens.Space4).testTag("diagnostic-root"),
+                        verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        FlowRow(
+                            Modifier.widthIn(max = VinkDimens.SizePageColumn).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            VinkButton("Vink · Mẫu", { controls = !controls }, variant = ButtonVariant.Text, leading = IconName.ExpandMore)
+                            val dark = LocalVink.current.theme == ResolvedTheme.Dark
+                            VinkButton("Đổi sáng/tối", {
+                                accountChoice.value = ThemePreference.System
+                                model.update("theme") { it.copy(theme = if (dark) ThemePreference.Light else ThemePreference.Dark) }
+                            }, variant = ButtonVariant.Text)
+                        }
+                        if (controls) {
+                            VinkText("${entry.id}/${config.scenario} · tokens ${VinkTokens.VERSION} · catalog ${VinkCatalog.VERSION}", role = TypeRole.Caption)
+                            VinkText("Be Vietnam Pro · Literata · Không kết nối dịch vụ", role = TypeRole.Caption)
+                            VinkSelect("Thành phần", VinkCatalog.entries.map { ChoiceOption(it.id, it.label) }, config.entry, { id ->
+                                if (id != null) model.update("entry → $id") { it.copy(entry = id, scenario = "default") }
+                            })
+                            VinkSelect("Kịch bản", entry.scenarios.map { ChoiceOption(it.id, it.label) }, config.scenario, { id ->
+                                if (id != null) model.update("scenario → $id") { it.copy(scenario = id) }
+                            })
+                        }
+                        // One call site across size, appearance and inspector changes.
+                        Specimen(entry.id, config.scenario, accountChoice)
+                        if (controls) {
+                            VinkText("Hoạt động: ${config.hostActive} · Giảm chuyển động hệ thống: ${config.systemReducedMotion}", role = TypeRole.Caption, modifier = Modifier.testTag("host-activity"))
+                            VinkText("Đồng hồ ${VinkFixture.CLOCK} · seed ${VinkFixture.SEED}", role = TypeRole.Caption)
+                            WorkbenchInspector(model)
+                        }
+                    }
+                }
             }
         }
     }

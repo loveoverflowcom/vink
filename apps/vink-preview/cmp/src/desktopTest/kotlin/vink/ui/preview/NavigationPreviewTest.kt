@@ -152,10 +152,10 @@ class NavigationPreviewTest {
         val model = PreviewModel(PreviewConfig(systemDark = false, entry = "navigation.bottom-bar"))
         setContent { Workbench(model, fonts) }
         waitForIdle()
-        val x = listOf("Khám phá", "Bàn viết", "Tôi").map { label ->
+        val x = listOf("Khám phá", "Bàn viết", "Tài khoản").map { label ->
             onNode(hasText(label) and hasAnyAncestor(hasTestTag("nav-bottom")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
         }
-        assertEquals(x.sorted(), x, "Khám phá → Bàn viết → Tôi")
+        assertEquals(x.sorted(), x, "Khám phá → Bàn viết → Tài khoản")
         onNodeWithTag("nav-frame").performScrollTo()
         onNode(hasText("Bàn viết") and hasAnyAncestor(hasTestTag("nav-bottom")), useUnmergedTree = true).tap()
         onNode(hasText("Trang hiện tại: Bàn viết")).assertExists()
@@ -220,12 +220,12 @@ class NavigationPreviewTest {
         // The frame must retain that native caret, not restore the constructor selection.
         assertSelection(TextRange(9), "after pointer blur + toggle")
         onNodeWithTag("nav-profile-trigger").performClick()
-        onNodeWithText("Chưa có thông tin tài khoản. Vink chưa mở đăng nhập.").assertExists()
+        onNodeWithText("Mẫu này không kết nối tài khoản.").assertExists()
         width = 320.dp
         waitForIdle()
         onNodeWithTag("nav-rail").assertDoesNotExist()
         onNodeWithTag("nav-bottom").assertExists()
-        onNodeWithText("Chưa có thông tin tài khoản. Vink chưa mở đăng nhập.").assertExists()
+        onNodeWithText("Mẫu này không kết nối tài khoản.").assertExists()
         onNodeWithTag("nav-close").performClick()
         assertSelection(TextRange(9), "after modal focus return")
         width = 900.dp

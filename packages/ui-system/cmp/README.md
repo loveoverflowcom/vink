@@ -60,8 +60,10 @@ WOFF2 Web (Gradle sao derivative đã pin vào `build/generated/preview-fonts`).
 và cách tái tạo có một owner tại [font assets](../../../apps/vink-web/assets/fonts/README.md).
 `FontTest` kiểm metadata/glyph và đo font qua Compose; `FontCaptureTest` giữ 24 ảnh đối chiếu
 typography/byline/reader ở light/dark, chữ 100/200% và sidecar `font-contexts.json`.
-Android/iOS chưa có pipeline
-TTF/OTF có provenance: dùng font hệ thống, ghi `UNSUPPORTED` cho tới khi có.
+Host chẩn đoán Android và iOS nạp cùng bộ TTF qua Compose Resources.
+`prepareDiagnosticFonts` đối chiếu SHA-256 từng tệp với provenance và đóng gói OFL.
+XcodeGen đưa thư mục tài nguyên vào app dùng framework tĩnh. Chỉ host chẩn đoán
+cấp font cho các mẫu. Xem [đối chiếu Web và CMP](../../../docs/design-system/cmp-parity.md).
 
 Lệnh: `cargo xtask ui-preview cmp build|run|verify` (xem [README UI system](../README.md)).
 Ảnh: `apps/vink-preview/cmp/build/captures/*.png` + `contexts.json` (density 1, font scale 1/2, theme hệ thống
