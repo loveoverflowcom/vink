@@ -61,7 +61,7 @@ Tab đi qua điều khiển theo thứ tự đó. Heading và status chỉ nhậ
 **Phân cấp.** Hồ sơ dùng hướng A một cột theo nhịp đọc. So với hướng B đặt danh tính
 ở cột bên, A giữ hành động và trạng thái “Chưa có tác phẩm công khai” trong cùng trục
 khi bút danh dài ở 200%. Bio dài đẩy bài xuống theo luồng đọc. Quyền xem đặt cạnh từng
-giá trị để chủ thấy tác động của lần sửa. Cách gom xác nhận khi lưu thuộc `SOC-OPEN-01`.
+giá trị để chủ thấy tác động của lần sửa. Chỉ xác nhận khi công khai từng mục.
 Form hồ sơ có CTA **Lưu**. Vùng địa chỉ mở tác vụ Handle với xác nhận và lệnh riêng.
 Mỗi trạng thái chỉ nhấn một hành động chính.
 
@@ -237,17 +237,14 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
 | Bio | `everyone` | Giữ điều khiển riêng. |
 | Ngày sinh đầy đủ | `self` khi được phép thu thập | `USER-01@r1 DEFERRED` là revision có hiệu lực. Chỉ hiện trường thu thập sau khi ngoại lệ `USER-01@r2` có hiệu lực. Khi đó công khai cả ngày/tháng/năm cần xác nhận chủ động gắn đúng giá trị và version. |
 | Danh sách và số Người theo dõi | `everyone` cho từng mục | Hai điều khiển độc lập. |
-| Danh sách và số Đang theo dõi | `self` cho cả cặp | Một nhóm segmented “Số lượng và danh sách” dưới nhãn Bạn đang theo dõi trong Quyền riêng tư, hai lựa chọn có biểu tượng khóa và quả địa cầu (#778). Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
+| Danh sách và số Đang theo dõi | `self` cho cả cặp | Một nhóm segmented “Số lượng và danh sách” dưới nhãn Bạn đang theo dõi trong Quyền riêng tư, dấu tích đứng trước lựa chọn đã lưu. Lời giải thích nêu cả số lượng và danh sách. Người có Đang theo dõi riêng tư vẫn có thể xuất hiện trong danh sách Người theo dõi công khai của người khác. |
 
-- **Interaction.** Chính chủ chọn “Chỉ mình tôi”/“Công khai” cạnh trường tương ứng, sau đó
-  commit theo luồng Lưu của Profile. Đang theo dõi yêu cầu xác nhận cả số và danh sách
-  trước khi đổi chiều; segmented giữ giá trị đã lưu qua Hủy, chờ ACK hoặc đối soát. Các mục còn
-  lại giữ luật đã có; phạm vi xác nhận khi mở lại những mục đó vẫn thuộc `SOC-OPEN-01`.
-  Cancel giữ nháp, trả focus về control mở xác nhận; khi tiếp tục chỉnh, bản nháp
-  vẫn khác dữ liệu đã lưu. ACK đổi quyền cập nhật own state và revalidate biểu diễn
-  công khai liên quan. Lỗi/xung đột giữ lựa chọn của đúng phiên. Khách và người khác
+- **Interaction.** Chính chủ đủ quyền đổi hai chiều từng mục Giới thiệu, danh sách Người theo dõi, số Người theo dõi và cặp Đang theo dõi. Chọn Chỉ mình tôi lưu ngay. Chọn Công khai mở hộp thoại xác nhận riêng cho mục đó. Hủy giữ nguyên quyền. Mọi lần ghi đều kiểm tra phiên bản hiện hành.
+  Radio giữ quyền đã lưu đến khi nhận kết quả. Hủy hoặc Escape trả focus về lựa chọn đã lưu.
+  Sau khi lưu, Web cập nhật hồ sơ của chủ và đọc lại các biểu diễn công khai liên quan.
+  Nếu xung đột, đọc quyền hiện tại và yêu cầu chọn lại. Khách và người khác
   nhận cùng biểu diễn cho giá trị private và chưa điền.
-- **Owner UI.** Dùng Select, Dialog và InlineNotice cho các quyền còn chỉnh được.
+- **Owner UI.** Dùng RadioGroup dạng segmented và Dialog theo [R3](../accounts/account-profile-design.md).
   Bộ chọn thay điều khiển quyền bằng thông tin preset công khai. Xem [LayoutSpec Compact](avatar-picker-design.md). Khóa tương thích trong wire và
   PostgreSQL theo [hợp đồng chuyển tiếp](../../../services/vink-app/contracts/http/v1/social-graph.md#chuyển-tiếp-avatar-preset-748).
 
@@ -404,7 +401,7 @@ vùng đã nêu. Các gate chỉ giữ phần phụ thuộc tương ứng.
 
 | Quyết định | Các phương án và hành vi | Phạm vi còn chờ |
 | --- | --- | --- |
-| `SOC-OPEN-01` · mở | A dùng chung dialog cho từng trường, ghi giá trị sắp lộ. B xác nhận cả lần lưu, liệt kê chính xác từng trường đã chọn công khai. Cả hai yêu cầu xác nhận chủ động với ngày sinh khi đủ gate. | `#privacy`: luồng self→everyone. |
+| `SOC-OPEN-01` · đã chọn A ngày 15/12/2026 | Xác nhận từng mục khi công khai, lưu ngay khi ẩn. | [Bố cục R3](../accounts/account-profile-design.md) |
 | `SOC-OPEN-02` · đã chốt A tại #290 r2 | A hoàn tất khi xác nhận thành công cả giữ gợi ý và nhập tên mới. B từng đề xuất đợi tên tự nhập được lưu mới hoàn tất. B là lịch sử; số lượt sau setup vẫn là 2. | `#handle`: triển khai/test cả giữ và đổi. |
 | `SOC-OPEN-03` · mở | A alias đã nghỉ vĩnh viễn không trở lại current. B chỉ chính Principal có thể dùng lại, tốn một lượt đổi thường sau setup. | `#handle`: giữ reclaim chưa mở; resolve alias và cấm tái cấp khác chủ áp trong cả hai. |
 | `SOC-OPEN-04` · đã chốt tại #748 | Preset công khai, tự nguyện. Chữ theo bút danh và biểu tượng trung tính tiếp tục làm fallback. | `#profile`/`#edit-profile`/`#privacy`: thực thi picker theo #762. Upload vẫn ngoài phạm vi. |

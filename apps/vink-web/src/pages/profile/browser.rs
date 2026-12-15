@@ -456,51 +456,37 @@ fn row_copy(policy: Policy) -> (&'static str, &'static str) {
         Policy::FollowersCount => ("Số lượng", "Số người theo dõi hiện trên trang tác giả."),
         Policy::Following => (
             "Số lượng và danh sách",
-            "Người bạn đang theo dõi. Đổi chiều nào cũng cần xác nhận.",
+            "Ai xem được số lượng và danh sách người bạn đang theo dõi.",
         ),
     }
 }
 
-/// The confirmation names the concrete result of narrowing (or, for Following, of either way).
-fn confirmation(policy: Policy, visibility: Visibility) -> (&'static str, String, &'static str) {
-    if policy == Policy::Following {
-        return if visibility == Visibility::Everyone {
-            (
-                "Công khai người bạn đang theo dõi?",
-                "Mọi người sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_owned(),
-                "Công khai",
-            )
-        } else {
-            (
-                "Ẩn người bạn đang theo dõi?",
-                "Chỉ bạn sẽ thấy số lượng và danh sách người bạn đang theo dõi.".to_owned(),
-                "Chuyển sang Chỉ mình tôi",
-            )
-        };
-    }
-    let (title, action) = match policy {
-        Policy::Bio => ("Ẩn giới thiệu?", "Ẩn giới thiệu"),
-        Policy::FollowersList => ("Ẩn danh sách người theo dõi?", "Ẩn danh sách"),
-        Policy::FollowersCount => ("Ẩn số người theo dõi?", "Ẩn số lượng"),
-        Policy::Following => unreachable!("handled above"),
-    };
-    (
-        title,
-        format!(
-            "Chuyển {} sang Chỉ mình tôi? Sau khi lưu, bạn chưa thể công khai lại trường này.",
-            Field::Policy(policy).label()
+fn disclosure(policy: Policy) -> (&'static str, &'static str) {
+    match policy {
+        Policy::Bio => (
+            "Công khai phần giới thiệu?",
+            "Mọi người sẽ thấy phần giới thiệu trên hồ sơ của bạn.",
         ),
-        action,
-    )
+        Policy::FollowersList => (
+            "Công khai danh sách người theo dõi?",
+            "Mọi người sẽ thấy danh sách những người theo dõi bạn. Quyền xem số lượng vẫn giữ nguyên.",
+        ),
+        Policy::FollowersCount => (
+            "Công khai số người theo dõi?",
+            "Mọi người sẽ thấy số người theo dõi bạn. Quyền xem danh sách vẫn giữ nguyên.",
+        ),
+        Policy::Following => (
+            "Công khai người bạn đang theo dõi?",
+            "Mọi người sẽ thấy cả số lượng và danh sách những người bạn đang theo dõi.",
+        ),
+    }
 }
 
 #[component]
 fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
     let field = Field::Policy(policy);
-    let following = policy == Policy::Following;
-    let proposed = RwSignal::new(None::<(Visibility, i64)>);
+    let proposed = RwSignal::new(None::<i64>);
     let committed = Memo::new(move |_| form.read(|e| policy.visibility(e.acked.policies)));
-    let locked = Signal::derive(move || !following && committed.get() == Visibility::Owner);
     let outstanding = Memo::new(move |_| {
         form.read(|e| {
             !matches!(
@@ -509,71 +495,44 @@ fn PolicyField(form: Form, policy: Policy) -> impl IntoView {
             )
         })
     });
-    let value = Signal::derive(move || {
-        if !following && (proposed.with(Option::is_some) || outstanding.get()) {
-            Visibility::Owner
-        } else {
-            committed.get()
-        }
-    });
     let cancel = move || {
         proposed.set(None);
         super::super::focus_recovery(choice_id(field.id(), committed.get_untracked()));
     };
-    let cancel_id = format!("{}-cancel", field.id());
-    let focus_id = cancel_id.clone();
-    let consequence_id = format!("{}-consequence", field.id());
-    let row_id = format!("{}-row", field.id());
-    let focus_row_id = row_id.clone();
+    let submit = move |visibility, version| {
+        form.change(|e| e.set_policy(policy, visibility, version));
+        form.pump();
+        super::super::focus_recovery(format!("{}-row", field.id()));
+    };
     let (label, help) = row_copy(policy);
-    Effect::new(move |_| {
-        if proposed
-            .get()
-            .is_some_and(|(visibility, _)| visibility == committed.get())
-        {
-            cancel();
-        }
-    });
+    let (title, context) = disclosure(policy);
     view! {
         <div class="vk-profile-setting-row focus-visible:outline-2 focus-visible:[outline-color:var(--vk-focus-ring)]"
-            id=row_id.clone() tabindex="-1"
-            role="group" aria-label=format!("Quyền riêng tư: {}",field.label())
-            on:keydown=move |ev|{
-                if ev.key()=="Escape" && proposed.with_untracked(Option::is_some) {
-                    ev.prevent_default();
-                    cancel();
-                }
-            }>
-            <PrivacySelect id=field.id() label help value locked
-                disabled=Signal::derive(move ||outstanding.get()||proposed.with(Option::is_some))
+            id=format!("{}-row",field.id()) tabindex="-1"
+            role="group" aria-label=format!("Quyền riêng tư: {}",field.label())>
+            <PrivacySelect id=field.id() label help value=committed disabled=outstanding
                 on_change=move |visibility|{
-                    if visibility != committed.get_untracked() && !locked.get_untracked() {
-                        proposed.set(Some((visibility, form.read(|e| e.acked.profile_version))));
-                        super::super::focus_recovery(focus_id.clone());
+                    if visibility != committed.get_untracked() && proposed.get_untracked().is_none() {
+                        let version = form.read(|e| e.acked.profile_version);
+                        match visibility {
+                            Visibility::Owner => submit(visibility, version),
+                            Visibility::Everyone => proposed.set(Some(version)),
+                        }
                     }
-                } following />
-            {move || proposed.get().map(|(visibility, version)| {
-                let (title, consequence, confirm_label) = confirmation(policy, visibility);
-                let refocus = focus_row_id.clone();
-                view! {
-                    <div class="grid min-w-0 gap-vk-2 rounded-vk-lg bg-vk-surface-container-high p-vk-4 text-vk-on-surface">
-                        <p id=consequence_id.clone() class="m-0 wrap-anywhere">
-                            <strong class="font-vk-role-label">{title}</strong>" "{consequence}
-                        </p>
-                        <div class="flex flex-wrap justify-end gap-vk-2">
-                            <Button id=cancel_id.clone() described_by=consequence_id.clone()
-                                variant=ButtonVariant::Text on_press=move |_|cancel()>"Hủy"</Button>
-                            <Button id=format!("{}-confirm",field.id()) described_by=consequence_id.clone()
-                                variant=ButtonVariant::Filled on_press=move |_|{
-                                    proposed.set(None);
-                                    form.change(|e| e.set_policy(policy, visibility, version));
-                                    form.pump();
-                                    super::super::focus_recovery(refocus.clone());
-                                }>{confirm_label}</Button>
-                        </div>
-                    </div>
-                }
-            })}
+                } />
+            <Dialog id=format!("{}-dialog",field.id()) open=Signal::derive(move || proposed.get().is_some())
+                title context dismiss=DismissPolicy::EscapeAndOutside on_dismiss=move |_| cancel()
+                actions=move || view! {
+                    <Button id=format!("{}-cancel",field.id()) variant=ButtonVariant::Tonal
+                        on_press=move |_| cancel()>"Hủy"</Button>
+                    <Button id=format!("{}-confirm",field.id()) variant=ButtonVariant::Filled
+                        on_press=move |_| {
+                            if let Some(version) = proposed.get_untracked() {
+                                proposed.set(None);
+                                submit(Visibility::Everyone, version);
+                            }
+                        }>"Công khai"</Button>
+                } />
             <Feedback form field />
         </div>
     }

@@ -164,7 +164,7 @@ cập nhật đã có của child. Điểm mở chỉ chặn hành vi khác nhau
 
 | ID | Phương án A | Phương án B | Trạng thái và phần việc bị ảnh hưởng |
 | --- | --- | --- | --- |
-| SOC-OPEN-01 | Dialog chung xác nhận từng trường, nêu giá trị sắp công khai | Cùng luồng gộp các thay đổi chủ đã chọn, liệt kê chính xác từng trường sắp công khai | `PRODUCT_OPEN` · #289/#292, chỉ luồng chuyển sang everyone. DOB luôn cần hành động xác nhận và USER-01@r2 có hiệu lực. |
+| SOC-OPEN-01 | Hộp thoại riêng cho mục sắp công khai | Đã chọn xác nhận từng mục, ẩn lưu ngay | Hướng sản phẩm ngày 15/12/2026, [SOC-PRIV-01](README.md#soc-priv-01). Ngày sinh vẫn hoãn. |
 | SOC-OPEN-02 | Xác nhận tường minh cả khi giữ gợi ý | Chờ lần đầu đặt tên riêng mới kết thúc setup | `PRODUCT_CONFIRMED` A theo lời chủ ở [#290 r2](https://github.com/loveoverflowcom/vink/issues/290), 18/11. #290 kiểm cả giữ và sửa tên rồi còn 2 lượt. |
 | SOC-OPEN-03 | Alias đã nghỉ vĩnh viễn không trở lại current | Chỉ chính Principal cũ được dùng lại, tính một lượt đổi bình thường sau setup | `PRODUCT_OPEN` · #290, chỉ lệnh/UX reclaim. Người khác vĩnh viễn không được cấp tên này. |
 | SOC-OPEN-04 | Avatar chữ theo phạm vi sản phẩm v1 | Upload có storage, thay/xóa ảnh gốc, thumbnails và quyền đọc bytes | `PRODUCT_CONFIRMED` · [#748](https://github.com/loveoverflowcom/vink/issues/748) chốt preset công khai tự chọn, có fallback hiện hành. Hai phương án trước được lưu để truy vết. #298 chỉ kích hoạt khi có quyết định cho upload. |

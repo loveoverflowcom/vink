@@ -1596,6 +1596,7 @@ mod tests {
             pen_name: own.pen_name,
             bio: own.bio,
             following_visibility: None,
+            confirmed_public_field: None,
             policies: own.policies,
         };
         assert_eq!(

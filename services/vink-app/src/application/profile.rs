@@ -166,9 +166,11 @@ pub struct SaveProfile {
     /// silent deletion.
     #[serde(deserialize_with = "Option::deserialize")]
     pub bio: Option<String>,
-    /// Required when changing the effective pair. The owner confirms this exact visibility.
+    /// Required when changing the effective pair. Only opening it needs a dialog.
     #[serde(default)]
     pub following_visibility: Option<Visibility>,
+    #[serde(default)]
+    pub confirmed_public_field: Option<String>,
     pub policies: ProfilePolicies,
 }
 

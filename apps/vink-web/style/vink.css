@@ -4511,8 +4511,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   display: grid;
   gap: var(--vk-space-2);
   min-inline-size: 0;
-  min-block-size: 56px;
-  padding: var(--vk-space-2) var(--vk-space-3) var(--vk-space-2) var(--vk-space-4);
+  min-block-size: calc(44px + 2 * var(--vk-space-3));
+  padding: var(--vk-space-3) var(--vk-space-4);
   border-radius: var(--vk-radius-sm);
   background: var(--vk-surface-container-low);
   align-content: center;
@@ -4543,14 +4543,22 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-profile-setting-row .vk-ui-group--segmented > legend { color: var(--vk-on-surface); }
 .vk-profile-setting-row .vk-ui-segmented__target:not(:has(:checked)) { background: var(--vk-surface-container-high); }
 .vk-profile-setting-row .vk-ui-segmented__target:hover:not(:has(:checked, :disabled)) { background: var(--vk-surface-container-highest); }
-/* Wide rows: the name on the left, the tiles at their own width on the right, on one line. */
-@container vk-profile-setting (min-width: 28rem) {
-  .vk-profile-setting-row .vk-ui-group--segmented { grid-template-columns: minmax(0, 1fr) max-content; }
-  .vk-profile-setting-row .vk-ui-group--segmented > legend { grid-row: 1; }
-  .vk-profile-setting-row .vk-ui-group--segmented > .vk-ui-segmented { grid-column: 2; grid-row: 1 / span 3; justify-self: end; }
-  .vk-profile-setting-row .vk-ui-segmented__target { flex: none; white-space: nowrap; }
+.vk-profile-setting-row .vk-ui-segmented__target { min-block-size: 44px; }
+.vk-profile-setting-row .vk-ui-segmented__check { order: -1; }
+.vk-profile-setting-row .vk-ui-segmented__target:not(:has(:checked)) .vk-ui-segmented__check { display: none; }
+.vk-profile-setting-row .vk-ui-dialog { inline-size: min(25rem, calc(100% - 2 * var(--vk-overlay-margin))); }
+.vk-profile-setting-row .vk-ui-dialog__title { text-wrap: balance; }
+.vk-profile-setting-row .vk-ui-dialog__actions .vk-ui-button { border-radius: var(--vk-radius-full); }
+.vk-profile-setting-row .vk-ui-dialog__actions .vk-ui-button--tonal {
+  background-color: var(--vk-surface-container-highest);
+  color: var(--vk-on-surface);
 }
-@container vk-profile-setting (max-width: 27.99rem) {
+@container vk-profile-setting (min-width: 31rem) {
+  .vk-profile-setting-row .vk-ui-group--segmented { grid-template-columns: minmax(0, 1fr) 18rem; align-items: center; }
+  .vk-profile-setting-row .vk-ui-group--segmented > legend { grid-row: 1; }
+  .vk-profile-setting-row .vk-ui-group--segmented > .vk-ui-segmented { grid-column: 2; grid-row: 1; }
+}
+@container vk-profile-setting (width < 31rem) {
   .vk-profile-setting-row .vk-ui-group--segmented { grid-template-columns: minmax(0, 1fr); }
   .vk-profile-setting-row .vk-ui-group--segmented > * { grid-column: 1; }
   .vk-profile-setting-row .vk-ui-group--segmented > .vk-ui-segmented { grid-row: auto; }

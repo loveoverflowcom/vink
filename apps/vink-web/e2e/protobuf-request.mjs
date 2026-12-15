@@ -68,7 +68,7 @@ export const SCHEMAS = {
   saveProfile: {
     1: ['principal_id', 'string'], 2: ['expected_version', 'int'], 3: ['pen_name', 'string'],
     4: ['bio', 'string'], 5: ['bio', () => null], 6: ['following_visibility', 'visibility'],
-    7: ['policies', POLICIES],
+    7: ['policies', POLICIES], 8: ['confirmed_public_field', 'string'],
   },
   // vink.product.publication.v1.FileAppealRequest
   fileAppeal: { 1: ['expected_decision_version', 'int'], 2: ['author_reason', 'string'] },

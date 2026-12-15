@@ -101,10 +101,11 @@ impl PgStore {
         if current.profile_version != command.expected_version {
             return Err(ProfileError::Stale(current.profile_version));
         }
-        if !current
-            .policies
-            .permits_change(command.policies, command.following_visibility)
-        {
+        if !current.policies.permits_confirmed_change(
+            command.policies,
+            command.following_visibility,
+            command.confirmed_public_field.as_deref(),
+        ) {
             return Err(ProfileError::DisclosurePending);
         }
         sqlx::query(

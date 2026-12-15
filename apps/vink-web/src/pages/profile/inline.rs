@@ -36,15 +36,20 @@ impl Policy {
 
     fn apply(self, command: &mut SaveProfile, visibility: Visibility) {
         let policies = &mut command.policies;
-        match self {
-            Self::Bio => policies.bio = visibility,
-            Self::FollowersList => policies.followers_list = visibility,
-            Self::FollowersCount => policies.followers_count = visibility,
+        let (target, key) = match self {
+            Self::Bio => (&mut policies.bio, "bio"),
+            Self::FollowersList => (&mut policies.followers_list, "followers_list"),
+            Self::FollowersCount => (&mut policies.followers_count, "followers_count"),
             Self::Following => {
                 policies.following_list = visibility;
                 policies.following_count = visibility;
                 command.following_visibility = Some(visibility);
+                return;
             }
+        };
+        *target = visibility;
+        if visibility == Visibility::Everyone {
+            command.confirmed_public_field = Some(key.into());
         }
     }
 }
@@ -330,6 +335,7 @@ impl Editor {
             pen_name: p.pen_name.clone(),
             bio: p.bio.clone(),
             following_visibility: None,
+            confirmed_public_field: None,
             policies: p.policies,
         };
         value.apply(&mut command);
@@ -601,6 +607,27 @@ mod tests {
         assert!(editor.start().is_none());
         editor.escape(Name);
         assert_eq!(editor.text(Name), latest.pen_name);
+    }
+
+    #[test]
+    fn each_disclosure_sends_only_its_own_confirmation() {
+        for (policy, field) in [
+            (Policy::Bio, "bio"),
+            (Policy::FollowersList, "followers_list"),
+            (Policy::FollowersCount, "followers_count"),
+        ] {
+            let mut profile = initial();
+            profile.policies.bio = Visibility::Owner;
+            profile.policies.followers_list = Visibility::Owner;
+            profile.policies.followers_count = Visibility::Owner;
+            let mut editor = Editor::new(profile.clone());
+            editor.set_policy(policy, Visibility::Everyone, profile.profile_version);
+            let command = editor.start().unwrap().command;
+            assert_eq!(command.confirmed_public_field.as_deref(), Some(field));
+            assert_eq!(command.following_visibility, None);
+            assert_eq!(policy.visibility(command.policies), Visibility::Everyone);
+            assert_eq!(editor.acked.policies, profile.policies);
+        }
     }
 
     #[test]

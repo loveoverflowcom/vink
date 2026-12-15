@@ -2054,15 +2054,15 @@ export async function standalone(page, {args, check, openPage}) {
   await privacyNavigation(page, { base, check, mode: 'csr' });
   await page.click('#profile-privacy-link');
   await page.waitFor(q('#profile-bio-policy-everyone[type=radio]'), 'CSR Privacy mounts the shared segmented radios');
-  await page.eval("document.querySelector('#profile-bio-policy-everyone').focus()");
-  await page.key('ArrowDown');
-  await page.waitFor("document.activeElement?.id==='profile-bio-policy-cancel'", 'CSR Cancel receives focus');
+  await page.eval("document.querySelector('#profile-following-visibility-self').focus()");
+  await page.key('ArrowUp');
+  await page.waitFor("document.activeElement?.id==='profile-following-visibility-cancel'", 'CSR Cancel receives focus');
   const ax=await page.send('Accessibility.getFullAXTree');
-  check(ax.nodes.some(node=>node.role?.value==='button' && node.name?.value==='Hủy' &&
-    node.description?.value?.includes('chưa thể công khai lại')), '#609 AX exposes the consequence at the focused button');
+  check(ax.nodes.some(node=>node.role?.value==='dialog' &&
+    node.description?.value?.includes('cả số lượng và danh sách')), 'AX exposes both facts in the dialog');
   await page.key('Escape');
   check((await read(page,'/api/v1/me/profile')).data.profile_version===author.data.profile_version,
-    '#609 Escape sends no privacy change in CSR');
+    'Escape sends no privacy change in CSR');
   await page.click('#privacy-back');
   await page.waitFor(q('#edit-profile-link'), 'CSR Back returns to Account');
   await page.click('#edit-profile-link');
@@ -2110,10 +2110,13 @@ export async function standalone(page, {args, check, openPage}) {
     're-entry sees the peer change made off route after the delayed ACK settles');
   await page.eval("document.querySelector('#profile-bio-policy-everyone').focus()");
   await page.key('ArrowDown');
-  await page.waitFor("Boolean(document.querySelector('#profile-bio-policy-confirm'))",'CSR reopens the privacy confirmation');
+  await page.waitFor("document.querySelector('#profile-bio-policy-self:checked:enabled') && !document.querySelector('#profile-bio-policy-dialog[open]')",
+    'hiding saves immediately and the setting remains editable');
+  await page.eval("document.querySelector('#profile-bio-policy-self').focus()");
+  await page.key('ArrowUp');
+  await page.waitFor(q('#profile-bio-policy-dialog[open]'), 'CSR confirms only the public direction');
   await page.click('#profile-bio-policy-confirm');
-  await page.waitFor("document.activeElement?.id==='profile-bio-policy-row' && document.querySelector('#profile-bio-policy-self')?.disabled",
-    'confirmation retains focus at the newly locked privacy row');
+  await page.waitFor(q('#profile-bio-policy-everyone:checked:enabled'), 'CSR publishes the bio after confirmation');
   await fill(page,'#profile-pen-name',author.data.pen_name);
   await page.key('Enter');
   await page.waitFor(`${q('#profile-pen-name-feedback')}?.textContent.includes('Đã lưu')`,

@@ -217,6 +217,7 @@ impl FromProto for SaveProfile {
             expected_version: required(pb.expected_version, "expected_version")?,
             pen_name: required(pb.pen_name, "pen_name")?,
             bio,
+            confirmed_public_field: pb.confirmed_public_field,
             following_visibility: pb
                 .following_visibility
                 .map(|raw| visibility(raw, "following_visibility"))

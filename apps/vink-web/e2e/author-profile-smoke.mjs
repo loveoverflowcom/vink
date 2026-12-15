@@ -575,6 +575,32 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
     'keyboard opens the top-level privacy settings from Account');
   await page.waitFor(q('#profile-followers-list'), 'owner privacy controls loaded');
   await profileSettingsLayouts(page, check, 'privacy', '#privacy-heading');
+  for (const part of ['list', 'count']) {
+    const id = '#profile-followers-' + part;
+    const key = 'followers_' + part;
+    const otherKey = part === 'list' ? 'followers_count' : 'followers_list';
+    await page.eval(`${q(id+'-everyone')}.focus()`);
+    await page.key('ArrowDown');
+    await page.waitFor(q(id+'-self:checked:enabled'), 'hide ' + part + ' immediately');
+    const hidden = await own(page);
+    check(hidden.policies[key] === 'self' && hidden.policies[otherKey] === 'everyone',
+      'hiding one Followers field preserves the other');
+    await page.eval(`${q(id+'-self')}.focus()`);
+    await page.key('ArrowUp');
+    await page.waitFor(q(id+'-dialog[open]'), 'confirmation opens for ' + part);
+    check(await page.eval(`(() => {
+      const cancel = ${q(id+'-cancel')};
+      const style = getComputedStyle(cancel);
+      return ${q(id+'-self')}.checked && cancel.classList.contains('vk-ui-button--tonal') &&
+        parseFloat(style.borderRadius) > 0 && style.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    })()`) && (await own(page)).profile_version === hidden.profile_version,
+      'a rounded tonal Cancel appears before any public write');
+    await page.click(id+'-confirm');
+    await page.waitFor(q(id+'-everyone:checked:enabled'), 'confirmation restores ' + part);
+    const shown = await own(page);
+    check(shown.policies[key] === 'everyone' && shown.policies[otherKey] === 'everyone',
+      'only the confirmed field changes');
+  }
   await page.click('#privacy-back');
   await page.waitFor(q('#profile-privacy-link'), 'Account restores the settings entry');
   await page.eval(`${q('#edit-profile-link')}.focus()`);
@@ -668,18 +694,19 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.eval("delete document.documentElement.dataset.theme");
   await page.viewport(320, 580);
   await page.eval("document.documentElement.style.fontSize='200%'");
-  await page.eval(`${q(BIO_PUBLIC)}.focus(); ${q(BIO_PUBLIC)}.scrollIntoView({block:'center'})`);
-  await page.key('ArrowDown');
-  await page.waitFor(`document.activeElement===${q(BIO_SCOPE+'-cancel')}`, 'confirmation starts at Cancel');
+  const followingScope = '#profile-following-visibility';
+  await page.eval(`${q(followingScope+'-self')}.focus()`);
+  await page.key('ArrowUp');
+  await page.waitFor(q(followingScope+'-dialog[open]'), 'public confirmation opens at 200%');
+  await page.eval(`${q(followingScope+'-cancel')}.focus()`);
   await page.key('Tab');
   await page.waitFor(`(() => {
-    const el=${q(BIO_SCOPE+'-confirm')}, r=el.getBoundingClientRect();
-    return document.activeElement===el && r.bottom<=${q('.vk-ui-bottom-nav')}.getBoundingClientRect().top+1 &&
-      el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    const el=${q(followingScope+'-confirm')}, r=el.getBoundingClientRect();
+    return document.activeElement===el && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
   })()`, 'Tab reaches the unobscured confirmation at 320px/200%');
   await page.capture('author-edit-short-viewport', {scenario:'privacy confirmation focused',textScale:200});
   await page.key('Escape');
-  await page.waitFor(`document.activeElement===${q(BIO_PUBLIC)} && ${q(BIO_PUBLIC)}.checked`, 'Escape cancels narrowing');
+  await page.waitFor(`document.activeElement===${q(followingScope+'-self:checked')}`, 'Escape keeps the pair private');
   await page.viewport(1280);
   await page.eval("document.documentElement.style.fontSize=''");
   await fill(page, BIO, 'Nháp trước khi về Tôi');
@@ -772,24 +799,14 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   check(await page.eval(`Boolean(
     ${control}.matches('fieldset[role="radiogroup"]') && ${control}.querySelector('legend') &&
     ${pub}.checked && !${priv}.checked &&
-    ${pub}.closest('label').querySelector('.vk-ui-segmented__icon [data-icon="public"]') &&
-    ${priv}.closest('label').querySelector('.vk-ui-segmented__icon [data-icon="lock"]') &&
+    !${control}.querySelector('.vk-ui-segmented__icon') &&
+    Math.abs(${pub}.closest('label').offsetWidth - ${priv}.closest('label').offsetWidth) <= 1 &&
     getComputedStyle(${pub}.closest('label').querySelector('.vk-ui-segmented__check')).visibility === 'visible' &&
     getComputedStyle(${priv}.closest('label').querySelector('.vk-ui-segmented__check')).visibility === 'hidden'
-  )`), 'segmented tiles lead with globe/lock and check only the stored value');
+  )`), 'equal tiles check only the stored value');
   await page.capture('r6-profile-privacy-segmented', {
     scenario:'#778 segmented privacy row focused by keyboard', requiredTargets:[BIO_SCOPE],
   });
-  await page.key('ArrowDown');
-  await page.waitFor(`${priv}.checked && document.activeElement === ${q(BIO_SCOPE+'-cancel')} &&
-    ${q(BIO_SCOPE+'-confirm')}?.checkVisibility()`, 'an arrow key picks Chỉ mình tôi and opens the confirmation at the row');
-  await page.key('Escape');
-  await page.waitFor(`!${q(BIO_SCOPE+'-confirm')} && document.activeElement === ${pub} && ${pub}.checked`,
-    'Escape cancels and restores focus to the stored choice without changing the policy');
-  await page.key('ArrowDown');
-  await page.waitFor(`${priv}.checked && ${q(BIO_SCOPE+'-confirm')}?.checkVisibility()`,
-    'the keyboard reopens only the draft narrowing warning');
-  check((await own(page)).policies.bio === 'everyone', 'choosing a value sends no durable update before Save');
   // Delay the other tab's broadcast refresh so that its first PUT really
   // reaches the server with a stale version. Its conflict GET passes the gate.
   const remoteRefresh=await holdAnswer(staleTab,'GET',API);
@@ -801,17 +818,22 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
     }
   };
   staleTab.cdp.listeners.push(watchPut);
-  await page.click(BIO_SCOPE+'-confirm');
-  await page.waitFor(`${q(BIO_SCOPE + '-lock [data-icon="lock"]')} && ${q(BIO_PRIVATE)}.checked && ${q(BIO_PRIVATE)}.disabled &&
-    ${q(BIO_PUBLIC)}.disabled && ${q(BIO_SCOPE)}.getAttribute('aria-describedby').includes('profile-bio-policy-lock')`,
-    'stored private policy stays visible, disabled and explained at its row');
+  await page.key('ArrowDown');
+  await page.waitFor(`${priv}.checked && !${priv}.disabled && !${q(BIO_SCOPE+'-dialog[open]')}`,
+    'hiding commits immediately without locking the row');
+  await page.eval(`${priv}.focus()`);
+  await page.key('ArrowUp');
+  await page.waitFor(`${priv}.checked && document.activeElement===${q(BIO_SCOPE+'-cancel')}`,
+    'the stored value remains checked while Cancel receives focus');
+  await page.key('Escape');
+  await page.waitFor(`document.activeElement===${priv} && ${priv}.checked`, 'Escape keeps the saved choice');
   const narrowed = await own(page);
   const widen = {principal_id:narrowed.principal_id, expected_version:narrowed.profile_version,
     pen_name:narrowed.pen_name, bio:narrowed.bio, policies:{...narrowed.policies, bio:'everyone'}};
   const refused = await page.eval(`fetch('${API}', {method:'PUT', headers:{'content-type':'application/json'},
     body:${JSON.stringify(JSON.stringify(widen))}}).then(async r => [r.status, (await r.json()).error?.field])`);
   check(refused[0] === 422 && refused[1] === 'policies' && (await own(page)).policies.bio === 'self',
-    'the real API independently rejects widening the stored locked policy');
+    'the real API independently rejects disclosure without explicit confirmation');
   await viewing.waitFor(`${q('#author-profile-heading')} && !${q('.vk-author-bio')}`, 'broadcast invalidates the previous public view');
   await viewing.eval(`window.revokedBioShown = false;
     new MutationObserver(records => {
@@ -849,7 +871,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await staleTab.waitFor(`${q(BIO+'-feedback')}?.textContent.includes('Đã lưu')`, 'bio commits independently of a remotely narrowed policy');
   check(staleWrites.length===2 && staleWrites[1].expected_version===staleWrites[0].expected_version+1 &&
     staleWrites[0].policies.bio==='everyone' && staleWrites[1].policies.bio==='self' &&
-    (await own(staleTab)).policies.bio==='self', 'real stale PUT rebases once, retaining the remotely locked key');
+    (await own(staleTab)).policies.bio==='self', 'real stale PUT rebases once, retaining the remotely hidden field');
   await remoteRefresh.finish(false,true);
   staleWrites.length = 0;
   await page.waitFor(`${q(BIO)}?.value==='Bản nháp còn ở tab kia'`,'peer refresh reached the new Bio before editing the same field');

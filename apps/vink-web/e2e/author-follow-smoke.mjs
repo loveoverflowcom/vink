@@ -696,7 +696,7 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
     await page.eval(`(${control}.querySelector('input:checked') ?? ${control}.querySelector('input')).scrollIntoView({block:'center'});
       ${control}.querySelector('input:checked').focus()`);
     await page.key(key);
-    await page.waitFor(q(select + '-confirm'), '#714 an arrow key on the segmented radios shows a separate confirmation');
+    if (key === 'ArrowUp') await page.waitFor(q(select + '-dialog[open]'), '#714 an arrow key on the segmented radios shows a separate confirmation');
   };
   const assertPrivate = async (tab, label) => {
     await tab.goto(base + profile);
@@ -723,7 +723,7 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
     requiredTargets: [select, select + '-cancel', select + '-confirm'],
   });
   await page.click(select + '-cancel');
-  await page.waitFor(option('self') + ' && !' + q(select + '-confirm') +
+  await page.waitFor(option('self') + ' && !' + q(select + '-dialog[open]') +
     ' && document.activeElement?.id === ' + JSON.stringify(select.slice(1) + '-self'),
     'Cancel keeps Privacy and restores focus to the stored choice');
 
@@ -763,9 +763,8 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
   check(await delayed.held() === 200, 'old public Profile response has already read the granted pair');
 
   await page.send('Page.bringToFront');
-  await choose('ArrowDown');
   const lost = await holdAnswer(page, 'PUT', api);
-  await page.click(select + '-confirm');
+  await choose('ArrowDown');
   check(await lost.held() === 200, 'real revocation commits before its ACK is lost');
   await lost.finish(true);
   await page.waitFor(option('self'), 'the profile CAS reconciles the lost acknowledgment');
