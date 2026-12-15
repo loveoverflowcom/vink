@@ -195,6 +195,9 @@ async function geometry(page, check) {
           const modes = document.querySelector('#saved-heading').getBoundingClientRect();
           const timeBox = time.getBoundingClientRect(), eventBox = label?.getBoundingClientRect();
           const authorBox = author.getBoundingClientRect();
+          const handle = author.querySelector('.vk-saved-byline__handle');
+          const handleFits = !handle || (handle.clientHeight <= parseFloat(getComputedStyle(handle).lineHeight) + 1
+            && handle.getBoundingClientRect().right <= authorBox.right + 1);
           const timeStyle = getComputedStyle(time), titleStyle = getComputedStyle(title);
           const separated = eventBox && (timeBox.left >= eventBox.right + 4 || timeBox.top >= eventBox.bottom);
           return {fits:document.scrollingElement.scrollWidth <= innerWidth + 1 && b.right <= innerWidth + 1,
@@ -202,6 +205,7 @@ async function geometry(page, check) {
             avatar:author.querySelector('.vk-ui-avatar').getBoundingClientRect().width <= 36,
             groupGap:row.getBoundingClientRect().top - modes.bottom,
             readingOrder:title.getBoundingClientRect().bottom <= authorBox.top && timeBox.top > authorBox.bottom,
+            handleFits,
             titleLarger:parseFloat(titleStyle.fontSize) > parseFloat(timeStyle.fontSize),
             metadataColors:{foreground:timeStyle.color, background:getComputedStyle(time.closest('.vk-saved-card')).backgroundColor},
             metadataSplit:!!separated && label.textContent === 'Đã lưu' &&
@@ -210,7 +214,7 @@ async function geometry(page, check) {
               !time.closest('a, button') && !time.hasAttribute('tabindex')};
         })()`);
         if (!(facts.fits && facts.sizing && facts.avatar && facts.groupGap >= 16 &&
-            facts.readingOrder && facts.titleLarger && facts.metadataSplit && facts.eventContext)) {
+            facts.readingOrder && facts.handleFits && facts.titleLarger && facts.metadataSplit && facts.eventContext)) {
           bad.push([width, theme, scale, facts]);
         }
         if ((width === 1440 && theme === 'light' && scale === 100) || (width === 390 && scale === 100) || (width === 320 && theme === 'dark' && scale === 200) ||

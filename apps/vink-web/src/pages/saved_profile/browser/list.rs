@@ -552,11 +552,11 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                             }
                                         }>{title}</a>
                                 </h3>
-                                <p class="vk-public-row__byline vk-saved-byline m-0">
+                                <p class="vk-public-row__byline vk-saved-byline">
                                     <vink_ui::Avatar name=initials.unwrap_or_default() image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
                                     <span class="vk-saved-byline__text">
                                         <span>{byline}</span>
-                                        {handle.map(|handle| view! { <span class="vk-saved-byline__handle">{handle}</span> })}
+                                        {handle.map(|handle| view! { <span class="vk-saved-byline__handle vk-ui-identity-handle">{handle}</span> })}
                                     </span>
                                 </p>
                                 <p class="vk-saved-row__meta">

@@ -104,7 +104,11 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   forced-colors và reduced motion. [Search R5 #621](../domains/discovery/search-design.md#delta-khám-phá-621)
   quy định search pill và trạng thái không tìm thấy tác phẩm.
 - Một hàng/thẻ dùng thể loại và ngày công khai đầu (ngày lịch thiết bị khi xác định được mốc đầu công khai), nhan đề,
-  trích đoạn và byline với avatar tròn. Dòng thông tin dùng tertiary.
+  trích đoạn và tên tác giả. Bút danh dùng chữ sans nhỏ hơn nhan đề, màu chữ trên nền
+  (`on-surface`) và avatar tròn 1,75 rem.
+  Khi phần nội dung thẻ rộng từ 32 rem, đặt thể loại và ngày ở trái, tác giả ở phải
+  trong một hàng dưới trích đoạn. Thẻ hẹp đưa thể loại và ngày lên trước nhan đề.
+  Giữ thứ tự Tab từ nhan đề đến liên kết tác giả. Ngày dùng màu chữ phụ, thể loại dùng màu tertiary.
 - [#603](https://github.com/loveoverflowcom/vink/issues/603) thay phần lọc Web của DQ-07/10.
   Cuối hàng tab Tất cả có một IconButton Standard dùng FilterList. Khi thiếu chỗ, nút xuống hàng
   sau nhóm tab. Mỗi link trong hai nhóm catalog chọn đúng một thẻ, giữ q, bỏ cursor và đóng

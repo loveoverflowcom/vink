@@ -2540,13 +2540,12 @@ fn WorkCardRow(
                     .filter(|s| vink_intl::timestamp_millis(s).is_some())
                     .map(|instant| view! { <vink_patterns::Timestamp class="vk-feed-date" context="Công khai lần đầu"
                         instant=instant.clone() mode=vink_patterns::TimeMode::Date /> });
-                let separate_metadata = primary_tag.is_some() && date.is_some();
                 #[cfg(feature = "browser")]
                 let author_return = work.work_id.clone();
                 // Placeholder labels are not author names: never mark them as search matches.
                 let author_text = (!author.neutral).then(|| highlighted_text(&author.name, &query));
                 let byline = view! {
-                    <div class="vk-public-row__byline [min-inline-size:0] [margin-block-start:var(--vk-space-4)]" on:click=move |_event| {
+                    <div class="vk-public-row__byline vk-card-author min-w-0" on:click=move |_event| {
                         #[cfg(feature = "browser")]
                         if following && super::is_primary_link_click(&_event)
                             && event_target::<leptos::web_sys::Element>(&_event)
@@ -2561,7 +2560,7 @@ fn WorkCardRow(
                 };
                 view! {
                     <div class="vk-public-row__card block text-start">
-                        <div class="vk-public-row__main flex flex-col [min-inline-size:0]">
+                        <div class="vk-public-row__main min-w-0">
                             // Heading first in the DOM (heading navigation, Tab: work → author).
                             <h2 class="vk-public-row__title m-0 [min-inline-size:0] wrap-anywhere" id=title_id>
                                 <a class="vk-public-row__link" href=href aria-labelledby=title_label on:click=move |_event| {
@@ -2575,9 +2574,8 @@ fn WorkCardRow(
                                 }>{highlighted_text(&work.title, &query)}</a>
                             </h2>
                             {(primary_tag.is_some() || date.is_some()).then(|| view! {
-                                <p class="vk-public-row__eyebrow -order-1 [margin:0_0_var(--vk-space-1)] wrap-anywhere">
+                                <p class="vk-public-row__eyebrow wrap-anywhere">
                                     {primary_tag.map(|tag| view! { <span class="vk-public-row__tag">{tag}</span> })}
-                                    {separate_metadata.then_some(" · ")}
                                     {date}
                                 </p>
                             })}
@@ -3088,7 +3086,7 @@ mod tests {
             "{home_html}"
         );
         assert!(
-            home_html.contains(" · ")
+            home_html.contains("vk-public-row__eyebrow")
                 && home_html.contains("datetime=\"2026-10-28T18:00:00Z\"")
                 && home_html.contains(">28/10/2026, 18:00 UTC</time>"),
             "DQ-08 first-public date renders on Tất cả SSR: {home_html}"

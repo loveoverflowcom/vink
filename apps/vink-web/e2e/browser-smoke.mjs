@@ -6139,6 +6139,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   // under both actual preferences set on Tôi, without an inline font-size override.
   await page.viewport(1440);
   await page.click(RAIL_ME);
+  await waitForPageAccount(page);
   await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-text input:checked')`, 'Tôi opens from the saved editor');
   try {
     for (const scale of [100, 150]) {
@@ -6167,14 +6168,15 @@ async function markdownLivePreviewAndFormatPicker(page) {
       }
       await page.viewport(1440);
       await page.click(RAIL_ME);
+      await waitForPageAccount(page);
       await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-text input:checked')`, 'return to Tôi from the saved Markdown draft');
     }
   } finally {
     if (await page.eval("location.pathname !== '/toi'")) {
       await page.viewport(1440);
       await page.goto(`${args.base}/toi`);
-      await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('#page-text input:checked')`, 'restore app text preference');
     }
+    await waitForPageAccount(page);
     await chooseTextSize(page, 100);
   }
 }

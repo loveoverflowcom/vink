@@ -5,7 +5,7 @@ use crate::{
     api,
     contract::{ApiError, AuthorProjection, SavedWorkRow},
     profile_return::{focus_return, remember_return},
-    ui::adapters::{author_image, author_name},
+    ui::adapters::{author_image, author_name, neutral_label},
 };
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
 use vink_ui::{
@@ -149,6 +149,7 @@ fn Section(
                                 Card::Work{work,title,author,at}=>{
                                     let (name,_)=author_name("",Some(&author));
                                     let image=author_image(Some(&author));
+                                    let neutral=neutral_label(Some(&author),false);
                                     let label=if recent {"Đã đọc"} else {"Đã lưu"};
                                     view! {
                                         <a class="vk-library-card" id=format!("{key}-open-{work}") href=format!("/tac-pham/{work}")
@@ -158,12 +159,18 @@ fn Section(
                                                 }
                                             }>
                                             <strong>{title}</strong>
-                                            <span class="vk-library-byline">
-                                                <Avatar name=name.clone() image=Signal::stored(image) size=AvatarSize::Small decorative=true />
-                                                <span>{name}</span>
+                                            <span class="vk-library-meta">
+                                                <span class="vk-library-byline" data-neutral=neutral.then_some("true")>
+                                                    <Avatar name=if neutral { String::new() } else { name.clone() }
+                                                        image=Signal::stored(image) size=AvatarSize::Small decorative=true />
+                                                    <span>{name}</span>
+                                                </span>
+                                                <span class="vk-library-time">
+                                                    <span aria-hidden="true">"·"</span>
+                                                    <vink_patterns::Timestamp instant=at class="vk-feed-date" context=label />
+                                                </span>
                                             </span>
                                             {(!recent).then(|| view! { <Icon name=IconName::Bookmark /> })}
-                                            <span class="vk-muted"><vink_patterns::Timestamp instant=at class="vk-feed-date" context=label /></span>
                                         </a>
                                     }.into_any()
                                 }

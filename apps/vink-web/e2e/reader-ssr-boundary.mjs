@@ -28,7 +28,18 @@ export async function readerBeforeHydration(page, { args, check }) {
     if (message.sessionId === page.sessionId && message.method === 'Fetch.requestPaused') held.add(message.params.requestId);
   };
   const flush = () => writeFileSync(join(dirname(args.state), 'reader-ssr-boundary.json'), JSON.stringify({ ...raw, current_phase: phase }, null, 2));
-  const noMutation = label => check(!raw.transport.some(r => r.phase === phase && /^(POST|PUT|PATCH|DELETE)$/.test(r.method)), label);
+  const writes = () => raw.transport.filter(r => r.phase === phase && /^(POST|PUT|PATCH|DELETE)$/.test(r.method));
+  const noMutation = label => check(writes().length === 0, label);
+  // The foreground member records one recent read once the Reader hydrates (#1117).
+  // No other write, including a replay of Send, is allowed in this phase.
+  const onlyRecentRead = async label => {
+    for (const deadline = Date.now() + 5000; writes()[0]?.response_status == null && Date.now() < deadline;) {
+      await sleep(50);
+    }
+    const [visit, ...extra] = writes();
+    check(visit?.method === 'POST' && visit.path === '/api/v1/me/recent-reads' &&
+      visit.response_status === 200 && extra.length === 0, label);
+  };
   const assertUnavailable = async () => check(await page.eval(`!(${READY}) &&
     document.querySelector('.vk-document')?.textContent.includes(${JSON.stringify(TEXT)}) &&
     !!document.querySelector('#reader-return[href]') &&
@@ -118,7 +129,7 @@ export async function readerBeforeHydration(page, { args, check }) {
         check(Object.values(composer).every(Boolean),
           'hydration retains the focused native draft and its selection, with collapsed Aa and no editor startup ' + JSON.stringify(composer));
       }
-      noMutation('hydration does not replay a pre-hydration click (' + holdMs + 'ms)');
+      await onlyRecentRead('hydration records one visit without replaying Send (' + holdMs + 'ms)');
       assertNoHydrationRead(raw.transport, phase, 'reader');
       raw.phases.push({ phase, injected_hold_ms: holdMs, hydrated: 'PASS', mutation_replay: 'none', fresh_reader_gets: 0,
         observation_after_hydration_ms: 300, ...(composer && { native_composer: composer }) });
@@ -175,7 +186,7 @@ export async function readerBeforeHydration(page, { args, check }) {
         await page.waitFor(READY + " && document.querySelector('#comments-mode')?.getAttribute('aria-busy')==='false' && !document.querySelector('#discussion-refresh')",
           'release of WASM hydrates the discussion', 120000);
         await sleep(300);
-        noMutation('WASM recovery does not replay pre-hydration clicks');
+        await onlyRecentRead('WASM recovery records one visit without replaying Send');
         assertNoHydrationRead(raw.transport, phase, 'reader');
         raw.phases.push({ phase, injected_hold_ms: holdMs, js_loaded: true, loader_entered: true,
           hydrated: true, mutation_replay: 'none', fresh_reader_gets: 0, observation_after_hydration_ms: 300 });
