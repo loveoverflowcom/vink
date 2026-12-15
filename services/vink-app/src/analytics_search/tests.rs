@@ -123,6 +123,29 @@ fn a_full_tally_drops_whole_samples_and_counts_them() {
     );
 }
 
+#[tokio::test]
+async fn retrying_the_same_batch_counts_lost_samples_once() {
+    let pool = PgPool::connect_lazy("postgres://localhost/scratch").unwrap();
+    pool.close().await; // Every flush fails without connecting.
+    let at = datetime!(2026-12-10 03:00 UTC);
+    let samples = SearchSamples::on();
+    samples.restore(Batch {
+        days: BTreeMap::from([(
+            day(at),
+            DayCounts {
+                dropped: 3,
+                ..DayCounts::default()
+            },
+        )]),
+        ..Batch::default()
+    });
+    let mut collector = SearchCollector::new(pool, samples, SearchSettings::default(), at);
+    collector.flush(false).await;
+    collector.flush(false).await;
+    collector.flush(true).await;
+    assert_eq!(collector.dropped_total, 3);
+}
+
 #[test]
 fn a_failed_flush_puts_the_batch_back_within_the_bound() {
     let samples = SearchSamples::on();
