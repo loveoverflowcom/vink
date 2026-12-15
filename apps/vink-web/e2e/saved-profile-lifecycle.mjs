@@ -93,7 +93,7 @@ async function libraryPages(page, { base, check, principal, records }) {
   for (const [width, height, theme, size] of [[1440,960,'light',4], [834,960,'dark',3], [390,844,'light',2]]) {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme = '${theme}';
-      scrollTo(0,0); ${row}.scrollTo({left:0,behavior:'instant'}); document.fonts.ready`);
+      scrollTo(0,0); document.fonts.ready`);
     await page.waitFor(at(0, size) + " && " + q('#recent-prev') + ".getAttribute('aria-disabled') === 'true'",
       '#1117 first page at ' + width);
     check(await page.eval(`document.scrollingElement.scrollWidth <= innerWidth + 1 &&
@@ -126,8 +126,12 @@ async function libraryPages(page, { base, check, principal, records }) {
       }
       check(await page.eval(`${q('#recent-next')}.getAttribute('aria-disabled') === 'true'`),
         '#1117 last page has no forward action at ' + width);
-      await page.click('#recent-prev');
-      await page.waitFor(at(Math.floor(14 / size) * size - size, size), '#1117 one page back');
+      // Return by the real controls before changing breakpoints. Resizing mid-list
+      // keeps the current snap target and is not a request to go to page one.
+      for (let offset = Math.floor(14 / size) * size - size; offset >= 0; offset -= size) {
+        await page.click('#recent-prev');
+        await page.waitFor(at(offset, size), '#1117 previous page starts at ' + offset);
+      }
     }
   }
   await page.viewport(1024, 900);
