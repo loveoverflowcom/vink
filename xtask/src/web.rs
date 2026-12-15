@@ -519,6 +519,7 @@ fn auth_web(
                 | IdentityPhase::AdminSystem
                 | IdentityPhase::AdminAnalytics { .. }
                 | IdentityPhase::Collections
+                | IdentityPhase::TaxonomyPlayground
                 | IdentityPhase::EvaluatorMessage => "native",
                 _ => "email-code",
             },
