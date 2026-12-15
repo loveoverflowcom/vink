@@ -560,6 +560,41 @@ async function checkBoardEnd(page, check, scene) {
 }
 
 // Keep the real pagination run separate from the zero/one-row provider examples.
+async function rankingWake(page, check, reads) {
+  const frames = 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
+  const hints = `document.dispatchEvent(new Event('visibilitychange'));
+    for (const event of ['focus','online','pageshow']) window.dispatchEvent(new Event(event));`;
+  await page.eval(`const target = document.querySelector('.vk-rep-board li:nth-child(75) a');
+    target.scrollIntoView({block:'center',behavior:'instant'});
+    target.focus({preventScroll:true}); ${frames}`);
+  const y = await page.eval('scrollY');
+  const stable = async () => y > 0 && await page.eval(`Math.abs(scrollY-${y}) <= 1 &&
+    document.activeElement === document.querySelector('.vk-rep-board li:nth-child(75) a') &&
+    ${rows} === 100 && !document.querySelector('.vk-rep-board [role=status], .vk-rep-board .vk-ui-skeleton')`);
+  await page.eval(hints + frames);
+  check(reads().length === 0 && await stable(), 'fresh wake keeps 100 rows, focus and scroll without reads');
+  const head = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
+  try {
+    await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+    check(await head.held() === 200 && await stable(), 'persisted pageshow refreshes silently');
+  } finally {
+    await head.finish(false, true);
+  }
+  await page.eval(frames);
+  check(reads().length === 1 && await stable(), 'same snapshot preserves pages two through five');
+  const offline = await holdAnswer(page, 'GET', '/api/v1/reputation/boards/rating/week');
+  try {
+    await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+    check(await offline.held() === 200, 'hold second head before transport failure');
+  } finally {
+    await offline.finish(true, true);
+  }
+  await page.eval(frames);
+  await page.eval(hints + frames);
+  check(reads().length === 2 && reads()[1].failed && await stable(), 'silent network failure backs off');
+  console.log('ranking wake ' + JSON.stringify({ rows: 100, scrollY: y, fresh: 0, restores: 2, failed: 1 }));
+}
+
 async function shortBoards(page, base, check) {
   let payload;
   let requests = 0;
@@ -567,7 +602,7 @@ async function shortBoards(page, base, check) {
     if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
     requests++;
     void page.send('Fetch.fulfillRequest', {
-      requestId: event.params.requestId, responseCode: 200,
+      requestId: event.params.requestId, responseCode: payload.state ? 503 : 200,
       responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
       body: Buffer.from(JSON.stringify(payload)).toString('base64'),
     });
@@ -597,6 +632,27 @@ async function shortBoards(page, base, check) {
         check(requests === before + 1, 'no append without a cursor');
       }
     }
+    // The final short fixture is Growth/month. Keep identity fixed while values change.
+    const restore = "window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))";
+    const author = payload.entries[0];
+    payload = { ...payload, snapshot: 'updated', entries: [
+      { ...author, pen_name: 'Bút danh mới', score: 1234, growth_tenths: 85 },
+      { ...author, handle: 'rep-other', pen_name: 'Khác' },
+    ] };
+    await page.eval(restore);
+    await page.waitFor(`${rows} === 2 && document.querySelector('.vk-rep-board dd').textContent === '1.234' &&
+      document.querySelector('.vk-rep-growth').textContent === '+8,5' &&
+      document.querySelector('.vk-rep-board li a').getAttribute('aria-label').includes('Bút danh mới')`,
+      'new snapshot updates existing author values');
+    payload = { ...payload, snapshot: 'reordered', entries: payload.entries.reverse() };
+    await page.eval(restore);
+    await page.waitFor(`document.querySelector('.vk-rep-board li a').pathname === '/@rep-other' &&
+      document.querySelector('.vk-rep-board li .vk-rep-board__rank').textContent === 'Hạng 1'`,
+      'rank follows reordered author');
+    payload = { state: 'disabled' };
+    await page.eval(restore);
+    await page.waitFor(`${rows} === 0 && document.querySelector('.vk-rep-board p')?.textContent === 'Xếp hạng chưa mở.'`,
+      'authoritative disabled response withholds old rows');
   } finally {
     page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
     await page.send('Fetch.disable');
@@ -780,6 +836,9 @@ export async function reputation(page, { args, check }) {
     const { nodes: termNodes } = await page.send('Accessibility.getPartialAXTree', { nodeId: termId });
     check(termNodes.some(node => !node.ignored && node.name?.value === 'Ấn'),
       'visually hidden desktop term stays exposed to assistive technology');
+    phase = 'rating-wake';
+    await rankingWake(page, check, () => reads('rating-wake'));
+    phase = 'rating';
     await rankingVisuals(page, args, check, 'rating');
     await assertRankingScrolledContext(page, check, 'Xếp hạng · Đánh giá cao', 'rating');
     await assertRankingKeyboard(page, check);

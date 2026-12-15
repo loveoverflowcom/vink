@@ -1,3 +1,5 @@
+#[cfg(any(feature = "browser", test))]
+mod state;
 use crate::contract::reputation::{Fault, Row};
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink};
@@ -50,7 +52,7 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
             </Show>
             <ol class="vk-rep-board__list" role="list" aria-label="Thứ hạng">
                 <For each=move || rows.get().into_iter().enumerate()
-                    key=|(_, row)| (row.handle.clone(), row.avatar.clone()) children=|(i, row)| {
+                    key=|(i, row)| (*i, row.handle.clone(), row.pen_name.clone(), row.avatar.clone(), row.score, row.growth_tenths) children=|(i, row)| {
                         let author = Author {
                             image: row.avatar.map_or_else(Default::default, |avatar| avatar.image(false)),
                             name: row.pen_name, key: Some(row.handle.clone()),
@@ -117,40 +119,31 @@ fn load(
     sentinel: NodeRef<leptos::html::Div>,
 ) -> Callback<()> {
     use crate::contract::reputation::Page;
-    use crate::read_lifecycle::{Intent, PageChain, ReadOwner};
+    use crate::read_events::{Hint, now, observe_lifecycle, visible};
+    use crate::read_lifecycle::Intent;
     use wasm_bindgen::{JsCast, closure::Closure};
 
-    let owner = StoredValue::new(ReadOwner::new((metric, calendar)));
-    let chain = StoredValue::new(PageChain::default());
-    let snapshot = StoredValue::new(String::new());
-    let expiry = RwSignal::new(None::<i64>);
+    let wall = || js_sys::Date::now() as i64;
+    let state = StoredValue::new(state::BoardState::new((metric, calendar)));
+    on_cleanup(move || state.update_value(|s| s.owner.dispose()));
     let flight = RwSignal::new(None);
     let request = move |intent: Intent| {
-        let cursor = (intent == Intent::Append)
-            .then(|| chain.with_value(|p| p.next_cursor.clone()))
-            .flatten();
-        let Some(ticket) = owner
-            .try_update_value(|owner| owner.begin(intent, cursor))
-            .flatten()
-        else {
-            return;
-        };
-        if intent != Intent::Append {
-            rows.set(Vec::new());
-            chain.set_value(PageChain::default());
-            more.set(false);
-            expiry.set(None);
+        if let Some(ticket) = state.try_update_value(|s| s.begin(intent)).flatten() {
+            if intent != Intent::Refresh {
+                status.set(Status::Loading);
+            }
+            flight.set(Some(ticket));
         }
-        status.set(Status::Loading);
-        flight.set(Some(ticket));
     };
-    let restart = move || request(Intent::Restart);
     request(Intent::Initial);
-    crate::read_events::observe(move || {
-        if crate::read_events::visible() {
-            restart();
+    let schedule = Trigger::new();
+    let wake = move |restored| {
+        schedule.notify();
+        if state.try_update_value(|s| s.hint(restored, visible(), now(), wall())) == Some(true) {
+            request(Intent::Refresh);
         }
-    });
+    };
+    observe_lifecycle(move |hint| wake(hint == Hint::HistoryRestored));
     Effect::new(move |_| {
         let Some(ticket) = flight.get() else { return };
         let mut path = format!("/api/v1/reputation/boards/{metric}/{calendar}?limit=20");
@@ -160,74 +153,34 @@ fn load(
         }
         leptos::task::spawn_local_scoped_with_cancellation(async move {
             let result = crate::api::reputation_get::<Page>(&path).await;
-            if !owner
-                .try_update_value(|o| o.finish(&ticket))
-                .unwrap_or(false)
-            {
-                return;
-            }
-            let append = ticket.intent == Intent::Append;
-            let result = result.and_then(|page| {
-                let ends_at =
-                    vink_intl::timestamp_millis(&page.period_ends_at).ok_or(Fault::Unavailable)?;
-                if page.board != metric
-                    || page.calendar != calendar
-                    || page.snapshot.is_empty()
-                    || page.entries.len() > 20
-                    || rows.with_untracked(Vec::len) + page.entries.len() > 100
-                    || page.entries.iter().any(|r| {
-                        (metric == "growth") != r.growth_tenths.is_some()
-                            || r.growth_tenths.is_some_and(|g| g < 0)
-                    })
-                {
-                    return Err(Fault::Unavailable);
+            state.try_update_value(|s| {
+                rows.try_maybe_update(|list| (s.finish(&ticket, result, list, now(), wall()), ()));
+                if more.get_untracked() != s.more {
+                    more.set(s.more);
                 }
-                if append && !snapshot.with_value(|s| s == &page.snapshot) {
-                    return Err(Fault::Stale);
+                if status.get_untracked() != s.status {
+                    status.set(s.status);
                 }
-                if chain.try_update_value(|c| {
-                    c.accept(
-                        &ticket,
-                        page.entries.iter().map(|r| r.handle.clone()),
-                        page.next_cursor.clone(),
-                    )
-                }) != Some(true)
-                {
-                    return Err(Fault::Unavailable);
-                }
-                snapshot.set_value(page.snapshot);
-                rows.update(|r| r.extend(page.entries));
-                more.set(page.next_cursor.is_some() && rows.with_untracked(Vec::len) < 100);
-                expiry.set(Some(ends_at));
-                Ok(())
+                flight.set(None);
             });
-            match result {
-                Ok(()) => status.set(Status::Ready),
-                Err(Fault::Stale) if append => restart(),
-                Err(error) => {
-                    // Only a transport failure leaves an otherwise qualified page available for retry.
-                    if error != Fault::Network || !append {
-                        rows.set(Vec::new());
-                        more.set(false);
-                        chain.set_value(PageChain::default());
-                    }
-                    status.set(Status::Failed(error));
-                }
-            }
         });
     });
+    // Re-arm both expiry and the sentinel after every flight, including a no-op refresh.
     Effect::new(move |_| {
-        if let Some(end) = expiry.get() {
-            let delay = (end as f64 - js_sys::Date::now()).clamp(1000.0, i32::MAX as f64);
-            if let Ok(timer) =
-                set_timeout_with_handle(restart, std::time::Duration::from_millis(delay as u64))
-            {
-                on_cleanup(move || timer.clear());
-            }
+        schedule.track();
+        if flight.with(Option::is_some) || !visible() {
+            return;
+        }
+        let Some(delay) = state.with_value(|s| s.delay(now(), wall())) else {
+            return;
+        };
+        let timeout = std::time::Duration::from_millis(delay.ceil().min(i32::MAX as f64) as u64);
+        if let Ok(timer) = set_timeout_with_handle(move || wake(false), timeout) {
+            on_cleanup(move || timer.clear());
         }
     });
     Effect::new(move |_| {
-        if status.get() != Status::Ready || !more.get() {
+        if flight.with(Option::is_some) || status.get() != Status::Ready || !more.get() {
             return;
         }
         let Some(node) = sentinel.get() else { return };
