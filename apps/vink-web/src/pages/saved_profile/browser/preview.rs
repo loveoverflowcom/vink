@@ -8,7 +8,9 @@ use crate::{
     ui::adapters::{author_image, author_name},
 };
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
-use vink_ui::{Avatar, AvatarSize, Button, ButtonVariant, Icon, IconName, Link, LinkVariant};
+use vink_ui::{
+    Avatar, AvatarSize, Button, ButtonVariant, Icon, IconButton, IconName, Link, LinkVariant,
+};
 use wasm_bindgen::{JsCast, closure::Closure};
 
 #[component]
@@ -124,7 +126,7 @@ fn Section(owner: StoredValue<VerifiedOwner>, recent: bool) -> impl IntoView {
                 None => view! { <crate::ui::PendingRead label="Đang tải danh sách…" /> }.into_any(),
                 Some(Err(_)) => view! {
                     <p role="alert">{format!("Chưa tải được mục {title}.")}</p>
-                    <Button variant=ButtonVariant::Tonal leading=IconName::Refresh on_press=move |_| retry.update(|n|*n+=1)>"Thử lại"</Button>
+                    <Button id=if recent {"recent-retry"} else {"preview-retry"} variant=ButtonVariant::Tonal leading=IconName::Refresh on_press=move |_| retry.update(|n|*n+=1)>"Thử lại"</Button>
                 }.into_any(),
                 Some(Ok(rows)) if rows.is_empty() => view! { <p class="vk-muted">{empty}</p> }.into_any(),
                 Some(Ok(rows)) => view! {
@@ -200,8 +202,10 @@ fn ScrollControls() -> impl IntoView {
     };
     view! {
         <span node_ref=probe hidden=move || !overflow.get()>
-            <Button variant=ButtonVariant::Tonal attr:aria-label="Trước" attr:aria-controls="recent-works" on_press=move |_| scroll(-1)>"‹"</Button>
-            <Button variant=ButtonVariant::Tonal attr:aria-label="Sau" attr:aria-controls="recent-works" on_press=move |_| scroll(1)>"›"</Button>
+            <IconButton id="recent-prev".to_owned() icon=IconName::ExpandMore label="Trước".to_owned()
+                controls="recent-works" on_press=move |_| scroll(-1) />
+            <IconButton id="recent-next".to_owned() icon=IconName::ExpandMore label="Sau".to_owned()
+                controls="recent-works" on_press=move |_| scroll(1) />
         </span>
     }
 }

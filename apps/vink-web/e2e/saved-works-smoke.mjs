@@ -338,7 +338,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.click('#password-login-submit');
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')}`, 'B returns to Lưu with B\'s own unsaved pair');
     const b = await readState(page);
-    check(b.body?.saved === false && !await page.eval(says('Đã lưu vào hồ sơ')),
+    check(b.body?.saved === false && !await page.eval(says('Đã lưu vào Tài khoản')),
       `#388 A → B: B never sees A's saved state (${JSON.stringify(b)})`);
 
     // Thấm keeps its own state and feedback beside Lưu (no regression of the shared control).

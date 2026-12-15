@@ -297,7 +297,11 @@ fn click(event: Event) {
             expected: href,
             id: heading.into(),
             entry: None,
-            fallback: String::new(),
+            fallback: if heading == "saved-profile-link" {
+                "saved-preview-heading".into()
+            } else {
+                String::new()
+            },
             source: Some(link.into()),
             scroll,
         });

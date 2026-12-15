@@ -51,6 +51,8 @@ mod tests {
     fn account_settings_headings_apply_to_screens_and_not_fragments_or_filters() {
         use crate::{account, pages::profile};
         for (href, heading) in [
+            (account::SAVED_HREF, "saved-heading"),
+            (account::SETTINGS_HREF, "account-settings-title"),
             (profile::EDIT_PATH, "edit-profile-heading"),
             (profile::PRIVACY_PATH, "privacy-heading"),
             (account::ACCOUNT_MANAGEMENT_HREF, "account-management-title"),
@@ -61,7 +63,9 @@ mod tests {
         for href in [
             profile::LEGACY_PRIVACY_HREF,
             "/toi",
-            "/toi#profile-privacy-link",
+            "/toi#settings-link",
+            "/toi#saved-profile-link",
+            "/toi?quan-ly=cai-dat#profile-privacy-link",
             "/toi?quan-ly=tai-khoan#account-deletion-link",
             "/?mode=ranking",
             "/?q=tho",

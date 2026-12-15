@@ -75,7 +75,7 @@ Tạo publication hợp lệ trên revision mới của một tác phẩm đang 
 
 ## Đọc gần đây trong Tài khoản
 
-[ACC-05](../../../../docs/domains/accounts/README.md#acc-05) dùng `/api/v1/me/recent-reads`.
+[ACC-05](../../../../../docs/domains/accounts/README.md#acc-05) dùng `/api/v1/me/recent-reads`.
 App xác thực phiên Product và yêu cầu đúng một `X-Vink-Expected-Principal` trùng với
 principal của phiên. Từ chối khách (401), sai principal hoặc bị đình chỉ (403), thiếu
 header hoặc có query (422). Mọi phản hồi đều `private, no-store`. Không có cursor hoặc

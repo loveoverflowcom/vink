@@ -1,7 +1,7 @@
 // HANDLE-03/04. One real account, two owner tabs and an isolated guest in Chrome.
 import { authorFixtureSql } from './author-fixtures.mjs';
 import { profileUnavailablePlacement } from './author-follow-smoke.mjs';
-import { fabricate, fill, openAccount } from './auth-smoke.mjs';
+import { fabricate, fill, openAccount, openSettings } from './auth-smoke.mjs';
 
 const field = '#author-handle';
 const submit = '#author-handle-submit';
@@ -67,12 +67,15 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor("!document.querySelector('.vk-account-hero .vk-pending-read')", 'own profile address read settled');
   check(await page.eval("!document.querySelector('#view-profile-link') && document.querySelectorAll('#edit-profile-link').length === 1 && !document.querySelector('.vk-account-profile-note')"),
     '#521/#718 before setup: one edit entry, no dead View profile link and no redundant address reminder');
+  await openSettings(page);
   await page.click('#profile-privacy-link');
   await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
     '#858 the privacy row focuses its screen heading');
   await page.eval('history.back()');
   await page.waitFor("location.pathname === '/toi' && document.activeElement?.id === 'profile-privacy-link'",
     '#521 Back restores focus to the settings row');
+  await page.click('#library-back');
+  await page.waitFor("document.activeElement?.id === 'settings-link'", 'return from Settings restores its entry');
   const unavailable = await holdAnswer(page, 'GET', '/api/v1/me/handle');
   await page.click('#edit-profile-link');
   check(await unavailable.held() === 200, 'the initial Handle read reached the real app');

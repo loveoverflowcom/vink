@@ -90,7 +90,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     await page.waitFor(q('#saved-profile-link') + ' && ' + q(section + ' [role=alert]'),
       '#1117 Saved stays available while Recent is unavailable');
     await resumeRecent();
-    await page.click(section + ' button:not([aria-controls])');
+    await page.click('#recent-retry');
     await page.waitFor(q('#recent-open-' + WORK), '#1117 retry loads the real foreground visit');
     check(await page.eval(`document.querySelectorAll('#recent-works li').length <= 15 &&
       document.querySelectorAll('#saved-preview li').length <= 3 &&
@@ -113,6 +113,20 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     check(await page.eval(`${q('#saved-profile-link')}.getAttribute('href') === ${JSON.stringify(path)}
       && !!${q('#preview-open-' + WORK)} && !${q('#page-appearance,#sign-out')}`),
       'Account and Reader use the same private destination, including before handle setup');
+    await page.eval(`${q('#recent-open-' + WORK)}.focus()`);
+    await page.key('Enter');
+    await page.waitFor(q('#reader-paper'), 'Recent opens Reader from the keyboard');
+    await page.eval('history.back()');
+    await page.waitFor(`document.activeElement?.id === 'recent-open-${WORK}'`,
+      'Recent rechecks order and restores the opened work on Back');
+    await page.click('#settings-link');
+    await page.waitFor(`document.activeElement?.id === 'account-settings-title' && ${q('#page-appearance')}`,
+      'Settings opens at the heading');
+    await page.capture('account-settings', {boundary:'real-reader-library',
+      requiredTargets:['#account-settings-title','#profile-privacy-link','#page-appearance','#sign-out']});
+    await page.click('#library-back');
+    await page.waitFor(`document.activeElement?.id === 'settings-link' && ${q('#saved-profile-link')}`,
+      'Back from Settings restores its entry');
     await page.click('#saved-profile-link');
     await page.waitFor(q(open), 'Account opens the actual membership');
   }
@@ -121,6 +135,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Profile');
   check(await page.eval(`!${q('#profile-modes,#saved-list')} && !!${q('#author-works-heading')}`),
     'public profile keeps Works and has no private tabs');
+  await page.capture('account-public-profile', {boundary:'real-reader-library',
+    requiredTargets:['#author-works-heading','#own-profile-edit-link']});
   await page.goto(base + legacy);
   await page.waitFor(`location.pathname + location.search === ${JSON.stringify(path)} && ${q(open)}`,
     'verified legacy link replaces the address with the private list');
@@ -262,7 +278,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await page.waitFor(`${STANDING} === 'active'`, '#389 current owner can sign out in the other tab');
     const watcher = await openPage();
     await watcher.goto(base + '/toi');
-    await watcher.waitFor(q('#settings-link'), '#389 same account in second tab');
+    await watcher.waitFor(q('#preview-open-' + WORK), '#389 same account has finished loading the preview');
     const stale = await holdAnswer(watcher, 'GET', LIST);
     await watcher.goto(base + path);
     check(await stale.held() === 200, '#389 real old-owner list response held in a second tab');

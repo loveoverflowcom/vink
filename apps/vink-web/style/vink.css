@@ -2474,6 +2474,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   justify-content: space-between; margin-block-end: var(--vk-space-3);
 }
 .vk-library-head h2 { margin: 0; }
+#recent-prev svg { transform: rotate(90deg); }
+#recent-next svg { transform: rotate(-90deg); }
 .vk-library-head button {
   min-inline-size: var(--vk-size-hit-target); min-block-size: var(--vk-size-hit-target);
   border-radius: var(--vk-radius-full); background: var(--vk-surface-container-high);
