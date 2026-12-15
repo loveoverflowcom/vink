@@ -15,8 +15,25 @@
 .vk-reader__header > .vk-ui-heading { margin: 0; overflow-wrap: anywhere; }
 .vk-reader__header > .vk-work-byline { justify-self: stretch; margin: var(--vk-space-2) 0 0; }
 .vk-work-card { container: vk-work-card / inline-size; }
-.vk-work-card > .vk-ui-heading { margin: 0 0 var(--vk-space-2); font-family: var(--vk-font-reading); overflow-wrap: anywhere; }
-.vk-work-card .vk-public-row__link { color: var(--vk-on-surface); }
+.vk-work-card > .vk-ui-heading { margin: 0 0 var(--vk-space-3); font-family: var(--vk-font-reading); overflow-wrap: anywhere; }
+.vk-work-card .vk-public-row__link { font: inherit; color: var(--vk-on-surface); }
+/* Keep the card treatment local to summaries, including the Preview WorkCard. */
+:is(.vk-card-author, .vk-work-card) .vk-ui-avatar { --vk-ui-avatar-size: 1.75rem; }
+:is(.vk-card-author, .vk-work-card) .vk-ui-byline__identity { gap: var(--vk-space-2); }
+:is(.vk-card-author, .vk-work-card) .vk-ui-byline__text {
+  flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--vk-space-2);
+}
+:is(.vk-card-author, .vk-work-card) .vk-ui-byline__name:not([data-blank], [data-neutral]) {
+  font-size: var(--vk-type-label-size); color: var(--vk-primary);
+}
+.vk-work-card .vk-work-byline { margin: 0; }
+@container vk-work-byline (width > 14rem) {
+  .vk-work-card .vk-work-byline__date { padding-inline-start: calc(1.75rem + var(--vk-space-2)); }
+}
+@container vk-work-card (width > 20rem) {
+  .vk-work-card .vk-work-byline { grid-template-columns: minmax(0, max-content) auto; align-items: center; column-gap: var(--vk-space-3); }
+  .vk-work-card .vk-work-byline__date { padding-inline-start: 0; }
+}
 /* DraftRow owns equal horizontal insets; its host groups the flat rows on one surface. */
 .vk-draft-row__link { container: vk-draft-row / inline-size; grid-template-columns: minmax(0, 1fr) auto; border-radius: var(--vk-radius-md); background: transparent; color: var(--vk-on-surface); text-align: start; text-decoration: none; }
 .vk-draft-row__open { display: inline-flex; color: var(--vk-primary); }

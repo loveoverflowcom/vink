@@ -474,6 +474,11 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       initials.selectNodeContents(avatar.querySelector('.vk-ui-avatar__initials'));
       const ink = initials.getBoundingClientRect();
       const excerpt = row.querySelector('.vk-public-row__excerpt').getBoundingClientRect();
+      const byline = row.querySelector('.vk-public-row__byline').getBoundingClientRect();
+      const name = row.querySelector('.vk-ui-byline__name');
+      const meta = eyebrow.getBoundingClientRect();
+      const main = row.querySelector('.vk-public-row__main').getBoundingClientRect();
+      const wide = main.width >= 32 * parseFloat(getComputedStyle(document.documentElement).fontSize);
       const expectedDate = time ? new Intl.DateTimeFormat('vi-VN', {}).format(new Date(time.dateTime)) : null;
       return {
         named: document.getElementById(row.querySelector('a').getAttribute('aria-labelledby')) === title,
@@ -482,17 +487,21 @@ export async function discoveryReading(page, { args, check, textContrast }) {
           && getComputedStyle(list).rowGap === '8px' && row.querySelectorAll('a a').length === 0,
         date: !!time && !time.closest('a') && time.textContent === expectedDate
           && getComputedStyle(eyebrow).color === expectedTertiary,
-        // R3/R4 (#336/#405): form tag · date above the title, then excerpt, then the byline; no chevron.
-        ordered: (eyebrow?.getBoundingClientRect().bottom ?? -Infinity) <= title.getBoundingClientRect().top + 1
+        ordered: (wide
+          ? meta.top >= excerpt.bottom + 11 && meta.right <= byline.left
+            && Math.abs((meta.top + meta.bottom) - (byline.top + byline.bottom)) <= 2
+          : meta.bottom + 7 <= title.getBoundingClientRect().top)
           && title.getBoundingClientRect().bottom <= excerpt.top + 1 && excerpt.height > 0
-          && excerpt.bottom <= row.querySelector('.vk-public-row__byline .vk-ui-byline__name').getBoundingClientRect().top + 1
+          && excerpt.bottom + 11 <= byline.top
+          && parseFloat(getComputedStyle(name).fontSize) < parseFloat(getComputedStyle(title).fontSize)
+          && getComputedStyle(name).color !== getComputedStyle(title).color
           && !row.querySelector('.vk-public-row__chevron'),
         diameter: circle.width, square: circle.width === circle.height,
         fits: initials.getClientRects().length === 1 && ink.left >= circle.left - 1 && ink.right <= circle.right + 1
           && ink.top >= circle.top - 1 && ink.bottom <= circle.bottom + 1,
       };
     })()`);
-    check(cardLayout.named && cardLayout.card && cardLayout.date && cardLayout.ordered && cardLayout.square && cardLayout.fits && Math.abs(cardLayout.diameter - 36 * scale / 100) < 1,
+    check(cardLayout.named && cardLayout.card && cardLayout.date && cardLayout.ordered && cardLayout.square && cardLayout.fits && Math.abs(cardLayout.diameter - 28 * scale / 100) < 1,
       '#308/#336/#405 separate bg-content card bo 20 gap 8, tertiary eyebrow with viewer-local first-public date, title and initials fit ' + [theme,width,scale,JSON.stringify(cardLayout)].join('/'));
     if (width === 320 && scale === 200) {
       const card = await page.eval(`(() => {
@@ -506,7 +515,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       })()`);
       check(
         card.ordered && card.overflow <= 1,
-        `320px / 200% ${theme}: enlarged R3 row stacks without overflow (${JSON.stringify(card)})`,
+        `320px / 200% ${theme}: enlarged card stacks without overflow (${JSON.stringify(card)})`,
       );
     }
     if ([320,390,834,1440].includes(width)) await page.capture('discovery-' + [theme,width,scale].join('-'), {

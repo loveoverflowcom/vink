@@ -54,7 +54,11 @@ Screen #author — /@handle
   khi rỗng dùng biểu tượng nét đơn sắc. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
 - **Bố cục.** Trên màn rộng, đặt Chỉnh hồ sơ và Cài đặt bên phải thông tin cá nhân.
   Đọc gần đây xem trước tối đa 15 trong 16 bài, chia trang 2, 3 hoặc 4 thẻ theo bề rộng.
-  Mỗi thẻ có nhan đề tối đa hai dòng, tác giả một dòng và thời gian tương đối.
+  Mỗi thẻ có nhan đề tối đa hai dòng. Cụm tác giả và thời gian cách nhan đề ít nhất
+  12 px ở Đọc gần đây và 8 px ở phần xem trước Đã lưu khi cỡ chữ là 100%.
+  Khi cụm rộng từ 11 rem, đặt bút danh một dòng và thời gian tương đối cùng hàng,
+  ngăn bằng dấu chấm giữa. Rút gọn tên dài bằng dấu ba chấm và giữ tên đầy đủ trong
+  liên kết. Khi hẹp hơn, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.
   Chỉ khi tràn mới hiện nút Trước và Sau không viền. Bấm nút hoặc vuốt để chuyển trang.
   Không tự chạy, không có Xem tất cả ở Đọc gần đây. Đã lưu là danh sách
   dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài có một liên kết
