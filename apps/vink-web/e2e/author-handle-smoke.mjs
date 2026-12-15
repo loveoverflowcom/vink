@@ -389,5 +389,10 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   // The guest checks foregrounded another tab. Restore the owner before password captures.
   await page.send('Page.bringToFront');
   await openAccount(page, base, 'active');
-  check(await page.eval(`document.visibilityState === 'visible'`), 'owner tab is visible after handle checks');
+  await page.waitFor(has('#library-retry') + ' && ' + has('#settings-link'),
+    'a retired profile with a live session keeps access to Settings');
+  check(await page.eval(`document.visibilityState === 'visible' &&
+    !document.querySelector('#saved-preview,#recent-works') &&
+    performance.getEntriesByType('resource').filter(e => new URL(e.name).pathname === '/api/v1/me/recent-reads').length <= 1`),
+    'retirement hides private rows without a session refresh loop');
 }

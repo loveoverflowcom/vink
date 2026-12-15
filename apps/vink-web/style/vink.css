@@ -2474,6 +2474,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   justify-content: space-between; margin-block-end: var(--vk-space-3);
 }
 .vk-library-head h2 { margin: 0; }
+#saved-profile-link { gap: var(--vk-space-1); min-block-size: var(--vk-size-hit-target); }
 #recent-prev svg { transform: rotate(90deg); }
 #recent-next svg { transform: rotate(-90deg); }
 .vk-library-head button {
@@ -3154,6 +3155,12 @@ a.vk-library-card:hover, .vk-library-head button:hover { background: var(--vk-su
   color: var(--vk-action-tonal-content);
   font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
   text-decoration: none;
+}
+#own-profile-edit-link { gap: var(--vk-space-2); }
+#own-profile-edit-link .vk-ui-icon {
+  flex: none;
+  inline-size: var(--vk-size-icon);
+  block-size: var(--vk-size-icon);
 }
 #own-profile-edit-link:hover,
 #follow-sign-in.vk-ui-link:hover {

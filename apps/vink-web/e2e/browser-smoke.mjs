@@ -890,11 +890,18 @@ class Page {
           };
           const preferenceSurface = '.vk-appearance-card';
           const surface = document.querySelector(preferenceSurface);
-          if (!surface) return null;
+          if (!surface) return {
+            prefix: 'hub', surface: bounds('#me'), main: bounds('.vk-main'),
+            heading: bounds('#me-title'),
+            account: bounds('#page-account'), identity: bounds('#page-account .vk-account-hero'),
+            avatar: bounds('#page-account .vk-ui-avatar'),
+            accountLabel: bounds('#page-account .vk-account-status h1'),
+            hasIllustration: Boolean(document.querySelector('#page-account .vk-account-illustration')),
+          };
           const surfaceStyle = getComputedStyle(surface);
           const region = surface.querySelector('.vk-appearance-region');
           const rows = [...region.querySelectorAll('.vk-appearance-row')];
-          return { prefix, surface: bounds('#me'),
+          return { prefix, surface: bounds('#me'), main: bounds('.vk-main'),
             accountMeasure: getComputedStyle(root).getPropertyValue('--vk-measure').trim(),
             preferences: {
               surface: bounds(preferenceSurface),
@@ -922,11 +929,6 @@ class Page {
                 };
               }),
             },
-            heading: bounds('#me-title'),
-            account: bounds('#page-account'), identity: bounds('#page-account .vk-account-hero'),
-            avatar: bounds('#page-account .vk-ui-avatar'),
-            accountLabel: bounds('#page-account .vk-account-status h1'),
-            hasIllustration: Boolean(document.querySelector('#page-account .vk-account-illustration')),
             appearanceHeading: bounds('#page-appearance-title'),
             choices: bounds('#me .vk-appearance-region'),
             group: bounds('#page-theme') };
@@ -2242,26 +2244,28 @@ async function textContrast(page, theme, surface = 'shell', targets) {
   check(pairs.every(p => p.exempt || p.ratio >= 4.5), `${theme} ${surface} text contrast >= 4.5 (min ${Math.min(...pairs.filter(p => !p.exempt).map(p => p.ratio)).toFixed(2)}; disabled controls exempt)`);
 }
 
-// Account and appearance remain aligned as a unit. The panel has a single scroller.
-function accountLayoutGeometry(context, scenario) {
+// Check the same column on both screens, excluding the reserved scrollbar gutter.
+function accountLayoutGeometry(context, hub, scenario) {
   const m = context.mePanel, near = (a, b) => Math.abs(a - b) <= 1;
   check(Boolean(m), `${scenario}: appearance geometry is present`);
   if (m.prefix === 'page') {
     const measure = parseFloat(m.accountMeasure) * parseFloat(context.fontSize);
     const width = Math.min(m.surface.contentWidth, measure);
-    check([m.account, m.identity].every(r => r && near(r.x, m.surface.contentLeft) && near(r.width, width)),
+    check(near(m.preferences.surface.width, width), `${scenario}: Settings respects the column measure`);
+    const identity = hub.mePanel;
+    check([identity.account, identity.identity].every(r => r && near(r.x, identity.surface.contentLeft) && near(r.width, width)),
       `${scenario}: account and identity share the surface axis and column measure`);
-    const inline = m.account.width >= 35 * parseFloat(context.fontSize);
+    const inline = identity.account.width >= 35 * parseFloat(context.fontSize);
     check(m.preferences.rows.every(row => row.inline === inline),
       `${scenario}: preference labels reflow for the column and text size`);
-    check(m.heading && m.accountLabel && near(m.heading.x, m.accountLabel.x) && near(m.heading.y, m.accountLabel.y) &&
-      near(m.identity.y, m.account.y) && near(m.account.y, m.surface.contentTop),
+    check(identity.heading && identity.accountLabel && near(identity.heading.x, identity.accountLabel.x) && near(identity.heading.y, identity.accountLabel.y) &&
+      near(identity.identity.y, identity.account.y) && near(identity.account.y, identity.surface.contentTop),
       `${scenario}: the title is inside the first account card`);
-    check(m.accountLabel.scrollWidth <= m.accountLabel.clientWidth + 1 &&
-      m.avatar?.width === 64 && m.avatar?.height === 64 && !m.hasIllustration,
-      `\${scenario}: the account name fits beside the prominent avatar without reserved artwork`);
+    check(identity.accountLabel.scrollWidth <= identity.accountLabel.clientWidth + 1 &&
+      identity.avatar?.width === 64 && identity.avatar?.height === 64 && !identity.hasIllustration,
+      `${scenario}: the account name fits beside the prominent avatar without reserved artwork`);
     if (context.width < 760) {
-      check(near(m.surface.x, 16) && near(m.surface.width, context.layoutWidth - 32),
+      check([m, identity].every(({main, surface}) => near(main.x, 0) && near(surface.x, 16) && near(surface.width, main.width - 32)),
         `${scenario}: narrow Tôi keeps one 16px gutter on both sides`);
     }
   } else {
@@ -2345,14 +2349,15 @@ async function preferenceSurfaces(page) {
   for (const theme of ['light', 'dark']) {
     await page.viewport(390, 844);
     await chooseTheme(page, theme, 'page-theme');
-    await page.waitFor(`document.querySelector('#account-session')?.dataset.standing === 'active' &&
-      document.querySelector('#page-account .vk-account-hero [data-kind=account]')?.dataset.initials === 'TT'`,
-    'confirmed Active account shows the real avatar initials');
     await page.eval(`document.querySelector('#page-theme input:checked').focus()`);
     await page.key('Space');
     await appearanceFocusContrast(page, theme);
     await page.capture(`r22-me-${theme}-selected-focus`);
     check(await appearanceRows(page, 'page'), `${theme}: page uses three compact native segmented groups with selection checks`);
+    await page.click('#library-back');
+    await page.waitFor(`document.querySelector('#account-session')?.dataset.standing === 'active' &&
+      document.querySelector('#page-account .vk-account-hero [data-kind=account]')?.dataset.initials === 'TT'`,
+    'confirmed Active account shows the real avatar initials');
     check(await page.eval(`document.querySelectorAll('#build-info').length === 0 &&
       document.querySelectorAll('main h1').length === 1 &&
       document.querySelector('#me').firstElementChild.id === 'page-account' &&
@@ -2523,7 +2528,7 @@ async function accountAppearance(page) {
     state: 'text-150-route-persisted',
     textScaleLane: 'app-appearance-control',
     requestedScene: { width: 1440, height: 900, scale: 150, theme: 'light' },
-    requiredTargets: ['#me-title', '#page-text'],
+    requiredTargets: ['#account-settings-title', '#page-text'],
     boundary: 'real-local-postgresql-with-fixture-identity',
   });
   await page.click('#page-text label:has([value="100"])');
@@ -3033,7 +3038,7 @@ async function adaptiveShell(page) {
   check(await page.eval(`location.pathname === '/ban-viet' && document.activeElement?.id === 'noi-dung'`), 'resize retains host route and focuses visible main');
   check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === 'Khám phá|Bàn viết|Tài khoản'`), 'mobile destination order is Khám phá, Bàn viết, Tài khoản');
   await page.click('.vk-ui-bottom-nav a[href="/toi"]');
-  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-theme')`, 'compact Tôi goes to canonical route');
+  await page.waitFor(`location.pathname === '/toi' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
 
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   await chooseTheme(page, 'system', 'page-theme');
@@ -3066,6 +3071,7 @@ async function adaptiveShell(page) {
   await page.click('#navigation-primary a[href="/"]');
   await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'storage-denied host keeps session text scale');
   await page.click(RAIL_ME);
+  await waitForPageAccount(page);
   await page.waitFor(`location.pathname === '/toi' && document.querySelector('#page-theme input:checked')?.value === 'dark' &&
     document.querySelector('#page-text input:checked')?.value === '150' &&
     document.querySelector('#page-rail input:checked')?.value === 'compact'`, 'storage-denied dark, 150% and compact rail survive client navigation');
@@ -3104,12 +3110,24 @@ async function adaptiveShell(page) {
           state: `${theme}-text${scale}`,
           requestedScene: { width, height, scale, theme },
           textScaleLane: 'app-appearance-control',
-          requiredTargets: ['#me-title', '#page-account', '.vk-appearance-card'],
+          requiredTargets: ['#account-settings-title', '#page-appearance', '.vk-appearance-card'],
           boundary: 'real-local-postgresql-with-fixture-identity',
         };
-        accountLayoutGeometry(await page.capture(`${width}-me-${theme}-text${scale}`, meMeta), `${width}px/${scale}% ${theme}`);
+        const settings = await page.capture(`${width}-me-${theme}-text${scale}`, meMeta);
+        await page.click('#library-back');
+        await page.waitFor("document.querySelector('#settings-link') && document.querySelector('.vk-library')", 'library present');
+        await page.eval('scrollTo(0, 0)');
+        const hub = await page.capture(`${width}-account-${theme}-text${scale}`, {
+          ...meMeta, requiredTargets: ['#me-title', '#page-account', '.vk-library'],
+        });
+        accountLayoutGeometry(settings, hub, `${width}px/${scale}% ${theme}`);
+        const hubOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
+          containers: ['.vk-me', '.vk-account', '.vk-account-status', '.vk-library'],
+        })));
+        check(hubOverflow.ok, `Account fits (${hubOverflow.reasons.join('; ')})`);
+        await waitForPageAccount(page);
         const meOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
-          containers: ['.vk-me', '.vk-account', '.vk-account-status', '.vk-appearance-card'],
+          containers: ['.vk-me', '.vk-account-settings', '.vk-appearance-card'],
         })));
         check(meOverflow.ok, `${width}px/${scale}% ${theme}: /toi has no unintended or hidden overflow (${meOverflow.reasons.join('; ')})`);
         check(await page.eval(`document.documentElement.scrollWidth <= innerWidth`), `${width}px/${scale}% ${theme}: no horizontal overflow`);
@@ -3160,11 +3178,11 @@ async function adaptiveShell(page) {
     scenario: 'shell-me-stress-200',
     requestedScene: { width: 320, height: 900, scale: 200, theme: 'dark' },
     textScaleLane: 'dom-override-geometry-only',
-    requiredTargets: ['#me-title', '.vk-appearance-card'],
+    requiredTargets: ['#account-settings-title', '.vk-appearance-card'],
   });
   check(await page.eval(`document.documentElement.scrollWidth <= innerWidth`), '320px / 200% stress text reflows without horizontal overflow');
   const stressOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({
-    containers: ['.vk-me', '.vk-account', '.vk-account-status', '.vk-appearance-card'],
+    containers: ['.vk-me', '.vk-account-settings', '.vk-appearance-card'],
   })));
   check(stressOverflow.ok, `320px / 200% stress: /toi has no clipped controls (${stressOverflow.reasons.join('; ')})`);
   check(await appearanceRows(page, 'page'), '320px / 200% stress: appearance controls keep whole Vietnamese labels and 48px targets');

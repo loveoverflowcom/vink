@@ -14,12 +14,15 @@ use vink_ui::{
 use wasm_bindgen::{JsCast, closure::Closure};
 
 #[component]
-pub(in crate::pages::saved_profile) fn Preview(owner: VerifiedOwner) -> impl IntoView {
+pub(in crate::pages::saved_profile) fn Preview(
+    owner: VerifiedOwner,
+    on_denied: Callback<()>,
+) -> impl IntoView {
     let owner = StoredValue::new(owner);
     view! {
         <div class="vk-library">
-            <Section owner recent=true />
-            <Section owner recent=false />
+            <Section owner on_denied recent=true />
+            <Section owner on_denied recent=false />
         </div>
     }
 }
@@ -74,7 +77,11 @@ async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
 }
 
 #[component]
-fn Section(owner: StoredValue<VerifiedOwner>, recent: bool) -> impl IntoView {
+fn Section(
+    owner: StoredValue<VerifiedOwner>,
+    recent: bool,
+    on_denied: Callback<()>,
+) -> impl IntoView {
     let session = Session::current();
     let (heading, title, empty, key) = if recent {
         (
@@ -105,7 +112,7 @@ fn Section(owner: StoredValue<VerifiedOwner>, recent: bool) -> impl IntoView {
                 return;
             }
             if matches!(answer, Err(ApiError::Unauthenticated | ApiError::Forbidden)) {
-                session.fence_profile();
+                on_denied.run(());
                 return;
             }
             result.set(Some(answer));

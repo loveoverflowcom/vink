@@ -87,6 +87,7 @@ struct ListOwner {
     actor: StoredValue<VerifiedOwner>,
     path: StoredValue<String>,
     session: Session,
+    on_denied: Callback<()>,
 }
 
 impl ListOwner {
@@ -108,7 +109,7 @@ impl ListOwner {
 
     fn fence(self, error: &ApiError) -> bool {
         if matches!(error, ApiError::Unauthenticated | ApiError::Forbidden) {
-            self.session.fence_profile();
+            self.on_denied.run(());
             return true;
         }
         false
@@ -425,13 +426,17 @@ fn keep_tail_focus(owner: ListOwner) {
 }
 
 #[component]
-pub(in crate::pages::saved_profile) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
+pub(in crate::pages::saved_profile) fn SavedList(
+    owner: VerifiedOwner,
+    on_denied: Callback<()>,
+) -> impl IntoView {
     let path = "/toi".to_owned();
     let list = ListOwner {
         state: RwSignal::new(List::new(owner.scope.clone())),
         actor: StoredValue::new(owner),
         path: StoredValue::new(path),
         session: Session::current(),
+        on_denied,
     };
     let state = list.state;
     let initial = Memo::new(move |_| state.with(|list| list.chain.pages == 0));

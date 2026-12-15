@@ -149,6 +149,7 @@ async function expiredDesk(page, {base, check, openPage}) {
     await desk.send('Network.setCookie', {name:cookie.name, value:cookie.value, url:base,
       path:'/', secure:true, httpOnly:true, sameSite:cookie.sameSite});
     await openAccount(desk, base, 'active');
+    await openSettings(desk);
     await chooseAppearance(desk, 'theme', 'dark');
     await desk.waitFor("document.documentElement.dataset.theme === 'dark'", 'active Desk fixture saves a member theme');
     const reads = captureRequest(desk, 'GET', '/api/v1/author/works');
@@ -545,6 +546,7 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
     await tab.waitFor(DARK_LARGE_COMPACT, 'cross-tab return to A restores A choices');
     await page.waitFor(DARK_LARGE_COMPACT, 'A reloads its choices without B theme');
     check((await account(page)).body.principal_id === principalA, 'real account A restores its theme, text and rail after B');
+    await openSettings(page);
     await chooseAppearance(page, 'theme', 'system');
     await chooseAppearance(page, 'text', 100);
     await chooseAppearance(page, 'rail', 'auto');
@@ -614,7 +616,7 @@ async function privacyNavigation(page, { base, check, mode }) {
   try {
     await page.viewport(390, 420);
     await navigationFrames(page, row, PRIVACY_PATH, heading, controls);
-    await page.eval(`${q(row)}.scrollIntoView({block:'center'}); ${q(row)}.focus({preventScroll:true})`);
+    await page.eval(`${q(row)}.scrollIntoView({block:'start',behavior:'instant'}); ${q(row)}.focus({preventScroll:true})`);
     await page.key('Enter');
     await expectTop();
     await page.waitFor(`Number.isFinite(window.settingsFrames?.readyFrameMs) && ${q(controls)}`, 'record the ready frame');
@@ -740,7 +742,7 @@ async function openManagement(page) {
 async function leaveManagement(page) {
   await page.click('#account-management-back');
   await page.waitFor(`location.pathname === '/toi' && location.search === '?quan-ly=cai-dat' && ${q('#sign-out')}`,
-    '#718 Back returns from Quản lý tài khoản to Tài khoản');
+    '#718 Back returns from Quản lý tài khoản to Cài đặt');
 }
 
 // #718: real read-only email, four honest placeholders and one real deletion link.
@@ -759,7 +761,7 @@ async function accountManagement(page, base, check, email) {
   const ui = '#account-email .vk-account-setting-value';
   await page.viewport(390, 420);
   await navigationFrames(page, row, path, heading, ui);
-  await page.eval(`${q(row)}.scrollIntoView({block:'center'}); ${q(row)}.focus({preventScroll:true})`);
+  await page.eval(`${q(row)}.scrollIntoView({block:'start',behavior:'instant'}); ${q(row)}.focus({preventScroll:true})`);
   check(emailRead.count() === 0, '#858 the private email is read only on entering management');
   await page.key('Enter');
   await page.waitFor(`location.pathname + location.search === '${path}' && ${settingsTop(heading, back)} &&
@@ -2076,7 +2078,9 @@ export async function standalone(page, {args, check, openPage}) {
   check((await read(page,'/api/v1/me/profile')).data.profile_version===author.data.profile_version,
     'Escape sends no privacy change in CSR');
   await page.click('#privacy-back');
-  await page.waitFor(q('#edit-profile-link'), 'CSR Back returns to Account');
+  await page.waitFor(q('#profile-privacy-link'), 'CSR Privacy returns to Settings');
+  await page.click('#library-back');
+  await page.waitFor(q('#edit-profile-link'), 'CSR Settings returns to Account');
   await page.click('#edit-profile-link');
   await page.waitFor(q('#profile-bio'), 'CSR edit page still owns the inline bio');
   await fill(page, '#profile-bio', 'Giới thiệu viết trên CSR');

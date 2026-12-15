@@ -48,14 +48,35 @@ pub(crate) fn Library(full: bool) -> impl IntoView {
     #[cfg(feature = "browser")]
     {
         let session = crate::account::Session::current();
+        // A live login may outlast access to the library. Fence all private rows
+        // immediately, then wait for an explicit retry if login confirms the same actor.
+        let refused = RwSignal::new(None);
+        let actor = move || {
+            session
+                .principal
+                .get()
+                .map(|id| (id, session.cookie_epoch().get()))
+        };
+        let blocked = Memo::new(move |_| refused.get().is_some_and(|key| Some(key) == actor()));
+        let on_denied = Callback::new(move |()| {
+            refused.set(untrack(actor));
+            session.fence_profile();
+        });
         return view! {
-            <For each=move || session.profile_scope.get().zip(session.principal.get())
+            <Show when=move || blocked.get() && session.profile_scope.with(Option::is_some)>
+                <div>
+                    <p role="alert">"Chưa xác nhận được quyền truy cập danh sách của bạn."</p>
+                    <vink_ui::Button id="library-retry" variant=vink_ui::ButtonVariant::Tonal
+                        leading=vink_ui::IconName::Refresh on_press=move |_| refused.set(None)>"Thử lại"</vink_ui::Button>
+                </div>
+            </Show>
+            <For each=move || session.profile_scope.get().zip(session.principal.get()).filter(|_| !blocked.get())
                 key=Clone::clone children=move |(scope,principal)| {
                     let owner = browser::VerifiedOwner {scope,principal};
                     if full {
-                        view! { <browser::SavedList owner /> }.into_any()
+                        view! { <browser::SavedList owner on_denied /> }.into_any()
                     } else {
-                        view! { <browser::Preview owner /> }.into_any()
+                        view! { <browser::Preview owner on_denied /> }.into_any()
                     }
                 }
             />
