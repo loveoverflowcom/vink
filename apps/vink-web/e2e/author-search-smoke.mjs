@@ -1,3 +1,4 @@
+import { holdAnswer } from './auth-browser-network.mjs';
 import { ledger, burst } from './profile-wake.mjs';
 // #295, #354, #566, #621, #622 and #704: real SSR, Chrome and native Identity against disposable PostgreSQL databases.
 import { writeFileSync } from 'node:fs';
@@ -874,7 +875,6 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   check(local.length === 3 && local[0].handles === 12 && local[1].handles === await page.eval(HAS_ROWS) - 12 &&
     local[2].handles === 1 && remote.length === 2 && remote.every(r => r.handles === 12),
     'append checks new rows, local Follow checks its target and a null broadcast rechecks all visible rows');
-  await mirror.send('Page.close');
   const ackGeometry = await page.eval(followGeometry);
   check(['x', 'y', 'width', 'height', 'row'].every(key => Math.abs(idleGeometry[key] - ackGeometry[key]) <= 1)
       && ackGeometry.status <= 1 && await page.eval(`${action}.closest('.vk-author-search__follow')
@@ -886,8 +886,28 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   check((await fetchInPage(page, SEARCH + '?q=' + encodeURIComponent(pen))).body === guest,
     'first viewer gets the same public JSON bytes, order and cursor as the guest');
 
+  // Hold a real full reply from before a second tab changes this edge.
+  const heldMembership = await holdAnswer(page, 'GET', '/api/v1/me/follows/membership');
+  await mirror.eval("const hint = new BroadcastChannel('vink-follow-changes'); hint.postMessage(null); hint.close()");
+  check(await heldMembership.held() === 200, 'unkeyed signal holds a real membership response');
+  const changeInMirror = async label => {
+    await mirror.send('Page.bringToFront');
+    await mirror.eval(`${action}.focus()`);
+    await enter(mirror);
+    await page.waitFor(`${action}?.textContent.trim() === '${label}'`, 'other tab updates this edge to ' + label);
+  };
+  try {
+    await changeInMirror('Theo dõi');
+  } finally {
+    await heldMembership.finish(false, true);
+  }
+  check(await page.eval(`${action}?.textContent.trim() === 'Theo dõi'`), 'late membership cannot undo the newer Unfollow');
+  await changeInMirror('Bỏ theo dõi');
+  await mirror.send('Page.close');
+  await page.send('Page.bringToFront');
+  const batches = await page.eval(membershipReads + '.length');
   await page.eval("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
-  await page.waitFor(membershipReads + '.length === 4 && ' + HAS_ROWS + ' === 12 && ' + action + "?.textContent.trim() === 'Bỏ theo dõi'",
+  await page.waitFor(membershipReads + '.length === ' + (batches + 1) + ' && ' + HAS_ROWS + ' === 12 && ' + action + "?.textContent.trim() === 'Bỏ theo dõi'",
     'simulated persisted pageshow renews the first page and membership');
   const own = await openOwnRow(page, base);
   const ownLink = q(row(own.handle));

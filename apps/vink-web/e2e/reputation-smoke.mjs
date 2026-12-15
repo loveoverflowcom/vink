@@ -596,6 +596,37 @@ async function rankingWake(page, check, reads) {
   console.log('ranking wake ' + JSON.stringify({ rows: 100, scrollY: y, fresh: 0, restores: 2, failed: 1 }));
 }
 
+// Explicit response fixtures for states not produced by the seeded score distribution.
+async function scoreFixtures(page, check) {
+  let payload = {score: 0};
+  const listener = event => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Fetch.requestPaused') return;
+    void page.send('Fetch.fulfillRequest', {
+      requestId: event.params.requestId, responseCode: payload.state ? 503 : 200,
+      responseHeaders: [{name: 'Content-Type', value: 'application/json'}],
+      body: Buffer.from(JSON.stringify(payload)).toString('base64'),
+    });
+  };
+  page.cdp.listeners.push(listener);
+  await page.send('Fetch.enable', {patterns: [{urlPattern: '*/api/v1/reputation/authors/rep-1'}]});
+  try {
+    await page.eval(burst);
+    await page.waitFor(value + " === '0'", 'fixture renders zero');
+    payload = {state: 'unavailable'};
+    await page.eval(burst);
+    await page.waitFor("document.querySelector('#profile-an-retry')", 'fixture temporary failure');
+    check(await page.eval(value + " === '0'"), 'fixture retains zero alongside retry');
+    payload = {state: 'disabled'};
+    await page.eval("document.querySelector('#profile-an-retry').focus()");
+    await page.key('Enter');
+    await page.waitFor("!document.querySelector('#profile-an') && document.activeElement.id === 'author-profile-heading'",
+      'fixture disabled hides the focused score and restores the heading');
+  } finally {
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+    await page.send('Fetch.disable');
+  }
+}
+
 async function shortBoards(page, base, check) {
   let payload;
   let requests = 0;
@@ -776,6 +807,8 @@ export async function reputation(page, { args, check }) {
     }
     await page.click('#profile-an-retry');
     await page.waitFor("!document.querySelector('#profile-an-retry') && helpNode.isConnected", 'score recovers in place');
+    phase = 'score-fixtures';
+    await scoreFixtures(page, check);
     phase = 'r7-long';
     await page.goto(base + '/@rep-4-tac-gia-co-handle-dai-kiem-thu');
     await page.waitFor(value + " === '1.010'", 'long-profile fixture scored');
