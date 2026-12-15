@@ -4546,13 +4546,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   inline-size: min(36rem, calc(100% - 2 * var(--vk-overlay-margin)));
   overflow: hidden;
   --vk-overlay-gutter: clamp(12px, 5cqi, 24px);
-  --vk-avatar-picker-height: min(88dvh, calc(100dvh - 2 * var(--vk-overlay-margin)));
+  --vk-avatar-picker-height: min(36rem, 88dvh, calc(100dvh - 2 * var(--vk-overlay-margin)));
 }
 #avatar-picker > .vk-ui-dialog__panel {
   grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0;
-  max-block-size: var(--vk-avatar-picker-height);
+  block-size: var(--vk-avatar-picker-height);
   padding: 0;
 }
 #avatar-picker-title {
@@ -4667,7 +4667,13 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   justify-items: center;
   gap: 12px 8px;
 }
+/* Reserve the last label even before hover, including wrapped names. */
+#avatar-grid {
+  --avatar-label-space: calc(3 * 1.2 * var(--vk-type-caption-size) + 10px);
+  padding-block-end: var(--avatar-label-space);
+}
 #avatar-grid .vk-ui-radio-tile {
+  scroll-margin-block-end: var(--avatar-label-space);
   position: relative;
   display: grid;
   place-items: center;
@@ -4683,7 +4689,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 }
 /* Selecting morphs the circle into a softly rounded square. The artwork fills the ring's inner
  * edge with no gap, so its corner radius is the ring's radius minus the 3px border. */
-#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 62px; }
+#avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { --vk-ui-avatar-size: 62px; border-radius: 50%; }
 #avatar-grid .vk-ui-radio-tile[aria-checked="true"] {
   border-color: var(--vk-primary);
   border-radius: var(--vk-radius-lg);
@@ -4772,7 +4778,15 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   #avatar-grid .vk-ui-radio-tile[aria-checked="true"] { border-color: Highlight; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #avatar-grid .vk-ui-radio-tile, #avatar-grid .vk-ui-radio-tile > .vk-ui-avatar { transition: border-radius var(--vk-duration-short) var(--vk-ease-spatial); }
+  #avatar-grid .vk-ui-radio-tile,
+  #avatar-grid .vk-ui-radio-tile > .vk-ui-avatar {
+    transition: border-radius var(--vk-duration-short) var(--vk-ease-emphasized),
+      border-color var(--vk-duration-short) var(--vk-ease-emphasized);
+  }
+  .vk-avatar-tile__check { animation: vk-avatar-check-in var(--vk-duration-short) var(--vk-ease-emphasized); }
+  @keyframes vk-avatar-check-in {
+    from { opacity: 0; transform: scale(0.8); }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .vk-avatar-preview__cookie[data-turned="true"] { transform: none; }

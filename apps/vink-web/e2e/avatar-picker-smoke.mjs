@@ -125,6 +125,31 @@ async function layouts(page, check, mode) {
     check(facts.fits && (facts.sheet === (width < 760)) && facts.singleRow && facts.filled && facts.singleLineActions &&
       facts.borderless && !facts.overflow,
       `avatar ${mode} compact layout ${width}px ${theme} ${scale}% ${JSON.stringify(facts)}`);
+    if (scale === 100) {
+      const before = await page.eval(`(() => {
+        const height = ${q(OPEN)}.offsetHeight;
+        [...document.querySelectorAll('#avatar-filters button')]
+          .find(chip => chip.textContent.includes('Nghệ thuật')).click();
+        return height;
+      })()`);
+      const art = tile('surreal-sky-door');
+      await page.waitFor(q(art) + ' && !' + q(tile(FIRST)), 'art filter narrows the grid');
+      const point = await page.eval(`(() => {
+        const r = ${q(art)}.getBoundingClientRect();
+        return {x:r.x+r.width/2, y:r.y+r.height/2};
+      })()`);
+      await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
+      check(await page.eval(`(() => {
+        const item = ${q(art)}, tip = getComputedStyle(item, '::after');
+        const scroll = ${q(OPEN + ' .vk-ui-dialog__content')};
+        const bottom = item.getBoundingClientRect().top + item.clientTop +
+          parseFloat(tip.top) + parseFloat(tip.marginTop) + parseFloat(tip.height);
+        return item.matches(':hover') && tip.content !== 'none' && ${q(OPEN)}.offsetHeight === ${before} &&
+          bottom <= scroll.getBoundingClientRect().bottom && scroll.scrollHeight <= scroll.clientHeight;
+      })()`), `art filter keeps dialog height and shows the last label without scrolling at ${width}px`);
+      await page.eval(q('#avatar-filters button') + '.click()');
+      await page.waitFor(q(tile(FIRST)), 'all samples restored');
+    }
     if (width !== 834) await page.capture(`avatar-${mode}-${width}-${theme}-${scale}`, {
       boundary:'Chrome + App + Identity + PostgreSQL',
       textScale:scale, textScaleLane:'dom-override-geometry-only', requiredTargets:[SAVE, '#avatar-cancel'],
@@ -207,10 +232,9 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   })()`, 'selected avatar morphs to a rounded square; the ring hugs the artwork with matching corners');
   await page.click('#avatar-filters > :nth-child(3) > button');
   check(await page.eval(`(() => {
-    const preview = ${q('#avatar-preview')}.textContent;
-    return preview.includes('Thư dán xi') && preview.includes('Chưa lưu') &&
-      preview.includes('Đang dùng: chữ cái') && ${q(SAVE)}.getAttribute('aria-disabled') !== 'true';
-  })()`), 'filter preserves the preview and its distinction from the applied avatar');
+    const preview = ${q('.vk-avatar-preview__meta')}.textContent.trim();
+    return preview === 'Thư dán xi' && ${q(SAVE)}.getAttribute('aria-disabled') !== 'true';
+  })()`), 'filter preserves only the preview name and keeps save enabled');
   await page.key('Escape');
   await closed(page);
   await page.waitFor("document.activeElement.id === 'avatar-entry'", 'Escape restores trigger focus');
@@ -370,7 +394,8 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await open(page);
   check(!(await own(page)).avatar_picker.legacy_notice && await page.eval(q(INFO) + ' !== null'),
     'acknowledgement is recorded and the public-avatar help stays available');
-  check(await page.eval(`${q('#avatar-preview')}.textContent.includes('Đang dùng') &&
+  const applied = (await own(page)).avatar_picker.current;
+  check(await page.eval(`${q('.vk-avatar-preview__meta')}.textContent.trim() === ${JSON.stringify(applied.name)} &&
     ${q(SAVE)}.getAttribute('aria-disabled') === 'true'`), 'reopening shows the committed avatar as current');
   await clearOpenPicker(page, check);
   console.log('AVATAR_NETWORK ' + JSON.stringify({mode, reader, pickerCold:cold, pickerWarm:warm}));
@@ -379,8 +404,7 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
 
 async function clearOpenPicker(page, check) {
   await page.click('#avatar-remove');
-  check(await page.eval(`${q('#avatar-preview')}.textContent.includes('Ảnh chữ cái') &&
-    ${q('#avatar-preview')}.textContent.includes('Chưa lưu') &&
+  check(await page.eval(`${q('.vk-avatar-preview__meta')}.textContent.trim() === 'Ảnh chữ cái' &&
     ${q(SAVE)}.getAttribute('aria-disabled') !== 'true'`), 'removal is previewed and enables explicit save');
   await page.click(SAVE);
   await closed(page);

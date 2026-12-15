@@ -21,7 +21,7 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   #avatar-public-info — icon info outlined cạnh tiêu đề, mở tooltip qua hover, focus hoặc nhấn
   #avatar-picker-scroll — cuộn riêng
     #avatar-conflict — hiện bản hiện hành và bản chọn, hai hướng xử lý
-    #avatar-preview — Avatar 64, tên, chủ đề, Đang dùng hoặc Chưa lưu, Bỏ ảnh
+    #avatar-preview — Avatar 64, tên, cảnh báo nếu mẫu đã ngừng phát hành, Bỏ ảnh
     #avatar-filters — Tất cả và các chip chủ đề, một hàng cuộn ngang không thanh cuộn, mép mờ và nút ‹ ›
     #avatar-grid — danh sách ô radio, skeleton hoặc lỗi + Thử lại
   #avatar-picker-actions — phản hồi lỗi khi cần, Hủy và Lưu
@@ -31,7 +31,10 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   và version cùng receipt. Dùng Avatar/ImageState, Dialog, Button và IconButton của UI System.
   FilterChip dùng kiểu chip Khám phá.
   RadioTile quản lý role, checked và tabindex, còn nội dung ô và lưới thuộc Chỉnh hồ sơ.
-- **Responsive.** Từ 760 px, overlay căn giữa. Dưới 760 px, sheet sát đáy. Chip luôn cuộn
+- **Responsive.** Từ 760 px, overlay căn giữa. Dưới 760 px, sheet sát đáy.
+  Dialog cao 36rem trong giới hạn 88dvh và lề màn hình, sheet cao 85dvh. Giữ chiều cao khi
+  tải, đổi chủ đề hoặc hết mẫu. Vùng giữa cuộn độc lập và chừa chỗ dưới hàng cuối cho tên
+  mẫu khi rê chuột hoặc focus bằng bàn phím. Chip luôn cuộn
   ngang một hàng và focus đưa chip vào khung nhìn, cách mép mờ. Hàng chip ẩn thanh cuộn của
   trình duyệt. Mép còn chip khuất mờ dần vào nền và có nút tròn ‹ hoặc › cuộn thêm khoảng ba phần
   tư khung; hết chip ở phía nào thì nút phía đó ẩn. Con lăn chuột cuộn hàng chip khi còn chip
@@ -45,14 +48,14 @@ và [#761](https://github.com/loveoverflowcom/vink/issues/761).
   nghịch đảo của UI System và giải thích việc hiển thị công khai trước khi lưu.
   Footer liền mặt nền. Bỏ ảnh dùng Text Button có icon, Lưu dùng Filled Button bo tròn theo
   token chung và có icon Check. Ảnh có viền công năng 1 px dùng on-surface với độ đậm 10%
-  sáng và 12% tối. Ô được chọn chuyển từ tròn sang vuông bo góc `radius-lg`: viền primary ôm sát ảnh, không khe; góc ảnh bằng góc viền trừ độ dày viền. Dấu chọn nằm ở góc dưới phải, tách khỏi viền bằng màu nền dialog. Chạm không hiện lớp tô vuông của trình duyệt.
+  sáng và 12% tối. Ô được chọn chuyển từ tròn sang vuông bo góc `radius-lg`: viền primary ôm sát ảnh, không khe; góc ảnh luôn bằng góc viền trừ độ dày viền trong suốt chuyển động. Dấu chọn nằm ở góc dưới phải, tách khỏi viền bằng màu nền dialog. Chạm không hiện lớp tô vuông của trình duyệt.
 - **Interaction.** Open focus vào tiêu đề, Tab giới hạn trong modal, Hủy/Escape/Back/scrim
   bỏ preview và trả focus. Bộ chọn thêm một mục lịch sử cùng URL để Back hoạt động cả khi mở
   trực tiếp Chỉnh hồ sơ. Khi đang lưu hoặc đối soát, đóng bị giữ lại. Chọn ô bằng click,
   touch, Space/Enter. Mũi tên và Home/End di chuyển focus. Chọn chủ đề không đổi preview.
   Mỗi ô có tên tiếp cận. Reduced motion tắt chuyển động khi đổi mẫu.
 - **Tải và lỗi.** Chỉ đọc catalogue khi mở picker. Skeleton có độ trễ 300 ms, lỗi đọc có
-  Thử lại. Bản đang xem có nhãn Chưa lưu và tên mẫu đang dùng nếu khác. Lưu chỉ bật khi có
+  Thử lại. Bản xem trước chỉ hiện tên và cảnh báo ngừng phát hành nếu có. Lưu chỉ bật khi có
   thay đổi, kể cả ý định bỏ ảnh. Khi đang lưu hoặc đối soát, spinner thay icon Check.
   Lỗi lưu giữ preview và hiện gần nút. Khi mất ACK, đối soát receipt trước khi xác nhận.
   Khi version đổi, chủ chọn lưu lại ảnh đang xem hoặc dùng bản hiện hành. Mẫu đã ngừng phát hành còn
