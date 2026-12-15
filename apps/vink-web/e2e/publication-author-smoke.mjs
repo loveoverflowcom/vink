@@ -1199,7 +1199,7 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   check(moved.status === 200, 'another tab saved the tags meanwhile');
   await wire.release();
   await waitPhase(author, 'conflict', 'a tag conflict');
-  check((await panelText(author)).includes('Thông tin tác phẩm (thẻ) đã đổi ở nơi khác') && (await countRevisions(author, work)) === rev0 && wire.count('POST', '/publication/request-public') === 0, 'a stale tag version is told apart from the text: its own wording, nothing written');
+  check((await panelText(author)).includes(`Thông tin bài viết (thẻ) đã đổi ở nơi khác (phiên bản ${moved.body.version})`) && (await countRevisions(author, work)) === rev0 && wire.count('POST', '/publication/request-public') === 0, 'a stale tag version is told apart from the text: its own wording, nothing written');
   await wire.close();
   await reopen(author);
   return { other };
