@@ -551,8 +551,9 @@ fn Editor(draft: Draft) -> impl IntoView {
             DocumentFormatDto::Default => {
                 title.with_untracked(|t| check_submission(t, SubmissionBody::Literal(&source)))
             }
+            // The App's rule (#1106): only a leading H1 names the work.
             DocumentFormatDto::Markdown => check_submission(
-                &vink_markdown_text::first_h1_projection(&source),
+                &vink_markdown_text::leading_h1_projection(&source),
                 SubmissionBody::Markdown(&source),
             ),
         }
@@ -1958,7 +1959,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         "Tiêu đề hiện tại sẽ được đưa vào đầu bài bằng dòng # nếu chưa có H1. Thao tác này lưu thẳng bản nháp và bật Live Preview."
                     }
                     Some(DocumentFormatDto::Default) => {
-                        "H1 đầu tiên (nếu có) sẽ dùng cho ô Tiêu đề riêng. Toàn bộ nội dung văn bản giữ nguyên; thao tác này lưu thẳng bản nháp."
+                        "Nếu bài bắt đầu bằng H1, Vink dùng H1 đó cho ô Tiêu đề riêng. Toàn bộ nội dung văn bản giữ nguyên; thao tác này lưu thẳng bản nháp."
                     }
                     None => "",
                 }
@@ -2004,7 +2005,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 <strong>"Tiêu đề sau chuyển đổi: "</strong>{title_label}
                             </p>
                             {p.title_too_long().then(|| view! {
-                                <p role="alert">"Tiêu đề sau chuyển đổi dài quá 200 ký tự. Hãy hủy và rút ngắn tiêu đề hoặc H1 đầu tiên trước khi đổi định dạng."</p>
+                                <p role="alert">"Tiêu đề sau chuyển đổi dài quá 200 ký tự. Hãy hủy và rút ngắn tiêu đề hoặc H1 mở đầu trước khi đổi định dạng."</p>
                             })}
                             <p class="vk-muted">{p.note}</p>
                             <pre class="vk-format-preview__source">{p.source}</pre>
@@ -2380,7 +2381,7 @@ fn render_draft_action_icon(icon: DraftActionIcon) -> AnyView {
 
 /// The draft PUT for exactly this text. A default document sends its separate title trimmed (the
 /// live input keeps what was typed) and the source bytes unchanged; Markdown carries its title in
-/// the first H1 of the source (#263).
+/// the leading H1 of the source (#1106).
 fn save_request(
     format: DocumentFormatDto,
     expected_version: i64,

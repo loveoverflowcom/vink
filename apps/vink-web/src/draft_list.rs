@@ -15,13 +15,15 @@ pub fn visible_drafts(drafts: &[DraftCard], query: &str, sort: DraftSort) -> Vec
     let query = search_key(query);
     let mut visible: Vec<_> = drafts
         .iter()
-        .filter(|draft| search_key(&display_title(&draft.title)).contains(&query))
+        .filter(|draft| {
+            search_key(&display_name(&draft.title, draft.label.as_deref())).contains(&query)
+        })
         .cloned()
         .collect();
     if sort == DraftSort::Title {
         visible.sort_by_cached_key(|draft| {
             (
-                search_key(&display_title(&draft.title)),
+                search_key(&display_name(&draft.title, draft.label.as_deref())),
                 draft.work_id.clone(),
             )
         });
@@ -37,6 +39,22 @@ pub fn display_title(title: &str) -> String {
         title.to_string()
     }
 }
+
+/// What the author's private lists show (#1106), exactly as the App's `name_key` searches and
+/// sorts it: the title, else the stored label, else “Bản nháp mới”. An unknown label (`None`)
+/// never invents text from the manuscript.
+pub fn display_name(title: &str, label: Option<&str>) -> String {
+    if !title.is_empty() {
+        title.to_string()
+    } else {
+        label
+            .filter(|label| !label.is_empty())
+            .unwrap_or(UNTITLED_DRAFT)
+            .to_string()
+    }
+}
+
+pub const UNTITLED_DRAFT: &str = "Bản nháp mới";
 
 pub use vink_intl::updated_at_label;
 
@@ -96,6 +114,7 @@ mod tests {
         DraftCard {
             work_id: id.into(),
             title: title.into(),
+            label: None,
             version: 2,
             updated_at: "2026-11-01T08:30:00Z".into(),
         }
@@ -119,9 +138,20 @@ mod tests {
             "a"
         );
         assert_eq!(
-            visible_drafts(&drafts, "chua dat ten", DraftSort::Recent)[0].work_id,
+            visible_drafts(&drafts, "ban nhap moi", DraftSort::Recent)[0].work_id,
             "c"
         );
+        // #1106: an untitled draft is found by its stored label, never by its manuscript.
+        let labelled = DraftCard {
+            label: Some("Mẹ về.".into()),
+            ..card("d", "")
+        };
+        assert_eq!(
+            visible_drafts(&[labelled], "me ve", DraftSort::Recent).len(),
+            1
+        );
+        assert_eq!(display_name("", Some("")), UNTITLED_DRAFT);
+        assert_eq!(display_name("Tên", Some("Mẹ về.")), "Tên");
         assert!(visible_drafts(&drafts, "biển", DraftSort::Recent).is_empty());
         assert_eq!(
             visible_drafts(&drafts, "", DraftSort::Title)[0].work_id,

@@ -1,9 +1,9 @@
 //! Private work summaries: one row per owned work, independent of draft existence.
 use super::{DraftError, Vink, drafts::SearchDrafts, ports::AuthorWorkStore};
 use crate::domain::{
-    document::Title,
+    document::{Label, Title},
     draft::DraftVersion,
-    draft_query::DraftSearch,
+    draft_query::{DraftSearch, name_key},
     ids::{PrincipalId, RevisionId, WorkId},
     work_view::count::ViewCount,
 };
@@ -13,6 +13,9 @@ use time::OffsetDateTime;
 pub struct AuthorWorkSummary {
     pub work_id: WorkId,
     pub title: Title,
+    /// The draft's stored label (#1106); `None` when unknown (no draft, or a row saved before
+    /// labels were stored).
+    pub label: Option<Label>,
     pub draft_version: Option<DraftVersion>,
     pub updated_at: OffsetDateTime,
     /// None means inconsistent/unknown state, never a guessed private/public state.
@@ -73,9 +76,13 @@ impl<S: AuthorWorkStore> Vink<S> {
         works.truncate(search.size());
         let next_cursor = more
             .then(|| {
-                works
-                    .last()
-                    .map(|w| search.cursor_after(w.work_id, w.title.as_str(), w.updated_at))
+                works.last().map(|w| {
+                    search.cursor_after(
+                        w.work_id,
+                        &name_key(&w.title, w.label.as_ref()),
+                        w.updated_at,
+                    )
+                })
             })
             .flatten();
         Ok(AuthorWorkPage { works, next_cursor })

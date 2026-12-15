@@ -3,6 +3,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555501",
       "title": "Mưa trên phố cũ",
+      "label": null,
       "draft_version": 2,
       "updated_at": "2026-12-02T03:00:00Z",
       "publication": {
@@ -32,6 +33,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555502",
       "title": "Gió mùa",
+      "label": null,
       "draft_version": 2,
       "updated_at": "2026-12-02T03:00:00Z",
       "publication": {
@@ -61,6 +63,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555503",
       "title": "Thư gửi mẹ",
+      "label": null,
       "draft_version": 2,
       "updated_at": "2026-12-02T03:00:00Z",
       "publication": {
@@ -85,6 +88,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555504",
       "title": "Bến đò",
+      "label": null,
       "draft_version": 2,
       "updated_at": "2026-12-02T03:00:00Z",
       "publication": {
@@ -109,6 +113,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555505",
       "title": "Bản nháp chưa đăng",
+      "label": null,
       "draft_version": 7,
       "updated_at": "2026-12-02T03:00:00Z",
       "publication": {
@@ -133,6 +138,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555506",
       "title": "Đêm trắng",
+      "label": null,
       "draft_version": 2,
       "updated_at": "2026-12-02T03:00:00Z",
       "publication": {

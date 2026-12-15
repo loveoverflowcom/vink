@@ -8,7 +8,8 @@ Title authority: [editor-title-authority.md](title-authority.md).
 | Thành phần | Vị trí | Mức | Ghi chú |
 | --- | --- | --- | --- |
 | Document `{format, source}`, `Title`, `TitledDocument` | `services/vink-app/src/domain/document.rs` | `core` | Một shape, không version; `asciidoc` = `DeferredFormat`. |
-| Trích H1 Markdown (CommonMark lõi, `pulldown-cmark` không extension) | `packages/markdown-text`, kiểm corpus tại `services/vink-app/src/domain/document/markdown.rs` | `core` | Corpus `tests/fixtures/title-authority/markdown.json` 30 ca chạy thật. |
+| Tên Markdown, nhãn tự suy và đổi tên (CommonMark lõi, `pulldown-cmark` không extension) | `packages/markdown-text` (`leading_h1_projection`, nhân chứng r2 `first_h1_projection`, `name`), kiểm corpus tại `services/vink-app/src/domain/document/markdown.rs` | `core` | Corpus `tests/fixtures/title-authority/{markdown,names,rename}.json` (30/29/16 ca) chạy thật. Quy tắc #1106 là đề xuất `@r3` `PENDING`. |
+| Nhãn đã lưu | `working_drafts.label`, migration `20270103110600_draft_label` | `persistence-api` | Ghi cùng CAS với title/document; `NULL` = hàng trước #1106. Khóa `desk_title_key` = tên → nhãn → “Bản nháp mới”. |
 | Một content hash | `services/vink-app/src/domain/revision.rs` | `core` | `vink-document-content`; golden vector Python. |
 | Save/CAS, capture snapshot, đọc public và gửi duyệt | `application/`, `persistence/{postgres,publication,discovery}.rs` | `persistence-api` | Title vật chất hóa trong cùng UPDATE với `document`. Cả hai format đi qua luồng kiểm duyệt revision. |
 | Migration cutover + backout chính xác | `migrations/20261122000000_canonical_document.sql`, `migrations-rollback/…down.sql` | `persistence-api` | Fail-closed khi còn revision cũ (lịch sử bất biến). |

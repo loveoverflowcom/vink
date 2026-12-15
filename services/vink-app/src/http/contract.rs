@@ -163,6 +163,8 @@ pub struct DraftList {
 pub struct DraftCard {
     pub work_id: String,
     pub title: String,
+    /// Only expose manuscript-derived text for an untitled card with a known label (#1106).
+    pub label: Option<String>,
     pub version: i64,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
@@ -171,9 +173,12 @@ pub struct DraftCard {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Draft {
     pub work_id: String,
-    /// Effective title: the separate title of a `default` document, or the first-H1 projection
-    /// of a `markdown` one (read-only). Empty means untitled; clients show "Chưa đặt tên".
+    /// Effective title: the separate title of a `default` document, or the leading-H1 projection
+    /// of a `markdown` one (read-only). Empty means untitled; clients then show `label`.
     pub title: String,
+    /// Label inferred from this exact source (#1106); empty when it has no visible text (clients
+    /// show "Bản nháp mới"). Never a title: it is not sent back and never names a revision.
+    pub label: String,
     pub version: i64,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
@@ -193,7 +198,7 @@ pub struct CreateDraftRequest {
 pub struct SaveDraftRequest {
     pub expected_version: i64,
     /// Required for `default` documents; must be absent (or `null`) for `markdown` ones, whose
-    /// title is derived from the first H1 (#263).
+    /// title is derived from the leading H1 (#263, #1106).
     #[serde(default)]
     pub title: Option<String>,
     pub document: DocumentData,
@@ -1301,6 +1306,11 @@ impl From<&DraftSummary> for DraftCard {
         Self {
             work_id: draft.work_id.to_string(),
             title: draft.title.as_str().to_string(),
+            label: draft
+                .label
+                .as_ref()
+                .filter(|_| draft.title.is_empty())
+                .map(|label| label.as_str().to_string()),
             version: draft.version.get(),
             updated_at: draft.updated_at,
         }
@@ -1312,6 +1322,7 @@ impl From<&WorkingDraft> for Draft {
         Self {
             work_id: draft.work_id.to_string(),
             title: draft.content.title().as_str().to_string(),
+            label: draft.content.label().as_str().to_string(),
             version: draft.version.get(),
             updated_at: draft.updated_at,
             document: draft.content.document().to_data(),
@@ -2207,6 +2218,7 @@ mod tests {
             work_id: WorkId::parse("01a18d55-f7bc-7158-96c1-a0f27ecc82b1").unwrap(),
             version: DraftVersion::FIRST,
             title: Title::parse("").unwrap(),
+            label: Some(crate::domain::document::Label::parse_stored("Mẹ về.").unwrap()),
             updated_at: AT,
         };
         assert_matches(
@@ -2215,6 +2227,15 @@ mod tests {
                 drafts: vec![DraftCard::from(&card)],
                 next_cursor: None,
             },
+        );
+        let named = DraftSummary {
+            title: title(),
+            ..card.clone()
+        };
+        assert_eq!(
+            DraftCard::from(&named).label,
+            None,
+            "a named card never carries manuscript text"
         );
         let search = crate::domain::draft_query::DraftSearch::parse(
             crate::domain::ids::PrincipalId::parse("11111111-1111-4111-8111-111111111111").unwrap(),

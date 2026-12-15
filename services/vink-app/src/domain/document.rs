@@ -9,8 +9,13 @@
 //! The format decides who owns the title ([`TitledDocument`]):
 //! - [`DocumentFormat::Default`]: a separate, explicit title; the body is literal text and a
 //!   leading `#` is never read as Markdown.
-//! - [`DocumentFormat::Markdown`]: the title is the first H1 of the CommonMark AST
-//!   ([`markdown::first_h1_projection`]); there is no writable title field.
+//! - [`DocumentFormat::Markdown`]: the title is the H1 that opens the document as its first
+//!   top-level block ([`markdown::leading_h1_projection`], #1106); there is no writable title field.
+//!   Content stored under the r2 rule (first H1 anywhere, [`markdown::first_h1_projection`]) keeps
+//!   its stored title on read; every new save uses the leading rule.
+//!
+//! While the title is empty, a [`Label`] inferred from the same format and source names the work
+//! in private lists and search. It is never a title.
 //!
 //! AsciiDoc is `DEFERRED`: the name is recognized only to refuse it explicitly.
 
@@ -21,6 +26,10 @@ pub use excerpt::public_excerpt;
 
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
+use unicode_segmentation::UnicodeSegmentation;
+use vink_markdown_text::name::{
+    LABEL_MAX_CHARS, LABEL_MAX_GRAPHEMES, literal_label, markdown_label,
+};
 
 /// Content budget in Unicode scalar values after NFC, line breaks (`\n`, `\r`) excluded.
 pub const MAX_DOCUMENT_CHARS: usize = 200_000;
@@ -221,6 +230,83 @@ fn is_forbidden_in_title(c: char) -> bool {
     c.is_control() || c == '\u{2028}' || c == '\u{2029}'
 }
 
+/// What a private list shows for an untitled draft whose source has no visible text.
+pub const UNTITLED_DRAFT: &str = "Bản nháp mới";
+
+/// The label inferred from a document while its title is empty (#1106): the opening heading, the
+/// first line of a stanza or the first sentence, at most 64 grapheme clusters. A display and search
+/// projection only: never a title, never written into the source, the hash, history or the title
+/// of a submitted revision. Empty when the source has no visible text.
+/// ```compile_fail
+/// use vink_app_core::domain::document::Label;
+/// let label = Label("Tên giả".into());
+/// ```
+/// Lawful twin: a label is derived from a document, or checked when read back from storage.
+/// ```
+/// use vink_app_core::domain::document::{Document, DocumentFormat, Label};
+/// let poem = Document::new(DocumentFormat::Markdown, "Mẹ về. Căn nhà lại sáng.").unwrap();
+/// assert_eq!(Label::of(&poem).as_str(), "Mẹ về.");
+/// assert_eq!(Label::parse_stored("Mẹ về.").unwrap(), Label::of(&poem));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Label(String);
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LabelError {
+    #[error("label is not trimmed NFC single-line text")]
+    NotCanonical,
+    #[error(
+        "label exceeds {LABEL_MAX_GRAPHEMES} grapheme clusters or {LABEL_MAX_CHARS} characters"
+    )]
+    TooLong,
+}
+
+impl Label {
+    pub fn of(document: &Document) -> Self {
+        Self(match document.format() {
+            DocumentFormat::Default => literal_label(document.source()),
+            DocumentFormat::Markdown => markdown_label(document.source()),
+        })
+    }
+
+    /// A stored projection must already be canonical; anything else is drift, never repaired.
+    pub fn parse_stored(raw: &str) -> Result<Self, LabelError> {
+        let canonical = raw.trim() == raw
+            && raw.nfc().eq(raw.chars())
+            && !raw.chars().any(|c| is_forbidden_in_title(c) || c == '\t');
+        if !canonical {
+            return Err(LabelError::NotCanonical);
+        }
+        if raw.graphemes(true).count() > LABEL_MAX_GRAPHEMES
+            || raw.chars().count() > LABEL_MAX_CHARS
+        {
+            return Err(LabelError::TooLong);
+        }
+        Ok(Self(raw.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// The name a private list shows: the author's title, else the stored label, else
+/// [`UNTITLED_DRAFT`]. `label` is `None` while a row written before #1106 has no stored label yet.
+pub fn display_name<'a>(title: &'a Title, label: Option<&'a Label>) -> &'a str {
+    if !title.is_empty() {
+        title.as_str()
+    } else {
+        label
+            .map(Label::as_str)
+            .filter(|label| !label.is_empty())
+            .unwrap_or(UNTITLED_DRAFT)
+    }
+}
+
 /// A document paired with the title its format authorizes. This is the only constructor of that
 /// pair, so source and title cannot drift apart within one save, revision or read.
 ///
@@ -250,11 +336,11 @@ pub struct TitledDocument {
 pub enum TitleAuthorityError {
     #[error("title: {0}")]
     Title(#[from] TitleError),
-    #[error("first H1 in document.source: {0}")]
+    #[error("leading H1 in document.source: {0}")]
     MarkdownHeading(#[source] TitleError),
     #[error("a default document needs its separate title")]
     MissingTitle,
-    #[error("a markdown document takes its title from its first H1; a separate title is refused")]
+    #[error("a markdown document takes its title from its leading H1; a separate title is refused")]
     TitleNotWritable,
     #[error("stored title differs from the title the source authorizes")]
     StoredTitleMismatch,
@@ -262,7 +348,8 @@ pub enum TitleAuthorityError {
 
 impl TitledDocument {
     /// The authoring boundary. Default documents need `title` (it may be blank in a draft);
-    /// Markdown documents must not send one: the first H1 is the only title source.
+    /// Markdown documents must not send one: the leading H1 is the only title source, and a draft
+    /// without one is untitled (its [`Label`] names it).
     pub fn author(document: Document, title: Option<&str>) -> Result<Self, TitleAuthorityError> {
         let title = match (document.format(), title) {
             (DocumentFormat::Default, Some(raw)) => Title::parse(raw)?,
@@ -277,6 +364,11 @@ impl TitledDocument {
 
     /// The stored boundary: a default title is the stored column; a Markdown title is derived again
     /// and must equal the stored projection, so a drifted row is an integrity error, not a rename.
+    ///
+    /// Rows written under r2 (#263) stored the first H1 anywhere in the AST. That projection is
+    /// still accepted as a witness, so those drafts, immutable revisions and their content hashes
+    /// read unchanged. When the two rules disagree the stored title equals exactly one of them, and
+    /// a non-empty title always belongs to the first H1 in source order.
     pub fn from_stored(
         document: Document,
         stored_title: &str,
@@ -285,15 +377,25 @@ impl TitledDocument {
         if stored.as_str() != stored_title {
             return Err(TitleAuthorityError::StoredTitleMismatch);
         }
-        if document.format() == DocumentFormat::Markdown
-            && markdown_title(document.source())? != stored
-        {
-            return Err(TitleAuthorityError::StoredTitleMismatch);
+        if document.format() == DocumentFormat::Markdown {
+            let source = document.source();
+            let matches =
+                |projection: String| Title::parse(&projection).is_ok_and(|title| title == stored);
+            if !matches(markdown::leading_h1_projection(source))
+                && !matches(markdown::first_h1_projection(source))
+            {
+                return Err(TitleAuthorityError::StoredTitleMismatch);
+            }
         }
         Ok(Self {
             title: stored,
             document,
         })
+    }
+
+    /// The label this content shows while its title is empty.
+    pub fn label(&self) -> Label {
+        Label::of(&self.document)
     }
 
     pub fn title(&self) -> &Title {
@@ -310,7 +412,7 @@ impl TitledDocument {
 }
 
 fn markdown_title(source: &str) -> Result<Title, TitleAuthorityError> {
-    Title::parse(&markdown::first_h1_projection(source))
+    Title::parse(&markdown::leading_h1_projection(source))
         .map_err(TitleAuthorityError::MarkdownHeading)
 }
 
@@ -434,6 +536,37 @@ mod tests {
     }
 
     #[test]
+    fn labels_follow_the_format_and_name_untitled_lists() {
+        let literal = default("# Không phải đề mục. Sau.");
+        assert_eq!(Label::of(&literal).as_str(), "# Không phải đề mục.");
+        let markdown = Document::new(DocumentFormat::Markdown, "## Bến cũ\n\nNước.").unwrap();
+        assert_eq!(Label::of(&markdown).as_str(), "Bến cũ");
+        let empty = Label::of(&Document::empty(DocumentFormat::Markdown));
+        assert!(empty.is_empty());
+
+        let untitled = Title::parse("").unwrap();
+        let named = Title::parse("Bếp chiều").unwrap();
+        let label = Label::parse_stored("Mẹ về.").unwrap();
+        assert_eq!(display_name(&named, Some(&label)), "Bếp chiều");
+        assert_eq!(display_name(&untitled, Some(&label)), "Mẹ về.");
+        assert_eq!(display_name(&untitled, Some(&empty)), UNTITLED_DRAFT);
+        assert_eq!(display_name(&untitled, None), UNTITLED_DRAFT);
+
+        for drift in [" Mẹ", "Mẹ\tvề", "Vie\u{0323}\u{0302}t", "a\nb"] {
+            assert_eq!(
+                Label::parse_stored(drift),
+                Err(LabelError::NotCanonical),
+                "{drift:?}"
+            );
+        }
+        assert_eq!(
+            Label::parse_stored(&"ệ".repeat(LABEL_MAX_GRAPHEMES + 1)),
+            Err(LabelError::TooLong)
+        );
+        assert!(Label::parse_stored(&"ệ".repeat(LABEL_MAX_GRAPHEMES)).is_ok());
+    }
+
+    #[test]
     fn title_authority_follows_the_format() {
         let body = default("Thân bài.");
         assert_eq!(
@@ -443,10 +576,15 @@ mod tests {
         let untitled = TitledDocument::author(body, Some("  ")).unwrap();
         assert!(untitled.title().is_empty());
 
+        // #1106: an H1 after an opening paragraph is a heading, not the title.
         let markdown = Document::new(DocumentFormat::Markdown, "Thân.\n\n# Tên\n\n# Sau").unwrap();
         let content = TitledDocument::author(markdown.clone(), None).unwrap();
-        assert_eq!(content.title().as_str(), "Tên");
+        assert!(content.title().is_empty());
+        assert_eq!(content.label().as_str(), "Thân.");
         assert_eq!(content.document().source(), "Thân.\n\n# Tên\n\n# Sau");
+        let leading = Document::new(DocumentFormat::Markdown, "# Tên\n\n# Sau").unwrap();
+        let content = TitledDocument::author(leading, None).unwrap();
+        assert_eq!(content.title().as_str(), "Tên");
         assert_eq!(
             TitledDocument::author(markdown.clone(), Some("")),
             Err(TitleAuthorityError::TitleNotWritable)
@@ -467,7 +605,25 @@ mod tests {
         let markdown = Document::new(DocumentFormat::Markdown, "# Mưa").unwrap();
         assert!(TitledDocument::from_stored(markdown.clone(), "Mưa").is_ok());
         assert_eq!(
-            TitledDocument::from_stored(markdown, "Nắng"),
+            TitledDocument::from_stored(markdown.clone(), "Nắng"),
+            Err(TitleAuthorityError::StoredTitleMismatch)
+        );
+        assert_eq!(
+            TitledDocument::from_stored(markdown, ""),
+            Err(TitleAuthorityError::StoredTitleMismatch)
+        );
+        // r2 rows keep their first-H1 title; the r3 projection of the same source also reads.
+        let late = Document::new(DocumentFormat::Markdown, "Lời.\n\n> # Tên\n\n# Sau").unwrap();
+        assert_eq!(
+            TitledDocument::from_stored(late.clone(), "Tên")
+                .unwrap()
+                .title()
+                .as_str(),
+            "Tên"
+        );
+        assert!(TitledDocument::from_stored(late.clone(), "").is_ok());
+        assert_eq!(
+            TitledDocument::from_stored(late, "Sau"),
             Err(TitleAuthorityError::StoredTitleMismatch)
         );
         // A stored default title is already canonical; an untrimmed column is drift.

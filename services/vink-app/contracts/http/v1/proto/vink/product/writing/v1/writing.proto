@@ -19,6 +19,9 @@ message DraftCard {
   string title = 2;
   int64 version = 3;
   string updated_at_rfc3339 = 4;
+  // Label inferred while untitled (#1106). Absent for named drafts or unknown labels;
+  // empty = the source has no visible text.
+  optional string label = 5;
 }
 
 // Answer of `GET /api/v1/drafts`.
@@ -35,6 +38,8 @@ message Draft {
   int64 version = 3;
   string updated_at_rfc3339 = 4;
   Document document = 5;
+  // Label inferred from this source (#1106); absent only from an older provider. Never a title.
+  optional string label = 6;
 }
 
 // Request of `POST /api/v1/drafts`. Absent `format` means `default`, like an empty JSON body.
@@ -43,7 +48,8 @@ message CreateDraftRequest {
 }
 
 // Request of `PUT /api/v1/drafts/{work_id}`. `title` is required for a `default` document and
-// absent for a `markdown` one, exactly as in JSON; presence is explicit.
+// absent for a `markdown` one (its title is the leading H1), exactly as in JSON; presence is
+// explicit. There is no label field: the provider derives it.
 message SaveDraftRequest {
   optional int64 expected_version = 1;
   optional string title = 2;
@@ -99,6 +105,8 @@ message AuthorWorkCard {
   string updated_at_rfc3339 = 4;
   optional PublicationSummary publication = 5;
   WorkViews views = 6;
+  // Label while untitled (#1106). Absent if named, missing or unknown; empty = no visible text.
+  optional string label = 7;
 }
 
 // Answer of `GET /api/v1/author/works`.

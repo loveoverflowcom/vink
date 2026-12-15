@@ -1241,9 +1241,10 @@ class DraftGate {
       // This is a transport/geometry fixture, not evidence for PostgreSQL semantics.
       const key = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd').trim().replace(/\s+/g, ' ');
       const q = key(params.get('q') ?? '');
-      let rows = body.drafts.filter(d => key(d.title || 'Chưa đặt tên').includes(q));
+      const name = d => d.title || d.label || 'Bản nháp mới';
+      let rows = body.drafts.filter(d => key(name(d)).includes(q));
       if (params.get('sort') === 'title') rows = [...rows].sort((a,b) => {
-        const x = key(a.title || 'Chưa đặt tên'), y = key(b.title || 'Chưa đặt tên');
+        const x = key(name(a)), y = key(name(b));
         return x < y ? -1 : x > y ? 1 : a.work_id.localeCompare(b.work_id);
       });
       const start = Number(params.get('cursor')?.split(':')[1] ?? 0), limit = Number(params.get('limit') ?? 100);
@@ -3921,7 +3922,7 @@ async function draftDashboard(page) {
   for (const [variant,title] of [['blank',''],['word','[Fixture] '+'Đườngỹỷữợ'.repeat(20)]]) {
     gate.list={body:{drafts:[{...cards[0],title}]}};
     await wakeDesk(page);
-    await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length===1 && document.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(title||'Chưa đặt tên')}`,`one ${variant} row`);
+    await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length===1 && document.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(title||'Bản nháp mới')}`,`one ${variant} row`);
     await page.viewport(320);
     for (const scale of [100,200]) {
       await page.eval(`document.documentElement.style.fontSize='${scale}%'; document.querySelector('.vk-draft-row__link').focus()`);

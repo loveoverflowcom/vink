@@ -135,6 +135,8 @@ pub async fn apply(pool: &PgPool) -> Result<(), sqlx::Error> {
         .execute(&mut *tx)
         .await?;
     }
+    // This named sample also seeds pre-label schemas in upgrade tests. Its title is
+    // authoritative on both sides of the migration, so no inferred label is needed.
     sqlx::query(
         "INSERT INTO working_drafts (work_id, version, title, document)
          VALUES ($1, 1, $2, $3) ON CONFLICT (work_id) DO NOTHING",

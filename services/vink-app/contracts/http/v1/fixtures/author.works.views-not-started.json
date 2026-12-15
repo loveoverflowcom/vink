@@ -3,6 +3,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555501",
       "title": "Mưa trên phố cũ",
+      "label": null,
       "draft_version": 2,
       "updated_at": "2026-11-30T03:00:00Z",
       "publication": {
@@ -32,6 +33,7 @@
     {
       "work_id": "55555555-5555-4555-8555-555555555505",
       "title": "Bản nháp chưa đăng",
+      "label": null,
       "draft_version": 7,
       "updated_at": "2026-11-30T03:00:00Z",
       "publication": {

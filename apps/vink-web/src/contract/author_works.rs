@@ -10,6 +10,9 @@ pub struct AuthorWorkList {
 pub struct AuthorWorkCard {
     pub work_id: String,
     pub title: String,
+    /// The draft's label while untitled (#1106); `None` = unknown, `Some("")` = no visible text.
+    #[serde(default)]
+    pub label: Option<String>,
     pub draft_version: Option<i64>,
     pub updated_at: String,
     #[serde(default)]

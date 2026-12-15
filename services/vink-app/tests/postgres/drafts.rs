@@ -3,9 +3,14 @@ use prost::Message as _;
 use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 use vink_app::application::drafts::SearchDrafts;
-use vink_app::domain::draft_query::{DraftQueryError, search_key, title_key};
+use vink_app::domain::document::Title;
+use vink_app::domain::draft_query::{DraftQueryError, name_key, search_key};
 use vink_app::http::proto::{common_pb, writing_pb};
 use vink_app::http::wire::MEDIA_TYPE_PROTOBUF;
+
+fn title_key(title: &str) -> String {
+    name_key(&Title::parse(title).unwrap(), None)
+}
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn protobuf_draft_saves_once_and_reloads_exact_source(pool: PgPool) {
@@ -200,18 +205,23 @@ async fn draft_paging_searches_all_owned_titles_with_exact_order_and_ties(pool: 
     assert_eq!(found.drafts.len(), 1);
     assert_eq!(found.drafts[0].title.as_str(), "Bản cũ duy nhất");
     assert!(found.next_cursor.is_none());
-    let rows: Vec<(Uuid, String, time::OffsetDateTime)> = sqlx::query_as("SELECT d.work_id, d.title, d.updated_at FROM working_drafts d JOIN works w ON w.id=d.work_id WHERE w.owner_id=$1")
-        .bind(dev_seed::SAMPLE_AUTHOR).fetch_all(&pool).await.unwrap();
+    // #1106: the display name is the title, else the stored label, else "Bản nháp mới".
+    let rows: Vec<(Uuid, String, time::OffsetDateTime)> = sqlx::query_as(
+        "SELECT d.work_id, CASE WHEN d.title <> '' THEN d.title
+                                WHEN coalesce(d.label, '') <> '' THEN d.label
+                                ELSE 'Bản nháp mới' END,
+                d.updated_at
+           FROM working_drafts d JOIN works w ON w.id=d.work_id WHERE w.owner_id=$1",
+    )
+    .bind(dev_seed::SAMPLE_AUTHOR)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     for sort in ["recent", "title"] {
-        for query in ["", "  ĐƯỜNG\u{a0}về ", "chua dat ten", "KHÔNG CÓ", "%_"] {
+        for query in ["", "  ĐƯỜNG\u{a0}về ", "ban nhap moi", "KHÔNG CÓ", "%_"] {
             let mut expected: Vec<_> = rows
                 .iter()
-                .filter(|(_, title, _)| {
-                    let display = if title.is_empty() {
-                        "Chưa đặt tên"
-                    } else {
-                        title.as_str()
-                    };
+                .filter(|(_, display, _)| {
                     vink_web::search::search_key(display)
                         .contains(&vink_web::search::search_key(query))
                 })
@@ -220,17 +230,9 @@ async fn draft_paging_searches_all_owned_titles_with_exact_order_and_ties(pool: 
                 if sort == "recent" {
                     b.2.cmp(&a.2).then(a.0.cmp(&b.0))
                 } else {
-                    vink_web::search::search_key(if a.1.is_empty() {
-                        "Chưa đặt tên"
-                    } else {
-                        &a.1
-                    })
-                    .cmp(&vink_web::search::search_key(if b.1.is_empty() {
-                        "Chưa đặt tên"
-                    } else {
-                        &b.1
-                    }))
-                    .then(a.0.cmp(&b.0))
+                    vink_web::search::search_key(&a.1)
+                        .cmp(&vink_web::search::search_key(&b.1))
+                        .then(a.0.cmp(&b.0))
                 }
             });
             let mut seen = Vec::new();
@@ -670,4 +672,148 @@ async fn draft_query_plans(pool: PgPool) {
             .unwrap();
         println!("\nPLAN large {sort} middle cursor\n{}", plan.join("\n"));
     }
+}
+
+/// #1106: the label is written in the same CAS as title and document, names an untitled draft in
+/// search/sort/cursor without reading manuscripts, and rows written under r2 keep reading.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn draft_labels_are_stored_with_each_version_and_r2_titles_still_read(pool: PgPool) {
+    use vink_app::domain::document::DocumentFormat;
+    let vink = seeded(&pool).await;
+    let created = vink
+        .create_draft_with_format(author(), DocumentFormat::Markdown)
+        .await
+        .unwrap();
+    let stored = |work: WorkId| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (String, Option<String>, String)>(
+                "SELECT title, label, desk_title_key FROM working_drafts WHERE work_id = $1",
+            )
+            .bind(work.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(
+        stored(created.work_id).await,
+        (String::new(), Some(String::new()), "ban nhap moi".into())
+    );
+
+    let poem = "Mẹ về. Căn nhà lại sáng.\n\n# Chương 1\n";
+    let saved = vink
+        .save_draft(
+            author(),
+            SaveDraft {
+                work_id: created.work_id,
+                expected_version: 1,
+                title: None,
+                document: source("markdown", poem),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        stored(created.work_id).await,
+        (String::new(), Some("Mẹ về.".into()), "me ve.".into())
+    );
+    // A stale save writes nothing, label included.
+    assert!(
+        vink.save_draft(
+            author(),
+            SaveDraft {
+                work_id: created.work_id,
+                expected_version: 1,
+                title: None,
+                document: source("markdown", "Khác."),
+            },
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(stored(created.work_id).await.1.as_deref(), Some("Mẹ về."));
+
+    for (query, sort) in [("me ve", "recent"), ("MẸ VỀ.", "title")] {
+        let page = vink
+            .search_drafts(
+                author(),
+                SearchDrafts {
+                    query: Some(query.into()),
+                    sort: Some(sort.into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let found: Vec<_> = page.drafts.iter().map(|d| d.work_id).collect();
+        assert_eq!(found, [created.work_id], "{query} {sort}");
+        assert_eq!(page.drafts[0].label.as_ref().unwrap().as_str(), "Mẹ về.");
+    }
+    let works = vink
+        .search_author_works(
+            author(),
+            SearchDrafts {
+                query: Some("me ve".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(works.works.len(), 1);
+    assert_eq!(works.works[0].label.as_ref().unwrap().as_str(), "Mẹ về.");
+    // Other owners never see the label through search.
+    let other_page = vink
+        .search_drafts(
+            other(),
+            SearchDrafts {
+                query: Some("me ve".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(other_page.drafts.is_empty());
+
+    // A row written under r2: the late H1 was its title. It reads unchanged, with an unknown
+    // label; the next save applies the leading-H1 rule without touching the source.
+    let late = "Lời mở.\n\n> # Tên cũ\n";
+    sqlx::query(
+        "UPDATE working_drafts SET title = 'Tên cũ', label = NULL,
+                document = jsonb_build_object('format', 'markdown', 'source', $2::text)
+          WHERE work_id = $1",
+    )
+    .bind(created.work_id.as_uuid())
+    .bind(late)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored(created.work_id).await,
+        ("Tên cũ".into(), None, "ten cu".into())
+    );
+    let loaded = vink.load_draft(author(), created.work_id).await.unwrap();
+    assert_eq!(loaded.content.title().as_str(), "Tên cũ");
+    vink.save_draft(
+        author(),
+        SaveDraft {
+            work_id: created.work_id,
+            expected_version: saved.version.get(),
+            title: None,
+            document: source("markdown", late),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        stored(created.work_id).await,
+        (String::new(), Some("Lời mở.".into()), "loi mo.".into())
+    );
+    // An untitled row with an unknown label sorts and searches as "Bản nháp mới".
+    sqlx::query("UPDATE working_drafts SET label = NULL WHERE work_id = $1")
+        .bind(created.work_id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored(created.work_id).await.2, "ban nhap moi");
 }

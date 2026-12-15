@@ -1,4 +1,4 @@
-//! #263 title authority through `Vink::save_draft` → recording store → revision content.
+//! #263/#1106 title authority through `Vink::save_draft` → recording store → revision content.
 //! Both corpora run the real application path; PostgreSQL CAS is covered by the postgres lane.
 use super::*;
 use crate::domain::document::{Document, TitledDocument};
@@ -22,7 +22,10 @@ struct DefaultCase {
 struct MarkdownCase {
     id: String,
     source: String,
+    /// r2 witness only; a save never uses it (see `domain::document::markdown` tests).
+    #[allow(dead_code)]
     expected_projection: String,
+    expected_title: String,
     expected_validation_error: Option<String>,
 }
 
@@ -150,8 +153,8 @@ async fn markdown_title_authority_corpus() {
         }
         assert!(result.is_ok(), "{}: {result:?}", case.id);
         let saved = &saves[0];
-        assert_eq!(saved.title, case.expected_projection, "{}", case.id);
+        assert_eq!(saved.title, case.expected_title, "{}", case.id);
         assert_eq!(saved.document, document, "{} source is untouched", case.id);
-        assert_revision(&case.id, saved, &case.expected_projection);
+        assert_revision(&case.id, saved, &case.expected_title);
     }
 }

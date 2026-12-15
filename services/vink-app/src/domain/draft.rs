@@ -1,6 +1,6 @@
 use time::OffsetDateTime;
 
-use super::document::{Title, TitledDocument};
+use super::document::{Label, Title, TitledDocument};
 use super::ids::WorkId;
 
 /// Optimistic-concurrency version of a working draft. Starts at 1 and increases on every save.
@@ -111,6 +111,9 @@ pub struct DraftSummary {
     pub work_id: WorkId,
     pub version: DraftVersion,
     pub title: Title,
+    /// The stored label (#1106). `None` only for a row saved before labels were stored; it is then
+    /// unknown, never empty, and the list falls back to the untitled name until the next save.
+    pub label: Option<Label>,
     pub updated_at: OffsetDateTime,
 }
 

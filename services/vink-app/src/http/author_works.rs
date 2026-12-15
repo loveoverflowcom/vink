@@ -13,6 +13,8 @@ pub struct AuthorWorkList {
 pub struct AuthorWorkCard {
     pub work_id: String,
     pub title: String,
+    /// Only expose a known label for an untitled draft (#1106). `""` = no visible text.
+    pub label: Option<String>,
     pub draft_version: Option<i64>,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
@@ -77,6 +79,11 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
                 .map(|w| AuthorWorkCard {
                     work_id: w.work_id.to_string(),
                     title: w.title.as_str().into(),
+                    label: w
+                        .label
+                        .as_ref()
+                        .filter(|_| w.title.is_empty())
+                        .map(|label| label.as_str().into()),
                     draft_version: w.draft_version.map(|v| v.get()),
                     updated_at: w.updated_at,
                     publication: w.publication.map(|p| PublicationSummary {
@@ -108,7 +115,7 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
 mod tests {
     use super::*;
     use crate::domain::{
-        document::Title,
+        document::{Label, Title},
         draft::DraftVersion,
         ids::{RevisionId, WorkId},
     };
@@ -120,6 +127,7 @@ mod tests {
             works: vec![app::AuthorWorkSummary {
                 work_id: WorkId::from_uuid("33333333-3333-4333-8333-333333333333".parse().unwrap()),
                 title: Title::parse("Bản nháp riêng ỹ ỷ").unwrap(),
+                label: Some(Label::parse_stored("Mưa trên phố cũ.").unwrap()),
                 draft_version: DraftVersion::new(3),
                 updated_at: time::OffsetDateTime::from_unix_timestamp(1794744000).unwrap(),
                 publication: Some(app::PublicationSummary {
@@ -146,6 +154,11 @@ mod tests {
                 }),
             }],
         };
+        let mut untitled = page.clone();
+        untitled.works[0].title = Title::parse("").unwrap();
+        let untitled = AuthorWorkList::from(untitled);
+        let proto = crate::http::wire::ToProto::to_proto(&untitled);
+        assert_eq!(proto.works[0].label.as_deref(), Some("Mưa trên phố cũ."));
         let list = AuthorWorkList::from(page);
         let pb = crate::http::wire::ToProto::to_proto(&list);
         let pb_pub = pb.works[0].publication.as_ref().unwrap();
@@ -219,6 +232,7 @@ mod tests {
         app::AuthorWorkSummary {
             work_id: WorkId::from_uuid(uuid("55555555-5555-4555-8555-5555555555", n)),
             title: Title::parse(title).unwrap(),
+            label: None,
             draft_version: DraftVersion::new(if shape == "draft" { 7 } else { 2 }),
             updated_at: time::OffsetDateTime::parse(
                 updated,
