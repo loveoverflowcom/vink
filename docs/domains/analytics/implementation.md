@@ -28,11 +28,30 @@
 ## Kiểm chứng R1 (#1036)
 
 Đối chứng A `a4382f57af707f06b1c38f188386ef29620d53c6` là cha của #1048 (triển khai #1028).
-B `967319bec00c7b3ed9d82bb3eb9c24636f5901cd` gồm #1094 và #1095. Diff kiểm chứng chỉ đổi
+B `967319bec00c7b3ed9d82bb3eb9c24636f5901cd` gồm #1094 và #1095. Đợt đo [#1096](https://github.com/loveoverflowcom/vink/pull/1096) chỉ đổi
 lane E2E và registry. Máy arm64 macOS, Rust 1.100.1, wasm-bindgen 0.2.130, Node 22.15.0,
 PostgreSQL 17.11 riêng trên loopback. Không nạp seed ngoài local. Không suy loại tài khoản từ principal.
 
 [#1036](https://github.com/loveoverflowcom/vink/issues/1036) có số đo ngân sách (AC-01), phân phối tải kèm dải nhiễu (AC-02), giới hạn và suy giảm PostgreSQL (AC-03), hành trình cuối (AC-04). Chưa đóng R1 hoặc duyệt VDR.
+
+### Phục hồi khi job bị tắt hoặc bị khóa
+
+Tại `aaf5cc44a14263cb84cbe6cf5c40f26a5f023d2a` ([#1113](https://github.com/loveoverflowcom/vink/pull/1113)),
+`cargo xtask verify web --scenario admin-analytics --capture checks` đạt 94 kiểm tra trên
+bản dev, Chrome 159, PostgreSQL 17.11 riêng, App, Identity và Worker thật, 16 bài của
+3 tác giả trong 11 ngày. Đây là kiểm chức năng. Kết luận p95 vẫn dựa trên A/B release bên dưới.
+
+- Sau khi Admin thấy lượt Thấm từ Product, dừng Worker và mô phỏng ẩn bài bằng SQL trong một
+  giao dịch. Khi ứng viên Top vẫn còn trong DB, `/publication` trả 404, `/reader` trả 200
+  `no-store` chỉ có trạng thái `hidden` và mã bài. Staff loại bài ngay.
+- Khóa bảng Top làm riêng khối đó hết hạn sau 2.021 ms trong một lần đo. Các khối lượt xem và
+  đăng ký vẫn có số. Gỡ khóa thì khối Top phục hồi. Cả lúc khóa lẫn lúc tắt job, Product
+  đọc, tìm thấy bài công khai khác và lưu nháp theo phiên bản, đọc lại đúng văn bản.
+- Sau khi bật lại job, mốc dữ liệu của từng nguồn tiến lên. Bảng Top trong DB, API và Admin
+  chỉ còn bài nhận Thấm khi job tắt. Tổng lượt xem khớp nguồn sau khi bỏ bài đã ẩn.
+- `cargo xtask verify postgres app --filter analytics` đạt 35 ca, bỏ qua 3 phép đo.
+  Kiểm cả kết quả và lỗi Identity đến muộn khi thay lượt. `cargo xtask verify unit app --filter analytics_search`
+  đạt 8 ca, bỏ qua 1 phép đo, có thử ghi lại cùng lô khi pool đã đóng.
 
 ### Đối chiếu Epic #971
 
@@ -54,7 +73,7 @@ PostgreSQL 17.11 riêng trên loopback. Không nạp seed ngoài local. Không s
 
 - Chạy `cargo xtask build spa --release`, `cargo xtask verify web --scenario standalone --release --capture checks` và `cargo xtask verify web --scenario perf-baseline --release` ở A và B. Đo trên loopback với Chrome 158.0.8127.108. Build và perf đạt ở cả hai bản. Standalone A đạt 177 kiểm tra. Standalone B lỗi 3/3 lần ở phép kiểm chip ảnh đại diện thêm từ #1066 (`avatar-picker-smoke.mjs`, `before=true` sau khi đặt scrollLeft về 0). Các bước sau lỗi chưa chạy. Không sửa hoặc bỏ phép kiểm đó. Mỗi bản có database mới, corpus `web-perf-journey.sql` (200 tác phẩm, 1.000 nhận xét, SHA-256 bắt đầu bằng `4ad1c789`).
 - Cô lập phần Web bằng diff các commit #1048, #1049, #1065, #1067, #1069, #1070, #1073, #1094 và #1095. Chỉ E2E thay đổi dưới `apps/vink-web`, không đổi packages. Lockfile thêm phụ thuộc cho Admin. `cargo tree --locked -p vink-web --no-default-features --features csr,wasm-split --target wasm32-unknown-unknown -e normal,build --prefix none --format '{p} {f}'` sau khi bỏ đường dẫn local và `sort -u` cùng 271 dòng, SHA-256 `2fb6ef0b18e31e8c9a83539a37c58ebebfd2bc6651ab1ae6e0c1e3336d8db590`. Đóng góp trực tiếp của Analytics là 0 byte theo đầu vào build. Không quy toàn bộ delta A/B cho Analytics, vì giữa hai SHA có cả Auth, Reader, hạ tầng và tách Worker #1091.
-- B chạy `cargo xtask verify postgres app` (513 đạt, 25 bỏ qua) và `cargo xtask verify admin` (đạt). `cargo xtask verify web --scenario admin-analytics --release --capture checks` đạt 89 kiểm tra, dùng 16 bài, 3 tác giả, 11 ngày. PUT Thấm qua Product → 1 hàng đã chọn trong `work_endorsements` → Worker mới tạo ứng viên → Admin hiện 1. Dừng Worker, chuyển vòng đời bài sang removed bằng SQL, giữ ứng viên. Reader trả 404 và Staff loại bài ngay. Khóa độc quyền bảng Top làm riêng khối phản hồi trả `read_timeout` sau 2.015–2.022 ms, lượt xem còn số. Khóa bảng ngày gây lỗi job, consumer Ấn vẫn xử lý hết sự kiện. Đẩy lùi watermark 16 phút cho trạng thái cũ, tắt job cho trạng thái đang tắt. Khi tắt, đọc bài khác và ghi Thấm thành công, consumer Ấn xử lý sự kiện mới trong khi watermark giữ nguyên.
+- B chạy `cargo xtask verify postgres app` (513 đạt, 25 bỏ qua) và `cargo xtask verify admin` (đạt). `cargo xtask verify web --scenario admin-analytics --release --capture checks` đạt 89 kiểm tra, dùng 16 bài, 3 tác giả, 11 ngày. PUT Thấm qua Product → 1 hàng đã chọn trong `work_endorsements` → Worker mới tạo ứng viên → Admin hiện 1. Dừng Worker, chuyển vòng đời bài sang removed bằng SQL, giữ ứng viên. `/publication` trả 404 và Staff loại bài ngay. Lượt B chưa gọi `/reader` sau khi gỡ. Khóa độc quyền bảng Top làm riêng khối phản hồi trả `read_timeout` sau 2.015–2.022 ms, lượt xem còn số. Khóa bảng ngày gây lỗi job, consumer Ấn vẫn xử lý hết sự kiện. Đẩy lùi watermark 16 phút cho trạng thái cũ, tắt job cho trạng thái đang tắt. Khi tắt, đọc bài khác và ghi Thấm thành công, consumer Ấn xử lý sự kiện mới trong khi watermark giữ nguyên.
 - Trên scratch riêng đã nạp `pg_stat_statements` vào template1, chạy lại kịch bản Admin với `ANALYTICS_BENCH=1` thay cho pha có số. A chưa có overview nên dùng pha `admin-system` của lane publication trong bản sao scratch, truyền URL owner cùng kiểu và gọi hàm đo với `baseline=true`. Giữ nguyên mã chạy Product. Đếm câu lệnh top-level của role App trong database App trước và sau từng thao tác cô lập, 1 lần đầu và 5 lần lặp. Không gồm Identity. Dùng cluster riêng với `shared_preload_libraries=pg_stat_statements`, chỉ tạo extension trong template1 của cluster này. Độ trễ là thời gian gọi qua Chrome đến khi giải mã xong, gồm CDP, không dùng thay cho thời gian SQL.
 
 ### Ngân sách Product
@@ -325,7 +344,7 @@ Không có cột nào theo tác phẩm, tác giả hay người đọc. Product 
    - đẩy `watermark` lên thời điểm bắt đầu lượt;
    - xóa lỗi và trả lease.
 
-Lượt lỗi rollback transaction đang mở, giữ watermark cũ và ghi loại lỗi, không ghi thông điệp. Log chỉ có số đếm, thời gian và loại lỗi; không có ID, nội dung hay SQL.
+Lượt lỗi rollback transaction đang mở và giữ watermark cũ. Chỉ lượt còn giữ lease mới ghi loại lỗi, không ghi thông điệp. Log chỉ có số đếm, thời gian và loại lỗi; không có ID, nội dung hay SQL.
 
 **Khác chữ của issue.** Issue yêu cầu bucket, checkpoint và độ phủ trong cùng transaction. Ở đây checkpoint của từng ngày (`computed_at`) ghi cùng transaction với bucket của nó, còn watermark của nguồn chỉ tiến sau khi mọi chunk đã commit. Hệ quả:
 - một chunk rollback không để lại checkpoint;
@@ -337,7 +356,7 @@ Cách này giữ mỗi transaction dưới nửa giây ở `large`, thay vì m�
 **Vận hành.**
 - `VINK_WORKER_ANALYTICS=enabled|disabled`, mặc định `enabled`, giống `VINK_WORKER_REPUTATION`.
 - Nhịp 5 phút. Lượt lỗi thử lại sau 30 s, gấp đôi mỗi lần, tối đa bằng nhịp.
-- `disabled` chỉ ghi `disabled_at` rồi kết thúc job, nên Product và các job khác chạy như cũ.
+- `disabled` ghi `disabled_at` và thu hồi lease của mọi nguồn trong cùng lệnh. Product và các job khác chạy như cũ.
 - Job lỗi hay panic không làm supervisor thoát. Hàng rào khôi phục và tín hiệu dừng hủy job như các job khác.
 - `jobs=` trong log khởi động có `analytics`.
 
@@ -651,6 +670,7 @@ không gồm nạp dữ liệu hay đối chiếu. Phép đo tải Product thu�
 ## Tài khoản mới (#1034)
 
 Worker yêu cầu cập nhật `identity_accounts` qua `attempted_at` ở DB App mỗi nhịp.
+Yêu cầu mới thu hồi lease cũ để RPC đang chạy không thể ghi kết quả hoặc lỗi cho lượt mới.
 Trong Compose, chỉ App có socket gọi Identity. App kiểm tra yêu cầu mỗi 15 giây,
 nhận lease rồi trả kết nối trước khi gọi [RPC](../../../services/vink-identity/contracts/rpc/v1/README.md).
 Mốc trước RPC theo đồng hồ DB App là watermark bảo thủ. App kiểm tra lại lease và
@@ -701,7 +721,8 @@ qua API, nên không là mẫu (ANL-M-13 đo “tại API”).
 
 `VINK_ANALYTICS_SEARCH=enabled|disabled` (mặc định `enabled`): `disabled` không đếm gì, ghi `disabled_at`, và overview
 báo `disabled` với lý do `collection_disabled`. Log của bộ đếm chỉ có số nguyên và loại lỗi hữu hạn (`requests`,
-`dropped`, `dropped_total`, `failure`); dự án chưa có hệ metric nên đây là toàn bộ nhãn.
+`dropped`, `dropped_total`, `failure`). Mỗi lô chỉ cộng mẫu rơi vào `dropped_total` một lần khi ghi thành công
+hoặc kết thúc lần ghi cuối lúc dừng. Lô còn chờ thử lại giữ số mẫu rơi của chính nó.
 
 **Khối tìm kiếm của overview.** Một transaction đọc riêng (permit như các khối khác) lấy trạng thái, hàng ngày của kỳ,
 tổng theo nhóm, khoảng thiếu phủ và nhãn tag. Trạng thái theo `reading::assess` trên `coverage_from`/watermark; khoảng
