@@ -72,3 +72,27 @@ Quan hệ Đã lưu của người đọc giữ ID, generation và thời điể
 Hàng trung tính author_deleted chỉ có khi provenance tạo trang thay thế ở URL Reader cũ.
 Bài bị thu hồi xuất bản, bài xóa trả Reader 404 và hàng legacy removed đều bị bỏ khỏi trang Đã lưu.
 Tạo publication hợp lệ trên revision mới của một tác phẩm đang hoạt động dùng lại quan hệ lưu cũ.
+
+## Đọc gần đây trong Tài khoản
+
+[ACC-05](../../../../docs/domains/accounts/README.md#acc-05) dùng `/api/v1/me/recent-reads`.
+App xác thực phiên Product và yêu cầu đúng một `X-Vink-Expected-Principal` trùng với
+principal của phiên. Từ chối khách (401), sai principal hoặc bị đình chỉ (403), thiếu
+header hoặc có query (422). Mọi phản hồi đều `private, no-store`. Không có cursor hoặc
+đường dẫn công khai. Schema nằm trong [saved_works.proto](proto/vink/product/saved_works/v1/saved_works.proto).
+
+- GET trả `RecentReads` với tối đa 15 dòng khác WorkId, lần mở mới nhất đứng trước.
+  Mỗi dòng dùng nhan đề và tác giả công khai tại lúc đọc cùng thời điểm mở do máy chủ ghi.
+  Bài mất quyền đọc bị loại khỏi kết quả.
+- POST kiểm tra Origin Product và nhận `RecordReadRequest` tối đa 1.024 byte, gồm
+  `work_id` và `event_id` UUIDv7 tạo cho một lần thân bài hiện trên tab hoạt động.
+  Thành công trả HTTP 200 với `Empty` (JSON tương đương `null`). Bài không còn công
+  khai trả 404. Event lệch quá 5 phút so với đồng hồ máy chủ trả 422. Gửi lại cùng mã
+  còn hạn giữ nguyên thứ tự. Hết hạn thì không gửi lại. Lỗi không cản đọc.
+- Giao dịch khóa publication rồi khóa chủ, kiểm quyền, chống trùng, cập nhật vị trí và
+  cắt đuôi. Biên nhận riêng chỉ chứa principal, mã ngẫu nhiên có thời điểm và hạn dùng,
+  được dọn khi ghi tiếp hoặc xóa tài khoản. Không dùng dữ liệu Lượt xem hay Lưu bài.
+
+Áp dụng [migration](../../../migrations/20270104000000_recent_reads.sql) trước App,
+rồi phát hành Web. Khi quay lui, gỡ caller Web trước, có thể giữ nguyên bảng và trigger
+dọn lịch sử. Không nhập hồi tố.

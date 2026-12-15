@@ -16,7 +16,6 @@ const EDIT_RETRY: &str = "own-profile-edit-retry";
 struct Confirmed {
     driver: Driver,
     href: Option<String>,
-    saved_href: Option<String>,
 }
 
 struct Visit {
@@ -108,15 +107,12 @@ pub(crate) fn provide_profile(session: Session) {
                 Err(ApiError::Unauthenticated | ApiError::Forbidden)
             ) || clear && result.is_ok();
             let confirmed = result.ok().filter(|_| !clear).map(|profile| {
-                // The auto-assigned handle already supports private saves before public setup.
-                let address = valid_canonical_handle(&profile.handle)
-                    .then(|| format!("/@{}", profile.handle));
-                let saved_href = address.as_ref().map(|base| format!("{base}/da-luu"));
-                let href = address.filter(|_| profile.handle_setup_complete);
+                let href = (profile.handle_setup_complete
+                    && valid_canonical_handle(&profile.handle))
+                .then(|| format!("/@{}", profile.handle));
                 Confirmed {
                     driver: draft.mount(session, scope, profile),
                     href,
-                    saved_href,
                 }
             });
             let retry_focus = confirmed.as_ref().and_then(|_| {
@@ -201,26 +197,32 @@ impl ProfileRead {
 }
 
 #[component]
+pub(crate) fn AccountHandle() -> impl IntoView {
+    let read = ProfileRead::current();
+    move || {
+        read.with_visit(|visit| {
+            let address = visit
+                .confirmed
+                .as_ref()?
+                .href
+                .as_ref()?
+                .strip_prefix('/')?
+                .to_owned();
+            Some(view! { <span class="vk-account-handle vk-muted">{address}</span> })
+        })
+        .flatten()
+    }
+}
+
+#[component]
 pub(in super::super) fn OwnProfileLink() -> impl IntoView {
     let read = ProfileRead::current();
     let href = Memo::new(move |_| {
         read.with_visit(|visit| visit.confirmed.as_ref()?.href.clone())
             .flatten()
     });
-    let saved_href = Memo::new(move |_| {
-        read.with_visit(|visit| visit.confirmed.as_ref()?.saved_href.clone())
-            .flatten()
-    });
     view! {
         <div id="account-profile-address" class="contents" aria-busy=move || read.pending().to_string()>
-            <Show when=move || saved_href.with(Option::is_some)>
-                <Link attr:id="saved-profile-link" attr:data-profile-return="true"
-                    attr:class="vk-account-link" variant=LinkVariant::Standalone
-                    href=Signal::derive(move || saved_href.get().unwrap_or_default())>
-                    <Icon name=IconName::BookmarkBorder />
-                    "Đã lưu"
-                </Link>
-            </Show>
             <Show when=move || href.with(Option::is_some)>
                 <Link attr:id="view-profile-link" attr:data-profile-return="true"
                     attr:class="vk-account-link vk-account-link--primary"

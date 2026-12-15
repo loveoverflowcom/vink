@@ -233,7 +233,10 @@ fn PublicationView(
     let _ = visit_eligible;
     let shown = RwSignal::new(publication);
     #[cfg(feature = "browser")]
-    crate::work_view::track_publication_visit(shown, visit_eligible);
+    {
+        crate::work_view::track_publication_visit(shown, visit_eligible);
+        saved_profile::record_visit(shown, visit_eligible, live.cached_unverified, live.failed);
+    }
     let update = Memo::new(move |_| {
         latest.with(|l| {
             shown.with(|s| {

@@ -323,53 +323,26 @@ fn read_lifecycle_graph(tree: &str) -> Result<(), String> {
 
 fn routes(source: &str) -> Result<(), String> {
     let mut seen = BTreeSet::new();
-    // Only the two profile URLs share a parent. Check each literal child against the
-    // inventory using its full path, and keep rejecting nested or unrelated parents.
-    let mut parent = None;
-    let mut parents = 0;
-    for tag in source.split('<').skip(1) {
-        if let Some(tag) = tag.strip_prefix("ParentRoute") {
-            if parent.is_some()
-                || parents != 0
-                || !tag.trim_start().starts_with("path=path!(\"/:author\")")
-            {
-                return Err("unreviewed product route parent".into());
-            }
-            parent = Some("/:author");
-            parents += 1;
-            continue;
-        }
-        if tag.starts_with("/ParentRoute>") {
-            parent.take().ok_or("unexpected product route parent end")?;
-            continue;
-        }
-        let Some(tag) = tag
-            .strip_prefix("Route")
-            .filter(|suffix| suffix.starts_with(char::is_whitespace))
-        else {
-            continue;
-        };
+    for tag in source
+        .split("<Route")
+        .skip(1)
+        .filter(|suffix| suffix.starts_with(char::is_whitespace))
+    {
         let path = tag
             .split_once("/>")
             .and_then(|(tag, _)| tag.split_once("path=path!(\""))
             .and_then(|(_, path)| path.split_once('"'))
             .map(|(path, _)| path)
             .ok_or("a product Route must declare a literal path!(...)")?;
-        let path = match (parent, path) {
-            (None, path) => path.to_owned(),
-            (Some(base), "") => base.to_owned(),
-            (Some(base), "da-luu") => format!("{base}/{path}"),
-            _ => return Err(format!("unreviewed profile route {path}")),
-        };
-        if !APPROVED_ROUTES.contains(&path.as_str()) || !seen.insert(path.clone()) {
+        if !APPROVED_ROUTES.contains(&path) || !seen.insert(path) {
             return Err(format!("unreviewed or repeated product route {path}"));
         }
     }
-    if parent.is_some() || seen.len() != APPROVED_ROUTES.len() {
+    if seen.len() != APPROVED_ROUTES.len() {
         return Err("router and product ownership inventory differ".into());
     }
-    // Fail closed for path expressions outside the reviewed route declarations.
-    if source.matches("path!(").count() != seen.len() + parents {
+    // Fail closed for paths outside `<Route …/>` (ParentRoute, nested routers, helpers).
+    if source.matches("path!(").count() != seen.len() {
         return Err("a product path!(...) is declared outside a reviewed <Route>".into());
     }
     Ok(())
@@ -582,21 +555,6 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(routes(&source).is_ok());
-        let nested = source
-            .replace(
-                r#"<Route path=path!("/:author") view=RealPage />"#,
-                r#"<ParentRoute path=path!("/:author") view=RealPage>
-                <Route path=path!("") view=Works />
-                <Route path=path!("da-luu") view=Saved />
-            </ParentRoute>"#,
-            )
-            .replace(
-                r#"<Route path=path!("/:author/da-luu") view=RealPage />"#,
-                "",
-            );
-        assert!(routes(&nested).is_ok());
-        assert!(routes(&nested.replace("da-luu", "mau")).is_err());
-        assert!(routes(&nested.replace("</ParentRoute>", "")).is_err());
         assert!(
             routes(&format!(
                 "{source}<Route path=path!(\"/san-pham\") view=Preview />"

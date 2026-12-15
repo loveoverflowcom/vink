@@ -1,82 +1,125 @@
-//! The URL selects the list. Only a verified owner can enter the saved view.
+//! The legacy URL reveals nothing until the canonical owner has been verified.
 use leptos::prelude::*;
-use leptos_router::hooks::use_url;
+use leptos_router::hooks::use_params_map;
 
 #[cfg(feature = "browser")]
 mod browser;
 
-#[derive(Clone, Copy)]
-pub(super) struct ProfileMode {
-    pub saved: Memo<bool>,
-    #[cfg(feature = "browser")]
-    owner: Memo<Option<browser::VerifiedOwner>>,
-}
-
-impl ProfileMode {
-    pub fn new(handle: &str) -> Self {
-        let url = use_url();
-        let saved = Memo::new(move |_| {
-            url.with(|url| url.path().trim_end_matches('/').ends_with("/da-luu"))
-        });
-        #[cfg(not(feature = "browser"))]
-        let _ = handle;
-        Self {
-            saved,
-            #[cfg(feature = "browser")]
-            owner: browser::route_owner(handle, saved),
-        }
-    }
-
-    #[cfg(test)]
-    pub fn public() -> Self {
-        Self {
-            saved: Memo::new(|_| false),
-            #[cfg(feature = "browser")]
-            owner: Memo::new(|_| None),
-        }
-    }
-
-    pub fn is_owner(self) -> bool {
-        #[cfg(feature = "browser")]
-        return self.owner.with(Option::is_some);
-        #[cfg(not(feature = "browser"))]
-        false
-    }
-}
-
 #[component]
-pub(super) fn ProfileSlot(mode: ProfileMode) -> impl IntoView {
+pub(crate) fn SavedProfile() -> impl IntoView {
+    let params = use_params_map();
     view! {
-        <div id="profile-view-slot" class="vk-profile-view-slot">
-            <h2 id="author-works-heading" class="vk-profile-section__heading" tabindex="-1"
-                hidden=move || mode.saved.get()
-                class:vk-ui-visually-hidden=move || mode.is_owner()>"Tác phẩm"</h2>
-            {move || -> Option<AnyView> {
-                #[cfg(feature = "browser")]
-                {
-                    mode.owner.with(|verified| verified.as_ref().map(|owner| view! {
-                        <browser::Modes handle=owner.profile.handle.clone() saved=mode.saved />
-                    }.into_any()))
-                }
-                #[cfg(not(feature = "browser"))]
-                { None }
-            }}
-        </div>
+        <For each=move || [params.read().get("author").unwrap_or_default()]
+            key=Clone::clone
+            children=|segment| view! { <SavedRoute segment /> }
+        />
     }
 }
 
 #[component]
-pub(super) fn SavedPanel(mode: ProfileMode) -> impl IntoView {
-    move || -> Option<AnyView> {
-        if !mode.saved.get() {
-            return None;
-        }
-        #[cfg(feature = "browser")]
-        return mode
-            .owner
-            .get()
-            .map(|owner| view! { <browser::SavedList owner /> }.into_any());
-        #[cfg(not(feature = "browser"))]
-        None
+fn SavedRoute(segment: String) -> impl IntoView {
+    let status = super::ResponseStatus::capture();
+    status.set_no_store();
+    status.set(404);
+    #[cfg(feature = "browser")]
+    let owner = browser::route_owner(segment);
+    #[cfg(not(feature = "browser"))]
+    let _ = segment;
+    #[cfg(feature = "browser")]
+    {
+        let navigate = leptos_router::hooks::use_navigate();
+        Effect::new(move |_| {
+            if owner.get().is_some() {
+                navigate(
+                    crate::account::SAVED_HREF,
+                    leptos_router::NavigateOptions {
+                        replace: true,
+                        ..Default::default()
+                    },
+                );
+            }
+        });
     }
+    view! { <crate::ui::empty_state::NotFoundContent /> }
+}
+
+#[component]
+pub(crate) fn Library(full: bool) -> impl IntoView {
+    #[cfg(feature = "browser")]
+    {
+        let session = crate::account::Session::current();
+        return view! {
+            <For each=move || session.profile_scope.get().zip(session.principal.get())
+                key=Clone::clone children=move |(scope,principal)| {
+                    let owner = browser::VerifiedOwner {scope,principal};
+                    if full {
+                        view! { <browser::SavedList owner /> }.into_any()
+                    } else {
+                        view! { <browser::Preview owner /> }.into_any()
+                    }
+                }
+            />
+        };
+    }
+    #[cfg(not(feature = "browser"))]
+    let _ = full;
+}
+
+/// One attempt per mounted, verified publication. A guest visit never becomes
+/// a member read after login, and background tabs wait for visibility.
+#[cfg(feature = "browser")]
+pub(super) fn record_visit(
+    shown: RwSignal<crate::contract::Publication>,
+    eligible: RwSignal<bool>,
+    cached: Signal<bool>,
+    failed: Signal<bool>,
+) {
+    use crate::{account::Session, session::Standing, work_view};
+    let Some(session) = use_context::<Session>() else {
+        return;
+    };
+    let epoch = session.cookie_epoch().get_untracked();
+    let done = StoredValue::new(false);
+    let wake = RwSignal::new(0u64);
+    crate::read_events::observe(move || wake.update(|v| *v += 1));
+    Effect::new(move |_| {
+        wake.track();
+        if done.get_value() {
+            return;
+        }
+        if !eligible.get() || failed.get() || session.cookie_epoch().get() != epoch {
+            done.set_value(true);
+            return;
+        }
+        match session.standing.get() {
+            Standing::Unknown => return,
+            Standing::Active(_) => (),
+            _ => {
+                done.set_value(true);
+                return;
+            }
+        }
+        if session.checking()
+            || session.profile_scope.get().is_none()
+            || cached.get()
+            || !work_view::visible_foreground()
+        {
+            return;
+        }
+        let Some(principal) = session.principal.get() else {
+            return;
+        };
+        let Some(event_id) = work_view::mint_browser_uuid_v7() else {
+            return;
+        };
+        let work_id = shown.with_untracked(|p| p.work_id.clone());
+        done.set_value(true);
+        leptos::task::spawn_local(async move {
+            let _ = crate::api::record_read(
+                &principal,
+                crate::contract::RecordRead { work_id, event_id },
+            )
+            .await;
+        });
+    });
 }

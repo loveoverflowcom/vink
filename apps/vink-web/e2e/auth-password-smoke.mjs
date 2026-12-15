@@ -1,3 +1,4 @@
+import { openSettings } from './auth-smoke.mjs';
 // AUTH-PASSWORD-WEB-01: real Chrome, App, native Identity, separate scratch PostgreSQL.
 // The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
 // The equal-expiry fixture covers form state only. Don't log bodies, credentials or cookies.
@@ -485,6 +486,7 @@ async function authR3Login(page, check, openPage) {
 async function memberAppearance(page, { base, check, openPage, other, userA, principalA, principalB }) {
   const sessionPath = '/api/v1/auth/session';
   await openAccount(page, base, 'active');
+  await openSettings(page);
   await page.waitFor(`${DARK_LARGE_COMPACT} && ${q('#page-appearance')}`, 'member A restores all three choices after reload');
 
   const outage = await fabricate(page, 'GET', sessionPath, 503, {error: {code: 'dependency_unavailable'}});
@@ -526,6 +528,8 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
       channel.close();
     })()`);
     await notifyTabs();
+    await openSettings(tab);
+    await openSettings(page);
     await tab.waitFor(`${q('#page-appearance')} && ${ROOT_DEFAULTS}`, 'cross-tab B receives its defaults');
     await page.waitFor(`${q('#page-appearance')} && ${ROOT_DEFAULTS}`, 'B does not inherit A choices');
     check((await account(page)).body.principal_id === principalB, 'real account B receives defaults while A preferences are saved');
@@ -551,7 +555,7 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
   }
 }
 
-const accountReadSettled = "document.querySelector('#account-profile-address')?.getAttribute('aria-busy') === 'false'";
+const accountReadSettled = "!!document.querySelector('#profile-privacy-link')";
 const PRIVACY_PATH = '/toi/quyen-rieng-tu';
 const LEGACY_PRIVACY = '/toi/chinh-ho-so#quyen-rieng-tu';
 
@@ -603,6 +607,7 @@ async function privacyNavigation(page, { base, check, mode }) {
     ${settingsTop(heading, back)} && document.activeElement?.id === 'privacy-heading'`,
     '#858 Privacy commits at the top and focuses its heading');
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  await openSettings(page);
   await page.waitFor(accountReadSettled, 'account summary is settled before measuring privacy');
   const profileReads = captureRequest(page, 'GET', '/api/v1/me/profile');
   const handleReads = captureRequest(page, 'GET', '/api/v1/me/handle');
@@ -716,7 +721,7 @@ async function privacyNavigation(page, { base, check, mode }) {
         await page.waitFor(legacyGroup, '#858 history restores focus to the legacy group after a slow read');
       }
     }
-    await page.goto(base + '/toi');
+    await page.goto(base + '/toi?quan-ly=cai-dat');
     await account();
   } finally {
     profileReads.close();
@@ -734,7 +739,7 @@ async function openManagement(page) {
 
 async function leaveManagement(page) {
   await page.click('#account-management-back');
-  await page.waitFor(`location.pathname === '/toi' && !location.search && ${q('#sign-out')}`,
+  await page.waitFor(`location.pathname === '/toi' && location.search === '?quan-ly=cai-dat' && ${q('#sign-out')}`,
     '#718 Back returns from Quản lý tài khoản to Tài khoản');
 }
 
@@ -746,6 +751,7 @@ async function accountManagement(page, base, check, email) {
   const emailRead = captureRequest(page, 'GET', emailPath);
   const delayed = await holdAnswer(page, 'GET', emailPath);
   await openAccount(page, base, 'active');
+  await openSettings(page);
   await page.waitFor(accountReadSettled, 'account summary is settled before measuring management');
   const before = await page.eval("performance.getEntriesByType('resource').length");
   const heading = '#account-management-title', back = '#account-management-back';
@@ -877,28 +883,30 @@ async function accountManagement(page, base, check, email) {
 async function accountSettingsGeometry(page) {
   return page.eval(`(() => {
     const region = document.querySelector('.vk-account-settings');
-    const account = document.querySelector('#page-account');
+    const account = document.querySelector('#me');
     const edge = region.getBoundingClientRect();
     const rows = [
       '#profile-privacy-link', '#account-management-link',
       '#page-appearance-title', '#sign-out',
     ].map(selector => region.querySelector(selector));
-    const heading = region.querySelector('h2');
+    const heading = document.querySelector('#account-settings-title');
     const headingStyle = getComputedStyle(heading);
-    const headingAxis = heading.getBoundingClientRect().left + parseFloat(headingStyle.paddingInlineStart);
     const icons = rows.map(row => row.querySelector('svg, [data-appearance-icon]').getBoundingClientRect());
-    const axisDelta = Math.max(...icons.map(icon => Math.abs(icon.left - headingAxis)));
+    const axisDelta = Math.max(...icons.map(icon => Math.abs(icon.left - icons[0].left)));
     const transparent = 'rgba(0, 0, 0, 0)';
+    const surface = getComputedStyle(rows[0]).getPropertyValue('--vk-account-row-surface').trim();
+    const canvas = document.createElement('canvas').getContext('2d');
+    const color = value => { canvas.fillStyle = value; return canvas.fillStyle; };
     const settingsFit = rows.every((row, index) => {
       const rect = row.getBoundingClientRect(), style = getComputedStyle(row);
       return rect.height >= 48 && rect.left >= edge.left && rect.right <= edge.right + 1 &&
-        row.scrollWidth <= row.clientWidth + 1 && style.backgroundColor === transparent &&
-        style.borderTopColor === transparent && style.textDecorationLine === 'none' &&
+        row.scrollWidth <= row.clientWidth + 1 && (index < 2
+          ? color(style.backgroundColor) === color(surface) && style.borderTopWidth === '0px'
+          : style.backgroundColor === transparent && style.borderTopColor === transparent) &&
+        style.textDecorationLine === 'none' &&
         (index === 0 || rows[index - 1].getBoundingClientRect().bottom <= rect.top);
     });
     const rootStyle = getComputedStyle(document.documentElement);
-    const canvas = document.createElement('canvas').getContext('2d');
-    const color = value => { canvas.fillStyle = value; return canvas.fillStyle; };
     const palette = color(rootStyle.getPropertyValue('--vk-primary-container').trim());
     // #718: email and deletion live in Quản lý tài khoản; Tài khoản has no error-coloured row.
     const managedElsewhere = !region.querySelector('#account-email, #account-deletion-settings-link, #account-deletion-link') &&
@@ -929,7 +937,7 @@ async function accountSettingsGeometry(page) {
       (parseFloat(measure) * parseFloat(rootStyle.fontSize)) + 'px' &&
       edge.width <= parseFloat(getComputedStyle(account).maxInlineSize) + 1;
     const appearanceTitle = getComputedStyle(region.querySelector('#page-appearance-title'));
-    const matchingTitle = appearanceTitle.fontSize === headingStyle.fontSize && appearanceTitle.fontFamily === headingStyle.fontFamily;
+    const matchingTitle = parseFloat(appearanceTitle.fontSize) <= parseFloat(headingStyle.fontSize);
     return {
       settingsFit, axisDelta, icons24: icons.every(icon => icon.width === 24 && icon.height === 24),
       matchingTitle, choicesFit, inlineGroups, managedElsewhere, fullWidthDividers, capped,
@@ -1269,6 +1277,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const sessionReads = captureRequest(page, 'GET', '/api/v1/auth/session');
   const accountFallback = captureRequest(page, 'GET', '/api/v1/auth/session/account');
   await openAccount(page, base, 'active');
+  await openSettings(page);
   await page.waitFor(`${q('#profile-privacy-link')} && ${q('#account-management-link')}`,
     'active account projection ready for the request ledger');
   console.log('  #733 request ledger — active Product hydrate ' + JSON.stringify({
@@ -1356,6 +1365,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click('#bottom-navigation a[href="/toi"]');
   // The account shell mounts Logout before the profile and verified email reads
   // finish. Measure the same settled settings layout on both sides of dispatch.
+  await openSettings(page);
   await page.waitFor(`${DARK_LARGE_COMPACT} && ${q('#sign-out')} && ${q('#page-appearance')} &&
     ${q('#account-management-link')} && !document.querySelector('.vk-account-hero .vk-pending-read')`,
     'member preferences and public address have settled after leaving Inbox');
@@ -1499,7 +1509,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await credentials(page, LOGIN, userA, SECRET_A);
   await page.click(LOGIN + '-submit');
   await tab.waitFor(`${STANDING} === 'active' && !${q(LOGIN + '-password')}`, 'same principal, fresh cookie, prior login form gone');
-  await page.waitFor(`${STANDING} === 'active' && ${q('#sign-out')}`, 'signing-in tab has confirmed the account');
+  await page.waitFor(`${STANDING} === 'active' && ${q('#settings-link')}`, 'signing-in tab has confirmed the account');
   check((await account(tab)).body.principal_id === A.principal_id, 'server confirms the same principal after the cross-tab round trip');
 
   console.log('Auth password: a lost registration ACK does not imply the account was not created:');
@@ -1691,6 +1701,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
     await page.waitFor(q('.vk-document'), 'Reader before deletion');
     await openAccount(page, base, 'active');
     await ordinary('Active settings shows a link, without mounting proof controls');
+    await openSettings(page);
     check(await page.eval("!document.querySelector('#account-deletion-settings-link, #account-deletion-link') && Boolean(document.querySelector('#account-settings-title').parentElement.querySelector('#account-management-link'))"),
       '#718 Active settings has one management entry and no direct deletion row');
     await page.click('#account-management-link');
@@ -2028,6 +2039,7 @@ export async function standalone(page, {args, check, openPage}) {
   await avatarPicker(page, {base, mode:'csr', check, openPage});
   await page.goto(base + '/toi');
   await page.waitFor(`${STANDING} === 'active'`, 'CSR account confirmation');
+  await openSettings(page);
   await page.waitFor(q('#page-appearance'), 'CSR native member settings');
   const memberViewport = await page.eval('({ width: innerWidth, height: innerHeight })');
   await page.viewport(834, 1112);
@@ -2180,7 +2192,7 @@ export async function standalone(page, {args, check, openPage}) {
   check((await read(page, '/api/v1/moderation/automation')).status === 404,
     'the ordinary account cannot read the administrator’s automation controls');
   await page.goto(base + '/toi');
-  await page.waitFor(q('#sign-out'), 'signed-in account');
+  await page.waitFor(q('#settings-link'), 'signed-in account');
   await signOut(page, base);
   const result = await read(page, '/api/v1/drafts/' + id);
   check(result.status === 401, 'logout revokes the private draft read on the same origin');
@@ -2191,6 +2203,7 @@ export async function standalone(page, {args, check, openPage}) {
   await credentials(page, REGISTER, username + 'b', SECRET_B);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Bạn đọc SPA');
+  await openSettings(page);
   await page.waitFor(`${q('#page-appearance')} && ${ROOT_DEFAULTS}`, 'CSR second native member gets its own defaults');
   check((await read(page, '/api/v1/drafts/' + id)).status === 404,
     'the second account cannot read the first account’s private draft');

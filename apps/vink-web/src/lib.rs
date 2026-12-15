@@ -45,7 +45,7 @@ use leptos::prelude::*;
 #[cfg(not(feature = "csr"))]
 use leptos_meta::MetaTags;
 use leptos_meta::provide_meta_context;
-use leptos_router::components::{ParentRoute, Route, Router, Routes};
+use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{SsrMode, path};
 
 use pages::{DraftEditor, Home, NotFound, Reader, TagDetail};
@@ -69,6 +69,7 @@ mod route_views {
     pub(super) use crate::pages::me::Me as account;
     pub(super) use crate::pages::profile::EditProfile as edit_profile;
     pub(super) use crate::pages::profile::ProfilePrivacy as privacy;
+    pub(super) use crate::pages::saved_profile::SavedProfile as saved;
     pub(super) use crate::pages::submitted_revision::SubmittedRevisionPage as submitted;
 }
 
@@ -223,13 +224,10 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/toi/quyen-rieng-tu") view=route_views::privacy />
                     <Route path=path!("/toi/chinh-ho-so") view=route_views::edit_profile />
                     <Route path=path!("/toi/dia-chi") view=pages::profile::LegacyHandle />
+                    <Route path=path!("/:author") view=route_views::author ssr=SsrMode::Async />
                     <Route path=path!("/:author/nguoi-theo-doi") view=route_views::followers ssr=SsrMode::Async />
                     <Route path=path!("/:author/dang-theo-doi") view=route_views::following ssr=SsrMode::Async />
-                    // Both URLs keep the same profile mounted. Author selects the list from the URL.
-                    <ParentRoute path=path!("/:author") view=route_views::author ssr=SsrMode::Async>
-                        <Route path=path!("") view=|| () />
-                        <Route path=path!("da-luu") view=|| () />
-                    </ParentRoute>
+                    <Route path=path!("/:author/da-luu") view=route_views::saved ssr=SsrMode::Async />
                 </Routes>
             </main>
         </AdaptiveShell>

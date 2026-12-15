@@ -247,7 +247,7 @@ a {
 .vk-account-link--primary { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
 .vk-account-link:hover { text-decoration: underline; }
 .vk-account-link .vk-ui-icon { flex: none; }
-#page-account:has(.vk-account-settings),
+#page-account,
 #page-account-management { max-inline-size: var(--vk-measure); }
 #page-account-management .vk-account-session { gap: var(--vk-space-8); justify-items: stretch; }
 /* A3 keeps Back, the H1 and every group on one left axis: the Back icon sits on the content edge
@@ -2462,96 +2462,47 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 @media (forced-colors: active) {
   .vk-explore-modes a[aria-current="page"]::after { forced-color-adjust: none; background: Highlight; }
 }
-/* Saved Works R3 shares the public profile slot and discovery card. */
-.vk-profile-view-slot {
-  --vk-profile-mode-height: max(48px, var(--vk-density-control-height));
-  position: relative;
-  display: grid;
-  align-items: center;
-  min-block-size: var(--vk-profile-mode-height);
-  margin-block-end: var(--vk-space-2);
-  container-type: inline-size;
+/* Private account library. Constrain scrolling to the recent row. */
+#me { min-inline-size: 0; max-inline-size: var(--vk-measure); }
+.vk-account-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.vk-account-status { flex: 1 1 14rem; }
+.vk-account-handle { display: block; font-size: var(--vk-type-caption-size); overflow-wrap: anywhere; }
+#account-session[data-standing="active"] { justify-items: stretch; }
+.vk-library { display: grid; min-inline-size: 0; gap: var(--vk-space-8); }
+.vk-library-head {
+  display: flex; flex-wrap: wrap; gap: var(--vk-space-2); align-items: center;
+  justify-content: space-between; margin-block-end: var(--vk-space-3);
 }
-.vk-profile-view-slot h2 { margin: 0; }
-.vk-profile-view-slot h2:focus-visible,
-.vk-saved-heading:focus-visible {
-  position: static;
-  inline-size: auto;
-  block-size: auto;
-  clip-path: none;
-  clip: auto;
+.vk-library-head h2 { margin: 0; }
+.vk-library-head button {
+  min-inline-size: var(--vk-size-hit-target); min-block-size: var(--vk-size-hit-target);
+  border-radius: var(--vk-radius-full); background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface); font-size: var(--vk-type-title-size); cursor: pointer;
+}
+.vk-library-list {
+  display: grid; gap: var(--vk-space-3); margin: 0; padding: 0; list-style: none;
+  min-inline-size: 0; grid-template-columns: minmax(0, 1fr);
+}
+#recent-works {
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(100%, max(13rem, calc((100% - 2 * var(--vk-space-3)) / 3)));
+  overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: inline proximity;
+  padding-block-end: var(--vk-space-2);
+}
+#recent-works li { scroll-snap-align: start; min-inline-size: 0; }
+.vk-library-card {
+  display: flex; flex-direction: column; gap: var(--vk-space-2); block-size: 100%;
+  padding: var(--vk-space-4); border-radius: var(--vk-radius-lg); overflow-wrap: anywhere;
+  text-decoration: none; color: var(--vk-on-surface); background: var(--vk-surface-container-low);
+}
+.vk-library-card strong { font-family: var(--vk-type-title-font); font-size: var(--vk-type-title-size); font-weight: var(--vk-type-title-weight); line-height: var(--vk-type-title-line-height); }
+#recent-works strong { flex: 1; min-block-size: 3em; font-size: var(--vk-type-section-size); }
+.vk-library-byline { display: flex; gap: var(--vk-space-2); align-items: center; }
+.vk-library-byline > .vk-ui-icon { flex: none; margin-inline-start: auto; color: var(--vk-primary); }
+.vk-library-card > .vk-muted { font-size: var(--vk-type-caption-size); }
+a.vk-library-card:hover, .vk-library-head button:hover { background: var(--vk-surface-container-highest); }
+.vk-library :is(a,button):focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
-  outline-offset: 2px;
-}
-.vk-profile-modes .vk-explore-modes {
-  gap: 2px;
-  margin: 0;
-}
-.vk-profile-modes .vk-explore-modes a {
-  display: inline-flex;
-  justify-content: center;
-  inline-size: min(100%, 10em);
-  gap: var(--vk-space-1);
-  padding-inline: var(--vk-space-4);
-  border-radius: var(--vk-radius-sm);
-  background: var(--vk-surface-container-highest);
-  color: var(--vk-on-surface);
-}
-.vk-profile-modes .vk-explore-modes a:first-child {
-  border-start-start-radius: var(--vk-radius-full);
-  border-end-start-radius: var(--vk-radius-full);
-}
-.vk-profile-modes .vk-explore-modes a:last-child {
-  border-start-end-radius: var(--vk-radius-full);
-  border-end-end-radius: var(--vk-radius-full);
-}
-.vk-profile-modes .vk-explore-modes a[aria-current="page"] {
-  background: var(--vk-primary);
-  color: var(--vk-on-primary);
-}
-.vk-profile-modes .vk-explore-modes a[aria-current="page"][aria-describedby] {
-  background: var(--vk-action-tonal-container);
-  color: var(--vk-action-tonal-content);
-}
-/* Both targets keep their width when the check is removed. */
-.vk-profile-modes a:not([aria-current]) [data-icon="check"] { display: none; }
-@media (forced-colors: active) {
-  .vk-profile-modes .vk-explore-modes a[aria-current="page"] {
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
-  }
-}
-.vk-profile-modes .vk-explore-modes a[aria-current="page"]::after { display: none; }
-.vk-profile-modes__compact { display: none; }
-@container (inline-size < 22rem) {
-  .vk-profile-modes .vk-profile-modes__wide { display: none; }
-  .vk-profile-modes__compact { display: block; }
-  .vk-profile-modes__compact summary {
-    min-block-size: var(--vk-profile-mode-height);
-    display: flex;
-    align-items: center;
-    gap: var(--vk-space-2);
-    padding-inline: var(--vk-space-4);
-    border-radius: var(--vk-radius-full);
-    background: var(--vk-surface-container-highest);
-    cursor: pointer;
-  }
-  .vk-profile-modes__compact summary[data-saved] {
-    background: var(--vk-action-tonal-container);
-    color: var(--vk-action-tonal-content);
-  }
-  .vk-profile-modes__compact summary::after { content: "▾" / ""; }
-  .vk-profile-modes__compact[open] .vk-explore-modes { margin-block-start: var(--vk-space-2); }
-}
-.vk-saved-section { margin-block-start: calc(var(--vk-space-8) + var(--vk-space-2)); }
-.vk-saved-heading:not(:focus) {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  outline-offset: calc(-1 * var(--vk-size-focus-ring));
 }
 .vk-saved-list {
   display: grid;

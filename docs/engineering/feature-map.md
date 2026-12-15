@@ -23,7 +23,7 @@ PR nằm trên GitHub.
 ## Hành trình trên Web
 
 [Đích Web của #1117](../domains/accounts/personal-library.md) chuyển Đã lưu sang Tài khoản,
-thêm Đọc gần đây và tách Cài đặt. Bảng dưới mô tả các điểm vào đang chạy trước thay đổi đó.
+thêm Đọc gần đây và tách Cài đặt.
 
 Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>` (browser), test PostgreSQL
 (`services/vink-app/tests/postgres/<tên>.rs`, lane `postgres`) hoặc unit trong `verify quick`.
@@ -36,7 +36,7 @@ Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>`
 | Đọc tác phẩm | `/tac-pham/:id` (giữ ngữ cảnh `q/tag/cursor/from_tag`) | [public reading](../domains/public-reading/design.md), [READ-01](../domains/public-reading/conditional-reads.md), [READ-02](../domains/public-reading/read-freshness.md), [SSR Reader](../domains/public-reading/server-rendering.md) | `reader`, `storage`; PG `conditional_reads` |
 | Thấm / Hữu ích và danh sách Thấm | Cuối Reader, `/tac-pham/:id/tham/:revision` | [LVE runtime](../domains/literary-endorsement/implementation.md), [Pen Flight R2](../domains/literary-endorsement/endorsement-animation.md) | `endorsement`, `notifications`; PG `endorsement` |
 | Nhận xét hai tầng | Reader → nhận xét gốc/phản hồi, Markdown tuỳ chọn | [discussion core](../domains/discussion/core.md), [Web reads](../domains/discussion/web-reads.md), [LayoutSpec](../domains/discussion/discussion-design.md) | `discussion`; PG `discussion`, `discussion_reads`, `outbox` |
-| Lưu bài, tab Đã lưu | `#save-work` cuối Reader, `/:author/da-luu` | [registry](../domains/saved-works/implementation.md), [LayoutSpec](../domains/saved-works/design.md) | `reader`; PG `saved_works` |
+| Lưu bài và Đọc gần đây | `#save-work` cuối Reader, `/toi`, `/toi?quan-ly=da-luu`, liên kết cũ `/:author/da-luu` | [registry](../domains/saved-works/implementation.md), [LayoutSpec](../domains/saved-works/design.md) | `reader`; PG `saved_works` |
 | Lượt xem (chỉ tác giả thấy) | Reader gửi ứng viên → Bàn viết | [registry](../domains/work-views/implementation.md), [LayoutSpec r3](../domains/work-views/design.md) | `reader`, `desk`; PG `work_view*` |
 | Bàn viết: tìm, lọc trạng thái, sắp xếp, phân trang | `/ban-viet` | [desk pagination](../domains/writing/desk-pagination-implementation.md), [feedback read-model](../domains/writing/author-feedback-implementation.md), [LayoutSpec R4.3](../design-system/application-layout.md) | `desk`; PG `author_works`, `drafts` |
 | Tạo nháp khi mất phản hồi | “Tạo bản thảo” → đối soát bằng GET | [desk pagination](../domains/writing/desk-pagination-implementation.md) | `desk`, `main` |
@@ -50,7 +50,7 @@ Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>`
 | Trang sau kiểm duyệt / đã ẩn | URL cũ của bài | [publication core](../domains/publication/core.md), [moderation runtime](../domains/moderation/implementation.md) | `review`; PG `publication_state` |
 | Rời editor khi chưa lưu | Rail, Back/Forward khi còn chữ hoặc thẻ chưa xác nhận | [Editor R4](../domains/writing/editor-layout.md) | `main`, `editor-chrome` |
 | Điều hướng thích ứng | Rail 220/96px, modal tablet, thanh dưới mobile | [navigation contract](../../packages/ui-system/shared/navigation.md), [NavigationBar R1](../design-system/mobile-navigation.md) | `appearance`, `main` |
-| Tài khoản, Quản lý tài khoản, Quyền riêng tư, Giao diện, hồ sơ | `/toi`, `/toi?quan-ly=tai-khoan`, `/toi/quyen-rieng-tu`, `/toi/chinh-ho-so` | [account R5](../domains/accounts/account-profile-design.md), [Giao diện R1](../design-system/appearance-preferences.md), [handle #480](../domains/social-graph/author-address-design.md) | `appearance`, `password`, `standalone` |
+| Tài khoản, Quản lý tài khoản, Quyền riêng tư, Giao diện, hồ sơ | `/toi`, `/toi?quan-ly=cai-dat`, `/toi?quan-ly=tai-khoan`, `/toi/quyen-rieng-tu`, `/toi/chinh-ho-so` | [account R5](../domains/accounts/account-profile-design.md), [Giao diện R1](../design-system/appearance-preferences.md), [handle #480](../domains/social-graph/author-address-design.md) | `appearance`, `password`, `standalone` |
 | Chọn, đổi hoặc bỏ ảnh đại diện | `/toi/chinh-ho-so` → ảnh đại diện | [LayoutSpec Compact](../domains/social-graph/avatar-picker-design.md), [hợp đồng](../../services/vink-app/contracts/http/v1/social-graph.md#chuyển-tiếp-avatar-preset-748) | `password`, `standalone`, PG `profile_avatar`, gói Pages `test_avatar_catalogue.py` |
 | Đăng ký, đăng nhập (mật khẩu, mã email) | `/toi`, sheet đăng nhập trong Reader | [Auth Web](../domains/accounts/web-authentication.md), [LayoutSpec mật khẩu](../domains/accounts/password-authentication-design.md), [Reader auth](../domains/accounts/reader-authentication-design.md) | `auth`, `password`, `standalone` |
 | Xóa tài khoản | `/toi` → Quản lý tài khoản → Xóa tài khoản | [vòng đời](../domains/accounts/account-deletion.md), [LayoutSpec](../domains/accounts/account-deletion-design.md) | `account-deletion`; PG `account_deletion` |

@@ -9,13 +9,13 @@ hai việc này đứng trước các tùy chọn ít dùng. Người đọc v�
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm chọn 15 bài gần đây đồng bộ theo tài khoản, chưa có nút xóa lịch sử, Đã lưu có mục riêng, bỏ tab hồ sơ nhưng giữ liên kết cũ, mở Cài đặt riêng. Xem [ACC-04](README.md#acc-04), [ACC-05](README.md#acc-05) và [SAV-02](../saved-works/README.md#sav-02). |
 | Quyết định và kiến trúc | [VDR-PERSONAL-LIBRARY@r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) là đề xuất `PENDING`. Thời điểm ghi, cách trình bày, số dòng xem trước và cách lưu dưới đây là đề xuất triển khai. |
-| Triển khai | Mốc [develop 0c380579](https://github.com/loveoverflowcom/vink/tree/0c3805797b7a4052775d073f36defa4d4cbfa095) có [AccountHub](../../../apps/vink-web/src/account.rs) và [trang lưu riêng dựng lại đầu hồ sơ](../../../apps/vink-web/src/pages/saved_profile/browser.rs). PR 1 chỉ đặc tả. PR 2 tích hợp App, PostgreSQL và Web. |
-| Kiểm chứng | Ảnh Web tối do người dùng gửi cho thấy mất avatar, cụm Ấn và dấu chọn ở tab cũ. Chưa đo lượt tải. Ảnh YouTube “You” minh họa cách nhóm. Chưa có ảnh chuẩn duyệt theo pixel hay kết quả chạy bố cục mới. |
+| Triển khai | [Reader và Tài khoản](../../../apps/vink-web/src/pages/saved_profile.rs) dùng [hợp đồng riêng](../../../services/vink-app/contracts/http/v1/saved-works.md#đọc-gần-đây-trong-tài-khoản) và [PostgreSQL](../../../services/vink-app/src/persistence/recent_reads.rs). Mở Cài đặt bằng `/toi?quan-ly=cai-dat`, danh sách Đã lưu bằng `/toi?quan-ly=da-luu`. |
+| Kiểm chứng | [Ca PostgreSQL và HTTP](../../../services/vink-app/tests/postgres/saved_works.rs) và [hành trình Web](../../../apps/vink-web/e2e/saved-profile-smoke.mjs). Kết quả theo SHA nằm ở PR triển khai của [#1117](https://github.com/loveoverflowcom/vink/issues/1117). |
 
 ## LayoutSpec R1
 
 Giữ nhãn **Tài khoản** trong điều hướng hiện có. Màn chính dành cho thành viên đã xác nhận
-phiên. Các ID dưới đây chỉ vùng thiết kế. PR 2 quyết định URL màn con theo
+phiên. Các ID dưới đây chỉ vùng thiết kế. Các màn con dùng
 [bộ định tuyến hiện hành](../../../apps/vink-web/src/pages/me.rs).
 
 ```text
@@ -112,7 +112,7 @@ không được chứa dữ liệu riêng. Không dựng đầu hồ sơ khi m�
    ngay, chặn ghi muộn, dọn theo [DEL-08](README.md#del-08). Tài khoản đăng ký lại không
    kế thừa lịch sử.
 
-## Kiểm chứng cho PR 2
+## Kịch bản kiểm chứng
 
 | Phạm vi | Kịch bản cần bằng chứng |
 | --- | --- |

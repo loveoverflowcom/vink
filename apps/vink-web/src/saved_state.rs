@@ -94,7 +94,6 @@ pub struct SaveController {
     in_flight: Option<u64>,
     serial: u64,
     outcome: Option<SaveOutcome>,
-    list_href: Option<String>,
     sign_in_hint: bool,
 }
 
@@ -117,7 +116,6 @@ impl SaveController {
             in_flight: None,
             serial: 0,
             outcome: None,
-            list_href: None,
             sign_in_hint: false,
         }
     }
@@ -248,7 +246,7 @@ impl SaveController {
     fn saved_outcome(&self, saved: bool) -> SaveOutcome {
         if saved {
             SaveOutcome::Saved {
-                list_href: self.list_href.clone(),
+                list_href: Some(crate::account::SAVED_HREF.into()),
             }
         } else {
             SaveOutcome::Unsaved
@@ -391,21 +389,6 @@ impl SaveController {
     pub fn disarm_sign_in_hint(&mut self) {
         self.sign_in_hint = false;
     }
-
-    /// The viewer's own Đã lưu list, once their handle is known for this scope.
-    pub fn set_list_href(&mut self, scope: &str, href: Option<String>) {
-        if self.scope() != Some(scope) {
-            return;
-        }
-        self.list_href = href;
-        if let Some(SaveOutcome::Saved { list_href }) = &mut self.outcome {
-            list_href.clone_from(&self.list_href);
-        }
-    }
-
-    pub fn has_list_href(&self) -> bool {
-        self.list_href.is_some()
-    }
 }
 
 #[cfg(test)]
@@ -480,7 +463,12 @@ mod tests {
         let facts = c.facts();
         assert_eq!(facts.value, ToggleValue::On);
         assert_eq!(facts.phase, TogglePhase::Idle);
-        assert_eq!(facts.outcome, Some(SaveOutcome::Saved { list_href: None }));
+        assert_eq!(
+            facts.outcome,
+            Some(SaveOutcome::Saved {
+                list_href: Some(crate::account::SAVED_HREF.into())
+            })
+        );
         let unsave = send(&mut c, false);
         assert_eq!(unsave.expected_generation, 2);
         assert_eq!(
@@ -655,18 +643,17 @@ mod tests {
     }
 
     #[test]
-    fn the_list_link_belongs_to_the_scope_that_asked() {
+    fn list_link_is_personal_and_clears_on_switch() {
         let mut c = signed_in(A, state(false, 1));
         let command = send(&mut c, true);
-        c.set_list_href(B, Some("/@b/da-luu".into()));
-        assert!(!c.has_list_href());
         c.complete(&command, Ok(state(true, 2)));
-        c.set_list_href(A, Some("/@a/da-luu".into()));
         assert_eq!(
             c.facts().outcome,
             Some(SaveOutcome::Saved {
-                list_href: Some("/@a/da-luu".into())
+                list_href: Some("/toi?quan-ly=da-luu".into())
             })
         );
+        c.change_session(active(B));
+        assert_eq!(c.facts().outcome, None);
     }
 }

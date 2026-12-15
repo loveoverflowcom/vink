@@ -51,7 +51,10 @@ async fn load(conn: &mut PgConnection, key: SavedWorkKey) -> Result<SavedWork, S
 }
 
 // Retirement can retain the principal record and its binding permanently.
-async fn require_live_owner(conn: &mut PgConnection, actor: PrincipalId) -> Result<(), StoreError> {
+pub(super) async fn require_live_owner(
+    conn: &mut PgConnection,
+    actor: PrincipalId,
+) -> Result<(), StoreError> {
     let suspended: Option<bool> = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM principal_suspensions WHERE principal_id = a.id AND lifted_at IS NULL)
          FROM public_author_attribution a WHERE a.id = $1 AND NOT a.retired",
@@ -72,14 +75,15 @@ async fn lock_author(tx: &mut Transaction<'_, Postgres>, author: Uuid) -> Result
     Ok(())
 }
 
-async fn command_access(
+pub(super) async fn command_access(
     tx: &mut Transaction<'_, Postgres>,
-    command: SetSaved,
+    key: SavedWorkKey,
+    needs_publication: bool,
 ) -> Result<SavedWorkAccess, StoreError> {
-    let SavedWorkKey { principal, work } = command.key;
+    let SavedWorkKey { principal, work } = key;
     // Lock the existing public pointer. Never accept an initially absent pointer that
     // appears later in this transaction without a lock. DELETE needs no target lock.
-    let author: Option<Uuid> = if command.desired == SaveIntent::Saved {
+    let author: Option<Uuid> = if needs_publication {
         sqlx::query_scalar(
             "SELECT w.owner_id FROM readable_work_publications p JOIN works w ON w.id = p.work_id
                              WHERE p.work_id = $1 FOR SHARE OF p, w",
@@ -196,7 +200,8 @@ impl SavedWorksStore for PgStore {
 
     async fn set_membership(&self, command: SetSaved) -> Result<SavedWork, SavedWorksError> {
         let mut tx = self.pool().begin().await.map_err(classify)?;
-        let access = command_access(&mut tx, command).await?;
+        let access =
+            command_access(&mut tx, command.key, command.desired == SaveIntent::Saved).await?;
         let pair = load(&mut tx, command.key).await?;
         let adding = command.desired == SaveIntent::Saved && pair.saved_at().is_none();
         let (count, now): (i64, OffsetDateTime) = sqlx::query_as(

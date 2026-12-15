@@ -167,7 +167,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
         lead: ${q('#reader-auth-lead')}?.textContent.trim(), described: d.getAttribute('aria-describedby') };
     })()`);
     check(sheet.modal && sheet.heading === 'Đăng nhập để lưu bài' &&
-      sheet.lead === 'Bài sẽ nằm trong danh sách Đã lưu riêng trên hồ sơ của bạn.' && sheet.described === 'reader-auth-lead',
+      sheet.lead === 'Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.' && sheet.described === 'reader-auth-lead',
       `#388 D2: “Đăng nhập để lưu bài” sheet with its contextual lead (${JSON.stringify(sheet)})`);
     const loginR3 = await checkAuthR31(page, check, 'standalone Reader save 1280/light/100');
     await page.capture('reader-save-guest-sheet-1280-light', { boundary: 'real-reader-save-guest-sheet', loginR3 });
@@ -206,7 +206,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       `#388 D11: pending keeps aria-pressed=false, the outline glyph and focus, shows the arc and “Đang lưu…” (${JSON.stringify(pending)})`);
     await page.key('Enter');
     await put.finish(false, true);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${feedback}.querySelector('a') &&
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')} && ${feedback}.querySelector('a') &&
       getComputedStyle(${q(SAVE)}).borderTopLeftRadius === '28px'`, 'ACK confirms the save; the pill finishes its shape change');
     const confirmed = await page.eval(`(() => {
       const b = ${q(SAVE)}, s = getComputedStyle(b);
@@ -228,7 +228,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     check(confirmed.icon === 'bookmark' && confirmed.check && confirmed.name === 'Lưu' && confirmed.radius.every(r => r === '28px') &&
       confirmed.live === 'polite' && confirmed.confirmedNoteClip === 'inset(50%)' &&
       confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
-      /^\/@[^/]+\/da-luu$/.test(confirmed.link?.[1] ?? '') && confirmed.link?.[2] >= 44,
+      confirmed.link?.[1] === '/toi?quan-ly=da-luu' && confirmed.link?.[2] >= 44,
       `#388 D3: filled bookmark, check, full pill, stable name “Lưu”, polite note with “Mở Đã lưu” ≥44px (${JSON.stringify(confirmed)})`);
 
     await page.reload();
@@ -278,7 +278,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.click(SAVE); // ignored while uncertain
     check(sent.seen.length === beforeRecover && await page.eval(`!!${reconcile}`), '#388 uncertain: no blind replay, “Kiểm tra lại” offered');
     await page.eval(`${reconcile}.click()`);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${active('save-work')}`,
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')} && ${active('save-work')}`,
       '“Kiểm tra lại” reads the committed state and returns focus to Lưu');
     check(sent.seen.length === beforeRecover, '#388 reconcile is a read, not a second PUT');
     const recoveredSave = await measureLayout(page, readerActionAnchors);
@@ -298,7 +298,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       await second.click(SAVE);
       await second.waitFor(`${pressed('false')} && ${says('Đã bỏ lưu.')}`, 'tab 2 unsaves');
       await second.click(SAVE);
-      await second.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')}`, 'tab 2 saves again');
+      await second.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')}`, 'tab 2 saves again');
       const newest = (await readState(second)).body;
       const staleFrom = sent.seen.length;
       const beforeStaleSave = await measureLayout(page, readerActionAnchors);
@@ -384,11 +384,11 @@ export async function readerSaveSsr(page, { args, check }) {
   await page.waitFor(`${HYDRATED} && ${settled} && ${q(SAVE)}?.hasAttribute('aria-pressed')`, 'hydrated Reader with the private pair read');
   if (await page.eval(pressed('false'))) {
     await page.click(SAVE);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào hồ sơ của bạn.')} && ${q('#save-work-list a')}`,
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')} && ${q('#save-work-list a')}`,
       'SSR Reader saves after hydration and offers the owner link');
     const destination = await page.eval(`(async () => {
       const profile = await (await fetch('/api/v1/me/profile')).json();
-      return {complete: profile.handle_setup_complete, matches: ${q('#save-work-list a')}.getAttribute('href') === '/@' + profile.handle + '/da-luu'};
+      return {complete: profile.handle_setup_complete, matches: ${q('#save-work-list a')}.getAttribute('href') === '/toi?quan-ly=da-luu'};
     })()`);
     check(destination.complete === false && destination.matches,
       '#860 a real account with incomplete handle setup keeps its canonical Đã lưu link');

@@ -11,6 +11,8 @@ fn settings_heading(href: &str) -> Option<&'static str> {
     match href {
         profile::EDIT_PATH => Some("edit-profile-heading"),
         profile::PRIVACY_PATH => Some("privacy-heading"),
+        account::SETTINGS_HREF => Some("account-settings-title"),
+        account::SAVED_HREF => Some("saved-heading"),
         account::ACCOUNT_MANAGEMENT_HREF => Some("account-management-title"),
         account::ACCOUNT_DELETION_HREF => Some("account-deletion-title"),
         _ => None,

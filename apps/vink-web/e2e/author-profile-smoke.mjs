@@ -1,3 +1,4 @@
+import { openSettings } from './auth-smoke.mjs';
 // #292/#293. Real Chrome, password sessions, App and scratch PostgreSQL.
 // The works/comments and retirement are controlled fixtures, not account deletion.
 import { createHash, randomUUID } from 'node:crypto';
@@ -165,6 +166,11 @@ async function profileSettingsLayouts(page, check, route, heading) {
 }
 
 async function accountR5Layouts(page, check) {
+  const backToHub = async () => {
+    await page.click('#library-back');
+    await page.waitFor(q('#edit-profile-link'), 'return to account');
+  };
+  await openSettings(page);
   const choose = async (group, value) => {
     const selected = `${q('#page-' + group + ' input:checked')}?.value === ${JSON.stringify(value)}`;
     if (!await page.eval(selected)) await page.click(`#page-${group} label:has(input[value="${value}"])`);
@@ -180,6 +186,7 @@ async function accountR5Layouts(page, check) {
         await page.waitFor(`document.documentElement.dataset.theme === '${theme}' &&
           (document.documentElement.dataset.text || '100') === '${scale}'`,
           'actual account appearance reached its selected theme and scale');
+        await backToHub();
         const header = await page.eval(`(async () => {
           const hero = ${q('.vk-account-status')}, title = ${q('#me-title')};
           hero.scrollIntoView({block:'start'});
@@ -195,6 +202,7 @@ async function accountR5Layouts(page, check) {
           textScale:Number(scale), textScaleLane:'app-appearance-control', requiredTargets:['#me-title'],
         });
         if (scale === '100') {
+          await openSettings(page);
           const link = '#profile-privacy-link';
           const privacy = await page.eval(`(() => {
             const row = ${q(link)}, icon = row.querySelector('[data-slot="leading"] svg');
@@ -210,6 +218,7 @@ async function accountR5Layouts(page, check) {
           await page.capture(`r7-account-privacy-${width}-${theme}`, {
             scenario:'Author Profile R7', role:'signed-in owner', textScale:100, requiredTargets:[link],
           });
+          await backToHub();
         }
         await page.click('#edit-profile-link');
         await page.waitFor(q(NAME), 'R5 opens from the account');
@@ -228,12 +237,14 @@ async function accountR5Layouts(page, check) {
         });
         await page.click(BACK);
         await page.waitFor("document.activeElement?.id === 'edit-profile-link'", 'R5 Back returns to its account entry');
+        await openSettings(page);
       }
     }
   }
   await page.viewport(1280);
   await choose('theme', previous[0]);
   await choose('text', previous[1]);
+  await backToHub();
 }
 
 // A synthetic persisted event exercises the live-document branch even on a Chrome
@@ -569,6 +580,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.waitFor(q('#edit-profile-link'), 'Me shows the profile entry');
   await accountR5Layouts(page, check);
   await accountProfileRead(page, { base, check, holdAnswer });
+  await openSettings(page);
   await page.eval(`${q('#profile-privacy-link')}.focus()`);
   await page.key('Enter');
   await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
@@ -603,6 +615,8 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   }
   await page.click('#privacy-back');
   await page.waitFor(q('#profile-privacy-link'), 'Account restores the settings entry');
+  await page.click('#library-back');
+  await page.waitFor(q('#edit-profile-link'), 'Account restores Edit');
   await page.eval(`${q('#edit-profile-link')}.focus()`);
   await page.key('Enter');
   await page.waitFor(q(NAME), 'keyboard opens edit from Me');

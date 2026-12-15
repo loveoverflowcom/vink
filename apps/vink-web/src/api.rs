@@ -2547,3 +2547,43 @@ mod follow_path_tests {
         );
     }
 }
+
+#[cfg(feature = "browser")]
+pub(crate) async fn recent_reads(
+    principal: &str,
+) -> Result<crate::contract::RecentReads, ApiError> {
+    let meta = &crate::contract::proto::operations::PRODUCT_RECENT_READS_LIST;
+    let page: crate::contract::RecentReads = http::typed_no_store(
+        wire::TypedCall::new(meta, api_codec()),
+        "/api/v1/me/recent-reads",
+        None::<&()>,
+        &[("x-vink-expected-principal", principal)],
+    )
+    .await?;
+    if page.items.len() > 15
+        || page.items.iter().enumerate().any(|(i, r)| {
+            r.work_id.is_empty()
+                || page.items[..i]
+                    .iter()
+                    .any(|prior| prior.work_id == r.work_id)
+        })
+    {
+        return Err(ApiError::Unexpected { status: 200 });
+    }
+    Ok(page)
+}
+
+#[cfg(feature = "browser")]
+pub(crate) async fn record_read(
+    principal: &str,
+    visit: crate::contract::RecordRead,
+) -> Result<(), ApiError> {
+    let meta = &crate::contract::proto::operations::PRODUCT_RECENT_READS_RECORD;
+    http::typed_no_store(
+        wire::TypedCall::new(meta, api_codec()),
+        "/api/v1/me/recent-reads",
+        Some(&visit),
+        &[("x-vink-expected-principal", principal)],
+    )
+    .await
+}

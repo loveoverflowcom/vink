@@ -1,7 +1,6 @@
 import { STANDING, cookies, fabricate, fill, q, signOut } from './auth-smoke.mjs';
 import { captureRequest, hasPrivateNoStore, holdAnswer } from './auth-browser-network.mjs';
 import { matchesAXButton } from './visual-evidence.mjs';
-import { tap } from './work-view-navigation.mjs';
 
 const WORK = '33333333-3333-4333-8333-333333333333';
 const READER = '/tac-pham/' + WORK;
@@ -30,6 +29,7 @@ async function documentFacts(page, path) {
 export async function savedProfileJourney(page, { args, check, ssr = false, lost = false }) {
   const { base } = args;
   await page.viewport(1024, 900);
+  await page.send('Page.bringToFront');
   await page.goto(base + READER);
   await page.waitFor(`${q('#save-work')}?.hasAttribute('aria-pressed') &&
     ${q('#save-work')}?.getAttribute('aria-busy') !== 'true'`, '#389 real Reader membership loaded');
@@ -40,15 +40,17 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   await page.click('#save-work');
   await page.waitFor(q(ownLink), '#389 Reader ACK opens the private destination');
   const path = await page.eval(`${q(ownLink)}.getAttribute('href')`);
-  const publicPath = path.replace(/\/da-luu$/, '');
+  check(path === '/toi?quan-ly=da-luu', 'Reader opens the account list directly');
+  const publicPath = '/@' + (await read(page, '/api/v1/me/profile')).body.handle;
+  const legacy = publicPath + '/da-luu';
   const [pub, saved, unknown] = await Promise.all([
-    documentFacts(page, publicPath), documentFacts(page, path), documentFacts(page, '/khong/co/trang-nay'),
+    documentFacts(page, publicPath), documentFacts(page, legacy), documentFacts(page, '/khong/co/trang-nay'),
   ]);
   check(!pub.privateMarkup && !saved.privateMarkup &&
     (!ssr || (saved.status === 404 && unknown.status === 404 && saved.notFound === unknown.notFound)),
     '#389 documents omit private markup; SSR saved route has the ordinary 404 status and presentation');
   if (ssr) {
-    const guest = await fetch(base + path);
+    const guest = await fetch(base + legacy);
     const html = await guest.text();
     check(guest.status === 404 && !html.includes('id="saved-list"') && html.includes('Không tìm thấy trang này.'),
       '#389 SSR direct request without a session renders the same generic page');
@@ -60,7 +62,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     '#389 Chrome AX identifies a separate unsave button with the readable title');
   const list = await read(page, LIST);
   check(list.status === 200 && hasPrivateNoStore(list.cache) && list.body.items.some(row => row.work_id === WORK)
-    && !('total' in list.body) && await page.eval(`${q('#profile-modes [aria-current=page]')}?.textContent.trim() === 'Đã lưu'
+    && !('total' in list.body) && await page.eval(`!${q('#profile-modes')} && ${q('#saved-heading')}?.textContent.trim() === 'Đã lưu'
       && document.querySelector('#saved-tail').textContent.trim()==='' && !document.querySelector('#saved-privacy-note')`),
     '#389 owner list response is no-store and has no total, and navigation marks the current page');
 
@@ -81,80 +83,55 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     await release();
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:frozen.identifier});
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
+    const resumeRecent = await fabricate(page, 'GET', '/api/v1/me/recent-reads', 503,
+      { error: {code:'dependency_unavailable', message:'test fixture'} });
     await page.goto(base + '/toi');
-    await page.waitFor(q('#saved-profile-link'), 'Account offers the verified owner a direct Saved link');
+    const section = 'section[aria-labelledby="recent-heading"]';
+    await page.waitFor(q('#saved-profile-link') + ' && ' + q(section + ' [role=alert]'),
+      '#1117 Saved stays available while Recent is unavailable');
+    await resumeRecent();
+    await page.click(section + ' button:not([aria-controls])');
+    await page.waitFor(q('#recent-open-' + WORK), '#1117 retry loads the real foreground visit');
+    check(await page.eval(`document.querySelectorAll('#recent-works li').length <= 15 &&
+      document.querySelectorAll('#saved-preview li').length <= 3 &&
+      document.querySelectorAll('#recent-open-${WORK}').length === 1 &&
+      ${q('#recent-open-' + WORK)}.getAttribute('href') === '${READER}'`),
+      '#1117 distinct visits link to Reader, independently of saved membership');
+    for (const [width, theme, scale] of [[390,'dark',100], [320,'light',200], [1280,'light',100]]) {
+      await page.viewport(width, 920);
+      await page.eval(`document.documentElement.dataset.theme = '${theme}';
+        document.documentElement.style.fontSize = '${scale}%';
+        new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+      check(await page.eval('document.scrollingElement.scrollWidth <= innerWidth + 1'),
+        `#1117 library fits ${width}px at ${scale}%`);
+      if (scale === 100) await page.capture(`account-library-${width}-${theme}`, {
+        boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
+      });
+    }
+    await page.eval("document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme");
+    await page.viewport(1024, 900);
     check(await page.eval(`${q('#saved-profile-link')}.getAttribute('href') === ${JSON.stringify(path)}
-      && !!${q('#saved-profile-link svg[data-icon=bookmark-border]')}`),
+      && !!${q('#preview-open-' + WORK)} && !${q('#page-appearance,#sign-out')}`),
       'Account and Reader use the same private destination, including before handle setup');
     await page.click('#saved-profile-link');
     await page.waitFor(q(open), 'Account opens the actual membership');
   }
 
-  async function chooseMode(mode) {
-    const wide = '#profile-mode-' + mode;
-    if (await page.eval(`${q(wide)}?.checkVisibility()`)) {
-      await page.click(wide);
-    } else {
-      await page.click('#profile-modes summary');
-      await page.click(wide + '-compact');
-    }
-  }
-  await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Saved');
-  const privateReads = captureRequest(page, 'GET', '/api/v1/me/profile');
-  await page.eval(`(async () => {
-    await document.fonts.ready;
-    const saved = ${q('#profile-mode-saved')};
-    window.profileBeforeSwitch = {
-      header: ${q('.vk-author-identity')}, avatar: ${q('.vk-author-seal .vk-ui-avatar')},
-      score: ${q('#profile-an')}, saved, left: saved.getBoundingClientRect().left,
-      color: getComputedStyle(saved).backgroundColor
-    };
-  })()`);
-  try {
-    for (const mode of ['works', 'saved']) {
-      await chooseMode(mode);
-      const expected = mode === 'works' ? publicPath : path;
-      await page.waitFor(`location.pathname === ${JSON.stringify(expected)} &&
-        ${q('#profile-mode-' + mode + '[aria-current=page]')} &&
-        ${mode === 'works' ? '!' + q('#saved-list') : q(open)}`, 'profile switches to ' + mode);
-      check(await page.eval(`(() => {
-        const before = window.profileBeforeSwitch;
-        const works = ${q('#profile-mode-works')}, saved = ${q('#profile-mode-saved')};
-        const current = ${q('#profile-mode-' + mode)};
-        return before?.header === ${q('.vk-author-identity')} && before.avatar &&
-          before.avatar === ${q('.vk-author-seal .vk-ui-avatar')} &&
-          (!before.score || before.score === ${q('#profile-an')}) && before.saved === saved &&
-          Math.abs(saved.getBoundingClientRect().left - before.left) < 1 &&
-          getComputedStyle(works).backgroundColor !== getComputedStyle(saved).backgroundColor &&
-          getComputedStyle(current).backgroundColor === before.color &&
-          ${q('.vk-profile-modes__wide')}.querySelectorAll('[aria-current=page]').length === 1;
-      })()`), 'both tabs keep the profile, avatar, score, button position and selected colour on ' + mode);
-    }
-    check(privateReads.count() === 0, 'switching lists never rereads the owner profile');
-  } finally {
-    privateReads.close();
-    await page.eval('delete window.profileBeforeSwitch');
-  }
-  await savedModeAccessibility(page, check, '#profile-mode-saved');
-  await geometry(page, check);
-  if (!ssr) {
-    await page.viewport(320, 900);
-    const disclosure = '#profile-modes summary';
-    await savedModeAccessibility(page, check, disclosure);
-    await page.eval("document.querySelector('#profile-modes summary').focus()");
-    await page.key('Enter');
-    await page.waitFor(q('#profile-modes details[open]'), '#612 Enter expands the compact profile selector');
-    await savedModeAccessibility(page, check, '#profile-mode-saved-compact');
-    await tap(page, disclosure);
-    await page.waitFor(`!${q('#profile-modes details[open]')}`, '#612 tapping the compact selector closes it');
-    await page.viewport(1024, 900);
-  }
+  await page.goto(base + publicPath);
+  await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Profile');
+  check(await page.eval(`!${q('#profile-modes,#saved-list')} && !!${q('#author-works-heading')}`),
+    'public profile keeps Works and has no private tabs');
+  await page.goto(base + legacy);
+  await page.waitFor(`location.pathname + location.search === ${JSON.stringify(path)} && ${q(open)}`,
+    'verified legacy link replaces the address with the private list');
+  check(await page.eval(`!${q('.vk-author-public')}`), 'no private copy of the author profile');
+  if (!ssr) await geometry(page, check);
 
   const beforeTop = await page.eval(`${q(open)}.focus(); ${q(open)}.getBoundingClientRect().top`);
   await page.key('Enter');
   await page.waitFor(`location.pathname === '${READER}' && ${q('#reader-paper')}`, '#389 real keyboard opening to Reader');
   await page.eval('history.back()');
-  await page.waitFor(`location.pathname === ${JSON.stringify(path)} && document.activeElement?.id === 'saved-open-${WORK}'`,
+  await page.waitFor(`location.pathname + location.search === ${JSON.stringify(path)} && document.activeElement?.id === 'saved-open-${WORK}'`,
     '#389 Back verifies the list and restores focus by WorkId');
   check(Math.abs(await page.eval(`${q(open)}.getBoundingClientRect().top`) - beforeTop) <= 8,
     '#389 Back preserves the row viewport position where the page allows it');
@@ -179,20 +156,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   deletes.close();
   await page.waitFor(`${q('#saved-empty-heading')} && document.activeElement === ${q('#saved-empty-heading')}`,
     '#389 when the final focused row disappears, focus goes to the empty heading');
-  return { path, publicPath };
-}
-
-async function savedModeAccessibility(page, check, selector) {
-  const { root } = await page.send('DOM.getDocument');
-  const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector });
-  const { nodes: [mode] } = await page.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
-  check(mode?.name?.value === 'Đã lưu' && mode?.description?.value === 'Danh sách riêng tư, chỉ bạn xem được.'
-    && await page.eval(`(() => {
-      const el = document.querySelector(${JSON.stringify(selector)});
-      return (el.tagName==='SUMMARY' || el.getAttribute('aria-current')==='page') &&
-        el.firstElementChild.matches('svg[data-icon=lock][aria-hidden=true]') &&
-        !el.querySelector('svg[data-icon=check]');
-    })()`), '#612 names the Saved control and describes privacy in Chrome AX: ' + selector);
+  return { path, publicPath, legacy };
 }
 
 async function geometry(page, check) {
@@ -211,7 +175,7 @@ async function geometry(page, check) {
           const row = ${q(open)}.closest('li');
           const title = row.querySelector('h3'), author = row.querySelector('.vk-saved-byline');
           const time = row.querySelector('time'), label = row.querySelector('.vk-saved-row__event-label');
-          const modes = document.querySelector('#profile-modes').getBoundingClientRect();
+          const modes = document.querySelector('#saved-heading').getBoundingClientRect();
           const timeBox = time.getBoundingClientRect(), eventBox = label?.getBoundingClientRect();
           const authorBox = author.getBoundingClientRect();
           const timeStyle = getComputedStyle(time), titleStyle = getComputedStyle(title);
@@ -239,7 +203,7 @@ async function geometry(page, check) {
           }
           console.log('#815 Saved geometry', width, theme, scale, JSON.stringify(facts));
           await page.capture(`saved-profile-${width}-${theme}-${scale}`, {
-            requiredTargets:['#profile-modes', '#saved-list'], textScale:scale,
+            requiredTargets:['#saved-heading', '#saved-list'], textScale:scale,
             requestedScene:{width,height:width===834 ? 1112 : 900,theme,scale}, geometry:facts,
           });
         }
@@ -253,7 +217,7 @@ async function geometry(page, check) {
 
 export async function savedProfilePrivacy(page, { args, check, openPage, paths, other }) {
   const { base } = args;
-  const { path, publicPath } = paths;
+  const { legacy: path, publicPath } = paths;
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');
   const outsider = await openPage(browserContextId);
   try {
@@ -275,15 +239,16 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await fill(outsider, '#password-login-username', other.username);
     await fill(outsider, '#password-login-password', other.password);
     await outsider.click('#password-login-submit');
-    await outsider.waitFor(q('#sign-out'), '#389 second real account signed in');
+    await outsider.waitFor(q('#settings-link'), '#389 second real account signed in');
     const outsiderProfile = await read(outsider, '/api/v1/me/profile');
     check(outsiderProfile.status === 200 && '/@' + outsiderProfile.body.handle !== publicPath,
       '#389 the second session is a different verified profile');
+    const prior = outsiderCalls.count();
     await outsider.goto(base + publicPath);
     await outsider.waitFor(q('#author-works-heading'), '#389 another account can see the public works');
     await outsider.goto(base + path);
     await outsider.waitFor(q(NOT_FOUND), '#389 another account cannot open the private destination');
-    check(outsiderCalls.count() === 0 && await outsider.eval(`!${q('#saved-list')} && !${q('#profile-modes')}`),
+    check(outsiderCalls.count() === prior && await outsider.eval(`!${q('#saved-list')} && !${q('#profile-modes')}`),
       '#389 another account has the generic page and no private list request');
     outsiderCalls.close();
 
@@ -297,19 +262,19 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await page.waitFor(`${STANDING} === 'active'`, '#389 current owner can sign out in the other tab');
     const watcher = await openPage();
     await watcher.goto(base + '/toi');
-    await watcher.waitFor(q('#sign-out'), '#389 same account in second tab');
+    await watcher.waitFor(q('#settings-link'), '#389 same account in second tab');
     const stale = await holdAnswer(watcher, 'GET', LIST);
     await watcher.goto(base + path);
     check(await stale.held() === 200, '#389 real old-owner list response held in a second tab');
     await signOut(page, base);
-    await watcher.waitFor(q(NOT_FOUND), '#389 logout in another tab fences the old saved projection');
+    await watcher.waitFor(`${STANDING} === 'anonymous' && !${q('#saved-list')}`, '#389 logout in another tab fences the old saved projection');
     const cookie = (await cookies(outsider, base))['__Host-vink_session'];
     await watcher.send('Network.setCookie', {
       name:cookie.name, value:cookie.value, url:base, path:'/', secure:true, httpOnly:true, sameSite:cookie.sameSite,
     });
     await watcher.eval("window.dispatchEvent(new Event('focus'))");
     await stale.finish(false, true);
-    check(await watcher.eval(`!!${q(NOT_FOUND)} && !${q('#saved-list')} && !${q('#profile-modes')}`),
+    check(await watcher.eval(`!${q(open)} && !${q('#saved-list')} && !${q('#profile-modes')}`),
       '#389 old response cannot render after logout and replacement with another real session');
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', {browserContextId});

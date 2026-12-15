@@ -211,13 +211,13 @@ fn fallback(id: &str) -> &'static str {
             | "follow-sign-in"
     ) {
         "author-profile-heading"
+    } else if id == "saved-profile-link" {
+        "saved-preview-heading"
+    } else if matches!(id, "profile-privacy-link" | "account-management-link") {
+        "account-settings-title"
     } else if matches!(
         id,
-        "edit-profile-link"
-            | "view-profile-link"
-            | "profile-privacy-link"
-            | "account-management-link"
-            | "account-deletion-link"
+        "settings-link" | "edit-profile-link" | "view-profile-link" | "account-deletion-link"
     ) {
         "me-title"
     } else {

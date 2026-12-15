@@ -138,7 +138,7 @@ impl ListOwner {
             return_pages(&path, &owner.scope).clamp(1, MAX_PAGES)
         };
         spawn_local(async move {
-            let principal = &owner.profile.principal_id;
+            let principal = &owner.principal;
             let first = api::load_saved_works(ticket.cursor.as_deref(), principal).await;
             if !self.live()
                 || !self
@@ -247,7 +247,7 @@ impl ListOwner {
             }
         }
         spawn_local(async move {
-            let principal = &owner.profile.principal_id;
+            let principal = &owner.principal;
             let confirmed = if check_only {
                 api::reconcile_saved_work(&work, principal).await
             } else {
@@ -426,7 +426,7 @@ fn keep_tail_focus(owner: ListOwner) {
 
 #[component]
 pub(in crate::pages::saved_profile) fn SavedList(owner: VerifiedOwner) -> impl IntoView {
-    let path = format!("/@{}/da-luu", owner.profile.handle);
+    let path = "/toi".to_owned();
     let list = ListOwner {
         state: RwSignal::new(List::new(owner.scope.clone())),
         actor: StoredValue::new(owner),
@@ -447,7 +447,7 @@ pub(in crate::pages::saved_profile) fn SavedList(owner: VerifiedOwner) -> impl I
     let more = Memo::new(move |_| state.with(|list| list.chain.next_cursor.is_some()));
     Effect::new(move |_| list.read(Intent::Initial));
     view! {
-        <h2 id=HEADING class="vk-saved-heading" tabindex="-1">"Đã lưu"</h2>
+
         <Show when=move || initial.get()>
             <div id="saved-initial">
                 {move || if state.with(|list| list.initial_error) {
@@ -466,7 +466,7 @@ pub(in crate::pages::saved_profile) fn SavedList(owner: VerifiedOwner) -> impl I
             </div>
         </Show>
         <Show when=move || empty.get()>
-            <EmptyState compact=true icon=IconName::BookmarkBorder title="Chưa lưu bài nào."
+            <EmptyState compact=true icon=IconName::BookmarkBorder title="Bạn chưa lưu bài nào."
                 title_id="saved-empty-heading" message="Bấm Lưu ở cuối một tác phẩm để đọc lại sau ở đây.">
                 <a class=ButtonVariant::Tonal.classes() href="/">"Khám phá tác phẩm"</a>
             </EmptyState>

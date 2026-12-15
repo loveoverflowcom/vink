@@ -2024,7 +2024,8 @@ async function railR4Surfaces(page, theme) {
 }
 
 async function waitForPageAccount(page) {
-  // Hydration can finish before the account panel above the choices changes height.
+  await page.waitFor("document.querySelector('#settings-link,#page-appearance')", 'account loaded');
+  if (await page.eval("!!document.querySelector('#settings-link')")) await page.click('#settings-link');
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
     document.querySelector('#account-session')?.dataset.standing === 'active' &&
     document.querySelector('#page-appearance')`, 'hydrated and verified Tôi account panel');
@@ -2209,7 +2210,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
     'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
     reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-work-byline', '#reader-header .vk-ui-type-caption', '.vk-reader .vk-document[data-format="default"] p'],
-    me: ['#me-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
+    me: ['#account-settings-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
   const pairs = await page.eval(`(() => {
     const rgb = value => value.match(/[\\d.]+/g).map(Number);
@@ -2400,6 +2401,7 @@ async function accountAppearance(page) {
       body.display_name === document.querySelector('#me-title').textContent &&
       Object.keys(body).sort().join(',') === 'display_name,principal_id';
   })`), 'current account is read from the private session endpoint');
+  await waitForPageAccount(page);
   check(await page.eval(`!document.querySelector('#profile-trigger, #navigation-expanded-appearance, #profile-menu, .vk-ui-nav-utility') &&
     document.querySelector('#page-appearance-title')?.textContent === 'Giao diện' &&
     document.querySelector('#page-appearance-title [aria-hidden=true] [data-appearance-icon=palette]')`),

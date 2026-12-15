@@ -606,3 +606,15 @@ fn collections_match_the_provider() {
         },
     );
 }
+
+#[test]
+fn recent_reads_match_the_provider() {
+    let page = twin::<crate::contract::RecentReads>("recent-reads");
+    let visit = json::<crate::contract::RecordRead>("record-read.json");
+    encodes("record-read.pb", &visit);
+    assert_eq!(page.items[0].work_id, visit.work_id);
+    assert_eq!(
+        refusal("error.unauthenticated.pb", 401),
+        ApiError::Unauthenticated
+    );
+}

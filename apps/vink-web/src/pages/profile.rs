@@ -43,6 +43,10 @@ pub(crate) fn ProfileActions() -> impl IntoView {
                 "Chỉnh hồ sơ"
             </Link>
             <OwnProfileLink />
+            <Link attr:id="settings-link" attr:data-profile-return="true"
+                attr:class="vk-account-link" variant=vink_ui::LinkVariant::Standalone href=crate::account::SETTINGS_HREF>
+                <span aria-hidden="true">"⚙︎"</span>"Cài đặt"
+            </Link>
         </div>
     }
 }
@@ -87,7 +91,7 @@ fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
             "Quyền riêng tư",
             "Quyền riêng tư · Vink",
             "privacy-heading",
-            "/toi#profile-privacy-link",
+            "/toi?quan-ly=cai-dat#profile-privacy-link",
             "privacy-back",
         ),
     };
@@ -97,7 +101,7 @@ fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
         <Meta name="robots" content="noindex" />
         <section class="vk-me vk-profile-edit grid w-full [max-inline-size:var(--vk-measure)] min-w-0 gap-vk-6" aria-labelledby=heading>
             <header class="grid min-w-0 justify-items-start gap-vk-3">
-                <BackLink href=back label="Tài khoản" attr:id=back_id attr:data-profile-return="true" />
+                <BackLink href=back label=if page == ProfilePage::Privacy { "Cài đặt" } else { "Tài khoản" } attr:id=back_id attr:data-profile-return="true" />
                 <Heading id=heading level=HeadingLevel::H1 role=TypeRole::Title
                     class:wrap-anywhere=true attr:tabindex="-1">
                     {title}

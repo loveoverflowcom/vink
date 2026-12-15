@@ -353,6 +353,8 @@ pub(crate) fn AuthEntry(#[prop(optional)] reader: Option<ReaderPresentation>) ->
 }
 
 pub(crate) const ACCOUNT_DELETION_HREF: &str = "/toi?quan-ly=xoa";
+pub(crate) const SETTINGS_HREF: &str = "/toi?quan-ly=cai-dat";
+pub(crate) const SAVED_HREF: &str = "/toi?quan-ly=da-luu";
 pub(crate) const ACCOUNT_MANAGEMENT_HREF: &str = "/toi?quan-ly=tai-khoan";
 
 /// Deletion and management modes are real-account surfaces; the local identity fixture has neither.
@@ -408,7 +410,7 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
     let standing = session.standing;
     view! {
         <div id="page-account-management" class="vk-account grid min-w-0 gap-vk-4">
-            <div><BackLink href="/toi#account-management-link" label="Tài khoản"
+            <div><BackLink href="/toi?quan-ly=cai-dat#account-management-link" label="Cài đặt"
                 attr:id="account-management-back" attr:data-profile-return="true" /></div>
             <div class="vk-account-management-head grid min-w-0 gap-vk-1">
                 <h1 id="account-management-title" class="vk-ui-type-headline m-0 wrap-anywhere" tabindex="-1">"Quản lý tài khoản"</h1>
@@ -473,9 +475,13 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
 pub(crate) fn AccountHub(children: Children) -> impl IntoView {
     let session = Session::current();
     let standing = session.standing;
-    let fixture = crate::api::local_discussion_fixture_scope().is_some();
     let active = move || matches!(standing.get(), Standing::Active(_));
+    let handle = || {
+        #[cfg(feature = "browser")]
+        return view! { <crate::pages::profile::browser::AccountHandle /> };
+    };
     let lifetime = session.epoch;
+    let fixture = crate::api::local_discussion_fixture_scope().is_some();
     view! {
         <div id="page-account" class="vk-account grid gap-vk-4 min-w-0">
             <Show when=active fallback=|| view! {
@@ -489,6 +495,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                                 role=vink_ui::TypeRole::Title attr:tabindex="-1" class:vk-ui-identity-name=true>
                                 {move || standing.with(summary)}
                             </vink_ui::Heading>
+                            {handle()}
                         </div>
                     </div>
                     <Show when=move || session.profile_scope.with(Option::is_some)>
@@ -497,7 +504,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                 </div>
             </Show>
             {children()}
-            <div id="account-session" class="vk-account-session" data-standing=move || standing.with(standing_id)>
+            <div id="account-session" class="vk-account-session w-full min-w-0" data-standing=move || standing.with(standing_id)>
                 <AuthEntry />
                 {move || {
                     // Rebuild sensitive forms on every auth change, even if two sessions have
@@ -524,7 +531,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                         <SignOut epoch />
                     }.into_any(),
                     Standing::Active(_) => view! {
-                        <SignedInSettings epoch fixture />
+                        <crate::pages::saved_profile::Library full=false />
                     }.into_any(),
                     }
                 }}
@@ -536,6 +543,53 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
                 <Show when=move || matches!(standing.get(), Standing::Suspended | Standing::Active(_))><SessionRetry /></Show>
             </div>
             <noscript><p class="vk-muted">"Đăng nhập cần JavaScript. Bạn vẫn có thể đọc các tác phẩm công khai."</p></noscript>
+        </div>
+    }
+}
+
+#[component]
+pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
+    let session = Session::current();
+    let fixture = crate::api::local_discussion_fixture_scope().is_some();
+    #[cfg(feature = "browser")]
+    {
+        let navigate = leptos_router::hooks::use_navigate();
+        Effect::new(move |_| {
+            if !session.checking()
+                && matches!(
+                    session.standing.get(),
+                    Standing::Anonymous | Standing::NeedsPrincipal | Standing::Suspended
+                )
+            {
+                navigate(
+                    "/toi",
+                    leptos_router::NavigateOptions {
+                        replace: true,
+                        ..Default::default()
+                    },
+                );
+            }
+        });
+    }
+    let (back, heading, title) = if saved {
+        ("/toi#saved-profile-link", "saved-heading", "Đã lưu")
+    } else {
+        ("/toi#settings-link", "account-settings-title", "Cài đặt")
+    };
+    view! {
+        <div id="account-session" data-standing=move || session.standing.with(standing_id) class="grid min-w-0 gap-vk-6">
+            <div><BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /></div>
+            <Heading id=heading level=HeadingLevel::H1 role=TypeRole::Title attr:tabindex="-1">{title}</Heading>
+            {move || {
+                let epoch=session.epoch.get();
+                match session.standing.get() {
+                    Standing::Active(_) if saved => view! { <crate::pages::saved_profile::Library full=true /> }.into_any(),
+                    Standing::Active(_) => view! { <SignedInSettings epoch fixture /> }.into_any(),
+                    Standing::Unknown => view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any(),
+                    Standing::Unavailable => view! { <UnavailableSession id="session-retry" /> }.into_any(),
+                    _ => view! { <Link variant=LinkVariant::Standalone href="/toi">"Mở Tài khoản để tiếp tục"</Link> }.into_any(),
+                }
+            }}
         </div>
     }
 }

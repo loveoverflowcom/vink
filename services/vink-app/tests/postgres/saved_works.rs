@@ -698,3 +698,163 @@ async fn populated_schema_upgrades_once_without_public_changes(pool: PgPool) {
     assert_eq!(change(&app, "PUT", WORK, 1).await.0, StatusCode::OK);
     assert_eq!(get_with_headers(&app, &path, None, &[]).await, before);
 }
+
+const RECENT: &str = "/api/v1/me/recent-reads";
+
+async fn open_read(app: &Router, work: Uuid, event: Uuid, expected: Uuid) -> StatusCode {
+    let req = Request::builder()
+        .method("POST")
+        .uri(RECENT)
+        .header("x-test-principal", OWNER.to_string())
+        .header("x-vink-expected-principal", expected.to_string())
+        .header("origin", ORIGIN)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"work_id":work,"event_id":event}).to_string(),
+        ))
+        .unwrap();
+    let response = exchange(app, req).await;
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    response.status()
+}
+
+async fn recent_ids(app: &Router, actor: Uuid) -> Vec<Uuid> {
+    let (status, body) = request(
+        app,
+        "GET",
+        RECENT,
+        Some(actor),
+        &[("x-vink-expected-principal", &actor.to_string())],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| serde_json::from_value(r["work_id"].clone()).unwrap())
+        .collect()
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn recent_reads_two_devices_order_replay_and_concurrent_limit(pool: PgPool) {
+    let first = app(&pool).await;
+    let second = app_router(&pool);
+    let ids: Vec<_> = (1..=18).map(Uuid::from_u128).collect();
+    let first_event = Uuid::now_v7();
+    for (i, &id) in ids.iter().enumerate() {
+        publish(
+            &pool,
+            id,
+            AUTHOR,
+            "Thơ",
+            "Mây bay",
+            OffsetDateTime::now_utc(),
+        )
+        .await;
+        if i < 15 {
+            let event = if i == 0 { first_event } else { Uuid::now_v7() };
+            assert_eq!(open_read(&first, id, event, OWNER).await, StatusCode::OK);
+        }
+    }
+    assert_eq!(
+        open_read(&first, ids[0], first_event, OWNER).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        recent_ids(&second, OWNER).await,
+        ids[..15].iter().rev().copied().collect::<Vec<_>>()
+    );
+    for id in [ids[0], ids[15]] {
+        assert_eq!(
+            open_read(&second, id, Uuid::now_v7(), OWNER).await,
+            StatusCode::OK
+        );
+    }
+    let ordered = recent_ids(&first, OWNER).await;
+    assert_eq!(ordered.len(), 15);
+    assert_eq!(&ordered[..3], &[ids[15], ids[0], ids[14]]);
+    assert!(!ordered.contains(&ids[1]));
+    assert!(recent_ids(&first, AUTHOR).await.is_empty());
+    let pair = tokio::join!(
+        open_read(&first, ids[16], Uuid::now_v7(), OWNER),
+        open_read(&second, ids[17], Uuid::now_v7(), OWNER)
+    );
+    assert_eq!(pair, (StatusCode::OK, StatusCode::OK));
+    let ordered = recent_ids(&first, OWNER).await;
+    assert!(ordered[..2].contains(&ids[16]) && ordered[..2].contains(&ids[17]));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM recent_reads")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        15
+    );
+    assert_eq!(page(&first, OWNER, None).await["items"], json!([]));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn recent_reads_refuse_stale_session_hidden_and_retired(pool: PgPool) {
+    let router = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    assert_eq!(
+        request(&router, "GET", RECENT, None, &[]).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        request(
+            &router,
+            "GET",
+            RECENT,
+            Some(AUTHOR),
+            &[("x-vink-expected-principal", &OWNER.to_string())]
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        open_read(&router, WORK, Uuid::now_v7(), AUTHOR).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        open_read(&router, WORK, Uuid::new_v4(), OWNER).await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert!(recent_ids(&router, OWNER).await.is_empty());
+    assert_eq!(
+        open_read(&router, WORK, Uuid::now_v7(), OWNER).await,
+        StatusCode::OK
+    );
+    assert_eq!(recent_ids(&router, OWNER).await, vec![WORK]);
+    vink.set_private(author(), sample_work(), "recent-set-private", 2)
+        .await
+        .unwrap();
+    assert!(recent_ids(&router, OWNER).await.is_empty());
+    assert_eq!(
+        open_read(&router, WORK, Uuid::now_v7(), OWNER).await,
+        StatusCode::NOT_FOUND
+    );
+    sqlx::query("INSERT INTO principal_bindings(authority,subject_id,principal_id) VALUES ('vink-identity',$1,$2)")
+        .bind(OWNER.to_string()).bind(OWNER).execute(&pool).await.unwrap();
+    vink.store()
+        .fence_social_retirement(SocialRetirement::new(other().unwrap(), Uuid::new_v4()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        open_read(&router, WORK, Uuid::now_v7(), OWNER).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT (SELECT count(*) FROM recent_reads)+(SELECT count(*) FROM recent_read_receipts)"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
+}

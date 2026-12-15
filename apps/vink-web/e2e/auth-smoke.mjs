@@ -106,7 +106,14 @@ export async function cookies(page, base) {
   return Object.fromEntries(cookies.map((c) => [c.name, c]));
 }
 
+export async function openSettings(page) {
+  await page.waitFor(q('#settings-link, #account-settings-title'), 'account or settings screen');
+  if (await page.eval("!!document.querySelector('#settings-link')")) await page.click('#settings-link');
+  await page.waitFor(q('#page-appearance'), 'member settings confirmed');
+}
+
 export async function checkRetiredSettings(page, check) {
+  await openSettings(page);
   await page.waitFor(q('#account-management-link'), 'account management entry available');
   check(await page.eval(`!document.querySelector('#password-credential,[id^="password-enroll"]') &&
     !performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/v1/auth/password/enroll'))`),
@@ -152,6 +159,7 @@ export async function signOut(page, base) {
     if (response.url === `${base}/api/v1/auth/session` && message.params.type !== 'Preflight') answers.push(response.status);
   };
   page.cdp.listeners.push(listener);
+  if (!await page.eval("!!document.querySelector('#sign-out')")) await openSettings(page);
   await page.click('#sign-out');
   await page.waitFor(`${STANDING} === 'anonymous'`, 'signed out');
   page.cdp.listeners.splice(page.cdp.listeners.indexOf(listener), 1);
@@ -349,7 +357,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.click('#pen-name-save');
   await page.waitFor(`${STANDING} === 'active'`, 'active account');
   const first = await account(page);
-  check(first.status === 200 && first.body.display_name === PEN_NAME_A && await page.eval(`${PANEL_TEXT}.includes(${JSON.stringify(PEN_NAME_A)}) && Boolean(${q('#sign-out')})`), 'the account region shows the Vietnamese pen name and offers sign-out');
+  check(first.status === 200 && first.body.display_name === PEN_NAME_A && await page.eval(`${PANEL_TEXT}.includes(${JSON.stringify(PEN_NAME_A)}) && Boolean(${q('#settings-link')})`), 'the account region shows the Vietnamese pen name and offers Settings');
   await checkRetiredSettings(page, check);
   const principalA = first.body.principal_id;
   const again = await page.eval(`fetch('/api/v1/auth/principal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pen_name: 'Tên gửi lại' }) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`);
@@ -385,6 +393,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await openAccount(other, base, 'active');
   // Fabricated: Identity did not confirm the revocation. The request does not reach the App.
   const refused = await fabricate(other, 'DELETE', '/api/v1/auth/session', 503, { error: { code: 'dependency_unavailable', message: 'test fixture' } });
+  await openSettings(other);
   await other.click('#sign-out');
   await refused();
   await other.waitFor(q('#sign-out-unconfirmed'), 'unconfirmed sign-out');
