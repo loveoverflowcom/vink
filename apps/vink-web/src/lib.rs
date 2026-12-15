@@ -31,6 +31,7 @@ pub mod publication_state;
 pub mod read_cache;
 pub mod read_events;
 pub mod read_lifecycle;
+pub mod routes;
 pub mod saved_state;
 pub mod search;
 #[cfg(feature = "ssr")]
@@ -66,7 +67,11 @@ mod route_views {
     pub(super) use crate::pages::follow::FollowersList as followers;
     pub(super) use crate::pages::follow::FollowingList as following;
     pub(super) use crate::pages::handle::Author as author;
+    pub(super) use crate::pages::me::AccountDeletionRoute as account_deletion;
+    pub(super) use crate::pages::me::AccountManagementRoute as account_management;
     pub(super) use crate::pages::me::Me as account;
+    pub(super) use crate::pages::me::SavedPage as saved_list;
+    pub(super) use crate::pages::me::SettingsPage as settings;
     pub(super) use crate::pages::profile::EditProfile as edit_profile;
     pub(super) use crate::pages::profile::ProfilePrivacy as privacy;
     pub(super) use crate::pages::saved_profile::SavedProfile as saved;
@@ -211,19 +216,21 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/the/:slug") view=TagDetail ssr=SsrMode::Async />
                     <Route path=path!("/tac-pham/:id") view=Reader ssr=SsrMode::Async />
                     <Route path=path!("/bo-suu-tap/:id") view=route_views::collection ssr=SsrMode::Async />
-                    <Route path=path!("/ban-viet/bo-suu-tap") view=route_views::collections />
-                    <Route path=path!("/ban-viet") view=route_views::desk />
-                    <Route path=path!("/ban-viet/:id") view=DraftEditor />
-                    <Route path=path!("/ban-viet/:id/kiem-duyet") view=pages::desk_review::LegacyDeskReview />
+                    <Route path=path!("/desk/collections") view=route_views::collections />
+                    <Route path=path!("/desk") view=route_views::desk />
+                    <Route path=path!("/desk/:id") view=DraftEditor />
                     // PUB-SUBMITTED-READ-01 (#1002): private, browser-read; never SsrMode::Async.
-                    <Route path=path!("/ban-viet/:id/ban/:revision") view=route_views::submitted />
-                    <Route path=path!("/thong-bao") view=route_views::inbox />
-                    <Route path=path!("/thong-bao/nhan-xet/:id/:version") view=route_views::decision />
-                    <Route path=path!("/tac-pham/:id/tham/:revision") view=route_views::endorsers />
-                    <Route path=path!("/toi") view=route_views::account />
-                    <Route path=path!("/toi/quyen-rieng-tu") view=route_views::privacy />
-                    <Route path=path!("/toi/chinh-ho-so") view=route_views::edit_profile />
-                    <Route path=path!("/toi/dia-chi") view=pages::profile::LegacyHandle />
+                    <Route path=path!("/desk/:id/revisions/:revision") view=route_views::submitted />
+                    <Route path=path!("/notifications") view=route_views::inbox />
+                    <Route path=path!("/notifications/comments/:id/:version") view=route_views::decision />
+                    <Route path=path!("/notifications/works/:id/endorsers/:revision") view=route_views::endorsers />
+                    <Route path=path!("/me") view=route_views::account />
+                    <Route path=path!("/me/saved") view=route_views::saved_list />
+                    <Route path=path!("/me/edit") view=route_views::edit_profile />
+                    <Route path=path!("/settings") view=route_views::settings />
+                    <Route path=path!("/settings/account") view=route_views::account_management />
+                    <Route path=path!("/settings/account/delete") view=route_views::account_deletion />
+                    <Route path=path!("/settings/privacy") view=route_views::privacy />
                     <Route path=path!("/:author") view=route_views::author ssr=SsrMode::Async />
                     <Route path=path!("/:author/nguoi-theo-doi") view=route_views::followers ssr=SsrMode::Async />
                     <Route path=path!("/:author/dang-theo-doi") view=route_views::following ssr=SsrMode::Async />

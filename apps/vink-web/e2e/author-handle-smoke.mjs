@@ -8,7 +8,7 @@ const submit = '#author-handle-submit';
 const edit = '#author-handle-open';
 const dialog = '#author-handle-dialog';
 const saved = '#handle-saved[data-setup="true"]';
-const canonical = '/toi/chinh-ho-so#dia-chi-tac-gia';
+const canonical = '/me/edit#dia-chi-tac-gia';
 const has = (s) => 'document.querySelector(' + JSON.stringify(s) + ')';
 const enabled = (s) => has(s + ':not([aria-disabled="true"])');
 const own = (page) => page.eval('fetch("/api/v1/me/handle").then(r=>r.json())');
@@ -69,10 +69,10 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     '#521/#718 before setup: one edit entry, no dead View profile link and no redundant address reminder');
   await openSettings(page);
   await page.click('#profile-privacy-link');
-  await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
+  await page.waitFor("location.pathname === '/settings/privacy' && !location.hash && document.activeElement?.id === 'privacy-heading'",
     '#858 the privacy row focuses its screen heading');
   await page.eval('history.back()');
-  await page.waitFor("location.pathname === '/toi' && document.activeElement?.id === 'profile-privacy-link'",
+  await page.waitFor("location.pathname === '/settings' && document.activeElement?.id === 'profile-privacy-link'",
     '#521 Back restores focus to the settings row');
   await page.click('#library-back');
   await page.waitFor("document.activeElement?.id === 'settings-link'", 'return from Settings restores its entry');
@@ -117,7 +117,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.click(edit);
   await page.waitFor(has(dialog + '[open] ' + field), 'reopened setup');
   await page.eval('history.back()');
-  await page.waitFor(`location.pathname === '/toi/chinh-ho-so' && !${has(dialog + '[open]')}
+  await page.waitFor(`location.pathname === '/me/edit' && !${has(dialog + '[open]')}
     && document.activeElement === ${has(edit)}`, 'Back closes the dialog without leaving the form');
   await page.click(edit);
   await page.waitFor(has(dialog + '[open] ' + field), 'setup opens again after Back');
@@ -131,7 +131,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(`location.pathname === ${JSON.stringify('/@' + initial)} && ${has('#author-profile-heading')}`,
     'open the public profile from the Handle row');
   await page.eval('history.back()');
-  await page.waitFor(`location.pathname === '/toi/chinh-ho-so' && ${enabled(edit)}`,
+  await page.waitFor(`location.pathname === '/me/edit' && ${enabled(edit)}`,
     'return to the hydrated profile form');
   const unchangedProfile = await page.eval("fetch('/api/v1/me/profile').then(r => r.json())");
   check(afterSetup.remaining_changes === 2 && unchangedProfile.profile_version === beforeProfile.profile_version
@@ -161,8 +161,9 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await page.waitFor(enabled(edit), 'reload after a definitive refusal');
 
   const legacy = await fetch(base + '/toi/dia-chi', { redirect: 'manual' });
-  check(legacy.status === 308 && legacy.headers.get('location') === canonical
-    && legacy.headers.get('cache-control')?.includes('no-store'), 'old private URL redirects to the canonical row');
+  check(legacy.status === 301 && legacy.headers.get('location') === canonical
+    && legacy.headers.get('cache-control')?.includes('no-store')
+    && legacy.headers.get('x-robots-tag')?.includes('noindex'), 'old private URL redirects 301 to the canonical row');
   const tab = await openPage();
   // goto waits for the exact source URL. Here the destination must change.
   await tab.send('Page.navigate', { url: base + '/toi/dia-chi' });
@@ -224,7 +225,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await openAccount(guest, base, 'anonymous');
   await guest.send('Page.navigate', { url: base + '/toi/dia-chi' });
   await guest.waitFor(`location.pathname + location.hash === ${JSON.stringify(canonical)}
-    && ${has('.vk-profile-edit a[href="/toi"]')}?.textContent.includes('Mở Tài khoản') && !${has(edit)} && !${has(field)}`,
+    && ${has('.vk-profile-edit a[href="/me"]')}?.textContent.includes('Mở Tài khoản') && !${has(edit)} && !${has(field)}`,
     'guest redirect exposes no own Handle controls');
   async function visit(alias, target) {
     await guest.send('Page.navigate', { url: base + '/@' + alias + '?next=elsewhere#doc' });
@@ -298,7 +299,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
       saved.textContent = 'Địa chỉ tác giả đã lưu';
       const next = document.createElement('a');
       next.id = 'scenario-next-destination';
-      next.href = '/toi';
+      next.href = '/me';
       next.textContent = 'Tôi';
       document.querySelector('main').prepend(saved, next);
     })()`);
@@ -320,16 +321,16 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await guest.click('#scenario-saved-author');
   check(await abandonedAlias.held() === 200, 'second Alias DTO held before choosing another destination');
   await guest.click('#scenario-next-destination');
-  await guest.waitFor("location.pathname === '/toi' && document.querySelector('#me-title')", 'new destination commits first');
+  await guest.waitFor("location.pathname === '/me' && document.querySelector('#me-title')", 'new destination commits first');
   await abandonedAlias.finish(false, true);
-  check(await guest.eval("location.pathname === '/toi' && !sessionStorage.getItem('vinkProfileAliasFocus')"),
+  check(await guest.eval("location.pathname === '/me' && !sessionStorage.getItem('vinkProfileAliasFocus')"),
     'abandoned alias cannot replace the newer destination or queue stale focus');
   await guest.goto(base + '/@mua-ngo');
   await guest.waitFor("document.documentElement.dataset.hydrated === 'true'",
     'the profile has registered its lifecycle observer before testing Back from another document');
   const formerName = await guest.eval(`${has('#author-profile-heading')}.textContent`);
   await guest.capture('handle-public-guest', { scenario: 'handle-public', textScale: 100 });
-  await guest.goto(base + '/toi');
+  await guest.goto(base + '/me');
   // Account orchestration belongs to #297. Fence the profile in this exact disposable
   // database only, then revisit the URLs in the SAME guest browser with its cache enabled.
   const retired = authorFixtureSql(

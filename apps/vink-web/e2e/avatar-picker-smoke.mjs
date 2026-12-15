@@ -163,7 +163,7 @@ async function layouts(page, check, mode) {
 export async function avatarPicker(page, { base, mode, check, openPage, guest, work, comment }) {
   await page.send('Page.bringToFront');
   await page.send('Network.setBlockedURLs', { urls: ['https://*'] });
-  await page.goto(base + '/toi/chinh-ho-so');
+  await page.goto(base + '/me/edit');
   await page.waitFor(q(ENTRY), 'active avatar capability');
   const startProfile = await own(page);
   const {principal_id, profile_version, pen_name, bio, policies} = startProfile;
@@ -314,7 +314,7 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   await page.eval('history.back()');
   await closed(page);
   await page.waitFor("document.activeElement.id === 'avatar-entry'", 'Back closes picker and restores trigger focus');
-  check(await page.eval("location.pathname === '/toi/chinh-ho-so'"), 'Back leaves the profile route in place');
+  check(await page.eval("location.pathname === '/me/edit'"), 'Back leaves the profile route in place');
 
   await open(page);
   await pick(page, FIRST);
@@ -379,7 +379,7 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
       'direct public entry shows the owner portrait');
     check(await tab.eval(`${q('.vk-author-seal img')}.getAttribute('src') === ${JSON.stringify(avatar.url_256)}`),
       'Profile retains the owner avatar');
-    await tab.goto(base + '/toi/chinh-ho-so');
+    await tab.goto(base + '/me/edit');
     await tab.waitFor(q(ENTRY), 'second tab sees the same Profile');
     await open(page);
     await pick(page, SECOND);
@@ -421,7 +421,7 @@ async function clearOpenPicker(page, check) {
 
 export async function holdAvatarAccountSwitch(tab, {base, check}) {
   await tab.send('Page.bringToFront');
-  await tab.goto(base + '/toi/chinh-ho-so');
+  await tab.goto(base + '/me/edit');
   await tab.waitFor(q(ENTRY), 'avatar editor is ready before switching accounts');
   await open(tab);
   await pick(tab, FIRST);

@@ -46,7 +46,7 @@ export async function productionEdge(page, { args, check }) {
   }
   const prefix = `/_v/${args.revision}/pkg/`;
   const hydrated = "document.documentElement.dataset.hydrated === 'true'";
-  const routes = emptyCatalog ? ['/', '/ban-viet', '/toi'] : ['/', `/tac-pham/${reader}`, '/ban-viet', '/toi'];
+  const routes = emptyCatalog ? ['/', '/desk', '/me'] : ['/', `/tac-pham/${reader}`, '/desk', '/me'];
   for (const route of routes) {
     await page.goto(args.base + route);
     await page.waitFor(hydrated, `hydrated ${route}`);
@@ -76,6 +76,6 @@ export async function productionEdge(page, { args, check }) {
       await page.reload();
     }
   }
-  await page.eval(`document.querySelector('a[href="/ban-viet"]').click()`);
-  await page.waitFor(`location.pathname === '/ban-viet' && ${hydrated}`, 'navigation from account to desk');
+  await page.eval(`document.querySelector('a[href="/desk"]').click()`);
+  await page.waitFor(`location.pathname === '/desk' && ${hydrated}`, 'navigation from account to desk');
 }

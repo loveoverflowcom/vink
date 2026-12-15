@@ -29,37 +29,25 @@ struct Target {
 
 /// The route of one submitted revision; both IDs are one encoded path segment each.
 pub(crate) fn submitted_revision_href(work: &str, revision: &str) -> String {
-    use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-    const SEGMENT: percent_encoding::AsciiSet = NON_ALPHANUMERIC.remove(b'-');
-    format!(
-        "/ban-viet/{}/ban/{}",
-        utf8_percent_encode(work, &SEGMENT),
-        utf8_percent_encode(revision, &SEGMENT)
-    )
+    crate::routes::desk_submitted_revision_href(work, revision)
 }
 
 /// A sign-in `next` may return here only for a canonical work and revision pair.
-#[cfg(any(feature = "browser", test))]
-pub(super) fn submitted_return_href(next: &str) -> Option<String> {
-    let (work, revision) = next.strip_prefix("/ban-viet/")?.split_once("/ban/")?;
-    let work = desk_review::canonical_id(work)?;
-    let revision = desk_review::canonical_id(revision)?;
-    Some(submitted_revision_href(&work, &revision))
+#[cfg(test)]
+fn submitted_return_href(next: &str) -> Option<String> {
+    crate::routes::submitted_return_href(next)
 }
 
 fn sign_in_href(target: &Target) -> String {
-    format!(
-        "/toi?next={}",
-        percent_encoding::utf8_percent_encode(
-            &submitted_revision_href(&target.work_id, &target.revision_id),
-            percent_encoding::NON_ALPHANUMERIC,
-        )
-    )
+    crate::routes::me_sign_in_href(Some(&submitted_revision_href(
+        &target.work_id,
+        &target.revision_id,
+    )))
 }
 
 #[component]
 pub fn SubmittedRevisionPage() -> impl IntoView {
-    super::ResponseStatus::capture().set_no_store();
+    super::ResponseStatus::capture().set_private_headers();
     let params = use_params_map();
     let target = Memo::new(move |_| {
         params.with(|params| Target {
@@ -72,7 +60,7 @@ pub fn SubmittedRevisionPage() -> impl IntoView {
     view! {
         // Generic, content-free head: no title, description or Open Graph from the revision.
         <Title text="Bản đã gửi — Bàn viết — Vink" />
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <div id="submitted-revision" class=super::READER_PAGE_CLASS>
             // Opens the Kiểm duyệt dialog of this very work (AC-05).
             <vink_ui::BackLink attr:id="submitted-back" href=back label="Kiểm duyệt" />
@@ -254,7 +242,7 @@ fn ContentError(error: ApiError, target: Target, retry: Callback<()>) -> impl In
                     actions: vec![],
                     code: None,
                 }>
-                    <vink_ui::Link href="/ban-viet" variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
+                    <vink_ui::Link href=crate::routes::DESK_PATH variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
                 </StatePanel>
             </div>
         }.into_any(),
@@ -356,7 +344,7 @@ fn SubmittedBanner(
         })
     });
     let public_href = format!("/tac-pham/{work_id}");
-    let edit_href = format!("/ban-viet/{work_id}");
+    let edit_href = crate::routes::desk_draft_href(&work_id);
     view! {
         <section id="submitted-banner" class="vk-submitted-banner" aria-labelledby="submitted-banner-title"
             data-public=move || match public.get() {
@@ -473,7 +461,7 @@ mod tests {
     fn the_route_keeps_each_id_in_one_segment() {
         assert_eq!(
             submitted_revision_href(WORK, "r1"),
-            format!("/ban-viet/{WORK}/ban/r1")
+            format!("/desk/{WORK}/revisions/r1")
         );
         let hostile = submitted_revision_href("a/b?c#d", "../x");
         assert_eq!(hostile.matches('/').count(), 4, "{hostile}");
@@ -484,15 +472,19 @@ mod tests {
     fn sign_in_returns_only_to_a_canonical_pair() {
         let upper = WORK.to_ascii_uppercase();
         assert_eq!(
+            submitted_return_href(&format!("/desk/{upper}/revisions/{WORK}")),
+            Some(format!("/desk/{WORK}/revisions/{WORK}"))
+        );
+        assert_eq!(
             submitted_return_href(&format!("/ban-viet/{upper}/ban/{WORK}")),
-            Some(format!("/ban-viet/{WORK}/ban/{WORK}"))
+            Some(format!("/desk/{WORK}/revisions/{WORK}"))
         );
         for next in [
-            format!("/ban-viet/{WORK}"),
-            format!("/ban-viet/{WORK}/ban/x"),
-            format!("/ban-viet/{WORK}/ban/{WORK}/extra"),
-            format!("//evil.example/ban-viet/{WORK}/ban/{WORK}"),
-            "/ban-viet?review=x".into(),
+            format!("/desk/{WORK}"),
+            format!("/desk/{WORK}/revisions/x"),
+            format!("/desk/{WORK}/revisions/{WORK}/extra"),
+            format!("//evil.example/desk/{WORK}/revisions/{WORK}"),
+            "/desk?review=x".into(),
         ] {
             assert_eq!(submitted_return_href(&next), None, "{next}");
         }
@@ -501,7 +493,7 @@ mod tests {
             revision_id: WORK.into(),
         };
         let href = sign_in_href(&target);
-        assert!(href.starts_with("/toi?next=%2Fban%2Dviet%2F"), "{href}");
+        assert!(href.starts_with("/me?next=%2Fdesk%2F"), "{href}");
     }
 
     #[test]

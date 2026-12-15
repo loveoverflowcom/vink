@@ -9,7 +9,7 @@ import { captureRequest } from './auth-browser-network.mjs';
 import { avatarPicker, holdAvatarAccountSwitch } from './avatar-picker-smoke.mjs';
 
 const API = '/api/v1/me/profile';
-const EDIT = '/toi/chinh-ho-so';
+const EDIT = '/me/edit';
 const NAME = '#profile-pen-name';
 const BIO = '#profile-bio';
 const BACK = '#profile-back';
@@ -213,7 +213,7 @@ async function accountR5Layouts(page, check) {
               fits:r.left>=0 && r.right<=innerWidth && r.height>=44};
           })()`);
           check(privacy.glyph === 'verified-user-outline' && privacy.hidden === 'true' &&
-            privacy.label === 'Quyền riêng tư' && privacy.href === '/toi/quyen-rieng-tu' && privacy.fits,
+            privacy.label === 'Quyền riêng tư' && privacy.href === '/settings/privacy' && privacy.fits,
             `Account privacy link and outlined shield at ${width}/${theme}`);
           await page.capture(`r7-account-privacy-${width}-${theme}`, {
             scenario:'Author Profile R7', role:'signed-in owner', textScale:100, requiredTargets:[link],
@@ -230,7 +230,7 @@ async function accountR5Layouts(page, check) {
             inside:document.documentElement.scrollWidth<=innerWidth+1 };
         })()`);
         check(facts.hit && facts.inline && facts.inside && facts.name === 'Về Tài khoản' &&
-          facts.href === '/toi#edit-profile-link', `profile Back, form and viewport at ${width}/${theme}/${scale}`);
+          facts.href === '/me#edit-profile-link', `profile Back, form and viewport at ${width}/${theme}/${scale}`);
         await page.capture(`r5-profile-${width}-${theme}-${scale}`, {
           textScale:Number(scale), textScaleLane:'app-appearance-control',
           requiredTargets:[BACK, '#edit-profile-heading', NAME],
@@ -547,7 +547,7 @@ async function accountProfileRead(page, { base, check, holdAnswer }) {
     await page.goto(base + EDIT);
     check(await pending.held() === 200, 'Account journey starts with a real profile read');
     await page.click(BACK);
-    await page.waitFor(`location.pathname === '/toi' && document.activeElement?.id === 'edit-profile-link'`,
+    await page.waitFor(`location.pathname === '/me' && document.activeElement?.id === 'edit-profile-link'`,
       'return during the first read restores Edit focus');
     check(await page.eval(`!${q('.vk-account-hero .vk-pending-read')} && ${q(editLink)}.querySelector('svg').dataset.icon === 'edit-outline'`),
       'return during the read exposes the Edit link without an address spinner');
@@ -576,14 +576,14 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   console.log('Author Profile and bylines (#292/#293):');
   // The preceding multi-account scenario last opened a different tab.
   await page.send('Page.bringToFront');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
   await page.waitFor(q('#edit-profile-link'), 'Me shows the profile entry');
   await accountR5Layouts(page, check);
   await accountProfileRead(page, { base, check, holdAnswer });
   await openSettings(page);
   await page.eval(`${q('#profile-privacy-link')}.focus()`);
   await page.key('Enter');
-  await page.waitFor("location.pathname === '/toi/quyen-rieng-tu' && !location.hash && document.activeElement?.id === 'privacy-heading'",
+  await page.waitFor("location.pathname === '/settings/privacy' && !location.hash && document.activeElement?.id === 'privacy-heading'",
     'keyboard opens the top-level privacy settings from Account');
   await page.waitFor(q('#profile-followers-list'), 'owner privacy controls loaded');
   await profileSettingsLayouts(page, check, 'privacy', '#privacy-heading');
@@ -656,7 +656,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await page.click('#edit-profile-link');
   await page.reload();
   await page.waitFor(`${q(BIO)}?.value === ${JSON.stringify(bio)}`, 'Bio survives reload');
-  check(await page.eval(`!!document.querySelector('a[aria-current="page"][href="/toi"]')`),
+  check(await page.eval(`!!document.querySelector('a[aria-current="page"][href="/me"]')`),
     'Tôi is active in the profile editor');
   const r5 = await page.eval(`(() => {
     const name = document.querySelector('#profile-pen-name'), bio = document.querySelector('#profile-bio');
@@ -791,7 +791,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await guest.eval(`window.addEventListener('pageshow', event => {
     if (event.persisted) sessionStorage.setItem('fixture-public-bfcache', 'restored');
   });`);
-  await guest.goto(base + '/toi');
+  await guest.goto(base + '/me');
   const staleTab = await openPage();
   await edit(staleTab, base);
   await fill(staleTab, BIO, 'Bản nháp còn ở tab kia');
@@ -1103,5 +1103,5 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await fill(page, NAME, a.pen_name);
   await commitName(page);
   await page.send('Page.bringToFront');
-  await page.goto(base + '/toi');
+  await page.goto(base + '/me');
 }

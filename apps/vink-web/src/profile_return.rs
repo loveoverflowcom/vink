@@ -62,11 +62,11 @@ mod tests {
         }
         for href in [
             profile::LEGACY_PRIVACY_HREF,
-            "/toi",
-            "/toi#settings-link",
-            "/toi#saved-profile-link",
-            "/toi?quan-ly=cai-dat#profile-privacy-link",
-            "/toi?quan-ly=tai-khoan#account-deletion-link",
+            "/me",
+            "/me#settings-link",
+            "/me#saved-profile-link",
+            "/settings#profile-privacy-link",
+            "/settings/account#account-deletion-link",
             "/?mode=ranking",
             "/?q=tho",
         ] {
@@ -80,7 +80,7 @@ mod tests {
             let value = json!({"id": format!("{prefix}1"), "source": "/", "href": "/@mua", "cursor": "next"});
             let locator: Locator = serde_json::from_value(value.clone()).unwrap();
             assert!(locator.at("/"));
-            assert!(!locator.at("/toi"));
+            assert!(!locator.at("/me"));
             assert_eq!(locator.cursor(prefix, limit).as_deref(), Some("next"));
             for field in ["id", "source", "href", "cursor"] {
                 let mut malformed = value.clone();

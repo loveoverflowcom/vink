@@ -166,14 +166,14 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   const feed = '/?mode=following';
   const username = 'following_guest_704';
   const password = 'synthetic following browser fixture';
-  const account = '/toi?next=' + encodeURIComponent(feed);
+  const account = '/me?next=' + encodeURIComponent(feed);
   const publicView = `${q('#explore-mode-works')}?.getAttribute('aria-current') === 'page'
     && ${q('#community-stream')}?.getAttribute('aria-label') === 'Tác phẩm khám phá'
     && !!${q('#community-stream .vk-public-row, #community-stream .vk-empty-state, #community-stream [role=status]')}`;
   const canonical = `location.pathname === '/' && !${searchParam('mode')} && !location.hash`;
   const noGate = `!${q('#explore-mode-following, #following-feed-heading, [data-feed-state], #feed-sign-in, #following-cards, dialog[open]')}
     && !document.body.textContent.includes('Gần hơn với tác giả')`;
-  const railSignIn = `[...document.querySelectorAll('a[href="/toi"]')].some(link =>
+  const railSignIn = `[...document.querySelectorAll('a[href="/me"]')].some(link =>
     !link.closest('#explore') && link.textContent.includes('Đăng nhập'))`;
   const memberFeed = `location.search === '?mode=following' && ${q('[data-feed-state="no-follows"]')}
     && ${q('#explore-mode-following[aria-current="page"]')}`;
@@ -289,7 +289,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   await page.waitFor(memberFeed, '#704 the confirmed member keeps the requested Following mode');
 
   const sibling = await openSibling();
-  await sibling.goto(base + '/toi');
+  await sibling.goto(base + '/me');
   await sibling.waitFor(q('#settings-link'), 'signed in');
   await sibling.click('#settings-link');
   await sibling.waitFor(q('#sign-out'), 'registered account can sign out');
@@ -644,7 +644,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
       && ${q('#explore-mode-works[aria-current="page"]')} && !${q('#explore-mode-following')}
       && ${q('#community-stream')}?.getAttribute('aria-label') === 'Tác phẩm khám phá'
       && !${q('[data-feed-state], #feed-sign-in, #following-cards')} && !(${HYDRATED})
-      && [...document.querySelectorAll('a[href="/toi"]')].some(link => link.textContent.includes('Đăng nhập'))`),
+      && [...document.querySelectorAll('a[href="/me"]')].some(link => link.textContent.includes('Đăng nhập'))`),
       '#704 before JavaScript confirms the session, a Following URL is the public Tất cả; the rail keeps Đăng nhập');
     await page.goto(base + MODE);
     await page.waitFor(q(INPUT), 'SSR author search form before Web bundle');
@@ -889,7 +889,7 @@ export async function authorSearch(page, { args, check, openPage, textContrast }
   check(followHref === '/@' + own.handle, 'Follow carries only the public author target');
   await page.eval(`${guestFollow}.focus()`);
   await enter(page);
-  await page.waitFor(`location.pathname === '/toi' && ${q('#password-login')}`, 'explicit keyboard Follow opens real Auth');
+  await page.waitFor(`location.pathname === '/me' && ${q('#password-login')}`, 'explicit keyboard Follow opens real Auth');
   await back(page);
   await page.waitFor(`${guestFollow} && location.href === ${JSON.stringify(own.url)}`, 'Back returns to the same author search');
   await provision(page, 'beta', args.outbox);

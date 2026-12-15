@@ -98,8 +98,9 @@ pub(super) fn cancel_settings_focus() {
         request.as_ref().is_some_and(|r| {
             r.expected == LEGACY_PRIVACY_HREF
                 || settings_heading(&r.expected).is_some()
-                || r.expected.starts_with("/toi#")
-                || r.expected.starts_with("/toi?quan-ly=")
+                || r.expected.starts_with("/me#")
+                || r.expected.starts_with("/settings#")
+                || r.expected.starts_with("/settings/account#")
         })
     }) {
         cancel();

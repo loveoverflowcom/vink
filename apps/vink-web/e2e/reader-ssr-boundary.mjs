@@ -242,7 +242,7 @@ export async function readerGuestHistory(page, {args,check}) {
     await sleep(300);
     assertNoHydrationRead(raw.transport,phase,'reader');
     const start=await page.eval('performance.timeOrigin');
-    await page.goto(args.base+'/toi');
+    await page.goto(args.base+'/me');
     await page.waitFor(READY,'leave guest Reader document');
     phase='history-reader';
     await page.eval('history.back()');

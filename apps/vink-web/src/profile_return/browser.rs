@@ -252,12 +252,12 @@ fn click(event: Event) {
         (heading, FocusScroll::Nearest)
     } else {
         let heading = match href.as_str() {
-            "/toi#edit-profile-link" => "edit-profile-link",
-            "/toi#settings-link" => "settings-link",
-            "/toi#saved-profile-link" => "saved-profile-link",
-            "/toi?quan-ly=cai-dat#profile-privacy-link" => "profile-privacy-link",
-            "/toi?quan-ly=cai-dat#account-management-link" => "account-management-link",
-            "/toi?quan-ly=tai-khoan#account-deletion-link" => "account-deletion-link",
+            "/me#edit-profile-link" => "edit-profile-link",
+            "/me#settings-link" => "settings-link",
+            "/me#saved-profile-link" => "saved-profile-link",
+            "/settings#profile-privacy-link" => "profile-privacy-link",
+            "/settings#account-management-link" => "account-management-link",
+            "/settings/account#account-deletion-link" => "account-deletion-link",
             _ => "",
         };
         (heading, FocusScroll::Nearest)
@@ -416,7 +416,13 @@ pub(crate) fn mount_profile_navigation() {
                 .is_some_and(|e| e.persisted())
                 && (matches!(
                     path.strip_suffix('/').unwrap_or(&path),
-                    "" | "/toi" | EDIT_PATH | PRIVACY_PATH
+                    "" | crate::routes::ME_PATH
+                        | crate::routes::ME_SAVED_PATH
+                        | EDIT_PATH
+                        | crate::routes::SETTINGS_PATH
+                        | crate::routes::SETTINGS_ACCOUNT_PATH
+                        | crate::routes::SETTINGS_ACCOUNT_DELETE_PATH
+                        | PRIVACY_PATH
                 ) || ["/the/", "/tac-pham/", "/@"]
                     .iter()
                     .any(|p| path.starts_with(p)))

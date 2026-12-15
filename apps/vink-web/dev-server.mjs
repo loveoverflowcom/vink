@@ -3,7 +3,7 @@ import {createServer, request as proxy} from 'node:http';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {resolve, extname} from 'node:path';
-import {privateDocument, spaRoute} from '../../infra/cloudflare/production/worker.mjs';
+import {privateDocument, spaRoute, staticRedirect} from '../../infra/cloudflare/production/worker.mjs';
 
 const [site = 'target/spa', portArg = '8080', apiPortArg = '3000'] = process.argv.slice(2);
 function port(value) {
@@ -41,6 +41,17 @@ createServer(async (req, res) => {
     return;
   }
   if (!['GET', 'HEAD'].includes(req.method)) return fail(405, 'Read-only');
+  const redirect = staticRedirect(url);
+  if (redirect) {
+    res.writeHead(301, {
+      location: redirect,
+      'cache-control': 'no-store',
+      'x-robots-tag': 'noindex, nofollow',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end();
+    return;
+  }
   const favicon = url.pathname === "/pkg/brand/vpen-r1-mark-light-96.png";
   const asset = favicon || /^\/(?:_v\/[0-9a-f]{40}\/pkg|_h\/[0-9a-f]{64})\/(?:[a-zA-Z0-9_-]+\/)*[\w.-]+$/.test(url.pathname);
   if (!asset && route !== 'document') return fail(404, 'Not found');
@@ -49,7 +60,7 @@ createServer(async (req, res) => {
     const info = await stat(file);
     if (!info.isFile()) return fail(404, 'Not found');
     res.writeHead(200, {'content-type': types[extname(file)] ?? 'application/octet-stream',
-      ...(!asset && privateDocument(url) && {'x-robots-tag': 'noindex'}),
+      ...(!asset && privateDocument(url) && {'x-robots-tag': 'noindex, nofollow'}),
       'content-length': info.size, 'cache-control': favicon ? 'no-cache' : asset ? 'public, max-age=31536000, immutable' : 'no-store'});
     if (req.method === 'HEAD') res.end();
     else createReadStream(file).on('error', () => res.destroy()).pipe(res);

@@ -169,9 +169,9 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const refused = await post(author, `/api/v1/works/${work}/discussion/comments`, { target_id: null, body: 'Bình luận mới.', command_key: crypto.randomUUID() });
   check(refused.status === 404, 'a new comment on the removed revision is refused at the server');
 
-  // The old link opens the same Desk dialog. The admin resolves the stored case.
-  await page.goto(`${author.base}/ban-viet/${work}/kiem-duyet`, `${author.base}/ban-viet?review=${work}`);
-  await page.waitFor(`location.pathname === '/ban-viet' && location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal"]')`, 'legacy URL redirects to the author appeal action in Desk');
+  // The old link opens the same Desk dialog via HTTP 301. The admin resolves the stored case.
+  await page.goto(`${author.base}/ban-viet/${work}/kiem-duyet`, `${author.base}/desk?review=${work}`);
+  await page.waitFor(`location.pathname === '/desk' && location.search === '?review=${work}' && document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal"]')`, 'legacy URL redirects to the author appeal action in Desk');
   await page.viewport(1280, 813);
   // QĐ-07: Sửa bài follows the server's own action_required for the current decision.
   const liveReview = await api(author, `/api/v1/works/${work}/publication/review`);
@@ -197,13 +197,13 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     reviewLayout.statusBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage && reviewLayout.actionHeight >= 44 && reviewLayout.noField &&
     reviewLayout.filled === !expectEdit && reviewLayout.radius >= 12 && reviewLayout.message && reviewLayout.label === 'Lời nhắn kiểm duyệt' && !reviewLayout.leaked,
     `#1003 AC-01 R8 Desk dialog: 14/600 title, 24px result first, then the work card, message and actions in a 456px frame ${JSON.stringify(reviewLayout)}`);
-  check(reviewLayout.edit === (expectEdit ? `/ban-viet/${work}` : null) && reviewLayout.editFirst &&
-    reviewLayout.submitted === `/ban-viet/${work}/ban/${revision}` && !reviewLayout.publicPage,
+  check(reviewLayout.edit === (expectEdit ? `/desk/${work}` : null) && reviewLayout.editFirst &&
+    reviewLayout.submitted === `/desk/${work}/revisions/${revision}` && !reviewLayout.publicPage,
     `#1003 AC-02/03 Sửa bài matches the server's action_required (${expectEdit}); Xem bản đã gửi names the revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
   // Keep the original decision visible in a second tab while the first files the appeal.
   const stale = await openPage();
   await stale.viewport(390, 844);
-  await stale.goto(`${author.base}/ban-viet?review=${work}`);
+  await stale.goto(`${author.base}/desk?review=${work}`);
   await stale.waitFor("document.querySelector('[id^=start-appeal]')", 'second tab has the eligible decision');
   await stale.capture('desk-review-author-mobile');
   await page.send('Page.bringToFront');
@@ -271,7 +271,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.key('Escape');
   await page.waitFor(`!document.querySelector('#desk-review').open && location.search === ''`, '#1003 QĐ-08 the second Escape closes the dialog');
   check(appealRequests.count() === 0, '#1003 QĐ-08 the double Escape sends nothing');
-  await page.goto(`${author.base}/ban-viet?review=${work}`);
+  await page.goto(`${author.base}/desk?review=${work}`);
   await page.waitFor(`document.querySelector('#desk-review').open && document.querySelector('[id^="start-appeal"]')`, 'the dialog reopens for the real appeal');
   await page.click('[id^="start-appeal"]');
   await page.waitFor(`document.querySelector('[id^="file-appeal"]')`, '#477 reason field reopens');
@@ -302,9 +302,9 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   check((await api(admin, `/api/v1/works/${work}/publication`)).status === 200, 'appeal reversal republishes the exact current intent');
 
   // A notification for the earlier rejection retains its identity after the reversal.
-  const historicalPath = `/ban-viet?review=${work}&revision=${revision}&decision=${appeal.decision_version}`;
+  const historicalPath = `/desk?review=${work}&revision=${revision}&decision=${appeal.decision_version}`;
   const deskHtml = await fetch(`${author.base}${historicalPath}`);
-  check(deskHtml.headers.get('cache-control') === 'no-store' && /name="robots"[^>]+content="noindex"/.test(await deskHtml.clone().text()), 'private Desk SSR is no-store and noindex');
+  check(deskHtml.headers.get('cache-control') === 'no-store' && deskHtml.headers.get('x-robots-tag') === 'noindex, nofollow' && /name="robots"[^>]+content="noindex, nofollow"/.test(await deskHtml.clone().text()), 'private Desk SSR is no-store and noindex, nofollow');
   check(!(await deskHtml.text()).includes('Cần xem lại chính sách'), 'private reasons are absent from SSR');
   const reviewPath = `/api/v1/works/${work}/publication/review`;
   const ownReview = await api(author, reviewPath);
@@ -334,7 +334,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   page.cdp.listeners.push(legacyListener);
   await page.send('Fetch.enable', {patterns:[{urlPattern:`*${reviewPath}*`,requestStage:'Request'}]});
   try {
-    await page.goto(`${author.base}/ban-viet?review=${work}`);
+    await page.goto(`${author.base}/desk?review=${work}`);
     await page.waitFor("document.querySelector('#desk-review-history-toggle')", 'legacy fixture has meaningful history');
     await page.click('#desk-review-history-toggle');
     check(await page.eval("!document.querySelector('#desk-review-history').hidden && document.querySelector('#desk-review-history').innerText.includes('Đã chấp nhận xem xét lại') && !document.querySelector('#desk-review-history :is([id^=file-appeal],[id^=start-appeal])')"),
@@ -416,7 +416,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   check((await page.eval('location.href')) === historyLocation, '#706 history expansion does not change route');
   await page.eval(`document.querySelector('#desk-decision-back').focus()`);
   await page.key('Enter');
-  await page.waitFor(`location.pathname === '/ban-viet' && !location.search && !document.querySelector('#desk-decision-back')`, 'exact decision back link returns to Desk');
+  await page.waitFor(`location.pathname === '/desk' && !location.search && !document.querySelector('#desk-decision-back')`, 'exact decision back link returns to Desk');
   await page.waitFor(`document.activeElement?.id === 'desk-title'`, '#706 keyboard return from exact decision focuses the Desk heading');
   await page.goto(`${admin.base}${historicalPath}`);
   await page.waitFor(`document.querySelector('#desk-review-content')?.innerText.includes('Không mở được tác phẩm')`, 'the same link cannot display another author’s decision');

@@ -12,13 +12,13 @@ use crate::ui::empty_state::{EmptyState, ExploreRecovery, ReadFailure};
 
 #[component]
 pub(crate) fn CommentDecisionPage() -> impl IntoView {
-    crate::pages::ResponseStatus::capture().set_no_store();
+    crate::pages::ResponseStatus::capture().set_private_headers();
     let params = use_params_map();
     let session = Session::current();
     let access = Notifications::current().page_access;
     view! {
         <Title text="Quyết định về nhận xét — Vink" />
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <section class="vk-notif-page vk-notif-decision vk-state-page">
             <vink_ui::BackLink href=super::INBOX_PATH label="Thông báo" />
             {move || match access.get() {
@@ -129,7 +129,7 @@ fn Gone() -> impl IntoView {
 }
 
 pub(crate) fn endorsers_href(work: &str, revision: &str) -> String {
-    format!("/tac-pham/{}/tham/{}", segment(work), segment(revision))
+    crate::routes::notification_work_endorsers_href(work, revision)
 }
 
 #[component]
@@ -228,11 +228,11 @@ fn desktop() -> bool {
 
 #[component]
 pub(crate) fn EndorsersPage() -> impl IntoView {
-    crate::pages::ResponseStatus::capture().set_no_store();
+    crate::pages::ResponseStatus::capture().set_private_headers();
     let params = use_params_map();
     view! {
         <Title text="Người đã Thấm — Vink" />
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <section class="vk-notif-page vk-state-page" aria-labelledby="work-endorsers-page-title">
             <BackButton />
             <h1 class="vk-ui-heading vk-notif-title" id="work-endorsers-page-title">"Người đã Thấm"</h1>

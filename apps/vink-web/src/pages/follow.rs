@@ -101,13 +101,7 @@ impl From<AuthorRelationshipsLoad> for LiveListState {
 
 pub(super) fn encode_next_target(handle: &str) -> String {
     let raw = format!("/@{handle}");
-    match safe_profile_return(&raw) {
-        Some(valid) => format!(
-            "/toi?next={}",
-            percent_encoding::utf8_percent_encode(&valid, percent_encoding::NON_ALPHANUMERIC)
-        ),
-        None => "/toi".to_string(),
-    }
+    crate::routes::me_sign_in_href(safe_profile_return(&raw).as_deref())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

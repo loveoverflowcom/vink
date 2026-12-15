@@ -40,7 +40,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   await page.click('#save-work');
   await page.waitFor(q(ownLink), '#389 Reader ACK opens the private destination');
   const path = await page.eval(`${q(ownLink)}.getAttribute('href')`);
-  check(path === '/toi?quan-ly=da-luu', 'Reader opens the account list directly');
+  check(path === '/me/saved', 'Reader opens the account list directly');
   const publicPath = '/@' + (await read(page, '/api/v1/me/profile')).body.handle;
   const legacy = publicPath + '/da-luu';
   const [pub, saved, unknown] = await Promise.all([
@@ -52,7 +52,9 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   if (ssr) {
     const guest = await fetch(base + legacy);
     const html = await guest.text();
-    check(guest.status === 404 && !html.includes('id="saved-list"') && html.includes('Không tìm thấy trang này.'),
+    check(guest.status === 404 && guest.headers.get('cache-control')?.includes('no-store')
+      && guest.headers.get('x-robots-tag')?.includes('noindex')
+      && !html.includes('id="saved-list"') && html.includes('Không tìm thấy trang này.'),
       '#389 SSR direct request without a session renders the same generic page');
   }
   await page.click(ownLink);
@@ -85,7 +87,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
     const resumeRecent = await fabricate(page, 'GET', '/api/v1/me/recent-reads', 503,
       { error: {code:'dependency_unavailable', message:'test fixture'} });
-    await page.goto(base + '/toi');
+    await page.goto(base + '/me');
     const section = 'section[aria-labelledby="recent-heading"]';
     await page.waitFor(q('#saved-profile-link') + ' && ' + q(section + ' [role=alert]'),
       '#1117 Saved stays available while Recent is unavailable');
@@ -133,7 +135,7 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
 
   await page.goto(base + publicPath);
   await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Profile');
-  await page.waitFor(q('a[href="/toi"][aria-current=page]'), 'own profile selects Tài khoản');
+  await page.waitFor(q('a[href="/me"][aria-current=page]'), 'own profile selects Tài khoản');
   check(await page.eval(`!${q('#profile-modes,#saved-list')} && !!${q('#author-works-heading')}`),
     'public profile keeps Works and has no private tabs');
   await page.capture('account-public-profile', {boundary:'real-reader-library',
@@ -255,7 +257,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
       ?.firstElementChild.matches('svg[data-icon=explore][aria-hidden=true]') &&
       !${q('#profile-saved-privacy')}`), '#612 denied Saved uses the shared leading Explore icon');
     check(outsiderCalls.count() === 0, '#389 guest never requests the private list');
-    await outsider.goto(base + '/toi');
+    await outsider.goto(base + '/me');
     await outsider.waitFor(`${STANDING} === 'anonymous'`, '#389 CSR guest account form');
     await fill(outsider, '#password-login-username', other.username);
     await fill(outsider, '#password-login-password', other.password);
@@ -279,10 +281,10 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await page.waitFor(`${q('#save-work')}?.getAttribute('aria-pressed') === 'false'`, '#389 prepare a populated answer for the stale-response check');
     await page.click('#save-work');
     await page.waitFor(q(ownLink), '#389 new confirmed save for the stale-response check');
-    await page.goto(base + '/toi');
+    await page.goto(base + '/me');
     await page.waitFor(`${STANDING} === 'active'`, '#389 current owner can sign out in the other tab');
     const watcher = await openPage();
-    await watcher.goto(base + '/toi');
+    await watcher.goto(base + '/me');
     await watcher.waitFor(q('#preview-open-' + WORK), '#389 same account has finished loading the preview');
     const stale = await holdAnswer(watcher, 'GET', LIST);
     await watcher.goto(base + path);

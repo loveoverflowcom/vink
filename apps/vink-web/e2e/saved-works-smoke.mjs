@@ -228,7 +228,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     check(confirmed.icon === 'bookmark' && confirmed.check && confirmed.name === 'Lưu' && confirmed.radius.every(r => r === '28px') &&
       confirmed.live === 'polite' && confirmed.confirmedNoteClip === 'inset(50%)' &&
       confirmed.focus && confirmed.link?.[0] === 'Mở Đã lưu' &&
-      confirmed.link?.[1] === '/toi?quan-ly=da-luu' && confirmed.link?.[2] >= 44,
+      confirmed.link?.[1] === '/me/saved' && confirmed.link?.[2] >= 44,
       `#388 D3: filled bookmark, check, full pill, stable name “Lưu”, polite note with “Mở Đã lưu” ≥44px (${JSON.stringify(confirmed)})`);
 
     await page.reload();
@@ -388,7 +388,7 @@ export async function readerSaveSsr(page, { args, check }) {
       'SSR Reader saves after hydration and offers the owner link');
     const destination = await page.eval(`(async () => {
       const profile = await (await fetch('/api/v1/me/profile')).json();
-      return {complete: profile.handle_setup_complete, matches: ${q('#save-work-list a')}.getAttribute('href') === '/toi?quan-ly=da-luu'};
+      return {complete: profile.handle_setup_complete, matches: ${q('#save-work-list a')}.getAttribute('href') === '/me/saved'};
     })()`);
     check(destination.complete === false && destination.matches,
       '#860 a real account with incomplete handle setup keeps its canonical Đã lưu link');

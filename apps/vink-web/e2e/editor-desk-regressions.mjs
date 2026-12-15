@@ -9,7 +9,7 @@ export async function firstDraftFormat(page, { args, check }) {
   const format = args['first-format'];
   const picker = '#create-draft-format';
   await page.viewport(320, 900);
-  await page.goto(args.base + '/ban-viet');
+  await page.goto(args.base + '/desk');
   await page.waitFor(`document.querySelector('[data-testid=draft-empty] ${picker}:enabled')`, 'real zero-draft account');
   check(await page.eval(`document.querySelectorAll('${picker}').length === 1 &&
     document.querySelectorAll('#create-draft').length === 1 && document.querySelector('${picker}').value === 'default'`),
@@ -17,7 +17,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.eval(`document.documentElement.dataset.text = '200'; document.documentElement.dataset.theme = '${format === 'markdown' ? 'dark' : 'light'}'`);
   await page.eval("document.querySelector('#desk-title').focus()");
   await page.key('Tab');
-  check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/ban-viet/bo-suu-tap"]')`),
+  check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/desk/collections"]')`),
     '#262 Tab reaches the Collections link in the desk header before first-draft controls');
   await page.key('Tab');
   await page.waitFor(`document.activeElement === document.querySelector('${picker}')`, 'first-use Select focused by Tab');
@@ -93,7 +93,7 @@ export async function firstDraftFormat(page, { args, check }) {
       const status = document.querySelector('${status}');
       return status.querySelector('svg[data-icon=lock][aria-hidden=true]') &&
         status.querySelector('[aria-hidden=true]:not(svg)')?.textContent === 'Chỉ mình tôi' &&
-        document.querySelector('${link}')?.getAttribute('href') === '/ban-viet/${id}' &&
+        document.querySelector('${link}')?.getAttribute('href') === '/desk/${id}' &&
         !document.querySelector('${row} button, ${row} [tabindex]');
     })()`), '#842 Desk shows a passive lock, keeps the Editor target and offers no review for a never-submitted draft ' + stage);
     const stamp = await page.eval(`(() => {
@@ -130,7 +130,7 @@ export async function firstDraftFormat(page, { args, check }) {
   deepStrictEqual(await expectPrivate(title, 2, 'reloaded'), saved, '#1015 reload preserves the same update instant and label');
   check(await page.eval(`(async () => {
     const reader = await fetch('/api/v1/works/${id}/reader');
-    const deskHtml = await fetch('/ban-viet').then(response => response.text());
+    const deskHtml = await fetch('/desk').then(response => response.text());
     return reader.status === 404 && !deskHtml.includes('${id}') &&
       !deskHtml.includes(${JSON.stringify(body)});
   })()`), '#842 public Reader refuses the private work and Desk SSR does not embed private rows or text');
@@ -262,7 +262,7 @@ async function openDraft(page, base, check, document, title) {
   const id = created.body.work_id;
   const saved = await write(page, '/api/v1/drafts/' + id, 'PUT', { expected_version: 1, document, title });
   check(saved.status === 200 && saved.body.version === 2, 'scratch source persisted before opening the editor');
-  await page.goto(`${base}/ban-viet/${id}`);
+  await page.goto(`${base}/desk/${id}`);
   await page.waitFor(CM, 'saved source opens on the writing desk');
   await page.eval(`window.regressionEditor = ${CM}; true`);
   return id;

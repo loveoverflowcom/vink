@@ -519,6 +519,10 @@ mod tests {
         ));
         for path in [
             "/",
+            "/me",
+            "/desk",
+            "/settings",
+            "/notifications",
             "/toi",
             "/ban-viet",
             "/pkg/vink.js",
@@ -534,6 +538,183 @@ mod tests {
         assert_eq!(
             get(&router, "/api/v1/works").await.0,
             StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[cfg(feature = "legacy-ssr")]
+    #[tokio::test]
+    async fn ssr_router_matches_shared_canonical_url_fixture_for_get_head_and_post() {
+        #[derive(serde::Deserialize)]
+        struct Fixture {
+            static_redirects: Vec<RedirectCase>,
+        }
+        #[derive(serde::Deserialize)]
+        struct RedirectCase {
+            id: String,
+            input: String,
+            status: u16,
+            location: String,
+            private: bool,
+        }
+        let data: Fixture = serde_json::from_str(include_str!(
+            "../../../../docs/architecture/canonical-urls-fixtures.json"
+        ))
+        .expect("canonical URLs fixture parses");
+        let router = outage_router();
+        for case in &data.static_redirects {
+            for method in [axum::http::Method::GET, axum::http::Method::HEAD] {
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .method(method.clone())
+                            .uri(&case.input)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    response.status().as_u16(),
+                    case.status,
+                    "{} {} ({})",
+                    method,
+                    case.input,
+                    case.id
+                );
+                assert_eq!(
+                    response
+                        .headers()
+                        .get(header::LOCATION)
+                        .and_then(|v| v.to_str().ok()),
+                    Some(case.location.as_str()),
+                    "{} {} ({})",
+                    method,
+                    case.input,
+                    case.id
+                );
+                assert_eq!(
+                    response
+                        .headers()
+                        .get(header::CACHE_CONTROL)
+                        .and_then(|v| v.to_str().ok()),
+                    Some("no-store"),
+                    "{} {}",
+                    method,
+                    case.input
+                );
+                if case.private {
+                    assert_eq!(
+                        response
+                            .headers()
+                            .get("x-robots-tag")
+                            .and_then(|v| v.to_str().ok()),
+                        Some("noindex, nofollow"),
+                        "{} {}",
+                        method,
+                        case.input
+                    );
+                }
+                let body = response.into_body().collect().await.unwrap().to_bytes();
+                assert!(
+                    body.is_empty(),
+                    "301 has empty body for {} {}",
+                    method,
+                    case.input
+                );
+            }
+            let post = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(axum::http::Method::POST)
+                        .uri(&case.input)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                post.status(),
+                StatusCode::METHOD_NOT_ALLOWED,
+                "POST must not redirect {}",
+                case.input
+            );
+            assert!(
+                post.headers().get(header::LOCATION).is_none(),
+                "POST must not set Location on {}",
+                case.input
+            );
+        }
+
+        // Canonical private routes serve 200 with noindex, nofollow and no-store (never redirect).
+        for private_path in [
+            "/me",
+            "/me/saved",
+            "/me/edit",
+            "/settings",
+            "/settings/account",
+            "/settings/account/delete",
+            "/settings/privacy",
+            "/desk",
+            "/desk/collections",
+            "/notifications",
+            "/notifications/comments/33333333-3333-4333-8333-333333333333/2",
+            "/notifications/works/33333333-3333-4333-8333-333333333333/endorsers/44444444-4444-4444-8444-444444444444",
+        ] {
+            let response = router
+                .clone()
+                .oneshot(Request::get(private_path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{private_path}");
+            assert!(
+                response.headers().get(header::LOCATION).is_none(),
+                "{private_path}"
+            );
+            assert_eq!(
+                response
+                    .headers()
+                    .get("x-robots-tag")
+                    .and_then(|v| v.to_str().ok()),
+                Some("noindex, nofollow"),
+                "{private_path}"
+            );
+            assert_eq!(
+                response
+                    .headers()
+                    .get(header::CACHE_CONTROL)
+                    .and_then(|v| v.to_str().ok()),
+                Some("no-store"),
+                "{private_path}"
+            );
+        }
+
+        // /@handle/da-luu stays 404 + no-store + noindex, nofollow on SSR (never 301).
+        let saved_legacy = router
+            .clone()
+            .oneshot(
+                Request::get("/@an-nhien/da-luu")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(saved_legacy.status(), StatusCode::NOT_FOUND);
+        assert!(saved_legacy.headers().get(header::LOCATION).is_none());
+        assert_eq!(
+            saved_legacy
+                .headers()
+                .get("x-robots-tag")
+                .and_then(|v| v.to_str().ok()),
+            Some("noindex, nofollow")
+        );
+        assert_eq!(
+            saved_legacy
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("no-store")
         );
     }
 

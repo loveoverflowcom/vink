@@ -1,0 +1,664 @@
+//! Canonical Product Web URLs, typed builders, safe `next` validation and static 301 rules.
+//!
+//! Shared between Product Web (CSR/hydrate/SSR) and Axum `legacy-ssr`. Worker parity against
+//! `infra/cloudflare/production/worker.mjs` is guarded by the shared fixture at
+//! `docs/architecture/canonical-urls-fixtures.json` (CHOICE-01 B, VDR-CANONICAL-URLS@r1).
+
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+use crate::follow_state::safe_profile_return;
+
+pub const HOME_PATH: &str = "/";
+pub const ME_PATH: &str = "/me";
+pub const ME_SAVED_PATH: &str = "/me/saved";
+pub const ME_EDIT_PATH: &str = "/me/edit";
+pub const ME_EDIT_HANDLE_HREF: &str = "/me/edit#dia-chi-tac-gia";
+pub const ME_EDIT_LEGACY_PRIVACY_HREF: &str = "/me/edit#quyen-rieng-tu";
+pub const SETTINGS_PATH: &str = "/settings";
+pub const SETTINGS_ACCOUNT_PATH: &str = "/settings/account";
+pub const SETTINGS_ACCOUNT_DELETE_PATH: &str = "/settings/account/delete";
+pub const SETTINGS_PRIVACY_PATH: &str = "/settings/privacy";
+pub const DESK_PATH: &str = "/desk";
+pub const DESK_COLLECTIONS_PATH: &str = "/desk/collections";
+pub const NOTIFICATIONS_PATH: &str = "/notifications";
+pub const PRIVATE_ROBOTS_CONTENT: &str = "noindex, nofollow";
+
+const SEGMENT_ENCODE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
+pub const MAX_SLUG_BYTES: usize = 80;
+
+/// Single-segment encoder matching RFC 3986 unreserved characters.
+pub fn encode_segment(value: &str) -> String {
+    utf8_percent_encode(value, SEGMENT_ENCODE).to_string()
+}
+
+/// Canonical lowercase 36-character UUID check.
+pub fn canonical_uuid(value: &str) -> Option<String> {
+    (value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        }))
+    .then(|| value.to_ascii_lowercase())
+}
+
+pub fn desk_draft_href(work_id: &str) -> String {
+    format!("{DESK_PATH}/{}", encode_segment(work_id))
+}
+
+pub fn desk_review_href(work_id: &str) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("review", work_id);
+    format!("{DESK_PATH}?{}", query.finish())
+}
+
+pub fn desk_decision_review_href(work_id: &str, revision_id: &str, version: i64) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query
+        .append_pair("review", work_id)
+        .append_pair("revision", revision_id)
+        .append_pair("decision", &version.to_string());
+    format!("{DESK_PATH}?{}", query.finish())
+}
+
+pub fn desk_submitted_revision_href(work_id: &str, revision_id: &str) -> String {
+    format!(
+        "{DESK_PATH}/{}/revisions/{}",
+        encode_segment(work_id),
+        encode_segment(revision_id)
+    )
+}
+
+pub fn notification_comment_decision_href(comment_id: &str, version: i64) -> String {
+    format!(
+        "{NOTIFICATIONS_PATH}/comments/{}/{version}",
+        encode_segment(comment_id)
+    )
+}
+
+pub fn notification_work_endorsers_href(work_id: &str, revision_id: &str) -> String {
+    format!(
+        "{NOTIFICATIONS_PATH}/works/{}/endorsers/{}",
+        encode_segment(work_id),
+        encode_segment(revision_id)
+    )
+}
+
+pub fn me_sign_in_href(next: Option<&str>) -> String {
+    match next.and_then(safe_internal_next) {
+        Some(target) => {
+            let mut query = url::form_urlencoded::Serializer::new(String::new());
+            query.append_pair("next", &target);
+            format!("{ME_PATH}?{}", query.finish())
+        }
+        None => ME_PATH.to_owned(),
+    }
+}
+
+/// ASCII descriptive slug for public hybrid URLs (VDR-CANONICAL-URLS@r1 §C).
+pub fn ascii_slug(input: &str, fallback: &str) -> String {
+    let mut slug = String::new();
+    for ch in input.nfd().filter(|ch| !is_combining_mark(*ch)) {
+        let ch = match ch {
+            'đ' | 'Đ' => 'd',
+            other => other.to_ascii_lowercase(),
+        };
+        if ch.is_ascii_lowercase() || ch.is_ascii_digit() {
+            if slug.len() >= MAX_SLUG_BYTES {
+                break;
+            }
+            slug.push(ch);
+        } else if !slug.is_empty() && !slug.ends_with('-') && slug.len() < MAX_SLUG_BYTES {
+            slug.push('-');
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    if trimmed.is_empty() {
+        fallback.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Validates and decodes one raw path segment. Refuses encoded slashes, backslashes, dot segments,
+/// invalid percent-encoding, control bytes and whitespace.
+fn decode_safe_segment(raw: &str) -> Option<String> {
+    if raw.is_empty() || raw == "." || raw == ".." {
+        return None;
+    }
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b <= 0x1f || b == 0x7f || matches!(b, b'/' | b'\\' | b'?' | b'#' | b' ') {
+            return None;
+        }
+        if b == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = hex_digit(bytes[i + 1])?;
+            let lo = hex_digit(bytes[i + 2])?;
+            let decoded = (hi << 4) | lo;
+            if decoded <= 0x1f || decoded == 0x7f || matches!(decoded, b'/' | b'\\' | b'?' | b'#') {
+                return None;
+            }
+            i += 3;
+            continue;
+        }
+        i += 1;
+    }
+    let decoded = percent_decode_str(raw).decode_utf8().ok()?.into_owned();
+    if decoded.is_empty()
+        || decoded == "."
+        || decoded == ".."
+        || decoded
+            .bytes()
+            .any(|b| b <= 0x1f || b == 0x7f || matches!(b, b'/' | b'\\' | b'?' | b'#'))
+    {
+        return None;
+    }
+    Some(decoded)
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn has_unsafe_path_syntax(path: &str) -> bool {
+    !path.starts_with('/')
+        || path.contains("//")
+        || path.contains('\\')
+        || path
+            .bytes()
+            .any(|b| b <= 0x1f || b == 0x7f || matches!(b, b'?' | b'#'))
+}
+
+fn parse_valid_desk_query(query: &str) -> Option<String> {
+    let (mut review, mut revision, mut decision) = (None, None, None);
+    for (key, value) in url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
+        let slot = match key.as_ref() {
+            "review" => &mut review,
+            "revision" => &mut revision,
+            "decision" => &mut decision,
+            _ => continue,
+        };
+        if slot.replace(value.into_owned()).is_some() {
+            return None;
+        }
+    }
+    let review = canonical_uuid(review.as_deref()?)?;
+    let mut out = url::form_urlencoded::Serializer::new(String::new());
+    out.append_pair("review", &review);
+    match (revision, decision) {
+        (None, None) => Some(out.finish()),
+        (Some(rev), Some(ver)) => {
+            let rev = canonical_uuid(&rev)?;
+            let ver = ver.parse::<i64>().ok().filter(|v| *v > 0)?;
+            out.append_pair("revision", &rev)
+                .append_pair("decision", &ver.to_string());
+            Some(out.finish())
+        }
+        _ => None,
+    }
+}
+
+fn parse_valid_decision_pair(query: &str) -> Option<(String, i64)> {
+    let (mut revision, mut decision) = (None, None);
+    for (key, value) in url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
+        let slot = match key.as_ref() {
+            "revision" => &mut revision,
+            "decision" => &mut decision,
+            _ => continue,
+        };
+        if slot.replace(value.into_owned()).is_some() {
+            return None;
+        }
+    }
+    let rev = canonical_uuid(revision.as_deref()?)?;
+    let ver = decision
+        .as_deref()?
+        .parse::<i64>()
+        .ok()
+        .filter(|v| *v > 0)?;
+    Some((rev, ver))
+}
+
+/// Validates a return URL for `/desk` (accepts canonical `/desk` and legacy `/ban-viet`).
+pub fn desk_return_href(next: &str) -> Option<String> {
+    if next == DESK_PATH || next == "/ban-viet" {
+        return Some(DESK_PATH.to_owned());
+    }
+    let query = next
+        .strip_prefix("/desk?")
+        .or_else(|| next.strip_prefix("/ban-viet?"))?;
+    let normalized = parse_valid_desk_query(query)?;
+    Some(format!("{DESK_PATH}?{normalized}"))
+}
+
+/// Validates a return URL for a submitted revision (canonical or legacy).
+pub fn submitted_return_href(next: &str) -> Option<String> {
+    let (work, revision) = next
+        .strip_prefix("/desk/")
+        .and_then(|rest| rest.split_once("/revisions/"))
+        .or_else(|| {
+            next.strip_prefix("/ban-viet/")
+                .and_then(|rest| rest.split_once("/ban/"))
+        })?;
+    let work = canonical_uuid(work)?;
+    let revision = canonical_uuid(revision)?;
+    Some(desk_submitted_revision_href(&work, &revision))
+}
+
+/// Validates a return URL for an author profile or relationship list.
+pub fn profile_return_next_href(next: &str) -> Option<String> {
+    if next.contains('%') || next.bytes().any(|b| b <= 0x1f || b == 0x7f) {
+        return None;
+    }
+    safe_profile_return(next)
+}
+
+/// Typed internal `next` parser. Rejects external origins, protocol-relative URLs, encoded
+/// separators, dot segments and unknown destinations. Never returns a value usable as an open
+/// redirect.
+pub fn safe_internal_next(next: &str) -> Option<String> {
+    if next.is_empty()
+        || !next.starts_with('/')
+        || next.starts_with("//")
+        || next.contains('\\')
+        || next.contains('#')
+        || next.bytes().any(|b| b <= 0x1f || b == 0x7f)
+    {
+        return None;
+    }
+    let lower = next.to_ascii_lowercase();
+    if lower.contains("%2f") || lower.contains("%5c") || lower.contains("%2e") {
+        return None;
+    }
+    if next == crate::discovery::ExploreMode::FOLLOWING_HREF {
+        return Some(next.to_owned());
+    }
+    desk_return_href(next)
+        .or_else(|| submitted_return_href(next))
+        .or_else(|| profile_return_next_href(next))
+}
+
+fn single_query_param(query: &str, name: &str) -> Option<String> {
+    let mut found = None;
+    for (key, value) in url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
+        if key == name && found.replace(value.into_owned()).is_some() {
+            return None;
+        }
+    }
+    found
+}
+
+fn me_location_with_next(query: &str) -> String {
+    match single_query_param(query, "next").and_then(|raw| safe_internal_next(&raw)) {
+        Some(next) => me_sign_in_href(Some(&next)),
+        None => ME_PATH.to_owned(),
+    }
+}
+
+fn desk_location_with_query(query: &str) -> String {
+    match parse_valid_desk_query(query) {
+        Some(normalized) => format!("{DESK_PATH}?{normalized}"),
+        None => DESK_PATH.to_owned(),
+    }
+}
+
+/// Resolves static legacy Product paths and trailing slashes on canonical private paths to their
+/// single-hop HTTP 301 target. Returns `None` for already-canonical URLs, public routes awaiting
+/// PR 2, `/@handle/da-luu` (owner-verified exception), API/asset routes and hostile inputs.
+pub fn resolve_static_redirect(path: &str, query: &str) -> Option<String> {
+    if has_unsafe_path_syntax(path) {
+        return None;
+    }
+    let trailing_slash = path.len() > 1 && path.ends_with('/');
+    let trimmed = if trailing_slash {
+        &path[..path.len() - 1]
+    } else {
+        path
+    };
+    let raw_segments: Vec<&str> = trimmed.split('/').skip(1).collect();
+    if raw_segments.iter().any(|s| s.is_empty()) {
+        return None;
+    }
+
+    match raw_segments.as_slice() {
+        // Legacy account & settings routes
+        ["toi"] => {
+            let mode = single_query_param(query, "quan-ly");
+            let location = match mode.as_deref() {
+                Some("tai-khoan") => SETTINGS_ACCOUNT_PATH.to_owned(),
+                Some("xoa") => SETTINGS_ACCOUNT_DELETE_PATH.to_owned(),
+                Some("cai-dat") => SETTINGS_PATH.to_owned(),
+                Some("da-luu") => ME_SAVED_PATH.to_owned(),
+                _ => me_location_with_next(query),
+            };
+            Some(location)
+        }
+        ["toi", "quyen-rieng-tu"] => Some(SETTINGS_PRIVACY_PATH.to_owned()),
+        ["toi", "chinh-ho-so"] => Some(ME_EDIT_PATH.to_owned()),
+        ["toi", "dia-chi"] => Some(ME_EDIT_HANDLE_HREF.to_owned()),
+
+        // Legacy Desk routes (collections MUST precede `:id`)
+        ["ban-viet"] => Some(desk_location_with_query(query)),
+        ["ban-viet", "bo-suu-tap"] => Some(DESK_COLLECTIONS_PATH.to_owned()),
+        ["ban-viet", id] => {
+            let id = decode_safe_segment(id)?;
+            Some(desk_draft_href(&id))
+        }
+        ["ban-viet", id, "kiem-duyet"] => {
+            let id = decode_safe_segment(id)?;
+            let work = canonical_uuid(&id).unwrap_or(id);
+            let mut out = url::form_urlencoded::Serializer::new(String::new());
+            out.append_pair("review", &work);
+            if let Some((rev, ver)) = parse_valid_decision_pair(query) {
+                out.append_pair("revision", &rev)
+                    .append_pair("decision", &ver.to_string());
+            }
+            Some(format!("{DESK_PATH}?{}", out.finish()))
+        }
+        ["ban-viet", id, "ban", revision] => {
+            let id = decode_safe_segment(id)?;
+            let revision = decode_safe_segment(revision)?;
+            Some(desk_submitted_revision_href(&id, &revision))
+        }
+
+        // Legacy Notifications routes (including endorsers split out of Reader)
+        ["thong-bao"] => Some(NOTIFICATIONS_PATH.to_owned()),
+        ["thong-bao", "nhan-xet", id, version] => {
+            let id = decode_safe_segment(id)?;
+            let version = decode_safe_segment(version)?;
+            Some(format!(
+                "{NOTIFICATIONS_PATH}/comments/{}/{}",
+                encode_segment(&id),
+                encode_segment(&version)
+            ))
+        }
+        ["tac-pham", id, "tham", revision] => {
+            let id = decode_safe_segment(id)?;
+            let revision = decode_safe_segment(revision)?;
+            Some(notification_work_endorsers_href(&id, &revision))
+        }
+
+        // Canonical private paths: normalize trailing slash only
+        ["me"] if trailing_slash => Some(me_location_with_next(query)),
+        ["me", "saved"] if trailing_slash => Some(ME_SAVED_PATH.to_owned()),
+        ["me", "edit"] if trailing_slash => Some(ME_EDIT_PATH.to_owned()),
+        ["settings"] if trailing_slash => Some(SETTINGS_PATH.to_owned()),
+        ["settings", "account"] if trailing_slash => Some(SETTINGS_ACCOUNT_PATH.to_owned()),
+        ["settings", "account", "delete"] if trailing_slash => {
+            Some(SETTINGS_ACCOUNT_DELETE_PATH.to_owned())
+        }
+        ["settings", "privacy"] if trailing_slash => Some(SETTINGS_PRIVACY_PATH.to_owned()),
+        ["desk"] if trailing_slash => Some(desk_location_with_query(query)),
+        ["desk", "collections"] if trailing_slash => Some(DESK_COLLECTIONS_PATH.to_owned()),
+        ["desk", id] if trailing_slash => {
+            let id = decode_safe_segment(id)?;
+            Some(desk_draft_href(&id))
+        }
+        ["desk", id, "revisions", revision] if trailing_slash => {
+            let id = decode_safe_segment(id)?;
+            let revision = decode_safe_segment(revision)?;
+            Some(desk_submitted_revision_href(&id, &revision))
+        }
+        ["notifications"] if trailing_slash => Some(NOTIFICATIONS_PATH.to_owned()),
+        ["notifications", "comments", id, version] if trailing_slash => {
+            let id = decode_safe_segment(id)?;
+            let version = decode_safe_segment(version)?;
+            Some(format!(
+                "{NOTIFICATIONS_PATH}/comments/{}/{}",
+                encode_segment(&id),
+                encode_segment(&version)
+            ))
+        }
+        ["notifications", "works", id, "endorsers", revision] if trailing_slash => {
+            let id = decode_safe_segment(id)?;
+            let revision = decode_safe_segment(revision)?;
+            Some(notification_work_endorsers_href(&id, &revision))
+        }
+        _ => None,
+    }
+}
+
+/// True for any Product HTML route whose responses must carry `X-Robots-Tag: noindex, nofollow`
+/// and `Cache-Control: no-store`. Matches `privateDocument` in `worker.mjs`.
+pub fn is_private_document(path: &str, query: &str) -> bool {
+    let trimmed = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        path
+    };
+    if trimmed == "/" {
+        return url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes())
+            .any(|(key, value)| key == "mode" && value == "following");
+    }
+    let parts: Vec<&str> = trimmed.split('/').skip(1).collect();
+    match parts.as_slice() {
+        [
+            "me" | "settings" | "desk" | "notifications" | "toi" | "ban-viet" | "thong-bao",
+            ..,
+        ] => true,
+        [author, "da-luu"] if author.starts_with('@') => true,
+        ["tac-pham", _, "tham", _] => true,
+        _ => false,
+    }
+}
+
+/// True for any static legacy or canonical private HTML route where non-GET/HEAD methods must be
+/// refused with `405 Method Not Allowed` (never redirected).
+pub fn is_read_only_html_path(path: &str) -> bool {
+    if has_unsafe_path_syntax(path) {
+        return false;
+    }
+    if resolve_static_redirect(path, "").is_some() {
+        return true;
+    }
+    let trimmed = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        path
+    };
+    let parts: Vec<&str> = trimmed.split('/').skip(1).collect();
+    matches!(
+        parts.as_slice(),
+        ["me"]
+            | ["me", "saved" | "edit"]
+            | ["settings"]
+            | ["settings", "account" | "privacy"]
+            | ["settings", "account", "delete"]
+            | ["desk"]
+            | ["desk", _]
+            | ["desk", _, "revisions", _]
+            | ["notifications"]
+            | ["notifications", "comments", _, _]
+            | ["notifications", "works", _, "endorsers", _]
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        static_redirects: Vec<RedirectCase>,
+        no_static_redirect: Vec<String>,
+        private_documents: Vec<PrivateCase>,
+        slug_vectors: Vec<SlugCase>,
+    }
+
+    #[derive(Deserialize)]
+    struct RedirectCase {
+        id: String,
+        input: String,
+        status: u16,
+        location: String,
+        private: bool,
+    }
+
+    #[derive(Deserialize)]
+    struct PrivateCase {
+        url: String,
+        private: bool,
+    }
+
+    #[derive(Deserialize)]
+    struct SlugCase {
+        input: String,
+        fallback: String,
+        expected: String,
+    }
+
+    fn fixture() -> Fixture {
+        serde_json::from_str(include_str!(
+            "../../../docs/architecture/canonical-urls-fixtures.json"
+        ))
+        .expect("canonical URLs fixture parses")
+    }
+
+    fn split_url(raw: &str) -> (&str, &str) {
+        let without_hash = raw.split('#').next().unwrap_or(raw);
+        without_hash.split_once('?').unwrap_or((without_hash, ""))
+    }
+
+    #[test]
+    fn shared_fixture_static_redirects_match_and_never_loop() {
+        let data = fixture();
+        assert!(!data.static_redirects.is_empty());
+        for case in &data.static_redirects {
+            assert_eq!(case.status, 301, "{}", case.id);
+            let (path, query) = split_url(&case.input);
+            let actual = resolve_static_redirect(path, query);
+            assert_eq!(
+                actual.as_deref(),
+                Some(case.location.as_str()),
+                "case {} ({})",
+                case.id,
+                case.input
+            );
+            assert_eq!(
+                is_private_document(path, query),
+                case.private,
+                "private classification on source {} ({})",
+                case.id,
+                case.input
+            );
+            let (dest_path, dest_query) = split_url(&case.location);
+            assert_eq!(
+                resolve_static_redirect(dest_path, dest_query),
+                None,
+                "redirect loop detected on {} -> {}",
+                case.input,
+                case.location
+            );
+            assert_eq!(
+                is_private_document(dest_path, dest_query),
+                case.private,
+                "private classification on destination {} ({})",
+                case.id,
+                case.location
+            );
+        }
+    }
+
+    #[test]
+    fn shared_fixture_non_redirect_and_hostile_paths_never_redirect() {
+        let data = fixture();
+        for raw in &data.no_static_redirect {
+            let (path, query) = split_url(raw);
+            assert_eq!(
+                resolve_static_redirect(path, query),
+                None,
+                "must not statically redirect {raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn shared_fixture_private_documents_match() {
+        let data = fixture();
+        for case in &data.private_documents {
+            let (path, query) = split_url(&case.url);
+            assert_eq!(
+                is_private_document(path, query),
+                case.private,
+                "private document mismatch for {}",
+                case.url
+            );
+        }
+    }
+
+    #[test]
+    fn shared_fixture_slug_vectors_match() {
+        let data = fixture();
+        for case in &data.slug_vectors {
+            assert_eq!(
+                ascii_slug(&case.input, &case.fallback),
+                case.expected,
+                "slug for {:?}",
+                case.input
+            );
+            assert!(
+                ascii_slug(&case.input, &case.fallback).len() <= MAX_SLUG_BYTES,
+                "slug exceeds 80 ASCII bytes for {:?}",
+                case.input
+            );
+        }
+    }
+
+    #[test]
+    fn safe_internal_next_refuses_external_and_canonicalizes_legacy() {
+        let work = "33333333-3333-4333-8333-333333333333";
+        let rev = "44444444-4444-4444-8444-444444444444";
+        assert_eq!(safe_internal_next("/ban-viet").as_deref(), Some("/desk"));
+        assert_eq!(safe_internal_next("/desk").as_deref(), Some("/desk"));
+        assert_eq!(
+            safe_internal_next(&format!("/ban-viet?review={work}")).as_deref(),
+            Some(format!("/desk?review={work}").as_str())
+        );
+        assert_eq!(
+            safe_internal_next(&format!("/ban-viet/{work}/ban/{rev}")).as_deref(),
+            Some(format!("/desk/{work}/revisions/{rev}").as_str())
+        );
+        assert_eq!(
+            safe_internal_next("/@an-nhien").as_deref(),
+            Some("/@an-nhien")
+        );
+        assert_eq!(
+            safe_internal_next("/?mode=following").as_deref(),
+            Some("/?mode=following")
+        );
+        for hostile in [
+            "",
+            "https://evil.example/me",
+            "//evil.example/desk",
+            "/\\evil.example",
+            "/%2f/evil.example",
+            "/desk/%2e%2e/me",
+            "/@an-nhien/da-luu",
+            "/me",
+            "/settings",
+            "/desk#frag",
+            "/desk\nLocation: https://evil.example",
+        ] {
+            assert_eq!(safe_internal_next(hostile), None, "must reject {hostile:?}");
+        }
+    }
+}

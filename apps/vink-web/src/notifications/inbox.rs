@@ -15,10 +15,10 @@ use crate::ui::empty_state::{EmptyState, NotFoundContent, ReadFailure};
 
 #[component]
 pub(crate) fn InboxPage() -> impl IntoView {
-    crate::pages::ResponseStatus::capture().set_no_store();
+    crate::pages::ResponseStatus::capture().set_private_headers();
     let owner = Notifications::current();
     view! {
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <Show when=move || owner.page_access.get() == PageAccess::Anonymous
             fallback=move || view! { <InboxPageContent owner /> }>
             <NotFoundContent />
@@ -193,7 +193,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     PageAccess::Anonymous => return ().into_any(),
                     PageAccess::UnavailableToAccount => return view! {
                         <EmptyState compact hook="vk-notif-empty" icon=IconName::Lock message="Đăng nhập để xem thông báo của bạn.">
-                            <a href="/toi" class=ButtonVariant::Tonal.classes()>"Mở Tài khoản"</a>
+                            <a href=crate::routes::ME_PATH class=ButtonVariant::Tonal.classes()>"Mở Tài khoản"</a>
                         </EmptyState>
                     }.into_any(),
                     PageAccess::Available => {}
@@ -299,7 +299,7 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
     use ExpressiveShape::{Burst, Cookie};
     let link = |work: &str, comment: &str| {
         format!(
-            "/tac-pham/{}?nhan-xet={}#comment-{}",
+            "/tac-pham/{}?comment={}#comment-{}",
             segment(work),
             segment(comment),
             segment(comment)
@@ -339,7 +339,7 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
             work_title,
         } => (
             format!(
-                "/tac-pham/{}?ban-tham={}#work-endorsement",
+                "/tac-pham/{}?endorsement-revision={}#work-endorsement",
                 segment(work_id),
                 segment(revision_id)
             ),
@@ -432,10 +432,7 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
             moderation_version,
             work_title,
         } => (
-            format!(
-                "/thong-bao/nhan-xet/{}/{moderation_version}",
-                segment(comment_id)
-            ),
+            crate::routes::notification_comment_decision_href(comment_id, *moderation_version),
             work_title
                 .as_deref()
                 .unwrap_or("Tác phẩm không còn hiển thị"),

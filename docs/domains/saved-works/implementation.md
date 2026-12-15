@@ -1,6 +1,6 @@
 # Lưu bài · registry triển khai và bàn giao
 
-**Web hiện tại.** [SAV-02](README.md#sav-02) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) (`PENDING`) đổi điểm vào theo [#1117](../accounts/personal-library.md). Tài khoản xem trước ba dòng từ trang đầu. Reader và Xem tất cả cùng mở `/toi?quan-ly=da-luu`. URL cũ chỉ chuyển hướng sau khi xác minh chủ. Bằng chứng của #389 chỉ bao phủ tab cũ.
+**Web hiện tại.** [SAV-02](README.md#sav-02), [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) (`PENDING`) và [VDR-CANONICAL-URLS@r1](../../decisions/signoffs/platform/VDR-CANONICAL-URLS.r1.toml) (`PRODUCT_CONFIRMED`) đặt điểm vào tại `/me/saved` theo [#1117](../accounts/personal-library.md) và [#1123](../../architecture/canonical-urls.md). Tài khoản (`/me`) xem trước ba dòng từ trang đầu. Reader và Xem tất cả cùng mở `/me/saved` (`/toi?quan-ly=da-luu` chuyển hướng 301). URL cũ `/@:handle/da-luu` giữ 404 tĩnh và chỉ chuyển hướng sau khi xác minh chủ. Bằng chứng của #389 chỉ bao phủ tab cũ.
 
 | Chiều | Trạng thái sau #389 |
 | --- | --- |

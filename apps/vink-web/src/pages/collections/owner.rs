@@ -10,11 +10,11 @@ mod browser;
 
 #[component]
 pub fn DeskCollections() -> AnyView {
-    super::super::ResponseStatus::capture().set_no_store();
+    super::super::ResponseStatus::capture().set_private_headers();
     let session = Session::current();
     view! {
         <Title text="Bộ sưu tập · Bàn viết — Vink" />
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <section class="vk-collections vk-collections--desk" aria-label="Bộ sưu tập của bạn">
             <Show when=move || session.profile_scope.with(Option::is_none)>
                 <DeskBack />
@@ -36,7 +36,7 @@ fn WorkspaceTitle() -> impl IntoView {
 
 #[component]
 fn DeskBack() -> impl IntoView {
-    view! { <BackLink href="/ban-viet" label="Bàn viết" show_destination=true /> }
+    view! { <BackLink href=crate::routes::DESK_PATH label="Bàn viết" show_destination=true /> }
 }
 
 fn private_workspace(_session: Session, _scope: String) -> impl IntoView {

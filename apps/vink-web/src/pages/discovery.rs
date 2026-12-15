@@ -1473,7 +1473,10 @@ fn DiscoveryHeader(
     };
     let title = Memo::new(move |_| label());
     let path = canonical.href(None);
-    let is_home = path == "/";
+    let params = use_query_map();
+    let requested_following =
+        Memo::new(move |_| !is_tag && mode_from(&params.read()) == ExploreMode::Following);
+    let is_home = path == "/" && !requested_following.get_untracked();
     let url = crate::canonical_url(&path);
     let site = is_home.then(|| {
         serde_json::json!({
@@ -1483,6 +1486,9 @@ fn DiscoveryHeader(
     view! {
         <Title text=move || format!("{} — Vink", title.get()) />
         {move || {
+            if requested_following.get() {
+                return view! { <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT /> }.into_any();
+            }
             let tag = tag.get().and_then(|f| f.tag);
             if is_tag && !tag.as_ref().is_some_and(|t| t.status == "active") {
                 return view! { <Meta name="robots" content="noindex" /> }.into_any();
@@ -2356,7 +2362,7 @@ fn PublicResults(
                                     view! { <div data-testid=if page_empty { "public-empty-page" } else if filtered { "public-no-results" } else { "public-empty" }>
                                         <EmptyState artwork=if filtered || page_empty { EmptyArtwork::NoResults } else { EmptyArtwork::NoPublicWorks } message announce=true>
                                             {clear_tags}
-                                            {(!filtered && !page_empty).then(|| view! { <a class=ButtonVariant::Tonal.classes() href="/ban-viet">"Đến Bàn viết"</a> })}
+                                            {(!filtered && !page_empty).then(|| view! { <a class=ButtonVariant::Tonal.classes() href=crate::routes::DESK_PATH>"Đến Bàn viết"</a> })}
                                         </EmptyState>
                                     </div> }.into_any()
                                 }
@@ -2889,7 +2895,7 @@ mod tests {
         let corpus = render(context("", None), empty(), false, false);
         assert!(corpus.contains("Chưa có tác phẩm công khai."));
         assert!(corpus.contains("/pkg/empty/vink-empty-no-public-works.webp"));
-        assert!(corpus.contains("href=\"/ban-viet\""));
+        assert!(corpus.contains("href=\"/desk\""));
         let filtered = render(context("mưa", None), empty(), false, false);
         assert!(filtered.contains("Không tìm thấy tác phẩm"), "{filtered}");
         assert!(filtered.contains("Thử một từ khóa khác."), "{filtered}");

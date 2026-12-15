@@ -181,10 +181,10 @@ export async function webPush(page, { args, check, controlled, push }) {
   const summary = '.vk-notif-device summary';
   const open = async () => {
     await double.pending;
-    await page.goto(`${args.base}/thong-bao`);
+    await page.goto(`${args.base}/notifications`);
     await page.waitFor(`(() => { const status = document.querySelector('${STATUS}');
       return document.querySelector('${SWITCH}') && status?.getAttribute('aria-busy') === 'false'
-        && !status.textContent.includes('Đang kiểm tra'); })()`, 'device switch settles on /thong-bao');
+        && !status.textContent.includes('Đang kiểm tra'); })()`, 'device switch settles on /notifications');
     await expandSettings();
   };
   // A new account gets a fresh disclosure when the private scope remounts.

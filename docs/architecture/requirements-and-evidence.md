@@ -7,6 +7,7 @@ Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
+- [Đặc tả kiến trúc URL lai của Vink](canonical-urls.md)
 - [Các quyết định và lộ trình kiến trúc Vink](decision-log.md)
 - [Frontend Web độc lập trên Cloudflare](edge-frontend.md)
 - [Ranh giới PostgreSQL và Identity](identity-database-boundaries.md)
@@ -31,6 +32,7 @@ Các bất biến đặt ra điều phải đúng và lớp bằng chứng cần
 | [READ-02 CHOICE-03 xử lý ngoại tuyến/lỗi tạm thời và xóa ngay khi 404](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L68) · `READ-02-CHOICE-03@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [READ-02 CHOICE-04 cập nhật bài viết khi đang đọc dở (trình đọc bình tĩnh)](https://github.com/loveoverflowcom/vink/blob/630e80a9a1b2790eb4f3c663afb7ad627163d3cb/docs/development/public-read-freshness.md#L70) · `READ-02-CHOICE-04@r1` | Kiến trúc | DESIGN_PROPOSED | Hiệu lực · mới nhất |
 | [ActionSurface opt-in độc lập với trạng thái selected](../../docs/decisions/proposals/ui-system/VDR-ACTION-SURFACES.r1.toml) · `VDR-ACTION-SURFACES@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Kiến trúc URL lai chuẩn hóa cho Product Web, Vink Admin và Mobile](../../docs/decisions/proposals/platform/VDR-CANONICAL-URLS.r1.toml) · `VDR-CANONICAL-URLS@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/platform/VDR-CANONICAL-URLS.r1.toml) | Hiệu lực · mới nhất |
 | [Nguồn xác nhận và mức cưỡng chế cho revision quyết định mới](../../docs/decisions/proposals/decision-registry/VDR-DECISION-SIGNOFF.r1.toml) · `VDR-DECISION-SIGNOFF@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/decision-registry/VDR-DECISION-SIGNOFF.r1.toml) | Hiệu lực · mới nhất |
 | [Ưu tiên phát hành sớm và bảo vệ dữ liệu production](../../docs/decisions/proposals/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml) · `VDR-EARLY-PRODUCTION-RELEASE@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../docs/decisions/signoffs/platform/VDR-EARLY-PRODUCTION-RELEASE.r1.toml) | Hiệu lực · mới nhất |
 | [Asset tĩnh theo nội dung và tiền nén Brotli q11 cho Web trên Cloudflare Pages](../../docs/decisions/proposals/platform/VDR-EDGE-ASSET-CACHE.r1.toml) · `VDR-EDGE-ASSET-CACHE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |

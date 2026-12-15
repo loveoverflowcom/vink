@@ -1,0 +1,39 @@
+version = 1
+id = "VDR-CANONICAL-URLS"
+revision = 1
+
+[content]
+kind = "product"
+domain = "platform"
+title = "Kiến trúc URL lai chuẩn hóa cho Product Web, Vink Admin và Mobile"
+resolution = """
+A. Cá nhân và hệ thống: path hệ thống tiếng Anh kebab-case khớp `[a-z0-9]+(?:-[a-z0-9]+)*`, chỉ root `/` có dấu gạch chéo cuối; giao diện giữ tiếng Việt. Các trang riêng tư, xác thực, chế độ `following` riêng và bề mặt Staff dùng `noindex, nofollow, no-store`, loại khỏi sitemap và không công bố metadata cá nhân. Giữ `/` là Khám phá và `/me` cho cả khách đăng nhập lẫn thành viên; không tự thêm màn riêng `/explore`, `/login`, `/me/history`.
+
+B. Tác giả và tên dành riêng: giữ `/@:handle` (1–40 byte ASCII). Dành thêm các gốc hệ thống `me`, `settings`, `login`, `desk`, `notifications`, `w`, `collections`, `tags`, `explore` khi cấp hoặc đổi handle mới; các handle đã cấp vẫn đọc bình thường, giữ alias, tombstone và hạn mức đổi. `/:author` chỉ nhận tiền tố `@` hợp lệ.
+
+C. Nội dung công khai và slug mô tả: định danh luôn là ID bất biến (`/w/:id/:slug`, `/collections/:id/:slug`, `/tags/:tagId/:slug`). Giữ khóa Unicode `TagSlug` của TAG-FR-03/05 và tách riêng lớp URL hiển thị ASCII để phân biệt thẻ cùng chuỗi không dấu (như “ma” và “má”) và ổn định qua đổi tên. Slug lấy từ metadata đang công khai, chuẩn hóa NFD, bỏ dấu kết hợp, `đ`/`Đ` → `d`, ASCII thường `a–z`/`0–9`, gộp cụm ký tự khác thành một `-`, cắt tối đa 80 byte ASCII, rỗng dùng `work`/`collection`/`tag`. Khi được phép index, phát đúng một canonical HTTPS tuyệt đối trên `vink.forum` khớp `og:url`, JSON-LD và sitemap.
+
+D. Bảng đích Product và ngoại lệ Đã lưu (đối chiếu với #1117/#1119 trên develop):
+- Tài khoản & Cài đặt: `/toi` → `/me`, `/toi?quan-ly=da-luu` → `/me/saved`, `/toi?quan-ly=cai-dat` → `/settings`, `/toi?quan-ly=tai-khoan` → `/settings/account`, `/toi?quan-ly=xoa` → `/settings/account/delete`, `/toi/quyen-rieng-tu` → `/settings/privacy`, `/toi/chinh-ho-so` → `/me/edit`, `/toi/dia-chi` → `/me/edit#dia-chi-tac-gia`.
+- Bàn viết: `/ban-viet` → `/desk`, `/ban-viet/bo-suu-tap` → `/desk/collections`, `/ban-viet/:id` → `/desk/:id`, `/ban-viet/:id/kiem-duyet` → `/desk?review=:id`, `/ban-viet/:id/ban/:revision` → `/desk/:id/revisions/:revision`.
+- Thông báo: `/thong-bao` → `/notifications` (kể cả Service Worker Web Push), `/thong-bao/nhan-xet/:id/:version` → `/notifications/comments/:id/:version`, `/tac-pham/:id/tham/:revision` → `/notifications/works/:id/endorsers/:revision`.
+- Công khai (PR 2): `/tac-pham/:id` → `/w/:id/:slug`, `/bo-suu-tap/:id` → `/collections/:id/:slug`, `/the/:slug` → `/tags/:tagId/:slug`, `/@:handle/nguoi-theo-doi` → `/@:handle/followers`, `/@:handle/dang-theo-doi` → `/@:handle/following`.
+- Ngoại lệ `/@:handle/da-luu`: không 301 phụ thuộc phiên; giữ giao diện và trạng thái tương đương 404 với khách, khác chủ, đổi phiên hoặc lỗi; chỉ chuyển nội bộ sang `/me/saved` sau khi xác minh đúng chủ và handle hiện hành.
+- Query và chuyển hướng: tiếp nhận `nhan-xet` → `comment`, `ban-tham` → `endorsement-revision`, `bo-suu-tap` → `collection`, `trang-bo-suu-tap` → `collection-cursor`, `mode=authors` → `search=authors`; chỉ nhận `next` nội bộ qua parser có kiểu. GET/HEAD cũ tĩnh trả HTTP 301 một bước, giữ query hợp lệ đúng route, không chuyển POST, không open redirect.
+
+E. Vink Admin (PR 3, trên host Staff riêng): `/`, `/members`, `/members/:id`, `/members/:id/last-seat`, `/moderation`, `/moderation/cases/:id`, `/moderation/works/:id`, `/moderation/appeals/:id`, `/moderation/comments/:id`, `/feedback`, `/feedback/accounts/:id`, `/feedback/escalated/:id`, `/system`, `/system/audit-log`, `/system/analytics`.
+
+F. Mobile Deep Links (PR 4): Android App Links và iOS Universal Links nhận HTTPS `vink.forum` cho Reader (`/w/` và `/tac-pham/`) trước; các trang còn lại mở Web, mở rộng sang `/@`, `/collections/`, `/tags/` khi có đích native và chính sách fallback tương ứng.
+"""
+rationale = "Chuẩn hóa URL bền vững qua đổi tiêu đề và đổi ngôn ngữ, bảo vệ quyền riêng tư khi ẩn bài hoặc xác minh chủ Đã lưu, giữ tách biệt khóa thẻ Unicode (TAG-FR-03/05) và tạo hợp đồng URL dùng chung giữa Web, Cloudflare Edge, SSR, Admin và CMP theo chuỗi issue #1123–#1126 và hiện trạng #1117/#1119 trên develop."
+requires = ["VDR-DECISION-SIGNOFF@r1"]
+related_ids = [
+    "ACC-04",
+    "ACC-05",
+    "D-05",
+    "PUB-SUBMITTED-READ-01",
+    "SAV-02",
+    "TAG-FR-03",
+    "TAG-FR-05",
+    "USER-08",
+]

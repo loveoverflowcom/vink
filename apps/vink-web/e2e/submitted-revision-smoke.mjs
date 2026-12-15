@@ -64,7 +64,7 @@ async function interceptor(page, patterns) {
 
 export async function submittedRevision(page, { check, request, author, reviewer, work, r1, r2, poem, privateTitle, firstTag, nextTag, network }) {
   console.log('#1002 Bản đã gửi (author-only, read-only):');
-  const pagePath = revision => `/ban-viet/${work}/ban/${revision}`;
+  const pagePath = revision => `/desk/${work}/revisions/${revision}`;
   const apiPath = revision => `/api/v1/works/${work}/revisions/${revision}`;
   const banner = '#submitted-banner';
   const content = '#submitted-content';
@@ -114,12 +114,12 @@ export async function submittedRevision(page, { check, request, author, reviewer
   check(v1.title === 'Bản bạn đã gửi duyệt' && v1.verdict === 'Đã duyệt' && v1.created?.startsWith('Tạo lúc ')
     && v1.note === 'Bản này không thay đổi được · Chỉ bạn mở được trang này.' && !v1.publicLink,
   `#1002 V1 banner: verdict chip from the review, Tạo lúc and the private line ${JSON.stringify(v1)}`);
-  check(v1.edit === `/ban-viet/${work}` && v1.editNote === 'Mở bản nháp hiện tại trong Bàn viết' && v1.back === `/ban-viet?review=${work}`,
+  check(v1.edit === `/desk/${work}` && v1.editNote === 'Mở bản nháp hiện tại trong Bàn viết' && v1.back === `/desk?review=${work}`,
     '#1002 Sửa bài is a real link to the draft with its note; the back link names this work');
   check(v1.markdown && v1.headings.filter(text => text === poem.title).length === 1 && v1.tags.includes(firstTag.label)
     && !v1.tags.includes(nextTag.label) && v1.revision === r1 && !v1.leaked && /Literata/.test(v1.font),
   '#1002 the Reader renderer shows r1 title, source and captured tag; no raw RevisionId on screen');
-  check(!v1.extras && v1.externalRel && v1.docTitle === TITLE && !v1.head && v1.robots === 'noindex',
+  check(!v1.extras && v1.externalRel && v1.docTitle === TITLE && !v1.head && v1.robots === 'noindex, nofollow',
     '#1002 no editor, Thấm, Nhận xét or Open Graph; external links keep noreferrer; generic title');
   const stored = await storageText(page);
   check(![r1, r2, poem.title, privateTitle].some(text => stored.includes(text)),
@@ -189,7 +189,7 @@ export async function submittedRevision(page, { check, request, author, reviewer
 
   // AC-05 + history: Kiểm duyệt reopens this work's dialog; Back and Forward restore each view.
   await page.click('#submitted-back');
-  await page.waitFor(`location.pathname === '/ban-viet' && new URLSearchParams(location.search).get('review') === ${JSON.stringify(work)} && document.querySelector('#desk-review[open]')`, '#1002 Kiểm duyệt opens the dialog of the right work');
+  await page.waitFor(`location.pathname === '/desk' && new URLSearchParams(location.search).get('review') === ${JSON.stringify(work)} && document.querySelector('#desk-review[open]')`, '#1002 Kiểm duyệt opens the dialog of the right work');
   await page.eval('history.back()');
   await page.waitFor(`location.pathname === ${JSON.stringify(pagePath(r2))} && document.querySelector('${content} #muc-2')`, '#1002 Back returns to the submitted revision');
   await page.eval('history.back()');

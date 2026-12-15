@@ -115,7 +115,7 @@ export async function measureReaderLifecycle(page, { origin, work, results, phas
   // and a newer withdrawal. Release an actual 200 response after the newer scope settles.
   phase.current = 'reader-prime-before-disposal';
   await page.goto('about:blank');
-  await page.goto(origin + '/toi');
+  await page.goto(origin + '/me');
   await page.waitFor("document.documentElement.dataset.hydrated==='true'", 'new tab owner');
   const go = path => page.eval(`(() => { const a=document.createElement('a'); a.href=${JSON.stringify(path)};
     document.body.append(a); a.click(); a.remove(); })()`);
@@ -137,8 +137,8 @@ export async function measureReaderLifecycle(page, { origin, work, results, phas
     await go(reader);
     const old = await waitAttempt(1);
     check(old.responseStatusCode===200, 'held real Published 200');
-    await go('/toi');
-    await page.waitFor("location.pathname==='/toi' && !document.querySelector('.vk-reader')", 'Reader disposed');
+    await go('/me');
+    await page.waitFor("location.pathname==='/me' && !document.querySelector('.vk-reader')", 'Reader disposed');
     counts.disposed = await readOwnerCounts(page);
     note('reader-reopen-A', 'substitute Hidden on the new read');
     await go(reader);

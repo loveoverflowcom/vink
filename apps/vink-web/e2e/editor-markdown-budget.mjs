@@ -193,7 +193,7 @@ export async function deskBudget(page, { args, check }) {
   await page.viewport(1440, 900);
   const source = corpus(10_000);
   const id = await page.eval('(' + createBenchmarkDraft + ')(' + JSON.stringify(source) + ')');
-  const route = args.base + '/ban-viet/' + id;
+  const route = args.base + '/desk/' + id;
   const hook = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + observeReady + ')()' });
   const loads = { cold: [], warm: [] };
   try {
@@ -243,7 +243,7 @@ export async function deskBudget(page, { args, check }) {
     });
   }
   await page.viewport(1440, 900);
-  await page.goto(args.base + '/ban-viet');
+  await page.goto(args.base + '/desk');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'Desk list after budget');
 }
 

@@ -2,8 +2,7 @@
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use leptos_meta::{Meta, Title};
-use leptos_router::hooks::{use_location, use_params_map};
+use leptos_router::hooks::use_location;
 use vink_ui::{
     ActionState, ActionSurface, Button, ButtonVariant, Dialog, DialogKind, FieldVariant,
     IconButton, IconName, TextArea, TextInput,
@@ -46,31 +45,16 @@ impl ReviewTarget {
 }
 
 pub(super) fn work_review_href(work: &str) -> String {
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query.append_pair("review", work);
-    format!("/ban-viet?{}", query.finish())
+    crate::routes::desk_review_href(work)
 }
 
 /// Notifications uses this URL for a private work_moderation_decision target.
 pub(crate) fn decision_review_href(work: &str, revision: &str, version: i64) -> String {
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query
-        .append_pair("review", work)
-        .append_pair("revision", revision)
-        .append_pair("decision", &version.to_string());
-    format!("/ban-viet?{}", query.finish())
+    crate::routes::desk_decision_review_href(work, revision, version)
 }
 
 pub(super) fn canonical_id(value: &str) -> Option<String> {
-    (value.len() == 36
-        && value.bytes().enumerate().all(|(index, byte)| {
-            if matches!(index, 8 | 13 | 18 | 23) {
-                byte == b'-'
-            } else {
-                byte.is_ascii_hexdigit()
-            }
-        }))
-    .then(|| value.to_ascii_lowercase())
+    crate::routes::canonical_uuid(value)
 }
 
 fn parse_target(query: &str) -> Option<Result<ReviewTarget, ()>> {
@@ -107,41 +91,6 @@ fn parse_target(query: &str) -> Option<Result<ReviewTarget, ()>> {
 pub(super) fn use_review_target() -> Memo<Option<Result<ReviewTarget, ()>>> {
     let search = use_location().search;
     Memo::new(move |_| search.with(|query| parse_target(query)))
-}
-
-#[cfg(feature = "browser")]
-pub(super) fn desk_return_href(next: &str) -> Option<String> {
-    if next == "/ban-viet" {
-        return Some(next.into());
-    }
-    parse_target(next.strip_prefix("/ban-viet?")?)?
-        .ok()
-        .map(|target| target.href())
-}
-
-#[component]
-pub fn LegacyDeskReview() -> impl IntoView {
-    super::ResponseStatus::capture().set_no_store();
-    let params = use_params_map();
-    let href = Memo::new(move |_| work_review_href(&params.read().get("id").unwrap_or_default()));
-    super::ResponseStatus::capture().redirect(&href.get_untracked());
-    #[cfg(feature = "browser")]
-    {
-        let navigate = leptos_router::hooks::use_navigate();
-        Effect::new(move |_| {
-            navigate(
-                &href.get(),
-                leptos_router::NavigateOptions {
-                    replace: true,
-                    ..Default::default()
-                },
-            )
-        });
-    }
-    view! {
-        <Title text="Bàn viết — Vink" /><Meta name="robots" content="noindex" />
-        <vink_ui::Link href=Signal::derive(move || href.get())>"Mở kiểm duyệt trong Bàn viết"</vink_ui::Link>
-    }
 }
 
 pub(super) fn use_open_review() -> Callback<ReviewTarget> {
@@ -227,7 +176,7 @@ pub(super) fn ExactDeskDecision(session: Session) -> impl IntoView {
     });
     view! {
         <section class="vk-notif-page vk-notif-decision" aria-label="Kết quả kiểm duyệt">
-            <vink_ui::BackLink attr:id="desk-decision-back" href="/ban-viet" label="Bàn viết" />
+            <vink_ui::BackLink attr:id="desk-decision-back" href=crate::routes::DESK_PATH label="Bàn viết" />
             <For each=move || session.profile_scope.get().zip(target.with(exact_target)) key=Clone::clone
                 children=move |(scope, target)| view! { <ReviewDetails target session scope /> } />
             <Show when=move || session.profile_scope.with(Option::is_none)>
@@ -276,7 +225,7 @@ pub(super) fn DeskReview(
                     closing.set_value(false);
                 }
                 navigate(
-                    "/ban-viet",
+                    crate::routes::DESK_PATH,
                     leptos_router::NavigateOptions {
                         replace: true,
                         scroll: false,
@@ -360,7 +309,7 @@ pub(super) fn recover_desk_focus(
     use wasm_bindgen::JsCast;
     request_animation_frame(move || {
         if target.try_get_untracked() != Some(None)
-            || window().location().pathname().as_deref() != Ok("/ban-viet")
+            || window().location().pathname().as_deref() != Ok(crate::routes::DESK_PATH)
         {
             return;
         }
@@ -1367,7 +1316,7 @@ fn revision_review(
             </section>
         }
     });
-    let edit_href = format!("/ban-viet/{work_id}");
+    let edit_href = crate::routes::desk_draft_href(work_id);
     let start_variant = if action_required {
         ButtonVariant::Tonal
     } else {
@@ -1675,7 +1624,7 @@ mod tests {
         assert!(!text.contains("Thời điểm"), "{text}");
         assert!(!text.contains(&revision) && !text.contains(&work), "{text}");
         assert!(
-            html.contains(&format!("href=\"/ban-viet/{work}/ban/{revision}\"")),
+            html.contains(&format!("href=\"/desk/{work}/revisions/{revision}\"")),
             "{html}"
         );
         assert!(html.contains(&format!("data-review-revision=\"{revision}\"")));
@@ -1723,7 +1672,7 @@ mod tests {
         let work = ReviewTarget::work(data.state.work_id.clone());
         let html = render(data.clone(), work.clone());
         assert!(
-            html.contains(&format!("href=\"/ban-viet/{}\"", data.state.work_id))
+            html.contains(&format!("href=\"/desk/{}\"", data.state.work_id))
                 && html.contains("id=\"review-edit\""),
             "{html}"
         );
@@ -1758,7 +1707,7 @@ mod tests {
         );
         assert!(html.contains("datetime=\"2026-11-24T09:00:00Z\""));
         assert!(html.contains(&format!(
-            "href=\"/ban-viet/{}/ban/{revision}\"",
+            "href=\"/desk/{}/revisions/{revision}\"",
             data.state.work_id
         )));
         assert!(!text.contains(&revision), "{text}");

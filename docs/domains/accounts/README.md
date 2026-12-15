@@ -100,7 +100,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã lưu ngay trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Mở Cài đặt để truy cập Quyền riêng tư, Quản lý tài khoản, Giao diện và Đăng xuất.
 
-- **Nghiệm thu** — Từ /toi mở được từng mục độc lập. Khi một mục lỗi vẫn mở được mục còn lại và Cài đặt. Trở về đúng điểm xuất phát. Giữ luồng thiết lập địa chỉ và quyền truy cập hiện hành.
+- **Nghiệm thu** — Từ /me (và chuyển hướng cũ /toi) mở được từng mục độc lập (/me/saved, /settings, /settings/account, /settings/account/delete, /settings/privacy). Khi một mục lỗi vẫn mở được mục còn lại và Cài đặt. Trở về đúng điểm xuất phát. Giữ luồng thiết lập địa chỉ và quyền truy cập hiện hành.
 - **Mốc truy vết trong nguồn** — [Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md).
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 

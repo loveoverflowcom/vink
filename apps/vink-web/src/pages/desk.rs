@@ -38,11 +38,11 @@ mod works;
 use works::DeskWorks;
 
 const DESK_UNAVAILABLE_SSR: &str = "Bàn viết cần JavaScript để mở bản nháp riêng.";
-const DESK_SIGN_IN: &str = "/toi?next=/ban-viet";
+const DESK_SIGN_IN: &str = "/me?next=%2Fdesk";
 
 #[component]
 pub fn DeskIndex() -> impl IntoView {
-    super::ResponseStatus::capture().set_no_store();
+    super::ResponseStatus::capture().set_private_headers();
     let session = crate::account::Session::current();
     let review_target = desk_review::use_review_target();
     #[cfg(feature = "browser")]
@@ -55,7 +55,7 @@ pub fn DeskIndex() -> impl IntoView {
     });
     view! {
         <Title text="Bàn viết — Vink" />
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <Show when=move || review_target.with(|target| desk_review::exact_target(target).is_some()) fallback=move || view! {
         <section id="desk" class="vk-desk vk-desk--index" aria-labelledby="desk-title">
             <Show when=move || session.profile_scope.with(Option::is_none)>
@@ -99,13 +99,7 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
     let sign_in_open = crate::api::sign_in_open();
     let target = desk_review::use_review_target();
     let sign_in = move || match target.get() {
-        Some(Ok(target)) => format!(
-            "/toi?next={}",
-            percent_encoding::utf8_percent_encode(
-                &target.href(),
-                percent_encoding::NON_ALPHANUMERIC
-            ),
-        ),
+        Some(Ok(target)) => crate::routes::me_sign_in_href(Some(&target.href())),
         _ => DESK_SIGN_IN.to_owned(),
     };
     move || {
@@ -137,7 +131,7 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
         }.into_any(),
         Standing::Suspended => view! {
             <DeskAccess title="Tài khoản đang bị tạm khóa" message="Hãy mở Tài khoản để xem thông tin về phiên của bạn.">
-                <a class=ButtonVariant::Filled.classes() href="/toi">"Mở Tài khoản"</a>
+                <a class=ButtonVariant::Filled.classes() href=crate::routes::ME_PATH>"Mở Tài khoản"</a>
             </DeskAccess>
         }.into_any(),
         Standing::Unavailable | Standing::Active(_) => view! {
@@ -335,7 +329,7 @@ fn FormatNotEditable(reason: NotEditable) -> impl IntoView {
                 actions: vec![],
                 code: None,
             }>
-                <vink_ui::Link href="/ban-viet" variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
+                <vink_ui::Link href=crate::routes::DESK_PATH variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
             </StatePanel>
         </div>
     }
@@ -345,6 +339,7 @@ pub(crate) type DraftResource = LocalResource<Result<Draft, ApiError>>;
 
 #[component]
 pub fn DraftEditor() -> impl IntoView {
+    super::ResponseStatus::capture().set_private_headers();
     let params = use_params_map();
     let work_id = move || params.read().get("id").unwrap_or_default();
     let reload = RwSignal::new(0_u32);
@@ -393,7 +388,7 @@ pub fn DraftEditor() -> impl IntoView {
 
 pub(crate) fn draft_editor_content(draft: DraftResource) -> impl IntoView {
     view! {
-        <Meta name="robots" content="noindex" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <Suspense fallback=|| view! {
             <DraftEditorFrame><EditorHeading /><crate::ui::PendingRead label="Đang mở bài viết…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /></DraftEditorFrame>
         }>
@@ -435,7 +430,7 @@ const EDITOR_HEADING: &str = "Chỉnh sửa bài viết";
 fn EditorHeading() -> impl IntoView {
     view! {
         <div class="vk-editor-heading flex items-center gap-x-vk-3 gap-y-vk-2 m-0">
-            <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
+            <a id="back-to-desk" class="vk-editor-heading__back" href=crate::routes::DESK_PATH>
                 <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                 <span>"Bàn viết"</span>
             </a>
@@ -631,7 +626,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     let on_deleted = Callback::new(move |_: String| {
         // The author already confirmed deletion, including any unsaved editor text.
         if let Some(navigation) = navigation {
-            navigation.go("/ban-viet");
+            navigation.go(crate::routes::DESK_PATH);
             super::focus_recovery("desk-title");
         }
     });
@@ -1710,7 +1705,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             <h1 id="editor-heading" class="vk-ui-visually-hidden">{EDITOR_HEADING}</h1>
             <header class="vk-editor-topbar" id="editor-toolbar" data-testid="editor-toolbar">
                 <div class="vk-editor-topbar__left">
-                    <a id="back-to-desk" class="vk-editor-heading__back" href="/ban-viet">
+                    <a id="back-to-desk" class="vk-editor-heading__back" href=crate::routes::DESK_PATH>
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                         <span>"Bàn viết"</span>
                     </a>

@@ -44,7 +44,7 @@ context = "personal-library.md"
 id = "ACC-04"
 title = "Tài khoản ưu tiên bài đọc và mở Cài đặt riêng"
 statement = "Thành viên đã xác nhận phiên có hai mục Đọc gần đây và Đã lưu ngay trong Tài khoản, kể cả khi chưa thiết lập địa chỉ tác giả. Mở Cài đặt để truy cập Quyền riêng tư, Quản lý tài khoản, Giao diện và Đăng xuất."
-acceptance = "Từ /toi mở được từng mục độc lập. Khi một mục lỗi vẫn mở được mục còn lại và Cài đặt. Trở về đúng điểm xuất phát. Giữ luồng thiết lập địa chỉ và quyền truy cập hiện hành."
+acceptance = "Từ /me (và chuyển hướng cũ /toi) mở được từng mục độc lập (/me/saved, /settings, /settings/account, /settings/account/delete, /settings/privacy). Khi một mục lỗi vẫn mở được mục còn lại và Cài đặt. Trở về đúng điểm xuất phát. Giữ luồng thiết lập địa chỉ và quyền truy cập hiện hành."
 source_note = "[Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117) · Đã tích hợp trên Web. Xem phạm vi kiểm chứng trong [LayoutSpec](personal-library.md)."
 brief_status = "product_confirmed"
 

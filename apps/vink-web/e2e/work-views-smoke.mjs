@@ -478,7 +478,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
     const { browserContextId } = await cdp.send('Target.createBrowserContext');
     const deskPage = await openPage(browserContextId);
     try {
-      await deskPage.goto(`${authorBase}/ban-viet`);
+      await deskPage.goto(`${authorBase}/desk`);
       await deskPage.waitFor(`document.querySelector('#open-draft-search') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`,
         'author Desk ready to search the real draft corpus');
       await deskPage.click('#open-draft-search');

@@ -430,7 +430,7 @@ pub(in crate::pages::saved_profile) fn SavedList(
     owner: VerifiedOwner,
     on_denied: Callback<()>,
 ) -> impl IntoView {
-    let path = "/toi".to_owned();
+    let path = crate::account::SAVED_HREF.to_owned();
     let list = ListOwner {
         state: RwSignal::new(List::new(owner.scope.clone())),
         actor: StoredValue::new(owner),

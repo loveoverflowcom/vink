@@ -99,7 +99,7 @@ export async function documentBudget(page, { args, check }) {
       }
       // Actual desk mount/load, CodeMirror virtual DOM, production getText and manual save.
       await page.viewport(1440);
-      await page.goto(`${args.base}/ban-viet/${fixture.work_id}`);
+      await page.goto(`${args.base}/desk/${fixture.work_id}`);
       await page.waitFor(`${ready} && document.querySelector('.cm-content[contenteditable=true]')`, 'budget editor', 120000);
       const loadedHeap = await page.send('Runtime.getHeapUsage');
       const loadedDom = await page.send('Memory.getDOMCounters');

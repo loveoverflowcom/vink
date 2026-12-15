@@ -18,7 +18,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   const label = "document.querySelector('[data-testid=save-status]').textContent";
   // #593 AC-12: success is silent; the token and the server version stay the oracle.
   const silent = `${label} === '' && !document.querySelector('#save-slot .vk-save-slot__icon') && !document.querySelector('#save') && !document.querySelector('[data-testid=tag-status]')`;
-  await page.goto(base + '/ban-viet');
+  await page.goto(base + '/desk');
   await page.waitFor("document.querySelector('#create-draft')", 'desk for autosave');
   await page.click('#create-draft');
   await page.waitFor(ready, 'private autosave fixture');
@@ -30,7 +30,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
     await page.eval(`${label} === 'Chưa lưu' && document.querySelector('#save')?.textContent === 'Gửi'`), 'first Gửi waits for the author, visibly');
   await page.click('#save'); await page.waitStatus('saved');
   check((await page.draft(id)).version === 2 && await page.eval(silent), 'acknowledged first Gửi leaves no success readout');
-  await page.click('#back-to-desk'); await page.waitFor("location.pathname === '/ban-viet'", 'clean exit');
+  await page.click('#back-to-desk'); await page.waitFor("location.pathname === '/desk'", 'clean exit');
   await page.goto(base + path); await page.waitFor(ready, 'clean reopen');
   await sleep(1800);
   check((await page.draft(id)).version === 2 && await page.status() === 'saved' && await page.eval(silent), 'mount and reopen do not write and stay silent');
@@ -84,7 +84,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await gate.release(leaving); await page.waitStatus('saved');
   const beforeExit = await page.draft(id);
   await page.click('#leave-save');
-  await page.waitFor("location.pathname === '/ban-viet'", 'ACK before leave choice permits exit');
+  await page.waitFor("location.pathname === '/desk'", 'ACK before leave choice permits exit');
   check((await page.draft(id)).version === beforeExit.version && !gate.held.length, 'confirmed exit issues no extra PUT');
   await gate.disable();
   await page.goto(base + path); await page.waitFor(ready, 'reopen after acknowledged exit');

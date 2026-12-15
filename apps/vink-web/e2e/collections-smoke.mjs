@@ -14,7 +14,7 @@ import { enter, enterAdmin } from './publication-author-smoke.mjs';
 
 const OWN = '/api/v1/me/collections';
 const QUEUE = '/api/v1/staff/moderation/collection-metadata';
-const DESK = '/ban-viet/bo-suu-tap';
+const DESK = '/desk/collections';
 const HIDDEN = 'Bản nháp không xuất hiện công khai';
 const FIRST = 'Ánh đèn đầu ngõ';
 const LAST = 'Buổi sớm ngoài hiên';
@@ -642,7 +642,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     // Save through the actual editor, then verify the owner detail projects the
     // new title when reopened. This also exercises draft save/return navigation.
     const title = 'Tựa đề riêng lưu từ Editor — Những cơn mưa rất muộn trên con đường về phố cũ'.normalize('NFD');
-    await author.goto(base + '/ban-viet/' + work.id);
+    await author.goto(base + '/desk/' + work.id);
     await author.waitFor(EDITOR_READY, 'real editor opens the collection member draft');
     const before = await accepted(author, '/api/v1/drafts/' + work.id);
     await fill(author, '#draft-title', title);
@@ -655,7 +655,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       saved.document.source === before.document.source + paragraph,
       'Editor saves the new Vietnamese title and exact paragraph to the real App');
     await author.click('#back-to-desk');
-    await author.waitFor("location.pathname === '/ban-viet'", 'saved Editor returns to Bàn viết');
+    await author.waitFor("location.pathname === '/desk'", 'saved Editor returns to Bàn viết');
 
     const more = [];
     for (let index = 0; index < 12; index++) {
@@ -872,7 +872,7 @@ export async function collections(author, { args, check, openPage }) {
   await publish(author, admin, first, form);
   await publish(author, admin, last, form);
 
-  await author.goto(base + '/ban-viet');
+  await author.goto(base + '/desk');
   await author.waitFor(`${HYDRATED} && document.querySelector('a[href="${DESK}"]')`, 'real Bàn viết collection entry');
   const initialRead = await holdAnswer(author, 'GET', OWN);
   await author.click(`a[href="${DESK}"]`);
@@ -1294,7 +1294,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor(`document.activeElement?.getAttribute('aria-label') === ${JSON.stringify('Thao tác · ' + LAST)} && document.activeElement.getAttribute('aria-expanded') === 'false'`, 'Escape closes the menu and returns focus');
   await author.capture('collections-owner-mobile-light', { scenario:'collections-owner', boundary:'Product Web, App, Identity, PostgreSQL; CDP touch' });
 
-  await author.goto(base + '/toi');
+  await author.goto(base + '/me');
   await openSettings(author);
   await author.click('#page-theme label:has([value="dark"])');
   await author.click('#page-text label:has([value="150"])');

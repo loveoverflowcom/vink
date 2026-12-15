@@ -200,7 +200,7 @@ async function layout(page, check, textContrast) {
       const navRect = bar.getBoundingClientRect();
       return { rail: rail.getBoundingClientRect().width, mobile: navRect.height > 0,
         railTargets: [...rail.querySelectorAll('#navigation-primary a:not(.vk-ui-nav-utility)')].map(item => item.getAttribute('href')),
-        railAccount: Boolean(rail.querySelector('#navigation-account a[href="/toi"]')) && !rail.querySelector('#profile-trigger, .vk-ui-nav-utility:not(#notification-bell)'),
+        railAccount: Boolean(rail.querySelector('#navigation-account a[href="/me"]')) && !rail.querySelector('#profile-trigger, .vk-ui-nav-utility:not(#notification-bell)'),
         tabs: items.map(item => item.getAttribute('href')), current: current?.getAttribute('href'),
         pill: current?.querySelector('.vk-ui-nav-item__indicator')?.getBoundingClientRect().toJSON(),
         iconDelta: icons.every(Boolean) ? Math.max(...icons.map(r => r.top + r.height / 2)) - Math.min(...icons.map(r => r.top + r.height / 2)) : null,
@@ -225,9 +225,9 @@ async function layout(page, check, textContrast) {
           `#296 ${width}/${theme}/${scaleLabel} overflow, links and touch targets (${JSON.stringify(got)})`);
         const nav = got.nav;
         check(width < 760
-          ? nav.mobile && nav.tabs.join(',') === '/,/ban-viet,/thong-bao,/toi' && nav.current === '/' && nav.pill &&
+          ? nav.mobile && nav.tabs.join(',') === '/,/desk,/notifications,/me' && nav.current === '/' && nav.pill &&
             nav.pill.width <= 64 && nav.pill.height <= 32 && nav.axisDelta <= 1 && nav.iconDelta <= 1
-          : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/ban-viet',
+          : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/desk',
           `#355 shell destinations and icon alignment ${width}/${theme}/${scaleLabel} (${JSON.stringify(nav)})`);
         if ([320, 390].includes(width) || (text === 100 && [834, 1440].includes(width))) {
           const modeTargets = ['#explore-mode-works', '#explore-mode-following'];
@@ -270,7 +270,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
     '#704 the direct URL gives a guest the public Tất cả');
   check(await guest.eval(`!${q('[data-feed-state], #feed-sign-in, #following-feed-heading, #explore-mode-following')}`),
     '#704 guest Following URL has no gate, sign-in invitation or private region');
-  const target = '/toi?next=' + encodeURIComponent(FEED);
+  const target = '/me?next=' + encodeURIComponent(FEED);
   await page.goto(base + target);
   await page.waitFor(q('#me-return-link'), 'active native account can resume the guest route');
   await page.click('#me-return-link');
@@ -715,5 +715,5 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   check(errors.length === 0, `Feed tabs have no console or hydration errors: ${errors.join(' | ')}`);
   await control.cdp.send('Target.disposeBrowserContext', {browserContextId});
   await control.send('Page.bringToFront');
-  await control.goto(base + '/toi');
+  await control.goto(base + '/me');
 }

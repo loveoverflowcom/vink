@@ -165,7 +165,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   // without a “0 người” count line above it.
   for (const width of [390, 1440]) {
     await page.viewport(width);
-    await page.goto(`${reader}/tham/${SAMPLE_REVISION}`);
+    await page.goto(`${args.base}/notifications/works/${SAMPLE_WORK}/endorsers/${SAMPLE_REVISION}`);
     await page.waitFor(`document.querySelector('main .vk-notif-endorsers-empty')`, `settled empty Thấm list at ${width}px`);
     check(await page.eval(`(() => {
       const main = document.querySelector('.vk-main'), group = document.querySelector('main .vk-notif-endorsers-empty');
@@ -377,10 +377,10 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.capture('reader-tham-list', {target:'#work-endorsers', boundary:'real-reader-endorsement'});
     await page.key('Escape');
     await page.waitFor(`!document.querySelector('#work-endorsers').open
-      && document.activeElement?.matches('#work-endorsement a[href*="/tham/"]')`, 'Thấm dialog restores focus');
+      && document.activeElement?.matches('#work-endorsement a[href*="/endorsers/"]')`, 'Thấm dialog restores focus');
     await page.viewport(390);
-    await page.click('#work-endorsement a[href*="/tham/"]');
-    await page.waitFor(`location.pathname.endsWith('/tham/${SAMPLE_REVISION}')
+    await page.click('#work-endorsement a[href*="/endorsers/"]');
+    await page.waitFor(`location.pathname.endsWith('/endorsers/${SAMPLE_REVISION}')
       && document.querySelector('main .vk-notif-endorsers li')
       && !document.querySelector('#bottom-navigation [data-destination=notifications]')`,
     'real public Thấm membership on mobile keeps public navigation for the development session');
@@ -589,8 +589,8 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.waitFor(`${note('endorse-work')}.includes('Chưa xác nhận được phiên.') && ${note(`endorse-comment-${reply}`)}.includes('Chưa xác nhận được phiên.')`, 'signed-out reasons');
     check(await page.eval(`${count('endorse-work')}.startsWith('1')
       && ${button('endorse-work')}.dataset.pressed === 'unknown'
-      && !!document.querySelector('#work-endorsement a[href="/tac-pham/${SAMPLE_WORK}/tham/${SAMPLE_REVISION}"]')
-      && !document.querySelector('#work-endorsement a[href="/toi"], #work-endorsement a[href*="dang-nhap"], #feedback-region a[href*="dang-nhap"]')`),
+      && !!document.querySelector('#work-endorsement a[href="/notifications/works/${SAMPLE_WORK}/endorsers/${SAMPLE_REVISION}"]')
+      && !document.querySelector('#work-endorsement a[href="/me"], #work-endorsement a[href*="dang-nhap"], #feedback-region a[href*="dang-nhap"]')`),
     'public count and Thấm list stay visible, without own state or a fake login');
     await page.capture('lve-signed-out-reason', { scenario: 'LVE-UC-01', boundary: 'real-local-postgresql-own-read-answered-401-by-interception' });
   } finally {

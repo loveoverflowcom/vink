@@ -1,0 +1,12 @@
+version = 1
+id = "VDR-CANONICAL-URLS"
+revision = 1
+sha256 = "bde01d0ea25327817d177881220fc4035c90e7d4d629c9b90776c22a028e9879"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-15"
+source = """
+Chủ sản phẩm xác nhận trực tiếp trong phiên làm việc ngày 15/12/2026 khi chốt đề xuất pha 1 của issue #1123 (https://github.com/loveoverflowcom/vink/issues/1123) và chỉ thị tạo PR 1/4 rồi merge vào develop:
+- A1: "(Recommended) Chốt /w/:id/:slug, /collections/:id/:slug và /tags/:tagId/:slug (giữ khóa Unicode TAG-FR-03/05, tách lớp URL hiển thị ASCII tối đa 80 byte)"
+- A2: "(Recommended) Chỉ nhận HTTPS vink.forum cho Reader (/w/ và /tac-pham/) trước; các trang còn lại mở Web, mở rộng sau khi có đích native"
+- A3: "(Recommended) Duyệt toàn bộ bảng A–D (gồm /settings và /me/saved từ #1119 trên develop), ngoại lệ chủ /@handle/da-luu, reserved handles mới và ghi VDR signoff PRODUCT_CONFIRMED — triển khai PR 1/4 rồi merge develop"
+"""

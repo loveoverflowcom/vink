@@ -146,7 +146,7 @@ async function invalidCursorRecovery(page, args, check) {
 // A full document navigation must not let Back leave while the tag sheet is open.
 export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.viewport(390);
-  await page.goto(args.base + '/toi');
+  await page.goto(args.base + '/me');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'previous document ready');
   await page.goto(args.base + '/?q=mua&tag=t%E1%BA%A3n-v%C4%83n&search=works');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'deep-link editor ready');
@@ -171,7 +171,7 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.eval("document.querySelector('#close-tag-filters').click(); document.querySelector('#close-tag-filters').click()");
   await page.waitFor(closed, 'repeated close consumes one editor entry and restores focus');
   await page.eval('history.back()');
-  await page.waitFor("location.pathname==='/toi'", 'Back after repeated dismissal reaches the previous document');
+  await page.waitFor("location.pathname==='/me'", 'Back after repeated dismissal reaches the previous document');
   await page.eval('history.forward()');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward returns to deep link');
   await open();
@@ -183,9 +183,9 @@ export async function searchTagHistoryAcrossDocuments(page, {args, check}) {
   await page.waitFor(closed, 'choosing the active tag dismisses the editor and restores focus');
   const {currentIndex, entries} = await page.send('Page.getNavigationHistory');
   const previousUrl = entries[currentIndex - 1]?.url;
-  check(previousUrl === args.base + '/toi', 'the previous browser entry is the prior document after choosing the active tag (' + previousUrl + ')');
+  check(previousUrl === args.base + '/me', 'the previous browser entry is the prior document after choosing the active tag (' + previousUrl + ')');
   await page.eval('history.back()');
-  await page.waitFor("location.pathname==='/toi'", 'activating an unchanged tag leaves no duplicate Back stop');
+  await page.waitFor("location.pathname==='/me'", 'activating an unchanged tag leaves no duplicate Back stop');
   await page.eval('history.forward()');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#edit-search-tags')", 'Forward restores the exact tagged query');
   await open();

@@ -68,7 +68,7 @@ export async function nativeAuthorMetrics(owner, reader, {base, check}) {
   const conditional = await fetch(base + api + '/reader', {headers:{'If-None-Match':etag}});
   check(Boolean(etag) && conditional.status === 304, 'public Reader validator survives the private write');
 
-  await owner.goto(base + '/ban-viet');
+  await owner.goto(base + '/desk');
   await owner.waitFor(`${metric}?.title.startsWith('1 lượt xem')`, 'native author reads the committed total on Desk');
   const hidden = await owner.eval(`fetch('${api}/publication/set-private', {
     method:'POST', headers:{'Content-Type':'application/json'},

@@ -9,7 +9,7 @@ hai việc này đứng trước các tùy chọn ít dùng. Người đọc v�
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm chọn lưu 16 bài gần đây đồng bộ theo tài khoản, chưa có nút xóa lịch sử, Đã lưu có mục riêng, bỏ tab hồ sơ nhưng giữ liên kết cũ, mở Cài đặt riêng. Xem [ACC-04](README.md#acc-04), [ACC-05](README.md#acc-05) và [SAV-02](../saved-works/README.md#sav-02). |
 | Quyết định và kiến trúc | [VDR-PERSONAL-LIBRARY@r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) là đề xuất `PENDING`. Thời điểm ghi, cách trình bày, số dòng xem trước và cách lưu dưới đây là đề xuất triển khai. |
-| Triển khai | [Reader và Tài khoản](../../../apps/vink-web/src/pages/saved_profile.rs) dùng [hợp đồng riêng](../../../services/vink-app/contracts/http/v1/saved-works.md#đọc-gần-đây-trong-tài-khoản) và [PostgreSQL](../../../services/vink-app/src/persistence/recent_reads.rs). Mở Cài đặt bằng `/toi?quan-ly=cai-dat`, danh sách Đã lưu bằng `/toi?quan-ly=da-luu`. |
+| Triển khai | [Reader và Tài khoản](../../../apps/vink-web/src/pages/saved_profile.rs) dùng [hợp đồng riêng](../../../services/vink-app/contracts/http/v1/saved-works.md#đọc-gần-đây-trong-tài-khoản) và [PostgreSQL](../../../services/vink-app/src/persistence/recent_reads.rs). Từ [#1123](https://github.com/loveoverflowcom/vink/issues/1123) ([đặc tả URL](../../architecture/canonical-urls.md)), Tài khoản chạy ở `/me`, Cài đặt ở `/settings`, Đã lưu ở `/me/saved` (GET/HEAD `/toi`, `/toi?quan-ly=cai-dat`, `/toi?quan-ly=da-luu` chuyển hướng 301 một bước). |
 | Kiểm chứng | [Ca PostgreSQL và HTTP](../../../services/vink-app/tests/postgres/saved_works.rs) và [hành trình Web](../../../apps/vink-web/e2e/saved-profile-smoke.mjs). Kết quả theo SHA nằm ở PR triển khai của [#1117](https://github.com/loveoverflowcom/vink/issues/1117). |
 
 ## LayoutSpec R2
@@ -19,7 +19,7 @@ phiên. Các ID dưới đây chỉ vùng thiết kế. Các màn con dùng
 [bộ định tuyến hiện hành](../../../apps/vink-web/src/pages/me.rs).
 
 ```text
-Screen #account — /toi
+Screen #account — /me
   Column #main — Tài khoản
     Row #identity — ảnh đại diện, bút danh, @handle nếu đã thiết lập
       Link #settings-entry — bánh răng và Cài đặt
@@ -29,11 +29,11 @@ Screen #account — /toi
     Region #saved-preview — Đã lưu, Xem tất cả
       List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ
 
-Screen #saved — về Tài khoản, Đã lưu
+Screen #saved — /me/saved (về Tài khoản, Đã lưu)
   List #saved-list — bài mới lưu trước, Bỏ lưu trên từng dòng
   Button #more — Xem thêm khi còn trang
 
-Screen #settings — về Tài khoản, Cài đặt
+Screen #settings — /settings (về Tài khoản, Cài đặt)
   Link #privacy — Quyền riêng tư
   Link #management — Quản lý tài khoản
   Region #appearance — Chế độ màu, Cỡ chữ, Thanh điều hướng

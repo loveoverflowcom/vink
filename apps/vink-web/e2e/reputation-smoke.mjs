@@ -1244,7 +1244,7 @@ export async function reputation(page, { args, check }) {
     // when this host cannot bind the pathname socket required for an authenticated session.
     if (args['guest-only'] === '1') return;
     phase = 'member';
-    await page.goto(base + '/toi');
+    await page.goto(base + '/me');
     await page.waitFor("document.querySelector('#use-registration')", 'native registration');
     await page.click('#use-registration');
     const username = 'rep678' + Date.now().toString(36);
