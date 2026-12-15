@@ -1206,8 +1206,9 @@ fn shared_and_unknown_web_changes_keep_default_csr_and_release_separate() {
                 && p.scenarios == [Scenario::PerfBaseline, Scenario::ReturnPosition]));
         }
         for scenario in Scenario::selectable().filter(|s| *s != Scenario::Main) {
-            let should_run =
-                release || !matches!(scenario, Scenario::PerfBaseline | Scenario::ReturnPosition);
+            let should_run = scenario != Scenario::AdminSystem
+                && (release
+                    || !matches!(scenario, Scenario::PerfBaseline | Scenario::ReturnPosition));
             assert_eq!(
                 plans
                     .iter()

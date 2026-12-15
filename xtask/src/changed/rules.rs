@@ -54,6 +54,12 @@ impl Selection {
     }
 
     pub fn scenario(&mut self, scenario: Scenario, reason: &str, path: &str) {
+        // The focused Staff replay is already part of publication. A broad diff should
+        // keep that full journey and never schedule the same browser phase twice.
+        let scenario = match scenario {
+            Scenario::AdminSystem => Scenario::Publication,
+            other => other,
+        };
         let names: Vec<_> = if scenario == Scenario::Main {
             Scenario::ALL
                 .into_iter()
