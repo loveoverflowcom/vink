@@ -494,7 +494,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
           && title.getBoundingClientRect().bottom <= excerpt.top + 1 && excerpt.height > 0
           && excerpt.bottom + 11 <= byline.top
           && parseFloat(getComputedStyle(name).fontSize) < parseFloat(getComputedStyle(title).fontSize)
-          && getComputedStyle(name).color !== getComputedStyle(title).color
+          && getComputedStyle(name).fontFamily !== getComputedStyle(title).fontFamily
+          && getComputedStyle(name).color === getComputedStyle(title).color
           && !row.querySelector('.vk-public-row__chevron'),
         diameter: circle.width, square: circle.width === circle.height,
         fits: initials.getClientRects().length === 1 && ink.left >= circle.left - 1 && ink.right <= circle.right + 1

@@ -56,6 +56,7 @@ Screen #author — /@handle
   Đọc gần đây xem trước tối đa 15 trong 16 bài, chia trang 2, 3 hoặc 4 thẻ theo bề rộng.
   Mỗi thẻ có nhan đề tối đa hai dòng. Cụm tác giả và thời gian cách nhan đề ít nhất
   12 px ở Đọc gần đây và 8 px ở phần xem trước Đã lưu khi cỡ chữ là 100%.
+  Bút danh dùng chữ sans màu `on-surface`, thời gian dùng `on-surface-variant`.
   Khi cụm rộng từ 11 rem, đặt bút danh một dòng và thời gian tương đối cùng hàng,
   ngăn bằng dấu chấm giữa. Rút gọn tên dài bằng dấu ba chấm và giữ tên đầy đủ trong
   liên kết. Khi hẹp hơn, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.

@@ -107,7 +107,11 @@ async function libraryPages(page, { base, check, principal, records }) {
       const inline = time.left > author.right && time.top < author.bottom;
       const stacked = time.top >= author.bottom + 3 && time.top <= author.bottom + 5;
       const layout = saved || ${width} === 1440 ? inline : ${width} === 390 ? stacked : inline || stacked;
+      const nameStyle = getComputedStyle(card.querySelector('.vk-library-byline'));
+      const titleStyle = getComputedStyle(card.querySelector('strong'));
       return layout && author.top >= title.bottom + (saved ? 7 : 11)
+        && nameStyle.color === titleStyle.color && nameStyle.fontFamily !== titleStyle.fontFamily
+        && nameStyle.color !== getComputedStyle(card.querySelector('time')).color
         && time.right <= card.getBoundingClientRect().right + 1
         && (!saved || time.right < box('.vk-ui-icon').left);
     })`), 'Library keeps the title clear and timestamps visible at ' + width);

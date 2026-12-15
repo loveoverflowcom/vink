@@ -24,7 +24,7 @@
   flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--vk-space-2);
 }
 :is(.vk-card-author, .vk-work-card) .vk-ui-byline__name:not([data-blank], [data-neutral]) {
-  font-size: var(--vk-type-label-size); color: var(--vk-primary);
+  font-size: var(--vk-type-label-size); color: var(--vk-on-surface);
 }
 .vk-work-card .vk-work-byline { margin: 0; }
 @container vk-work-byline (width > 14rem) {

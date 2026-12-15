@@ -2547,7 +2547,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-library-byline, .vk-library-time {
   display: flex; gap: 6px; align-items: center; min-inline-size: 0;
 }
-.vk-library-byline:not([data-neutral]) { color: var(--vk-primary); font-weight: var(--vk-type-label-weight); }
+.vk-library-byline:not([data-neutral]) { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
 .vk-library-byline .vk-ui-avatar { --vk-ui-avatar-size: var(--vk-size-icon-sm); flex: none; }
 .vk-library-byline > :last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Reserve the relative time. A full UTC fallback can wrap without squeezing out the author. */
@@ -2607,7 +2607,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   color: var(--vk-on-surface-variant);
 }
 .vk-saved-byline__text:has(.vk-saved-byline__handle) > :first-child {
-  color: var(--vk-primary); font-weight: var(--vk-type-label-weight);
+  color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight);
 }
 .vk-saved-byline .vk-ui-avatar { --vk-ui-avatar-size: min(1.75rem, var(--vk-size-avatar-sm)); }
 .vk-saved-byline__handle { color: var(--vk-on-surface-variant); }
