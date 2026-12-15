@@ -108,7 +108,12 @@ mod tests {
                 "{} is storable",
                 case.id
             );
-            assert_eq!(content.document().source(), case.source, "{} source", case.id);
+            assert_eq!(
+                content.document().source(),
+                case.source,
+                "{} source",
+                case.id
+            );
         }
     }
 

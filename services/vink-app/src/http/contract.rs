@@ -163,7 +163,7 @@ pub struct DraftList {
 pub struct DraftCard {
     pub work_id: String,
     pub title: String,
-    /// Label inferred while untitled (#1106); `null` = unknown (a row saved before labels).
+    /// Only expose manuscript-derived text for an untitled card with a known label (#1106).
     pub label: Option<String>,
     pub version: i64,
     #[serde(with = "time::serde::rfc3339")]
@@ -1306,7 +1306,11 @@ impl From<&DraftSummary> for DraftCard {
         Self {
             work_id: draft.work_id.to_string(),
             title: draft.title.as_str().to_string(),
-            label: draft.label.as_ref().map(|label| label.as_str().to_string()),
+            label: draft
+                .label
+                .as_ref()
+                .filter(|_| draft.title.is_empty())
+                .map(|label| label.as_str().to_string()),
             version: draft.version.get(),
             updated_at: draft.updated_at,
         }
@@ -2223,6 +2227,15 @@ mod tests {
                 drafts: vec![DraftCard::from(&card)],
                 next_cursor: None,
             },
+        );
+        let named = DraftSummary {
+            title: title(),
+            ..card.clone()
+        };
+        assert_eq!(
+            DraftCard::from(&named).label,
+            None,
+            "a named card never carries manuscript text"
         );
         let search = crate::domain::draft_query::DraftSearch::parse(
             crate::domain::ids::PrincipalId::parse("11111111-1111-4111-8111-111111111111").unwrap(),

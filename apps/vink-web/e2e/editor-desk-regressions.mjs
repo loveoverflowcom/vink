@@ -350,7 +350,7 @@ async function expectMissingSnapshotTitle(page, check, id, version) {
 
 async function titleValidation(page, { args, check }) {
   const notes = 'Một đoạn văn có thân bài.';
-  const source = 'Mở đầu trước tiêu đề.\n\n# Tên hợp lệ\n\n' + notes;
+  const source = '\n\n# Tên hợp lệ\n\n' + notes;
   const id = await openDraft(page, args.base, check, { format: 'markdown', source });
   const bad = source.replace('Tên hợp lệ', 'ế'.repeat(201));
   await replaceSource(page, bad);
@@ -429,12 +429,12 @@ async function titleValidation(page, { args, check }) {
     bodyOnly.document.source === corrected.document.source + ' Dòng mới.', 'body-only autosave preserves the Markdown H1');
 
 
-  for (const untitled of ['#\n\n# H1 thứ hai\n\n' + notes, notes]) {
+  for (const untitled of ['#\n\n# H1 thứ hai\n\n' + notes, notes + '\n\n# Chương sau', notes]) {
     await replaceSource(page, untitled);
     await save(page);
     const saved = await page.draft(id);
     check(saved.title === '' && saved.document.source === untitled,
-      '#263 an empty first H1 or absent H1 saves as an untitled draft with its exact source');
+      '#263 an empty, late or absent H1 saves as an untitled draft with its exact source');
     check(await page.eval("!document.querySelector('#preview, #draft-preview')"), 'untitled drafts have no standalone preview');
     await expectMissingSnapshotTitle(page, check, id, saved.version);
   }

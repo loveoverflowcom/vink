@@ -204,6 +204,12 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
         .unwrap();
     // The current store reads account deletions in its standing fence (#550).
     legacy_standing_fixture(&pool).await;
+    // The current writer saves a label with the draft. Remove this fixture column
+    // before exercising the real migration from the historical schema.
+    sqlx::query("ALTER TABLE working_drafts ADD COLUMN label text")
+        .execute(&pool)
+        .await
+        .unwrap();
     let vink = seeded(&pool).await;
     let legacy = sample_work();
     // This stage has the old schema. Use its public pointer as the migration oracle.
@@ -235,6 +241,10 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
     let uncertain = vink.create_draft(author()).await.unwrap().work_id;
     capture(&vink, uncertain, 1).await;
     let draft = vink.create_draft(author()).await.unwrap().work_id;
+    sqlx::query("ALTER TABLE working_drafts DROP COLUMN label")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let mut writer = pool.begin().await.unwrap();
     sqlx::query("LOCK TABLE publications IN ROW EXCLUSIVE MODE")
@@ -305,6 +315,7 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
             ANALYTICS_CONTRIBUTORS_MIGRATION,
             ANALYTICS_SEARCH_MIGRATION,
             ANALYTICS_ACCOUNTS_MIGRATION,
+            DRAFT_LABEL_MIGRATION,
         ]
     );
     // A binary embedding only the prior ledger is not ready after an additive migration.

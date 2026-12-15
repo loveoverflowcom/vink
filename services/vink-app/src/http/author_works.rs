@@ -13,8 +13,7 @@ pub struct AuthorWorkList {
 pub struct AuthorWorkCard {
     pub work_id: String,
     pub title: String,
-    /// The draft's label while untitled (#1106); `null` = unknown (no draft, or saved before
-    /// labels). `""` = no visible text. Search, sort and cursors use the same stored value.
+    /// Only expose a known label for an untitled draft (#1106). `""` = no visible text.
     pub label: Option<String>,
     pub draft_version: Option<i64>,
     #[serde(with = "time::serde::rfc3339")]
@@ -80,7 +79,11 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
                 .map(|w| AuthorWorkCard {
                     work_id: w.work_id.to_string(),
                     title: w.title.as_str().into(),
-                    label: w.label.as_ref().map(|label| label.as_str().into()),
+                    label: w
+                        .label
+                        .as_ref()
+                        .filter(|_| w.title.is_empty())
+                        .map(|label| label.as_str().into()),
                     draft_version: w.draft_version.map(|v| v.get()),
                     updated_at: w.updated_at,
                     publication: w.publication.map(|p| PublicationSummary {
@@ -151,6 +154,11 @@ mod tests {
                 }),
             }],
         };
+        let mut untitled = page.clone();
+        untitled.works[0].title = Title::parse("").unwrap();
+        let untitled = AuthorWorkList::from(untitled);
+        let proto = crate::http::wire::ToProto::to_proto(&untitled);
+        assert_eq!(proto.works[0].label.as_deref(), Some("Mưa trên phố cũ."));
         let list = AuthorWorkList::from(page);
         let pb = crate::http::wire::ToProto::to_proto(&list);
         let pb_pub = pb.works[0].publication.as_ref().unwrap();

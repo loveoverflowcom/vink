@@ -15,7 +15,9 @@ pub fn visible_drafts(drafts: &[DraftCard], query: &str, sort: DraftSort) -> Vec
     let query = search_key(query);
     let mut visible: Vec<_> = drafts
         .iter()
-        .filter(|draft| search_key(&display_name(&draft.title, draft.label.as_deref())).contains(&query))
+        .filter(|draft| {
+            search_key(&display_name(&draft.title, draft.label.as_deref())).contains(&query)
+        })
         .cloned()
         .collect();
     if sort == DraftSort::Title {

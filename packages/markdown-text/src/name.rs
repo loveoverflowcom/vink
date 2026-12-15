@@ -38,7 +38,8 @@ pub fn markdown_label(source: &str) -> String {
 /// Label of a literal (Mặc định) body: the same reading order, without any markup.
 pub fn literal_label(text: &str) -> String {
     let mut lines = text
-        .split(['\n', '\r'])
+        .lines()
+        .flat_map(|line| line.split('\r'))
         .map(str::trim)
         .skip_while(|line| !visible(line));
     let Some(first) = lines.next() else {
@@ -86,7 +87,11 @@ impl Block {
             let text = self.lines.join(" ");
             return visible(&text).then_some(text);
         }
-        let mut lines = self.lines.iter().map(|line| line.trim()).filter(|l| visible(l));
+        let mut lines = self
+            .lines
+            .iter()
+            .map(|line| line.trim())
+            .filter(|l| visible(l));
         let first = lines.next()?;
         Some(if lines.next().is_some() {
             first.to_owned()
@@ -145,7 +150,11 @@ fn first_markdown_candidate(source: &str) -> Option<String> {
             }
             Event::SoftBreak | Event::HardBreak => {
                 if let Some(block) = &mut block {
-                    block.push(if block.leaf == Leaf::Heading { " " } else { "\n" });
+                    block.push(if block.leaf == Leaf::Heading {
+                        " "
+                    } else {
+                        "\n"
+                    });
                 }
                 None
             }
@@ -229,7 +238,12 @@ fn first_sentence(line: &str) -> &str {
 /// scalars. A cut prefers the last word boundary when it keeps at least half of the room and ends
 /// with exactly one “…”.
 fn shorten(candidate: &str) -> String {
-    let normalized: String = candidate.nfc().collect();
+    // Markdown entities can decode to controls even though the raw source is valid.
+    let normalized: String = candidate
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .nfc()
+        .collect();
     let text = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.graphemes(true).count() <= LABEL_MAX_GRAPHEMES
         && text.chars().count() <= LABEL_MAX_CHARS
@@ -320,7 +334,11 @@ pub fn set_markdown_title(source: &str, title: &str) -> String {
             &source[range.end..]
         ),
         None => {
-            let eol = if source.contains("\r\n") { "\r\n" } else { "\n" };
+            let eol = if source.contains("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            };
             format!("{heading}{eol}{eol}{source}")
         }
     }
@@ -344,10 +362,11 @@ pub fn drop_markdown_title(source: &str) -> Option<DroppedTitle> {
         .strip_prefix("\r\n")
         .or_else(|| rest.strip_prefix(['\n', '\r']))
         .unwrap_or(rest);
-    while let Some(line_end) = rest.find('\n')
+    while let Some(line_end) = rest.find(['\n', '\r'])
         && rest[..line_end].trim_matches([' ', '\t', '\r']).is_empty()
     {
-        rest = &rest[line_end + 1..];
+        let line = &rest[line_end..];
+        rest = line.strip_prefix("\r\n").unwrap_or(&line[1..]);
     }
     if rest.trim_matches([' ', '\t', '\r', '\n']).is_empty() {
         rest = "";
@@ -369,6 +388,17 @@ mod tests {
     }
 
     #[test]
+    fn labels_and_title_edits_preserve_line_boundaries() {
+        for eol in ["\n", "\r\n", "\r"] {
+            let poem = format!("Mẹ về. Căn nhà.{eol}Dòng hai");
+            assert_eq!(literal_label(&poem), "Mẹ về. Căn nhà.");
+            let titled = format!("# Tên{eol}  {eol}{poem}");
+            assert_eq!(drop_markdown_title(&titled).unwrap().source, poem);
+        }
+        assert_eq!(label("Mẹ&#x01;về."), "Mẹ về.");
+    }
+
+    #[test]
     fn issue_table_examples() {
         assert_eq!(label(""), "");
         assert_eq!(label(" \n\t\n"), "");
@@ -385,7 +415,10 @@ mod tests {
 
     #[test]
     fn reading_order_skips_markup_only_blocks_and_never_scans_ahead() {
-        assert_eq!(label("---\n\n> \n\n<div>x</div>\n\n![ảnh](a.jpg)\n\nMưa."), "Mưa.");
+        assert_eq!(
+            label("---\n\n> \n\n<div>x</div>\n\n![ảnh](a.jpg)\n\nMưa."),
+            "Mưa."
+        );
         assert_eq!(label("#\n\nĐêm.\n\n# Tên sau"), "Đêm.");
         assert_eq!(label("> Câu trích. Câu sau.\n\n# Tên"), "Câu trích.");
         assert_eq!(label("- một\n- hai"), "một");
@@ -409,7 +442,10 @@ mod tests {
     #[test]
     fn sentences_respect_decimals_abbreviations_initials_and_closers() {
         assert_eq!(label("Giá 3.5 triệu. Rẻ."), "Giá 3.5 triệu.");
-        assert_eq!(label("Ở TP. Hồ Chí Minh mưa. Nắng."), "Ở TP. Hồ Chí Minh mưa.");
+        assert_eq!(
+            label("Ở TP. Hồ Chí Minh mưa. Nắng."),
+            "Ở TP. Hồ Chí Minh mưa."
+        );
         assert_eq!(label("Gạo, cá v.v. đều đủ. Hết."), "Gạo, cá v.v. đều đủ.");
         assert_eq!(label("Ông N. Văn kể. Rồi đi."), "Ông N. Văn kể.");
         assert_eq!(label("Mẹ nói: “Về đi.” Rồi khóc."), "Mẹ nói: “Về đi.”");
@@ -431,7 +467,10 @@ mod tests {
             "Con về khi bếp đã nguội."
         );
         assert_eq!(literal_label("Mẹ về. Căn nhà.\n\nKhổ hai"), "Mẹ về.");
-        assert_eq!(literal_label("Mẹ về. Căn nhà.\nDòng hai"), "Mẹ về. Căn nhà.");
+        assert_eq!(
+            literal_label("Mẹ về. Căn nhà.\nDòng hai"),
+            "Mẹ về. Căn nhà."
+        );
     }
 
     #[test]

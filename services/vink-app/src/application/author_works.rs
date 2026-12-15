@@ -76,15 +76,13 @@ impl<S: AuthorWorkStore> Vink<S> {
         works.truncate(search.size());
         let next_cursor = more
             .then(|| {
-                works
-                    .last()
-                    .map(|w| {
-                        search.cursor_after(
-                            w.work_id,
-                            &name_key(&w.title, w.label.as_ref()),
-                            w.updated_at,
-                        )
-                    })
+                works.last().map(|w| {
+                    search.cursor_after(
+                        w.work_id,
+                        &name_key(&w.title, w.label.as_ref()),
+                        w.updated_at,
+                    )
+                })
             })
             .flatten();
         Ok(AuthorWorkPage { works, next_cursor })

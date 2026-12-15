@@ -128,9 +128,7 @@ async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
             if sort == "recent" {
                 b.3.cmp(&a.3).then(a.0.cmp(&b.0))
             } else {
-                key(&a.1, &a.2)
-                    .cmp(&key(&b.1, &b.2))
-                    .then(a.0.cmp(&b.0))
+                key(&a.1, &a.2).cmp(&key(&b.1, &b.2)).then(a.0.cmp(&b.0))
             }
         });
         assert_eq!(

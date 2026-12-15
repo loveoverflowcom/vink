@@ -31,7 +31,7 @@ async fn stored(pool: &PgPool, work: WorkId) -> (String, serde_json::Value, i64)
 async fn markdown_title_is_materialized_in_the_same_save_and_cas(pool: PgPool) {
     let vink = seeded(&pool).await;
     let work = vink.create_draft(author()).await.unwrap().work_id;
-    let text = "Lời đề.\r\n\r\n# *Mưa* trên Vie\u{0323}\u{0302}t\r\n\r\n\r\n  thơ\t\n\n# Tên sau\n";
+    let text = "\r\n\r\n# *Mưa* trên Vie\u{0323}\u{0302}t\r\n\r\n\r\n  thơ\t\n\n# Tên sau\n";
     let saved = vink
         .save_draft(author(), markdown(work, 1, text))
         .await
@@ -60,11 +60,11 @@ async fn markdown_title_is_materialized_in_the_same_save_and_cas(pool: PgPool) {
             current: DraftVersion::new(2).unwrap()
         })
     );
-    // Deleting the first H1 moves the title to the next one; no H1 leaves it empty.
+    // A later H1 after the opening paragraph remains body text, even after deleting the title.
     vink.save_draft(author(), markdown(work, 2, "Thân.\n\n# Tên sau\n"))
         .await
         .unwrap();
-    assert_eq!(stored(&pool, work).await.0, "Tên sau");
+    assert_eq!(stored(&pool, work).await.0, "");
     vink.save_draft(author(), markdown(work, 3, "Chỉ thân bài.\n"))
         .await
         .unwrap();
@@ -109,7 +109,7 @@ async fn markdown_title_is_materialized_in_the_same_save_and_cas(pool: PgPool) {
             "title contains a line break or control character",
         ),
     ] {
-        let source = format!("Lời đề.\n\n{invalid_heading}\n===\n\n# Tên sau\n");
+        let source = format!("\n\n{invalid_heading}\n===\n\n# Tên sau\n");
         let (status, _, body) = call(
             &router,
             "PUT",
@@ -128,7 +128,7 @@ async fn markdown_title_is_materialized_in_the_same_save_and_cas(pool: PgPool) {
             json!({"error": {
                 "code": "validation_failed",
                 "field": "title",
-                "message": format!("title: first H1 in document.source: {reason}")
+                "message": format!("title: leading H1 in document.source: {reason}")
             }})
         );
         assert_eq!(stored(&pool, work).await, before);
@@ -391,6 +391,7 @@ async fn cutover_converts_retired_drafts_exactly_once(pool: PgPool) {
             ANALYTICS_CONTRIBUTORS_MIGRATION,
             ANALYTICS_SEARCH_MIGRATION,
             ANALYTICS_ACCOUNTS_MIGRATION,
+            DRAFT_LABEL_MIGRATION,
         ]
     );
     let (title, document, version) = stored(&pool, WorkId::from_uuid(work)).await;

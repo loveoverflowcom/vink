@@ -20,8 +20,8 @@ pub struct DraftCard {
     pub version: i64,
     #[prost(string, tag = "4")]
     pub updated_at_rfc3339: ::prost::alloc::string::String,
-    /// Label inferred while untitled (#1106). Absent = unknown (a row saved before labels or an
-    /// older provider); empty = the source has no visible text.
+    /// Label inferred while untitled (#1106). Absent for named drafts or unknown labels;
+    /// empty = the source has no visible text.
     #[prost(string, optional, tag = "5")]
     pub label: ::core::option::Option<::prost::alloc::string::String>,
 }
@@ -147,7 +147,7 @@ pub struct AuthorWorkCard {
     pub publication: ::core::option::Option<PublicationSummary>,
     #[prost(message, optional, tag = "6")]
     pub views: ::core::option::Option<WorkViews>,
-    /// The draft's label while untitled (#1106). Absent = unknown; empty = no visible text.
+    /// Label while untitled (#1106). Absent if named, missing or unknown; empty = no visible text.
     #[prost(string, optional, tag = "7")]
     pub label: ::core::option::Option<::prost::alloc::string::String>,
 }

@@ -27,7 +27,9 @@ pub use excerpt::public_excerpt;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
-use vink_markdown_text::name::{LABEL_MAX_CHARS, LABEL_MAX_GRAPHEMES, literal_label, markdown_label};
+use vink_markdown_text::name::{
+    LABEL_MAX_CHARS, LABEL_MAX_GRAPHEMES, literal_label, markdown_label,
+};
 
 /// Content budget in Unicode scalar values after NFC, line breaks (`\n`, `\r`) excluded.
 pub const MAX_DOCUMENT_CHARS: usize = 200_000;
@@ -253,7 +255,9 @@ pub struct Label(String);
 pub enum LabelError {
     #[error("label is not trimmed NFC single-line text")]
     NotCanonical,
-    #[error("label exceeds {LABEL_MAX_GRAPHEMES} grapheme clusters or {LABEL_MAX_CHARS} characters")]
+    #[error(
+        "label exceeds {LABEL_MAX_GRAPHEMES} grapheme clusters or {LABEL_MAX_CHARS} characters"
+    )]
     TooLong,
 }
 
@@ -375,9 +379,8 @@ impl TitledDocument {
         }
         if document.format() == DocumentFormat::Markdown {
             let source = document.source();
-            let matches = |projection: String| {
-                Title::parse(&projection).is_ok_and(|title| title == stored)
-            };
+            let matches =
+                |projection: String| Title::parse(&projection).is_ok_and(|title| title == stored);
             if !matches(markdown::leading_h1_projection(source))
                 && !matches(markdown::first_h1_projection(source))
             {
@@ -550,7 +553,11 @@ mod tests {
         assert_eq!(display_name(&untitled, None), UNTITLED_DRAFT);
 
         for drift in [" Mẹ", "Mẹ\tvề", "Vie\u{0323}\u{0302}t", "a\nb"] {
-            assert_eq!(Label::parse_stored(drift), Err(LabelError::NotCanonical), "{drift:?}");
+            assert_eq!(
+                Label::parse_stored(drift),
+                Err(LabelError::NotCanonical),
+                "{drift:?}"
+            );
         }
         assert_eq!(
             Label::parse_stored(&"ệ".repeat(LABEL_MAX_GRAPHEMES + 1)),

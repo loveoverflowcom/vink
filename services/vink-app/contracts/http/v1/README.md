@@ -151,7 +151,8 @@ field thêm, decoder mới nhận cả fixture cũ. Không tham số vẫn Recen
   từng ký tự, Đ/đ → d, trim/gộp Unicode whitespace. Giữ dấu câu, `%` và `_` là ký tự thường.
   Tên hiển thị là tiêu đề; khi tiêu đề rỗng là `label` đã lưu (#1106), khi nhãn rỗng hoặc chưa
   biết là “Bản nháp mới”. `label` là nhãn tự suy từ đúng phiên bản nháp, `""` khi nguồn không có
-  chữ, `null` khi hàng được lưu trước #1106 (chưa biết, hết sau lần lưu kế tiếp). Không tìm nội
+  chữ. Thẻ đã có tên hoặc chưa biết nhãn (lưu trước #1106) trả `null` để tránh đưa câu mở đầu
+  vào danh sách khi đã có tên. Không tìm nội
   dung; không dùng semantics word-prefix hoặc bỏ dấu câu của discovery công khai. Chuỗi tác giả lưu
   không bị thay bởi khóa so sánh. Nhãn không phải tiêu đề và không được gửi lại khi lưu.
 - `sort`: `recent` (mặc định): `updated_at DESC, work_id ASC`; `title`:
@@ -943,8 +944,8 @@ thêm bộ lọc bản sửa và kiểm duyệt. Dữ kiện xuất bản bất 
 không lọc trạng thái. Không suy ra có bản sửa từ giá trị chưa biết.
 
 Response `works` + `next_cursor` (null ở cuối); [fixture](fixtures/author.works.page.json).
-Mỗi work có title, `label` nullable (#1106, cùng nghĩa với `/drafts`; null khi không có nháp hoặc
-chưa biết), draft_version nullable, updated_at và publication summary nullable (unknown). Tìm,
+Mỗi work có title, `label` nullable (#1106, cùng nghĩa với `/drafts`; null khi đã có tên,
+không có nháp hoặc chưa biết nhãn), draft_version nullable, updated_at và publication summary nullable (unknown). Tìm,
 sắp xếp và cursor dùng tên hiển thị của `/drafts`.
 Summary giữ audience/lifecycle/generation, intent/latest revision + moderation,
 `review_withdrawn`, `has_draft_changes` nullable và `current_public` nullable.

@@ -88,7 +88,7 @@ pub fn preview_format_conversion(
             target_format: to,
             title: match to {
                 DocumentFormatDto::Default => default_title.trim().nfc().collect(),
-                DocumentFormatDto::Markdown => markdown_first_h1(source),
+                DocumentFormatDto::Markdown => markdown_leading_h1(source),
             },
             source: source.to_owned(),
             note: "Giữ nguyên định dạng hiện tại.".into(),
@@ -120,18 +120,18 @@ pub fn preview_format_conversion(
             };
             ConversionPreview {
                 target_format: DocumentFormatDto::Markdown,
-                title: markdown_first_h1(&next_source),
+                title: markdown_leading_h1(&next_source),
                 source: next_source,
                 note: note.into(),
             }
         }
         (DocumentFormatDto::Markdown, DocumentFormatDto::Default) => {
-            let extracted: String = markdown_first_h1(source);
+            let extracted: String = markdown_leading_h1(source);
             ConversionPreview {
                 target_format: DocumentFormatDto::Default,
                 title: extracted,
                 source: source.to_owned(),
-                note: "H1 đầu tiên được dùng làm tiêu đề riêng; toàn bộ chữ nguồn được giữ nguyên không bị mất ký tự.".into(),
+                note: "Nếu bài bắt đầu bằng H1, Vink dùng H1 đó làm tiêu đề riêng và giữ nguyên văn bản nguồn.".into(),
             }
         }
         _ => unreachable!(),
@@ -139,8 +139,8 @@ pub fn preview_format_conversion(
 }
 
 /// The same CommonMark projection that the server materializes for this exact source.
-pub fn markdown_first_h1(source: &str) -> String {
-    vink_markdown_text::first_h1_projection(source)
+fn markdown_leading_h1(source: &str) -> String {
+    vink_markdown_text::leading_h1_projection(source)
         .trim()
         .nfc()
         .collect()
@@ -526,7 +526,11 @@ mod tests {
             assert_eq!(reading.description(), case.description, "{}", case.id);
             if document.format == DocumentFormatDto::Markdown {
                 assert_eq!(
-                    markdown_first_h1(&document.source),
+                    // Existing Reader snapshots retain the r2 first-H1 projection.
+                    vink_markdown_text::first_h1_projection(&document.source)
+                        .trim()
+                        .nfc()
+                        .collect::<String>(),
                     case.title,
                     "{}",
                     case.id
@@ -695,6 +699,11 @@ mod tests {
             preview_format_conversion(Markdown, Default, "", "# <https://x.vn> &eacute;").title,
             "https://x.vn é"
         );
+        for body in ["Lời mở.\n\n# Chương 1", "> # Trích dẫn"] {
+            let preview = preview_format_conversion(Markdown, Default, "", body);
+            assert!(preview.title.is_empty());
+            assert_eq!(preview.source, body);
+        }
         for length in [200, 201] {
             let title = "ế".repeat(length);
             assert_eq!(
