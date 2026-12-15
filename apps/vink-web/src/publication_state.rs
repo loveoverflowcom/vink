@@ -411,6 +411,24 @@ impl Controller {
 
     // ---- reads -------------------------------------------------------------------------------
 
+    // A command owns the next observation. In particular a GET already in flight
+    // cannot publish facts during capture or consume the GET owed after its ACK.
+    fn supersede_read(&mut self) {
+        self.reading = None;
+        self.reread = false;
+    }
+
+    #[cfg(any(test, feature = "browser"))]
+    pub(crate) fn wake(&mut self, restored: bool) -> Option<ReadTicket> {
+        if self.working() || (self.reading() && !restored) {
+            return None;
+        }
+        if restored {
+            self.supersede_read();
+        }
+        self.begin_read()
+    }
+
     /// Starts a read unless one is in flight (then it is asked for again when that one ends).
     pub fn begin_read(&mut self) -> Option<ReadTicket> {
         if self.reading.is_some() {
@@ -738,6 +756,7 @@ impl Controller {
     /// The author pressed "Gửi duyệt" / "Lưu và gửi duyệt". Pins the generation on screen.
     pub fn start_submit(&mut self, editor: &EditorFacts) -> Result<Step, Blocked> {
         self.can_submit(editor)?;
+        self.supersede_read();
         let pinned = self.facts.as_ref().map_or(0, |facts| facts.generation);
         self.ops += 1;
         let mut op = Operation {
@@ -960,6 +979,8 @@ impl Controller {
         }
         match op.stage.clone() {
             Stage::Capturing(command) => {
+                self.reading = None;
+                self.reread = false;
                 op.status = Status::Running;
                 op.attempt += 1;
                 let ticket = self.ticket(self.op.as_ref().expect("present"));
@@ -1002,6 +1023,7 @@ impl Controller {
     /// state now shown: a new `request-public` command, never a new snapshot.
     pub fn resume_captured(&mut self) -> Result<Step, Blocked> {
         let (revision_id, generation) = self.resume_target()?;
+        self.supersede_read();
         let command = RequestCommand {
             command_key: self.next_key(),
             revision_id,
@@ -1025,6 +1047,7 @@ impl Controller {
     /// starts and a late answer changes nothing.
     pub fn start_private(&mut self) -> Result<Step, Blocked> {
         self.can_withdraw()?;
+        self.supersede_read();
         let pinned = self.facts.as_ref().map_or(0, |facts| facts.generation);
         let command = PrivateCommand {
             command_key: self.next_key(),
@@ -2015,6 +2038,37 @@ mod tests {
         c.read_finished(ticket, Ok(other));
         assert!(c.facts().is_none());
         assert_eq!(c.phase(), Phase::Unavailable(ReadFailure::Unreachable));
+    }
+
+    #[test]
+    fn wake_joins_initial_read_and_cannot_cross_a_withdrawal() {
+        let mut c = controller();
+        let startup = c.begin_read().unwrap();
+        assert!(c.wake(false).is_none());
+        assert_eq!(c.read_finished(startup, Ok(public_state(4))), Step::None);
+        let old = c.wake(false).unwrap();
+        let restored = c.wake(true).unwrap();
+        assert_eq!(c.read_finished(old, Ok(public_state(5))), Step::None);
+        let (command, _) = private_of(c.start_private().unwrap());
+        assert!(c.wake(true).is_none());
+        assert_eq!(c.read_finished(restored, Ok(public_state(6))), Step::None);
+        assert_eq!(c.facts().unwrap().generation, 4);
+        let Step::WithdrawalCommitted(Some(after)) = c.private_finished(
+            command,
+            Ok(SetPrivateReceipt {
+                outcome: "made_private".into(),
+                generation: 7,
+                replayed: false,
+            }),
+        ) else {
+            panic!("only a new read can confirm the withdrawal");
+        };
+        assert!(c.wake(true).is_none());
+        assert_eq!(
+            c.read_finished(after, Ok(state(7, Audience::Private))),
+            Step::None
+        );
+        assert_eq!(c.facts().unwrap().generation, 7);
     }
 
     #[test]

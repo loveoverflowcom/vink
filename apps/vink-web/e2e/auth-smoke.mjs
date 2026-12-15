@@ -261,6 +261,34 @@ export async function authWeb(page, { args, check, openPage }) {
   await fill(page, '#password-login-password', 'local browser fixture');
   const loginPosts = captureRequest(page, 'POST', '/api/v1/auth/login');
   await replaceComposition(page, '#password-login-username', mailC);
+  const focusReads = captureRequest(page, 'GET', '/api/v1/auth/session');
+  const sessionAnswer = await holdAnswer(page, 'GET', '/api/v1/auth/session');
+  await page.eval(`window.loginField = document.activeElement;
+    for (let i=0; i<4; ++i) dispatchEvent(new Event('focus'))`);
+  await sessionAnswer.held();
+  const intact = () => page.eval(`document.activeElement === window.loginField &&
+    window.loginField === document.querySelector('#password-login-username') &&
+    window.loginField.value === ${JSON.stringify(mailC)} && !document.querySelector('#password-login-submit[aria-busy=true]')`);
+  const during = await intact();
+  await sessionAnswer.finish(false, true);
+  console.log('#1120 Product focus', { reads: focusReads.count(), during, after: await intact() });
+  check(during && await intact() && focusReads.count() === 1, 'same guest retains the active form and one focus check');
+  // A new visit must not rely on an answer that predates leaving the tab.
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  const oldVisit = await holdAnswer(page, 'GET', '/api/v1/auth/session');
+  await page.eval("dispatchEvent(new Event('focus'))");
+  await oldVisit.held();
+  const away = await openPage();
+  await away.send('Page.bringToFront');
+  await page.waitFor('document.hidden', 'leave login with the check pending');
+  await page.send('Page.bringToFront');
+  await page.waitFor('document.hasFocus()', 'return to the login field');
+  await sleep(200);
+  await oldVisit.finish(false, true);
+  await away.send('Page.close');
+  check(focusReads.count() === 3 && await intact(), 'new visit checks the cookie even while an older check is in flight');
+  focusReads.close();
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   check(loginPosts.count() === 0, 'autofill never submits credentials automatically');
   await page.key('Enter');
   await page.waitFor(`${PANEL_TEXT}.includes('chưa mở đăng nhập và đăng ký bằng mật khẩu')`, 'real email-only method refusal');

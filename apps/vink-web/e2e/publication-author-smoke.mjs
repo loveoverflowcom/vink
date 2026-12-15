@@ -738,6 +738,31 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await adminState(first, 'active');
   check((await call(first, session, { headers: { Authorization: 'Bearer fixture' } })).status === 422,
     'App refuses an ambiguous browser request');
+  await first.goto(origin + '/he-thong');
+  await adminState(first, 'active');
+  await first.waitFor(q('#staff-logout'), 'Staff logout is mounted');
+  await first.send('Page.bringToFront');
+  await first.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  await second.send('Page.bringToFront');
+  await first.waitFor('document.hidden', 'Staff tab left the foreground');
+  const visibleWire = new Wire(first);
+  const visibleBefore = await adminReads(first);
+  visibleWire.holdResponse = {method: 'GET', suffix: session};
+  await visibleWire.enable(['*' + session]);
+  await first.send('Page.bringToFront');
+  await visibleWire.heldAnswer();
+  check(await first.eval(`(() => {
+    const button = document.querySelector('#staff-logout');
+    return button && !button.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));
+  })()`), 'a Staff command cannot run before the visible check resolves');
+  await visibleWire.releaseAnswer();
+  await first.waitFor('Number(' + ADMIN + '.dataset.reads) > ' + visibleBefore, 'visible Staff tab checks authority');
+  await first.eval("for (let i=0;i<4;i++) document.dispatchEvent(new Event('visibilitychange'))");
+  await sleep(200);
+  console.log('#1120 Staff visible', visibleWire.count('GET', session));
+  check(visibleWire.count('GET', session) === 1, 'one Staff check for one real visibility transition');
+  await visibleWire.close();
+  await first.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   const tabs = new Wire(first);
   try {
     const initial = await adminReads(first);
@@ -962,6 +987,7 @@ async function readsAfterSession({ author, base, editorPath, check }) {
   wire.hold = { method: 'GET', suffix: '/api/v1/auth/session' };
   await wire.enable(['*/api/v1/auth/session*', '*/api/v1/works/*', '*/api/v1/drafts/*']);
   try {
+    await author.send('Page.bringToFront');
     await author.goto(`${base}${editorPath}`);
     await wire.heldRequest();
     await author.waitFor(`${HYDRATED} && document.querySelector('${PUBLICATION}')`, 'the region while the session check is held');
@@ -969,6 +995,10 @@ async function readsAfterSession({ author, base, editorPath, check }) {
     check(await author.eval(`document.querySelector('${PUBLICATION}').dataset.phase === 'reading' && !document.querySelector('#publication-primary')`) && wire.count('GET', '/publication/state') === 0, 'while the session check is out the region reads nothing and offers no action');
     await wire.release();
     await waitPhase(author, 'ready', 'the region after the session is confirmed');
+    await author.send('Page.bringToFront');
+    await author.eval("dispatchEvent(new Event('focus')); dispatchEvent(new Event('online'))");
+    await sleep(250);
+    console.log('#1120 publication startup + wake', wire.count('GET', '/publication/state'));
     await sleep(300);
     check(await author.eval(`document.querySelector('${PUBLICATION}').dataset.phase === 'ready' && Boolean(document.querySelector('#publication-primary'))`) && wire.count('GET', '/publication/state') === 1, 'once the session is known: one read, ready stays ready and the primary action is there');
   } finally {
@@ -1142,7 +1172,21 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   await author.key(author.mac ? 'ArrowDown' : 'End', author.mod);
   await author.send('Input.imeSetComposition', { text: 'hồ', selectionStart: 2, selectionEnd: 2 });
   wire = new Wire(author);
+  wire.holdResponse = { method: 'GET', suffix: '/publication/state' };
   await wire.enable();
+  await author.eval(`window.imeNode = document.activeElement;
+    window.imeSelection = getSelection().getRangeAt(0).cloneRange();
+    window.imeScroll = scrollY;
+    dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+    dispatchEvent(new Event('online'))`);
+  await wire.heldAnswer();
+  await wire.releaseAnswer();
+  await sleep(250);
+  check(wire.count('GET', '/publication/state') === 1 && await author.eval(`
+    document.activeElement === imeNode && imeNode === document.querySelector('.cm-content') &&
+    scrollY === imeScroll && getSelection().anchorNode === imeSelection.startContainer &&
+    getSelection().anchorOffset === imeSelection.startOffset`),
+    'synthetic persisted restore checks once without interrupting CDP composition, selection or scroll');
   await author.eval(`document.querySelector('#publication-primary').click()`);
   await sleep(500);
   const ignored = wire.count('POST', '/snapshots') === 0 && wire.count('PUT', `/drafts/${work}`) === 0 && (await phase(author)) === 'ready';
@@ -1213,8 +1257,22 @@ async function retries({ author, mod, work, base, check, reopen }) {
   // One press, pressed twice in the same task: one snapshot, one request.
   let wire = new Wire(author);
   await wire.enable();
+  wire.holdResponse = { method: 'GET', suffix: '/publication/state' };
+  await author.send('Page.bringToFront');
+  await author.eval("dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
+  await wire.heldAnswer();
+  await author.waitFor("document.querySelector('#publication-primary:not([aria-disabled=true])')", 'verified author can press while an old GET is held');
+  wire.hold = { method: 'POST', suffix: '/publication/request-public' };
   await author.eval(`(() => { const b = document.querySelector('#publication-primary'); b.click(); b.click(); })()`);
+  await wire.heldRequest();
+  await wire.releaseAnswer();
+  await author.eval("dispatchEvent(new Event('online')); dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
+  await sleep(200);
+  check(wire.count('GET', '/publication/state') === 1 && await phase(author) === 'requesting_public',
+    'old answer and synthetic restore do not replace or repeat the in-flight command');
+  await wire.release();
   await waitPhase(author, 'reconciled', 'a double press settles', 30000);
+  check(wire.count('GET', '/publication/state') === 2, 'one distinct post-command read after the held pre-command GET');
   check(wire.count('POST', '/snapshots') === 1 && wire.count('POST', '/publication/request-public') === 1, 'a double click sends one snapshot and one request-public');
   await wire.close();
 

@@ -19,16 +19,31 @@ pub(super) fn now() -> Millis {
 }
 
 pub(super) fn watch(session: Session) {
+    // Several focus notifications can share the same check. A real blur in
+    // between can hide a cookie change even when no tab message was delivered.
+    let left_during_check = StoredValue::new(false);
+    let blur = window_event_listener(leptos::ev::blur, move |_| {
+        left_during_check.set_value(session.checking.get_untracked());
+    });
     let focus = window_event_listener(leptos::ev::focus, move |_| {
-        if !session.checking.get_untracked() {
-            refresh(session);
+        let crossed = left_during_check.get_value();
+        left_during_check.set_value(false);
+        if crossed || !session.checking.get_untracked() {
+            if crossed {
+                auth::discard_preflight();
+            }
+            check(session, true);
         }
     });
-    on_cleanup(move || focus.remove());
+    on_cleanup(move || {
+        focus.remove();
+        blur.remove();
+    });
     // Business requests report only authority refusals (401, suspension, disabled account).
     let feedback = auth::on_session_refusal(move || {
         auth::discard_preflight();
         session.owner.update(SessionOwner::recheck_appearance);
+        session.auth.update(|gate| gate.require_check());
         refresh(session);
     });
     on_cleanup(move || drop(feedback));
@@ -62,11 +77,24 @@ fn announce() {
 }
 
 pub(super) fn refresh(session: Session) {
+    check(session, false);
+}
+
+fn check(session: Session, background: bool) {
     let Some(ticket) = session.owner.try_update(SessionOwner::begin_check) else {
         return;
     };
     session.checking.set(true);
+    session.background.set(background);
     spawn_local(async move {
+        // A stronger signal can replace a queued read before transport starts.
+        if session
+            .owner
+            .try_with_untracked(|owner| owner.is_latest(ticket))
+            != Some(true)
+        {
+            return;
+        }
         // One GET normally settles facts and account together; see `api::observe`.
         let observation: Observation = api::observe().await;
         let confirmed = observation != Observation::Unavailable;
@@ -196,7 +224,7 @@ pub(super) fn dispatch(
             Standing::NeedsPrincipal | Standing::Active(_) | Standing::Suspended
         ),
     });
-    if !allowed {
+    if !allowed || session.checking.get_untracked() {
         return;
     }
     let Some(ticket) = session

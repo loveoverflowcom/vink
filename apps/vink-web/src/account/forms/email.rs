@@ -868,9 +868,7 @@ fn RegistrationAccountStage(
                         })>"Tạo tài khoản"</Button>
                     {move || (result.get() != GuestResult::Ready).then(|| view! {
                         <Button id="password-check-session" variant=ButtonVariant::Tonal
-                            state=Signal::derive(move || if session.checking.get() {
-                                ActionState::pending("Đang kiểm tra phiên…")
-                            } else { ActionState::Enabled })
+                            state=Signal::derive(move || session.check_action())
                             on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
                     })}
                 </div>

@@ -116,6 +116,22 @@ pub fn App() -> impl IntoView {
                 class="vk-admin"
                 data-state=move || session.state()
                 data-reads=move || session.reads.get()
+                on:click:capture=move |event: leptos::ev::MouseEvent| {
+                    // Leave the focused field mounted. Prevent activation of a
+                    // command during revalidation, including keyboard clicks.
+                    if session.commands_held()
+                        && event_target::<web_sys::Element>(&event).closest("button:not(#staff-read)").ok().flatten().is_some()
+                    {
+                        event.prevent_default();
+                        event.stop_propagation();
+                    }
+                }
+                on:submit:capture=move |event: leptos::ev::SubmitEvent| {
+                    if session.commands_held() {
+                        event.prevent_default();
+                        event.stop_propagation();
+                    }
+                }
             >
                 <Router>
                     // Reauth for the same principal keeps the current page. A change of
@@ -475,7 +491,9 @@ fn Shell() -> impl IntoView {
         >
             {move || session.degraded.get().then(|| view! {
                 <vink_ui::Banner tone=vink_ui::Tone::Warning
-                    message="Chưa thể xác minh lại phiên quản trị. Các thao tác vẫn được máy chủ kiểm tra; thử lại sau ít phút." />
+                    message="Chưa thể xác minh lại phiên quản trị. Hãy kiểm tra phiên trước khi tiếp tục." />
+                <Button id="staff-read" variant=ButtonVariant::Tonal leading=IconName::Refresh
+                    on_press=move |_| if !session.checking.get_untracked() { session.refresh() }>"Kiểm tra lại"</Button>
             })}
             <main id="main" class="vk-admin-main" tabindex="-1">
                 <Routes fallback=pages::NotFound>

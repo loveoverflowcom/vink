@@ -993,7 +993,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
           && card.querySelector('[data-review-time=capture] time')?.dateTime === ${JSON.stringify(row.created_at)}
           && decided?.querySelector('time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
           && decided.innerText.startsWith('Quyết định lúc')
-          && card.querySelector('#review-submitted')?.getAttribute('href')?.endsWith('/ban/' + ${JSON.stringify(revision)})
+          && card.querySelector('#review-submitted')?.getAttribute('href') === ${JSON.stringify(`/desk/${work}/revisions/${revision}`)}
           && !document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)});
       })()`), '#894/#1003 Desk names the recorded revision by its link and the actual decision instant');
       await page.capture(`evaluator-${outcome}-desk`);

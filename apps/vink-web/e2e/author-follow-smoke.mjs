@@ -685,7 +685,7 @@ async function graphReadUnavailable(page, url, writeUrl) {
   };
 }
 
-async function followingVisibility(page, other, guest, handle, {base, check, holdAnswer, openPage}) {
+async function followingVisibility(page, other, guest, guestSibling, handle, {base, check, holdAnswer, openPage}) {
   const api = '/api/v1/me/profile';
   const profile = '/@' + handle;
   const list = profile + '/dang-theo-doi';
@@ -759,10 +759,16 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
     document.visibilityState === 'visible' && document.documentElement.dataset.hydrated === 'true'`,
     'returns to the authorized, hydrated, visible public profile');
   await guest.send('Network.setCacheDisabled', {cacheDisabled: true});
+  // openPage normally forces focus even while another tab is active.
+  // Observe the real hide/show boundary in the guest's isolated context.
+  await guest.send('Emulation.setFocusEmulationEnabled', {enabled:false});
+  await guest.waitFor('document.hasFocus() && !document.hidden', 'guest is in the foreground');
   const delayed = await holdAnswer(guest, 'GET', '/api/v1/authors/' + handle);
   await guest.eval("window.dispatchEvent(new FocusEvent('focus'))");
   check(await delayed.held() === 200, 'old public Profile response has already read the granted pair');
 
+  await guestSibling.send('Page.bringToFront');
+  await guest.waitFor('document.hidden', 'guest leaves with an outstanding grant');
   await page.send('Page.bringToFront');
   const lost = await holdAnswer(page, 'PUT', api);
   await choose('ArrowDown');
@@ -775,10 +781,13 @@ async function followingVisibility(page, other, guest, handle, {base, check, hol
   const {targetInfo} = await viewing.send('Target.getTargetInfo');
   await page.cdp.send('Target.closeTarget', {targetId: targetInfo.targetId});
   await guest.send('Page.bringToFront');
+  await guest.waitFor('document.hasFocus() && !document.hidden', 'guest returns after revocation');
   await guest.eval("window.dispatchEvent(new FocusEvent('focus'))");
   await guest.waitFor(`${q('#author-profile-heading')} && !${q('#profile-following-link')}`,
     'guest focus obtains the fresh public projection');
+  check(await guest.eval(`!${q('#profile-following-count')}`), 'the count is gone before releasing the old grant');
   await delayed.finish(false, true);
+  await guest.send('Emulation.setFocusEmulationEnabled', {enabled:true});
   check(await guest.eval(`!${q('#profile-following-link, #profile-following-count, ' + indicator)}`),
     'late public response cannot restore the revoked pair');
   await guest.eval('history.back()');
@@ -809,7 +818,25 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     !document.querySelector('main').textContent.includes('Đăng nhập để theo dõi') &&
     ${q('.vk-author-social')}.contains(${q('#follow-sign-in')})`),
     'guest sees only the compact Theo dõi action in the header social row');
-  await profileWake(guest, await openPage(guestContext), '#follow-sign-in', check);
+  const guestSibling = await openPage(guestContext);
+  await profileWake(guest, guestSibling, '#follow-sign-in', check);
+  // The same visible visit can deliver more hints after the first frame.
+  const profilePath = '/api/v1/authors/' + handleB;
+  const pendingProfile = await holdAnswer(guest, 'GET', profilePath);
+  const profileReads = captureRequest(guest, 'GET', profilePath);
+  await guest.eval("dispatchEvent(new Event('focus'))");
+  check(await pendingProfile.held() === 200, 'profile revalidation waits at the real response');
+  try {
+    for (const type of ['online', 'focus', 'pageshow']) {
+      await guest.eval(`dispatchEvent(new Event('${type}'));
+        new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    }
+  } finally {
+    await pendingProfile.finish(false, true);
+    profileReads.close();
+  }
+  console.log('#1121 same visit with a pending profile', profileReads.count());
+  check(profileReads.count() === 1, 'visible hints in later frames join the outstanding profile read');
   const signInHref = await guest.eval(`${q('#follow-sign-in')}.getAttribute('href')`);
   const signIn = new URL(signInHref, base);
   check(signIn.origin === new URL(base).origin && signIn.pathname === '/me' &&
@@ -886,7 +913,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.eval('history.back()');
   await page.waitFor("document.activeElement?.id === 'profile-following-link'", 'Back restores the profile Following link');
 
-  await followingVisibility(page, other, guest, handleA, {base, check, holdAnswer, openPage});
+  await followingVisibility(page, other, guest, guestSibling, handleA, {base, check, holdAnswer, openPage});
 
   const suspensionId = literal(randomUUID());
   authorFixtureSql(`INSERT INTO principal_suspensions (id, principal_id, reason)

@@ -112,6 +112,7 @@ impl Gate {
 pub struct AdminSession {
     owner: StoredValue<SessionOwner<Staff>>,
     pub gate: RwSignal<Gate>,
+    pub(crate) checking: RwSignal<bool>,
     /// The latest read failed while an earlier confirmed answer is still shown.
     pub degraded: RwSignal<bool>,
     /// Set only after this tab confirmed a 204 last-seat revocation and `GET /session` returned `ineligible`.
@@ -126,6 +127,7 @@ impl AdminSession {
         let session = Self {
             owner: StoredValue::new(SessionOwner::new(AUTH.app_scope)),
             gate: RwSignal::new(Gate::Checking),
+            checking: RwSignal::new(false),
             degraded: RwSignal::new(false),
             last_seat_revoked: RwSignal::new(false),
             reads: RwSignal::new(0),
@@ -154,6 +156,11 @@ impl AdminSession {
         } else {
             self.gate.with(Gate::id)
         }
+    }
+
+    pub(crate) fn commands_held(self) -> bool {
+        (self.checking.get_untracked() || self.degraded.get_untracked())
+            && matches!(self.gate.get_untracked(), Gate::Active { .. })
     }
 
     pub(crate) fn generation(self) -> u64 {
@@ -186,7 +193,13 @@ impl AdminSession {
     /// (after a logout in another tab, say) changes nothing.
     pub fn refresh(self) {
         let ticket = self.owner.write_value().begin_check();
+        self.checking.set(true);
         leptos::task::spawn_local(async move {
+            // A visible/expiry check queued in the same turn may already have
+            // been superseded by a cookie signal or an explicit refusal.
+            if self.owner.try_with_value(|owner| owner.is_latest(ticket)) != Some(true) {
+                return;
+            }
             let reply =
                 api::request_typed::<(), Answer>(&operations::STAFF_AUTH_SESSION, None).await;
             self.reads.update(|count| *count += 1);
@@ -195,6 +208,11 @@ impl AdminSession {
     }
 
     fn settle(self, ticket: vink_web_auth::CheckTicket, reply: Result<Answer, Failure>) {
+        let reply = match reply {
+            Err(Failure::Unauthenticated) => Ok(Answer::Anonymous),
+            Err(Failure::Ineligible | Failure::Forbidden) => Ok(Answer::Ineligible),
+            other => other,
+        };
         let observation = match &reply {
             Ok(Answer::Active { staff, .. }) => Observation::Active(staff.clone()),
             Ok(Answer::Anonymous | Answer::Ineligible) => Observation::Anonymous,
@@ -203,6 +221,7 @@ impl AdminSession {
         if self.owner.write_value().settle(ticket, observation) == Settlement::Stale {
             return;
         }
+        self.checking.set(false);
         match reply {
             Ok(Answer::Active { staff, session }) => {
                 self.degraded.set(false);
@@ -256,6 +275,7 @@ impl AdminSession {
     ) -> Result<Answer, Failure> {
         self.owner.write_value().expect_session_change();
         let ticket = self.owner.write_value().begin_check();
+        self.checking.set(true);
         let reply = api::request_typed::<(), Answer>(&operations::STAFF_AUTH_SESSION, None).await;
         self.reads.update(|count| *count += 1);
         if last_seat && matches!(reply, Ok(Answer::Ineligible)) {

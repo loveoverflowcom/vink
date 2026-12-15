@@ -2,7 +2,7 @@ import { pagedWake } from './paged-wake.mjs';
 // #296, #704: native password cookies, current Publication/Graph, CDP-delayed real responses.
 import { createHash, randomUUID } from 'node:crypto';
 import { authorFixtureSql } from './author-fixtures.mjs';
-import { fill, q } from './auth-smoke.mjs';
+import { fabricate, fill, q } from './auth-smoke.mjs';
 import { captureRequest } from './auth-browser-network.mjs';
 
 const API = '/api/v1/me/following-feed';
@@ -723,6 +723,73 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await previousRestore.finish(false, true);
   check(await page.eval(`!${q(deepTitle)} && document.activeElement !== ${q(deepTitle)}`),
     'late focus and rows from the old A restore stay fenced after A → B → A');
+
+  // #1120: real navigation and Follow edge, injected transport failure and 503.
+  await page.click('#feed-load-more');
+  await page.waitFor(q(deepTitle), 'integrated journey begins on the second page');
+  const rowsBefore = await page.eval(ROWS);
+  // Back reads the live inclusive "around" page (descending, starting at
+  // the anchor), unlike a wake of the still-mounted full chain above.
+  const ids = "Array.from(document.querySelectorAll('#following-cards > li'), row => row.dataset.workId)";
+  const chain = await page.eval(ids);
+  check(chain.length === rowsBefore && chain.indexOf(deep) >= 12, 'the return target is beyond the first page');
+  const expectedAround = chain.slice(chain.indexOf(deep), chain.indexOf(deep) + 12);
+  const anchored = `JSON.stringify(${ids}) === '${JSON.stringify(expectedAround)}'`;
+  await page.eval(`${q(deepByline)}.focus()`);
+  await page.key('Enter');
+  const work = '.vk-profile-work__link';
+  await page.waitFor(`location.pathname === '/@${b.handle}' && ${q(work)}`, 'appended byline opens live works');
+  const workPath = await page.eval(`${q(work)}.pathname`);
+  await page.eval(`${q(work)}.focus()`);
+  await page.key('Enter');
+  await page.waitFor(`location.pathname === '${workPath}' && ${q('#reader-paper')} && ${q('#save-work')}`, 'profile work opens Reader');
+  await page.waitFor("document.querySelector('#save-work[aria-pressed=false]:not([aria-disabled=true])')", 'the live pair is ready');
+  await page.eval("document.querySelector('#save-work').focus()");
+  await page.key('Enter');
+  await page.waitFor("document.querySelector('#save-work[aria-pressed=true]')", 'Save is acknowledged on the Reader');
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  const sessionCheck = captureRequest(page, 'GET', '/api/v1/auth/session');
+  for (let visit = 1; visit <= 2; visit++) {
+    await control.send('Page.bringToFront');
+    await page.waitFor('document.hidden', 'real tab switch hides Reader');
+    await page.send('Page.bringToFront');
+    await page.waitFor('!document.hidden && document.hasFocus()', 'Reader is active again');
+    await page.eval(FRAME);
+    check(sessionCheck.count() === visit && await page.eval("document.activeElement === document.querySelector('#save-work[aria-pressed=true]')"),
+      'Reader focus verifies the Product session once per visit and keeps the saved control');
+  }
+  sessionCheck.close();
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await page.eval('history.back()');
+  await page.waitFor(`location.pathname === '/@${b.handle}' && ${q(work)}?.pathname === '${workPath}'`, 'Back to the same profile');
+  await page.eval('history.back()');
+  await page.waitFor(`${anchored} && document.activeElement===${q(deepByline)}`, 'Back to the appended Feed byline and exact ordered around page');
+  await focusEvidence(page, deepByline, check, 'feed-1120-back-byline', {capture:false});
+  const dropped = await holdAnswer(page, 'GET', API);
+  await page.eval("dispatchEvent(new Event('online'))");
+  check(await dropped.held() === 200, 'Feed check reached the provider');
+  await dropped.finish(true, true);
+  await page.waitFor(`${state('refresh-error')} && ${anchored}`, 'same-session Feed survives transport failure');
+  await page.eval("dispatchEvent(new Event('online'))");
+  await page.waitFor(`!${state('refresh-error')} && ${anchored} && ${q(deepByline)}`, 'online validates every row of the around page again');
+  await control.send('Page.bringToFront');
+  await toggle(control, base, b.handle, false);
+  await page.send('Page.bringToFront');
+  await page.waitFor(`${state('no-follows')} && ${ROWS}===0`, 'another tab revoked Follow');
+  await page.eval(FRAME);
+  await page.waitFor(q('.vk-feed-content[aria-busy=false]'), 'revoked Feed is settled');
+  const outage = await fabricate(page, 'GET', API, 503, {error:{code:'dependency_unavailable'}});
+  await page.eval("dispatchEvent(new Event('online'))");
+  await page.waitFor(`${state('refresh-error')} && ${state('no-follows')} && ${ROWS}===0`,
+    'a 503 after Unfollow cannot bring back revoked rows');
+  await outage();
+  await page.eval("dispatchEvent(new Event('online'))");
+  await page.waitFor(`!${state('refresh-error')} && ${state('no-follows')} && ${ROWS}===0`,
+    'online confirms the empty Feed after revocation');
+  console.log('#1120 Feed → profile → Reader → tab → Back ×2 → dropped GET → online → Unfollow → 503 → online', {rowsBefore, rowsAround:expectedAround.length});
+  await toggle(control, base, b.handle, true);
+  await page.send('Page.bringToFront');
+  await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'a new Follow starts from the current head');
 
   // Revoke the real credential server side without the UI's BroadcastChannel notification.
   const logout = await page.eval("fetch('/api/v1/auth/session',{method:'DELETE'}).then(r=>r.status)");

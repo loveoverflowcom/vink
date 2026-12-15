@@ -88,6 +88,7 @@ pub(crate) struct Session {
     owner: RwSignal<SessionOwner>,
     auth: RwSignal<AuthGate>,
     checking: RwSignal<bool>,
+    background: RwSignal<bool>,
     #[cfg(feature = "browser")]
     cookie_epoch: RwSignal<u64>,
     epoch: Memo<u64>,
@@ -108,6 +109,7 @@ impl Session {
             owner,
             auth,
             checking: RwSignal::new(false),
+            background: RwSignal::new(false),
             #[cfg(feature = "browser")]
             cookie_epoch: RwSignal::new(0),
             epoch: Memo::new(move |_| auth.with(AuthGate::epoch)),
@@ -222,6 +224,16 @@ impl Session {
         let _ = (scope, epoch, live, complete);
     }
 
+    fn check_action(self) -> ActionState {
+        if !self.checking.get() {
+            ActionState::Enabled
+        } else if self.background.get() {
+            ActionState::Disabled { reason: None }
+        } else {
+            ActionState::pending("Đang kiểm tra phiên…")
+        }
+    }
+
     fn retry_wait(self, operation: Operation, now: ReadSignal<Millis>) -> Signal<Option<u32>> {
         Signal::derive(move || self.auth.with(|gate| gate.wait(operation, now.get())))
     }
@@ -233,6 +245,8 @@ impl Session {
                     ActionState::pending(operation.status())
                 } else if gate.active().is_some() {
                     ActionState::disabled("Vui lòng đợi thao tác trước hoàn tất.")
+                } else if self.checking.get() {
+                    ActionState::Disabled { reason: None }
                 } else if gate.needs_check() {
                     ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
                 } else if let Some(seconds) = gate.wait(operation, now.get()) {
@@ -284,11 +298,7 @@ pub(crate) fn UnavailableSession(id: &'static str) -> impl IntoView {
     view! {
         <p role="status">"Chưa kiểm tra được phiên đăng nhập."</p>
         <Button id variant=ButtonVariant::Tonal pending_in_leading=true leading=IconName::Refresh
-            state=Signal::derive(move || if session.checking.get() {
-                ActionState::pending("Đang kiểm tra phiên…")
-            } else {
-                ActionState::Enabled
-            })
+            state=Signal::derive(move || session.check_action())
             on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
     }
 }

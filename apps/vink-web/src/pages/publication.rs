@@ -350,6 +350,8 @@ pub(super) fn entropy() -> Option<[u8; 16]> {
 struct Runner {
     controller: RwSignal<Controller>,
     work_id: StoredValue<String>,
+    #[cfg(feature = "browser")]
+    last_read: StoredValue<f64>,
     on_save: Callback<()>,
 }
 
@@ -431,6 +433,7 @@ impl Runner {
     fn read(self, ticket: crate::publication_state::ReadTicket) {
         #[cfg(feature = "browser")]
         {
+            self.last_read.set_value(crate::read_events::now());
             let id = self.work_id.get_value();
             leptos::task::spawn_local(async move {
                 let result = crate::api::load_publication_state(&id).await;
@@ -501,13 +504,15 @@ pub fn PublicationPanel(
     let controller = RwSignal::new(Controller::new(
         Scope {
             work_id,
-            session: tab.scope.get_untracked(),
+            session: tab.profile_scope.get_untracked(),
         },
         keys.unwrap_or([0; 16]),
     ));
     let runner = Runner {
         controller,
         work_id: work,
+        #[cfg(feature = "browser")]
+        last_read: StoredValue::new(0.0),
         on_save,
     };
     let choice = RwSignal::new(String::new());
@@ -535,13 +540,14 @@ pub fn PublicationPanel(
     // read for every other session of the tab: nothing private carries over (`change_scope`).
     let started = StoredValue::new(false);
     Effect::new(move |_| {
-        let scope = tab.scope.get();
-        let known = tab.standing.get() != crate::session::Standing::Unknown;
+        let scope = tab.profile_scope.get();
+        let known =
+            tab.standing.get() != crate::session::Standing::Unknown && !tab.private_scope_fenced();
         let first = !started.get_value();
         if first && !known {
             return;
         }
-        started.set_value(true);
+        started.set_value(known);
         if controller.with_untracked(|c| c.scope().session == scope) {
             if first {
                 runner.refresh();
@@ -557,37 +563,25 @@ pub fn PublicationPanel(
         });
         issues.set(SubmissionIssues::default());
         choice.set(String::new());
-        runner.refresh();
+        if known {
+            runner.refresh();
+        }
     });
 
-    // Returning to the tab/window or regaining network: sync automatically, at most every two
-    // seconds, never mid-command.
+    // Share the startup and post-command read with the same burst of hints.
+    // A new visit or persisted restore supersedes a pre-hide GET, never a command.
     #[cfg(feature = "browser")]
-    {
-        let last = StoredValue::new(0.0_f64);
-        let on_return = move || {
-            let now = js_sys::Date::now();
-            let idle = controller
-                .try_with_untracked(|c| !c.working())
-                .unwrap_or(false);
-            if started.get_value()
-                && idle
-                && !document().hidden()
-                && now - last.get_value() > 2000.0
-            {
-                last.set_value(now);
-                runner.refresh();
-            }
-        };
-        let focus = window_event_listener(leptos::ev::focus, move |_| on_return());
-        let visible = window_event_listener(leptos::ev::visibilitychange, move |_| on_return());
-        let online = window_event_listener(leptos::ev::online, move |_| on_return());
-        on_cleanup(move || {
-            focus.remove();
-            visible.remove();
-            online.remove();
-        });
-    }
+    crate::read_events::observe_projection(move |force| {
+        if !started.get_value() || tab.private_scope_fenced() {
+            return;
+        }
+        if !force && crate::read_events::now() - runner.last_read.get_value() < 2_000.0 {
+            return;
+        }
+        if let Some(Some(ticket)) = controller.try_update(|c| c.wake(force)) {
+            runner.read(ticket);
+        }
+    });
 
     let phase = Memo::new(move |_| controller.with(Controller::phase));
     let facts_audience = Memo::new(move |_| controller.with(|c| c.facts().map(|f| f.audience)));
@@ -651,6 +645,9 @@ pub fn PublicationPanel(
         if working.get() {
             return ActionState::pending(pending_label(phase.get()));
         }
+        if tab.checking() || tab.private_scope_fenced() {
+            return ActionState::Disabled { reason: None };
+        }
         match gate.get() {
             Ok(()) if keys.is_some() => ActionState::Enabled,
             Ok(()) => ActionState::disabled("Trình duyệt chưa tạo được mã lệnh an toàn."),
@@ -688,7 +685,7 @@ pub fn PublicationPanel(
         }
     });
     let press_primary = Callback::new(move |()| {
-        if is_composing.run(()) {
+        if tab.checking() || tab.private_scope_fenced() || is_composing.run(()) {
             return;
         }
         refocus.set_value(true);
@@ -715,6 +712,9 @@ pub fn PublicationPanel(
         }
     });
     let retry = Callback::new(move |()| {
+        if tab.checking() || tab.private_scope_fenced() {
+            return;
+        }
         refocus.set_value(true);
         if let Some(step) = controller.try_update(Controller::retry) {
             runner.run(step);
@@ -725,6 +725,9 @@ pub fn PublicationPanel(
         restore_lost_focus();
     });
     let resume = Callback::new(move |()| {
+        if tab.checking() || tab.private_scope_fenced() {
+            return;
+        }
         refocus.set_value(true);
         if let Some(Ok(step)) = controller.try_update(Controller::resume_captured) {
             runner.run(step);
