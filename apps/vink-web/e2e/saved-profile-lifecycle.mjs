@@ -58,6 +58,7 @@ function seed(principal) {
 async function libraryPages(page, { base, check, principal, records }) {
   const recent = records.slice(-16).reverse();
   sql(`BEGIN;
+    UPDATE author_profiles SET setup_complete=true WHERE principal_id='${principal}';
     DELETE FROM recent_reads WHERE principal_id='${principal}';
     INSERT INTO recent_reads(principal_id,work_id,opened_at) VALUES
     ${recent.map(({id}, i) =>

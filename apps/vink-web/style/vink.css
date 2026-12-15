@@ -244,6 +244,7 @@ a {
   background: var(--vk-surface-container-high); color: var(--vk-on-surface);
   text-decoration: none;
 }
+#settings-link > span[aria-hidden] { font-size: var(--vk-type-title-size); line-height: 1; }
 .vk-account-link:hover { text-decoration: underline; }
 .vk-account-link .vk-ui-icon { flex: none; }
 #page-account,
