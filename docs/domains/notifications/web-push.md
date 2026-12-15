@@ -156,6 +156,11 @@ bridge. Chỉ thêm feature `web-sys`; Rust giữ session, scope, command key v�
 Service Worker là script duy nhất được thêm vào [inventory](../../engineering/web-preview-boundary.md#script-trong-product-web).
 Đối chứng gói CSR và cold/warm boot theo [baseline hiệu năng Web](../../engineering/web-performance-baseline.md).
 
+- **Cài đặt trên Web (#1109).** Mở hàng thu gọn ngay trên danh sách ở `/thong-bao`, rồi bật
+  công tắc. Hai thao tác này giữ cài đặt gần hộp thư kể cả khi danh sách dài. Chỉ thao tác bật
+  mới được hỏi quyền. Không nhắc khi gửi bài. Xem [LayoutSpec §10](design.md#10-công-tắc-web-push-trên-thiết-bị-940).
+  Khi tab hiện lại hoặc nhận focus, cập nhật quyền trình duyệt tại chỗ. Nếu lời nhắc không xuất hiện,
+  người dùng có thể cho phép trong cài đặt trang web, kiểm tra lại rồi chủ động bật.
 - **Đọc lại.** Trang `/thong-bao` đọc subscription của browser. Chỉ khi có subscription mới gọi
   `POST config` để đọc binding của phiên hiện tại, nên thiết bị chưa opt-in không gửi request push.
   Đổi phiên hoặc scope đọc lại và bỏ kết quả đang bay. Không lưu endpoint/keys vào Web Storage,
@@ -178,7 +183,7 @@ Service Worker là script duy nhất được thêm vào [inventory](../../engin
   dùng cùng URL và scope. #204 dùng lại registration này.
 - **Kiểm chứng.** [Unit SW](../../../apps/vink-web/e2e/service-worker.test.mjs) và
   [E2E](../../../apps/vink-web/e2e/web-push-smoke.mjs) trong `verify web --scenario notifications`.
-  Phần giả lập: phản hồi Gateway và đối tượng `PushSubscription` (headless Chrome không có push service).
+  Phần giả lập gồm lần đóng lời nhắc có kiểm soát, phản hồi Gateway và đối tượng `PushSubscription` (headless Chrome không có push service).
   Phần thật: registration, permission qua CDP, user activation lúc hỏi quyền, push gửi tới worker qua CDP.
   Banner OS, click thật, provider và thiết bị iOS/Android/desktop thuộc #941.
 
