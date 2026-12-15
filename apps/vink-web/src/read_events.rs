@@ -102,6 +102,14 @@ impl WakePolicy {
     pub fn due(&self, now: f64) -> bool {
         now >= self.next_at
     }
+    #[cfg(any(feature = "browser", test))]
+    pub(crate) fn retry_in(&self, now: f64) -> f64 {
+        if self.failures == 0 {
+            0.0
+        } else {
+            (self.next_at - now).max(0.0)
+        }
+    }
     pub fn started(&mut self) {
         self.next_at = f64::INFINITY;
     }
