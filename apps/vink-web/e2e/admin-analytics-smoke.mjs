@@ -39,6 +39,9 @@ function scratch() {
     PATH: process.env.PATH,
     PGHOST: url.hostname.replace(/^\[(.*)\]$/, '$1'),
     PGPORT: url.port,
+    // Loopback scratch only. Avoid a Kerberos negotiation on every short-lived
+    // psql connection that would include unrelated background work in the SQL ledger.
+    PGGSSENCMODE: 'disable',
     PGDATABASE: url.pathname.slice(1),
     PGUSER: decodeURIComponent(url.username),
     PGPASSWORD: decodeURIComponent(url.password),
@@ -591,6 +594,10 @@ async function measureProduct({ page, args, openPage, ctx, check }, baseline = f
   const logDir = dirname(args.state);
   sql(seed(1000, 89));
   execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'backfill-handles'], { stdio: 'pipe' });
+  // The bulk seed can race autoanalyze. With statistics only on large tables,
+  // PostgreSQL can rescan the tag lookup for every pair of works. Start both
+  // sides of the benchmark with the entire scratch corpus analyzed.
+  sql('ANALYZE');
   const { product, staff } = await signedInStaff(page, openPage, ctx, 'tai');
   const work = sql("SELECT md5('vink-1030:work16')::uuid");
   const { operations } = await productOperations(product, work);

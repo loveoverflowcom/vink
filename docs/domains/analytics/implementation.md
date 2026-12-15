@@ -53,6 +53,14 @@ bản dev, Chrome 159, PostgreSQL 17.11 riêng, App, Identity và Worker thật,
   Kiểm cả kết quả và lỗi Identity đến muộn khi thay lượt. `cargo xtask verify unit app --filter analytics_search`
   đạt 8 ca, bỏ qua 1 phép đo, có thử ghi lại cùng lô khi pool đã đóng.
 
+**Điều kiện đo tải.** Nạp xong 1.000 bài và 90.000 dòng rồi chạy `ANALYZE` trên DB
+scratch trước khi đo cả A và B. Lượt dev chưa có bước này tại `c3c59903` hai lần
+hết hạn khi tính bù. Với cùng seed trên DB riêng, `EXPLAIN (ANALYZE, BUFFERS, TIMING FALSE)`
+cho `RECOMPUTE_SQL` 15 ngày khi chỉ phân tích các bảng lớn cho thấy một triệu vòng
+quét CTE `canon`, mất 1.521 ms. Phân tích đủ bảng rồi đo lại mất 7,5 ms. Đây là phép
+thử riêng lẻ. Giữ hạn SQL 2 giây và theo dõi thống kê cũ hoặc thiếu khi vận hành.
+Các số A/B release đã công bố bên dưới vẫn thuộc hai SHA cũ.
+
 ### Đối chiếu Epic #971
 
 | AC | Kết luận | Bằng chứng và giới hạn |
