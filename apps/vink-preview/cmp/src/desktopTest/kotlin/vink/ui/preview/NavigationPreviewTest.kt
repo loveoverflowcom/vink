@@ -58,7 +58,18 @@ class NavigationPreviewTest {
             Route.Desk, Route.Editor("ban-nhap-mau"), Route.Me,
         )
         for (route in routes) assertEquals(route, DiagnosticLinks.parse(DiagnosticLinks.link(route)), DiagnosticLinks.link(route))
-        for (raw in listOf("//outside.example/toi", "https://outside.example/", "toi", "/ban-vietnam", "/tac-pham/a/b", "/toi/khac", "/?q=%E0%A4%A", "/?q=%", "/tac-pham/%2F..%2F")) {
+        assertEquals(
+            Route.Reader("33333333-3333-4333-8333-333333333333", "Đường về"),
+            DiagnosticLinks.parse("/w/33333333-3333-4333-8333-333333333333/ten-cu-da-doi?q=%C4%90%C6%B0%E1%BB%9Dng%20v%E1%BB%81"),
+        )
+        assertEquals(
+            Route.Reader("33333333-3333-4333-8333-333333333333"),
+            DiagnosticLinks.parse("/tac-pham/33333333-3333-4333-8333-333333333333"),
+        )
+        assertEquals(Route.Desk, DiagnosticLinks.parse("/ban-viet"))
+        assertEquals(Route.Editor("ban-nhap-mau"), DiagnosticLinks.parse("/ban-viet/ban-nhap-mau"))
+        assertEquals(Route.Me, DiagnosticLinks.parse("/toi"))
+        for (raw in listOf("//outside.example/me", "https://outside.example/", "me", "/ban-vietnam", "/w/a/b/c", "/w/33333333-3333-4333-8333-333333333333/a%2Fb", "/tac-pham/a/b", "/me/khac", "/toi/khac", "/?q=%E0%A4%A", "/?q=%", "/tac-pham/%2F..%2F")) {
             assertTrue(DiagnosticLinks.parse(raw) is Route.NotFound, raw)
         }
         assertEquals(Route.Explore("returnTo=https://x"), DiagnosticLinks.parse("/?q=returnTo%3Dhttps%3A%2F%2Fx&returnTo=https://outside.example"))

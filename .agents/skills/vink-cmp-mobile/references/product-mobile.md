@@ -16,6 +16,7 @@ Dùng cùng package ở `commonTest`, `jvmTest` của core hoặc `desktopTest` 
 | #1059 · PR 06 | `:core` → `core/reader` giữ model, trạng thái và intent. `core/lifecycle` chỉ quản lý request hiện hành. Không Compose, I/O, coroutine hay thư viện state. |
 | #1060 · PR 07 | `:shared` → `shared/data/remote` giữ Ktor, engine theo target và GET công khai `/api/v1/works/{work_id}/reader` với `Accept: application/protobuf`. `shared/runtime` gọi adapter bằng kiểu core, điều phối effect và hủy job. Không để cache HTTP lưu nội dung qua restart. |
 | #1061 · PR 08 | `:shared` → `shared/ui` nhận snapshot và phát intent qua callback. Dùng `VinkTheme`, `VinkContentRegion` và pattern khi có nhu cầu. Không import data, DTO hay HTTP. |
+| #1126 · URL 4/4 | `:core` → `core/reader/ReaderLink.kt` phân giải URL Reader chuẩn/cũ/NFC-NFD thuần stdlib (đối chiếu tại chỗ `docs/architecture/canonical-urls-fixtures.json`); `:shared` → `shared/runtime/ReaderLinkHandler.kt` nối cold/warm link vào `ReaderRuntime` và fallback Web an toàn. |
 
 Luồng kết quả là data → runtime → UI. Chiều gọi ngược lại. Data và runtime không gọi Compose
 hay phụ thuộc UI. Khai báo dependency khi có consumer, theo [quy trình đánh giá](dependency-evaluation.md).

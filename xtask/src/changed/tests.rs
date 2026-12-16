@@ -864,6 +864,12 @@ fn canonical_url_edge_inputs_select_the_worker_oracle() {
             .iter()
             .any(|c| c.starts_with("verify web") && c.contains("--scenario standalone"));
         assert_eq!(web, standalone, "{path}: {commands:#?}");
+        let cmp = commands.iter().any(|c| c == "ui-preview cmp verify");
+        assert_eq!(
+            cmp,
+            path == "docs/architecture/canonical-urls-fixtures.json",
+            "{path}: {commands:#?}"
+        );
         assert!(
             selection.fallback.is_empty(),
             "{path}: {:?}",
