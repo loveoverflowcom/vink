@@ -43,6 +43,23 @@ export async function firstDraftFormat(page, { args, check }) {
     !document.querySelector('#draft-title,#editor-format-region,#format-convert-dialog') &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
     document.querySelectorAll('.cm-editor').length === 1`), `#262 reload opens the stored ${format} editor and controls`);
+  await page.viewport(390, 844);
+  await page.eval("delete document.documentElement.dataset.text");
+  await openPanel(page, 'options');
+  check(await page.eval(`(() => {
+    const drawer = document.querySelector('#editor-panel-content');
+    const header = drawer.querySelector('.vk-editor-panel__header');
+    const style = getComputedStyle(drawer);
+    const dr = drawer.getBoundingClientRect(), hr = header.getBoundingClientRect();
+    const audienceTargets = [...document.querySelectorAll('#audience-visibility .vk-ui-segmented__target')].map(el => el.getBoundingClientRect());
+    return style.overflow === 'hidden' && parseFloat(style.paddingTop) >= 20 &&
+      hr.top >= dr.top + 18 && hr.left >= dr.left + 14 && hr.right <= dr.right - 14 &&
+      !document.querySelector('#editor-format-region') &&
+      audienceTargets.length === 2 && Math.abs(audienceTargets[0].top - audienceTargets[1].top) <= 2;
+  })()`), 'mobile options bottom sheet keeps header inside top radius without format picker');
+  await page.key('Escape');
+  await page.waitFor("!document.querySelector('#editor-panel-content').open", 'Escape closes options bottom sheet');
+  await page.viewport(320, 900);
   await markdownPlaceholder(page, { check, id });
   const row = '#draft-row-' + id;
   const link = row + ' .vk-draft-row__link';
