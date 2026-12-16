@@ -76,8 +76,8 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
   characters (counted after NFC, line breaks excluded) or 2 097 152 bytes. Unknown tags, extra keys and ASTs are refused.
 - A separate `title` must be absent
   or `null`: the title is the leading top-level H1 of the CommonMark source (core dialect, no extensions),
-  flattened to text; no H1 or an empty first H1 gives an empty title (clients show “Chưa đặt
-  tên”). Subsequent headings remain body text. An invalid first H1 returns 422
+  flattened to text; without a title clients use the derived label or “Bản nháp mới” for private lists.
+  Neither fallback is written into the manuscript. Subsequent headings remain body text. An invalid first H1 returns 422
   `validation_failed` at `title`. Its message points to the first H1 in `document.source`,
   where the author can correct it. Every `title` in responses is the effective title.
   Snapshots keep the title of the captured source.
@@ -260,12 +260,11 @@ the check and the write are one statement. Otherwise nothing is written. A draft
 exist and a draft owned by someone else both answer `404`. A malformed `work_id` is `404`.
 
 Draft-content `PUT` alone accepts bodies up to **8,388,608 bytes (8 MiB)**, including JSON
-framing, title and `expected_version`. An anonymous draft save returns `401` before the App reads
+framing and `expected_version`. An anonymous draft save returns `401` before the App reads
 its body. Draft tags retain Axum's default 2 MiB cap. Auth routes keep their own 32 KiB cap.
-The compact UTF-8 Web serializer needs at most 4,199,232 bytes for a canonical request,
-including the escaped 2 MiB source, an optional trimmed title of 200 NFC scalars and framing.
-Markdown omits the client title. Web trims the title as the domain already does, retaining the live input.
-Arbitrary extra whitespace, title padding or alternative escaping is accepted only within the
+The conservative compact UTF-8 JSON budget of 4,199,232 bytes still covers the escaped
+2 MiB source, fixed Markdown tag and framing. The old allowance for a separate title is
+unused. Web sends the source verbatim. Extra whitespace or alternative escaping must fit the
 cap. Oversize (declared length or chunked) and malformed bodies keep the existing error shape:
 `422 validation_failed`, `field: body`, `Cache-Control: no-store`, without changing durable
 content/version. This is not a smaller product-content limit or a global body-cap expansion.
