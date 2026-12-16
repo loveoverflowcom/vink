@@ -38,13 +38,13 @@ Screen #explore — khách tìm trong toàn thư viện công khai
     Region #tag-dock — Dạng bài, Chủ đề, Áp dụng
   Overlay #tag-picker — cùng bản chọn thử khi bộ lọc thu gọn
 
-Screen #tag-detail — /the/:slug, cùng giao diện danh sách
+Screen #tag-detail — /tags/:tagId/:slug (cũ /the/:slug → 301), cùng giao diện danh sách
   Region #tag-context — Về Khám phá, tên chuẩn, mô tả
   Region #tag-status — không tồn tại / ngừng dùng / kế nhiệm nếu server cung cấp
   Region #public-search — Tìm trong thẻ, GET giữ tag định danh
   Region #community-stream — kết quả + phân trang như trên
 
-Screen #reader — /tac-pham/:id
+Screen #reader — /w/:id/:slug (cũ /tac-pham/:id → 301)
   Region #reader-return — cùng q/tag/cursor/trang thẻ + neo tác phẩm
   Region #reader-header — title → WorkByline avatar 44px → link thẻ
   Region #reader-body — tối đa 42rem, giữ nguyên văn bản/khổ thơ
@@ -217,6 +217,4 @@ Request theo bước (ledger [`discovery-taxonomy-ledger.mjs`](../../../apps/vin
 | Chọn “Thơ” khi đang ở con | catalog 1, works 1 | phân giải slug 1, nhánh 1, works 1 |
 | Deep link con (document mới) | — | 0 đọc thẻ phía client |
 
-Đây là baseline của #756. Hai lượt đọc lặp khi đổi Dạng bài từ URL đang chọn con được xử lý ở
-[#740](https://github.com/loveoverflowcom/vink/issues/740). Ledger kiểm cả chuyển từ cha sang con
-đã tải, đổi Dạng bài và mở deep link mới ở hai mode SSR/hydrate và CSR.
+Đây là baseline của #756. [#790](https://github.com/loveoverflowcom/vink/pull/790) (#740) đã xử lý hai lượt đọc lặp khi đổi Dạng bài từ URL đang chọn con: cache nhánh chỉ dùng trong lần mở sheet hiện hành, mở lại đọc catalog/slug/nhánh hiện hành từ App, còn [`discovery-taxonomy-ledger.mjs`](../../../apps/vink-web/e2e/discovery-taxonomy-ledger.mjs) khẳng định mỗi lần đổi nhánh/Dạng bài chỉ phát 1 `works` ở cả SSR/hydrate và CSR. Số đo R14 trên cùng tập hợp bài: WASM Brotli 2.185.013 → 2.182.895 byte, median hydrate 50,65 → 49,80 ms.

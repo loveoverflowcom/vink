@@ -112,7 +112,7 @@ export async function taxonomyPlayground(page,args) {
     };
     const slug=(id)=>sql("SELECT slug FROM tags WHERE id='"+id+"'");
     const reader=async(present,absent)=>{
-      await page.goto(base+'/tac-pham/'+work);
+      await page.goto(base+'/w/'+work+'/mau-mua-tren-pho-cu');
       await page.waitFor(`document.querySelector('.vk-reader')?.dataset.revision==='${revision}'`,'real Reader');
       const text=await page.eval("document.querySelector('.vk-reader').textContent");
       for(const label of present)assert.ok(text.includes(label),label);

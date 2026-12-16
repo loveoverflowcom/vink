@@ -35,7 +35,7 @@ context = "../../product/requirements.md#13-phân-loại-tác-phẩm-tag"
 id = "TAG-FR-01"
 title = "Quyền quản lý danh mục thẻ"
 statement = "Một catalog chung cho mọi nguồn phân loại: tác giả, AI và Admin. Chỉ admin/operator có quyền catalog tạo và quản trị mục chuẩn; điểm vào đầu tiên là CLI có audit; quyền duyệt bài hay duyệt bình luận tự nó không cấp quyền catalog. Mỗi thẻ có danh tính bền vững, nhãn, slug, facet, vị trí trong cây, mô tả, trạng thái. Tác giả và AI chỉ chọn thẻ có sẵn; AI không đề xuất mục mới và chưa có hàng chờ đề xuất"
-implementation_scope = "Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md)). V2: core cây ở #735 ([V2](taxonomy-v2.md)); quyền catalog, CLI và schema ở #736"
+implementation_scope = "Pure decision + port; store ở #96; entrypoint curator (lệnh operator) và API ở #97 ([API](taxonomy-api.md)). V2: core cây ở #735 ([V2](taxonomy-v2.md)); quyền catalog, CLI và schema ở #736 ([catalog V2](taxonomy-v2-catalog.md))"
 source_note = "Q04, Q08, Q15, Q25 của [Epic #734](https://github.com/loveoverflowcom/vink/issues/734); thay câu “Catalog do curator quản” ngày 01/12/2026"
 
 [[section.requirement]]
@@ -123,7 +123,7 @@ id = "TAG-FR-14"
 title = "Lọc theo chủ đề gốc và con"
 statement = "Lọc theo một chủ đề gốc trả hợp của bài có gốc đó trực tiếp và bài có ít nhất một con hiệu lực của gốc đó; lọc theo con chỉ khớp chính con; mỗi tác phẩm một lần. Các bộ lọc độc lập, kể cả con khác, kết hợp bằng AND với nhau và với `q`; một gốc và con của chính nó rút về điều kiện con. Chỉ revision đang được publication owner cho đọc mới đóng góp vào danh sách, chip, số đếm nếu có và cursor; ẩn, thu hồi, xóa tác phẩm hoặc tài khoản ngăn phục vụ từ lần đọc server sau commit. Lọc tập đủ quyền trước sắp xếp và phân trang, giữ `published_at DESC, work_id ASC`; không mở Top 100 tác phẩm hay đổi bảng tác giả"
 acceptance = "Tác giả chọn Ký ức, AI gắn Tình mẹ thuộc Gia đình: lọc Gia đình trả bài đúng một lần, lọc Ký ức vẫn trả bài, Bàn viết vẫn chỉ ghi Ký ức"
-implementation_scope = "Ngữ nghĩa thuần: `Classification::matches` (#735); SQL đọc theo revision đang phục vụ, cursor, cache và `GET /works?tag=` ở #737 ([khám phá V2](taxonomy-v2-discovery.md)); `/the/:slug` trên Web ở #738"
+implementation_scope = "Ngữ nghĩa thuần: `Classification::matches` (#735); SQL đọc theo revision đang phục vụ, cursor, cache và `GET /works?tag=` ở #737 ([khám phá V2](taxonomy-v2-discovery.md)); `/tags/:tagId/:slug` (cũ `/the/:slug` → 301) và sheet hai cấp trên Web ở #738 ([LayoutSpec](tag-discovery-design.md))"
 source_note = "Q12, Q23 và các trường hợp biên “Xuất bản và xóa”, “URL, phân trang và chi phí” của Epic #734; nhận phần quyền đọc của HTG-04/05 (lịch sử)"
 
 [[section.requirement]]
@@ -446,7 +446,7 @@ limitations = "Kết quả mock/manual chỉ dùng trên scratch. REAL_AI=NOT_RU
 requirement_id = "TAG-FR-14"
 implemented_scope = "#738: sheet “Lọc thẻ” hai cấp trên Web (`discovery::branch::Selection` quyết định URL tối thiểu, dạng bài và nhánh độc lập, URL V1 giữ nguyên dạng AND), deep link con mở đúng nhánh qua phân giải slug, nhánh đọc theo cha ([LayoutSpec](tag-discovery-design.md)); core (#735): `Classification::matches`; #737: `filter_tags` rút gốc + con của nó về con, `DISCOVERY_SEARCH_SQL` lọc bằng các tập con không tương quan trước keyset (slot tác giả của snapshot bind; `add` của revision đang phục vụ cho con một danh tính qua `tags.parent_id`; nhóm merge do `filter_slots` mở rộng, `add` EXCEPT `exclude` theo con canonical); một snapshot đọc cho body, scope và ETag ([khám phá V2](taxonomy-v2-discovery.md))"
 issue_ownership = "#737 SQL, cursor, cache, phép đo; #738 sheet hai cấp và deep link trên Web; #740 nghiệm thu độc lập"
-limitations = "Nguồn shadow ở #739 chỉ dùng cho Playground; bộ lọc có chủ đề con chậm hơn 2–13 ms p50 trên máy dev ([số đo](taxonomy-v2-discovery.md#7-số-đo)); p95 production chờ #740"
+limitations = "Nguồn shadow ở #739 chỉ dùng cho Playground; bộ lọc có chủ đề con chậm hơn 2–13 ms p50 trên máy dev ([số đo](taxonomy-v2-discovery.md#7-số-đo)); qualification lab tại [#790](https://github.com/loveoverflowcom/vink/pull/790) đo p95 cha rộng 6,75→6,71 ms và AND ba thẻ 10,94→11,16 ms trên cùng corpus; p95 production chưa đo"
 
 [[implementation]]
 requirement_id = "TAG-FR-15"

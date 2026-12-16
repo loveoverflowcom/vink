@@ -74,10 +74,10 @@ và fence các ticket cũ để chúng không hồi sinh card đó.
 
 Ví dụ: tìm mưa → chọn Thơ (URL có q và một tag) → Trang tiếp → mở tác phẩm →
 Về Khám phá. Link về mang đủ q, tag, cursor và neo hàng. Nếu từ trang thẻ, from_tag chỉ mang
-slug để app xây /the/:slug; không có URL return tùy ý. Back/Forward/reload dùng cùng URL.
+slug để app xây `/tags/:tagId/:slug` (cũ `/the/:slug` → 301); không có URL return tùy ý. Back/Forward/reload dùng cùng URL.
 Khi hàng không còn, landmark kết quả có tên là focus fallback (#258). Đổi q hoặc thẻ bỏ cursor.
 
-Thẻ hiển thị trên card/reader là thẻ active của public snapshot từ provider. /the/:slug lấy
+Thẻ hiển thị trên card/reader là thẻ active của public snapshot từ provider. `/tags/:tagId/:slug` lấy
 nhãn/mô tả/trạng thái từ resolution cùng response discovery, không tự đoán từ slug.
 Alias/former name redirect tới slug canonical server cung cấp; thẻ unknown có SSR 404,
 retired có lời giải thích và link kế nhiệm chỉ khi server cung cấp. Không dựng tổng số giả;
