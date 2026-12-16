@@ -14,6 +14,21 @@ test('reject an animated flag, truncated RIFF and lossless substitution', () => 
   const lossless = Buffer.from(original); lossless.write('VP8L', lossless.indexOf('VP8 '));
   assert.throws(() => inspect(lossless), /static lossy/);
 });
+test('reject undeclared WebP and changes to the original design record', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vink-empty-inventory-'));
+  try {
+    cpSync(new URL('.', import.meta.url), dir, { recursive: true });
+    const extra = join(dir, 'extra.webp');
+    writeFileSync(extra, '');
+    assert.throws(() => verify(dir), /WebP inventory/);
+    rmSync(extra);
+    const path = join(dir, 'asset-manifest.json');
+    const doc = JSON.parse(readFileSync(path));
+    doc.status = 'APPROVED';
+    writeFileSync(path, JSON.stringify(doc));
+    assert.throws(() => verify(dir), /original #258 manifest/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 test('reject hash drift even when dimensions and chunks are still valid', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vink-empty-contract-'));
   try {

@@ -376,11 +376,28 @@ pub(crate) const AVATAR_MANIFEST: &str =
 
 #[derive(serde::Deserialize)]
 struct AvatarCatalogue {
+    sources: std::collections::BTreeMap<String, AvatarSource>,
     avatars: Vec<AvatarAsset>,
 }
 
 #[derive(serde::Deserialize)]
+struct AvatarSource {
+    reference: String,
+    sha256: String,
+    rights: String,
+    author: String,
+}
+
+#[derive(serde::Deserialize)]
+struct AvatarMaster {
+    reference: String,
+    sha256: String,
+}
+
+#[derive(serde::Deserialize)]
 struct AvatarAsset {
+    source: String,
+    master: AvatarMaster,
     id: String,
     revision: u64,
     selectable: bool,
@@ -390,6 +407,7 @@ struct AvatarAsset {
 
 #[derive(serde::Deserialize)]
 struct AvatarVariant {
+    height: u16,
     width: u16,
     file: String,
     bytes: usize,
@@ -403,8 +421,27 @@ pub(crate) fn avatar_files(root: &Path) -> Result<Vec<(String, String)>, String>
         fs::read(root.join(AVATAR_MANIFEST)).map_err(|e| format!("{AVATAR_MANIFEST}: {e}"))?;
     let doc: AvatarCatalogue = serde_json::from_slice(&doc).map_err(|e| e.to_string())?;
     let mut ids = BTreeSet::new();
+    let mut declared = BTreeSet::new();
     let mut files = Vec::new();
+    let digest = |s: &str| {
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    if doc.avatars.is_empty() {
+        return Err("empty avatar catalogue".into());
+    }
     for row in doc.avatars {
+        if !doc.sources.get(&row.source).is_some_and(|source| {
+            digest(&source.sha256)
+                && !source.reference.trim().is_empty()
+                && !source.rights.trim().is_empty()
+                && !source.author.trim().is_empty()
+        }) || row.master.reference.trim().is_empty()
+            || !digest(&row.master.sha256)
+        {
+            return Err(format!("invalid avatar provenance: {}", row.id));
+        }
         if row.id.len() > 64
             || !row.id.split('-').all(|part| {
                 !part.is_empty()
@@ -417,6 +454,7 @@ pub(crate) fn avatar_files(root: &Path) -> Result<Vec<(String, String)>, String>
         {
             return Err(format!("invalid or duplicate avatar ID: {}", row.id));
         }
+        declared.extend(row.variants.iter().map(|v| v.file.clone()));
         if !row.selectable && !row.retired {
             continue;
         }
@@ -447,10 +485,28 @@ pub(crate) fn avatar_files(root: &Path) -> Result<Vec<(String, String)>, String>
                     path.display()
                 ));
             }
+            if variant.height != width
+                || crate::ui_tokens::webp_dimensions(&data) != Some((width, width))
+            {
+                return Err(format!(
+                    "expected opaque {width}px VP8 WebP: {}",
+                    variant.file
+                ));
+            }
             files.push((
                 variant.file,
                 format!("_h/{}/avatars/{}-{width}.webp", variant.sha256, row.id),
             ));
+        }
+    }
+    let dir = root.join(AVATAR_DIR);
+    for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if entry.path().extension().is_some_and(|ext| ext == "webp")
+            && !declared.contains(name.to_string_lossy().as_ref())
+        {
+            return Err(format!("unlisted avatar: {}", entry.path().display()));
         }
     }
     Ok(files)
@@ -565,6 +621,41 @@ pub(crate) fn check_empty_artwork(root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn avatar_inventory_checks_provenance_and_actual_webp_even_after_rehash() {
+        use std::fs;
+        let fixture = tempfile::tempdir().unwrap();
+        let dir = fixture.path().join(AVATAR_DIR);
+        let manifest = fixture.path().join(AVATAR_MANIFEST);
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+        let mut doc: serde_json::Value =
+            serde_json::from_slice(&fs::read(root().join(AVATAR_MANIFEST)).unwrap()).unwrap();
+        doc["avatars"].as_array_mut().unwrap().truncate(1);
+        for v in doc["avatars"][0]["variants"].as_array().unwrap() {
+            let file = v["file"].as_str().unwrap();
+            fs::copy(root().join(AVATAR_DIR).join(file), dir.join(file)).unwrap();
+        }
+        let check = |doc: &serde_json::Value| {
+            fs::write(&manifest, doc.to_string()).unwrap();
+            avatar_files(fixture.path())
+        };
+        assert_eq!(check(&doc).unwrap().len(), 2);
+        let mut changed = doc.clone();
+        changed["avatars"][0]["source"] = "unknown".into();
+        assert!(check(&changed).unwrap_err().contains("provenance"));
+        fs::write(dir.join("extra.webp"), []).unwrap();
+        assert!(check(&doc).unwrap_err().contains("unlisted"));
+        fs::remove_file(dir.join("extra.webp")).unwrap();
+        let v = &mut doc["avatars"][0]["variants"][0];
+        let file = dir.join(v["file"].as_str().unwrap());
+        let mut bytes = fs::read(&file).unwrap();
+        bytes[26] ^= 1;
+        v["sha256"] = checks::sha256_hex(&bytes).into();
+        fs::write(file, bytes).unwrap();
+        assert!(check(&doc).unwrap_err().contains("VP8"));
+    }
+
     #[test]
     fn api_build_leaves_both_worker_and_ssr_off() {
         let cmd = binary_command(Artifact::App, true, true).unwrap();

@@ -1,5 +1,5 @@
 // Validate committed derivatives before copying them into the real app bundle.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve, basename, dirname, join } from 'node:path';
@@ -26,11 +26,19 @@ export function inspect(raw) {
 }
 
 export function verify(directory = dirname(fileURLToPath(import.meta.url))) {
-  const manifest = JSON.parse(readFileSync(join(directory, 'asset-manifest.json')));
+  // Original #258 design record. Runtime use cannot promote its acceptance status.
+  const source = readFileSync(join(directory, 'asset-manifest.json'));
+  assert.equal(createHash('sha256').update(source).digest('hex'),
+    '05c2780f11820e371e48c50d10ef35dac976f8182a715d4e94dfc0065d7b08f7', 'original #258 manifest');
+  const manifest = JSON.parse(source);
+  assert.deepEqual(readdirSync(directory).filter(name => /\.webp$/i.test(name)).sort(),
+    manifest.runtime_assets.map(asset => basename(asset.file)).sort(), 'WebP inventory');
   assert.deepEqual(manifest.runtime_assets.map(a => a.id), ['no-results', 'no-public-works', 'first-draft']);
   for (const asset of manifest.runtime_assets) {
     assert.equal(asset.file, `assets/vink-empty-${asset.id}.webp`);
-    const raw = readFileSync(join(directory, basename(asset.file)));
+    const path = join(directory, basename(asset.file));
+    assert.ok(lstatSync(path).isFile(), 'regular WebP file');
+    const raw = readFileSync(path);
     assert.ok(raw.length <= 30 * 1024, '30 KiB budget');
     assert.equal(raw.length, asset.bytes);
     assert.equal(createHash('sha256').update(raw).digest('hex'), asset.sha256, 'original supplied bytes');

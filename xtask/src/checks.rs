@@ -459,34 +459,19 @@ const MAX_TRACKED_BYTES: u64 = 1024 * 1024;
 /// (docs/README.md#quy-ước-lưu-trữ). Git history keeps what was removed.
 const FORBIDDEN_DIRS: [&str; 4] = ["evidence", "archive", "screenshots", "captures"];
 /// Binary, archive and raw-output kinds that need an owner with a provenance record.
-const HEAVY_EXTENSIONS: [&str; 33] = [
-    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tif", "tiff", "ico", "heic", "psd", "zip",
-    "gz", "tgz", "tar", "xz", "bz2", "7z", "rar", "log", "har", "trace", "mp4", "mov", "webm",
-    "pdf", "ttf", "otf", "woff", "woff2", "lottie", "wasm",
+const HEAVY_EXTENSIONS: [&str; 34] = [
+    "svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tif", "tiff", "ico", "heic", "psd",
+    "zip", "gz", "tgz", "tar", "xz", "bz2", "7z", "rar", "log", "har", "trace", "mp4", "mov",
+    "webm", "pdf", "ttf", "otf", "woff", "woff2", "lottie", "wasm",
 ];
 /// Runtime and build inputs allowed to carry those kinds, each with the record that pins it.
-const HEAVY_OWNERS: [(&str, &str); 6] = [
-    (
-        "apps/vink-web/assets/brand/",
-        "served logo, provenance.json",
-    ),
-    (
-        "apps/vink-web/assets/fonts/",
-        "served fonts, provenance.json",
-    ),
-    (
-        "apps/vink-web/assets/empty/",
-        "served empty artwork, asset-manifest.json",
-    ),
-    (
-        "apps/vink-web/assets/avatars/",
-        "served avatar WebP, avatar-catalogue/pilot-b-r1.json",
-    ),
-    (
-        "apps/vink-preview/cmp/fonts/",
-        "Desktop preview fonts, fonts provenance.json",
-    ),
-    ("packages/expressions/assets/", "Noto expressions, manifest"),
+const HEAVY_OWNERS: [(&str, &[&str]); 6] = [
+    ("apps/vink-web/assets/brand/", &["png", "svg"]),
+    ("apps/vink-web/assets/fonts/", &["woff2"]),
+    ("apps/vink-web/assets/empty/", &["webp"]),
+    ("apps/vink-web/assets/avatars/", &["webp"]),
+    ("apps/vink-preview/cmp/fonts/", &["ttf"]),
+    ("packages/expressions/assets/", &["svg"]),
 ];
 
 /// Keep generated evidence, archives and oversized files out of Git.
@@ -534,9 +519,15 @@ fn hygiene_problems(files: &[(String, u64)]) -> Vec<String> {
             .unwrap_or_default()
             .to_ascii_lowercase();
         if HEAVY_EXTENSIONS.contains(&extension.as_str())
-            && !HEAVY_OWNERS
-                .iter()
-                .any(|(owner, _)| name.starts_with(owner))
+            && !HEAVY_OWNERS.iter().any(|(owner, formats)| {
+                name.strip_prefix(owner).is_some_and(|file| {
+                    !file.contains('/')
+                        && formats.contains(&extension.as_str())
+                        && path
+                            .extension()
+                            .is_some_and(|ext| ext == extension.as_str())
+                })
+            })
         {
             problems.push(format!(
                 "{name}: `.{extension}` files need a runtime/build owner with provenance (xtask HEAVY_OWNERS)"
@@ -881,6 +872,7 @@ fn fonts(root: &Path, problems: &mut Vec<String>) {
         ("packages/ui-system/leptos/style/tokens.css", "url(\"fonts/"),
         ("apps/vink-web/src/lib.rs", "\"/pkg/fonts/"),
     ];
+    let mut referenced = std::collections::BTreeSet::new();
     for (file, prefix) in consumers {
         let text = read(&root.join(file)).unwrap_or_default();
         for (number, line) in text.lines().enumerate() {
@@ -891,12 +883,18 @@ fn fonts(root: &Path, problems: &mut Vec<String>) {
                 .split(['"', ')'])
                 .next()
                 .unwrap_or_default();
+            referenced.insert(name.to_owned());
             if !recorded(name) {
                 problems.push(format!(
                     "{file}:{}: font `{name}` is not a recorded asset",
                     number + 1
                 ));
             }
+        }
+    }
+    for name in files.into_iter().flat_map(|map| map.keys()) {
+        if !referenced.contains(name) {
+            eprintln!("warning: {FONTS_DIR}/{name}: no font URL found in Web CSS or shell");
         }
     }
 }
@@ -1247,6 +1245,24 @@ mod tests {
             broken(&mut Default::default(), &file, "missing.md"),
             Some("missing.md".into())
         );
+    }
+
+    #[test]
+    fn asset_owners_only_accept_their_runtime_formats() {
+        for path in [
+            "brand/mark.webp",
+            "empty/art.png",
+            "avatars/a.svg",
+            "fonts/other.ttf",
+            "empty/sub/art.webp",
+            "avatars/a.WEBP",
+            "other.svg",
+        ] {
+            assert_eq!(
+                hygiene_problems(&[(format!("apps/vink-web/assets/{path}"), 42)]).len(),
+                1
+            );
+        }
     }
 
     #[test]

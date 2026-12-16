@@ -1,7 +1,7 @@
 // Offline-only ingestion validation and deterministic Rust/CMP projections of the manifest.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
@@ -9,7 +9,7 @@ const directory = dirname(fileURLToPath(import.meta.url));
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const cp = text => [...text].map(c => c.codePointAt(0).toString(16)).join('-');
 
-export function validate(manifest, readAsset) {
+export function validate(manifest, readAsset, inventory) {
   assert.equal(manifest.schema_version, 1);
   assert.match(manifest.catalog_version, /^noto-pilot-\d+$/);
   assert.match(manifest.static_source.revision, /^[a-f0-9]{40}$/);
@@ -70,6 +70,7 @@ export function validate(manifest, readAsset) {
     }
   }
   assert.equal(sha256(manifest.assets.map(a => `${a.animation.file}:${a.animation.sha256}`).join('\n')), manifest.animation_source.snapshot_sha256);
+  if (inventory) assert.deepEqual(new Set(inventory), files, 'Noto inventory differs from catalogue');
   return manifest;
 }
 
@@ -80,7 +81,9 @@ function fixtures(manifest) {
 }
 
 export function generate(check = true) {
-  const manifest = validate(JSON.parse(readFileSync(join(directory, 'shared/catalog.json'), 'utf8')), name => readFileSync(join(directory, 'assets', name)));
+  const dir = join(directory, 'assets');
+  const manifest = validate(JSON.parse(readFileSync(join(directory, 'shared/catalog.json'), 'utf8')),
+    name => readFileSync(join(dir, name)), readdirSync(dir).filter(name => /\.(svg|json)$/i.test(name)));
   const q = JSON.stringify;
   const assets = manifest.assets;
   const vectors = fixtures(manifest);
