@@ -7,10 +7,11 @@ Gradle project riêng (single root `packages/ui-system/cmp`), không phụ thu�
 | Gradle | 8.14.3 (wrapper + `distributionSha256Sum`) | `org.gradle.java.installations.auto-download=false` |
 | JDK | 17+ của máy | Không tự tải toolchain |
 | Kotlin | 2.4.21 | `kotlin("multiplatform")`, compose compiler plugin cùng phiên bản |
-| Compose Multiplatform | 1.13.0 | Stable mới nhất trên Maven Central (plugin, `runtime`, `foundation`, `ui`) |
-| Material 3 Multiplatform | 1.13.0 | Stable mới nhất trên Maven Central (đồng bộ Jetpack M3 1.5.0); dùng qua `libs.compose.material3` |
-| AndroidX Activity Compose | 1.13.0 | Nâng từ `1.10.1`; một pin `libs.androidx.activity.compose` dùng chung cho `:ui` (`androidMain`) và `:androidDiagnostic` (`minCompileSdk=36`, `minAndroidGradlePluginVersion=8.9.1`, `minSdk=23`) |
-| AndroidX Compose UI Test JUnit4 | 1.13.1 | Nâng từ `1.9.0` trong `:androidDiagnostic` qua `libs.androidx.compose.ui.test.junit4` |
+| Compose Multiplatform | 1.13.0 | [Plugin](https://repo.maven.apache.org/maven2/org/jetbrains/compose/compose-gradle-plugin/maven-metadata.xml) giữ 1.13.0, cùng `runtime`, `foundation`, `ui` qua `libs.plugins.compose.multiplatform` |
+| Material 3 Multiplatform | 1.13.0 | [Giữ 1.13.0](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml) (đồng bộ Jetpack M3 1.5.0); dùng qua `libs.compose.material3` |
+| AndroidX Activity Compose | 1.13.0 | [Nâng từ 1.10.1](https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/maven-metadata.xml), một pin `libs.androidx.activity.compose` dùng chung cho `:ui` (`androidMain`) và `:androidDiagnostic` (`minCompileSdk=36`, `minAndroidGradlePluginVersion=8.9.1`, `minSdk=23`) |
+| AndroidX Compose UI Test JUnit4 | 1.13.1 | [Nâng từ 1.9.0](https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4/maven-metadata.xml) trong `:androidDiagnostic` qua `libs.androidx.compose.ui.test.junit4` |
+| [JetBrains Markdown](https://repo.maven.apache.org/maven2/org/jetbrains/markdown/maven-metadata.xml) | 0.7.18 | Mới, chỉ `:shared` dùng AST CommonMark cho Reader qua `libs.jetbrains.markdown` |
 | AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36, `minSdk` 24 |
 
 **Ghi nhận tương thích Android AAR metadata (`AC-02` #1053, kiểm 16/12/2026):**
