@@ -573,7 +573,10 @@ const DISCUSSION_REGION_CLASS: &str = "vk-discussion flex flex-wrap items-center
 
 #[component]
 fn LinkedComment(work_id: String, comment: String) -> impl IntoView {
-    let show_all = format!("/tac-pham/{work_id}#feedback-heading");
+    let show_all = format!(
+        "{}#feedback-heading",
+        crate::routes::Page::Work.href(&work_id, None)
+    );
     #[cfg(feature = "browser")]
     let anchor = format!("comment-{comment}");
     #[cfg(feature = "browser")]

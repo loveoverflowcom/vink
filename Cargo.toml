@@ -6,6 +6,7 @@ members = [
     "apps/vink-web",
     "packages/expressions",
     "packages/markdown-text",
+    "packages/public-url",
     "packages/read-lifecycle",
     "packages/store-postgres",
     "packages/ui-system/leptos",

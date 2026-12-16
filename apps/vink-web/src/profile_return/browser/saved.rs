@@ -117,8 +117,10 @@ pub(crate) fn focus_return(path: &str, scope: Option<String>) {
         }
         if let Some((row, node)) = row.and_then(|r| {
             let node = document().get_element_by_id(&anchor(&path, &r.work))?;
-            (node.get_attribute("href") == Some(format!("/tac-pham/{}", r.work)))
-                .then_some((r, node))
+            (node
+                .get_attribute("href")
+                .is_some_and(|h| h.starts_with(&format!("/w/{}/", r.work))))
+            .then_some((r, node))
         }) {
             let opts = web_sys::ScrollToOptions::new();
             opts.set_top(node.get_bounding_client_rect().top() - row.top);

@@ -1426,7 +1426,7 @@ async function conditionalPublicReads(page) {
       await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, `utility hydration before ${round} client read`);
       const nav = await page.eval(`innerWidth < 760`) ? '.vk-ui-bottom-nav a[href="/"]' : '#navigation-primary a[href="/"]';
       await page.click(nav);
-      await page.waitFor(`location.pathname === '/' && document.querySelector('.vk-public-row a[href="/tac-pham/${SAMPLE_WORK}"]')`, `${round} client read renders the real public row`);
+      await page.waitFor(`location.pathname === '/' && document.querySelector('.vk-public-row a[href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"]')`, `${round} client read renders the real public row`);
     }
     // What fetch() hands the application on a revalidated read.
     const seen = [];
@@ -1545,14 +1545,15 @@ async function cacheFirstPublicReads(page, note) {
       watch.disconnect();
       return { ms: Math.round(realNow() - start), loading: window.__sawLoading };
     })()`);
-    const ROWS = `location.pathname === '/' && document.querySelector('.vk-public-row a[href="/tac-pham/${SAMPLE_WORK}"]')`;
+    const ROWS = `location.pathname === '/' && document.querySelector('.vk-public-row a[href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"]')`;
     note('initial-client-discovery');
     const first = await timed(nav, ROWS);
     check(count(worksPath) === 1 && first.loading, `a first client visit fetches once and shows its loading state (${first.ms} ms to rows)`);
     await page.click('.vk-public-row__link');
     await page.waitFor(`document.querySelector('.vk-reader')?.dataset.revision === '${original.revision_id}'`, 'reader by client navigation');
     note('fresh-client-return');
-    const back = await timed('#reader-return', ROWS);
+    // A retained row has an ID-only link until the public title is verified again.
+    const back = await timed('#reader-return', ROWS.replace('/mau-mua-tren-pho-cu', ''));
     await sleep(300);
     check(count(worksPath) === 1 && !back.loading, `returning within the stale threshold renders the snapshot at once with no request and no loading state (${back.ms} ms to rows)`);
     console.log(`  ..  time to rows: first client visit ${first.ms} ms (network), return ${back.ms} ms (tab snapshot)`);
@@ -1791,7 +1792,7 @@ async function cacheFirstPublicReads(page, note) {
     fixtures.set(worksPath, 'hold');
     await page.click('[data-panel] a');
     await page.waitFor(`location.pathname === '/' && document.querySelector('#public-collection')`, 'Explore after removal');
-    check(await page.eval(`!document.querySelector('a[href^="/tac-pham/${SAMPLE_WORK}"]')`), 'the removed work’s card is dropped from the tab snapshot while the list revalidates');
+    check(await page.eval(`!document.querySelector('a[href^="/w/${SAMPLE_WORK}"]')`), 'the removed work’s card is dropped from the tab snapshot while the list revalidates');
     const deadline = Date.now() + 10000;
     while (!held.length && Date.now() < deadline) await sleep(50);
     check(held.length === 1, 'returning with a stale list sends one revalidation');
@@ -1800,7 +1801,7 @@ async function cacheFirstPublicReads(page, note) {
     fixtures.delete(readerPath);
     note('origin-recovers-list', 'release held request to App');
     await page.send('Fetch.continueRequest', { requestId: held.pop() });
-    await page.waitFor(`document.querySelector('a[href^="/tac-pham/${SAMPLE_WORK}"]')`, 'origin list restores the card');
+    await page.waitFor(`document.querySelector('a[href^="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"]')`, 'origin list restores the card');
     check(true, 'the origin’s list, not the derived preview, decides membership once it answers');
     await page.click('.vk-public-row__link');
     await page.waitFor(`document.querySelector('.vk-reader')?.dataset.revision === '${original.revision_id}'`, 're-publication recovers without permanent tombstone');
@@ -1862,23 +1863,23 @@ async function serverHtml() {
   const homeHtml = await home.text();
   check(home.status === 200 && homeHtml.includes('<title>Khám phá — Vink</title>') && homeHtml.includes('1 tác phẩm') && homeHtml.includes('vk-public-row__link'), 'Explore HTML contains its finite public collection and actual inventory before JavaScript');
   check(homeHtml.match(/class="vk-brand"/g)?.length === 1 && !homeHtml.includes('vk-ui-top-bar') && !homeHtml.includes('vk-ui-rail__brand'), 'SSR places exactly one brand on Explore and omits empty shell chrome');
-  check(homeHtml.includes(`href="/tac-pham/${SAMPLE_WORK}"`) && !homeHtml.includes(DRAFT_ONLY_LINE), 'Explore uses real reader links and excludes private draft text');
+  check(homeHtml.includes(`href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && !homeHtml.includes(DRAFT_ONLY_LINE), 'Explore uses real reader links and excludes private draft text');
   for (const query of ['mua tren pho cu', 'TÁC GIẢ MẪU'.normalize('NFD')]) {
     const response = await fetch(`${args.base}/?q=${encodeURIComponent(query)}`);
     const filtered = await response.text();
-    check(response.status === 200 && filtered.includes(`href="/tac-pham/${SAMPLE_WORK}?q=`) && !filtered.includes(DRAFT_ONLY_LINE), 'SSR finds the public title or author before JavaScript without exposing a draft');
+    check(response.status === 200 && filtered.includes(`href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu?q=`) && !filtered.includes(DRAFT_ONLY_LINE), 'SSR finds the public title or author before JavaScript without exposing a draft');
     const canonical = filtered.match(/<link\b(?=[^>]*\brel="canonical")[^>]*>/)?.[0];
     check(canonical?.includes(`href="${args.base}/?q=`), 'Explore canonical carries the public query context');
   }
   const noResults = await fetch(`${args.base}/?q=khong-co-tac-pham-nay`);
   const noResultsHtml = await noResults.text();
   check(noResults.status === 200 && noResultsHtml.includes('data-testid="public-no-results"') && !noResultsHtml.includes('data-testid="public-empty"'), 'SSR distinguishes a filtered miss from an empty public collection');
-  const reader = await fetch(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+  const reader = await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
   const html = await reader.text();
   check(reader.status === 200, 'reader responds 200');
   check(html.includes(PUBLISHED_LINE) && html.includes(INDENTED_LINE), 'reader HTML contains the published text');
   const canonicalTag = html.match(/<link\b(?=[^>]*\brel="canonical")[^>]*>/)?.[0];
-  check(canonicalTag?.includes(`href="${args.base}/tac-pham/${SAMPLE_WORK}"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng,"'), 'reader HTML has exact title, description and canonical link');
+  check(canonicalTag?.includes(`href="${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng,"'), 'reader HTML has exact title, description and canonical link');
   check(!html.includes(DRAFT_ONLY_LINE), 'reader HTML and hydration payload exclude the private draft');
   const desk = await (await fetch(`${args.base}/desk/${SAMPLE_WORK}`)).text();
   check(!desk.includes(DRAFT_ONLY_LINE), 'desk HTML is a shell without draft text');
@@ -1908,7 +1909,7 @@ async function serverHtml() {
   });
   check(updated.status === 200, 'a private sample draft is really saved in the scratch PostgreSQL database');
   const publicAfter = await (await fetch(`${args.base}/api/v1/works/${SAMPLE_WORK}/publication`)).json();
-  const afterHtml = await (await fetch(`${args.base}/tac-pham/${SAMPLE_WORK}`)).text();
+  const afterHtml = await (await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`)).text();
   const afterHome = await (await fetch(args.base)).text();
   check(JSON.stringify(publicAfter) === JSON.stringify(publicBefore) && afterHtml.includes(PUBLISHED_LINE), 'saving the draft leaves the public API snapshot and SSR text unchanged');
   check([JSON.stringify(publicAfter), afterHtml, afterHome].every(text => !text.includes(privateTitle) && !text.includes(DRAFT_ONLY_LINE)), 'private edits stay out of public DTOs, HTML and hydration data');
@@ -2518,7 +2519,7 @@ async function accountAppearance(page) {
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft') && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists across client route to /desk');
   await page.reload();
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference survives reload on /desk');
-  await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+  await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, '150% preference persists to reader route');
   await page.click(RAIL_ME);
   await page.waitFor(`location.pathname === '/me' && document.documentElement.dataset.text === '150' && getComputedStyle(document.documentElement).fontSize === '24px'`, 'returning to /me preserves Lớn (150%)');
@@ -3529,7 +3530,7 @@ async function timestampPresentation(parent) {
 }
 
 async function checkTimestampPresentation(page) {
-  const path = `${args.base}/tac-pham/${SAMPLE_WORK}`;
+  const path = `${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`;
   const selected = ".vk-work-byline__date time";
   const html = await (await fetch(path)).text();
   check(/<time[^>]*datetime="[^"]+"[^>]*>[^<]*UTC/.test(html), 'SSR gives a UTC label for the provider instant');
@@ -3539,7 +3540,7 @@ async function checkTimestampPresentation(page) {
     check(await page.eval(`document.querySelector('${selected}').textContent.includes('UTC')`), 'no-JS Reader keeps its labelled UTC time');
   } finally { await page.send('Emulation.setScriptExecutionDisabled', {value:false}); }
   const setup = await page.send('Page.addScriptToEvaluateOnNewDocument', {source:`{
-    if (location.pathname.startsWith('/tac-pham/')) {
+    if (location.pathname.startsWith('/w/')) {
       const observer = new MutationObserver(() => {
         const t = document.querySelector('.vk-work-byline__date time');
         if (t?.textContent.endsWith(' UTC')) { window.firstTime=t; observer.disconnect(); }
@@ -5353,7 +5354,7 @@ async function readerRoutingAndPrivacy(page) {
   page.cdp.listeners.push(recordExpressionRequest);
   try {
     await page.send('Network.enable');
-    for (const route of ['/tac-pham/33333333-3333-4333-8333-333333333333', '/']) {
+    for (const route of ['/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu', '/']) {
       await page.goto(args.base + route);
       await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'hydrate product route');
     }
@@ -5377,7 +5378,7 @@ async function readerRoutingAndPrivacy(page) {
 
 async function readerRendering(page) {
   console.log('reader in the browser:');
-  await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+  await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'hydration');
   check(true, 'page hydrated');
   check(await page.eval(`document.querySelector('#navigation-primary a[href="/"]').getAttribute('aria-current') === 'page'`), 'reader belongs to the Khám phá destination');
@@ -5487,7 +5488,7 @@ async function editorPhase(page) {
   // The scoped caller creates its own Reader context. Legacy main already reached it.
   if (args.phase !== 'main') {
     await page.viewport(1440, 900);
-    await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+    await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
     await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'hydrated Reader before client navigation');
   }
   console.log('client navigation and draft creation:');
@@ -6798,7 +6799,7 @@ async function discussionReadingAndWrites(page) {
   console.log('D2T-03: anonymous SSR, local discussion writes and exact keyed reconciliation:');
   const endpoint = `${args.base}/api/v1/works/${SAMPLE_WORK}/discussion`;
   const wirePattern = `${args.base}/api/v1/works/*/discussion`;
-  await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+  await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
   await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#discussion-mode-toggle') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'local fixture discussion readiness');
   check(await page.eval(`!!document.querySelector('meta[name="vink-local-discussion-fixture"]') && document.querySelector('#feedback-region > .vk-discussion-load > .vk-discussion-fixture-note:last-child')?.textContent.includes('Định danh thử trên thiết bị này')`), 'fixture readiness is labelled at the foot of the region and supplied by the trusted host');
   check(await page.eval("!document.querySelector('#discussion-refresh, #own-comments-refresh, #discussion-read-retry, #own-comments-retry')"), 'authenticated healthy discussion has no manual reload control');
@@ -6933,7 +6934,7 @@ async function discussionReadingAndWrites(page) {
       const card = region.querySelector('[data-own-comment]').getBoundingClientRect();
       return Math.abs(card.top - head.bottom - parseFloat(getComputedStyle(region).rowGap)) <= 1;
     })()`), 'empty live regions leave only one grid gap above the first own item');
-    const publicHtml = await (await fetch(`${args.base}/tac-pham/${SAMPLE_WORK}`)).text();
+    const publicHtml = await (await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`)).text();
     check(!publicHtml.includes('D2T-03 [Mẫu] Đọc khổ thơ') && !publicHtml.includes('own_pending') && !publicHtml.includes('own_rejected'), 'public SSR and hydration payload exclude fixture viewer-private comments');
   } finally {
     await page.send('Fetch.disable');
@@ -7146,8 +7147,8 @@ async function discussionReadingAndWrites(page) {
   try {
     // Client navigation exercises the 300ms static skeleton and initial resource error cleanly.
     await page.goto(`${args.base}/`);
-    await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('a[href="/tac-pham/${SAMPLE_WORK}"]')`, 'reader link for initial-read failure');
-    await page.click(`a[href="/tac-pham/${SAMPLE_WORK}"]`);
+    await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('a[href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"]')`, 'reader link for initial-read failure');
+    await page.click(`a[href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"]`);
     const waitHeldDeadline = Date.now() + 5000;
     while (!heldInitialPublic && Date.now() < waitHeldDeadline) await sleep(20);
     check(!!heldInitialPublic, 'the first public GET is held before measuring the skeleton');
@@ -7533,7 +7534,7 @@ async function discussionReadingAndWrites(page) {
     check(await page.eval(`JSON.stringify([...document.querySelectorAll('#thread-${rootId} .vk-discussion-replies article')].map(row => row.id)) === ${JSON.stringify(JSON.stringify(chronological))}`),
       '#616 replies retain the public cursor order without a nested tier');
     currentFixture = { ...fixture, roots: [], next_cursor: null };
-    await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+    await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
     await page.waitFor(`document.querySelector('.vk-discussion-empty') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'authoritative empty discussion state');
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true' &&
       document.querySelector('.vk-discussion-empty')?.textContent.includes('Chưa có nhận xét công khai') &&
@@ -7583,7 +7584,12 @@ async function standaloneDiscussionReply(cdp) {
     // Only the discussion projection is supplied by the contract fixture. The
     // Reader, guest Session and Auth dialog run through the real standalone host.
     const release = await fabricate(page, 'GET', reads + '/public', 200, fixture);
-    await page.goto(`${args.base}/tac-pham/${SAMPLE_WORK}`);
+    const anchor = '#comment-' + rootId;
+    await page.goto(args.base + '/tac-pham/' + SAMPLE_WORK + anchor,
+      args.base + '/w/' + SAMPLE_WORK + '/mau-mua-tren-pho-cu' + anchor);
+    await page.waitFor(`document.activeElement?.id === ${JSON.stringify(anchor.slice(1))} &&
+      document.activeElement.getBoundingClientRect().top < innerHeight`,
+      'the legacy Reader fragment reaches the public comment after CSR mount');
     await page.waitFor(`document.querySelector('#reply-to-${rootId}') &&
       document.querySelector('#reader-auth')?.dataset.standing === 'anonymous'`, '#616 CSR loaded a guest reply target');
     await release();
@@ -8127,7 +8133,7 @@ try {
     await page.send('Emulation.setTimezoneOverride', {timezoneId:'Asia/Ho_Chi_Minh'});
     await page.send('Emulation.setEmulatedMedia', {features:[LIGHT_SYSTEM]});
     await page.send('Page.addScriptToEvaluateOnNewDocument', {source:"Date.now = () => Date.parse('2026-11-29T00:00:00Z')"});
-    await page.goto(args.base + '/tac-pham/' + SAMPLE_WORK);
+    await page.goto(args.base + '/w/' + SAMPLE_WORK + '/mau-mua-tren-pho-cu');
     const saved = "document.querySelector('#save-work')";
     await page.waitFor(saved + "?.hasAttribute('aria-pressed') && " + saved + ".getAttribute('aria-busy') !== 'true'", 'fixture membership');
     if (await page.eval(saved + ".getAttribute('aria-pressed') === 'false'")) {

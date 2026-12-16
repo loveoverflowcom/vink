@@ -218,22 +218,7 @@ fn render_profile(
                 str::to_owned,
             );
             let href = author.href.clone();
-            let query = use_query_map();
-            let canonical = move || {
-                let query = query.read();
-                let mut url = url::form_urlencoded::Serializer::new(String::new());
-                for key in ["cursor", super::collections::CURSOR] {
-                    if let Some(value) = query.get(key) {
-                        url.append_pair(key, &value);
-                    }
-                }
-                let params = url.finish();
-                crate::canonical_url(&if params.is_empty() {
-                    href.clone()
-                } else {
-                    format!("{href}?{params}")
-                })
-            };
+            let canonical = move || crate::canonical_url(&href);
             let name = author.pen_name.clone();
             return view! {
                 <Title text=format!("{} · Vink", author.pen_name) />
@@ -410,7 +395,7 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
         <li class="vk-profile-work">
             <h3 class="vk-public-row__title vk-profile-work__title">
                 <a class="vk-profile-work__link" id=format!("profile-work-{work_id}")
-                    data-profile-return="true" href=format!("/tac-pham/{work_id}")>{title}</a>
+                    data-profile-return="true" href=crate::routes::Page::Work.href(&work_id,Some(&title))>{title.clone()}</a>
             </h3>
             {meta}
             {excerpt}
@@ -758,8 +743,9 @@ mod tests {
             ("w-2", "Gió ngoài hiên"),
             ("w-3", long.as_str()),
         ] {
+            let path = crate::routes::Page::Work.href(id, Some(title));
             let link = format!(
-                "<a id=\"profile-work-{id}\" data-profile-return=\"true\" href=\"/tac-pham/{id}\" class=\"vk-profile-work__link\">{title}</a>"
+                "<a id=\"profile-work-{id}\" data-profile-return=\"true\" href=\"{path}\" class=\"vk-profile-work__link\">{title}</a>"
             );
             assert!(out.contains(&link), "{out}");
         }

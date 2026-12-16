@@ -89,7 +89,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
   if (!authorBase) throw new Error('missing --author-base for work views E2E');
   console.log('Epic #323 / #343 work views intake (real Chrome + real App/PG author & guest):');
 
-  const readerPath = `/tac-pham/${SAMPLE_WORK}`;
+  const readerPath = `/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`;
   const readerApiPath = `/api/v1/works/${SAMPLE_WORK}/reader`;
 
   // Capture strong ETag on public /reader before any view event.
@@ -522,7 +522,7 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
 
 export async function standaloneWorkViewCheck(page, { args, check }) {
   const base = args.base;
-  const path = `/tac-pham/${SAMPLE_WORK}`;
+  const path = `/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`;
   const ledger = attachViewLedger(page, base);
   try {
     // Wait after short visit (< 5s) -> 0 POSTs.

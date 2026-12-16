@@ -179,7 +179,7 @@ export async function submittedRevision(page, { check, request, author, reviewer
     verdict: document.querySelector('#submitted-verdict')?.textContent.trim(),
     spill: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))()`);
-  check(v2.note === 'Bản này đang công khai · Xem trang công khai' && v2.link === `/tac-pham/${work}` && !v2.privateLine && v2.verdict === 'Đã duyệt' && v2.spill <= 1,
+  check(v2.note === 'Bản này đang công khai · Xem trang công khai' && v2.link === `/w/${work}` && !v2.privateLine && v2.verdict === 'Đã duyệt' && v2.spill <= 1,
     `#1002 V2 banner: only the pointer revision says “đang công khai” and links to the Reader ${JSON.stringify(v2)}`);
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme='${theme}'`);

@@ -300,7 +300,7 @@ test('retirement returns 410 for old URLs and sensitive methods without redirect
   }
 });
 
-test('standalone documents work with the API offline and only API/probes reach origin', async () => {
+test('static standalone documents work offline while dynamic documents fail closed', async () => {
   const apiCalls = [];
   const serve = handler({ ...index, '/': {type:'text/html'} }, req => {
     apiCalls.push(new URL(req.url).pathname);
@@ -311,7 +311,7 @@ test('standalone documents work with the API offline and only API/probes reach o
     assert.equal([...req.headers].length, 0);
     return new Response(req.method === 'HEAD' ? null : 'SPA', {headers: {'content-type': 'text/html'}});
   } } };
-  for (const path of ['/', '/desk/123', '/@tacgia', '/tac-pham/123', '/duong-dan-la']) {
+  for (const path of ['/', '/desk/123', '/duong-dan-la']) {
     for (const method of ['GET', 'HEAD']) {
       const res = await send(serve, path, {method, headers: {accept: 'text/html', cookie: 'private'}}, bindings);
       assert.equal(res.status, 200);
@@ -330,6 +330,12 @@ test('standalone documents work with the API offline and only API/probes reach o
   assert.equal((await send(serve, '/api/v1/not-found', {}, bindings)).status, 502);
   assert.equal((await send(serve, '/health/ready', {}, bindings)).status, 502);
   assert.deepEqual(apiCalls, ['/api/v1/not-found', '/health/ready']);
+  for (const path of ['/@tacgia','/tac-pham/123']) {
+    const response = await send(serve,path,{headers:{accept:'text/html'}},bindings);
+    assert.equal(response.status,503);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.equal(response.headers.get('location'),null);
+  }
 });
 
 test('static groups stay at their content path and precompressed variants replace zone Brotli', async () => {
@@ -446,10 +452,10 @@ test('crawler documents reach App with either package and private headers stay o
         assert.match(response.headers.get('x-robots-tag'), /noindex/);
       }
     }
-    for (const path of ['/desk/edit', '/me', '/settings/privacy', '/notifications', '/@abc/da-luu', '/?mode=following', '/notifications/works/123/endorsers/abc', '/', '/tac-pham/123', '/@toi-nguyen']) {
+    for (const path of ['/desk/edit', '/me', '/settings/privacy', '/notifications', '/@abc/da-luu', '/?mode=following', '/notifications/works/123/endorsers/abc', '/']) {
       const response = await send(serve, path, {headers: {accept: 'text/html'}}, bindings);
       assert.equal(response.headers.get('x-robots-tag'),
-        ['/', '/tac-pham/123', '/@toi-nguyen'].includes(path) ? null : 'noindex, nofollow', path);
+        ['/'].includes(path) ? null : 'noindex, nofollow', path);
     }
   }
 });
@@ -523,4 +529,69 @@ test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and
     assert.equal(httpLegacy.headers.get('x-robots-tag'), 'noindex, nofollow');
     assert.equal(httpLegacy.headers.get('cache-control'), 'no-store');
   }
+});
+
+test('document probe combines host and path, omits credentials and rejects external destinations', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../../docs/architecture/canonical-urls-fixtures.json', import.meta.url)));
+  const bindings = {...env, ASSETS: {fetch: () => new Response('<head></head><body></body>', {headers:{'content-type':'text/html'}})}};
+  for (const {input,location} of fixture.reader_documents) {
+    for (const host of ['vink.forum','www.vink.forum']) for (const method of ['GET','HEAD']) {
+      let calls = 0;
+      const serve = handler({'/':{}}, req => {
+        calls++;
+        assert.equal(req.method,'HEAD');
+        assert.equal(req.headers.get('x-vink-document'),'1');
+        assert.equal(req.headers.get('cookie'),null);
+        assert.equal(req.headers.get('authorization'),null);
+        return new Response(null,location ? {status:301, headers:{location}} : {headers:{'x-vink-public-path':input}});
+      });
+      const res = await serve(new Request('https://' + host + input, {method, headers:{
+        cookie:'private',authorization:'private','CF-Connecting-IP':'192.0.2.1'
+      }}),bindings);
+      assert.equal(calls,1);
+      const target = host === 'vink.forum' ? location : 'https://vink.forum' + (location || input);
+      assert.equal(res.status,target ? 301 : 200);
+      assert.equal(res.headers.get('location'),target);
+      assert.equal(res.headers.get('cache-control'),'no-store');
+      const html=await res.text();
+      if (method==='HEAD' || target) assert.equal(html,'');
+      else {
+        assert.equal(html.match(/rel="canonical"/g).length,1);
+        assert.ok(html.includes('property="og:url" content="https://vink.forum'+input+'"'));
+      }
+    }
+  }
+  const path = fixture.reader_documents[0].input;
+  for (const location of ['//other.example','https://other.example','/w/abc/..','/@a/%2f%2fother.example']) {
+    const serve=handler({'/':{}},()=>new Response(null,{status:301,headers:{location}}));
+    const res=await send(serve,path,{},bindings);
+    assert.equal(res.status,503);
+    assert.equal(res.headers.get('location'),null);
+  }
+  for (const status of [200,403,404,410,503]) {
+    const serve=handler({'/':{}},()=>new Response(null,{status}));
+    const res=await send(serve,path,{},bindings);
+    assert.equal(res.status,status);
+    assert.equal(res.headers.get('location'),null);
+    assert.match(res.headers.get('x-robots-tag'),/noindex/);
+    assert.doesNotMatch(await res.text(),/canonical|og:url|mau-mua/);
+  }
+});
+
+test('public document normalization never redirects foreign hosts, API calls or writes', async () => {
+  let probes = 0;
+  const serve = handler({'/':{}}, () => { probes++; throw Error('unexpected origin request'); });
+  const path = '/w/33333333-3333-4333-8333-333333333333';
+  for (const [host, route, method, status] of [
+    ['https://foreign.example', path, 'GET', 404],
+    ['https://www.vink.forum', '/api/v1/works', 'GET', 404],
+    ['http://vink.forum', '/api/v1/works', 'HEAD', 404],
+    ['https://www.vink.forum', path, 'POST', 405],
+    ['https://vink.forum', path, 'POST', 405],
+  ]) {
+    const response = await serve(new Request(host + route, {method, headers:{'CF-Connecting-IP':'192.0.2.1'}}), env);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('location'), null);
+  }
+  assert.equal(probes, 0);
 });

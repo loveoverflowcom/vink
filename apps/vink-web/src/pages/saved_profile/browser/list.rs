@@ -543,14 +543,14 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                             view! {
                                 <h3 class="vk-public-row__title m-0 wrap-anywhere">
                                     <a id=format!("saved-open-{work}") class="vk-public-row__link"
-                                        href=format!("/tac-pham/{work}") on:click=move |event| {
+                                        href=crate::routes::Page::Work.href(&work,Some(&title)) on:click=move |event| {
                                             if super::super::super::is_primary_link_click(&event)
                                                 && let Some(actor) = list.scope()
                                             {
                                                 let pages = state.with_untracked(|list| list.chain.pages);
                                                 remember_return(&list.path.get_value(), &actor.scope, &work, pages);
                                             }
-                                        }>{title}</a>
+                                        }>{title.clone()}</a>
                                 </h3>
                                 <p class="vk-public-row__byline vk-saved-byline">
                                     <vink_ui::Avatar name=initials.unwrap_or_default() image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />

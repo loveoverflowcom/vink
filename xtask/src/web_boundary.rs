@@ -10,8 +10,13 @@ const ADMIN_APP: &str = "apps/vink-admin-web";
 
 const APPROVED_ROUTES: &[&str] = &[
     "/",
+    "/tags/:tagId/:slug",
     "/the/:slug",
+    "/w/:id",
+    "/w/:id/:slug",
     "/tac-pham/:id",
+    "/collections/:id",
+    "/collections/:id/:slug",
     "/bo-suu-tap/:id",
     "/desk",
     "/desk/collections",
@@ -28,7 +33,9 @@ const APPROVED_ROUTES: &[&str] = &[
     "/settings/account/delete",
     "/settings/privacy",
     "/:author",
+    "/:author/followers",
     "/:author/nguoi-theo-doi",
+    "/:author/following",
     "/:author/dang-theo-doi",
     "/:author/da-luu",
 ];

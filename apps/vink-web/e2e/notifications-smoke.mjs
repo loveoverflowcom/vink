@@ -1008,7 +1008,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await eventually(() => held.get('read'), 'Read command');
   check(latest(read).body.group_id === clicked.group_id && latest(read).body.observed_group_version === clicked.group_version,
     'AC-03 Read submits the displayed group/version');
-  await page.waitFor(`location.pathname === '/tac-pham/${clicked.target.work_id}' && !document.body.textContent.includes('${privateTitle}')`, 'typed Reader destination before Read receipt');
+  await page.waitFor(`location.pathname === '/w/${clicked.target.work_id}' && !document.body.textContent.includes('${privateTitle}')`, 'typed Reader destination before Read receipt');
   check(await page.eval("window.readStartedAt === '/'"), 'AC-03 Read starts before navigation even when the destination is unavailable');
   await held.get('read')();
 
@@ -1140,7 +1140,7 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   await checkBottomNavigation(page, '/desk', 'Bàn viết 320/200/Dark');
   check(await page.eval(`!document.querySelector('main [href="/notifications"]')`),
     '#608 Desk has one Notifications entry in the visible shell');
-  await page.goto(`${args.base}/tac-pham/${work}`);
+  await page.goto(`${args.base}/w/${work}/mau-mua-tren-pho-cu`);
   await page.waitFor(`${mounted} && ${visible(mobile)}`, 'Reader with eligible navigation');
   await checkBottomNavigation(page, '/', 'Reader mobile belongs to Khám phá');
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });

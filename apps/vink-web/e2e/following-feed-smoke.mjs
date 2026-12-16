@@ -462,7 +462,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   const enter = async () => {
     await page.eval(`${q(selector)}.focus()`);
     await page.key('Enter');
-    await page.waitFor(`location.pathname === '/tac-pham/${anchor}' && ${q('#reader-paper')}`, 'keyboard WorkCard opens real Reader');
+    await page.waitFor(`location.pathname.startsWith('/w/${anchor}/') && ${q('#reader-paper')}`, 'keyboard WorkCard opens real Reader');
   };
   await enter();
   check(await page.eval(`${q('#reader-return')}.getAttribute('href') === '${FEED}#work-${anchor}'`),
@@ -548,7 +548,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.eval("document.documentElement.style.fontSize = ''");
   await page.viewport(1280, 900);
   await page.eval('history.forward()');
-  await page.waitFor(`location.pathname === '/tac-pham/${anchor}' &&
+  await page.waitFor(`location.pathname.startsWith('/w/${anchor}/') &&
     document.body.textContent.includes('Không tìm thấy trang này.') && !${q('#reader-paper')}`, 'Forward cannot read a withdrawn work');
   await page.eval('history.back()');
   await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'second Back re-establishes live head');
@@ -630,7 +630,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   console.log('  #355 natural persisted pageshow:', await page.eval("sessionStorage.getItem('fixture-feed-bfcache') === 'hit'"));
 
   await page.click(deepTitle);
-  await page.waitFor(`location.pathname === '/tac-pham/${deep}' && ${q('#reader-paper')}`, 'open Reader from the deep Feed entry');
+  await page.waitFor(`location.pathname.startsWith('/w/${deep}/') && ${q('#reader-paper')}`, 'open Reader from the deep Feed entry');
   const readerHistory = await page.send('Page.getNavigationHistory');
   const deepFeedEntry = readerHistory.entries[readerHistory.currentIndex - 1];
   check(new URL(deepFeedEntry.url).hash === '#work-' + deep, 'the original Feed entry owns its work hint');
@@ -642,7 +642,7 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.waitFor(`${ROWS}===12 && ${q(workLink)}`, 'an independent Feed entry starts at the first page');
   const newest = await page.eval("document.querySelector('#following-cards > li').dataset.workId");
   await page.click(workLink);
-  await page.waitFor(`location.pathname === '/tac-pham/${newest}' && ${q('#reader-paper')}`,
+  await page.waitFor(`location.pathname.startsWith('/w/${newest}/') && ${q('#reader-paper')}`,
     'a different Feed entry opens another Reader');
   await page.send('Page.navigateToHistoryEntry', {entryId: deepFeedEntry.id});
   await page.waitFor(`document.activeElement === ${q(deepTitle)}`,

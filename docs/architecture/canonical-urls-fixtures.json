@@ -468,6 +468,11 @@
     { "url": "/tac-pham/123/tham/abc", "private": true }
   ],
   "nav_destinations": [
+    {"path": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu", "destination": "explore", "inbox_page": false, "editor_context": false},
+    {"path": "/collections/33333333-3333-4333-8333-333333333333/bo-suu-tap", "destination": "explore", "inbox_page": false, "editor_context": false},
+    {"path": "/tags/33333333-3333-4333-8333-333333333333/ma", "destination": "explore", "inbox_page": false, "editor_context": false},
+    {"path": "/@an-nhien/followers", "destination": "explore", "inbox_page": false, "editor_context": false},
+    {"path": "/@an-nhien/following", "destination": "explore", "inbox_page": false, "editor_context": false},
     { "path": "/", "destination": "explore", "inbox_page": false, "editor_context": false },
     { "path": "/tac-pham/33333333-3333-4333-8333-333333333333", "destination": "explore", "inbox_page": false, "editor_context": false },
     { "path": "/bo-suu-tap/33333333-3333-4333-8333-333333333333", "destination": "explore", "inbox_page": false, "editor_context": false },
@@ -497,6 +502,12 @@
     { "path": "/settings/unknown", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/desk/abc/extra", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/kiem-duyet", "destination": null, "inbox_page": false, "editor_context": false }
+  ],
+  "reader_documents": [
+    {"input": "/tac-pham/33333333-3333-4333-8333-333333333333", "id": "33333333-3333-4333-8333-333333333333", "location": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"},
+    {"input": "/w/33333333-3333-4333-8333-333333333333", "id": "33333333-3333-4333-8333-333333333333", "location": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"},
+    {"input": "/w/33333333-3333-4333-8333-333333333333/ten-cu/", "id": "33333333-3333-4333-8333-333333333333", "location": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"},
+    {"input": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu", "id": "33333333-3333-4333-8333-333333333333", "location": null}
   ],
   "slug_vectors": [
     { "input": "Đêm — ở Huế!", "fallback": "work", "expected": "dem-o-hue" },

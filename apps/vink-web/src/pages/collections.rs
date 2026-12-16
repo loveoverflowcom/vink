@@ -211,7 +211,7 @@ fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
                     let id = summary.collection_id;
                     let name = summary.name;
                     let items = collection.members.items;
-                    let canonical = crate::canonical_url(&page_href(&format!("/bo-suu-tap/{id}"), "", requested.1.as_deref()));
+                    let canonical = crate::canonical_url(&crate::routes::Page::Collection.href(&id,Some(&name)));
                     let description = summary.description.clone().filter(|s| !s.trim().is_empty())
                         .unwrap_or_else(|| format!("Bộ sưu tập {name} trên Vink."));
                     view! {
@@ -232,7 +232,7 @@ fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
                             } else {
                                 view! { <ol class="vk-collections__items">
                                     {items.into_iter().map(|item| {
-                                        let href = work_href(&item.work_id, Some(&id));
+                                        let href = work_href(&item.work_id,Some(&item.title), Some(&id));
                                         view! { <li><Link href variant=LinkVariant::Standalone class:vk-collections__work-link=true>{item.title}</Link></li> }
                                     }).collect_view()}
                                 </ol> }.into_any()
@@ -355,7 +355,7 @@ fn page_href(path: &str, search: &str, next: Option<&str>) -> String {
         ),
     );
     if let Some(next) = next {
-        query.append_pair(CURSOR, next);
+        query.append_pair(CANONICAL_CURSOR, next);
     }
     let query = query.finish();
     if query.is_empty() {
@@ -393,7 +393,7 @@ fn ListingItem(listing: Listing) -> impl IntoView {
             <Avatar name=summary.name.clone() identity_key=summary.collection_id.clone()
                 size=AvatarSize::List kind=AvatarKind::Collection decorative=true />
             <div class="vk-collections__listing-body">
-                <Link href=collection_href(&summary.collection_id) variant=LinkVariant::Standalone>{summary.name}</Link>
+                <Link href=crate::routes::Page::Collection.href(&summary.collection_id,Some(&summary.name)) variant=LinkVariant::Standalone>{summary.name}</Link>
                 {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
                 <p class="vk-muted">{count_label(listing.readable_count)}</p>
             </div>
@@ -407,15 +407,15 @@ fn ReaderSequence(context: ReadingContext) -> impl IntoView {
     let previous = context
         .previous_work_id
         .as_deref()
-        .map(|work| work_href(work, Some(id)));
+        .map(|work| work_href(work, None, Some(id)));
     let next = context
         .next_work_id
         .as_deref()
-        .map(|work| work_href(work, Some(id)));
+        .map(|work| work_href(work, None, Some(id)));
     view! {
         <nav class="vk-collections vk-collections--region vk-collections__context" aria-labelledby="reader-collection-title" data-testid="collection-reader-context">
             <h2 id="reader-collection-title" class="vk-ui-heading">
-                <Link href=collection_href(id) variant=LinkVariant::Standalone>{context.summary.name}</Link>
+                <Link href=crate::routes::Page::Collection.href(id,Some(&context.summary.name)) variant=LinkVariant::Standalone>{context.summary.name}</Link>
             </h2>
             <p class="vk-muted">{format!("Bài {} / {}", context.position, context.readable_count)}</p>
             <div class="vk-collections__actions">
@@ -430,14 +430,10 @@ fn count_label(count: usize) -> String {
     format!("{count} tác phẩm")
 }
 
-fn collection_href(id: &str) -> String {
-    format!("/bo-suu-tap/{}", encode(id))
-}
-
-fn work_href(work: &str, collection: Option<&str>) -> String {
-    let mut path = format!("/tac-pham/{}", encode(work));
+fn work_href(work: &str, title: Option<&str>, collection: Option<&str>) -> String {
+    let mut path = crate::routes::Page::Work.href(work, title);
     if let Some(id) = collection {
-        path.push_str(&format!("?{CONTEXT}={}", encode(id)));
+        path.push_str(&format!("?{CANONICAL_CONTEXT}={}", encode(id)));
     }
     path
 }
@@ -451,7 +447,7 @@ mod tests {
         let search = "?bo-suu-tap=old-private&trang-bo-suu-tap=expired&q=m%C6%B0a&cursor=works";
         assert_eq!(
             page_href("/tac-pham/work", search, Some("opaque&token")),
-            "/tac-pham/work?q=m%C6%B0a&cursor=works&trang-bo-suu-tap=opaque%26token"
+            "/tac-pham/work?q=m%C6%B0a&cursor=works&collection-cursor=opaque%26token"
         );
         assert_eq!(
             page_href("/tac-pham/work", search, None),

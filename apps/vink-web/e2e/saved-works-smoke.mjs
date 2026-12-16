@@ -9,7 +9,7 @@ import { savedProfileJourney, savedProfilePrivacy } from './saved-profile-smoke.
 import { savedProfileLifecycle } from './saved-profile-lifecycle.mjs';
 
 const WORK = '33333333-3333-4333-8333-333333333333';
-const HERE = `/tac-pham/${WORK}`;
+const HERE = `/w/${WORK}/mau-mua-tren-pho-cu`;
 const STATE = `/api/v1/me/saved-works/${WORK}`;
 const SAVE = '#save-work';
 const DIALOG = '#reader-auth';

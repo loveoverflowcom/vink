@@ -573,7 +573,7 @@ export async function authWeb(page, { args, check, openPage }) {
 
 async function beginReaderLogoutHistory(page, base, check) {
   const work = '33333333-3333-4333-8333-333333333333';
-  const reader = '/tac-pham/' + work;
+  const reader = '/w/' + work + '/mau-mua-tren-pho-cu';
   const endpoint = '/api/v1/works/' + work + '/discussion/me';
   const privateText = 'Riêng B — nhận xét được đọc qua phiên thật';
   const ready = HYDRATED + " && !!document.querySelector('#reader-paper')";
@@ -685,7 +685,7 @@ async function discussionSessionRaces(other, ctx, mailA, mailB, openPage, check)
   const createdA = await post(other, textA);
   check(createdA.status === 201, 'Reader/Auth: A creates a real pending comment');
   const reader = await openPage();
-  await reader.goto(`${base}/tac-pham/${work}`);
+  await reader.goto(`${base}/w/${work}/mau-mua-tren-pho-cu`);
   const ownText = `(document.querySelector('#own-comments')?.textContent ?? '')`;
   const settled = `document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') !== 'true'`;
   await reader.waitFor(`${ownText}.includes(${JSON.stringify(textA)}) && ${settled}`, 'Reader: own A loaded');

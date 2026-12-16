@@ -10,6 +10,7 @@ mod catalog_tests;
 mod collections;
 mod conditional;
 pub mod contract;
+mod documents;
 mod drafts;
 mod error;
 mod feed;
@@ -439,7 +440,9 @@ fn routes(state: &AppState) -> Router<AppState> {
 fn request_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
     // Never log private query strings or the target of a private bookmark action.
     let path = request.uri().path();
-    let path = if path.starts_with("/api/v1/me/saved-works/") {
+    let path = if documents::candidate(path) {
+        "/{public_document}"
+    } else if path.starts_with("/api/v1/me/saved-works/") {
         "/api/v1/me/saved-works/{work_id}"
     } else if path.starts_with("/api/v1/moderation/reports/")
         || path.starts_with("/api/v1/staff/moderation/reports/")
@@ -458,6 +461,10 @@ pub use notifications::push_authority::start_push_authority;
 
 pub fn api_router(state: AppState) -> Router {
     routes(&state)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            documents::probe,
+        ))
         .layer(TraceLayer::new_for_http().make_span_with(request_span))
         .with_state(state)
 }
@@ -469,6 +476,10 @@ pub use api_router as router;
 pub fn router(state: AppState) -> Router {
     routes(&state)
         .merge(ssr::routes(&state))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            documents::render,
+        ))
         .layer(TraceLayer::new_for_http().make_span_with(request_span))
         .with_state(state)
 }

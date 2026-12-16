@@ -243,7 +243,7 @@ fn click(event: Event) {
     } else if link.pathname().starts_with("/@") {
         let heading = if matches!(
             link.pathname().split('/').nth(2),
-            Some("nguoi-theo-doi" | "dang-theo-doi")
+            Some("followers" | "following" | "nguoi-theo-doi" | "dang-theo-doi")
         ) {
             "relationship-title"
         } else {
@@ -423,9 +423,16 @@ pub(crate) fn mount_profile_navigation() {
                         | crate::routes::SETTINGS_ACCOUNT_PATH
                         | crate::routes::SETTINGS_ACCOUNT_DELETE_PATH
                         | PRIVACY_PATH
-                ) || ["/the/", "/tac-pham/", "/@"]
-                    .iter()
-                    .any(|p| path.starts_with(p)))
+                ) || [
+                    "/tags/",
+                    "/collections/",
+                    "/w/",
+                    "/the/",
+                    "/tac-pham/",
+                    "/@",
+                ]
+                .iter()
+                .any(|p| path.starts_with(p)))
             {
                 cancel();
                 parked.set(true);

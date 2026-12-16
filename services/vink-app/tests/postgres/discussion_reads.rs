@@ -667,7 +667,7 @@ async fn http_keeps_public_and_private_reads_apart(pool: PgPool) {
     }
 
     // Guest SSR of the reader page renders public facts only, whoever the request names.
-    let page = format!("/tac-pham/{work}");
+    let page = format!("/w/{work}/mau-mua-tren-pho-cu");
     let (status, _, html) = call(&app, "GET", &page, a, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(

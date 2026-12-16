@@ -18,7 +18,7 @@ async fn conditional_get(app: &Router, path: &str) -> (StatusCode, String) {
 }
 
 async fn assert_projection(app: &Router, published: bool) -> String {
-    let path = format!("/tac-pham/{}", dev_seed::SAMPLE_WORK);
+    let path = format!("/w/{}/mau-mua-tren-pho-cu", dev_seed::SAMPLE_WORK);
     let (status, xml) = conditional_get(app, "/sitemap-works.xml").await;
     assert_eq!(status, StatusCode::OK);
     assert!(xml.contains(&format!("<loc>{ORIGIN}/</loc>")));
@@ -27,6 +27,33 @@ async fn assert_projection(app: &Router, published: bool) -> String {
         published
     );
 
+    for method in ["GET", "HEAD"] {
+        let legacy = format!("/tac-pham/{}", dev_seed::SAMPLE_WORK);
+        let res = exchange(
+            app,
+            Request::builder()
+                .method(method)
+                .uri(legacy)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+        if published {
+            assert_eq!(res.status(), StatusCode::MOVED_PERMANENTLY);
+            assert_eq!(res.headers()[header::LOCATION], path);
+        } else {
+            assert_eq!(res.status(), StatusCode::OK);
+            assert!(!res.headers().contains_key(header::LOCATION));
+            assert!(!res.headers().contains_key("x-vink-public-path"));
+            assert!(
+                res.headers()["x-robots-tag"]
+                    .to_str()
+                    .unwrap()
+                    .contains("noindex")
+            );
+        }
+    }
     let (status, html) = conditional_get(app, &path).await;
     assert_eq!(status, StatusCode::OK);
     let head = html.split_once("</head>").unwrap().0;
@@ -111,4 +138,108 @@ async fn sitemap_tracks_moderation_withdrawal(pool: PgPool) {
     let reader = json(&reader);
     assert_eq!(reader["status"], "review_withdrawn");
     assert!(html.contains(reader["author_name"].as_str().unwrap()));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn sitemap_two_renames_use_only_the_approved_revision(pool: PgPool) {
+    let vink = seeded(&pool).await;
+    let app = app_router(&pool);
+    let work = sample_work();
+    let id = dev_seed::SAMPLE_WORK;
+    let mut previous = format!("/w/{id}/mau-mua-tren-pho-cu");
+    let mut generation = 2;
+    for (version, title, slug) in [
+        (1, "Đêm — ở Huế!", "dem-o-hue"),
+        (2, "Mưa đầu ngõ", "mua-dau-ngo"),
+    ] {
+        vink.save_draft(
+            author(),
+            save(work, version, title, doc(&[&["Một câu thơ mới."]])),
+        )
+        .await
+        .unwrap();
+        let snapshot = vink
+            .capture_snapshot(
+                author(),
+                work,
+                &format!("canonical-snapshot-{version}"),
+                version + 1,
+                1,
+            )
+            .await
+            .unwrap();
+        let request = vink
+            .request_public(
+                author(),
+                work,
+                &format!("canonical-submit-{version}"),
+                snapshot.revision_id,
+                generation,
+            )
+            .await
+            .unwrap();
+        generation = request.generation.get();
+        let (_, xml) = conditional_get(&app, "/sitemap-works.xml").await;
+        assert!(xml.contains(&previous) && !xml.contains(slug));
+        sqlx::query(
+            "UPDATE work_evaluation_jobs SET scenario='approve' WHERE work_id=$1 AND state='open'",
+        )
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(
+            vink_worker::evaluation_worker::EvaluationWorker::run_once(&pool, "canonical-test")
+                .await
+                .unwrap()
+        );
+        let target = format!("/w/{id}/{slug}");
+        for input in [
+            previous.clone(),
+            format!("/tac-pham/{id}"),
+            format!("/w/{id}"),
+            format!("/w/{id}/mau-mua-tren-pho-cu/"),
+            format!("/w/{id}/wrong/"),
+        ] {
+            for method in ["GET", "HEAD"] {
+                let response = exchange(
+                    &app,
+                    Request::builder()
+                        .method(method)
+                        .uri(format!(
+                            "{input}?q=mua&tag=ma&tag=mua&nhan-xet={id}&next=https://example.org"
+                        ))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await;
+                assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+                assert_eq!(
+                    response.headers()[header::LOCATION],
+                    format!("{target}?q=mua&tag=ma&tag=mua&comment={id}")
+                );
+            }
+        }
+        let foreign = exchange(
+            &app,
+            Request::get(format!("/w/{id}"))
+                .header(header::HOST, "outside.example")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
+        assert!(!foreign.headers().contains_key(header::LOCATION));
+        let (status, html) = conditional_get(&app, &target).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains(&format!("{ORIGIN}{target}")));
+        assert_eq!(html.matches("rel=\"canonical\"").count(), 1);
+        assert!(
+            conditional_get(&app, "/sitemap-works.xml")
+                .await
+                .1
+                .contains(&target)
+        );
+        previous = target;
+    }
 }

@@ -122,7 +122,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       if (row.querySelector('details, summary, [tabindex], [role=button]') || row.textContent.includes('Tùy chọn')) return false;
       const buttons = row.querySelectorAll('button');
       const review = buttons[0];
-      const noReaderLink = !row.querySelector('.vk-author-work__reader') && ![...links].some(a => a.pathname.startsWith('/tac-pham/') || a.textContent.trim()==='Đọc');
+      const noReaderLink = !row.querySelector('.vk-author-work__reader') && ![...links].some(a => a.pathname.startsWith('/w/') || a.pathname.startsWith('/tac-pham/') || a.textContent.trim()==='Đọc');
       if (workId === '${works[1].work_id}') return noReaderLink && buttons.length === 0;
       return noReaderLink && buttons.length === 1 && review.id === 'desk-review-trigger-' + workId &&
         review.classList.contains('vk-ui-button--text') &&

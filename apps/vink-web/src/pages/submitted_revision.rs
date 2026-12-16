@@ -343,7 +343,7 @@ fn SubmittedBanner(
             _ => PublicLine::Unknown,
         })
     });
-    let public_href = format!("/tac-pham/{work_id}");
+    let public_href = crate::routes::Page::Work.href(&work_id, None);
     let edit_href = crate::routes::desk_draft_href(&work_id);
     view! {
         <section id="submitted-banner" class="vk-submitted-banner" aria-labelledby="submitted-banner-title"

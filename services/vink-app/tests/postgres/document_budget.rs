@@ -579,6 +579,8 @@ async fn long_document_budget(pool: PgPool) {
             let public_ms = start.elapsed().as_secs_f64() * 1000.;
             let publication: vink_web::contract::Publication =
                 serde_json::from_str(&public).unwrap();
+            let reader_path =
+                vink_public_url::Page::Work.href(&work.to_string(), Some(&publication.title));
             let envelope = Envelope::from_origin(
                 PublicKey::Reader(work.to_string()),
                 &Snapshot::Publication(publication),
@@ -592,8 +594,7 @@ async fn long_document_budget(pool: PgPool) {
                 envelope_bytes <= vink_web::public_persistence::MAX_RECORD_BYTES
             );
             let start = Instant::now();
-            let (status, _, html) =
-                call(&app, "GET", &format!("/tac-pham/{work}"), None, None, None).await;
+            let (status, _, html) = call(&app, "GET", &reader_path, None, None, None).await;
             assert_eq!(status, StatusCode::OK);
             let ssr_ms = start.elapsed().as_secs_f64() * 1000.;
             let (_, _, ack) = call(
@@ -610,7 +611,7 @@ async fn long_document_budget(pool: PgPool) {
                 "publication_json_bytes":public.len(),"publication_router_ms":public_ms,"ssr_html_bytes":html.len(),
                 "ssr_router_ms":ssr_ms,"cache_envelope_bytes":envelope_bytes,"cache_record_accepted":envelope.encode().is_some(),
                 "stale_http_result":json(&ack)["error"]["code"]}));
-            browser.push(json!({"case":name,"work_id":work.to_string(),"document":doc}));
+            browser.push(json!({"case":name,"work_id":work.to_string(),"reader_path":reader_path,"document":doc}));
             fixtures.push((name, Document::parse(raw).unwrap().to_data()));
             // Write partial evidence after every case so an interrupted browser does not erase PG evidence.
             write_json(
@@ -870,7 +871,11 @@ async fn reader_long_document_budget(pool: PgPool) {
             "{name}: conditional read 304"
         );
 
-        let ssr_path = format!("/tac-pham/{work}");
+        let projection: serde_json::Value = serde_json::from_slice(&api_body_bytes).unwrap();
+        let ssr_path = vink_public_url::Page::Work.href(
+            &work.to_string(),
+            Some(projection["title"].as_str().unwrap()),
+        );
         let mut ssr_samples_ms = Vec::with_capacity(5);
         let mut ssr_html_bytes = 0usize;
         for _ in 0..5 {
@@ -896,6 +901,7 @@ async fn reader_long_document_budget(pool: PgPool) {
             "case": name,
             "category": category,
             "work_id": work.to_string(),
+            "reader_path": ssr_path,
             "revision_id": captured.revision_id.to_string(),
             "title": title,
             "document": doc,

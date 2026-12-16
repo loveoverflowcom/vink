@@ -33,7 +33,7 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
   };
   page.cdp.listeners.push(listener);
   try {
-    await page.goto(args.base+'/tac-pham/'+workId);
+    await page.goto(args.base+'/w/'+workId+'/mau-mua-tren-pho-cu');
     await page.waitFor("document.querySelector('#reader-auth')?.dataset.standing==='active' && document.querySelector('#root-composer-format')",'member Reader ready');
     await open(root);
     const toolbar='.vk-compact-field:has(#root-composer) [data-format-action=';
@@ -171,7 +171,7 @@ export async function delayedCommentImport(page,{args,check,workId}) {
   const editor='#root-composer';
   const path='/pkg/vink-editor.js';
   await page.send('Network.clearBrowserCache');
-  await page.goto(args.base+'/tac-pham/'+workId);
+  await page.goto(args.base+'/w/'+workId+'/mau-mua-tren-pho-cu');
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#root-composer-format')",'cold textarea hydrated');
   const pending=await holdAnswer(page,'GET',path);
   await engage(page, editor);
@@ -184,7 +184,7 @@ export async function delayedCommentImport(page,{args,check,workId}) {
   check(await page.eval("document.activeElement.id==='root-composer' && document.activeElement.value==='mưa' && !document.querySelector('[data-vink-editor=comment]')"),'late runtime preserves focused native IME and committed text');
   await page.goto('about:blank');
   await page.send('Network.clearBrowserCache');
-  await page.goto(args.base+'/tac-pham/'+workId);
+  await page.goto(args.base+'/w/'+workId+'/mau-mua-tren-pho-cu');
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('#root-composer-format')",'fresh document after prior editing session');
   const failed=await holdAnswer(page,'GET',path);
   await engage(page, editor); await page.click(editor+'-format'); await failed.held(); await failed.finish(true);
@@ -201,7 +201,7 @@ export async function commentFormatState(page, {args, check}) {
   const italic = group + ' [data-format-action=italic] button';
   const link = group + ' [data-format-action=link] button';
   await page.viewport(390, 844);
-  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.goto(args.base + '/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer')", 'format state Reader');
   const nativeLayout = () => page.eval(`(() => {
     const field = document.querySelector('${root}'), aa = document.querySelector('${root}-format'),
@@ -360,7 +360,7 @@ export async function commentFormatState(page, {args, check}) {
 
 // Focused lifecycle probe: real Reader, committed CDP input, no performance benchmark.
 export async function commentLifecycle(page, {args, check}) {
-  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.goto(args.base + '/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('[id^=reply-to-]')", 'fresh Reader reply');
   const rootId = await page.eval("document.querySelector('[id^=reply-to-]').id.slice('reply-to-'.length)");
   const reply = '#reply-composer-' + rootId;
@@ -404,7 +404,7 @@ export async function commentLifecycle(page, {args, check}) {
 // Reduced viewport approximates available space with an on-screen keyboard; it is not an OS keyboard.
 export async function commentKeyboardViewport(page, {args, check}) {
   await page.viewport(320, 440);
-  await page.goto(args.base + '/tac-pham/33333333-3333-4333-8333-333333333333');
+  await page.goto(args.base + '/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu');
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#root-composer-format')", 'Reader for reduced viewport');
   await page.eval("document.documentElement.style.fontSize='200%'");
   await engage(page, '#root-composer');

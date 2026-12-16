@@ -45,7 +45,7 @@ export async function nativeAuthorMetrics(owner, reader, {base, check}) {
     'guest and other native account cannot read the author’s metric');
   const ack = await holdAnswer(reader, 'POST', api + '/views');
   const { identifier } = await observeVisit(reader);
-  await reader.goto(base + '/tac-pham/' + work);
+  await reader.goto(base + '/w/' + work + '/mau-mua-tren-pho-cu');
   await reader.send('Page.removeScriptToEvaluateOnNewDocument', {identifier});
   await reader.waitFor("Boolean(document.querySelector('.vk-document'))", 'member text before intake');
   check(await ack.held() === 204, 'member intake committed before delivery of its ACK');
@@ -84,12 +84,12 @@ export async function nativeAuthorMetrics(owner, reader, {base, check}) {
   const oldVisit = captureRequest(reader, 'POST', `/api/v1/works/${sample}/views`);
   const hiddenVisit = captureRequest(reader, 'POST', api + '/views');
   try {
-    await reader.goto(base + '/tac-pham/' + sample);
+    await reader.goto(base + '/w/' + sample + '/mau-mua-tren-pho-cu');
     await reader.waitFor("Boolean(document.querySelector('.vk-document'))", 'first WorkId body');
     const documentStart = await reader.eval('performance.timeOrigin');
     await reader.eval(`(() => {
       const link = document.createElement('a');
-      link.href = '/tac-pham/${work}';
+      link.href = '/w/${work}/mau-mua-tren-pho-cu';
       document.body.append(link);
       link.click();
       link.remove();

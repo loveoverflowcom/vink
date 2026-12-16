@@ -219,9 +219,18 @@ pub struct ExploreContext {
     pub scope: Option<SearchScope>,
     pub query: ExploreQuery,
     pub tag_page: Option<String>,
+    #[serde(default)]
+    pub tag_document: Option<(String, String)>,
 }
 
 impl ExploreContext {
+    pub fn tag_path(&self, slug: &str) -> String {
+        self.tag_document.as_ref().map_or_else(
+            || tag_href(slug),
+            |(id, title)| crate::routes::Page::Tag.href(id, Some(title)),
+        )
+    }
+
     pub fn href(&self, work: Option<&str>) -> String {
         let mut query = self.query.clone();
         let base = match &self.tag_page {
@@ -229,7 +238,7 @@ impl ExploreContext {
                 query
                     .tags
                     .retain(|tag| requested_slug(tag) != requested_slug(slug));
-                format!("/the/{}", encode(slug))
+                self.tag_path(slug)
             }
             None => "/".into(),
         };
@@ -245,15 +254,16 @@ impl ExploreContext {
         href
     }
     /// Carry the public work search back to its own results and anchor.
-    pub fn reader_href(&self, id: &str) -> String {
+    pub fn reader_href(&self, id: &str, title: Option<&str>) -> String {
+        let path = crate::routes::Page::Work.href(id, title);
         if self.mode == ExploreMode::Following && self.scope.is_none() {
-            return format!("/tac-pham/{}?mode=following", encode(id));
+            return format!("{path}?mode=following");
         }
         let mut query = self.route_query(&self.query);
         if let Some(slug) = &self.tag_page {
             push_param(&mut query, &format!("from_tag={}", encode(slug)));
         }
-        format!("/tac-pham/{}{query}", encode(id))
+        format!("{path}{query}")
     }
 
     fn route_query(&self, query: &ExploreQuery) -> String {
@@ -291,6 +301,7 @@ impl ExploreContext {
             mode: self.mode,
             scope: self.scope,
             query: self.query.canonical(list),
+            tag_document: self.tag_document.clone(),
             tag_page,
         }
     }
@@ -318,15 +329,17 @@ mod tests {
                 vec!["ky-uc".into(), "tho".into()],
                 Some("opaque+/?".into()),
             ),
+            tag_document: None,
             tag_page: Some("tho".into()),
         };
         assert_eq!(
             context.href(None),
             "/the/tho?q=%C4%90%20%26%20100%25%20%2B%20%23&tag=ky-uc&cursor=opaque%2B%2F%3F"
         );
-        assert!(context.reader_href("id").ends_with("&from_tag=tho"));
+        assert!(context.reader_href("id", None).ends_with("&from_tag=tho"));
         assert!(context.href(Some("id")).ends_with("#work-id"));
         let hostile = ExploreContext {
+            tag_document: None,
             tag_page: Some("//outside/a?x=y".into()),
             ..context
         };
@@ -344,6 +357,7 @@ mod tests {
             mode: ExploreMode::Following,
             scope: Some(SearchScope::Works),
             query: ExploreQuery::new("Mưa & nắng".into(), vec!["tho".into()], Some("w+".into())),
+            tag_document: None,
             tag_page: None,
         };
         assert_eq!(
@@ -352,7 +366,7 @@ mod tests {
         );
         assert!(
             context
-                .reader_href("id")
+                .reader_href("id", None)
                 .contains("cursor=w%2B&search=works")
         );
         assert_eq!(
@@ -372,10 +386,11 @@ mod tests {
             mode: ExploreMode::from_param(Some("following")),
             scope: None,
             query: ExploreQuery::new("mưa".into(), vec!["tho".into()], Some("opaque".into())),
+            tag_document: None,
             tag_page: Some("tho".into()),
         };
         assert_eq!(context.href(Some("abc")), "/?mode=following#work-abc");
-        assert_eq!(context.reader_href("abc"), "/tac-pham/abc?mode=following");
+        assert_eq!(context.reader_href("abc", None), "/w/abc?mode=following");
     }
 
     #[test]
@@ -504,6 +519,7 @@ mod tests {
             mode: ExploreMode::Works,
             scope: None,
             query: ExploreQuery::new(String::new(), vec![raw.clone()], None),
+            tag_document: None,
             tag_page: Some(raw.clone()),
         };
         let list = WorkList {

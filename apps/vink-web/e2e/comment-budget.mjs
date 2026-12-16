@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 
-const path = '/tac-pham/33333333-3333-4333-8333-333333333333';
+const path = '/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu';
 const native = '#root-composer';
 const rich = '[data-vink-editor="comment"] .cm-content';
 const activation = '#root-composer-format';

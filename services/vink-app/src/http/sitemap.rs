@@ -9,23 +9,24 @@ use axum::{
     routing::get,
 };
 use std::fmt::Write;
+use vink_public_url::{Page, encode_segment};
 
 const XML: &str = "application/xml; charset=utf-8";
 const NS: &str = "http://www.sitemaps.org/schemas/sitemap/0.9";
 const MAX_URLS: usize = 50_000;
-const SECTIONS: [(SitemapSection, &str, &str); 4] = [
-    (Works, "/sitemap-works.xml", "/tac-pham/"),
-    (Profiles, "/sitemap-profiles.xml", "/@"),
-    (Tags, "/sitemap-tags.xml", "/the/"),
-    (Collections, "/sitemap-collections.xml", "/bo-suu-tap/"),
+const SECTIONS: [(SitemapSection, &str); 4] = [
+    (Works, "/sitemap-works.xml"),
+    (Profiles, "/sitemap-profiles.xml"),
+    (Tags, "/sitemap-tags.xml"),
+    (Collections, "/sitemap-collections.xml"),
 ];
 
 pub(super) fn routes() -> Router<AppState> {
     let mut router = Router::new()
         .route("/robots.txt", get(robots))
         .route("/sitemap.xml", get(index));
-    for (section, path, prefix) in SECTIONS {
-        router = router.route(path, get(move |State(state)| page(state, section, prefix)));
+    for (section, path) in SECTIONS {
+        router = router.route(path, get(move |State(state)| page(state, section)));
     }
     router
 }
@@ -66,7 +67,7 @@ fn xml_origin(state: &AppState) -> String {
 async fn index(State(state): State<AppState>) -> Response {
     let origin = xml_origin(&state);
     let mut xml = xml_start("sitemapindex");
-    for (section, path, _) in SECTIONS {
+    for (section, path) in SECTIONS {
         if !matches!(section, Works) {
             match state.vink.store().sitemap_keys(section, 1).await {
                 Ok(keys) if keys.is_empty() => continue,
@@ -80,7 +81,7 @@ async fn index(State(state): State<AppState>) -> Response {
     document(XML, xml)
 }
 
-async fn page(state: AppState, section: SitemapSection, prefix: &str) -> Response {
+async fn page(state: AppState, section: SitemapSection) -> Response {
     let origin = xml_origin(&state);
     let home = matches!(section, Works);
     let capacity = MAX_URLS - usize::from(home);
@@ -98,14 +99,17 @@ async fn page(state: AppState, section: SitemapSection, prefix: &str) -> Respons
         return (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, "no-store")]).into_response();
     }
     if keys.len() > capacity {
-        tracing::error!(prefix, "sitemap section needs subdivision");
+        tracing::error!("sitemap section needs subdivision");
         return unavailable();
     }
-    for key in keys {
-        // Slugs are canonical Unicode letters/digits separated by hyphens. Encode the
-        // URL component before embedding it in XML. UUIDs and handles use ASCII only.
-        let segment: String = form_urlencoded::byte_serialize(key.as_bytes()).collect();
-        writeln!(xml, "<url><loc>{origin}{prefix}{segment}</loc></url>").unwrap();
+    for (id, label) in keys {
+        let path = match section {
+            Works => Page::Work.href(&id, Some(&label)),
+            Collections => Page::Collection.href(&id, Some(&label)),
+            Tags => Page::Tag.href(&id, Some(&label)),
+            Profiles => format!("/@{}", encode_segment(&id)),
+        };
+        writeln!(xml, "<url><loc>{origin}{path}</loc></url>").unwrap();
     }
     xml.push_str("</urlset>\n");
     document(XML, xml)

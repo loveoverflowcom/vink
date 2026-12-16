@@ -4,7 +4,7 @@ mod desk;
 pub(crate) mod desk_review;
 mod discovery;
 mod work_deletion;
-pub use discovery::{Home, TagDetail};
+pub use discovery::{Home, PublicTagDetail, TagDetail};
 mod discussion;
 mod endorsement;
 pub(crate) mod follow;
@@ -349,7 +349,9 @@ fn PublicationContent(
     }
     let title_in_body = document.title_in_body();
     let body = document.render(&publication.title);
-    let canonical = canonical_url(&format!("/tac-pham/{}", publication.work_id));
+    let canonical = canonical_url(
+        &crate::routes::Page::Work.href(&publication.work_id, Some(&publication.title)),
+    );
     let creative_work = serde_json::json!({
         "@context": "https://schema.org", "@type": "CreativeWork",
         "name": publication.title, "url": canonical, "description": description,

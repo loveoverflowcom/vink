@@ -63,6 +63,10 @@ export async function productionEdge(page, { args, check }) {
       })()`), 'guest catalog is empty; Reader with a published work NOT_RUN');
     }
     if (route.startsWith('/tac-pham/')) {
+      check(await page.eval(`location.pathname.startsWith('/w/${reader}/') &&
+        document.querySelector('link[rel=canonical]')?.href === location.origin + location.pathname &&
+        document.querySelector('meta[property="og:url"]')?.content === location.origin + location.pathname`),
+        'legacy Reader opens its public canonical URL');
       check(await page.eval(`(async () => {
         const result = await fetch('/api/v1/works/${reader}/reader');
         if (!result.ok) return false;

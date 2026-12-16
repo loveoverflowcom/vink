@@ -230,6 +230,9 @@ impl PgStore {
             return Err(HandleError::OwnAlias);
         }
         let same = state.handle == command.handle;
+        if !same && !handle::available_for_assignment(&command.handle) {
+            return Err(HandleError::Invalid);
+        }
         let changes = handle::change(
             state.setup_complete,
             state.remaining_changes,

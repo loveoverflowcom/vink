@@ -3,7 +3,7 @@ import { captureRequest, hasPrivateNoStore, holdAnswer } from './auth-browser-ne
 import { matchesAXButton } from './visual-evidence.mjs';
 
 const WORK = '33333333-3333-4333-8333-333333333333';
-const READER = '/tac-pham/' + WORK;
+const READER = '/w/' + WORK + '/mau-mua-tren-pho-cu';
 const LIST = '/api/v1/me/saved-works';
 const PAIR = LIST + '/' + WORK;
 const NOT_FOUND = '[data-panel="error:not-found"]';

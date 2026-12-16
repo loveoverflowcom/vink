@@ -213,8 +213,13 @@ fn Chrome() -> impl IntoView {
             <main id="noi-dung" class="vk-main w-full [margin:0_auto]" tabindex="-1">
                 <Routes fallback=NotFound>
                     <Route path=path!("/") view=Home ssr=SsrMode::Async />
+                    <Route path=path!("/tags/:tagId/:slug") view=pages::PublicTagDetail ssr=SsrMode::Async />
                     <Route path=path!("/the/:slug") view=TagDetail ssr=SsrMode::Async />
+                    <Route path=path!("/w/:id") view=Reader ssr=SsrMode::Async />
+                    <Route path=path!("/w/:id/:slug") view=Reader ssr=SsrMode::Async />
                     <Route path=path!("/tac-pham/:id") view=Reader ssr=SsrMode::Async />
+                    <Route path=path!("/collections/:id") view=route_views::collection ssr=SsrMode::Async />
+                    <Route path=path!("/collections/:id/:slug") view=route_views::collection ssr=SsrMode::Async />
                     <Route path=path!("/bo-suu-tap/:id") view=route_views::collection ssr=SsrMode::Async />
                     <Route path=path!("/desk/collections") view=route_views::collections />
                     <Route path=path!("/desk") view=route_views::desk />
@@ -232,7 +237,9 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/settings/account/delete") view=route_views::account_deletion />
                     <Route path=path!("/settings/privacy") view=route_views::privacy />
                     <Route path=path!("/:author") view=route_views::author ssr=SsrMode::Async />
+                    <Route path=path!("/:author/followers") view=route_views::followers ssr=SsrMode::Async />
                     <Route path=path!("/:author/nguoi-theo-doi") view=route_views::followers ssr=SsrMode::Async />
+                    <Route path=path!("/:author/following") view=route_views::following ssr=SsrMode::Async />
                     <Route path=path!("/:author/dang-theo-doi") view=route_views::following ssr=SsrMode::Async />
                     <Route path=path!("/:author/da-luu") view=route_views::saved ssr=SsrMode::Async />
                 </Routes>
@@ -296,6 +303,12 @@ pub fn hydrate() {
 #[cfg(feature = "csr")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn mount() {
+    // Before the first reactive render, release the verified pre-JS head to leptos_meta.
+    for selector in ["link[data-vink-document]", "meta[data-vink-document]"] {
+        while let Ok(Some(node)) = document().query_selector(selector) {
+            node.remove();
+        }
+    }
     console_error_panic_hook::set_once();
     leptos::mount::mount_to_body(App);
 }

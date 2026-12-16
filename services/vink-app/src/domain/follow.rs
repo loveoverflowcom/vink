@@ -118,6 +118,7 @@ pub enum FollowDirection {
 }
 
 impl FollowDirection {
+    /// HTTP v1 hrefs remain readable by N−1. The Web presenter upgrades them after validation.
     pub const fn web_segment(self) -> &'static str {
         match self {
             Self::Followers => "nguoi-theo-doi",
@@ -134,8 +135,8 @@ impl FollowDirection {
 
     pub fn parse_web(raw: &str) -> Option<Self> {
         match raw {
-            "nguoi-theo-doi" => Some(Self::Followers),
-            "dang-theo-doi" => Some(Self::Following),
+            "nguoi-theo-doi" | "followers" => Some(Self::Followers),
+            "dang-theo-doi" | "following" => Some(Self::Following),
             _ => None,
         }
     }

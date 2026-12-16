@@ -13,10 +13,13 @@ pub enum FollowDirection {
 
 impl FollowDirection {
     pub const fn web_segment(self) -> &'static str {
-        match self {
-            Self::Followers => "nguoi-theo-doi",
-            Self::Following => "dang-theo-doi",
-        }
+        self.api_segment()
+    }
+
+    pub fn canonical_href(self, raw: &str) -> Option<String> {
+        let (name, suffix) = raw.strip_prefix("/@")?.split_once('/')?;
+        (valid_canonical_handle(name) && Self::parse_web(suffix) == Some(self))
+            .then(|| format!("/@{name}/{}", self.web_segment()))
     }
 
     pub const fn api_segment(self) -> &'static str {
@@ -28,8 +31,8 @@ impl FollowDirection {
 
     pub fn parse_web(raw: &str) -> Option<Self> {
         match raw {
-            "nguoi-theo-doi" => Some(Self::Followers),
-            "dang-theo-doi" => Some(Self::Following),
+            "nguoi-theo-doi" | "followers" => Some(Self::Followers),
+            "dang-theo-doi" | "following" => Some(Self::Following),
             _ => None,
         }
     }
@@ -49,7 +52,9 @@ pub fn valid_canonical_handle(raw: &str) -> bool {
 fn valid_relation_href<'a>(raw: &'a str, segment: &str) -> Option<&'a str> {
     let rest = raw.strip_prefix("/@")?;
     let (handle, suffix) = rest.split_once('/')?;
-    (suffix == segment && valid_canonical_handle(handle)).then_some(raw)
+    (FollowDirection::parse_web(suffix).is_some_and(|d| d.web_segment() == segment)
+        && valid_canonical_handle(handle))
+    .then_some(raw)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,6 +282,67 @@ impl From<PublicRelationshipList> for AuthorRelationshipsLoad {
                 Self::Restart { author, direction }
             }
             PublicRelationshipList::Alias { href } => Self::Alias { href },
+        }
+    }
+}
+
+#[cfg(test)]
+mod public_href_tests {
+    use super::*;
+
+    #[test]
+    fn old_and_new_projections_preserve_direction_and_privacy() {
+        for (followers, following) in [
+            ("nguoi-theo-doi", "dang-theo-doi"),
+            ("followers", "following"),
+        ] {
+            let own = OwnRelationshipsSummary {
+                followers_count: 1,
+                following_count: 1,
+                following_visibility: None,
+                followers_href: format!("/@me/{followers}"),
+                following_href: format!("/@me/{following}"),
+            };
+            let mut public = PublicRelationships {
+                followers_count: Some(1),
+                following_count: Some(1),
+                followers_href: Some(own.followers_href.clone()),
+                following_href: Some(own.following_href.clone()),
+            };
+            for href in [public.valid_followers_href(), own.valid_followers_href()] {
+                assert_eq!(
+                    FollowDirection::Followers
+                        .canonical_href(href.unwrap())
+                        .as_deref(),
+                    Some("/@me/followers")
+                );
+                assert_eq!(
+                    FollowDirection::Following.canonical_href(href.unwrap()),
+                    None
+                );
+            }
+            for href in [public.valid_following_href(), own.valid_following_href()] {
+                assert_eq!(
+                    FollowDirection::Following
+                        .canonical_href(href.unwrap())
+                        .as_deref(),
+                    Some("/@me/following")
+                );
+                assert_eq!(
+                    FollowDirection::Followers.canonical_href(href.unwrap()),
+                    None
+                );
+            }
+            public.following_count = None;
+            assert_eq!(public.valid_following_href(), None);
+        }
+        for bad in [
+            "https://outside.example/@me/followers",
+            "/@a--b/followers",
+            "/@a/followers?next=//outside",
+            "/@a/followers/",
+        ] {
+            assert_eq!(FollowDirection::Followers.canonical_href(bad), None);
         }
     }
 }

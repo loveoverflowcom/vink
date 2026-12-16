@@ -4355,6 +4355,7 @@ dependencies = [
  "leptos",
  "leptos_axum",
  "leptos_router",
+ "percent-encoding",
  "proptest",
  "prost",
  "serde",
@@ -4374,6 +4375,7 @@ dependencies = [
  "vink-app-core",
  "vink-app-runtime",
  "vink-markdown-text",
+ "vink-public-url",
  "vink-store-postgres",
  "vink-web",
  "vink-worker",
@@ -4518,6 +4520,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vink-public-url"
+version = "0.1.0"
+dependencies = [
+ "percent-encoding",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "vink-read-lifecycle"
 version = "0.1.0"
 
@@ -4584,6 +4594,7 @@ dependencies = [
  "vink-intl",
  "vink-markdown-text",
  "vink-patterns",
+ "vink-public-url",
  "vink-read-lifecycle",
  "vink-ui",
  "vink-web-auth",

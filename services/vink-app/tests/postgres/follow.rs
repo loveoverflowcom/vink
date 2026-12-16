@@ -275,6 +275,24 @@ async fn follow_auth_self_forged_fields_gone_and_suspended_boundaries(pool: PgPo
     assert_eq!(json(&body)["state"], "alias");
     assert_eq!(json(&body)["href"], "/@binh-moi/nguoi-theo-doi");
 
+    for method in [Method::GET, Method::HEAD] {
+        let response = exchange(
+            &app,
+            Request::builder()
+                .method(method)
+                .uri("/@binh-yen/nguoi-theo-doi/?cursor=opaque")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+        assert_eq!(
+            response.headers()[header::LOCATION],
+            "/@binh-moi/followers?cursor=opaque"
+        );
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    }
+
     // Retire B -> old & new handles return 410 profile_gone (no-store) on all follow routes.
     let mut tx = pool.begin().await.unwrap();
     handle::retire(&mut tx, PrincipalId::from_uuid(b))
@@ -1729,6 +1747,27 @@ async fn pilot_follow_protobuf_negotiation_cache_errors_and_compatibility_matrix
     )
     .await;
     assert_eq!(status_priv, StatusCode::FORBIDDEN);
+    for path in ["/@an-nhien/followers", "/@an-nhien/nguoi-theo-doi"] {
+        for method in [Method::GET, Method::HEAD] {
+            let response = exchange(
+                &app,
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            if path.ends_with("/followers") {
+                assert_eq!(response.status(), StatusCode::FORBIDDEN);
+                assert!(!response.headers().contains_key(header::LOCATION));
+            } else {
+                assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+                assert_eq!(response.headers()[header::LOCATION], "/@an-nhien/followers");
+            }
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        }
+    }
     assert_eq!(hdr_priv[header::CACHE_CONTROL], "no-store");
     assert_eq!(hdr_priv[header::CONTENT_TYPE], "application/protobuf");
     assert_eq!(
@@ -1739,4 +1778,48 @@ async fn pilot_follow_protobuf_negotiation_cache_errors_and_compatibility_matrix
             .code,
         "relationship_list_private"
     );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn follow_preserves_issued_reserved_handle_but_refuses_new_assignments(pool: PgPool) {
+    let id = Uuid::now_v7();
+    let actor = seed_author(&pool, id, "Tác giả cũ", "me").await;
+    let store = PgStore::new(pool.clone());
+    let app = super::app_router(&pool);
+    let response = exchange(
+        &app,
+        Request::head("/@me")
+            .header("x-vink-document", "1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-vink-public-path"], "/@me");
+    let cases: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../docs/architecture/canonical-urls-fixtures.json"
+    ))
+    .unwrap();
+    for name in cases["reserved_handles"]["approved_additions"]
+        .as_array()
+        .unwrap()
+    {
+        let name = name.as_str().unwrap();
+        let command = HandleCommand {
+            command_id: Uuid::new_v4(),
+            principal_id: id,
+            expected_version: 0,
+            intent: Intent::Rename,
+            handle: name.into(),
+        };
+        let result = store.set_handle(actor, &command).await;
+        if name == "me" {
+            assert!(result.is_ok(), "{result:?}");
+        } else {
+            assert!(matches!(
+                result,
+                Err(vink_app::application::handle::HandleError::Invalid)
+            ));
+        }
+    }
 }

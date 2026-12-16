@@ -116,7 +116,7 @@ function safeInternalNext(raw) {
     if (slash === -1) return validCanonicalHandle(rest) ? `/@${rest}` : null;
     const handle = rest.slice(0, slash);
     const suffix = rest.slice(slash + 1);
-    if ((suffix === "nguoi-theo-doi" || suffix === "dang-theo-doi") && validCanonicalHandle(handle)) {
+    if (["followers","following","nguoi-theo-doi","dang-theo-doi"].includes(suffix) && validCanonicalHandle(handle)) {
       return `/@${handle}/${suffix}`;
     }
   }
@@ -263,12 +263,94 @@ export function spaRoute(path, method, accept) {
   return acceptsHtml ? "document" : "missing";
 }
 
+// Standalone and the loopback host share the same credential-free document probe.
+// Do not intercept the older private endorsers destination or the saved-profile exception.
+export function dynamicDocument(path) {
+  return /^\/(?:w|tags|collections|the|bo-suu-tap)\//.test(path) ||
+    /^\/tac-pham\/[^/]+\/*$/.test(path) ||
+    /^\/@[^/]+(?:\/(?:followers|following|nguoi-theo-doi|dang-theo-doi))?\/*$/.test(path);
+}
+
+function publicPath(path) {
+  const parts = path.split('/');
+  if (parts[0] !== '') return false;
+  if (parts[1]?.startsWith('@')) {
+    return validCanonicalHandle(parts[1].slice(1)) &&
+      (parts.length === 2 || (parts.length === 3 && ['followers', 'following'].includes(parts[2])));
+  }
+  return parts.length === 4 && ['w', 'collections', 'tags'].includes(parts[1]) &&
+    UUID_RE.test(parts[2]) && parts[3].length <= 80 && HANDLE_RE.test(parts[3]);
+}
+
+export async function publicDocument(request, probe, shell, site, normalizeHost = false) {
+  const url = new URL(request.url);
+  const fail = () => textError(503, "Document unavailable");
+  const headers = new Headers({
+    "cache-control": "no-store", "x-content-type-options": "nosniff",
+    "x-robots-tag": PRIVATE_ROBOTS, "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy": "worker-src 'self'",
+  });
+  if (!["GET","HEAD"].includes(request.method)) return textError(405, "Read-only document");
+  try {
+    const facts = await probe();
+    const { status } = facts;
+    if (status === 301) {
+      const target = facts.headers.get("location") || "";
+      if (!publicPath(target.split("?")[0]) || /[#\\\r\n]/.test(target) || target === url.pathname + url.search) return fail();
+      headers.set("location", normalizeHost ? site + target : target);
+      return new Response(null, {status, headers});
+    }
+    if (![200,403,404,410].includes(status)) return fail();
+    const path = facts.headers.get("x-vink-public-path");
+    if (path && (!publicPath(path) || path !== url.pathname || status !== 200)) return fail();
+    if (normalizeHost && path) {
+      headers.set("location", site + path + url.search);
+      return new Response(null, {status:301, headers});
+    }
+    if (path) headers.delete("x-robots-tag");
+    const key = facts.headers.get("x-vink-tag-key");
+    if (key && url.pathname.startsWith("/tags/") && status === 200) headers.set("x-vink-tag-key", key);
+    headers.set("content-type","text/html; charset=utf-8");
+    if (request.method === "HEAD") return new Response(null, {status, headers});
+    const html = await shell();
+    if (!html.includes("</head>")) return fail();
+    const head = path ?
+      '<link data-vink-document rel="canonical" href="' + site + path + '">' +
+      '<meta data-vink-document property="og:url" content="' + site + path + '">' :
+      '<meta data-vink-document name="robots" content="noindex, nofollow">';
+    return new Response(html.replace("</head>", head + "</head>"), {status, headers});
+  } catch { return fail(); }
+}
+
 export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
   const known = new Set(Object.keys(inventory).filter(p => p.startsWith("/_v/")).map(p => p.split("/")[2]));
   return async (request, env) => {
     const url = new URL(request.url);
     if (request.headers.has("X-Vink-Edge-Hop") || url.origin === origin) {
       return textError(508, "Origin routing loop");
+    }
+    const normalizeHost = url.hostname === "www.vink.forum" || (url.hostname === publicHost && url.protocol === "http:");
+    // Scheme/host normalization is for document reads. Never replay a write or an API
+    // request on another authority. The canonical API continues through the normal proxy.
+    if (normalizeHost && !["GET", "HEAD"].includes(request.method)) return textError(405, "Read-only host");
+    if (normalizeHost && /^\/api(?:\/|$)/.test(url.pathname)) return textError(404, "Use the canonical API host");
+    if ((normalizeHost || url.hostname === publicHost) && dynamicDocument(url.pathname)) {
+      if (!["GET","HEAD"].includes(request.method)) return textError(405, "Read-only document");
+      if (Object.hasOwn(inventory, "/") || normalizeHost) {
+        const ip = request.headers.get("CF-Connecting-IP");
+        if (!env.ORIGIN_KEY || !ip) return textError(503, "Origin ingress unavailable");
+        const probe = () => originFetch(new Request(origin + url.pathname + url.search, {
+          method:"HEAD", redirect:"manual", headers:{
+            "X-Vink-Edge-Hop":"1", "X-Vink-Origin-Key":env.ORIGIN_KEY, "X-Vink-Client-IP":ip, "X-Vink-Document":"1"
+          }
+        }), {cache:"no-store"});
+        const shell = async () => {
+          const page = await env.ASSETS.fetch(new Request("https://" + publicHost + "/"));
+          if (page.status !== 200 || !page.headers.get("content-type")?.startsWith("text/html")) throw Error();
+          return page.text();
+        };
+        return publicDocument(request, probe, shell, "https://" + publicHost, normalizeHost);
+      }
     }
     if (url.hostname === "www.vink.forum" || (url.hostname === publicHost && url.protocol === "http:")) {
       const status = request.url.startsWith("http:") ? 308 : 301;
@@ -421,7 +503,7 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
         result.headers.set("cache-control", "private, no-cache, no-transform");
       }
       return result;
-    } catch { return textError(502, "Origin unavailable"); }
+    } catch { return textError(dynamicDocument(url.pathname) ? 503 : 502, "Origin unavailable"); }
   };
 }
 const serve = handler(releases);

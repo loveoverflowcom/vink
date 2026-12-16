@@ -2,9 +2,10 @@
 // frame and the timer handles in the duration/backoff bands without shipping instrumentation.
 import { SCHEMAS, requestBody } from './protobuf-request.mjs';
 const sample = '33333333-3333-4333-8333-333333333333';
-const path = '/tac-pham/' + sample;
+const path = '/w/' + sample + '/mau-mua-tren-pho-cu';
 const body = "document.querySelector('.vk-document')?.textContent.includes('Phố cũ mưa giăng sợi mỏng,')";
-const link = `a[href^="${path}"]`;
+// Back may restore the tab snapshot before its public title is revalidated.
+const link = `[data-work-id="${sample}"] a[href^="/w/${sample}"]`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function installProbe() {

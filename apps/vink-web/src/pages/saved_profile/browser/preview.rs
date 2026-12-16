@@ -152,13 +152,13 @@ fn Section(
                                     let neutral=neutral_label(Some(&author),false);
                                     let label=if recent {"Đã đọc"} else {"Đã lưu"};
                                     view! {
-                                        <a class="vk-library-card" id=format!("{key}-open-{work}") href=format!("/tac-pham/{work}")
+                                        <a class="vk-library-card" id=format!("{key}-open-{work}") href=crate::routes::Page::Work.href(&work,Some(&title))
                                             on:click=move |ev| {
                                                 if super::super::super::is_primary_link_click(&ev) {
                                                     remember_return(key,&owner.get_value().scope,&work,1);
                                                 }
                                             }>
-                                            <strong>{title}</strong>
+                                            <strong>{title.clone()}</strong>
                                             <span class="vk-library-meta">
                                                 <span class="vk-library-byline" data-neutral=neutral.then_some("true")>
                                                     <Avatar name=if neutral { String::new() } else { name.clone() }
