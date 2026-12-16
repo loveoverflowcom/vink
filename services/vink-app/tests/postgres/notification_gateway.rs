@@ -1014,30 +1014,6 @@ async fn decision_details_are_private_to_the_owner_and_the_writer(pool: PgPool) 
     );
 }
 
-async fn new_revision(pool: &PgPool) -> Uuid {
-    let id = Uuid::now_v7();
-    let (raw_title, raw_document): (String, sqlx::types::Json<DocumentData>) =
-        sqlx::query_as("SELECT title, document FROM revisions WHERE id = $1")
-            .bind(R1)
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let content =
-        RevisionContent::new(titled(&format!("{raw_title} (bản sửa)"), raw_document.0)).unwrap();
-    sqlx::query(
-        "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
-         SELECT $1, work_id, title || ' (bản sửa)', document, $3, created_by
-           FROM revisions WHERE id = $2",
-    )
-    .bind(id)
-    .bind(R1)
-    .bind(content.hash().as_str())
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn the_public_tham_list_pages_current_membership_for_guests(pool: PgPool) {
     let f = fixture(pool).await;
@@ -1122,7 +1098,7 @@ async fn the_public_tham_list_pages_current_membership_for_guests(pool: PgPool) 
     );
     // A new public revision: a continued cursor is 409, a first page of the old one 404.
     let cursor = first.body["next_cursor"].as_str().unwrap().to_string();
-    let r2 = new_revision(&f.pool).await;
+    let r2 = revised_sample(&mut f.pool.acquire().await.unwrap()).await;
     sqlx::query(
         "UPDATE publications SET revision_id = $2, generation = generation + 1 WHERE work_id = $1",
     )

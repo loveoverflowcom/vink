@@ -19,7 +19,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 use vink_app::application::{DraftError, SaveDraft, Vink};
 use vink_app::dev_seed;
-use vink_app::domain::document::{Document, DocumentData, DocumentFormat, Title, TitledDocument};
+use vink_app::domain::document::{Document, DocumentData, DocumentFormat, TitledDocument};
 use vink_app::domain::draft::DraftVersion;
 use vink_app::domain::ids::{PrincipalId, WorkId};
 use vink_app::domain::revision::RevisionContent;
@@ -294,6 +294,37 @@ fn save(work_id: WorkId, expected_version: i64, title: &str, document: DocumentD
 /// A default document with its title, as a store would build it.
 fn titled(title: &str, document: DocumentData) -> TitledDocument {
     TitledDocument::author(Document::parse(document).unwrap(), Some(title)).unwrap()
+}
+
+/// Republish a sample revision with a new leading H1 and its corresponding canonical hash.
+async fn revised_sample(conn: &mut PgConnection) -> Uuid {
+    let id = Uuid::now_v7();
+    let raw: sqlx::types::Json<DocumentData> =
+        sqlx::query_scalar("SELECT document FROM revisions WHERE id = $1")
+            .bind(dev_seed::SAMPLE_REVISION)
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+    let (heading, body) = raw.source.split_once('\n').unwrap();
+    let document = Document::new(
+        DocumentFormat::Markdown,
+        format!("{heading} (bản sửa)\n{body}"),
+    )
+    .unwrap();
+    let content = RevisionContent::new(TitledDocument::author(document, None).unwrap()).unwrap();
+    sqlx::query(
+        "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
+         SELECT $1, work_id, $3, $4, $5, created_by FROM revisions WHERE id = $2",
+    )
+    .bind(id)
+    .bind(dev_seed::SAMPLE_REVISION)
+    .bind(content.title().as_str())
+    .bind(sqlx::types::Json(content.content().document().to_data()))
+    .bind(content.hash().as_str())
+    .execute(conn)
+    .await
+    .unwrap();
+    id
 }
 
 // Lock-wait helpers for race tests (shared by the taxonomy and discussion suites).
@@ -1294,8 +1325,10 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     );
     assert!(html.contains(r#"rel="canonical""#));
     assert!(html.contains(&format!("{ORIGIN}/w/{work}/mau-mua-tren-pho-cu")));
+    // Hydration separators between Markdown text nodes are invisible in the Reader.
+    let rendered = html.replace("<!>", "");
     for line in dev_seed::PUBLISHED_STANZAS.iter().flat_map(|s| s.iter()) {
-        assert!(html.contains(line), "missing published line {line}");
+        assert!(rendered.contains(line), "missing published line {line}");
     }
     assert!(
         !html.contains(dev_seed::DRAFT_ONLY_LINE),

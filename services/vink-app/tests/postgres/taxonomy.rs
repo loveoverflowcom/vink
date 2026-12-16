@@ -169,32 +169,6 @@ async fn rows(pool: &PgPool, table: &str) -> i64 {
         .unwrap()
 }
 
-/// FIXTURE: a new immutable revision of the sample work (what a future submission creates).
-async fn new_revision(conn: &mut PgConnection) -> Uuid {
-    let id = Uuid::now_v7();
-    // A republished fixture must carry the canonical hash of its changed title/body.
-    let (raw_title, raw_document): (String, sqlx::types::Json<DocumentData>) =
-        sqlx::query_as("SELECT title,document FROM revisions WHERE id=$1")
-            .bind(dev_seed::SAMPLE_REVISION)
-            .fetch_one(&mut *conn)
-            .await
-            .unwrap();
-    let content =
-        RevisionContent::new(titled(&format!("{raw_title} (bản sửa)"), raw_document.0)).unwrap();
-    sqlx::query(
-        "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
-         SELECT $1, work_id, title || ' (bản sửa)', document, $3, created_by
-           FROM revisions WHERE id = $2",
-    )
-    .bind(id)
-    .bind(dev_seed::SAMPLE_REVISION)
-    .bind(content.hash().as_str())
-    .execute(&mut *conn)
-    .await
-    .unwrap();
-    id
-}
-
 /// FIXTURE: what a future publication transaction does after its own authority/intent checks:
 /// move the pointer to the pair (revision, metadata snapshot) in ONE row.
 const BIND: &str = "UPDATE publications
@@ -1250,7 +1224,7 @@ async fn public_tags_follow_the_binding_through_edits_replacement_and_withdrawal
     // Replacement: an uncommitted pointer move to (R2, S2) is invisible and blocks no reader;
     // after commit the pair moves together, and the text read agrees on the revision.
     let mut publishing = pool.begin().await.unwrap();
-    let r2 = new_revision(&mut publishing).await;
+    let r2 = revised_sample(&mut publishing).await;
     let s2 = captured(
         capture_metadata_snapshot(&mut publishing, work, version(3))
             .await

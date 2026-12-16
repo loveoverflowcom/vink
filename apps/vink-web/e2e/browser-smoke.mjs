@@ -1874,7 +1874,7 @@ async function serverHtml() {
   const reader = await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
   const html = await reader.text();
   check(reader.status === 200, 'reader responds 200');
-  check(html.includes(PUBLISHED_LINE) && html.includes(INDENTED_LINE), 'reader HTML contains the published text');
+  check(html.includes(PUBLISHED_LINE) && html.replaceAll('<!>', '').includes(INDENTED_LINE), 'reader HTML contains the published text');
   const canonicalTag = html.match(/<link\b(?=[^>]*\brel="canonical")[^>]*>/)?.[0];
   check(canonicalTag?.includes(`href="${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng,"'), 'reader HTML has exact title, description and canonical link');
   check(!html.includes(DRAFT_ONLY_LINE), 'reader HTML and hydration payload exclude the private draft');
@@ -3321,7 +3321,7 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   await page.waitFor(`${selected} === ${JSON.stringify(LAST_LINE)}`, 'selection after modal rail traversal');
   await page.eval(`(() => { const content = document.querySelector('.cm-content'); content.blur(); content.focus(); })()`);
   check((await page.eval(selected)) === LAST_LINE, 'native content focus immediately restores the CodeMirror selection');
-  check(await page.eval(view) && (await page.eval(selected)) === LAST_LINE && (await page.body()) === written && (await page.status()) === 'unsaved' && (await page.eval(`document.querySelector('textarea[name=title]').value`)) === TITLE, 'rail changes preserve EditorView, selection, text and dirty state');
+  check(await page.eval(view) && (await page.eval(selected)) === LAST_LINE && (await page.body()) === written && (await page.status()) === 'unsaved' && written.startsWith('# ' + TITLE + '\n'), 'rail changes preserve EditorView, selection, text and dirty state');
 
   const focusedSelection = `document.activeElement?.matches('.cm-content') && ${selected} === ${JSON.stringify(LAST_LINE)}`;
   const selectionAfterEscape = `!document.querySelector('[data-testid=leave-editor]').open && ${focusedSelection}`;
@@ -5470,7 +5470,7 @@ async function editorPhase(page) {
   const runtimeType = await page.eval(`fetch('/pkg/vink-editor.js').then((r) => r.headers.get('content-type'))`);
   check(runtime === 200 && /javascript/.test(runtimeType), `editor runtime loaded from /pkg/vink-editor.js (${runtimeType})`);
   check(await page.eval(`document.getElementById(document.querySelector('.cm-content').getAttribute('aria-labelledby'))?.textContent === 'Nội dung bài viết'`), 'text box is named by “Nội dung bài viết”');
-  check(await page.eval(`document.activeElement?.matches('.cm-content')`), 'a new, empty draft starts with focus in CodeMirror');
+  await page.waitFor(`document.activeElement?.matches('.cm-content')`, 'a new, empty draft starts with focus in CodeMirror');
 
   console.log('typing and saving Vietnamese text:');
   await page.typeInBody(BODY.slice(0, -2));

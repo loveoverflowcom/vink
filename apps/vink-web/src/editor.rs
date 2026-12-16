@@ -268,7 +268,18 @@ pub fn BodyEditor(
                     Ok(view) => {
                         source.view.set_value(Some(view));
                         source.state.set(BodyState::Ready);
-                        on_ready.run(());
+                        // The loading host is display:none until Leptos applies data-state.
+                        // Focus only a live editor and leave deliberate keyboard moves alone.
+                        request_animation_frame(move || {
+                            if alive.load(Ordering::Relaxed)
+                                && host.is_connected()
+                                && document()
+                                    .active_element()
+                                    .is_none_or(|el| el.tag_name() == "BODY")
+                            {
+                                on_ready.run(());
+                            }
+                        });
                     }
                     Err(error) => {
                         leptos::logging::warn!("Vink editor did not load: {error:?}");

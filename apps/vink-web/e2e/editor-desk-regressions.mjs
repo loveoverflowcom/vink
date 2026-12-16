@@ -31,6 +31,7 @@ export async function firstDraftFormat(page, { args, check }) {
   });
   await page.key('Enter');
   await page.waitFor(CM, 'first draft opens through the hydrated CTA');
+  await page.waitFor("document.activeElement?.matches('.cm-content')", 'Enter on Viết bài puts the caret in Markdown');
   const id = await page.eval("location.pathname.split('/').pop()");
   const created = await page.draft(id);
   check(created.version === 1 && created.title === '' && created.document.format === format && created.document.source === '',
