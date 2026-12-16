@@ -22,14 +22,7 @@ fn samples() -> Vec<Page> {
     [
         (7, "Hôm nay", "21:35", "21:50", BeforeRestore, "12/01/2027"),
         (6, "Hôm nay", "20:10", "20:40", Regular, "12/01/2027"),
-        (
-            5,
-            "Hôm nay",
-            "18:15",
-            "18:30",
-            BeforeFormatChange,
-            "12/01/2027",
-        ),
+        (5, "Hôm nay", "18:15", "18:30", Regular, "12/01/2027"),
         (4, "Hôm nay", "16:02", "16:18", Regular, "12/01/2027"),
         (3, "Hôm qua", "22:10", "22:38", Regular, "11/01/2027"),
         (2, "Hôm qua", "16:30", "16:51", Regular, "11/01/2027"),
@@ -52,12 +45,11 @@ fn samples() -> Vec<Page> {
                 day: day.into(),
                 time: time.into(),
                 reason,
-                different_format: None,
             },
             title: TITLE.into(),
             captured: captured.into(),
             expires: expires.into(),
-            markdown_source: (key == 1).then(|| format!("# {TITLE}\n\n{presentation}")),
+            markdown_source: format!("# {TITLE}\n\n{presentation}"),
             presentation,
         }
     })
@@ -139,9 +131,10 @@ pub fn HistorySample() -> impl IntoView {
     let scenario = RwSignal::new("ready".to_string());
     let pages = RwSignal::new(samples());
     let current = RwSignal::new(None);
-    let draft = RwSignal::new("Chuyến tàu khuya đi qua miền gió bấc…".to_string());
+    let draft = RwSignal::new(format!(
+        "# {TITLE}\n\nChuyến tàu khuya đi qua miền gió bấc…"
+    ));
     let saved = RwSignal::new(draft.get_untracked());
-    let markdown = RwSignal::new(false);
     let gate = RwSignal::new(Gate::Ready);
     let missing = RwSignal::new(false);
     let status = RwSignal::new(String::new());
@@ -155,19 +148,7 @@ pub fn HistorySample() -> impl IntoView {
         "disabled" | "generation" => HistoryList::Disabled,
         "loading" => HistoryList::Loading,
         "error" => HistoryList::Unavailable,
-        _ => HistoryList::Ready(pages.with(|all| {
-            all.iter()
-                .map(|p| {
-                    let mut row = p.row.clone();
-                    row.different_format = match (markdown.get(), p.markdown_source.is_some()) {
-                        (false, true) => Some("Markdown".into()),
-                        (true, false) => Some("Mặc định".into()),
-                        _ => None,
-                    };
-                    row
-                })
-                .collect()
-        })),
+        _ => HistoryList::Ready(pages.with(|all| all.iter().map(|p| p.row.clone()).collect())),
     });
     let page = Memo::new(move |_| {
         if !open.get() || (steps.narrow.get() && !detail.get()) {
@@ -191,12 +172,8 @@ pub fn HistorySample() -> impl IntoView {
         }
         if state == Gate::Ready
             && page.with(|p| {
-                p.as_ref().is_some_and(|p| {
-                    markdown.get() == p.markdown_source.is_some()
-                        && saved.with(|text| {
-                            text == p.markdown_source.as_ref().unwrap_or(&p.presentation)
-                        })
-                })
+                p.as_ref()
+                    .is_some_and(|p| saved.with(|text| text == &p.markdown_source))
             })
         {
             Gate::Unchanged
@@ -296,18 +273,19 @@ pub fn HistorySample() -> impl IntoView {
                                     day: "Hôm nay".into(),
                                     time: "22:00".into(),
                                     reason: Reason::BeforeRestore,
-                                    different_format: None,
                                 },
                                 title: TITLE.into(),
                                 captured: "22:05".into(),
                                 expires: "12/01/2027".into(),
-                                markdown_source: markdown.get_untracked().then(|| before.clone()),
-                                presentation: before,
+                                presentation: before
+                                    .strip_prefix(&format!("# {TITLE}\n\n"))
+                                    .unwrap_or(&before)
+                                    .into(),
+                                markdown_source: before,
                             },
                         );
                     });
-                    markdown.set(p.markdown_source.is_some());
-                    let text = p.markdown_source.unwrap_or(p.presentation);
+                    let text = p.markdown_source;
                     draft.set(text.clone());
                     saved.set(text);
                     gate.set(Gate::Ready);
@@ -416,7 +394,6 @@ pub fn HistorySample() -> impl IntoView {
                         on_press=move |_| show()>"Lịch sử sáng tác"</Button>
                 } />
             </div>
-            <h2>{TITLE}</h2>
             <TextArea id="sample-body" label="Bản nháp" variant=vink_ui::FieldVariant::Underline rows=6 value=draft on_input=move |input: TextInput| {
                 draft.set(input.value);
                 if !matches!(gate.get_untracked(),Gate::Conflict | Gate::RestoreConflict) { gate.set(Gate::Dirty); }

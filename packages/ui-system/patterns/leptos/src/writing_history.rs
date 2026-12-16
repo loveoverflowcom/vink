@@ -7,7 +7,6 @@ use vink_ui::*;
 pub enum Reason {
     Regular,
     BeforeRestore,
-    BeforeFormatChange,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,7 +15,6 @@ pub struct Row {
     pub day: String,
     pub time: String,
     pub reason: Reason,
-    pub different_format: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +33,7 @@ pub struct Page {
     pub title: String,
     /// Safe text, never HTML. Preserve paragraph and stanza breaks.
     pub presentation: String,
-    pub markdown_source: Option<String>,
+    pub markdown_source: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,40 +95,45 @@ fn Timeline(
 ) -> impl IntoView {
     let mut day = String::new();
     let keys = StoredValue::new(rows.iter().map(|row| row.key).collect::<Vec<_>>());
-    let items = rows.into_iter().enumerate().map(|(index, row)| {
-        let heading = (day != row.day).then(|| {
-            day.clone_from(&row.day);
-            view! { <h3>{row.day}</h3> }
-        });
-        let key = row.key;
-        let reason = match row.reason {
-            Reason::Regular => None,
-            Reason::BeforeRestore => Some("Trước khi khôi phục"),
-            Reason::BeforeFormatChange => Some("Trước khi đổi định dạng"),
-        };
-        let arrow = move |e: leptos::ev::KeyboardEvent| {
-            if locked.get_untracked() || e.is_composing() { return; }
-            let next = match e.key().as_str() {
-                "ArrowUp" => index.saturating_sub(1),
-                "ArrowDown" => index + 1,
-                _ => return,
+    let items = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let heading = (day != row.day).then(|| {
+                day.clone_from(&row.day);
+                view! { <h3>{row.day}</h3> }
+            });
+            let key = row.key;
+            let reason = match row.reason {
+                Reason::Regular => None,
+                Reason::BeforeRestore => Some("Trước khi khôi phục"),
             };
-            e.prevent_default();
-            if let Some(key) = keys.with_value(|keys| keys.get(next).copied()) {
-                on_select.run(Intent::Highlight(key));
-                focus(CURRENT);
+            let arrow = move |e: leptos::ev::KeyboardEvent| {
+                if locked.get_untracked() || e.is_composing() {
+                    return;
+                }
+                let next = match e.key().as_str() {
+                    "ArrowUp" => index.saturating_sub(1),
+                    "ArrowDown" => index + 1,
+                    _ => return,
+                };
+                e.prevent_default();
+                if let Some(key) = keys.with_value(|keys| keys.get(next).copied()) {
+                    on_select.run(Intent::Highlight(key));
+                    focus(CURRENT);
+                }
+            };
+            view! {
+                {heading}
+                <button type="button" disabled=move || locked.get()
+                    aria-current=move || (selected.get()==Some(key)).then_some("true")
+                    on:click=move |_| on_select.run(Intent::Select(key)) on:keydown=arrow>
+                    <span>{row.time}</span>
+                    <span>{reason}</span>
+                </button>
             }
-        };
-        view! {
-            {heading}
-            <button type="button" disabled=move || locked.get()
-                aria-current=move || (selected.get()==Some(key)).then_some("true")
-                on:click=move |_| on_select.run(Intent::Select(key)) on:keydown=arrow>
-                <span>{row.time}</span>
-                <span>{reason}{(reason.is_some() && row.different_format.is_some()).then_some(" · ")}{row.different_format}</span>
-            </button>
-        }
-    }).collect_view();
+        })
+        .collect_view();
     view! {
         <nav id="history-list" aria-label="Các mốc">
             <div class="vk-history-items">{items}</div>
@@ -153,21 +156,20 @@ fn Reader(page: Page, detail: Signal<bool>) -> impl IntoView {
         page.captured,
         page.expires
     );
-    let source_has_title = page.markdown_source.as_deref().is_some_and(|source| {
-        source
-            .lines()
-            .next()
-            .and_then(|line| line.strip_prefix("# "))
-            == Some(page.title.as_str())
-    });
-    let modes = page.markdown_source.is_some().then(|| view! {
+    let source_has_title = page
+        .markdown_source
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("# "))
+        == Some(page.title.as_str());
+    let modes = view! {
         <div id="history-reader-mode" role="group" aria-label="Cách đọc Markdown">
             <button type="button" aria-pressed=move || (!raw.get()).to_string() aria-label=move || detail.get().then_some("Đọc bản trình bày")
                 on:click=move |_| raw.set(false)>{move || if detail.get() { "Đọc" } else { "Bản trình bày" }}</button>
             <button type="button" aria-pressed=move || raw.get().to_string() aria-label=move || if detail.get() { "Gốc, nguyên văn Markdown" } else { "Nguyên văn Markdown" }
                 on:click=move |_| raw.set(true)>{move || if detail.get() { "Gốc" } else { "Nguyên văn" }}</button>
         </div>
-    });
+    };
     view! {
         <section id="history-reader" aria-labelledby="history-reader-title">
             <div id="history-reader-meta" tabindex="-1">
@@ -177,15 +179,10 @@ fn Reader(page: Page, detail: Signal<bool>) -> impl IntoView {
                     <summary>{page.row.day}<Icon name=IconName::ExpandMore size=IconSize::Small /></summary>
                     <p>{format!("Tạo mốc {} · Giữ tối đa đến {}", page.captured, page.expires)}</p>
                 </details>
-                {page.row.different_format.map(|format| view! {
-                    <p class="vk-history-warning"><Icon name=IconName::Warning size=IconSize::Small />
-                        {format!("Khôi phục sẽ đổi định dạng nháp sang {format}.")}
-                    </p>
-                })}
                 {modes}
             </div>
             <div id="history-reader-text" role="region" tabindex="0" aria-label=label>
-                {move || if raw.get() { page.markdown_source.clone().unwrap_or_default() } else { page.presentation.clone() }}
+                {move || if raw.get() { page.markdown_source.clone() } else { page.presentation.clone() }}
             </div>
         </section>
     }
@@ -201,7 +198,6 @@ enum Confirmation {
 fn Footer(
     gate: Signal<Gate>,
     selected: Memo<Option<u64>>,
-    format_change: Memo<Option<String>>,
     confirm: RwSignal<Option<Confirmation>>,
     cancel: Callback<()>,
     send: Callback<Intent>,
@@ -228,10 +224,7 @@ fn Footer(
                 ),
                 Confirmation::Restore(k) if key == Some(k) && state == Gate::Ready => (
                     "history-footer-confirm",
-                    format_change.get().map_or_else(
-                        || "Khôi phục bản này?".to_string(),
-                        |format| format!("Khôi phục sang {format}?"),
-                    ),
+                    "Khôi phục bản này?".to_string(),
                     " Nháp cũ được giữ. Thẻ và bản đăng không đổi.",
                     "Khôi phục",
                     Intent::Restore(k),
@@ -255,11 +248,6 @@ fn Footer(
             Gate::Ready => {
                 return view! {
                     <div id="history-footer-restore">
-                        {format_change.get().map(|format| view! {
-                            <span class="vk-history-format"><Icon name=IconName::Warning size=IconSize::Small />
-                                {format!("Đổi sang {format}")}
-                            </span>
-                        })}
                         <Button id="history-restore" on_press=move |_| {
                             confirm.set(Some(Confirmation::Restore(k)));
                             focus("#history-cancel");
@@ -309,7 +297,6 @@ pub fn WritingHistory(
 ) -> impl IntoView {
     let locked = Memo::new(move |_| gate.get().locked());
     let selected = Memo::new(move |_| page.with(|p| p.as_ref().map(|p| p.row.key)));
-    let format_change = Memo::new(move |_| page.with(|p| p.as_ref()?.row.different_format.clone()));
     let enabled =
         Memo::new(move |_| open.get() && list.with(|l| matches!(l, HistoryList::Ready(_))));
     let confirm = RwSignal::new(None);
@@ -415,7 +402,7 @@ pub fn WritingHistory(
                         }.into_any(),
                     }}
                 </div>
-                <Footer gate selected format_change confirm cancel send />
+                <Footer gate selected confirm cancel send />
                 <div id="history-status" role="status" aria-live="polite">{move || status.get()}</div>
             </Show>
         </Dialog>

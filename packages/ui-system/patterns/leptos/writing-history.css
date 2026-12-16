@@ -9,7 +9,7 @@
   background: var(--vk-warning);
 }
 #save-details-checkpoint-note { margin-block: var(--vk-space-2); }
-#save-details-checkpoint-note svg, .vk-history-warning svg, #history-reason svg {
+#save-details-checkpoint-note svg, #history-reason svg {
   color: var(--vk-warning);
   vertical-align: middle;
   margin-inline-end: 8px;
@@ -160,7 +160,7 @@
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
   outline-offset: -3px;
 }
-#history-date, .vk-history-format { display: none; }
+#history-date { display: none; }
 @media (width < 760px) {
   :root:has(#writing-history[open]) { overflow: hidden; }
   #history-header { padding-inline: 4px 8px; }
@@ -228,17 +228,6 @@
   #history-footer-restore { padding: 12px 16px; gap: 8px; }
   #history-footer-restore > * { flex-basis: 100%; }
   #history-footer-restore button { inline-size: 100%; padding-block: 10px; }
-  #writing-history:has(.vk-history-format, #history-footer-confirm) .vk-history-warning { display: none; }
-  .vk-history-format {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 6px;
-    text-align: center;
-    font-size: var(--vk-type-caption-size);
-    color: var(--vk-on-surface-variant);
-  }
-  .vk-history-format svg { color: var(--vk-warning); }
   .vk-history-confirm {
     display: grid;
     gap: 8px;
