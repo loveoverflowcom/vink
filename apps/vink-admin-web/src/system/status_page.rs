@@ -1,4 +1,4 @@
-//! `/he-thong`: the Staff session, the operational facts the App lets an Admin see and the
+//! `/system`: the Staff session, the operational facts the App lets an Admin see and the
 //! entries to Thống kê and Nhật ký.
 
 use leptos::prelude::*;
@@ -25,12 +25,12 @@ pub fn SystemPage() -> impl IntoView {
             <div class="vk-admin-system-grid">
                 <SessionCard />
                 <div class="vk-admin-system-tools">
-                    <a class="vk-admin-system-link" id="system-audit-link" href="/he-thong/nhat-ky">
+                    <a class="vk-admin-system-link" id="system-audit-link" href="/system/audit-log">
                         "Nhật ký quản trị"
                         <vink_ui::Icon name=IconName::ExpandMore />
                     </a>
                     <StatusCard />
-                    <a class="vk-admin-system-link" id="system-analytics-link" href="/he-thong/thong-ke">
+                    <a class="vk-admin-system-link" id="system-analytics-link" href="/system/analytics">
                         "Xem thống kê"
                         <vink_ui::Icon name=IconName::ExpandMore />
                     </a>
@@ -220,7 +220,7 @@ fn StatusCard() -> impl IntoView {
                             </dd>
                         </dl>
                         <p class="vk-admin-more">
-                            <Link href="/kiem-duyet">"Điều chỉnh tự động duyệt ở Kiểm duyệt & AI"</Link>
+                            <Link href="/moderation">"Điều chỉnh tự động duyệt ở Kiểm duyệt & AI"</Link>
                         </p>
                     }
                 })}

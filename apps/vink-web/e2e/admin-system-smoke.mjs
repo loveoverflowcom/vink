@@ -247,7 +247,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   assert.equal(created.status, 200, '#883 sample feedback submitted on Product');
   const reportId = created.body.report_id;
   const feedbackPath = '/api/v1/staff/feedback/' + reportId;
-  const memberPath = '/thanh-vien/' + principal;
+  const memberPath = '/members/' + principal;
 
   // Start with an anonymous Staff deep link. Complete both factors in the browser and check that
   // this exact route opens before using the rail to move across the remaining groups.
@@ -270,7 +270,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   // The appointed member can use the Product moderation API, while a browser tab carrying that
   // Product session must still see the separate Staff sign-in surface.
   const productQueue = await call(reporter, '/api/v1/moderation/works/queue');
-  await reporter.goto(origin + '/kiem-duyet');
+  await reporter.goto(origin + '/moderation');
   await reporter.waitFor(q('#staff-sign-in-username'), 'Product Moderator sees the Staff sign-in gate');
   check(productQueue.status === 200 && !(await reporter.eval(q('#admin-shell'))),
     '#883 an appointed Product Moderator has a Product queue but no Staff shell');
@@ -281,7 +281,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
     await staff.key('Enter');
     await staff.waitFor(ready, name + ' after rail navigation');
   };
-  await group('moderation', "location.pathname === '/kiem-duyet' && " + settled);
+  await group('moderation', "location.pathname === '/moderation' && " + settled);
   const previous = (await panel(staff)).version;
   await confirmIntent(staff, '#automation-pause', 'cross-group pause', false);
   await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'paused'", 'cross-group pause visible');
@@ -294,7 +294,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
 
   const row = '#fb-item-' + reportId;
   const dismissed = "document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed'";
-  await group('feedback', "location.pathname === '/phan-hoi' && " + q(row));
+  await group('feedback', "location.pathname === '/feedback' && " + q(row));
   await staff.click(row);
   await staff.waitFor(q('#fb-resolve-reason') + ' && ' + q('#fb-action-dismissed'), 'inline feedback conclusion from the list');
   await setInput(staff, '#fb-resolve-reason', reason);
@@ -306,11 +306,11 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
     '#883 independent Staff read sees one persisted feedback resolution by the signed-in Admin');
   await captureAdmin(staff, 'phan-hoi', check);
   await staff.eval('history.back()');
-  await staff.waitFor(`location.pathname === '/phan-hoi' && document.activeElement?.id === '${row.slice(1)}'`,
+  await staff.waitFor(`location.pathname === '/feedback' && document.activeElement?.id === '${row.slice(1)}'`,
     'Back restores the feedback row focus');
   check(true, '#883 browser Back restores focus to the feedback row');
 
-  await group('system', "location.pathname === '/he-thong' && " + q('#system-status-facts'));
+  await group('system', "location.pathname === '/system' && " + q('#system-status-facts'));
   const status = await call(staff2, STATUS);
   check(status.status === 200 && status.body.automation.version === paused.body.version + 1 &&
     await staff.eval(`document.querySelector('#system-status-facts')?.dataset.version === '${status.body.automation.version}'`),
@@ -318,7 +318,7 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   await captureAdmin(staff, 'he-thong', check);
 
   await staff.click('#system-audit-link');
-  await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && " + auditLoaded, 'cross-group audit');
+  await staff.waitFor("location.pathname === '/system/audit-log' && " + auditLoaded, 'cross-group audit');
   const events = await allAudit(staff2, 'actor=' + admin);
   const expected = [
     ['moderator_appointed', member.appointment_id],
@@ -377,7 +377,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
 
   await staff.viewport(1440, 900);
   await staff2.viewport(1440, 900);
-  await staff2.goto(origin + '/he-thong');
+  await staff2.goto(origin + '/system');
   await staffSignInFull(staff2, account2, ctx, 'staff2');
 
   // Admin Hai writes enough audit rows for two Nhật ký pages while its sign-in is recent, and
@@ -404,7 +404,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   const first = new Wire(staff);
   try {
     await first.enable(['*' + AUTOMATION + '*']);
-    await staff.goto(origin + '/kiem-duyet');
+    await staff.goto(origin + '/moderation');
     await staff.waitFor(settled + ` && document.getElementById('automation-mode')?.dataset.version === '${state.version}'`, 'automation panel read');
     const ui = await panel(staff);
     check(ui.mode === state.mode && ui.version === state.version && ui.policy === state.work_review_policy &&
@@ -419,7 +419,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       '#882 AC-01: an unready evaluator sends new Works to people and says why');
     check(binaryAnswer(first, AUTOMATION, 200), '#882 AC-01: automation reads negotiate Protobuf with no-store');
   } finally { await first.close(); }
-  await checkNoOverflow(staff, '/kiem-duyet automation', check);
+  await checkNoOverflow(staff, '/moderation automation', check);
 
   // ---- AC-02: emergency stop with an old session, Thủ công without step-up, Kết hợp with it ---
   check(ageStaffSessions(10) >= 2, 'both Staff sessions are outside the reauthentication window');
@@ -484,7 +484,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await reads.enable(['*' + STATUS + '*', '*' + AUDIT + '*']);
     await staff.eval("document.querySelector('#admin-rail [data-destination=system]').focus()");
     await staff.key('Enter');
-    await staff.waitFor("location.pathname === '/he-thong' && Boolean(document.getElementById('system-status-facts'))", 'keyboard opens Hệ thống');
+    await staff.waitFor("location.pathname === '/system' && Boolean(document.getElementById('system-status-facts'))", 'keyboard opens Hệ thống');
     check(true, '#882 AC-04: the rail moves between groups with the keyboard');
     const status = (await call(staff, STATUS)).body;
     const facts = await staff.eval(`(() => { const d = document.getElementById('system-status-facts').dataset; return {
@@ -499,7 +499,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
 
     // Complete sign-in timestamps the response locally. Reload so both sides use
     // Identity's persisted authentication time from the same Staff session.
-    await staff.goto(origin + '/he-thong');
+    await staff.goto(origin + '/system');
     await staff.waitFor(q('#system-status-facts'), 'Hệ thống with the persisted session');
     const { session } = (await call(staff, '/api/v1/staff/auth/session')).body;
     const deadlines = await staff.eval(`['staff-recent-until', 'staff-expires-at'].map(id =>
@@ -510,7 +510,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       JSON.stringify({ deadlines, recent: session.recent_until, expiry: session.expires_at }));
 
     await staff.click('#system-audit-link');
-    await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && " + auditLoaded, 'Nhật ký first page');
+    await staff.waitFor("location.pathname === '/system/audit-log' && " + auditLoaded, 'Nhật ký first page');
     await staff.waitFor("document.activeElement?.id === 'audit-heading'", 'focus enters Nhật ký');
     await staff.viewport(320, 900);
     await staff.eval("document.documentElement.style.fontSize = '200%'");
@@ -584,18 +584,18 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(reads.count('GET', AUDIT) === auditGets && (await staff.eval("document.querySelector('#audit-filters').innerText")).includes('YYYY-MM-DD'),
       '#882 AC-03: an invalid date is refused in place and sends nothing');
     await setInput(staff, '#audit-from', '');
-    await checkNoOverflow(staff, '/he-thong/nhat-ky', check);
+    await checkNoOverflow(staff, '/system/audit-log', check);
 
     await staff.click('#audit-back');
-    await staff.waitFor("location.pathname === '/he-thong' && document.activeElement?.id === 'system-audit-link'",
+    await staff.waitFor("location.pathname === '/system' && document.activeElement?.id === 'system-audit-link'",
       'back to Hệ thống restores the Nhật ký entry focus');
     await staff.eval('history.back()');
-    await staff.waitFor("location.pathname === '/he-thong/nhat-ky' && document.querySelectorAll('#audit-list [data-audit-row]').length > 0", 'Nhật ký restored');
+    await staff.waitFor("location.pathname === '/system/audit-log' && document.querySelectorAll('#audit-list [data-audit-row]').length > 0", 'Nhật ký restored');
     check(reads.count('GET', AUDIT) === auditGets, '#882 AC-03: returning to Nhật ký keeps the loaded rows without a new read');
   } finally { await reads.close(); }
 
   // ---- AC-04: a seat lost while a read is in flight drops the late answer -------------------
-  await staff.goto(origin + '/kiem-duyet');
+  await staff.goto(origin + '/moderation');
   await staff.waitFor(settled, 'panel before seat loss');
   const late = new Wire(staff);
   const tab = await openPage(admin1Ctx);
@@ -605,7 +605,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.click('#automation-read');
     await late.heldAnswer();
     cli('admin', 'remove', admin1, `${REASON} seat loss`);
-    await tab.goto(origin + '/he-thong');
+    await tab.goto(origin + '/system');
     await tab.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'second tab sees the lost seat');
     await tab.eval("(() => { const c = new BroadcastChannel('vink-admin-session'); c.postMessage('changed'); c.close(); })()");
     await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'first tab drops the Staff shell');

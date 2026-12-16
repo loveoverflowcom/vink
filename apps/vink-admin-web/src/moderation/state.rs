@@ -1,6 +1,6 @@
-//! Pure state machines for `/kiem-duyet` and its detail pages (`/kiem-duyet/ca/:case_id`,
-//! `/kiem-duyet/tac-pham/:work_id`, `/kiem-duyet/phan-doi/:appeal_id`,
-//! `/kiem-duyet/nhan-xet/:comment_id`).
+//! Pure state machines for `/moderation` and its detail pages (`/moderation/cases/:case_id`,
+//! `/moderation/works/:work_id`, `/moderation/appeals/:appeal_id`,
+//! `/moderation/comments/:comment_id`).
 //!
 //! Covers CHOICE-01 per-source cursor pagination + `authority_key` checks, in-flight write gating,
 //! reason/note validation matching `services/vink-app` domain rules, revision-scoped work history

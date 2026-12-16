@@ -1,4 +1,4 @@
-//! Pure rules for `/phan-hoi`: lane tabs (CHOICE-01, A-16), labels that fall back to the raw
+//! Pure rules for `/feedback`: lane tabs (CHOICE-01, A-16), labels that fall back to the raw
 //! server value, in-page status filter, related-decision candidates for an escalated content
 //! report and reading a lost acknowledgement back from the server's record.
 
@@ -52,17 +52,17 @@ impl InboxTab {
     }
 }
 
-/// Detail route segment for a lane: `/phan-hoi/tai-khoan/:id` or `/phan-hoi/bao-cao/:id`.
+/// Detail route segment for a lane: `/feedback/accounts/:id` or `/feedback/escalated/:id`.
 pub const fn lane_segment(lane: ReportLane) -> &'static str {
     match lane {
-        ReportLane::Feedback => "tai-khoan",
-        ReportLane::Escalated => "bao-cao",
+        ReportLane::Feedback => "accounts",
+        ReportLane::Escalated => "escalated",
     }
 }
 
 pub fn detail_href(lane: ReportLane, report_id: &str) -> String {
     format!(
-        "/phan-hoi/{}/{}",
+        "/feedback/{}/{}",
         lane_segment(lane),
         api::encode_query_component(report_id)
     )

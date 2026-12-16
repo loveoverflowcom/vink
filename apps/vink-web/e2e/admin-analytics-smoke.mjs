@@ -529,17 +529,17 @@ async function signedInStaff(page, openPage, ctx, label) {
   const { principal, staff: account } = await enterAdmin(product, ctx, `thong-ke-${label}-1030-${stamp}@vi-du.vn`, `Thống kê ${label} 1030 [Mẫu]`);
   cli('admin', 'add', principal, `${REASON} ${label}`);
   await staff.viewport(1440, 900);
-  await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+  await staff.goto(process.env.VINK_STAFF_ORIGIN + '/system');
   await staffSignInFull(staff, account, ctx, `staff ${label}`);
   return { product, staff, account, principal, browserContextId, cli };
 }
 
 async function openFromSystem(staff) {
   // The shell remounts while the session settles; click only once it is active on Hệ thống.
-  await waitOn(staff, "location.pathname === '/he-thong' && document.getElementById('admin-session')?.dataset.state === 'active' && Boolean(document.getElementById('system-analytics-link'))", 'Thống kê entry on Hệ thống');
+  await waitOn(staff, "location.pathname === '/system' && document.getElementById('admin-session')?.dataset.state === 'active' && Boolean(document.getElementById('system-analytics-link'))", 'Thống kê entry on Hệ thống');
   await frame(staff);
   await staff.click('#system-analytics-link');
-  await waitOn(staff, `location.pathname === '/he-thong/thong-ke' && ${shown('7d')}`, 'Thống kê opens on 7 days');
+  await waitOn(staff, `location.pathname === '/system/analytics' && ${shown('7d')}`, 'Thống kê opens on 7 days');
 }
 
 // ---- phases ------------------------------------------------------------------------------------
@@ -871,14 +871,14 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     `#1030 AC-02: Hôm nay is provisional, not compared, and equals today's SQL sum (${today})`);
 
     // ---- AC-02: keyboard from Hệ thống at 390 px and 200% text --------------------------------
-    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/system');
     await waitOn(staff, "Boolean(document.getElementById('system-analytics-link'))", 'Hệ thống again');
     await staff.viewport(390, 844);
     await staff.eval("document.documentElement.style.fontSize = '200%'");
     try {
       await staff.eval("document.getElementById('system-analytics-link').focus()");
       await staff.key('Enter');
-      await waitOn(staff, `location.pathname === '/he-thong/thong-ke' && ${shown('7d')}`, 'keyboard opens Thống kê');
+      await waitOn(staff, `location.pathname === '/system/analytics' && ${shown('7d')}`, 'keyboard opens Thống kê');
       const focusPath = [];
       const active = () => staff.eval('document.activeElement?.id || document.activeElement?.tagName');
       focusPath.push(await active());
@@ -992,11 +992,11 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     sameTiles(await tiles(staff), api, '30 days after restart', check);
 
     // ---- AC-04: signing out removes the numbers -------------------------------------------------
-    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/system');
     await waitOn(staff, "Boolean(document.getElementById('staff-logout'))", 'logout control');
     await staff.click('#staff-logout');
     await waitOn(staff, "document.querySelector('#admin-session')?.dataset.state !== 'active'", 'signed out');
-    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong/thong-ke');
+    await staff.goto(process.env.VINK_STAFF_ORIGIN + '/system/analytics');
     await waitOn(staff, "Boolean(document.getElementById('staff-sign-in-username'))", 'sign-in gate on Thống kê');
     check(await staff.eval("!document.getElementById('analytics-page') && !document.getElementById('analytics-blocks')"),
       '#1030 AC-04: after signing out, Thống kê shows the sign-in gate and no number');
@@ -1004,7 +1004,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
   } finally { await wire.close(); }
 
   // ---- AC-04: a seat lost while a read is in flight restores nothing ---------------------------
-  await staff.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong/thong-ke');
+  await staff.goto(process.env.VINK_STAFF_ORIGIN + '/system/analytics');
   await waitOn(staff, shown('7d'), 'Thống kê before the seat loss');
   const held = new Wire(staff);
   const tab = await openPage(browserContextId);
@@ -1014,7 +1014,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     await staff.click('#analytics-read');
     await held.heldAnswer();
     cli('admin', 'remove', principal, `${REASON} seat loss`);
-    await tab.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+    await tab.goto(process.env.VINK_STAFF_ORIGIN + '/system');
     await waitOn(tab, "document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'second tab sees the lost seat');
     await tab.eval("(() => { const c = new BroadcastChannel('vink-admin-session'); c.postMessage('changed'); c.close(); })()");
     await waitOn(staff, "document.querySelector('#admin-session')?.dataset.state === 'ineligible'", 'first tab drops the Staff shell');

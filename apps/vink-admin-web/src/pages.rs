@@ -18,28 +18,28 @@ pub struct Group {
 pub const GROUPS: [Group; 4] = [
     Group {
         key: "members",
-        href: "/thanh-vien",
+        href: "/members",
         label: "Thành viên",
         icon: IconName::Person,
         summary: "Ghế Admin, quyền Moderator và nhóm kiểm duyệt.",
     },
     Group {
         key: "moderation",
-        href: "/kiem-duyet",
+        href: "/moderation",
         label: "Kiểm duyệt & AI",
         icon: IconName::VerifiedUser,
         summary: "Tự động duyệt, hàng chờ, phản đối và lịch sử quyết định.",
     },
     Group {
         key: "feedback",
-        href: "/phan-hoi",
+        href: "/feedback",
         label: "Phản hồi",
         icon: IconName::ChatBubbleOutline,
         summary: "Báo cáo nội dung và phản hồi về tài khoản, quyền riêng tư.",
     },
     Group {
         key: "system",
-        href: "/he-thong",
+        href: "/system",
         label: "Hệ thống",
         icon: IconName::Devices,
         summary: "Phiên quản trị, trạng thái vận hành, thống kê và nhật ký.",

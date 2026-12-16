@@ -1,4 +1,4 @@
-//! Members directory, Moderator appointment and Admin seat administration (`/thanh-vien`).
+//! Members directory, Moderator appointment and Admin seat administration (`/members`).
 //!
 //! All data comes from the App's Staff entrance (`/api/v1/staff/*`). The browser decides nothing:
 //! `MembersStore` only holds the current session-scoped read projection, routes intents, and fences

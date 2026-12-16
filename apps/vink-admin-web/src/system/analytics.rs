@@ -1,4 +1,4 @@
-//! Thống kê (`/he-thong/thong-ke`, #1030): what the page says for each number, and which answer
+//! Thống kê (`/system/analytics`, #1030): what the page says for each number, and which answer
 //! it may show. Pure, so the rules are tested without a browser.
 //!
 //! - A number is written only when its state shows one; every other state is a sentence, never 0.

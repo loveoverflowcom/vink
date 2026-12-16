@@ -41,6 +41,15 @@ Nguồn: [router](../../apps/vink-web/src/lib.rs), [App Cargo](../../services/vi
 [Web CSS](../../packages/ui-system/leptos/tailwind/web.css), [Preview CSS](../../packages/ui-system/leptos/tailwind/preview.css)
 và [server identity](../../services/vink-app/src/identity/mod.rs).
 
+## Kiểm đường dẫn Product và Admin
+
+Guard [web_boundary](../../xtask/src/web_boundary.rs) so từng khai báo Leptos với danh mục
+riêng của host và kiểm literal trong helper Rust bằng cây token. Chạy qua
+`verify static repo`. Khi thêm route, đối chiếu [bảng chuẩn](../architecture/canonical-urls.md),
+kiểm thứ tự tĩnh trước động và thêm ca âm cho alias cũ. Giữ ngoại lệ hữu hạn theo đúng
+parser hoặc transport. Guard không suy được kết quả của mọi phép ghép chuỗi khi chạy,
+nên phải kiểm cả liên kết, Back và focus qua trình duyệt.
+
 ## Vink Admin và cách ly build
 
 | Bề mặt | Entry, projection và client | CSS, artifact và phép kiểm |

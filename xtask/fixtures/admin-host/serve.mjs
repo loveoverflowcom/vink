@@ -44,7 +44,10 @@ createServer((req, res) => {
   }
   for (const [name, value] of Object.entries(security)) res.setHeader(name, value);
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
-  const path = new URL(req.url, 'http://localhost').pathname;
+  const [path, query = ''] = req.url.split(/\?(.*)/s);
+  if (path.startsWith('/api/')) { res.writeHead(404).end(); return; }
+  const target = staffLocation(path, query);
+  if (target) { res.writeHead(301, { location: target }).end(); return; }
   // Files have an extension; every other path is an app route served by index.html.
   const file = extname(path) ? asset(path) : asset('/index.html');
   if (!file || path.endsWith('-manifest.json')) { res.writeHead(404).end(); return; }
@@ -52,3 +55,37 @@ createServer((req, res) => {
   if (req.method === 'HEAD') { res.writeHead(200).end(); return; }
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }).listen(Number(port), '127.0.0.1');
+
+// Match the raw request target before URL resolution can collapse dot segments.
+// Never derive a destination from the authority, a query value or a decoded path.
+const pages = new Map([
+  ['/thanh-vien', '/members'], ['/kiem-duyet', '/moderation'], ['/phan-hoi', '/feedback'],
+  ['/he-thong', '/system'], ['/he-thong/nhat-ky', '/system/audit-log'],
+  ['/he-thong/thong-ke', '/system/analytics'],
+]);
+const details = new Map([
+  ['/thanh-vien', '/members'], ['/kiem-duyet/ca', '/moderation/cases'],
+  ['/kiem-duyet/tac-pham', '/moderation/works'], ['/kiem-duyet/phan-doi', '/moderation/appeals'],
+  ['/kiem-duyet/nhan-xet', '/moderation/comments'], ['/phan-hoi/tai-khoan', '/feedback/accounts'],
+  ['/phan-hoi/bao-cao', '/feedback/escalated'],
+]);
+function staffLocation(path, query) {
+  const source = path.replace(/\/$/, '');
+  let target = pages.get(source);
+  if (!target) {
+    const match = /^(.*)\/([\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12})(\/ghe-cuoi)?$/.exec(source);
+    if (!match) return;
+    const [, prefix, id, seat] = match;
+    if (!details.has(prefix) || (seat && prefix !== '/thanh-vien')) return;
+    target = details.get(prefix) + '/' + id + (seat ? '/last-seat' : '');
+  }
+  const params = new URLSearchParams(query);
+  const keep = new URLSearchParams();
+  for (const key of ['q', 'cursor']) {
+    const values = params.getAll(key);
+    if (values.length === 1 && values[0] && !/[\x00-\x1f\x7f\ufffd]/.test(values[0])) {
+      keep.set(key, values[0]);
+    }
+  }
+  return target + (keep.size ? '?' + keep : '');
+}

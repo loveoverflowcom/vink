@@ -1,4 +1,4 @@
-//! `/thanh-vien`: server-backed member directory search & cursor pagination.
+//! `/members`: server-backed member directory search & cursor pagination.
 
 use leptos::prelude::*;
 use vink_ui::{
@@ -202,7 +202,7 @@ pub fn MembersPage() -> impl IntoView {
                                 let pid = initial.principal_id.clone();
                                 let pid_row = pid.clone();
                                 let link_id = format!("member-link-{pid}");
-                                let href = format!("/thanh-vien/{pid}");
+                                let href = format!("/members/{pid}");
                                 let is_viewer = store.session.principal().as_deref() == Some(pid.as_str());
                                 let row = Memo::new(move |_| {
                                     store

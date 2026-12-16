@@ -30,8 +30,12 @@ chối mọi file `vink-admin*`. Tên build theo package; host `admin.vink.forum
 Host phục vụ:
 
 - File có phần mở rộng: đúng file trong gói, không fallback HTML.
-- Mọi đường dẫn khác (`/`, `/thanh-vien`, `/kiem-duyet`, `/phan-hoi`, `/he-thong`,
-  `/he-thong/nhat-ky`, `/he-thong/thong-ke`, URL lạ): `index.html`; app tự hiện trang không tìm thấy.
+- Sau kiểm Access và trước fallback, GET/HEAD theo [bảng E](../../docs/architecture/canonical-urls.md)
+  trả một 301 tương đối cùng host, giữ UUID, lane, last-seat và query hợp lệ. Root giữ 200.
+  Phương thức ghi ngoài API trả 405. Host kiểm thử dùng [matcher](../../xtask/fixtures/admin-host/serve.mjs)
+  và [fixture](../../docs/architecture/canonical-urls-fixtures.json). Mẫu Caddy bên dưới **chưa có**
+  matcher này. Trước kích hoạt phải lắp quy tắc tương đương và chạy lại toàn bộ fixture trên candidate.
+- Các trang `/members`, `/moderation`, `/feedback`, `/system` và URL lạ trả `index.html` để Admin tự định tuyến.
 - `/api/v1/staff/*`: chuyển tới App, giữ nguyên `Origin`, cookie và body. Không chuyển
   `/api/v1/*` của Product qua host này.
 - Header cho HTML và asset:

@@ -1,5 +1,5 @@
-//! Pure state machines for `/thanh-vien`, `/thanh-vien/:principal_id`, and
-//! `/thanh-vien/:principal_id/ghe-cuoi`: the list read (fenced by the `ReadOwner` shared with
+//! Pure state machines for `/members`, `/members/:principal_id`, and
+//! `/members/:principal_id/last-seat`: the list read (fenced by the `ReadOwner` shared with
 //! Product Web, #933), in-flight write gate, reauth replay validity, and the multi-step
 //! last-seat challenge lifecycle.
 
@@ -51,7 +51,7 @@ pub fn problem_kind(failure: &Failure) -> ProblemKind {
     }
 }
 
-/// `/thanh-vien` list. The shared owner decides which answer may commit: one read at a time, a
+/// `/members` list. The shared owner decides which answer may commit: one read at a time, a
 /// search always supersedes the previous one (same query included). Staff keeps its own append
 /// (rows already shown are skipped), error projection and refusal: lost authority drops rows.
 #[derive(Clone, Debug)]

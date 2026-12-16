@@ -25,6 +25,7 @@ import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
 import { paragraphs } from './document.mjs';
 import { holdEditorDebounce } from './editor-autosave.mjs';
 import { literaryFirstUse, literaryPopulated, seedLiteraryDrafts } from './literary-review-smoke.mjs';
+import { staffRedirects } from './canonical-urls-smoke.mjs';
 import { adminMembers } from './admin-members-smoke.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -328,7 +329,8 @@ async function retiredRoutes(page, base, role, check) {
   try {
     await page.goto(base + '/me');
     await page.waitFor(HYDRATED, 'account hydration');
-    for (const path of ['/kiem-duyet', '/kiem-duyet/ca/' + id, '/kiem-duyet/phan-doi/' + id]) {
+    for (const path of ['/members', '/feedback', '/system', '/moderation', '/moderation/cases/' + id,
+      '/kiem-duyet', '/kiem-duyet/ca/' + id, '/kiem-duyet/phan-doi/' + id]) {
       const direct = await page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({ status: r.status, html: await r.text() }))`);
       check(direct.status === 404 && !/id="(?:moderation-(?:home|case|appeal)|case-queue|author-profile-heading)"/.test(direct.html),
         `${role}: direct ${path} returns 404 without staff or profile content`);
@@ -489,7 +491,7 @@ const adminReads = page => page.eval('Number(' + ADMIN + '.dataset.reads)');
 
 /** A fresh two-factor sign-in from Hệ thống before a sensitive admin command (#747 Q14). */
 async function reauthenticate(page, account, ctx, check) {
-  await page.goto(process.env.VINK_STAFF_ORIGIN + '/he-thong');
+  await page.goto(process.env.VINK_STAFF_ORIGIN + '/system');
   await adminState(page, 'active');
   await page.waitFor(q('#staff-reauthenticate'), 'Hệ thống session panel');
   await page.click('#staff-reauthenticate');
@@ -505,8 +507,8 @@ async function checkAdminNavigation(page, width, check) {
   const nav = width < 760 ? '#admin-bottom-nav' : '#admin-rail';
   const focus = "document.activeElement?.id === 'main'";
   const groups = [
-    ['members', '/thanh-vien'], ['moderation', '/kiem-duyet'],
-    ['feedback', '/phan-hoi'], ['system', '/he-thong'],
+    ['members', '/members'], ['moderation', '/moderation'],
+    ['feedback', '/feedback'], ['system', '/system'],
   ];
   check(await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth &&
     document.querySelector('${nav} [data-destination=members]').getClientRects().length > 0`),
@@ -527,7 +529,7 @@ async function checkAdminNavigation(page, width, check) {
       `current group follows the keyboard at ${width}px`);
   }
   await page.eval('history.back()');
-  await page.waitFor(`location.pathname === '/he-thong' && ${focus}`, `Back restores Hệ thống and focus at ${width}px`);
+  await page.waitFor(`location.pathname === '/system' && ${focus}`, `Back restores Hệ thống and focus at ${width}px`);
   check(true, `Back restores Hệ thống and focus at ${width}px`);
 }
 
@@ -540,10 +542,11 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   const second = await openTab();
   const staffWire = new Wire(first);
   // A deep link while signed out: the app asks for the sign-in in place and keeps the URL.
+  await staffRedirects(origin, check);
   await first.viewport(390, 844);
-  await first.goto(origin + '/thanh-vien');
+  await first.goto(origin + '/thanh-vien', origin + '/members'); // Legacy bookmark before MFA.
   await adminState(first, 'anonymous');
-  for (const [path, expected] of [['/', 200], ['/kiem-duyet', 200], ['/vink-admin-web.css', 200],
+  for (const [path, expected] of [['/', 200], ['/moderation', 200], ['/vink-admin-web.css', 200],
     ['/missing.js', 404], ['/api/v1/staff/auth/session', 200]]) {
     for (const method of ['GET', 'HEAD']) {
       const response = await fetch(origin + path, {method});
@@ -556,7 +559,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
       }
     }
   }
-  const headers = await first.eval(`fetch('/kiem-duyet').then(r => ({
+  const headers = await first.eval(`fetch('/moderation').then(r => ({
     csp: r.headers.get('content-security-policy'), type: r.headers.get('content-type'),
     frame: r.headers.get('x-frame-options'), robots: r.headers.get('x-robots-tag') }))`);
   check(headers.csp.includes("script-src 'self' 'wasm-unsafe-eval'") &&
@@ -640,7 +643,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   check(binaryResponse(staffWire, passwordPath, 202) && binaryResponse(staffWire, completePath, 200) &&
     binaryResponse(staffWire, session, 200), 'Staff login and session negotiate Protobuf and keep no-store');
   await staffWire.close();
-  check(await first.eval("location.pathname") === '/thanh-vien', 'the deep link survives the two-factor sign-in');
+  check(await first.eval("location.pathname") === '/members', 'the deep link survives the two-factor sign-in');
   const projection = (await call(first, session)).body;
   check(projection.staff.principal_id === principal, 'Staff projection belongs to the same principal as Product');
   check(Date.parse(projection.session.expires_at) - Date.parse(projection.session.authenticated_at) === 8 * 3600 * 1000 &&
@@ -648,7 +651,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     'a Staff session lasts eight hours and admits sensitive operations for five minutes');
   await checkAdminNavigation(first, 390, check);
   await checkAdminNavigation(first, 1440, check);
-  await second.goto(origin + '/he-thong/nhat-ky');
+  await second.goto(origin + '/system/audit-log');
   await adminState(second, 'active');
   check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Nhật ký' &&
     await second.eval("document.querySelector('#admin-rail [data-destination=system]')?.getAttribute('aria-current')") === 'page',
@@ -658,7 +661,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   check(await second.eval("document.querySelector('#admin-page-title')?.textContent.trim()") === 'Không tìm thấy trang',
     'an unknown Admin route shows the Admin not-found state');
   await first.click('#admin-rail [data-destination=moderation]');
-  await first.waitFor("location.pathname === '/kiem-duyet' && document.querySelector('#automation-mode')",
+  await first.waitFor("location.pathname === '/moderation' && document.querySelector('#automation-mode')",
     'the router opens Kiểm duyệt & AI with the real automation state');
   check((await call(first, '/api/v1/staff/moderation/automation')).status === 200,
     'Staff WASM document reaches the real admin router');
@@ -738,7 +741,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   await adminState(first, 'active');
   check((await call(first, session, { headers: { Authorization: 'Bearer fixture' } })).status === 422,
     'App refuses an ambiguous browser request');
-  await first.goto(origin + '/he-thong');
+  await first.goto(origin + '/system');
   await adminState(first, 'active');
   await first.waitFor(q('#staff-logout'), 'Staff logout is mounted');
   await first.send('Page.bringToFront');
@@ -771,7 +774,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     await signal(second, 'vink-admin-session');
     await first.waitFor('Number(' + ADMIN + '.dataset.reads) > ' + initial, 'Admin channel is live');
     check(tabs.count('GET', session) === 1, 'only the Admin namespace caused a refresh');
-    await second.goto(origin + '/he-thong');
+    await second.goto(origin + '/system');
     await adminState(second, 'active');
     tabs.holdResponse = { method: 'GET', suffix: session };
     await tabs.enable(['*' + session]);
@@ -805,7 +808,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     ['admin', action, principal, 'Scratch verify web Staff authority refresh'],
     { env: process.env, stdio: 'pipe' });
   await first.click('#admin-rail [data-destination=feedback]');
-  await first.waitFor("location.pathname === '/phan-hoi'", 'enter a different Admin group');
+  await first.waitFor("location.pathname === '/feedback'", 'enter a different Admin group');
   oldRead.holdResponse = { method: 'GET', suffix: automationPath };
   await oldRead.enable(['*' + automationPath]);
   await first.click('#admin-rail [data-destination=moderation]');
@@ -834,7 +837,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
     'expired Staff session clears automation and the shell');
   await adminSignIn(first, 'staff-sign-in', account, ctx);
   await adminState(first, 'active');
-  check(await first.eval("location.pathname === '/kiem-duyet'"), 'expired session keeps the deep link through MFA');
+  check(await first.eval("location.pathname === '/moderation'"), 'expired session keeps the deep link through MFA');
   return first;
 }
 
@@ -906,9 +909,9 @@ export async function publicationAuthor(page, { args, check, openPage }) {
     ['moderator', 'appoint', principalM, 'never', 'Publication author fixture'],
     { env: process.env, stdio: 'pipe' });
   const staffEntry = await openPage(contexts[1]);
-  await staffEntry.goto(process.env.VINK_STAFF_ORIGIN + '/kiem-duyet');
+  await staffEntry.goto(process.env.VINK_STAFF_ORIGIN + '/moderation');
   await adminState(staffEntry, 'anonymous');
-  check(await staffEntry.eval("location.pathname === '/kiem-duyet' && !!document.querySelector('#staff-sign-in-username') && !document.querySelector('#admin-rail')"),
+  check(await staffEntry.eval("location.pathname === '/moderation' && !!document.querySelector('#staff-sign-in-username') && !document.querySelector('#admin-rail')"),
     'a Moderator signed in on Product sees sign-in at the Staff deep link');
   const gatedSession = await call(staffEntry, '/api/v1/staff/auth/session');
   check(gatedSession.status === 200 && gatedSession.body.state === 'anonymous' &&

@@ -1,4 +1,4 @@
-//! Shared UI widgets for `/kiem-duyet/*`: mandatory-reason confirmation dialog,
+//! Shared UI widgets for `/moderation/*`: mandatory-reason confirmation dialog,
 //! `409` stale lock banner, action notices with reconcile trigger, provenance tags and
 //! revision-scoped / comment histories.
 
@@ -338,7 +338,7 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
                     <p class="vk-admin-event__line">{format!("Lời nhắn tác giả: {m}")}</p>
                 })}
                 {appeal_id.map(|aid| {
-                    let href = format!("/kiem-duyet/phan-doi/{aid}");
+                    let href = format!("/moderation/appeals/{aid}");
                     view! {
                         <p class="vk-admin-event__line">
                             <span>"Phản đối liên quan: "</span>

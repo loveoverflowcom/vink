@@ -301,6 +301,8 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/web-push-smoke.mjs", &[S::Notifications], &[]),
         ("apps/vink-web/e2e/web-push-release.mjs", &[], &["web-push-startup"]),
         ("apps/vink-web/e2e/public-storage-smoke.mjs", &[S::Storage], &[]),
+        ("apps/vink-web/e2e/canonical-urls-smoke.mjs", &[S::Appearance, S::Standalone, S::Publication], &[]),
+        ("apps/vink-web/e2e/admin-members-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-moderation-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-feedback-smoke.mjs", &[S::Publication], &[]),
         ("apps/vink-web/e2e/admin-system-smoke.mjs", &[S::Publication], &[]),
@@ -490,6 +492,9 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
         .is_some_and(|name| !matches!(name, "AGENTS.md" | "CLAUDE.md" | "GEMINI.md"));
     if admin_source || path.starts_with("xtask/fixtures/admin-host/") {
         sel.owner(path, "Vink Admin");
+        if admin_source {
+            sel.add("verify unit admin", "Staff route builders and state", path);
+        }
         sel.add("verify admin", "Vink Admin package", path);
         sel.add("verify static repo", "resolved WASM dependency guard", path);
         sel.scenario(
@@ -1419,7 +1424,7 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
         }
         U::Preview => sel.add("verify preview", "Leptos preview browser checks", path),
         U::Xtask => xtask_lanes(sel, local, path),
-        U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews => {}
+        U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews | U::PublicUrl => {}
     }
 }
 

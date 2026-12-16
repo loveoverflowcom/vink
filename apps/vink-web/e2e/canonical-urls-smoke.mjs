@@ -144,3 +144,38 @@ export async function canonicalUrlRedirectsAndNav(page, { base, check, ssr = fal
     await page.viewport(previousViewport.width, previousViewport.height);
   }
 }
+
+// Exercise the independent Staff host, never the Product Worker or a client-side replacement.
+export async function staffRedirects(origin, check) {
+  const request = (path, method) => fetch(origin + path, { method, redirect: 'manual' });
+  const privateHeaders = r => r.headers.get('x-robots-tag') === 'noindex, nofollow' &&
+    r.headers.get('cache-control') === 'no-store' && r.headers.get('x-frame-options') === 'DENY' &&
+    !r.headers.has('set-cookie');
+  check(FIXTURE.staff_redirects.length === 15, 'complete Staff inventory');
+  for (const { input, location, status } of FIXTURE.staff_redirects) {
+    for (const method of ['GET', 'HEAD']) {
+      const r = await request(input, method);
+      check(r.status === status && privateHeaders(r) &&
+        r.headers.get('location') === (status === 301 ? location : null),
+        method + ' Staff ' + input + ' → ' + location);
+      if (status === 301) {
+        check((await r.text()) === '', '301 before SPA');
+        const final = await request(location, method);
+        check(final.status === 200 && !final.headers.has('location') && privateHeaders(final) &&
+          final.headers.get('content-type')?.startsWith('text/html') &&
+          (method === 'HEAD' || (await final.text()).includes('vink-admin-web-boot.js')),
+          method + ' one hop to Admin HTML ' + location);
+      }
+    }
+    const write = await request(input, 'POST');
+    check(write.status === 405 && !write.headers.has('location'), 'Staff POST never redirects ' + input);
+  }
+  const query = await request('/thanh-vien/?q=m%E1%BB%B1c&cursor=a%2Fb&next=https://outside.invalid', 'GET');
+  check(query.headers.get('location') === '/members?q=m%E1%BB%B1c&cursor=a%2Fb', 'only safe Staff query values');
+  for (const path of ['/thanh-vien/invalid', '/phan-hoi/other/id', '/kiem-duyet%2fca', '/he-thong/other',
+    '/api/v1/thanh-vien', '/api/v1/staff/auth/session', '/sitemap.xml']) {
+    const r = await request(path, 'GET');
+    check(!r.headers.has('location') && (path !== '/sitemap.xml' || r.status === 404),
+      'Staff excludes ' + path);
+  }
+}

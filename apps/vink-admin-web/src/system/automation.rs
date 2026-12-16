@@ -1,4 +1,4 @@
-//! `AutomationPanel` on `/kiem-duyet` (#882 AC-01/AC-02): the Works review policy
+//! `AutomationPanel` on `/moderation` (#882 AC-01/AC-02): the Works review policy
 //! (AI · Thủ công · Kết hợp, USER-05), the evaluator readiness the App reports and the MOD-14
 //! emergency switch, shown apart. The App decides every change; the panel sends one intent at
 //! a time and reads the record again after each one.

@@ -1,4 +1,4 @@
-//! `/kiem-duyet/ca/:case_id`: work moderation case detail, snapshot, claim/release/escalate/
+//! `/moderation/cases/:case_id`: work moderation case detail, snapshot, claim/release/escalate/
 //! takeover/conclude (version-fenced CAS), internal notes, and revision-scoped work history.
 
 use leptos::prelude::*;
@@ -146,7 +146,7 @@ pub fn WorkCasePage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/kiem-duyet", &move |to| {
+        back_to_queue_or("/moderation", &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -471,7 +471,7 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_self_author = viewer_pid().as_deref() == Some(case.author_id.as_str());
                 let is_claimant = viewer_pid().as_deref() == case.claimed_by.as_deref();
                 let is_open = case.state != "concluded";
-                let work_href = format!("/kiem-duyet/tac-pham/{}", case.work_id);
+                let work_href = format!("/moderation/works/{}", case.work_id);
                 let work_href_card = work_href.clone();
                 let doc = case.document.clone();
                 let notes = case.notes.clone();

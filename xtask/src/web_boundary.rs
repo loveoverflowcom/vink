@@ -1,4 +1,5 @@
 //! Admission of Web product routes, the resolved normal dependency graph and generated files.
+mod navigation;
 mod scripts;
 use crate::process::cargo;
 use std::{collections::BTreeSet, path::Path};
@@ -53,6 +54,13 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
     let source =
         std::fs::read_to_string(&router).map_err(|e| format!("read {}: {e}", router.display()))?;
     routes(&source)?;
+    let admin = root.join(ADMIN_APP).join("src");
+    inventory(
+        &std::fs::read_to_string(admin.join("lib.rs")).map_err(|e| e.to_string())?,
+        STAFF_ROUTES,
+    )?;
+    navigation::check(router.parent().unwrap(), APPROVED_ROUTES)?;
+    navigation::check(&admin, STAFF_ROUTES)?;
     // Cargo resolves aliases, feature-activated edges and transitive normal dependencies.
     // Preview workspace members and lawful build/test dependencies are outside these trees.
     let mut web_owners = BTreeSet::new();
@@ -330,8 +338,30 @@ fn read_lifecycle_graph(tree: &str) -> Result<(), String> {
     }
 }
 
+const STAFF_ROUTES: &[&str] = &[
+    "/",
+    "/members",
+    "/members/:principal_id",
+    "/members/:principal_id/last-seat",
+    "/moderation",
+    "/moderation/cases/:case_id",
+    "/moderation/works/:work_id",
+    "/moderation/appeals/:appeal_id",
+    "/moderation/comments/:comment_id",
+    "/feedback",
+    "/feedback/:lane/:report_id",
+    "/system",
+    "/system/audit-log",
+    "/system/analytics",
+];
+
 fn routes(source: &str) -> Result<(), String> {
+    inventory(source, APPROVED_ROUTES)
+}
+
+fn inventory(source: &str, approved: &[&str]) -> Result<(), String> {
     let mut seen = BTreeSet::new();
+    let mut order = Vec::new();
     for tag in source
         .split("<Route")
         .skip(1)
@@ -342,17 +372,30 @@ fn routes(source: &str) -> Result<(), String> {
             .and_then(|(tag, _)| tag.split_once("path=path!(\""))
             .and_then(|(_, path)| path.split_once('"'))
             .map(|(path, _)| path)
-            .ok_or("a product Route must declare a literal path!(...)")?;
-        if !APPROVED_ROUTES.contains(&path) || !seen.insert(path) {
-            return Err(format!("unreviewed or repeated product route {path}"));
+            .ok_or("a Route must declare a literal path!(...)")?;
+        order.push(path);
+        if !approved.contains(&path) || !seen.insert(path) {
+            return Err(format!("unreviewed or repeated route {path}"));
         }
     }
-    if seen.len() != APPROVED_ROUTES.len() {
-        return Err("router and product ownership inventory differ".into());
+    if seen.len() != approved.len() {
+        return Err("router and ownership inventory differ".into());
     }
     // Fail closed for paths outside `<Route …/>` (ParentRoute, nested routers, helpers).
-    if source.matches("path!(").count() != seen.len() {
-        return Err("a product path!(...) is declared outside a reviewed <Route>".into());
+    if navigation::path_macros(source)? != seen.len() {
+        return Err("a path!(...) is declared outside a reviewed <Route>".into());
+    }
+    // Product's /:author is restricted to @handles. A concrete desk child must
+    // precede the dynamic draft ID, otherwise /desk/collections is shadowed.
+    for (index, path) in order.iter().enumerate() {
+        if path.starts_with("/:author") {
+            continue;
+        }
+        for later in &order[index + 1..] {
+            if navigation::matches_path(path, later) {
+                return Err(format!("{later} shadowed by {path}"));
+            }
+        }
     }
     Ok(())
 }

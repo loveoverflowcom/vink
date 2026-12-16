@@ -351,8 +351,8 @@ pub fn target_href(event: &SystemAuditEvent) -> Option<String> {
     let id = event.target_id.as_deref()?;
     let encoded = encode_query_component(id);
     match event.target_type.as_str() {
-        "appeal" => Some(format!("/kiem-duyet/phan-doi/{encoded}")),
-        "comment" => Some(format!("/kiem-duyet/nhan-xet/{encoded}")),
+        "appeal" => Some(format!("/moderation/appeals/{encoded}")),
+        "comment" => Some(format!("/moderation/comments/{encoded}")),
         _ => None,
     }
 }
@@ -755,7 +755,7 @@ mod tests {
         assert_eq!(rows[0].key, "audit-25");
         assert_eq!(
             target_href(&rows[0].event).as_deref(),
-            Some("/kiem-duyet/phan-doi/a%2Fb")
+            Some("/moderation/appeals/a%2Fb")
         );
     }
 

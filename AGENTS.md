@@ -70,6 +70,12 @@ The following boundaries guide work within the selected scope:
 
 Product Web keeps history, focus and public storage policy in Rust. Review any JS or inline script against the [runtime inventory](docs/engineering/web-preview-boundary.md#script-trong-product-web).
 
+Use [canonical URLs](docs/architecture/canonical-urls.md) for Product and Staff. Keep static
+segments English kebab-case, no trailing slash except root, and labels Vietnamese. Review
+both router inventories and navigation helpers in [xtask](xtask/src/web_boundary.rs).
+Update the shared vectors and HTTP/browser tests together. Staff bookmarks redirect only
+on the separate Admin host, before SPA fallback. Keep API paths and session boundaries intact.
+
 Production routes, normal dependencies and packaged assets need a real product caller.
 Showcases and spikes run in Preview; verification fixtures use their test lane. Use the
 [Web/Preview boundary and ownership inventory](docs/engineering/web-preview-boundary.md)
