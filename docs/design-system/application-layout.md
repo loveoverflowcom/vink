@@ -238,6 +238,23 @@ kiểm tên tiếng Việt dài, nút và reflow ở 320/390, sáng/tối, 100/2
 Kiểm ở 320/390/834/1440 px, Light/Dark, 100%/150% và stress 200%. Kiểm Tab, focus, bàn phím native,
 vượt ngang và giữ trạng thái khi Search Dock/sheet mở hoặc đóng.
 
+**Delta thanh gợi mở Bàn viết (#1141).** Bỏ hoàn toàn bộ chọn định dạng khỏi Bàn viết và Editor (chỉ dùng Markdown). Khu vực giữa tiêu đề và danh sách đổi sang cây vùng:
+
+```text
+Region #drafts — Tác phẩm của bạn
+  Region .vk-desk-create — thanh gợi mở toàn chiều rộng (khi ready && !first_use)
+    Button #create-draft.vk-desk-prompt — một nút duy nhất gồm Avatar 40px (ẩn khi hẹp) + Câu gợi mở + pill Viết
+  Region .vk-draft-controls — trạng thái bên trái, bộ lọc Trạng thái & Sắp xếp căn phải, giảm độ nổi bật
+  Region [data-testid=draft-empty] — artwork + giới thiệu + thanh gợi mở (ẩn bộ lọc, chỉ 1 nút #create-draft)
+  Region #draft-results — danh sách thẻ tác phẩm (cách bộ lọc 16–20px)
+```
+
+- **Thanh gợi mở (`.vk-desk-prompt`):** toàn chiều rộng cột nội dung, cao tối thiểu 72 px trên desktop, nền `surface-container-low`, bo góc 20 px đồng bộ với thẻ tác phẩm, không viền mặc định, không đổ bóng, padding ngang 16 px. Gồm Avatar tài khoản 40 px (ảnh đại diện hiện tại hoặc chữ cái viết tắt; ẩn khi hẹp ≤ 520 px), câu gợi mở (16 px Regular, font sans-serif, màu `on-surface-variant`, tối đa hai dòng ở mobile/chữ 200%), và pill `Viết` (Filled Primary, cao tối thiểu 48 px, icon bút chì 20 px, nhãn `Viết` / `Đang tạo…` / `Viết thêm`).
+- **Tương tác một nút duy nhất:** toàn bộ thanh là một `<button type="button" id="create-draft">` duy nhất (không lồng nút/link bên trong), hỗ trợ Tab/Enter/Space với một điểm focus duy nhất, bấm bất kỳ đâu trên thanh đều tạo một bản thảo Markdown mới và mở thẳng Editor, không chèn câu gợi mở vào bản thảo, giữ nguyên luồng đối soát khi mất ACK (`Uncertain`/`Reconciled`).
+- **Bộ 20 câu gợi mở:** 4 nhóm (Thường nhật và quan sát 40%, Tâm tư và cảm xúc 20%, Ý tưởng và sáng tác 20%, Suy ngẫm và câu hỏi 20%). Lần đầu vào Bàn viết dùng “Hôm nay bạn muốn ghi lại điều gì?”; các lần truy cập sau chọn ngẫu nhiên theo tỷ lệ nhóm, tránh lặp câu liền trước, ưu tiên câu ngắn trên màn hình hẹp và giữ nguyên câu suốt một lần mở Bàn viết (không tự đổi khi tìm kiếm, lọc hay tải lại).
+- **Thanh bộ lọc:** đặt dưới thanh gợi mở khoảng 16 px; bên trái là trạng thái/số kết quả, bên phải là hai bộ chọn `Trạng thái` và `Sắp xếp` với nền dịu (`surface-container-low` + `on-surface-variant`) để giữ thứ tự chú ý `lời mời viết → tác phẩm → công cụ lọc`. Khoảng cách từ bộ lọc đến `#draft-results` là 16–20 px.
+- **Trạng thái trống:** giữ artwork và câu giới thiệu hiện tại, đặt thanh gợi mở ngay dưới lời giới thiệu, ẩn bộ lọc, bảo đảm toàn màn hình chỉ có một hành động tạo bài. Kiểm chứng ở 320 px, 1440 px, Light/Dark và phóng chữ 200%.
+
 ## 6. Interaction và kiểm lại theo owner
 
 | Luồng | Lỗi/phục hồi cần kiểm | Owner |

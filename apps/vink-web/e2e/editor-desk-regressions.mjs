@@ -11,7 +11,7 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.goto(args.base + '/desk');
   await page.waitFor("document.querySelector('[data-testid=draft-empty] #create-draft:enabled')", 'real zero-draft account');
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  check(nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Viết bài').length === 1 &&
+  check(nodes.filter(n => n.role?.value === 'button' && n.name?.value?.includes('Viết')).length === 1 &&
     !nodes.some(n => /Định dạng bản thảo|AsciiDoc|Mặc định/.test(n.name?.value ?? '')),
     '#1141 one accessible action with no format picker');
   await page.eval(`document.documentElement.dataset.text = '200'; document.documentElement.dataset.theme = '${theme}'`);
@@ -22,7 +22,8 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.key('Tab');
   check(await page.eval(`(() => {
     const cta = document.querySelector('#create-draft'), r = cta.getBoundingClientRect();
-    return document.activeElement === cta && cta.textContent.trim() === 'Viết bài' &&
+    return document.activeElement === cta && cta.querySelector('.vk-desk-prompt__cta-label')?.textContent.trim() === 'Viết' &&
+      (cta.querySelector('[data-testid=desk-prompt-text]')?.textContent.trim().length ?? 0) > 0 &&
       !document.querySelector('#create-draft-format') && r.height >= 48 &&
       r.left >= 0 && r.right <= innerWidth + 1 && getComputedStyle(cta).outlineStyle !== 'none';
   })()`), '#1141 keyboard goes straight to the visible CTA at 320px / text200');
@@ -31,7 +32,7 @@ export async function firstDraftFormat(page, { args, check }) {
   });
   await page.key('Enter');
   await page.waitFor(CM, 'first draft opens through the hydrated CTA');
-  await page.waitFor("document.activeElement?.matches('.cm-content')", 'Enter on Viết bài puts the caret in Markdown');
+  await page.waitFor("document.activeElement?.matches('.cm-content')", 'Enter on Viết puts the caret in Markdown');
   const id = await page.eval("location.pathname.split('/').pop()");
   const created = await page.draft(id);
   check(created.version === 1 && created.title === '' && created.document.format === format && created.document.source === '',
@@ -42,6 +43,23 @@ export async function firstDraftFormat(page, { args, check }) {
     !document.querySelector('#draft-title,#editor-format-region,#format-convert-dialog') &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
     document.querySelectorAll('.cm-editor').length === 1`), `#262 reload opens the stored ${format} editor and controls`);
+  await page.viewport(390, 844);
+  await page.eval("delete document.documentElement.dataset.text");
+  await openPanel(page, 'options');
+  check(await page.eval(`(() => {
+    const drawer = document.querySelector('#editor-panel-content');
+    const header = drawer.querySelector('.vk-editor-panel__header');
+    const style = getComputedStyle(drawer);
+    const dr = drawer.getBoundingClientRect(), hr = header.getBoundingClientRect();
+    const audienceTargets = [...document.querySelectorAll('#audience-visibility .vk-ui-segmented__target')].map(el => el.getBoundingClientRect());
+    return style.overflow === 'hidden' && parseFloat(style.paddingTop) >= 20 &&
+      hr.top >= dr.top + 18 && hr.left >= dr.left + 14 && hr.right <= dr.right - 14 &&
+      !document.querySelector('#editor-format-region') &&
+      audienceTargets.length === 2 && Math.abs(audienceTargets[0].top - audienceTargets[1].top) <= 2;
+  })()`), 'mobile options bottom sheet keeps header inside top radius without format picker');
+  await page.key('Escape');
+  await page.waitFor("!document.querySelector('#editor-panel-content').open", 'Escape closes options bottom sheet');
+  await page.viewport(320, 900);
   await markdownPlaceholder(page, { check, id });
   const row = '#draft-row-' + id;
   const link = row + ' .vk-draft-row__link';
@@ -59,7 +77,7 @@ export async function firstDraftFormat(page, { args, check }) {
       wire.work.publication?.audience === 'private' && wire.work.publication.lifecycle === 'active' &&
       !wire.work.publication.current_public, '#842 real provider reports an active private draft ' + stage);
     const { nodes } = await page.send('Accessibility.getFullAXTree');
-    check(nodes.filter(node => node.role?.value === 'button' && node.name?.value === 'Viết bài').length === 1 &&
+    check(nodes.filter(node => node.role?.value === 'button' && node.name?.value?.includes('Viết')).length === 1 &&
       !nodes.some(node => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(node.name?.value ?? '')),
       '#1141 populated Desk exposes a single direct write action');
     check(nodes.some(node => node.role?.value === 'link' &&

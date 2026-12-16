@@ -223,7 +223,7 @@ async function tabFromDeskHeadingToWrite(page, check, context) {
     `#411 ${context}: Tab reaches Collections`);
   await page.key('Tab');
   check(await page.eval(`document.activeElement?.id === 'create-draft'`),
-    `#411 ${context}: Tab reaches Viết bài`);
+    `#411 ${context}: Tab reaches Viết`);
 }
 
 export async function deskEmptyState(page, { args, check, DraftGate, textContrast }) {
@@ -564,7 +564,7 @@ async function sessionFence(page, {args,check,gate,settled}) {
     await gate.fulfill(await gate.next('gets'),200,{drafts:[]}); await settled();
     await gate.fulfill(post,201,{work_id:'99999999-9999-4999-8999-000000000258',title:'',version:1,document:{format:'markdown',source:''},updated_at:'2026-11-16T00:00:00Z'});
     await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
-    check(gate.postCount===count && await page.eval(`location.pathname==='/desk' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft').textContent==='Viết bài'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
+    check(gate.postCount===count && await page.eval(`location.pathname==='/desk' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent==='Viết'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
     if(error) throw error;
   } finally {
     await page.send('Fetch.disable');

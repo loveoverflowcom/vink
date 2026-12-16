@@ -10,5 +10,6 @@ export async function wakeDesk(page) {
 }
 
 export const DIRECT_WRITE = `document.querySelectorAll('#create-draft').length === 1 &&
-  document.querySelector('#create-draft').textContent.trim() === 'Viết bài' &&
+  document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent.trim() === 'Viết' &&
+  (document.querySelector('#create-draft [data-testid=desk-prompt-text]')?.textContent.trim().length ?? 0) > 0 &&
   !document.querySelector('#create-draft-format,[data-testid=create-draft-format-label]')`;
