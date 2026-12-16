@@ -945,7 +945,7 @@ class Page {
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
-          paper: geometry('.vk-editor-paper'), title: geometry('#draft-title'), body: geometry('[data-testid=editor-body]'), firstLine: geometry('.cm-line'),
+          paper: geometry('.vk-editor-paper'), body: geometry('[data-testid=editor-body]'), firstLine: geometry('.cm-line'),
           fonts: { ui: document.fonts.check('16px "Be Vietnam Pro"'), reading: document.fonts.check('16px Literata') },
           colors: Object.fromEntries(['.vk-ui-scaffold','.vk-editor-paper','#editor-toolbar','[data-testid=save-status]','#editor-work-actions-toggle'].flatMap(selector => {
             const el=document.querySelector(selector); if (!el) return []; const s=getComputedStyle(el); return [[selector,{color:s.color,background:s.backgroundColor}]];
@@ -2207,7 +2207,7 @@ async function brandAssets(page) {
 
 async function textContrast(page, theme, surface = 'shell', targets) {
   const selectors = targets ?? (surface.startsWith('editor-') ? (() => {
-    const list = ['.vk-editor-heading__back', '[data-testid=save-status]', '#editor-work-actions-toggle', '#work-options-toggle', '#draft-title', '#editor-body-label', '#editor-body-hint', '[data-testid=editor-body]'];
+    const list = ['.vk-editor-heading__back', '[data-testid=save-status]', '#editor-work-actions-toggle', '#work-options-toggle', '#editor-body-label', '#editor-body-hint', '[data-testid=editor-body]'];
     if (surface === 'editor-dirty' || surface === 'editor-saving' || surface === 'editor-failed') list.push('#save');
     if (surface === 'editor-conflict') list.push('#save-recovery-jump');
     return list;
@@ -3760,7 +3760,7 @@ async function draftDashboard(page) {
   check(await page.eval(`document.querySelector('#draft-search').placeholder==='Tìm theo tên' &&
     ['#draft-sort','#create-draft'].every(s => document.querySelector(s).checkVisibility()) &&
     document.querySelector('#close-draft-search').getAttribute('aria-controls') === 'desk-search-form'`),
-    '#531 open dock retains sort, format and create');
+    '#531 open dock retains sort and create');
   await page.viewport(390);
   const { nodes: deskAX } = await page.send('Accessibility.getFullAXTree');
   check(deskAX.some(node=>node.role?.value==='searchbox' && node.name?.value==='Tìm tác phẩm'), 'searchbox retains its native label');
@@ -4663,7 +4663,7 @@ async function editorChrome(page) {
           })()`), `${scenario}: status text (silent only when clean) and all toolbar targets fit`);
           if (width <= 834 || scale === 200) check(await page.eval(`getComputedStyle(document.querySelector('#editor-toolbar')).position === 'static'`), `${scenario}: toolbar stays in document flow`);
           check(await page.eval(`(() => {
-            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '#draft-title', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
+            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
             const flat = nodes.every(el => {
               const s = getComputedStyle(el);
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
@@ -5402,7 +5402,7 @@ async function deskPhase(page) {
 }
 
 // #1077: a layout change on the actual draft, including non-collapsed selection.
-async function writingFocusLayout(page, markdown) {
+async function writingFocusLayout(page) {
   const toggle = '#editor-focus-toggle';
   const view = "document.querySelector('.cm-content').cmTile.root.view";
   // Live Preview changes rendered punctuation as the selection moves between lines.
@@ -5433,16 +5433,14 @@ async function writingFocusLayout(page, markdown) {
       paper: document.querySelector('#editor-paper').getBoundingClientRect().toJSON(), width: innerWidth,
       focus: document.querySelector('#editor-focus-toggle').getAttribute('aria-pressed'),
       chrome: ['#navigation', '#editor-markdown-toolbar', '#work-options'].map(s => document.querySelector(s)?.checkVisibility())})`)));
-  if (markdown) {
-    await page.click('#back-to-desk');
-    await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
-    await page.key('Escape');
-    await page.waitFor("!document.querySelector('#leave-editor').open", 'stay on the same paper');
-  }
+  await page.click('#back-to-desk');
+  await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
+  await page.key('Escape');
+  await page.waitFor("!document.querySelector('#leave-editor').open", 'stay on the same paper');
   await page.click(toggle);
   check(await page.eval(`${intact} && document.querySelector('#navigation').checkVisibility() &&
     __focusOptions.checkVisibility() && document.querySelector('${toggle}').getAttribute('aria-label') === 'Tập trung' &&
-    Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility()) === ${markdown}`) &&
+    Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility())`) &&
     await source() === raw, '#1077 exit restores tools without replacing the view, selection or options');
   await page.eval('delete window.__focusView; delete window.__focusOptions');
 }
@@ -5487,7 +5485,7 @@ async function editorPhase(page) {
   console.log(`  ..  IME composition events: ${composed} (not a real OS IME)`);
   check((await page.body()) === BODY, 'CodeMirror holds exactly the typed text, lines and stanza');
   check((await page.status()) === 'unsaved', 'status shows unsaved after typing');
-  await writingFocusLayout(page, false);
+  await writingFocusLayout(page);
   await page.click('#save');
   await page.waitStatus('saved', 'save confirmation');
   check((await page.eval(`document.querySelector('#editor-save-details').textContent`)).includes('phiên bản 2'), 'saved only after server confirmed version 2');
@@ -5819,7 +5817,7 @@ async function markdownLivePreview(page) {
   await page.typeInBody(sample);
   await page.waitStatus('unsaved');
 
-  await writingFocusLayout(page, true);
+  await writingFocusLayout(page);
 
   // Verify v1 Gửi button (nut-gui-luu): 18px Lucide send icon + 8px gap + label "Gửi".
   const v1Metrics = await page.eval(`(() => {

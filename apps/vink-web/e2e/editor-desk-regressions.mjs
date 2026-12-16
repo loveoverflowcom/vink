@@ -59,6 +59,9 @@ export async function firstDraftFormat(page, { args, check }) {
       wire.work.publication?.audience === 'private' && wire.work.publication.lifecycle === 'active' &&
       !wire.work.publication.current_public, '#842 real provider reports an active private draft ' + stage);
     const { nodes } = await page.send('Accessibility.getFullAXTree');
+    check(nodes.filter(node => node.role?.value === 'button' && node.name?.value === 'Viết bài').length === 1 &&
+      !nodes.some(node => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(node.name?.value ?? '')),
+      '#1141 populated Desk exposes a single direct write action');
     check(nodes.some(node => node.role?.value === 'link' &&
       node.name?.value?.includes(label) && node.name.value.includes('Chỉ mình tôi')),
       '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
