@@ -60,6 +60,12 @@ function inspectAuth(mode, contrast) {
   const heading = (dialog ?? entry).querySelector('h2');
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
+  const workspace = entry.closest('.vk-ui-scaffold__content')?.getBoundingClientRect();
+  const session = entry.closest('#account-session')?.getBoundingClientRect();
+  const pageCentered = Boolean(dialog) || innerWidth < 760 || (workspace && session &&
+    Math.abs(bounds.left + bounds.right - workspace.left - workspace.right) <= 2 &&
+    session.height >= innerHeight - 1 && bounds.top >= session.top &&
+    Math.abs(bounds.top + bounds.bottom - session.top - session.bottom) <= 2);
   const background = (element) => {
     for (let node = element; node; node = node.parentElement) {
       const fill = getComputedStyle(node).backgroundColor;
@@ -118,6 +124,12 @@ function inspectAuth(mode, contrast) {
         ? Boolean(stepEl) && stepEl.textContent.trim() === mode.step && centered(stepEl) &&
           Math.abs(gap(stepEl, heading) - .5 * unit) <= 1 && contrast(getComputedStyle(stepEl).color, host) >= 4.5
         : !stepEl),
+    pageCentered,
+    centerOffset: !pageCentered && {
+      x: (bounds.left + bounds.right - workspace.left - workspace.right) / 2,
+      y: (bounds.top + bounds.bottom - session.top - session.bottom) / 2,
+      height: session.height, viewport: innerHeight,
+    },
     columnWidth: bounds.width,
     brandHeight: box(logo).height,
     sharedIdentity: bounds.width <= 24 * unit + 1 &&
@@ -192,7 +204,7 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
   );
   const { account, buttons } = result;
   check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&
-    result.submitGap && result.actionGap && result.fieldGap && result.fits && result.heading && result.modalGeometry && result.sharedIdentity &&
+    result.submitGap && result.actionGap && result.fieldGap && result.fits && result.heading && result.pageCentered && result.modalGeometry && result.sharedIdentity &&
     result.fields.every((f, i) => f.height >= 56 && f.underline && f.targetsFit &&
       f.lineWidth === (f.focused ? 2 : 1) && f.lineContrast >= 3 &&
       f.textContrast >= 4.5 && f.inputContrast >= 4.5 &&
