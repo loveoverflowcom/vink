@@ -9,6 +9,22 @@
     "licenseFile": "icons/LICENSE-material-design-icons.txt"
   },
   "viewBox": "0 0 24 24",
+  "webStrokeMasks": {
+    "source": "apps/vink-web/style/vink.css",
+    "revision": "b3f13cf50ad2b5aa18a09f1a92e18b945d5a99d6",
+    "masks": {
+      "palette": {
+        "use": "Tuỳ chọn giao diện",
+        "sha256": "9311ae1b23d79c86a1c36f315ecc02578e2495175815feb0d6464afb86205c36",
+        "path": "M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.8-.5-1.2-.5-2 0-1.1.9-2 2-2H17a4 4 0 0 0 4-4c0-4.4-4-8.2-9-8.2ZM7.5 11h.1m2.4-3h.1m4.2-.5h.1m3.4 2.4h.1"
+      },
+      "check": {
+        "use": "Lựa chọn giao diện đang bật",
+        "sha256": "d298b89bfd768aba20638d506f3c249b077403c71fa50cde4f5e9661f63eb0ac",
+        "path": "m5 12 4 4L19 6"
+      }
+    }
+  },
   "icons": {
     "add": {
       "upstream": "src/content/add/materialicons/24px.svg",

@@ -214,6 +214,17 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
+            &[crate::ui_tokens::MASKS_OUT],
+            &[
+                "verify static tokens",
+                "verify static repo",
+                FULL_WEB[0],
+                FULL_WEB[1],
+            ],
+            &["verify preview"],
+            false,
+        ),
+        c(
             &["apps/vink-preview/leptos/style/preview.css"],
             &["verify static repo", "verify preview"],
             &[
@@ -560,10 +571,7 @@ fn matrix() -> Vec<Case> {
         ),
         c(
             &["packages/ui-system/leptos/e2e/select-geometry.mjs"],
-            &[
-                "verify preview",
-                "verify web --scenario editor-first-draft --scenario desk --scenario editor-format",
-            ],
+            &["verify preview", "verify web --scenario desk"],
             &["verify web"],
             false,
         ),

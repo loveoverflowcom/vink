@@ -320,6 +320,11 @@ mod tests {
             "relative brand URLs must stay intact for /pkg/vink.css"
         );
 
+        for name in ["palette", "check"] {
+            assert!(text.contains(&format!("--vk-mask-{name}:url(")));
+            assert!(text.contains(&format!("var(--vk-mask-{name})")));
+        }
+
         // Intentional compiler failure: stale output must be deleted and compile must fail.
         let stale = dir.join("stale.css");
         std::fs::write(&stale, "/* stale output that must not survive failure */").unwrap();

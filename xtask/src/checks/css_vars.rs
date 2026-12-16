@@ -48,6 +48,20 @@ pub(super) fn check(root: &Path, problems: &mut Vec<String>) -> Result<(), Strin
         );
         for (path, sheet) in paths.iter().zip(&sheets) {
             sheet.report_missing(path, &defined, problems);
+            if path == Path::new(crate::ui_tokens::MASKS_OUT) {
+                for mask in &sheet.definitions {
+                    if !sheets
+                        .iter()
+                        .flat_map(|s| &s.required)
+                        .any(|(_, name)| name == mask)
+                    {
+                        eprintln!(
+                            "warning: {}: no Web CSS reference to {mask}",
+                            path.display()
+                        );
+                    }
+                }
+            }
         }
     }
     Ok(())
@@ -74,6 +88,7 @@ fn css_files(root: &Path, dir: &Path) -> io::Result<Vec<PathBuf>> {
 struct Stylesheet {
     definitions: BTreeSet<String>,
     required: Vec<(u32, String)>,
+    inline_svg: Vec<u32>,
 }
 
 impl Stylesheet {
@@ -102,6 +117,14 @@ impl Stylesheet {
                 return Ok(());
             };
             match &token {
+                Token::UnquotedUrl(url) | Token::QuotedString(url)
+                    if url
+                        .trim_start()
+                        .get(.."data:image/svg+xml".len())
+                        .is_some_and(|s| s.eq_ignore_ascii_case("data:image/svg+xml")) =>
+                {
+                    self.inline_svg.push(line);
+                }
                 Token::Ident(name) if at_declaration_start && name.starts_with("--vk-") => {
                     if input.try_parse(Parser::expect_colon).is_ok() {
                         self.definitions.insert(name.to_string());
@@ -133,6 +156,14 @@ impl Stylesheet {
     }
 
     fn report_missing(&self, path: &Path, defined: &BTreeSet<&str>, problems: &mut Vec<String>) {
+        if path != Path::new(crate::ui_tokens::MASKS_OUT) {
+            for line in &self.inline_svg {
+                problems.push(format!(
+                    "{}:{line}: inline SVG belongs in icons.json",
+                    path.display()
+                ));
+            }
+        }
         for (line, name) in &self.required {
             if !defined.contains(name.as_str()) {
                 problems.push(format!(
@@ -167,6 +198,20 @@ mod tests {
         let mut problems = Vec::new();
         check(dir.path(), &mut problems).unwrap();
         problems
+    }
+
+    #[test]
+    fn only_generated_masks_can_embed_svg() {
+        let css = r#".a { mask: url("DATA:image/svg+xml,%3Csvg%3E"); }
+            .b { background: url(data:image/svg+xml;base64,AAAA); }
+            /* url(data:image/svg+xml,comment) */"#;
+        let errors = fixture(&[(UI_CSS, css), (crate::ui_tokens::MASKS_OUT, css)]);
+        assert_eq!(errors.len(), 2);
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.contains("vink-ui.css") && error.contains("icons.json"))
+        );
     }
 
     #[test]

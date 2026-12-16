@@ -6,6 +6,10 @@ const manifest = JSON.parse(readFileSync(new URL('./shared/catalog.json', import
 const asset = name => readFileSync(new URL(`./assets/${name}`, import.meta.url));
 
 test('pinned inventory and generated outputs match', () => generate());
+test('undeclared Noto resources fail the inventory check', () => {
+  const files = manifest.assets.flatMap(a => [a.poster.file, a.animation.file]);
+  assert.throws(() => validate(manifest, asset, [...files, 'extra.svg']), /Noto inventory/);
+});
 test('unknown/corrupt/mislicensed/duplicate resources fail closed', () => {
   for (const mutate of [
     m => m.assets[1].id = m.assets[0].id,

@@ -53,24 +53,15 @@ capabilities not yet wired end-to-end in the current checkout, the spec must exp
 and (3) **Runtime prerequisites** (migrations, endpoints, workers, auth) required before full
 acceptance.
 
-Apply M3 Expressive through hierarchy, shape, color, size, containment and purposeful motion.
-Keep text areas quiet; concentrate emphasis on the action or content that matters. Reuse or
-extend actual components and semantic tokens. Token values have one authoring place,
-[`packages/ui-system/shared/tokens.json`](../../../packages/ui-system/shared/tokens.json):
-Vink's Lavender palette in light/dark (system default, `data-theme` override), type roles,
-radius/space/density/motion scales and contrast pairs. `cargo xtask ui-tokens` generates the
-CSS custom properties (`tokens.css`), Tailwind v4 `@theme inline` adapter (`tailwind-theme.css`),
-Rust and Kotlin accessors; never edit generated files. Web styling has three explicit source owners —
-primitives in `packages/ui-system/leptos`, shared compositions in `packages/ui-system/patterns/leptos`,
-and page glue/CodeMirror in `apps/vink-web` — compiled with pinned Tailwind v4 via
-`packages/ui-system/leptos/tailwind/{web,preview}.css` (see
-[Tailwind v4 + Leptos 0.8](../vink-leptos-web/references/tailwind.md)); the
-[UI system](../../../packages/ui-system/README.md) owns reusable renderers; [Preview](../../../apps/vink-preview/README.md) owns fixtures, and the
-[design baseline](../../../docs/design-system/README.md) records sources and measured contrast.
-Add a role to `tokens.json` before adding a one-off color. Be Vietnam Pro (UI) and Literata (reading)
-are self-hosted in `apps/vink-web/assets/fonts` with provenance; a new face, weight or
-script needs the same license, size and coverage record. Vink's Lavender is its own palette:
-do not import Cantos's tokens, Lavender Stage branding or player patterns.
+Use M3 Expressive to emphasize the main action and keep reading quiet. Reuse
+[UI components](../../../packages/ui-system/README.md) and Vink’s Lavender roles.
+Edit [tokens.json](../../../packages/ui-system/shared/tokens.json) before adding a color.
+Follow the [asset guide](../../../packages/ui-system/shared/assets.md) for icons, fonts,
+rights and variants. Run `cargo xtask ui-tokens` for token or icon changes. Never edit generated files.
+
+Keep primitives, patterns and page styles with their [Tailwind owners](../vink-leptos-web/references/tailwind.md).
+Use [Preview](../../../apps/vink-preview/README.md) for fixtures and the
+[design baseline](../../../docs/design-system/README.md) for contrast. Keep Cantos branding and player patterns out.
 
 ## Vietnamese text and states
 
