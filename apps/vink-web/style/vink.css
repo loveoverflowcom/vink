@@ -3826,6 +3826,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-profile-empty .vk-empty-state__text { gap: var(--vk-space-2); }
 .vk-profile-empty .vk-empty-state__message {
+  text-wrap: balance;
   max-inline-size: 40ch;
   font-size: calc(var(--vk-type-body-size) - 0.0625rem);
 }
