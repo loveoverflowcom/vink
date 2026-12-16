@@ -47,6 +47,9 @@ const ITERATIONS = 10;
 // md5('vink-100-work-1')::uuid: the #100 work that carries the 1,000-comment hot thread and,
 // by the fixture's publication order, the first filtered discovery row.
 const HOT_WORK = 'e4202094-9563-02e5-519d-6f8fa6a1af4c';
+// The legacy /tac-pham/:id redirects. Measure the canonical document directly
+// and require the exact same fixture path on warm navigation and lifecycle probes.
+const HOT_READER = '/w/' + HOT_WORK + '/mau-100-kiem-thu-1';
 // The endpoint's default page is 20 roots, each with up to 3 inline preview replies.
 const ROOT_PAGE_SIZE = 20;
 const MAX_MOUNTED_COMMENTS = ROOT_PAGE_SIZE * (1 + 3);
@@ -181,7 +184,7 @@ async function measureControls(page, results, phase, origin, check) {
   await page.goto(origin + QUERY);
   await page.waitFor(WAIT_READY + ' && ' + LIST, 'history source document hydrated');
   const oldDocument = await page.eval('performance.timeOrigin');
-  await page.goto(origin + '/tac-pham/' + HOT_WORK);
+  await page.goto(origin + HOT_READER);
   await page.waitFor(WAIT_READY + ' && ' + READER, 'history destination document hydrated');
   phase.current = 'history-ssr-age-unknown';
   results.intended_reads.push({ phase: phase.current, reason: 'document_history_revalidate', representation: 'discovery-filtered' });
@@ -206,7 +209,7 @@ async function measureControls(page, results, phase, origin, check) {
     await page.send('Fetch.enable', { patterns: [{ urlPattern: origin + secondary + '*', requestStage: 'Request' }] });
     const holdStarted = performance.now();
     await page.click('.vk-public-row__link');
-    await page.waitFor(READER + ' && location.pathname.endsWith(' + JSON.stringify(HOT_WORK) + ')',
+    await page.waitFor(READER + ' && location.pathname === ' + JSON.stringify(HOT_READER),
       'real article mounts while discussion is held');
     let timeout;
     const requestId = await Promise.race([paused, new Promise((_, reject) => {
@@ -284,7 +287,7 @@ export async function webPerfBaseline(page, { args, check }) {
   });
   try {
     await page.viewport(1280, 900);
-    for (const [label, routePath] of [['discovery_filtered', QUERY], ['reader_hot', '/tac-pham/' + HOT_WORK]]) {
+    for (const [label, routePath] of [['discovery_filtered', QUERY], ['reader_hot', HOT_READER]]) {
       const response = await fetch(args.base + routePath, { headers: { Accept: 'text/html' } });
       if (response.ok) {
         const html = Buffer.from(await response.arrayBuffer());
@@ -330,7 +333,7 @@ export async function webPerfBaseline(page, { args, check }) {
       const reader = await browserSnapshot(page);
       check(await page.eval('performance.timeOrigin') === timeOrigin,
         '#234 warm Reader uses client navigation without a full-document reload #' + i);
-      check(reader.path === '/tac-pham/' + HOT_WORK,
+      check(reader.path === HOT_READER,
         '#234 warm journey opens the 1,000-comment hot thread #' + i);
       check(reader.body_characters > 0, '#234 real App Reader body stays available #' + i);
       // Only a limited page may be mounted, never all 1,000 comments from the hot thread.
@@ -358,7 +361,7 @@ export async function webPerfBaseline(page, { args, check }) {
     await measureControls(page, results, phase, args.base, check);
     await measureUncachedReader(page, { origin: args.base, query: QUERY,
       secondary: '/api/v1/works/' + HOT_WORK + '/discussion/public', check, phase, results });
-    await measureReaderLifecycle(page, { origin: args.base, work: HOT_WORK, results, phase, check });
+    await measureReaderLifecycle(page, { origin: args.base, work: HOT_WORK, reader: HOT_READER, results, phase, check });
     const cold = results.cold;
     const warm = results.warm;
     results.distributions = {

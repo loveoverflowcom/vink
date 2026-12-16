@@ -68,8 +68,7 @@ export async function measureUncachedReader(page, { origin, query, secondary, ch
   } finally { await page.send('Performance.disable'); }
 }
 
-export async function measureReaderLifecycle(page, { origin, work, results, phase, check }) {
-  const reader = '/tac-pham/' + work;
+export async function measureReaderLifecycle(page, { origin, work, reader, results, phase, check }) {
   const api = '/api/v1/works/' + work + '/reader';
   const settled = "document.querySelector('#reader-freshness')?.dataset.refreshing==='false'";
   const article = "!!document.querySelector('.vk-reader .vk-document')";

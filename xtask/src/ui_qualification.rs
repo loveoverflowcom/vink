@@ -200,6 +200,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
             }
         }
     }
+    check_retained_css(root, &coverage, problems);
     let exceptions: Vec<(&str, &str)> = coverage["style_exceptions"]
         .as_array()
         .into_iter()
@@ -307,6 +308,178 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
                     ));
                 }
             }
+        }
+    }
+}
+
+// A family is a class, ID, named animation or standalone selector without a hook.
+// Keep the inventory independent of the CSS. A new hook in an existing selector
+// (including :is/:has) must be reviewed even when its prefix is already known.
+fn selector_hooks(
+    input: &mut cssparser::Parser<'_>,
+    hooks: &mut BTreeSet<String>,
+) -> Result<(), cssparser::ParseError<()>> {
+    use cssparser::Token;
+    while let Ok(token) = input.next().cloned() {
+        match token {
+            Token::Delim('.') => {
+                hooks.insert(format!(".{}", input.expect_ident()?));
+            }
+            Token::IDHash(id) => {
+                hooks.insert(format!("#{id}"));
+            }
+            Token::Function(_) | Token::ParenthesisBlock => {
+                input.parse_nested_block(|args| selector_hooks(args, hooks))?
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn css_families(
+    input: &mut cssparser::Parser<'_>,
+    families: &mut BTreeSet<String>,
+) -> Result<(), cssparser::ParseError<()>> {
+    use cssparser::{Delimiter, Token};
+    while !input.is_exhausted() {
+        input.skip_whitespace();
+        let start = input.position();
+        input.parse_until_before(
+            Delimiter::CurlyBracketBlock | Delimiter::Semicolon,
+            |head| {
+                while head.next().is_ok() {}
+                Ok(())
+            },
+        )?;
+        let prelude = input.slice_from(start).trim();
+        let Ok(token) = input.next() else { break };
+        if !matches!(token, Token::CurlyBracketBlock) {
+            continue;
+        }
+        if let Some(name) = prelude.strip_prefix("@keyframes ") {
+            families.insert(format!("@{}", name.trim()));
+        } else if !prelude.starts_with('@') {
+            let mut selectors = cssparser::Parser::new(prelude);
+            selectors.parse_comma_separated(|selector| {
+                let start = selector.position();
+                let mut hooks = BTreeSet::new();
+                selector_hooks(selector, &mut hooks)?;
+                if hooks.is_empty() {
+                    hooks.insert(selector.slice_from(start).trim().to_owned());
+                }
+                families.extend(hooks);
+                Ok(())
+            })?;
+        }
+        // Also visit nested selectors. Declaration values end at ';' or EOF.
+        if !prelude.starts_with("@keyframes ") {
+            input.parse_nested_block(|body| css_families(body, families))?;
+        }
+    }
+    Ok(())
+}
+
+fn check_retained_css(root: &Path, coverage: &Value, problems: &mut Vec<String>) {
+    for path in [
+        "apps/vink-web/style/vink.css",
+        "packages/ui-system/leptos/style/vink-ui.css",
+        "apps/vink-preview/leptos/style/preview.css",
+    ] {
+        let mut remaining = BTreeSet::new();
+        let source = std::fs::read_to_string(root.join(path)).unwrap_or_default();
+        if css_families(&mut cssparser::Parser::new(&source), &mut remaining).is_err()
+            || remaining.is_empty()
+        {
+            problems.push(format!("{path}: missing or invalid CSS inventory"));
+            continue;
+        }
+        for entry in coverage["retained_css"][path]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let owner = entry["owner"].as_str().unwrap_or_default();
+            let families = entry["families"].as_str().unwrap_or_default();
+            let valid_owner = owner.ends_with(".rs")
+                && !owner.contains("..")
+                && [
+                    "packages/ui-system/leptos/src/",
+                    "packages/ui-system/patterns/leptos/src/",
+                    if path.starts_with("apps/vink-preview") {
+                        "apps/vink-preview/leptos/src/"
+                    } else {
+                        "apps/vink-web/src/"
+                    },
+                ]
+                .iter()
+                .any(|dir| owner.starts_with(dir));
+            let source = valid_owner
+                .then(|| std::fs::read_to_string(root.join(owner)).ok())
+                .flatten()
+                .unwrap_or_default();
+            if !valid_owner
+                || source.is_empty()
+                || families.trim().is_empty()
+                || entry["reason"].as_str().is_none_or(|s| s.trim().is_empty())
+            {
+                problems.push(format!(
+                    "{COVERAGE}: invalid retained CSS owner/reason for {path}: {owner}"
+                ));
+                continue;
+            }
+            let literals: BTreeSet<_> = rust_utility_candidates(&source)
+                .into_iter()
+                .map(|(_, token)| token)
+                .collect();
+            for family in families.split_whitespace() {
+                if !remaining.remove(family) {
+                    problems.push(format!(
+                        "{COVERAGE}: stale or duplicate {family} for {path}"
+                    ));
+                }
+                let Some(hook) = family.strip_prefix(['.', '#']) else {
+                    continue;
+                };
+                // CodeMirror owns these DOM classes after EditorHandle::mount.
+                if hook.starts_with("cm-")
+                    && owner == "apps/vink-web/src/editor.rs"
+                    && source.contains("EditorHandle::mount(")
+                {
+                    continue;
+                }
+                let variant = literals
+                    .iter()
+                    .filter_map(|s| s.strip_suffix("{}"))
+                    .any(|prefix| {
+                        !prefix.is_empty()
+                            && hook
+                                .strip_prefix(prefix)
+                                .is_some_and(|id| literals.contains(id))
+                    });
+                let derived_id = family.starts_with('#')
+                    && hook.rsplit_once('-').is_some_and(|(id, suffix)| {
+                        matches!(suffix, "title" | "note" | "dialog" | "help")
+                            && literals.contains(id)
+                    });
+                // DefaultDocumentHtml writes escaped HTML. EmptyState appends a
+                // whitespace-prefixed placement to its stable root class.
+                let embedded = literals.iter().any(|token| {
+                    token
+                        .strip_prefix(r#"class=\""#)
+                        .and_then(|s| s.split_once(r#"\""#))
+                        .is_some_and(|(class, _)| class == hook)
+                        || token.strip_suffix("{placement}") == Some(hook)
+                });
+                if !literals.contains(hook) && !variant && !derived_id && !embedded {
+                    problems.push(format!("{path}: {family} missing Rust consumer in {owner}"));
+                }
+            }
+        }
+        for family in remaining {
+            problems.push(format!(
+                "{path}: {family} missing CSS disposition in {COVERAGE}"
+            ));
         }
     }
 }
@@ -1005,6 +1178,59 @@ mod tests {
             "transition: opacity var(--vk-duration-short) var(--vk-ease-emphasized)",
         ] {
             assert!(!style_literal(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn css_disposition_tracks_nested_hooks_and_rejects_drift() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = "apps/vink-web/style/vink.css";
+        let owner = "packages/ui-system/leptos/src/page.rs";
+        let mut coverage = serde_json::json!({"retained_css":{}});
+        let paths = [
+            path,
+            "packages/ui-system/leptos/style/vink-ui.css",
+            "apps/vink-preview/leptos/style/preview.css",
+        ];
+        for file in paths.into_iter().chain([owner]) {
+            std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        }
+        std::fs::write(
+            root.join(owner),
+            r#"view! { <div id="box" class="card" class:active=on/> }
+            let html = "<p class=\"prose\">";
+            let root = format!("empty{placement}");"#,
+        )
+        .unwrap();
+        for file in paths {
+            std::fs::write(root.join(file), r#"/* .ghost {} */ .prose, .empty {} @media (width > 1px) { #box:has(.active), .card[data-x=".fake"] { color: #fff; } }"#).unwrap();
+            coverage["retained_css"][file] = serde_json::json!([{"owner":owner,"reason":"responsive state","families":".active .card .prose .empty #box"}]);
+        }
+        let mut problems = vec![];
+        check_retained_css(root, &coverage, &mut problems);
+        assert!(problems.is_empty(), "{problems:?}");
+        std::fs::write(
+            root.join(path),
+            ".card:is(.card-new), [aria-busy] { display:grid }",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(owner),
+            "// .card\n#[cfg(test)] mod tests { const T:&str = \"card\"; }",
+        )
+        .unwrap();
+        check_retained_css(root, &coverage, &mut problems);
+        for expected in [
+            ".card-new missing CSS disposition",
+            "[aria-busy] missing CSS disposition",
+            "stale or duplicate #box",
+            ".card missing Rust consumer",
+        ] {
+            assert!(
+                problems.iter().any(|p| p.contains(expected)),
+                "{problems:?}"
+            );
         }
     }
 
