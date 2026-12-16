@@ -79,23 +79,53 @@ fn code_digits(raw: &str) -> Option<String> {
 }
 
 #[derive(Clone, Copy)]
-struct NativeField(NodeRef<leptos::html::Input>);
+struct NativeField {
+    node: NodeRef<leptos::html::Input>,
+    composing: StoredValue<bool>,
+    blocked: RwSignal<bool>,
+}
 
 impl NativeField {
     fn new() -> Self {
-        let field = Self(NodeRef::new());
+        let field = Self {
+            node: NodeRef::new(),
+            composing: StoredValue::new(false),
+            blocked: RwSignal::new(false),
+        };
         on_cleanup(move || field.clear());
         field
     }
 
+    fn record_edit(self, composing: bool) {
+        self.composing.set_value(composing);
+        if !composing {
+            self.blocked.set(false);
+        }
+    }
+
+    fn ready(self) -> bool {
+        if self.composing.get_value() {
+            self.blocked.set(true);
+            self.focus();
+            return false;
+        }
+        true
+    }
+
+    fn ime_error(self) -> Option<&'static str> {
+        self.blocked
+            .get()
+            .then_some("Bộ gõ chưa xác nhận nội dung. Hãy gõ lại ký tự cuối rồi gửi lại.")
+    }
+
     fn value(self) -> Option<String> {
-        self.0.get_untracked().map(|node| node.value())
+        self.node.get_untracked().map(|node| node.value())
     }
 
     fn focus(self) {
         #[cfg(target_arch = "wasm32")]
         request_animation_frame(move || {
-            if let Some(Some(node)) = self.0.try_get_untracked()
+            if let Some(Some(node)) = self.node.try_get_untracked()
                 && node.is_connected()
             {
                 let _ = node.focus();
@@ -104,7 +134,9 @@ impl NativeField {
     }
 
     fn clear(self) {
-        if let Some(Some(node)) = self.0.try_get_untracked() {
+        let _ = self.composing.try_set_value(false);
+        let _ = self.blocked.try_set(false);
+        if let Some(Some(node)) = self.node.try_get_untracked() {
             node.set_value("");
         }
     }
@@ -125,7 +157,6 @@ pub fn TwoStepSignIn(
     let password = NativeField::new();
     let code = NativeField::new();
     let last_name = RwSignal::new(String::new());
-    let composing = RwSignal::new(false);
     let expires = RwSignal::new(None::<String>);
     let error = RwSignal::new(None::<String>);
     let code_error = RwSignal::new(None::<String>);
@@ -177,11 +208,9 @@ pub fn TwoStepSignIn(
         current
     });
 
-    let can_submit = move || {
-        !pending.get_untracked() && !retry_wait.get_untracked() && !composing.get_untracked()
-    };
+    let can_submit = move || !pending.get_untracked() && !retry_wait.get_untracked();
     let send_password = move || {
-        if !can_submit() {
+        if !can_submit() || !username.ready() || !password.ready() {
             return;
         }
         let (Some(name), Some(secret)) = (username.value(), password.value()) else {
@@ -218,7 +247,6 @@ pub fn TwoStepSignIn(
             match reply {
                 Ok(sent) => {
                     password.clear();
-                    composing.set(false);
                     expires.set(Some(sent.expires_at));
                     step.set(Step::Code);
                 }
@@ -231,11 +259,10 @@ pub fn TwoStepSignIn(
         code.clear();
         code_error.set(None);
         expires.set(None);
-        composing.set(false);
         step.set(Step::Password);
     };
     let send_code = move || {
-        if !can_submit() {
+        if !can_submit() || !code.ready() {
             return;
         }
         let Some(digits) = code.value().and_then(|raw| code_digits(&raw)) else {
@@ -361,23 +388,23 @@ pub fn TwoStepSignIn(
                     }>
                         <Stack gap=Space::S4>
                             <TextField id=format!("{id}-username") label="Tên đăng nhập"
-                                variant=FieldVariant::Underline input_ref=username.0 value=last_name
+                                variant=FieldVariant::Underline input_ref=username.node value=last_name
                                 name="username" autocomplete="username" required=true mode leading=IconName::PersonOutline
-                                error=Signal::derive(move || missing_name.get().then_some("Nhập tên đăng nhập."))
+                                error=Signal::derive(move || username.ime_error().or_else(|| missing_name.get().then_some("Nhập tên đăng nhập.")))
                                 on_input=move |input: TextInput| {
-                                    composing.set(input.composing);
+                                    username.record_edit(input.composing);
                                     if !input.composing {
                                         missing_name.set(false);
                                         if !retry_wait.get_untracked() { error.set(None); }
                                     }
                                 } />
                             <TextField id=format!("{id}-password") label="Mật khẩu"
-                                variant=FieldVariant::Underline input_ref=password.0
+                                variant=FieldVariant::Underline input_ref=password.node
                                 kind=TextKind::Password reveal_password=true value=Signal::stored(String::new())
                                 name="password" autocomplete="current-password" required=true mode leading=IconName::LockOutline
-                                error=Signal::derive(move || missing_password.get().then_some("Nhập mật khẩu."))
+                                error=Signal::derive(move || password.ime_error().or_else(|| missing_password.get().then_some("Nhập mật khẩu.")))
                                 on_input=move |input: TextInput| {
-                                    composing.set(input.composing);
+                                    password.record_edit(input.composing);
                                     if !input.composing {
                                         missing_password.set(false);
                                         if !retry_wait.get_untracked() { error.set(None); }
@@ -399,14 +426,14 @@ pub fn TwoStepSignIn(
                     send_code();
                 }>
                     <Stack gap=Space::S4>
-                        <OtpField id=format!("{id}-code") label="Mã email" input_ref=code.0
-                            error=code_error mode
+                        <OtpField id=format!("{id}-code") label="Mã email" input_ref=code.node
+                            error=Signal::derive(move || code.ime_error().map(String::from).or_else(|| code_error.get())) mode
                             described_by=expiry.with_untracked(|label| label.as_ref().map(|_| expires_id.get_value()))
                             on_input=move |input: TextInput| {
-                                composing.set(input.composing);
+                                code.record_edit(input.composing);
                                 if !input.composing {
                                     code_error.set(None);
-                                    if let Some(node) = code.0.get_untracked() {
+                                    if let Some(node) = code.node.get_untracked() {
                                         let compact = compact_code(&input.value);
                                         if compact != input.value { node.set_value(&compact); }
                                     }
@@ -435,6 +462,27 @@ pub fn TwoStepSignIn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn committed_password_does_not_release_an_unfinished_username() {
+        Owner::new().with(|| {
+            let username = NativeField::new();
+            let password = NativeField::new();
+            username.record_edit(true);
+            password.record_edit(false);
+            assert!(password.ready());
+            assert!(!username.ready());
+            assert!(username.ime_error().is_some());
+            username.record_edit(false);
+            assert!(username.ready());
+            assert!(username.ime_error().is_none());
+            password.record_edit(true);
+            assert!(!password.ready());
+            password.clear();
+            assert!(password.ready());
+            assert!(password.ime_error().is_none());
+        });
+    }
 
     #[test]
     fn codes_are_six_digits_after_removing_spaces() {

@@ -100,12 +100,15 @@ export async function checkEmailSignInIme(page, check, address, { submitWith = '
     // committing composition never auto-submits.
     await fill(page, '#sign-in-address', '');
     await page.eval(`${q('#sign-in-address')}.focus()`);
-    await page.send('Input.imeSetComposition', { text: 'mư', selectionStart: 2, selectionEnd: 2 });
+    await page.send('Input.imeSetComposition', { text: address, selectionStart: address.length, selectionEnd: address.length });
     await page.key('Enter');
     const activeImeBlocked = challengePosts.count() === 0
-      && await page.eval(`${q('#sign-in-address')}.value === 'mư'`);
+      && await page.eval(`${q('#sign-in-address')}.value === ${JSON.stringify(address)} && window.__emailImeTrace.some(e => e.type === 'compositionstart' && e.isTrusted)`);
     check(activeImeBlocked, '#1092 active CDP composition blocks Enter and preserves text');
-    await page.send('Input.insertText', { text: 'mưa' });
+    await page.send('Input.insertText', { text: address });
+    // CDP can report compositionend with isTrusted=false. Verify ordering and the committed value.
+    check(await page.eval(`window.__emailImeTrace.some(e => e.type === 'compositionend')
+      && ${q('#sign-in-address')}.value === ${JSON.stringify(address)}`), 'Chrome commits the active composition');
     check(challengePosts.count() === 0, '#1092 finishing composition never auto-submits');
 
     // 2. Interrupted composition (missing compositionend) + untrusted input:
@@ -156,13 +159,17 @@ export async function checkEmailSignInIme(page, check, address, { submitWith = '
       && await page.eval(`window.__emailImeTrace.some(e => e.type === 'input' && e.inputType === 'insertFromPaste' && e.isTrusted === true)`);
     check(pasteRecovered, '#1092 trusted insertFromPaste recovers IME guard without auto-submitting');
 
-    // 4. Recovery via Chrome native :autofill after interrupted composition.
-    await fill(page, '#sign-in-address', '');
-    await replaceComposition(page, '#sign-in-address', address);
-    const autofillRecovered = challengePosts.count() === 0
-      && await page.eval(`!${fieldError('sign-in-address')}.includes('Bộ gõ chưa xác nhận')
-        && ${q('#sign-in-address')}.getAttribute('aria-invalid') !== 'true'`);
-    check(autofillRecovered, '#1092 Chrome autofill clears IME guard without auto-submitting');
+    // Submit directly after paste on Enter. Exercise native autofill on the click path.
+    let autofillRecovered = null;
+    if (submitWith === 'click') {
+      // 4. Recovery via Chrome native :autofill after interrupted composition.
+      await fill(page, '#sign-in-address', '');
+      await replaceComposition(page, '#sign-in-address', address);
+      autofillRecovered = challengePosts.count() === 0
+        && await page.eval(`!${fieldError('sign-in-address')}.includes('Bộ gõ chưa xác nhận')
+          && ${q('#sign-in-address')}.getAttribute('aria-invalid') !== 'true'`);
+      check(autofillRecovered, '#1092 Chrome autofill clears IME guard without auto-submitting');
+    }
 
     // 5. Explicit submit sends exactly one POST.
     if (submitWith === 'enter') {
