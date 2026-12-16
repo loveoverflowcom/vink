@@ -14,7 +14,7 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
 ```text
 #page-account / #account-session
   .vk-auth-entry             vùng phẳng, không có thẻ trạng thái khách
-    V-pen → (Bước 1/3..3/3) → tiêu đề
+    Logo Style 6 → (Bước 1/3..3/3) → tiêu đề
                              Đăng nhập / Tạo tài khoản / Xác minh email / Thiết lập tài khoản /
                              Đăng nhập bằng email / Bạn muốn mọi người gọi mình là gì?
     #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → Đăng nhập (Filled)

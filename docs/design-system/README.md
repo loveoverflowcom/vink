@@ -30,7 +30,7 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
   thêm Thông báo khi phiên có quyền. `/` vẫn là trang công khai. Shell hiện hành theo
   [LayoutSpec R4.3 §3](application-layout.md#3-shell-rail-và-thanh-dưới) và
   [navigation contract](../../packages/ui-system/shared/navigation.md).
-- **Logo:** V/ngòi bút R1 (#117), chỉ ở góc phải Khám phá; mono mask trong forced colors.
+- **Logo:** Style 6 — Ngòi bút đôi cánh văn chương. Web và CMP dùng màu primary theo theme. Web dùng bản mono trong chế độ tương phản cao.
 - **Theme:** Light mặc định; Dark theo `prefers-color-scheme` khi `<html>` không có `data-theme`;
   `data-theme` ghi đè hệ thống ở cả hai chiều. Thành viên đã xác nhận chỉnh màu, chữ Mặc định 100%
   / Lớn 150% và rail tại `/toi` ([Giao diện R1](appearance-preferences.md)); khách theo hệ thống.

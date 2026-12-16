@@ -37,6 +37,7 @@ import vink.ui.TextTone
 import vink.ui.TypeRole
 import vink.ui.VinkAdaptiveScaffold
 import vink.ui.VinkBottomNavigation
+import vink.ui.VinkBrandMark
 import vink.ui.VinkButton
 import vink.ui.VinkDialog
 import vink.ui.VinkDimens
@@ -246,9 +247,6 @@ private fun Route.label(): String = when (this) {
 @Composable
 private fun Hint(text: String) = VinkText(text, role = TypeRole.Caption, tone = TextTone.Muted)
 
-@Composable
-private fun Brand() = VinkText("Vink", role = TypeRole.Headline)
-
 /**
  * A scaffold in a fixed frame driven by [host]. The draft field reads the host's TextFieldValue,
  * so neither the toggle nor a layout change resets text, selection or composition.
@@ -294,7 +292,7 @@ private fun Shell(
                 expandLabel = "Mở rộng điều hướng",
                 collapseLabel = "Thu gọn điều hướng",
                 modifier = Modifier.testTag("nav-rail"),
-                brand = { Brand() },
+                brand = { VinkBrandMark() },
                 account = { compact ->
                     VinkNavUtility(
                         label = if (long) "Tài khoản và giao diện của tôi" else "Tài khoản",
@@ -330,7 +328,7 @@ private fun Shell(
                         bar = {
                             VinkBottomNavigation(primary + me, host.current.key, navigate, Modifier.testTag("nav-bottom"))
                         },
-                        topBar = { VinkTopBar(brand = { Brand() }) },
+                        topBar = { VinkTopBar(brand = { VinkBrandMark() }) },
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             VinkText("Trang hiện tại: ${host.current.label()}", role = TypeRole.Title, modifier = Modifier.testTag("nav-route"))
@@ -437,7 +435,7 @@ fun NavigationSpecimen(id: String, scenario: String): Boolean {
         }
         "navigation.top-bar" -> {
             Hint("Header hẹp chỉ có thương hiệu và hành động của màn; đích chính ở thanh dưới.")
-            VinkTopBar(brand = { Brand() }) {
+            VinkTopBar(brand = { VinkBrandMark() }) {
                 if (scenario == "with-action") VinkIconButton(IconName.Search, "Tìm trong Khám phá", { log("top bar → tìm") })
             }
             Shell(host, WindowClass.Compact, height = 360)

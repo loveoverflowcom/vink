@@ -22,13 +22,13 @@ use sha2::{Digest, Sha256};
 pub const FONTS_DIR: &str = "apps/vink-web/assets/fonts";
 const DESKTOP_FONTS_DIR: &str = "apps/vink-preview/cmp/fonts";
 pub const BRAND_DIR: &str = "apps/vink-web/assets/brand";
-/// `asset-manifest.json` of the approved V-pen R1 ZIP (#117), committed byte for byte.
+/// Digests of the four original Style 6 SVGs and their reviewed Web derivatives.
 const BRAND_SOURCE_MANIFEST: &str = "apps/vink-web/assets/brand/source-manifest.json";
 const BRAND_SOURCE_MANIFEST_SHA256: &str =
-    "96d781333a71d1ce1c501c52c087c0962c2116313d949522f2a7e06ea5350cc2";
+    "6f1ec6807bfffe4e080b11615dce3528406b1a21ae67d6979208706dd9dfc35d";
 /// The approved ZIP itself stays in the design archive; only its identity is pinned here.
 const BRAND_REFERENCE_SHA256: &str =
-    "3e490cb95171139ab23404fb0d01e7a8a7505ea25c5a0e07ab60df7cdcc01b9e";
+    "eb7ee470fa47068257885b47362818cf625a6dd3abbe407f47765871c2ff2759";
 
 pub fn run(root: &Path) -> Result<(), String> {
     let mut problems = Vec::new();
@@ -91,49 +91,37 @@ fn read(path: &Path) -> Option<String> {
 
 enum BrandOrigin {
     Source(String),
-    Derivative(&'static str),
+    Derivative,
 }
 
 fn brand_inventory() -> BTreeMap<String, BrandOrigin> {
     let mut files = BTreeMap::new();
-    let mut add_source = |stem: String, extension: &str| {
+    files.insert(
+        "style6-favicon.svg".into(),
+        BrandOrigin::Source("vink-auto.svg".into()),
+    );
+    for theme in ["light", "dark", "mono"] {
         files.insert(
-            format!("vpen-r1-{stem}.{extension}"),
-            BrandOrigin::Source(format!("{extension}/vink-{stem}.{extension}")),
+            format!("style6-mark-{theme}.svg"),
+            BrandOrigin::Source(format!("vink-{theme}.svg")),
         );
-    };
-    for variant in ["mark", "lockup"] {
-        for theme in ["light", "dark", "mono"] {
-            add_source(format!("{variant}-{theme}"), "svg");
-        }
     }
     for theme in ["light", "dark"] {
+        files.insert(
+            format!("style6-manifest-{theme}.webmanifest"),
+            BrandOrigin::Derivative,
+        );
         for size in [24, 32, 48, 96, 192, 512] {
-            add_source(format!("mark-{theme}-{size}"), "png");
+            files.insert(
+                format!("style6-mark-{theme}-{size}.png"),
+                BrandOrigin::Derivative,
+            );
         }
-    }
-    // These app-owned files are absent from the original manifest. Pin the reviewed
-    // compositions so updating the runtime record cannot restore a historical icon.
-    for (name, sha256) in [
-        (
-            "vpen-r1-favicon.svg",
-            "bd7c634ebcb23b530d10e76efa4d756fa35691937a4295f35b9b118ae8b4a70c",
-        ),
-        (
-            "vpen-r1-manifest-light.webmanifest",
-            "4b0027519d487e3cf5a4a10e775c262ed6a7a26757f16f4ca497089110bee87d",
-        ),
-        (
-            "vpen-r1-manifest-dark.webmanifest",
-            "6cb8144dc8d2eae45d97e99576bb96da9530848bfe1a6591fff311469fbe871a",
-        ),
-    ] {
-        files.insert(name.into(), BrandOrigin::Derivative(sha256));
     }
     files
 }
 
-/// Preserve the approved V-pen source and reject stale/unrecorded served artwork.
+/// Preserve the approved Style 6 source and reject stale/unrecorded served artwork.
 pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
     let dir = root.join(BRAND_DIR);
     let record = read(&dir.join("provenance.json"))
@@ -146,13 +134,11 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
         problems.push(format!("{BRAND_DIR}/provenance.json: missing files"));
         return;
     };
-    // Pin the approved ZIP identity and its original manifest independently of the runtime
-    // record. Editing a served checksum alone cannot bless altered or historical artwork. The
-    // ZIP lives in the design archive, outside Git and outside the build; the manifest it
-    // contains is kept byte for byte next to the served files.
+    // The ZIP contains no manifest. Pin both the archive and the independently
+    // recorded source/derivative digests so a runtime checksum edit cannot bless new art.
     if record["reference_sha256"].as_str() != Some(BRAND_REFERENCE_SHA256) {
         problems.push(format!(
-            "{BRAND_DIR}: reference_sha256 differs from approved V-pen R1"
+            "{BRAND_DIR}: reference_sha256 differs from approved Style 6"
         ));
     }
     if let Some(zip) = std::env::var_os("VINK_BRAND_REFERENCE_ZIP") {
@@ -161,7 +147,7 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
             != Some(BRAND_REFERENCE_SHA256)
         {
             problems.push(format!(
-                "VINK_BRAND_REFERENCE_ZIP={}: differs from approved V-pen R1",
+                "VINK_BRAND_REFERENCE_ZIP={}: differs from approved Style 6",
                 Path::new(&zip).display()
             ));
         }
@@ -176,7 +162,7 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
             != Some(BRAND_SOURCE_MANIFEST_SHA256)
     {
         problems.push(format!(
-            "{BRAND_DIR}: source_manifest_path differs from approved V-pen R1"
+            "{BRAND_DIR}: source_manifest_path differs from approved Style 6"
         ));
     }
     let source = record["source_manifest_path"]
@@ -213,15 +199,16 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
                     ));
                 }
             }
-            BrandOrigin::Derivative(sha256)
-                if entry["sha256"].as_str() != Some(*sha256)
+            BrandOrigin::Derivative
+                if entry["sha256"] != source["derivatives"][name]["sha256"]
+                    || entry["bytes"] != source["derivatives"][name]["bytes"]
                     || entry.get("source_path").is_some() =>
             {
                 problems.push(format!(
                     "{BRAND_DIR}/{name}: differs from reviewed Web derivative"
                 ));
             }
-            BrandOrigin::Derivative(_) => {}
+            BrandOrigin::Derivative => {}
         }
     }
     if let Ok(entries) = std::fs::read_dir(&dir) {
@@ -1271,7 +1258,7 @@ mod tests {
             list.iter().map(|(n, b)| (n.to_string(), *b)).collect()
         };
         let lawful = files(&[
-            ("apps/vink-web/assets/brand/vpen-r1-mark-dark-24.png", 1_042),
+            ("apps/vink-web/assets/brand/style6-mark-dark-24.png", 1_042),
             (
                 "apps/vink-web/assets/fonts/literata-variable.woff2",
                 256_620,
@@ -1336,17 +1323,35 @@ mod tests {
         assert!(problems.is_empty(), "{problems:?}");
 
         // A valid approved file cannot stand in for another theme or use a legacy URL.
-        let dark = "vpen-r1-mark-dark.svg";
-        for name in ["vpen-r1-mark-light.svg", "vink-mark-light.svg"] {
+        let dark = "style6-mark-dark.svg";
+        for name in ["style6-mark-light.svg", "vink-mark-light.svg"] {
             std::fs::copy(dir.join(dark), dir.join(name)).unwrap();
             record["files"][name] = record["files"][dark].clone();
         }
         // Rehashing the fallback must not bless replacement artwork.
-        let favicon = "vpen-r1-favicon.svg";
+        let favicon = "style6-favicon.svg";
         let replacement = b"<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
         std::fs::write(dir.join(favicon), replacement).unwrap();
         record["files"][favicon]["sha256"] = sha256_hex(replacement).into();
         record["files"][favicon]["bytes"] = replacement.len().into();
+        let png = "style6-mark-light-96.png";
+        let other = "style6-mark-dark-96.png";
+        std::fs::copy(dir.join(other), dir.join(png)).unwrap();
+        record["files"][png] = record["files"][other].clone();
+        write_record(&record);
+        brand(&root, &mut problems);
+        for expected in [
+            "style6-mark-light.svg: differs from approved source vink-light.svg",
+            "vink-mark-light.svg: unexpected served brand asset",
+            "style6-favicon.svg: differs from approved source vink-auto.svg",
+            "style6-mark-light-96.png: differs from reviewed Web derivative",
+        ] {
+            assert!(
+                problems.iter().any(|p| p.ends_with(expected)),
+                "{problems:?}"
+            );
+        }
+        problems.clear();
         // Neither the archived ZIP identity nor the committed source manifest can be re-pinned.
         record["reference_sha256"] = sha256_hex(b"other zip").into();
         std::fs::write(root.join(BRAND_SOURCE_MANIFEST), b"{}").unwrap();
@@ -1355,11 +1360,8 @@ mod tests {
         brand(&root, &mut problems);
         std::fs::remove_dir_all(root).unwrap();
         for expected in [
-            "reference_sha256 differs from approved V-pen R1",
-            "source_manifest_path differs from approved V-pen R1",
-            "vpen-r1-mark-light.svg: differs from approved source svg/vink-mark-light.svg",
-            "vink-mark-light.svg: unexpected served brand asset",
-            "vpen-r1-favicon.svg: differs from reviewed Web derivative",
+            "reference_sha256 differs from approved Style 6",
+            "source_manifest_path differs from approved Style 6",
         ] {
             assert!(
                 problems.iter().any(|p| p.ends_with(expected)),

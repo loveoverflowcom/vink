@@ -83,14 +83,14 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
         )
         .map_err(|e| format!("copy {name}: {e}"))?;
     }
-    // The D0 artboards use the provenance-pinned Vink wordmark from the brand catalog.
+    // The D0 artboards use the provenance-pinned Vink mark from the brand catalog.
     for theme in ["light", "dark"] {
         fs::copy(
             root.join("apps/vink-web/assets/brand")
-                .join(format!("vpen-r1-lockup-{theme}.svg")),
+                .join(format!("style6-mark-{theme}.svg")),
             stage.join(format!("vink-admin-web-brand-{theme}.svg")),
         )
-        .map_err(|e| format!("copy Admin wordmark ({theme}): {e}"))?;
+        .map_err(|e| format!("copy Admin mark ({theme}): {e}"))?;
     }
     let fonts = stage.join("fonts");
     fs::create_dir_all(&fonts).map_err(|e| e.to_string())?;

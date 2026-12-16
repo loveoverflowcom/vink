@@ -67,32 +67,33 @@ a {
 
 .vk-brand {
   display: inline-flex;
+  justify-content: center;
+  min-inline-size: var(--vk-density-control-height);
   align-items: center;
   min-block-size: var(--vk-density-control-height);
   color: var(--vk-on-surface);
   text-decoration: none;
 }
 
-/* V-pen R1 (#117): the outlined wordmark is part of the selected artwork.
- * Reserve its intrinsic ratio before decoding; rem sizing follows text enlargement. */
+/* Reserve the square Style 6 mark before decoding, including at enlarged text sizes. */
 .vk-brand__lockup {
   display: inline-block;
   flex-shrink: 0;
-  width: calc(2.25rem * 1018 / 410);
+  width: 2.25rem;
   height: 2.25rem;
-  background: url("brand/vpen-r1-lockup-light.svg") center / contain no-repeat;
+  background: url("brand/style6-mark-light.svg") center / contain no-repeat;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .vk-brand__lockup { background-image: url("brand/vpen-r1-lockup-dark.svg"); }
+  :root:not([data-theme="light"]) .vk-brand__lockup { background-image: url("brand/style6-mark-dark.svg"); }
 }
-:root[data-theme="dark"] .vk-brand__lockup { background-image: url("brand/vpen-r1-lockup-dark.svg"); }
+:root[data-theme="dark"] .vk-brand__lockup { background-image: url("brand/style6-mark-dark.svg"); }
 
 @media (forced-colors: active) {
   .vk-brand__lockup {
     forced-color-adjust: none;
     background: LinkText !important;
-    mask: url("brand/vpen-r1-lockup-mono.svg") center / contain no-repeat;
+    mask: url("brand/style6-mark-mono.svg") center / contain no-repeat;
   }
 }
 
@@ -466,7 +467,7 @@ a {
 .vk-auth-brand {
   --vk-auth-brand-height: 2.5rem;
   block-size: var(--vk-auth-brand-height);
-  inline-size: calc(var(--vk-auth-brand-height) * 1018 / 410);
+  inline-size: var(--vk-auth-brand-height);
   max-inline-size: 100%;
 }
 @media (max-width: 759px) {
@@ -3291,12 +3292,6 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
     position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   :root:is([data-text="150"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) .vk-discovery-toolbar { column-gap: 4px; }
-  /* Leave room for both tools at 320px with enlarged browser or app text. */
-  .vk-discovery .vk-discovery-tools .vk-brand__lockup {
-    inline-size: min(160px, calc(2.25rem * 1018 / 410));
-    block-size: auto;
-    aspect-ratio: 1018 / 410;
-  }
 }
 
 /* Own comment bodies preserve authored lines at every text size. */

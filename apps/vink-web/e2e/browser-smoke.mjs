@@ -2066,15 +2066,15 @@ async function assertBrand(page, preference) {
   const theme = preference === 'system'
     ? await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`)
     : preference;
-  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/vpen-r1-mark-${theme}.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/vpen-r1-manifest-${theme}.webmanifest'`, `${theme} head icons`);
+  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/style6-mark-${theme}.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/style6-manifest-${theme}.webmanifest'`, `${theme} head icons`);
   await assertBrandPlacement(page);
   if (await page.eval(`location.pathname === '/'`)) {
     check(await page.eval(`(() => {
       const mark = document.querySelector('#discovery-tools .vk-brand__lockup');
       const style = getComputedStyle(mark), rect = mark.getBoundingClientRect();
-      return style.backgroundImage.includes('vpen-r1-lockup-${theme}.svg') && style.filter === 'none' &&
-        Math.abs(rect.width / rect.height - 1018 / 410) < 0.001 && rect.height === 2.25 * parseFloat(getComputedStyle(document.documentElement).fontSize) && mark.parentElement.textContent.trim() === '';
-    })()`), `${theme} Explore lockup uses the approved artwork once and reserves its ratio before decoding`);
+      return style.backgroundImage.includes('style6-mark-${theme}.svg') && style.filter === 'none' &&
+        rect.width === rect.height && rect.height === 2.25 * parseFloat(getComputedStyle(document.documentElement).fontSize) && mark.parentElement.textContent.trim() === '';
+    })()`), `${theme} Explore mark uses the approved artwork once and reserves its ratio before decoding`);
   }
 }
 
@@ -2106,33 +2106,31 @@ async function assertExploreHeader(page, scenario) {
 }
 
 async function brandAssets(page) {
-  console.log('V-pen R1 logo asset delivery and decoding:');
+  console.log('Style 6 logo asset delivery and decoding:');
   const stylesheet = await page.eval(`document.querySelector('link[rel=stylesheet]').getAttribute('href')`);
-  check(stylesheet === '/pkg/vink.css?brand=vpen-r1', 'brand migration uses a fresh stylesheet cache key');
+  check(stylesheet === '/pkg/vink.css?brand=style6', 'brand migration uses a fresh stylesheet cache key');
   const cssResponse = await fetch(`${args.base}${stylesheet}`);
   const css = await cssResponse.text();
-  check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/vpen-r1-lockup-light.svg') && !css.includes('brand/vink-mark-'), 'versioned CSS resolves R1 artwork without historical asset URLs');
-  const fallbackResponse = await fetch(`${args.base}/pkg/brand/vpen-r1-favicon.svg`);
+  check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/style6-mark-light.svg') && !css.includes('brand/vpen-r1-'), 'versioned CSS resolves Style 6 artwork without historical asset URLs');
+  const fallbackResponse = await fetch(`${args.base}/pkg/brand/style6-favicon.svg`);
   check(fallbackResponse.ok && fallbackResponse.headers.get('content-type')?.startsWith('image/svg+xml'), 'OS-adaptive favicon is served as SVG');
-  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/vpen-r1-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'OS-adaptive favicon decodes');
+  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/style6-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'OS-adaptive favicon decodes');
   for (const theme of ['light', 'dark']) {
     for (const size of [24, 32, 48, 96, 192, 512]) {
-      const path = `/pkg/brand/vpen-r1-mark-${theme}-${size}.png`;
+      const path = `/pkg/brand/style6-mark-${theme}-${size}.png`;
       const response = await fetch(`${args.base}${path}`);
       check(response.ok && response.headers.get('content-type')?.startsWith('image/png'), `${theme} ${size}px PNG is served as an image`);
       check(await page.eval(`(async () => { const image = new Image(); image.src = '${path}'; await image.decode(); return image.naturalWidth === ${size} && image.naturalHeight === ${size}; })()`), `${theme} ${size}px PNG decodes at the declared size`);
     }
-    for (const variant of ['mark', 'lockup']) {
-      const path = `/pkg/brand/vpen-r1-${variant}-${theme}.svg`;
-      const response = await fetch(`${args.base}${path}`);
-      check(response.ok && response.headers.get('content-type')?.startsWith('image/svg+xml'), `${theme}${variant} SVG is served as an image`);
-      check(await page.eval(`(async () => { const image = new Image(); image.src = '${path}'; await image.decode(); return image.naturalWidth > 0 && image.naturalHeight > 0; })()`), `${theme}${variant} selected SVG decodes`);
-    }
-    const response = await fetch(`${args.base}/pkg/brand/vpen-r1-manifest-${theme}.webmanifest`);
+    const svg = `/pkg/brand/style6-mark-${theme}.svg`;
+    const mark = await fetch(`${args.base}${svg}`);
+    check(mark.ok && mark.headers.get('content-type')?.startsWith('image/svg+xml'), `${theme} SVG is served as an image`);
+    check(await page.eval(`(async () => { const image = new Image(); image.src = '${svg}'; await image.decode(); return image.naturalWidth > 0; })()`), `${theme} selected SVG decodes`);
+    const response = await fetch(`${args.base}/pkg/brand/style6-manifest-${theme}.webmanifest`);
     const manifest = await response.json();
     check(response.ok && response.headers.get('content-type')?.includes('manifest') && manifest.id === '/' &&
-      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith(`/pkg/brand/vpen-r1-mark-${theme}`) && icon.purpose === 'any') &&
-      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only R1 any-purpose 192/512 icons`);
+      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith(`/pkg/brand/style6-mark-${theme}`) && icon.purpose === 'any') &&
+      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only Style 6 any-purpose 192/512 icons`);
     for (const icon of manifest.icons) {
       check((await fetch(new URL(icon.src, response.url))).ok, `${theme} manifest icon ${icon.src} exists`);
     }
@@ -2141,7 +2139,7 @@ async function brandAssets(page) {
     check(await page.eval(`(async () => {
       const masks = [];
       for (const theme of ['light', 'dark']) {
-        const image = new Image(); image.src = '/pkg/brand/vpen-r1-mark-' + theme + '-${size}.png';
+        const image = new Image(); image.src = '/pkg/brand/style6-mark-' + theme + '-${size}.png';
         await image.decode();
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = ${size};
         const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
@@ -2152,20 +2150,23 @@ async function brandAssets(page) {
         masks[0].every((alpha, i) => alpha === masks[1][i]);
     })()`), `${size}px Light/Dark PNG has identical silhouette/alpha and transparent corners`);
   }
-  for (const legacy of ['favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
+  for (const legacy of ['vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
     check((await fetch(`${args.base}/pkg/brand/${legacy}`)).status === 404, `historical ${legacy} is not served`);
   }
   check(await page.eval(`(async () => {
     const xml = new DOMParser();
     const svg = async name => xml.parseFromString(await (await fetch('/pkg/brand/' + name)).text(), 'image/svg+xml');
-    const fallback = await svg('vpen-r1-favicon.svg');
-    for (const theme of ['light', 'dark']) {
-      const source = await svg('vpen-r1-mark-' + theme + '.svg');
-      const paths = node => [...node.querySelectorAll('path')].map(p => p.getAttribute('d'));
-      if (JSON.stringify(paths(source)) !== JSON.stringify(paths(fallback.querySelector('g.' + theme)))) return false;
+    const fallback = await svg('style6-favicon.svg');
+    const path = fallback.querySelector('path');
+    if (path.getAttribute('fill') !== '#6846A5' || !fallback.querySelector('style').textContent.includes('prefers-color-scheme: dark')) return false;
+    for (const [theme, fill] of [['light', '#6846A5'], ['dark', '#D4BBFF'], ['mono', 'currentColor']]) {
+      const source = await svg('style6-mark-' + theme + '.svg');
+      const mark = source.querySelector('path');
+      if (source.querySelector('linearGradient, radialGradient, filter') || mark.getAttribute('fill') !== fill ||
+          mark.getAttribute('d') !== path.getAttribute('d') || mark.getAttribute('fill-rule') !== 'evenodd') return false;
     }
     return true;
-  })()`), 'no-JS favicon contains exactly the original V-pen paths in both themes');
+  })()`), 'Style 6 uses one flat silhouette across themes, mono and the adaptive favicon');
   // Suppress both hydration assets to inspect the real server document with CSS +
   // appearance bootstrap. Leaving the WASM preload active while its JS consumer is
   // blocked strands an unconsumed fetch across these rapid navigations, stalling
@@ -2198,9 +2199,9 @@ async function brandAssets(page) {
   await page.send('Emulation.setEmulatedMedia', {features: [LIGHT_SYSTEM, {name: 'forced-colors', value: 'active'}]});
   check(await page.eval(`(() => {
     const s = getComputedStyle(document.querySelector('.vk-brand__lockup'));
-    return s.maskImage.includes('vpen-r1-lockup-mono.svg') && s.backgroundImage === 'none' &&
+    return s.maskImage.includes('style6-mark-mono.svg') && s.backgroundImage === 'none' &&
       s.backgroundColor !== 'rgba(0, 0, 0, 0)';
-  })()`), 'forced colors renders the selected mono wordmark as a system-color mask');
+  })()`), 'forced colors renders the selected mono mark as a system-color mask');
   await page.capture('brand-forced-colors');
   await page.send('Emulation.setEmulatedMedia', {features: [LIGHT_SYSTEM]});
 }

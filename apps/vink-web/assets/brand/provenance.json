@@ -1,12 +1,10 @@
 {
-  "selection": "V-pen R1 — #117, 08/11/2026",
-  "reference_issue": "https://github.com/loveoverflowcom/vink/issues/117",
-  "reference_location": "Google Drive brand archive (#117); not a build input",
-  "reference_url": "https://drive.google.com/file/d/167pls4LRLgWXNIahTxrKvAmzSP7ambma/view",
-  "reference_sha256": "3e490cb95171139ab23404fb0d01e7a8a7505ea25c5a0e07ab60df7cdcc01b9e",
+  "selection": "Style 6 — Ngòi bút đôi cánh văn chương",
+  "reference_location": "vink-style-6.zip, bộ nhận diện do chủ sản phẩm cung cấp ngày 16/12/2026 cho Vink Web và CMP",
+  "reference_sha256": "eb7ee470fa47068257885b47362818cf625a6dd3abbe407f47765871c2ff2759",
   "source_manifest_path": "apps/vink-web/assets/brand/source-manifest.json",
-  "source_manifest_origin": "asset-manifest.json inside the reference ZIP, byte for byte",
-  "source_manifest_sha256": "96d781333a71d1ce1c501c52c087c0962c2116313d949522f2a7e06ea5350cc2",
+  "source_manifest_origin": "Đối chiếu bốn SVG nguyên byte trong ZIP và các bản dẫn xuất Web",
+  "source_manifest_sha256": "6f1ec6807bfffe4e080b11615dce3528406b1a21ae67d6979208706dd9dfc35d",
   "sizes": [
     24,
     32,
@@ -16,116 +14,95 @@
     512
   ],
   "files": {
-    "vpen-r1-favicon.svg": {
-      "sha256": "bd7c634ebcb23b530d10e76efa4d756fa35691937a4295f35b9b118ae8b4a70c",
-      "bytes": 17572,
-      "derivation": "manifest URLs/palette or OS-adaptive composition of original mark paths"
+    "style6-mark-light.svg": {
+      "bytes": 971,
+      "sha256": "767514f9721b875a5e5274943c9d785aaae41be983208c7a9779c0b69d50d3b9",
+      "source_path": "vink-light.svg"
     },
-    "vpen-r1-lockup-dark.svg": {
-      "sha256": "dd2723192614d3b55a9646dd1d38fcb75d3c2096f286a983d327fb00e1de9889",
-      "bytes": 13785,
-      "source_path": "svg/vink-lockup-dark.svg"
+    "style6-mark-light-24.png": {
+      "bytes": 635,
+      "sha256": "ad8b0203eba1d832d198d0b54bf19f0d816836416fa307fb9042fa855e289792",
+      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
     },
-    "vpen-r1-lockup-light.svg": {
-      "sha256": "b7ec5d216f7eeb5866a1cbee6b6b9c739e3e1de359757d3c5ebc12c205d7cf36",
-      "bytes": 13804,
-      "source_path": "svg/vink-lockup-light.svg"
+    "style6-mark-light-32.png": {
+      "bytes": 893,
+      "sha256": "b4890389c69c077935ae731547062ec7f129cf8ac1af70ef8a5683e6a335d10e",
+      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
     },
-    "vpen-r1-lockup-mono.svg": {
-      "sha256": "277d72ed42c0455a5ac44159159023e482e1832758f4c1f08cc711f0ca9b928c",
-      "bytes": 13510,
-      "source_path": "svg/vink-lockup-mono.svg"
+    "style6-mark-light-48.png": {
+      "bytes": 1425,
+      "sha256": "82fee8c5db03a373ba5c4f886ea9208815541d005156bd6809ef0e99abe866d5",
+      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
     },
-    "vpen-r1-manifest-dark.webmanifest": {
-      "sha256": "6cb8144dc8d2eae45d97e99576bb96da9530848bfe1a6591fff311469fbe871a",
+    "style6-mark-light-96.png": {
+      "bytes": 2764,
+      "sha256": "de04aa3bfd9143bb93738f77af1ce3ebbcd1c05c60ae892c382e46fc5fe980a1",
+      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
+    },
+    "style6-mark-light-192.png": {
+      "bytes": 5627,
+      "sha256": "b23beca9e27bcc7e3337b1eccbbda2a4e6a96625444d197ee897193e5f99f188",
+      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
+    },
+    "style6-mark-light-512.png": {
+      "bytes": 16342,
+      "sha256": "386001706db617e2b045b01b0e68a9ad987a979a6cadc09b2ed1de4a254168cf",
+      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
+    },
+    "style6-manifest-light.webmanifest": {
       "bytes": 603,
-      "derivation": "manifest URLs/palette or OS-adaptive composition of original mark paths"
+      "sha256": "8071e95e5ee9142d04ee3b42f51b9d431f8adebda894ccd10666180b48145dc5",
+      "derivation": "Web manifest Vink, Style 6 light"
     },
-    "vpen-r1-manifest-light.webmanifest": {
-      "sha256": "4b0027519d487e3cf5a4a10e775c262ed6a7a26757f16f4ca497089110bee87d",
-      "bytes": 606,
-      "derivation": "manifest URLs/palette or OS-adaptive composition of original mark paths"
+    "style6-mark-dark.svg": {
+      "bytes": 971,
+      "sha256": "24b6839e82af12e70a1ce8c4e124525dd6eb410e8c82f03b75be1ee42b1a2d06",
+      "source_path": "vink-dark.svg"
     },
-    "vpen-r1-mark-dark-192.png": {
-      "sha256": "997719bb905a3896c987400753c7332e53299aa7b2a479f21b5f46a22fee6d48",
-      "bytes": 11766,
-      "source_path": "png/vink-mark-dark-192.png"
+    "style6-mark-dark-24.png": {
+      "bytes": 624,
+      "sha256": "025cb52c5d670eb1e250710c0fe39e3f15b29af94198c716a211da5c14196032",
+      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
     },
-    "vpen-r1-mark-dark-24.png": {
-      "sha256": "9bca8fb4e1b94f34219fa0ae62bac0ff9b0d2225c298a0cfbf53377d450deaaa",
-      "bytes": 1042,
-      "source_path": "png/vink-mark-dark-24.png"
+    "style6-mark-dark-32.png": {
+      "bytes": 872,
+      "sha256": "1a1070758d2fac2fa80a21046ab032fccc9e99f5d896a759cd6b78eec29df896",
+      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
     },
-    "vpen-r1-mark-dark-32.png": {
-      "sha256": "b471fc3756eef963e25aae5ff10c05ebe7c1d2021e81a8c52d2e762f52ee17ac",
-      "bytes": 1477,
-      "source_path": "png/vink-mark-dark-32.png"
+    "style6-mark-dark-48.png": {
+      "bytes": 1422,
+      "sha256": "1019770acd27f878e45633e7780746bb1a18b333ca448574468163a83ead6c9b",
+      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
     },
-    "vpen-r1-mark-dark-48.png": {
-      "sha256": "1ebb079c5df961ae34d8ae87d8ed7d6e5721faaf78673121745b20bf4bab25ee",
-      "bytes": 2338,
-      "source_path": "png/vink-mark-dark-48.png"
+    "style6-mark-dark-96.png": {
+      "bytes": 2818,
+      "sha256": "b1f7f19a6c1b8e67ea98b8c5cf3465b08f03982f4543b2f4c187f263ed0681fd",
+      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
     },
-    "vpen-r1-mark-dark-512.png": {
-      "sha256": "7f1b3118daaac91055d69e2df4ad76177ec2d0e173505df0f861463534c2a749",
-      "bytes": 35343,
-      "source_path": "png/vink-mark-dark-512.png"
+    "style6-mark-dark-192.png": {
+      "bytes": 5665,
+      "sha256": "afe9e13a6a8ca26971309aed47b5179a57d50d03311f6628e11b900a75942ef1",
+      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
     },
-    "vpen-r1-mark-dark-96.png": {
-      "sha256": "66fce2764f30a48dcab8936cd6ab0f82a6bbca53fd4ff468d5423f59f3b4dc88",
-      "bytes": 5353,
-      "source_path": "png/vink-mark-dark-96.png"
+    "style6-mark-dark-512.png": {
+      "bytes": 16808,
+      "sha256": "6d38022522dcf8d218bcca4e18e003cf18dc768d292ae9dff6e96fdb0d254d7c",
+      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
     },
-    "vpen-r1-mark-dark.svg": {
-      "sha256": "e4b51882c234ed9dcd5c959b8f47adc467c6a3e4e47ede029ad92c9868b2d004",
-      "bytes": 8970,
-      "source_path": "svg/vink-mark-dark.svg"
+    "style6-manifest-dark.webmanifest": {
+      "bytes": 600,
+      "sha256": "4877abdbda68e7235da8e5a59e04e1de6a104d70541d45c9a4ff43db38346f4a",
+      "derivation": "Web manifest Vink, Style 6 dark"
     },
-    "vpen-r1-mark-light-192.png": {
-      "sha256": "9e2779c433190fb5453cdb4707c792cd0cddc4bd105db8727d9225d9300cd650",
-      "bytes": 11549,
-      "source_path": "png/vink-mark-light-192.png"
+    "style6-mark-mono.svg": {
+      "bytes": 976,
+      "sha256": "2b6455de2875f2db7f39d182c18e030114743c16b6ea26f03ee0f2e786f04f14",
+      "source_path": "vink-mono.svg"
     },
-    "vpen-r1-mark-light-24.png": {
-      "sha256": "537eda2b4806daad8fd858bb013be57b60f7f61e10514a89373fbc6983a9e19b",
-      "bytes": 1058,
-      "source_path": "png/vink-mark-light-24.png"
-    },
-    "vpen-r1-mark-light-32.png": {
-      "sha256": "aa0cbec8865df5d54f1b02d488e3f4681dbe88ad98cfafbde31aae2505d16d66",
-      "bytes": 1484,
-      "source_path": "png/vink-mark-light-32.png"
-    },
-    "vpen-r1-mark-light-48.png": {
-      "sha256": "c47605847e00c36487a25fb60628abfb6811bf0115a296faae8ce42a923de26b",
-      "bytes": 2358,
-      "source_path": "png/vink-mark-light-48.png"
-    },
-    "vpen-r1-mark-light-512.png": {
-      "sha256": "1b32cd54e8365fe17f6c76bc52048e188764aaa7f6ca5956ae2955fac4f1ec66",
-      "bytes": 35616,
-      "source_path": "png/vink-mark-light-512.png"
-    },
-    "vpen-r1-mark-light-96.png": {
-      "sha256": "2c54b2709dd9f3be605b03df3a1212bf3471841c8e704ab1e666287ae17179d8",
-      "bytes": 5244,
-      "source_path": "png/vink-mark-light-96.png"
-    },
-    "vpen-r1-mark-light.svg": {
-      "sha256": "0fead3f7cf08e09d36fe38aef7b088ec2f8faa7ae783c9578a8cba9b8e102ff1",
-      "bytes": 8984,
-      "source_path": "svg/vink-mark-light.svg"
-    },
-    "vpen-r1-mark-mono.svg": {
-      "sha256": "00e9decae325b7efdb62021d27309004cb75fb1ac609bebe05a3c356e1140e3d",
-      "bytes": 8724,
-      "source_path": "svg/vink-mark-mono.svg"
+    "style6-favicon.svg": {
+      "bytes": 1047,
+      "sha256": "e60752d9cc79d3dd85f2b5a34f3a53e84e26805f7c2a9fda2a364287be50e290",
+      "source_path": "vink-auto.svg"
     }
-  },
-  "usage": {
-    "explore": "full lockup; CHOICE-01 A; 2.25rem high, ratio 1018/410",
-    "small_icons": "same mark silhouette; CHOICE-02 B",
-    "forced_colors": "mono lockup as currentColor mask",
-    "historical": "#34 and Enso #10 artwork live only in Git history; never served"
   }
 }

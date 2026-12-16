@@ -628,6 +628,12 @@
     },
     {
       "renderer": "cmp",
+      "source": "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkBrandMark.kt",
+      "symbol": "VinkBrandMark",
+      "entry": "navigation.top-bar"
+    },
+    {
+      "renderer": "cmp",
       "source": "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkMedia.kt",
       "symbol": "VinkIcon",
       "entry": "identity.icon"
