@@ -40,6 +40,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let creation = RwSignal::new(CreateState::Ready);
     let recovery_focus = RwSignal::new(false);
     let list = RwSignal::new(AuthorWorkReads::new());
+    let prompt = StoredValue::new(super::prompts::select_for_visit());
     let has_title = Signal::derive(move || applied.with(|q| !search_key(q).is_empty()));
     let filtered = Signal::derive(move || has_title.get() || status.get() != StatusFilter::ALL);
     let first_use = Signal::derive(move || list.with(|s| s.first_use(filtered.get())));
@@ -406,7 +407,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
                         status=status.into() on_status=Callback::new(move |picked: StatusFilter| status.set(picked))
                         sort=sort.into() on_sort=Callback::new(move |picked: DraftSort| sort.set(picked))
-                        creation=creation.into() can_create create
+                        creation=creation.into() can_create create prompt=prompt.get_value() session
                         clear=clear_all more refresh refresh_disabled open_review review_pointer />
                 </div>
             </section>
@@ -490,6 +491,8 @@ fn AuthorWorkListView(
     creation: Signal<CreateState>,
     can_create: Signal<bool>,
     create: Callback<()>,
+    prompt: &'static str,
+    session: crate::account::Session,
     clear: Callback<()>,
     more: Callback<()>,
     refresh: Callback<()>,
@@ -512,10 +515,10 @@ fn AuthorWorkListView(
     view! {
         <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
             <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
+            <Show when=move || ready.get() && !first_use.get()>
+                <CreateDraftControls creation can_create create prompt session />
+            </Show>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <Show when=move || ready.get() && !first_use.get()>
-                    <CreateDraftControls creation can_create create />
-                </Show>
                 <div class="vk-draft-controls__status flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <p id="draft-scope" class="vk-muted" class:vk-ui-visually-hidden=move || first_use.get() || (!stale() && !loading.get() && !no_results.get() && !filtered.get() && list.with(|s| s.pages.chain.pages <= 1 && s.pages.chain.next_cursor.is_none() && s.pages.part <= 1))
                         hidden=move || opening() || (load_error.with(Option::is_some) && !loaded.get())
@@ -554,7 +557,7 @@ fn AuthorWorkListView(
             <Show when=move || first_use.get()>
                 <div data-testid="draft-empty">
                     <EmptyState artwork=EmptyArtwork::FirstDraft title="Chưa có tác phẩm nào" message="Một trang dành riêng cho những điều bạn muốn viết.">
-                        <CreateDraftControls creation can_create create />
+                        <CreateDraftControls creation can_create create prompt session />
                     </EmptyState>
                 </div>
             </Show>

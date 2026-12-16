@@ -159,7 +159,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       return parseFloat(shape.borderRadius) === 20 && shape.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
         shape.backgroundColor !== getComputedStyle(list.closest('.vk-main')).backgroundColor &&
         shape.borderTopWidth === '0px' && shape.boxShadow === 'none' &&
-        getComputedStyle(list).rowGap === '8px' && space >= 24 && space <= 32 &&
+        getComputedStyle(list).rowGap === '8px' && space >= 16 && space <= 24 &&
         getComputedStyle(tham).fontVariantNumeric==='tabular-nums' &&
         getComputedStyle(views).fontVariantNumeric==='tabular-nums' &&
         tham.title==='0 Thấm' && comments.title==='123.456.789 nhận xét' &&
@@ -170,7 +170,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         comments.querySelector('[data-icon=chat-bubble-outline]').getBoundingClientRect().width===20 &&
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
         labels.length===3 && labels.map(l=>l.dataset.tone).join(',')==='ok,quiet,attn';
-    })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 24–32px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
+    })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 16–24px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
 
     // #1011: measure the same seven representative rows at the same viewport and font.
     // The temporary baseline restores only the pre-R8 spacing in the live DOM; it
@@ -208,9 +208,11 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       return {before,after,restored:measure()};
     })()`);
     console.log('#1011 same-DOM spacing comparison 1440x900 light 100%:', JSON.stringify(density));
-    check(density.after.count > density.before.count &&
+    check(density.after.count >= density.before.count &&
+      density.after.heights.length > 0 &&
+      density.after.heights.every((height, index) => height < density.before.heights[index]) &&
       JSON.stringify(density.after)===JSON.stringify(density.restored),
-      '#1011 more complete cards in the viewport and the candidate layout is restored');
+      '#1011 denser cards save vertical height and the candidate layout is restored');
     await page.capture('author-works-density-1440-light-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#1011-desk-card-density'});
 
     // #706: one shared, nonvisual description; no control or empty overlay.

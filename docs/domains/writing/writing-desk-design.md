@@ -42,8 +42,9 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    hàng số liệu theo thứ tự `Thấm → Nhận xét → Lượt xem` (`D-01`) kèm mô tả ngữ nghĩa `#draft-privacy-description`
    và [registry Lượt xem](../work-views/implementation.md). [Registry tác giả](author-feedback-implementation.md)
    sở hữu quy tắc Thấm/Nhận xét và quyền.
-5. [Desk R5](../../design-system/application-layout.md#54-desk-r5-614) tái dùng Button và Select. Hai trạng thái dùng
-   chung nút “Viết bài”. Nút Viết bài và sắp xếp dùng pill tại Desk.
+5. [Desk R5](../../design-system/application-layout.md#54-desk-r5-614) dùng thanh gợi mở một nút `#create-draft`
+   (Avatar tài khoản + câu gợi mở trong bộ 20 câu + pill “Viết”) phía trên thanh bộ lọc (`#draft-status`, `#draft-sort`).
+   Hai trạng thái có tác phẩm và kho rỗng dùng chung thanh gợi mở này, luôn tạo bản thảo Markdown.
    Khi mất ACK, “Tải lại danh sách” và “Viết thêm” giữ thứ tự đối soát của luồng tạo.
 
 ## Mở chi tiết kiểm duyệt (#477)

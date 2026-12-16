@@ -32,6 +32,7 @@ use crate::tag_state::{TagStatus, TagTicket};
 use crate::ui::empty_state::{EmptyState, ExploreRecovery};
 use vink_markdown_text::submission::{SubmissionBody, SubmissionIssues, check_submission};
 
+mod prompts;
 mod works;
 
 use works::DeskWorks;
@@ -181,18 +182,72 @@ fn CreateDraftControls(
     creation: Signal<CreateState>,
     can_create: Signal<bool>,
     create: Callback<()>,
+    prompt: &'static str,
+    session: crate::account::Session,
 ) -> impl IntoView {
+    let account_avatar = Memo::new(move |_| match session.standing.get() {
+        crate::session::Standing::Active(account) => Some((
+            account.display_name,
+            account.principal_id,
+            account
+                .avatar
+                .as_ref()
+                .map_or(vink_ui::ImageState::Absent, |avatar| avatar.image(false)),
+        )),
+        _ => None,
+    });
     view! {
-        <div class="vk-desk-create flex flex-wrap items-center [gap:min(var(--vk-space-2),8px)_min(var(--vk-space-3),12px)] [min-inline-size:0] [max-inline-size:100%]">
-            <Button variant=ButtonVariant::Filled
-                leading=IconName::Edit id="create-draft" on_press=move |_| create.run(())
-                state=Signal::derive(move || if creation.get() == CreateState::Pending { ActionState::pending("Đang tạo…") } else { blocked(!can_create.get()) })
+        <div class="vk-desk-create [min-inline-size:0] [max-inline-size:100%]">
+            <Button
+                variant=ButtonVariant::Text
+                id="create-draft"
+                on_press=move |_| create.run(())
+                state=Signal::derive(move || {
+                    if creation.get() == CreateState::Pending {
+                        ActionState::pending("Đang tạo…")
+                    } else {
+                        blocked(!can_create.get())
+                    }
+                })
             >
-                {move || match creation.get() {
-                    CreateState::Pending => "Đang tạo…",
-                    CreateState::Reconciled => "Viết thêm",
-                    _ => "Viết bài",
-                }}
+                <span class="vk-desk-prompt">
+                    <span class="vk-desk-prompt__avatar" aria-hidden="true">
+                        {move || match account_avatar.get() {
+                            Some((name, key, image)) => view! {
+                                <vink_ui::Avatar
+                                    name=name
+                                    identity_key=key
+                                    image=Signal::stored(image)
+                                    size=vink_ui::AvatarSize::Medium
+                                    kind=vink_ui::AvatarKind::Account
+                                    decorative=true
+                                />
+                            }
+                            .into_any(),
+                            None => view! {
+                                <vink_ui::Avatar
+                                    size=vink_ui::AvatarSize::Medium
+                                    kind=vink_ui::AvatarKind::Account
+                                    decorative=true
+                                />
+                            }
+                            .into_any(),
+                        }}
+                    </span>
+                    <span class="vk-desk-prompt__text" data-testid="desk-prompt-text">
+                        {prompt}
+                    </span>
+                    <span class="vk-desk-prompt__cta">
+                        <Icon name=IconName::Edit size=IconSize::Small />
+                        <span class="vk-desk-prompt__cta-label">
+                            {move || match creation.get() {
+                                CreateState::Pending => "Đang tạo…",
+                                CreateState::Reconciled => "Viết thêm",
+                                _ => "Viết",
+                            }}
+                        </span>
+                    </span>
+                </span>
             </Button>
         </div>
     }

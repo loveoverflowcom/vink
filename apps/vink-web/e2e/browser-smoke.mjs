@@ -2213,7 +2213,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     return list;
   })() : {
     outline: ['#editor-tab-outline', '.vk-editor-outline__item--title', '#editor-panel-outline [aria-current="location"] button'],
-    desk: ['.vk-desk-create .vk-ui-button', '.vk-draft-row__title', '.vk-draft-row .vk-draft-meta', '.vk-draft-search input', '#draft-sort', '#draft-sort-label', '#draft-scope'],
+    desk: ['.vk-desk-prompt__text', '.vk-desk-prompt__cta', '.vk-draft-row__title', '.vk-draft-row .vk-draft-meta', '.vk-draft-search input', '#draft-sort', '#draft-sort-label', '#draft-scope'],
     explore: ['#explore-heading h1', '#open-tag-filters', '.vk-public-row__eyebrow', '.vk-feed-date', '.vk-public-row__title', '.vk-public-row__byline .vk-ui-byline__name', '.vk-public-row__byline .vk-ui-avatar', '.vk-public-row__excerpt', '.vk-public-scope'],
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
@@ -3809,6 +3809,7 @@ async function draftDashboard(page) {
     return document.querySelector('.vk-draft-search').inert && row.isConnected && document.activeElement === row;
   })()`), 'closing search preserves a newly focused draft link across the recovery frame');
 
+  const deskVisitPrompt = await page.eval(`document.querySelector('#create-draft [data-testid=desk-prompt-text]')?.textContent`);
   for (const theme of ['light','dark']) for (const scale of [100,150,200]) for (const width of [1536,1440,1280,1024,834,390,320]) {
     await page.viewport(width);
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
@@ -3818,29 +3819,39 @@ async function draftDashboard(page) {
     check(await page.eval(`(() => {
       const ids = ['open-draft-search', 'create-draft', 'draft-sort', 'draft-status'];
       const [search, create, sort, statusFilter] = ids.map(id => document.getElementById(id));
-      const rects = [search, create, sort, statusFilter].map(control => control.getBoundingClientRect());
-      const [searchBox, createBox] = rects;
+      const [searchBox, createBox, sortBox, statusBox] = [search, create, sort, statusFilter].map(control => control.getBoundingClientRect());
+      const cta = create.querySelector('.vk-desk-prompt__cta'), ctaBox = cta.getBoundingClientRect();
       const centerY = box => (box.top + box.bottom) / 2;
       const aligned = box => Math.abs(centerY(box) - centerY(searchBox)) <= 1;
       const heading = document.querySelector('#heading').getBoundingClientRect();
       const standard = ${scale} === 100;
       const searchStyle = getComputedStyle(search);
+      const createStyle = getComputedStyle(create);
       const title = document.querySelector('#desk-title').getBoundingClientRect();
       const lock = document.querySelector('.vk-desk-heading__privacy').getBoundingClientRect();
-      return rects.every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
+      const showAvatar = ${width} >= 834 && ${scale} === 100;
+      const avatarBox = create.querySelector('.vk-desk-prompt__avatar')?.getBoundingClientRect();
+      return [searchBox, ctaBox, sortBox, statusBox].every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
+        createBox.left >= 0 && createBox.right <= innerWidth && Math.abs(createBox.left - heading.left) < 1 &&
         searchStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && searchStyle.borderTopColor === 'rgba(0, 0, 0, 0)' &&
         searchStyle.boxShadow === 'none' && search.getAttribute('aria-expanded') === 'false' &&
-        create.textContent === 'Viết bài' && !!create.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
-        [create, sort, statusFilter].every(control => {
+        create.querySelector('.vk-desk-prompt__cta-label')?.textContent === 'Viết' &&
+        create.querySelector('[data-testid=desk-prompt-text]')?.textContent === ${JSON.stringify(deskVisitPrompt)} &&
+        !!cta.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
+        createStyle.borderTopLeftRadius === '20px' && createStyle.borderTopWidth === '0px' && createStyle.boxShadow === 'none' &&
+        (!showAvatar || (avatarBox && avatarBox.width >= 39 && avatarBox.height >= 39)) &&
+        (${width} > 390 || !avatarBox || avatarBox.width === 0) &&
+        [cta, sort, statusFilter].every(control => {
           const style = getComputedStyle(control);
           return parseFloat(style.borderTopLeftRadius) >= control.getBoundingClientRect().height / 2 &&
             style.borderTopWidth === '0px' && style.boxShadow === 'none';
         }) &&
-        (!standard || searchBox.width === 48 && rects.every(box => Math.abs(box.height - 48) <= 1) &&
+        (!standard || searchBox.width === 48 && [searchBox, ctaBox, sortBox, statusBox].every(box => Math.abs(box.height - 48) <= 1) &&
+          (${width} < 834 || createBox.height >= 72) &&
           searchStyle.borderTopLeftRadius === '14px' &&
           (${width} < 834 || aligned(title) && aligned(lock)) &&
-          createBox.top >= heading.bottom - 1);
-    })()`), `#522 Desk ${theme} ${width}/${scale}: flat Search and three 48px-minimum pills below the heading (#614)`);
+          createBox.top >= heading.bottom - 1 && sortBox.top >= createBox.bottom + 12);
+    })()`), `#522 Desk ${theme} ${width}/${scale}: prompt bar above filters and flat Search in heading`);
     check(await page.eval(DIRECT_WRITE), `#1010 Desk ${theme} ${width}/${scale}: direct write action`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
@@ -3890,20 +3901,20 @@ async function draftDashboard(page) {
     })()`), `#213 ${width}/${scale}: status/sort/search targets fit without shrinking`);
     check(await page.eval(`(() => {
       const create=document.querySelector('#create-draft');
-      const r=create.getBoundingClientRect(), label=create.querySelector('.vk-ui-button__label');
+      const r=create.getBoundingClientRect(), cta=create.querySelector('.vk-desk-prompt__cta'), label=create.querySelector('.vk-desk-prompt__cta-label');
       const range=document.createRange(); range.selectNodeContents(label);
       const picks=['#draft-status','#draft-sort'].map(s=>document.querySelector(s));
-      return document.querySelectorAll('#create-draft').length===1 && create.type==='button' && create.closest('.vk-draft-controls') &&
+      return document.querySelectorAll('#create-draft').length===1 && create.type==='button' && create.closest('.vk-desk-create') && !create.closest('.vk-draft-controls') &&
         document.querySelectorAll('#desk h1').length===1 && document.querySelector('#drafts h2#draft-list-title')?.textContent==='Tác phẩm của bạn' &&
         picks.every(p=>getComputedStyle(p).appearance==='none' && getComputedStyle(p).backgroundImage==='none' && p.parentElement.dataset.selectVariant==='inset-16' && p.parentElement.querySelectorAll('svg[data-icon=expand-more]').length===1) &&
-        create.textContent==='Viết bài' && create.classList.contains('vk-ui-button--filled') &&
-        getComputedStyle(create).backgroundColor!=='rgba(0, 0, 0, 0)' &&
-        create.querySelectorAll('svg[data-icon=edit][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
+        label?.textContent==='Viết' && !!create.querySelector('.vk-desk-prompt') &&
+        getComputedStyle(cta).backgroundColor!=='rgba(0, 0, 0, 0)' &&
+        cta.querySelectorAll('svg[data-icon=edit][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
         r.width>=48 && r.height>=48 && r.left>=0 && r.right<=innerWidth &&
         [...range.getClientRects()].every(t=>t.left>=r.left-1 && t.right<=r.right+1 && t.top>=r.top-1 && t.bottom<=r.bottom+1) &&
         !create.querySelector('button,a,input') &&
         document.querySelector('#draft-sort').tagName==='SELECT';
-    })()`), `#225 ${width}/${scale}/${theme}: one complete Viết CTA with an accessible label, a decorative pen, and native Selects`);
+    })()`), `#225 ${width}/${scale}/${theme}: one complete prompt bar with Viết CTA, decorative pen, and native Selects`);
     if (width<=390 && scale===200) {
       await page.eval(`document.querySelector('.vk-draft-row__link').focus()`); await page.key('Tab'); await page.key('Tab',SHIFT);
       const expanded = await page.eval(`(() => {
@@ -4007,7 +4018,7 @@ async function draftDashboard(page) {
   await page.viewport(390);
   await page.eval(`document.querySelector('#drafts').scrollIntoView({ block: 'start' })`);
   await page.capture('desk-no-results-390');
-  check(await page.eval(`!!document.querySelector('[data-testid=draft-no-results] .vk-empty-state__actions #clear-draft-search.vk-ui-button--tonal') && document.querySelectorAll('#desk .vk-ui-button--filled').length===1`), 'F-16 clear is tonal and create is the sole filled action in no-results');
+  check(await page.eval(`!!document.querySelector('[data-testid=draft-no-results] .vk-empty-state__actions #clear-draft-search.vk-ui-button--tonal') && document.querySelectorAll('#desk .vk-ui-button--filled').length===0 && document.querySelectorAll('#desk .vk-desk-prompt__cta').length===1 && !!document.querySelector('#create-draft .vk-desk-prompt__cta')`), 'F-16 clear is tonal and create is the sole filled action in no-results');
   await captureRecovery(page, 'desk-no-results', '[data-testid=draft-no-results]');
   await page.click('#clear-draft-search');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'clear query');
@@ -4114,7 +4125,7 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'empty filtered result is still a search miss');
   await page.click('#clear-draft-search');
   await page.waitFor(`document.querySelector('[data-testid=draft-empty]')`, 'unfiltered empty dashboard');
-  check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft').textContent === 'Viết bài' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
+  check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
   check(await page.eval(`!!document.querySelector('[data-testid=draft-empty] .vk-empty-state__actions #create-draft')`), 'first create belongs to the shared empty composition');
   await page.waitFor(`document.querySelector('#desk-search-form').inert && document.activeElement.id === 'desk-title' &&
     !document.querySelector('#open-draft-search').checkVisibility()`, '#1014 clearing an empty library closes search and returns focus to Bàn viết');
@@ -4173,7 +4184,7 @@ async function draftDashboard(page) {
   check(await page.eval(`document.querySelector('[data-testid=create-notice]').textContent.includes('có thể đã được tạo')`), 'failed reconciliation preserves the unknown outcome');
   gate.list = null;
   await page.click('#reconcile-drafts');
-  await page.waitFor(`document.querySelector('#create-draft')?.textContent === 'Viết thêm'`, 'successful list reconciliation');
+  await page.waitFor(`document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết thêm'`, 'successful list reconciliation');
   await page.waitFor(`document.activeElement?.id === 'open-draft-search'`, 'GET reconciliation restores focus to the search launcher');
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
