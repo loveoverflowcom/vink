@@ -101,7 +101,8 @@ hay Resend HTTPS API, dùng [runbook auth](../domains/accounts/authentication-op
 `verify static repo` (cũng trong `quick`) từ chối file theo dõi lớn hơn 1 MiB, mọi thư mục tên
 `evidence`, `archive`, `screenshots` hoặc `captures`, và file ảnh/archive/log/font/media nằm ngoài
 owner runtime có provenance (`HEAVY_OWNERS` trong [checks.rs](../../xtask/src/checks.rs): brand,
-fonts, empty artwork, font Preview Desktop, Noto expressions). Thêm owner mới chỉ khi file là
+fonts, avatar, empty artwork, font Preview Desktop, Noto expressions). Mỗi thư mục chỉ nhận
+[định dạng đã khai báo](../../packages/ui-system/shared/assets.md). Thêm owner mới chỉ khi file là
 runtime asset, build input hoặc fixture thật, kèm bản ghi hash và lý do trong cùng thay đổi. Output
 thô thuộc GitHub Actions artifact, artwork và ảnh thuộc Drive
 ([quy ước lưu trữ](../README.md#quy-ước-lưu-trữ)).
@@ -110,7 +111,8 @@ thô thuộc GitHub Actions artifact, artwork và ảnh thuộc Drive
 
 `verify static repo` kiểm các lời gọi `var(--vk-…)` trong `vink-ui.css` và các tệp `*.css`
 thuộc `apps/vink-web/style`, `apps/vink-admin-web/style` và `apps/vink-preview/leptos/style`.
-Khai báo trong `tokens.css` và `vink-ui.css` dùng chung. Khai báo trong thư mục style của một
+SVG data URI chỉ được sinh trong `icon-masks.css` từ `icons.json`. Kiểm tra đầu ra bằng
+`verify static tokens`. Khai báo trong `tokens.css` và `vink-ui.css` dùng chung. Khai báo trong thư mục style của một
 ứng dụng chỉ dùng cho ứng dụng đó, kể cả khi nằm ở tệp khác. Có thể dùng biến chưa khai báo
 khi `var()` có giá trị dự phòng. Các lời gọi `var()` bên trong giá trị dự phòng vẫn được kiểm
 theo cùng quy tắc. Phép kiểm xác nhận sự tồn tại của khai báo trong CSS, còn selector, cascade
