@@ -822,6 +822,34 @@ fn browser_reports_distinct_manual_coverage_alongside_its_scenario() {
 }
 
 #[test]
+fn canonical_url_edge_inputs_select_the_worker_oracle() {
+    // CHOICE-01 B (#1123): the Node half of the shared URL fixture has no xtask selector.
+    let oracle =
+        "node --test infra/cloudflare/production/worker.test.mjs (no xtask selector runs it)";
+    for (path, standalone) in [
+        ("infra/cloudflare/production/worker.mjs", true),
+        ("infra/cloudflare/production/worker.test.mjs", false),
+        ("docs/architecture/canonical-urls-fixtures.json", true),
+    ] {
+        let (selection, commands) = select(&[path]);
+        assert!(
+            selection.manual.contains_key(oracle),
+            "{path}: {:?}",
+            selection.manual.keys()
+        );
+        let web = commands
+            .iter()
+            .any(|c| c.starts_with("verify web") && c.contains("--scenario standalone"));
+        assert_eq!(web, standalone, "{path}: {commands:#?}");
+        assert!(
+            selection.fallback.is_empty(),
+            "{path}: {:?}",
+            selection.fallback
+        );
+    }
+}
+
+#[test]
 fn deleting_an_embedded_fixture_keeps_its_cross_package_test() {
     use std::{
         fs,

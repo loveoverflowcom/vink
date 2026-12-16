@@ -758,7 +758,7 @@ impl Run<'_> {
             if !queue.starts_with("pending 0;") {
                 return Err(format!("mail queue after recovery: {queue}"));
             }
-            for path in ["/", "/tac-pham/33333333-3333-4333-8333-333333333333"] {
+            for path in ["/", super::SAMPLE_READER] {
                 let page = exchange(port, "GET", path, &[], None)?;
                 if flow
                     .secrets

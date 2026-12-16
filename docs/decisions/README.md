@@ -154,9 +154,11 @@ Xem [PRD §19](../product/requirements.md#19-điểm-vink-reputation-v1), [đặ
 
 ### Lưu bài để đọc lại
 
-[Đọc gần đây và Cài đặt](proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) và
+[Đọc gần đây và Cài đặt](proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) và
 [Đã lưu trong Tài khoản](proposals/saved-works/VDR-SAVED-WORKS.r2.toml) cùng ở trạng thái
 `PENDING` theo [Epic #1117](https://github.com/loveoverflowcom/vink/issues/1117).
+Head `VDR-PERSONAL-LIBRARY@r2` giữ 16 bài và xem trước 15. Bản
+[r1](proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) giữ 15 bài và vẫn `PENDING`.
 Thay đổi điểm vào kế thừa quy tắc lưu của bản trước.
 
 Bản trước [VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.toml) vẫn `PENDING`. Xem [Epic #384 §8](https://github.com/loveoverflowcom/vink/issues/384) và [registry Lưu bài](../domains/saved-works/implementation.md).
