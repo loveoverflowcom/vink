@@ -94,7 +94,7 @@ object VinkLinks {
     )
     private val DISCOVERY_QUERY_KEYS = setOf("q", "tag", "cursor", "search", "mode", "from_tag")
 
-    fun parse(raw: String, allowedHost: String = CANONICAL_HOST): VinkLink {
+    fun parse(raw: String): VinkLink {
         if (raw.isEmpty()) return VinkLink.Rejected(LinkRejection.InvalidSyntax)
         for (ch in raw) {
             val code = ch.code
@@ -106,7 +106,7 @@ object VinkLinks {
         val schemeSep = raw.indexOf("://")
         if (schemeSep <= 0) return VinkLink.Rejected(LinkRejection.UnsupportedScheme)
         val scheme = raw.substring(0, schemeSep)
-        if (!scheme.equals("https", ignoreCase = true)) {
+        if (scheme.any { it.code > 127 } || !scheme.equals("https", ignoreCase = true)) {
             return VinkLink.Rejected(LinkRejection.UnsupportedScheme)
         }
 
@@ -130,8 +130,8 @@ object VinkLinks {
         } else {
             authority
         }
-        val canonicalHost = allowedHost.lowercase()
-        if (!host.equals(canonicalHost, ignoreCase = true)) {
+        // Unicode case folding also equates non-ASCII lookalikes with ASCII letters.
+        if (host.any { it.code > 127 } || !host.equals(CANONICAL_HOST, ignoreCase = true)) {
             return VinkLink.Rejected(LinkRejection.UnsupportedHost)
         }
 
@@ -185,18 +185,22 @@ object VinkLinks {
             return VinkLink.Rejected(LinkRejection.ForbiddenPath)
         }
 
+        // Static route prefixes must match the Web router before percent decoding.
+        if (rawSegments.firstOrNull() != decodedSegments.firstOrNull()) {
+            return VinkLink.Rejected(LinkRejection.UnsupportedPath)
+        }
         return when {
             decodedSegments.isEmpty() -> {
-                val safeQuery = encodeDiscoveryQuery(queryParams)
+                val safeQuery = encodeWebQuery(queryParams, DISCOVERY_QUERY_KEYS)
                 val suffix = if (safeQuery.isEmpty()) "" else "?$safeQuery"
-                VinkLink.WebFallback("https://$canonicalHost/$suffix")
+                VinkLink.WebFallback("https://$CANONICAL_HOST/$suffix")
             }
 
             decodedSegments[0] == "w" -> parseCanonicalWork(rawSegments, decodedSegments, queryParams, decodedFragment)
 
             decodedSegments[0] == "tac-pham" -> parseLegacyWork(rawSegments, decodedSegments, queryParams, decodedFragment)
 
-            else -> parsePublicFallback(canonicalHost, rawSegments, decodedSegments)
+            else -> parsePublicFallback(rawSegments, decodedSegments, queryParams)
         }
     }
 
@@ -248,19 +252,26 @@ object VinkLinks {
     }
 
     private fun parsePublicFallback(
-        canonicalHost: String,
         rawSegments: List<String>,
         segments: List<String>,
+        queryParams: List<QueryParam>,
     ): VinkLink {
         val first = segments[0]
+        val allowed = when (first) {
+            "tags", "the" -> DISCOVERY_QUERY_KEYS
+            else -> setOf("cursor", "collection-cursor")
+        }
+        val query = encodeWebQuery(queryParams, allowed)
+        val suffix = if (query.isEmpty()) "" else "?$query"
+        fun fallback(path: String) = VinkLink.WebFallback("https://$CANONICAL_HOST$path$suffix")
         if (first.startsWith("@")) {
             if ('%' in rawSegments[0]) return VinkLink.Rejected(LinkRejection.UnsupportedPath)
             val handle = first.drop(1)
             if (!isValidHandle(handle)) return VinkLink.Rejected(LinkRejection.UnsupportedPath)
             return when (segments.size) {
-                1 -> VinkLink.WebFallback("https://$canonicalHost/@$handle")
+                1 -> fallback("/@$handle")
                 2 -> if (segments[1] in FOLLOW_SUFFIXES) {
-                    VinkLink.WebFallback("https://$canonicalHost/@$handle/${segments[1]}")
+                    fallback("/@$handle/${segments[1]}")
                 } else {
                     VinkLink.Rejected(LinkRejection.UnsupportedPath)
                 }
@@ -278,7 +289,7 @@ object VinkLinks {
             } else {
                 "/$first/$uuid/${encodeSegment(segments[2])}"
             }
-            return VinkLink.WebFallback("https://$canonicalHost$encodedPath")
+            return fallback(encodedPath)
         }
 
         if (first == "bo-suu-tap") {
@@ -286,14 +297,14 @@ object VinkLinks {
                 return VinkLink.Rejected(LinkRejection.UnsupportedPath)
             }
             val uuid = canonicalUuid(segments[1]) ?: return VinkLink.Rejected(LinkRejection.UnsupportedPath)
-            return VinkLink.WebFallback("https://$canonicalHost/bo-suu-tap/$uuid")
+            return fallback("/bo-suu-tap/$uuid")
         }
 
         if (first == "the") {
             if (segments.size != 2 || segments[1].isEmpty()) {
                 return VinkLink.Rejected(LinkRejection.UnsupportedPath)
             }
-            return VinkLink.WebFallback("https://$canonicalHost/the/${encodeSegment(segments[1])}")
+            return fallback("/the/${encodeSegment(segments[1])}")
         }
 
         return VinkLink.Rejected(LinkRejection.UnsupportedPath)
@@ -361,12 +372,18 @@ object VinkLinks {
         return null
     }
 
-    private fun encodeDiscoveryQuery(params: List<QueryParam>): String {
-        if (params.isEmpty()) return ""
+    private fun encodeWebQuery(params: List<QueryParam>, allowed: Set<String>): String {
         val parts = ArrayList<String>()
+        val seen = mutableSetOf<String>()
+        var tags = 0
         for (p in params) {
-            if (p.key !in DISCOVERY_QUERY_KEYS || p.value.isEmpty() || hasControl(p.value)) continue
-            parts += "${encodeSegment(p.key)}=${encodeSegment(p.value)}"
+            val key = if (p.key == "trang-bo-suu-tap") "collection-cursor" else p.key
+            if (key !in allowed || p.value.isEmpty() || hasControl(p.value)) continue
+            // Match App documents::navigation and discovery::MAX_FILTER_REFS.
+            if (key == "tag") {
+                if (++tags > 8) continue
+            } else if (!seen.add(key)) continue
+            parts += "$key=${encodeSegment(p.value)}"
         }
         return parts.joinToString("&")
     }
@@ -436,7 +453,7 @@ object VinkLinks {
         val bytes = ArrayList<Byte>(raw.length)
         var i = 0
         while (i < raw.length) {
-            when (val ch = raw[i]) {
+            when (raw[i]) {
                 '%' -> {
                     if (i + 2 >= raw.length) return null
                     val hi = hexDigit(raw[i + 1]) ?: return null
@@ -455,9 +472,15 @@ object VinkLinks {
                     i++
                 }
                 else -> {
-                    val encoded = ch.toString().encodeToByteArray()
+                    // Encode a complete UTF-16 run so surrogate pairs stay together.
+                    val start = i
+                    while (i < raw.length && raw[i] != '%' && raw[i] != '+') i++
+                    val encoded = try {
+                        raw.encodeToByteArray(start, i, throwOnInvalidSequence = true)
+                    } catch (_: Exception) {
+                        return null
+                    }
                     for (b in encoded) bytes += b
-                    i++
                 }
             }
         }

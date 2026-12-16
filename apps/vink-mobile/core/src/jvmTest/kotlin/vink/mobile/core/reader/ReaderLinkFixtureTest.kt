@@ -48,6 +48,12 @@ class ReaderLinkFixtureTest {
         val sampleId = "33333333-3333-4333-8333-333333333333"
         for (rawEntry in slugVectors) {
             val entry = rawEntry.obj()
+            val source = entry.getValue("input") as String
+            if (source.isNotBlank()) {
+                val slug = source.replace(" ", "%20")
+                val input = assertIs<VinkLink.Reader>(VinkLinks.parse("https://vink.forum/w/$sampleId/$slug"))
+                assertEquals(WorkId(sampleId), input.workId, source)
+            }
             val expectedSlug = entry.getValue("expected") as String
             val parsed = assertIs<VinkLink.Reader>(
                 VinkLinks.parse("https://vink.forum/w/$sampleId/$expectedSlug"),

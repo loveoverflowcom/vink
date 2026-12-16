@@ -179,6 +179,8 @@ class ReaderLinkRuntimeTest {
         val webUrls = mutableListOf<String>()
         for (bad in listOf(
             "http://vink.forum/w/${workA.value}",
+            "https://vınk.forum/w/${workA.value}",
+            "https://vink.forum/%77/${workA.value}",
             "https://evil.vink.forum/w/${workA.value}",
             "https://vink.forum/me",
             "https://vink.forum/members",

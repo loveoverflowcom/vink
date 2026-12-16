@@ -6,8 +6,8 @@ import kotlin.test.assertIs
 import vink.mobile.core.WorkId
 
 class ReaderLinkTest {
-    private val sampleUuid = "33333333-3333-4333-8333-333333333333"
-    private val upperUuid = "33333333-3333-4333-8333-333333333333".uppercase()
+    private val sampleUuid = "abcdefab-3333-4333-8333-333333333333"
+    private val upperUuid = sampleUuid.uppercase()
     private val otherUuid = "44444444-4444-4444-8444-444444444444"
     private val thirdUuid = "55555555-5555-4555-8555-555555555555"
 
@@ -85,6 +85,11 @@ class ReaderLinkTest {
             " https://vink.forum/w/$sampleUuid" to LinkRejection.InvalidSyntax,
             "https://vink.forum/w/$sampleUuid\n" to LinkRejection.InvalidSyntax,
             "https://vink.forum/w/$sampleUuid\\extra" to LinkRejection.InvalidSyntax,
+            "httpſ://vink.forum/w/$sampleUuid" to LinkRejection.UnsupportedScheme,
+            "https://vınk.forum/w/$sampleUuid" to LinkRejection.UnsupportedHost,
+            "https://vink.forum/%77/$sampleUuid" to LinkRejection.UnsupportedPath,
+            "https://vink.forum/tac%2Dpham/$sampleUuid" to LinkRejection.UnsupportedPath,
+            "https://vink.forum/w/$sampleUuid/\uD800" to LinkRejection.UnsafeEncoding,
             "http://vink.forum/w/$sampleUuid" to LinkRejection.UnsupportedScheme,
             "vink://vink.forum/w/$sampleUuid" to LinkRejection.UnsupportedScheme,
             "javascript:alert(1)" to LinkRejection.UnsupportedScheme,
@@ -103,7 +108,7 @@ class ReaderLinkTest {
             "https://vink.forum@evil.com/w/$sampleUuid" to LinkRejection.CredentialsForbidden,
             "https://vink.forum/w/mau-mua-tren-pho-cu" to LinkRejection.InvalidWorkId,
             "https://vink.forum/w/123" to LinkRejection.InvalidWorkId,
-            "https://vink.forum/w/%33333333-3333-4333-8333-333333333333" to LinkRejection.InvalidWorkId,
+            "https://vink.forum/w/%61bcdefab-3333-4333-8333-333333333333" to LinkRejection.InvalidWorkId,
             "https://vink.forum/tac-pham/mau-mua-tren-pho-cu" to LinkRejection.InvalidWorkId,
             "https://vink.forum/w" to LinkRejection.UnsupportedPath,
             "https://vink.forum/w/$sampleUuid/slug/extra" to LinkRejection.UnsupportedPath,
@@ -161,7 +166,12 @@ class ReaderLinkTest {
             "https://vink.forum" to "https://vink.forum/",
             "https://vink.forum/" to "https://vink.forum/",
             "https://vink.forum/?q=m%C6%B0a&next=https%3A%2F%2Fevil.com" to "https://vink.forum/?q=m%C6%B0a",
+            "https://vink.forum/?q=📖" to "https://vink.forum/?q=%F0%9F%93%96",
             "https://vink.forum/?q=100%25" to "https://vink.forum/?q=100%25",
+            "https://vink.forum/tags/$sampleUuid/tho?tag=ma&tag=m%C3%A1&cursor=c&next=%2Fme" to
+                "https://vink.forum/tags/$sampleUuid/tho?tag=ma&tag=m%C3%A1&cursor=c",
+            "https://vink.forum/bo-suu-tap/$sampleUuid?trang-bo-suu-tap=c&next=%2Fme" to
+                "https://vink.forum/bo-suu-tap/$sampleUuid?collection-cursor=c",
             "https://vink.forum/@an-nhien" to "https://vink.forum/@an-nhien",
             "https://vink.forum/@an-nhien/followers" to "https://vink.forum/@an-nhien/followers",
             "https://vink.forum/@an-nhien/nguoi-theo-doi" to "https://vink.forum/@an-nhien/nguoi-theo-doi",
