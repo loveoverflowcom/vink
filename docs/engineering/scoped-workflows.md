@@ -149,6 +149,10 @@ Registry kết hợp các dữ kiện đọc từ checkout ([graph.rs](../../xta
 - Target `proto_baseline` của App được compile cùng các target liên quan. Hai ca đo chạy opt-in
   bằng lệnh release trong [ADR Protobuf](../architecture/protobuf-api-contracts.md), hiển thị ở phần
   kiểm thủ công của plan.
+- [URL chuẩn](../architecture/canonical-urls.md#quy-tắc-chuyển-hướng-an-toàn-và-lựa-chọn-kỹ-thuật-choice-01)
+  có hai host đối chiếu một fixture. `worker.mjs`, test Node của nó và fixture JSON ghi nghĩa vụ thủ công
+  `node --test infra/cloudflare/production/worker.test.mjs`. Worker và fixture chọn thêm `standalone`
+  vì `dev-server.mjs` dùng handler của Worker; fixture chọn thêm `appearance` cho redirect SSR.
 
 Docs chọn `verify static docs`. Lane này đọc metadata skill, đối chiếu symlink Claude với thư mục canonical, kiểm đích link Markdown và anchor của heading hoặc thẻ neo trong tài liệu, và chặn nhãn `*_CONFIRMED` nằm ngoài [bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái). Registry kiểm revision, hash, tham chiếu và drift của bản đọc. CSS chọn token/repo guard, toàn bộ Web và standalone. Editor
 chọn các scenario có editor. Domain App chọn unit, `discussion` hoặc Kani nếu bị replay hay compile.

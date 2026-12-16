@@ -394,7 +394,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     })()`), '#605 public Thấm identity uses the shared summary recipe and fits on mobile');
     await page.viewport(1440);
     await page.eval('history.back()');
-    await page.waitFor(`location.pathname.endsWith('${SAMPLE_WORK}') && (${ready})`, 'return to the Reader');
+    await page.waitFor(`location.pathname === '/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu' && (${ready})`, 'return to the Reader');
     await rememberTarget('endorse-work');
 
     check(await page.eval(`${button('endorse-work')}.getAttribute('aria-label')==='Thấm' && ${button('endorse-work')}.getAttribute('aria-pressed')==='true' && !!document.querySelector('#endorse-work .vk-ui-toggle__mark svg, #endorse-work .vk-ui-toggle__mark .vk-ui-icon')`), 'after the ACK: the “Thấm” toggle is pressed and has a check mark');

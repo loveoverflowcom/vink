@@ -225,6 +225,8 @@ fn read_response(stream: &mut UnixStream) -> Result<(u16, String), String> {
 /// Minimal HTTP/1.1 GET over loopback TCP: status code and body.
 /// Account-scoped LVE read: needs a principal, so it follows the drafts outcomes.
 const OWN_ENDORSEMENTS: &str = "/api/v1/works/33333333-3333-4333-8333-333333333333/endorsements/me";
+/// Canonical Reader of the sample work (#1124): `/tac-pham/:id` now answers 301 with no HTML.
+const SAMPLE_READER: &str = "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu";
 
 fn http(port: u16, path: &str, headers: &[(&str, &str)]) -> Result<(u16, String), String> {
     let mut stream =
@@ -1236,8 +1238,7 @@ impl Run<'_> {
             r#""status":"available""#,
         )?;
         let (status, home) = http(port, "/", &[])?;
-        let (reader_status, reader) =
-            http(port, "/tac-pham/33333333-3333-4333-8333-333333333333", &[])?;
+        let (reader_status, reader) = http(port, SAMPLE_READER, &[])?;
         if status != 200 || reader_status != 200 {
             return Err(format!("public pages: {status}/{reader_status}"));
         }

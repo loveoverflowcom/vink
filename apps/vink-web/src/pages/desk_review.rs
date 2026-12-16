@@ -1281,7 +1281,7 @@ fn revision_review(
         publication,
         ReviewPublication::Current | ReviewPublication::Other
     )
-    .then(|| crate::routes::Page::Work.href(&work_id, None));
+    .then(|| crate::routes::Page::Work.href(work_id, None));
     let card = view! {
         <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
             data-review-revision=revision.revision_id.clone()>

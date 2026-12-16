@@ -251,6 +251,11 @@ const EDITOR_DIR: &str = "apps/vink-web/editor/";
 /// Reproducible measurement scripts of the App (`services/vink-app/bench/`), run by hand.
 const BENCH_DIR: &str = "services/vink-app/bench/";
 const EMPTY_ARTWORK_DIR: &str = "apps/vink-web/assets/empty/";
+/// CHOICE-01 B of #1123: Rust routes and the Edge Worker match one URL fixture. The Worker's
+/// Node oracle has no xtask selector, and `dev-server.mjs` imports the Worker's handlers.
+const EDGE_WORKER: &str = "infra/cloudflare/production/worker.mjs";
+const EDGE_WORKER_TEST: &str = "infra/cloudflare/production/worker.test.mjs";
+const CANONICAL_URL_FIXTURES: &str = "docs/architecture/canonical-urls-fixtures.json";
 /// Leptos host of the Preview app (`apps/vink-preview`, #552).
 const PREVIEW_DIR: &str = "apps/vink-preview/leptos/";
 /// Gradle projects of `ui-preview cmp verify` (packages/ui-system/cmp/settings.gradle.kts maps
@@ -811,6 +816,28 @@ fn web_assets(sel: &mut Selection, path: &str) -> bool {
             path,
         );
         sel.web_all(why, path);
+        return true;
+    }
+    if matches!(
+        path,
+        EDGE_WORKER | EDGE_WORKER_TEST | CANONICAL_URL_FIXTURES
+    ) {
+        sel.owner(path, "canonical URL edge");
+        node_test(sel, EDGE_WORKER_TEST, None, path);
+        if path != EDGE_WORKER_TEST {
+            sel.scenario(
+                Scenario::Standalone,
+                "dev-server.mjs serves canonical redirects through the Worker's handlers",
+                path,
+            );
+        }
+        if path == CANONICAL_URL_FIXTURES {
+            sel.scenario(
+                Scenario::Appearance,
+                "canonical-urls-smoke.mjs reads the fixture for the SSR redirects",
+                path,
+            );
+        }
         return true;
     }
     if matches!(

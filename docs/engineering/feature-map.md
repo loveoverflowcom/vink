@@ -18,30 +18,31 @@ PR nằm trên GitHub.
   [Auth Web](../domains/accounts/web-authentication.md) dùng Identity thật. Không có authority thì API riêng trả `401`.
 - Định tuyến Web ở [lib.rs](../../apps/vink-web/src/lib.rs), API ở
   [router](../../services/vink-app/src/http/api.rs); phương thức và lỗi do
-  [contract v1](../../services/vink-app/contracts/http/v1/README.md) sở hữu.
+  [contract v1](../../services/vink-app/contracts/http/v1/README.md) sở hữu. Đường dẫn chuẩn,
+  URL cũ và redirect do [đặc tả URL](../architecture/canonical-urls.md) sở hữu.
 
 ## Hành trình trên Web
 
-[Đích Web của #1117](../domains/accounts/personal-library.md) chuyển Đã lưu sang Tài khoản,
-thêm Đọc gần đây và tách Cài đặt.
+[Tài khoản theo #1117](../domains/accounts/personal-library.md) có Đọc gần đây, Đã lưu và
+Cài đặt riêng. Hồ sơ tác giả không còn tab Đã lưu.
 
 Cột “Kiểm” ghi scenario của `cargo xtask verify web --scenario <tên>` (browser), test PostgreSQL
 (`services/vink-app/tests/postgres/<tên>.rs`, lane `postgres`) hoặc unit trong `verify quick`.
 
 | Hành trình | Route / điểm vào | Owner | Kiểm |
 | --- | --- | --- | --- |
-| Khám phá tác phẩm theo chữ và thẻ | `/?q=…&tag=…&cursor=…`, `/the/:slug` | [discovery API](../domains/discovery/discovery-api.md), [discovery UI](../domains/discovery/discovery-interface.md), [LayoutSpec R4.3](../design-system/application-layout.md) | `discovery`, `reader`; PG `discovery`, `discovery_v2`, `taxonomy_api` |
+| Khám phá tác phẩm theo chữ và thẻ | `/?q=…&tag=…&cursor=…`, `/tags/:tagId/:slug` (cũ `/the/:slug` → 301) | [discovery API](../domains/discovery/discovery-api.md), [discovery UI](../domains/discovery/discovery-interface.md), [LayoutSpec R4.3](../design-system/application-layout.md) | `discovery`, `reader`; PG `discovery`, `discovery_v2`, `taxonomy_api` |
 | Quay lại đúng vị trí kết quả | Reader → Back | [LayoutSpec #236](../domains/discovery/return-position-design.md) | `return-position` |
-| Khám phá tác giả, hồ sơ, Theo dõi | `/?search=authors` (hỗ trợ link cũ `/?mode=authors`), `/@handle`, `/@handle/{nguoi-theo-doi,dang-theo-doi}`, `/?mode=following` | [Social Graph](../domains/social-graph/implementation.md), [LayoutSpec](../domains/social-graph/social-profile-design.md) | `author-search`; PG `author_discovery`, `follow`, `feed`, `handle` |
-| Đọc tác phẩm | `/tac-pham/:id` (giữ ngữ cảnh `q/tag/cursor/from_tag`) | [public reading](../domains/public-reading/design.md), [READ-01](../domains/public-reading/conditional-reads.md), [READ-02](../domains/public-reading/read-freshness.md), [SSR Reader](../domains/public-reading/server-rendering.md) | `reader`, `storage`; PG `conditional_reads` |
+| Khám phá tác giả, hồ sơ, Theo dõi | `/?search=authors` (hỗ trợ link cũ `/?mode=authors`), `/@handle`, `/@handle/{followers,following}` (đọc cả `nguoi-theo-doi`, `dang-theo-doi`), `/?mode=following` | [Social Graph](../domains/social-graph/implementation.md), [LayoutSpec](../domains/social-graph/social-profile-design.md) | `author-search`; PG `author_discovery`, `follow`, `feed`, `handle` |
+| Đọc tác phẩm | `/w/:id/:slug` (cũ `/tac-pham/:id` → 301; giữ ngữ cảnh `q/tag/cursor/from_tag`) | [public reading](../domains/public-reading/design.md), [READ-01](../domains/public-reading/conditional-reads.md), [READ-02](../domains/public-reading/read-freshness.md), [SSR Reader](../domains/public-reading/server-rendering.md) | `reader`, `storage`; PG `conditional_reads` |
 | Thấm / Hữu ích và danh sách Thấm | Cuối Reader, `/notifications/works/:id/endorsers/:revision` (cũ `/tac-pham/:id/tham/:revision` → 301) | [LVE runtime](../domains/literary-endorsement/implementation.md), [Pen Flight R2](../domains/literary-endorsement/endorsement-animation.md) | `endorsement`, `notifications`; PG `endorsement` |
 | Nhận xét hai tầng | Reader → nhận xét gốc/phản hồi, Markdown tuỳ chọn | [discussion core](../domains/discussion/core.md), [Web reads](../domains/discussion/web-reads.md), [LayoutSpec](../domains/discussion/discussion-design.md) | `discussion`; PG `discussion`, `discussion_reads`, `outbox` |
-| Lưu bài và Đọc gần đây | `#save-work` cuối Reader, `/me`, `/me/saved`, liên kết cũ `/:author/da-luu` (xác minh chủ) | [registry](../domains/saved-works/implementation.md), [LayoutSpec](../domains/saved-works/design.md) | `reader`; PG `saved_works` |
+| Lưu bài, Đọc gần đây và Đã lưu | `#save-work` cuối Reader, `/me` (`#recent-works`, `#saved-preview`), `/me/saved`, liên kết cũ `/:author/da-luu` (xác minh chủ) | [registry](../domains/saved-works/implementation.md), [LayoutSpec Lưu](../domains/saved-works/design.md), [LayoutSpec Tài khoản](../domains/accounts/personal-library.md) | `standalone` (giữ 16, hiện 15, phân trang, hai tài khoản), `auth` (SSR), `reader` (ghi một lần sau hydrate), `password` (hồ sơ bị thu hồi); PG `saved_works` |
 | Lượt xem (chỉ tác giả thấy) | Reader gửi ứng viên → Bàn viết | [registry](../domains/work-views/implementation.md), [LayoutSpec r3](../domains/work-views/design.md) | `reader`, `desk`; PG `work_view*` |
 | Bàn viết: tìm, lọc trạng thái, sắp xếp, phân trang | `/desk` (cũ `/ban-viet` → 301) | [desk pagination](../domains/writing/desk-pagination-implementation.md), [feedback read-model](../domains/writing/author-feedback-implementation.md), [LayoutSpec R4.3](../design-system/application-layout.md) | `desk`; PG `author_works`, `drafts` |
 | Tạo nháp khi mất phản hồi | “Tạo bản thảo” → đối soát bằng GET | [desk pagination](../domains/writing/desk-pagination-implementation.md) | `desk`, `main` |
 | Viết và lưu nháp, xung đột | `/desk/:id`, `#save-slot`, `#editor-text-conflict` | [document format](../domains/writing/document-format-implementation.md), [editor runtime](../../apps/vink-web/editor/README.md), [Editor R4](../domains/writing/editor-layout.md), [unified save](../domains/writing/unified-save-design.md) | `editor`, `editor-chrome`, `editor-format`, `editor-first-draft`; PG `drafts`, `canonical_document`, `draft_http_budget` |
-| Bộ sưu tập cá nhân | `/desk/collections`, `/bo-suu-tap/:id`, Hồ sơ và Reader | [COL-01..06](../domains/collections/README.md#col-01), [Product Web](../domains/collections/specification.md#phạm-vi-triển-khai-và-bằng-chứng) | `collections` (opt-in); PG `collections` |
+| Bộ sưu tập cá nhân | `/desk/collections`, `/collections/:id/:slug` (cũ `/bo-suu-tap/:id` → 301), Hồ sơ và Reader | [COL-01..06](../domains/collections/README.md#col-01), [Product Web](../domains/collections/specification.md#phạm-vi-triển-khai-và-bằng-chứng) | `collections` (opt-in); PG `collections` |
 | Thẻ và tuỳ chọn bài viết | `#work-options` trong editor | [taxonomy editor](../domains/discovery/taxonomy-editor.md), [LayoutSpec thẻ](../domains/discovery/tag-selection-design.md) | `editor`; PG `taxonomy` |
 | Công khai / riêng tư, gửi duyệt | Vùng “Công khai” trong `#work-options` | [author Web](../domains/publication/author-web.md), [runtime](../domains/publication/implementation.md), [LayoutSpec](../domains/publication/author-publication-design.md) | `publication`, `evaluator-message`; PG `publication*` |
 | Trạng thái kiểm duyệt trong Bàn viết | `/desk?review=…` (`#desk-review`, `#review-appeal`), `/desk?review=…&revision=…&decision=…` (exact), `/ban-viet/:id/kiem-duyet` (301) | [moderation runtime](../domains/moderation/implementation.md), [LayoutSpec R4.4](../domains/moderation/desk-moderation-design.md), [LayoutSpec R8](../domains/publication/moderation-ux-r8.md) | `review`, `evaluator-message`; PG `work_moderation`, `moderation_queue` |
