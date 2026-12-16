@@ -313,7 +313,7 @@ fn ProfileTabs(
     continued: bool,
     href: String,
     retry: Callback<()>,
-) -> impl IntoView {
+) -> AnyView {
     let works_count = match &publications {
         Some(ProfileWorks::Page { works, next_cursor }) => {
             count_suffix(works.len(), next_cursor.is_some(), continued)
@@ -344,7 +344,9 @@ fn ProfileTabs(
             "author-works-tab"
         }));
     };
-    view! {
+    // Keep the concrete tab controls out of the parent SSR future. In debug
+    // builds the nested async view otherwise exceeds the default thread stack.
+    let tabs = view! {
         <div class="vk-profile-tabs" role="tablist" aria-label="Nội dung công khai" on:keydown=navigate>
             <Button id="author-works-tab" variant=ButtonVariant::Text role="tab"
                 selected=Signal::derive(move || !collections.get()) controls="author-works-panel".to_owned()
@@ -359,6 +361,9 @@ fn ProfileTabs(
                 "Bộ sưu tập"{collections_count}
             </Button>
         </div>
+    }.into_any();
+    view! {
+        {tabs}
         <section id="author-works-panel" role="tabpanel" aria-labelledby="author-works-tab"
             hidden=move || collections.get() tabindex="0"
             class="[&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
@@ -369,7 +374,7 @@ fn ProfileTabs(
             hidden=move || !collections.get() tabindex="0">
             <super::collections::ProfileCollections handle set_count />
         </div>
-    }
+    }.into_any()
 }
 
 /// Works region of a current public profile (#587). Only a settled, empty first page with no
