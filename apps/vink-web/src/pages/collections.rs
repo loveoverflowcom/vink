@@ -13,7 +13,7 @@ use crate::ui::empty_state::{EmptyState, NotFoundContent};
 pub(crate) mod owner;
 
 pub(super) const CURSOR: &str = "trang-bo-suu-tap";
-const CANONICAL_CURSOR: &str = "collection-cursor";
+pub(super) const CANONICAL_CURSOR: &str = "collection-cursor";
 const CONTEXT: &str = "bo-suu-tap";
 const CANONICAL_CONTEXT: &str = "collection";
 pub(super) const DESK_PATH: &str = crate::routes::DESK_COLLECTIONS_PATH;
@@ -30,8 +30,8 @@ pub fn CollectionPage() -> AnyView {
 }
 
 #[component]
-pub(super) fn ProfileCollections(handle: String) -> AnyView {
-    view! { <PublicRegion read=PublicRead::Author(handle) /> }.into_any()
+pub(super) fn ProfileCollections(handle: String, set_count: WriteSignal<String>) -> AnyView {
+    view! { <PublicRegion read=PublicRead::Author(handle) set_count /> }.into_any()
 }
 
 #[component]
@@ -47,19 +47,29 @@ pub(super) fn ReaderCollections(work: String) -> AnyView {
 }
 
 #[component]
-fn PublicRegion(read: PublicRead) -> AnyView {
+fn PublicRegion(
+    read: PublicRead,
+    #[prop(optional)] set_count: Option<WriteSignal<String>>,
+) -> AnyView {
     // Give each visit a new owner, even when navigating A → B → A with the same cursor.
     let query = use_query_map();
     view! {
         <For each=move || vec![query.with(|q| q.get(CANONICAL_CURSOR).or_else(|| q.get(CURSOR)))] key=Clone::clone
-            children=move |cursor| view! { <PublicPage read=read.clone() cursor /> } />
+            children=move |cursor| view! { <PublicPage read=read.clone() cursor set_count /> } />
     }
     .into_any()
 }
 
 #[component]
-fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
+fn PublicPage(
+    read: PublicRead,
+    cursor: Option<String>,
+    set_count: Option<WriteSignal<String>>,
+) -> AnyView {
     let is_profile = matches!(read, PublicRead::Author(_));
+    if let Some(count) = set_count {
+        count.set(String::new());
+    }
     let is_detail = matches!(read, PublicRead::Detail(_));
     let is_reader = matches!(read, PublicRead::Reader { .. });
     let selected_reader = matches!(
@@ -162,7 +172,7 @@ fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
                         } else if is_detail {
                             "collection-title"
                         } else {
-                            "collections-title"
+                            "author-collections-tab"
                         };
                         crate::shell::focus_without_scroll(document().get_element_by_id(heading));
                     }
@@ -203,6 +213,14 @@ fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
                 result
             };
             let continued = requested.1.is_some();
+            if let Some(count) = set_count {
+                count.set(match &result {
+                    Ok(PublicProjection::List(page)) => super::handle::count_suffix(
+                        page.items.len(), page.next_cursor.is_some(), continued,
+                    ),
+                    _ => String::new(),
+                });
+            }
             match result {
                 Ok(PublicProjection::Detail(collection)) => {
                     status.set(200);
@@ -250,7 +268,7 @@ fn PublicPage(read: PublicRead, cursor: Option<String>) -> AnyView {
                     view! {
                         <section class="vk-collections vk-collections--region"
                             class:vk-profile-section=is_profile aria-labelledby="collections-title">
-                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-profile-section__heading=is_profile>{heading}</h2>
+                            <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-ui-visually-hidden=is_profile>{heading}</h2>
                             {if page.items.is_empty() && is_profile && !continued && page.next_cursor.is_none() {
                                 view! {
                                     <EmptyState region=true icon=IconName::BookmarkBorder

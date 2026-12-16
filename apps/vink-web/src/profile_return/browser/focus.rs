@@ -190,7 +190,7 @@ pub(super) fn start(r: FocusRequest) {
 }
 fn fallback(id: &str) -> &'static str {
     if id.starts_with("profile-work-") {
-        "author-works-heading"
+        "author-works-tab"
     } else if id.starts_with("search-author-") {
         "author-search-results-heading"
     } else if id.starts_with("work-") {

@@ -193,7 +193,7 @@ async function checkLayoutAndA11y(page, check, textContrast, url, contrastSelect
               count: box(count), action: box(action),
               social: box(document.querySelector('.vk-author-social')),
               seal: box(document.querySelector('.vk-author-seal')),
-              works: box(document.querySelector('#author-works-heading')),
+              works: box(document.querySelector('#author-works-tab')),
               handleClipped: handle && (handle.scrollWidth > handle.clientWidth + 1),
               nameBox: box(heading), top: box(heading.closest('header').querySelector('.vk-author-identity__top')),
               number: box(count?.querySelector('.vk-rel-num')),

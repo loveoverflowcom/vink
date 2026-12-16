@@ -2,7 +2,7 @@ use crate::contract::{AuthorResolution, ProfileWork, ProfileWorks};
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_params_map, use_query_map};
-use vink_ui::{HiddenField, Link as UiLink};
+use vink_ui::{Button, ButtonVariant, HiddenField, Link as UiLink};
 
 use crate::ui::empty_state::{EmptyState, NotFoundContent};
 
@@ -239,12 +239,8 @@ fn render_profile(
                             <super::reputation::ProfileScore handle=score_handle />
                         })}
                     </super::follow::ProfileSocial>
-                    <section aria-labelledby="author-works-heading"
-                        class="vk-profile-section [&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
-                        <h2 id="author-works-heading" class="vk-profile-section__heading" tabindex="-1">"Tác phẩm"</h2>
-                        {works_region(publications, has_public_works, continued, author.href, retry)}
-                    </section>
-                    <super::collections::ProfileCollections handle=author.handle />
+                    <ProfileTabs handle=author.handle publications has_public_works continued href=author.href
+                        retry=Callback::new(move |()| retry()) />
                 </article>
             }.into_any();
         }
@@ -295,6 +291,85 @@ fn render_profile(
         </section>
     }
     .into_any()
+}
+
+// Neither public list exposes a total. A continuation cannot tell us how many
+// items preceded it, and a failed read is not an empty list.
+pub(super) fn count_suffix(len: usize, more: bool, continued: bool) -> String {
+    if continued || (more && len == 0) {
+        String::new()
+    } else if more {
+        format!(" ({len}+)")
+    } else {
+        format!(" ({len})")
+    }
+}
+
+#[component]
+fn ProfileTabs(
+    handle: String,
+    publications: Option<ProfileWorks>,
+    has_public_works: bool,
+    continued: bool,
+    href: String,
+    retry: Callback<()>,
+) -> impl IntoView {
+    let works_count = match &publications {
+        Some(ProfileWorks::Page { works, next_cursor }) => {
+            count_suffix(works.len(), next_cursor.is_some(), continued)
+        }
+        None if !has_public_works && !continued => " (0)".to_owned(),
+        _ => String::new(),
+    };
+    let (collections_count, set_count) = signal(String::new());
+    let query = use_query_map();
+    let collections = RwSignal::new(query.with_untracked(|q| {
+        q.get(super::collections::CANONICAL_CURSOR)
+            .or_else(|| q.get(super::collections::CURSOR))
+            .is_some()
+    }));
+    let navigate = move |event: leptos::ev::KeyboardEvent| {
+        let next = match event.key().as_str() {
+            "ArrowLeft" | "ArrowRight" => !collections.get_untracked(),
+            "Home" => false,
+            "End" => true,
+            _ => return,
+        };
+        event.prevent_default();
+        collections.set(next);
+        #[cfg(feature = "browser")]
+        crate::shell::focus_without_scroll(document().get_element_by_id(if next {
+            "author-collections-tab"
+        } else {
+            "author-works-tab"
+        }));
+    };
+    view! {
+        <div class="vk-profile-tabs" role="tablist" aria-label="Nội dung công khai" on:keydown=navigate>
+            <Button id="author-works-tab" variant=ButtonVariant::Text role="tab"
+                selected=Signal::derive(move || !collections.get()) controls="author-works-panel".to_owned()
+                tab_index=Signal::derive(move || if collections.get() { -1 } else { 0 })
+                on_press=Callback::new(move |()| collections.set(false))>
+                "Tác phẩm"{works_count}
+            </Button>
+            <Button id="author-collections-tab" variant=ButtonVariant::Text role="tab"
+                selected=Signal::derive(move || collections.get()) controls="author-collections-panel".to_owned()
+                tab_index=Signal::derive(move || if collections.get() { 0 } else { -1 })
+                on_press=Callback::new(move |()| collections.set(true))>
+                "Bộ sưu tập"{collections_count}
+            </Button>
+        </div>
+        <section id="author-works-panel" role="tabpanel" aria-labelledby="author-works-tab"
+            hidden=move || collections.get() tabindex="0"
+            class="[&>.vk-ui-link]:inline-block [&>.vk-ui-link]:[margin-inline-end:var(--vk-space-3)]">
+            <h2 id="author-works-heading" class="vk-ui-visually-hidden">"Tác phẩm"</h2>
+            {works_region(publications, has_public_works, continued, href, move || retry.run(()))}
+        </section>
+        <div id="author-collections-panel" role="tabpanel" aria-labelledby="author-collections-tab"
+            hidden=move || !collections.get() tabindex="0">
+            <super::collections::ProfileCollections handle set_count />
+        </div>
+    }
 }
 
 /// Works region of a current public profile (#587). Only a settled, empty first page with no
@@ -606,6 +681,15 @@ mod tests {
     }
 
     #[test]
+    fn tab_counts_distinguish_empty_partial_and_unknown() {
+        assert_eq!(count_suffix(0, false, false), " (0)");
+        assert_eq!(count_suffix(1, false, false), " (1)");
+        assert_eq!(count_suffix(20, true, false), " (20+)");
+        assert_eq!(count_suffix(1, false, true), "");
+        assert_eq!(count_suffix(0, true, false), "");
+    }
+
+    #[test]
     fn true_empty_first_page_shows_icon_inside_the_works_section() {
         let out = profile(
             serde_json::json!({"state": "page", "works": []}),
@@ -613,7 +697,7 @@ mod tests {
             None,
         );
         let section = out
-            .find("aria-labelledby=\"author-works-heading\"")
+            .find("aria-labelledby=\"author-works-tab\"")
             .expect("works section");
         let heading = out
             .find("id=\"author-works-heading\"")

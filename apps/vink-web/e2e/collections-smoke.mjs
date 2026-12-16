@@ -1575,7 +1575,17 @@ export async function collections(author, { args, check, openPage }) {
     new Set([...head.items,...tail.items].map(item => item.collection_id)).size === 21, 'profile cursor is bounded to 20 and has no duplicate results');
   await guest.goto(base + '/@' + handle);
   await guest.waitFor(`${HYDRATED} && document.querySelectorAll('#collections-title + ul > li').length === 20`, 'profile first page SSR and hydration');
-  await captureCollectionRegion(guest, 'profile', '#collections-title');
+  await guest.waitFor("document.querySelector('#author-collections-tab').textContent.includes('(20+)')", 'bounded count on the first page');
+  check(await guest.eval(`document.querySelector('#author-works-tab').ariaSelected === 'true' &&
+    document.querySelector('#author-collections-panel').hidden`), 'works are selected initially');
+  await guest.click('#author-works-tab');
+  await guest.eval(`window.firstCollection = document.querySelector('#collections-title + ul');
+    document.querySelector('#author-works-tab').dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}))`);
+  await guest.waitFor("document.activeElement.id === 'author-collections-tab' && !document.querySelector('#author-collections-panel').hidden && document.querySelector('#author-works-panel').hidden", 'keyboard selects and focuses collections');
+  await guest.click('#author-works-tab');
+  await guest.click('#author-collections-tab');
+  check(await guest.eval("window.firstCollection === document.querySelector('#collections-title + ul')"), 'switching tabs retains the loaded list');
+  await captureCollectionRegion(guest, 'profile', '#author-collections-tab');
   const nextPage = '#collections-title ~ nav a[href*="collection-cursor="]';
   const nextHref = await guest.eval(`document.querySelector('${nextPage}')?.getAttribute('href')`);
   check((await documentAt(base, nextHref)).status === 200, 'the continuation works as a server document without JavaScript');
@@ -1586,7 +1596,7 @@ export async function collections(author, { args, check, openPage }) {
   // The canonical cursor and the legacy link must select the same authorized page.
   const canonicalPage = nextHref.replace('collection-cursor=', 'trang-bo-suu-tap=');
   await guest.goto(base + canonicalPage);
-  await guest.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelectorAll('#collections-title + ul > li').length === 1",
+  await guest.waitFor("document.documentElement.dataset.hydrated === 'true' && !document.querySelector('#author-collections-panel').hidden && document.querySelectorAll('#collections-title + ul > li').length === 1",
     'canonical cursor opens the authorized continuation');
   const priorPage = await holdAnswer(guest, 'GET', profilePath, url => url.searchParams.has('cursor'));
   await guest.eval(burst);
