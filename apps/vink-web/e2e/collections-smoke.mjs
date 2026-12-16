@@ -912,6 +912,8 @@ export async function collections(author, { args, check, openPage }) {
   await choose(author, 'Hủy');
   await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.') && document.activeElement?.id === 'new-collection'",
     '#985 cancel restores the empty state and returns focus to the header create button');
+  check(await author.eval("!!document.querySelector('svg[data-illustration=collections][aria-hidden=true]')"),
+    'the empty collection index reuses the decorative stack of books');
   await captureCollectionRegion(author, 'empty', '#desk-collections-title');
   await verifyTitleInk(author, check, 'empty');
   await verifyCreateHeader(author, check);

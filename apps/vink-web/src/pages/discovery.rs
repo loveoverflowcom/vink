@@ -3065,7 +3065,7 @@ mod tests {
     fn empty_corpus_and_filtered_miss_keep_one_html_status_and_real_recovery() {
         let corpus = render(context("", None), empty(), false, false);
         assert!(corpus.contains("Chưa có tác phẩm công khai."));
-        assert!(corpus.contains("/pkg/empty/vink-empty-no-public-works.webp"));
+        assert!(corpus.contains("data-illustration=\"works\""));
         assert!(corpus.contains("href=\"/desk\""));
         let filtered = render(context("mưa", None), empty(), false, false);
         assert!(filtered.contains("Không tìm thấy tác phẩm"), "{filtered}");
@@ -3080,9 +3080,12 @@ mod tests {
         let tag_miss = render(tag_only, empty(), false, false);
         assert!(tag_miss.contains("Chưa có tác phẩm phù hợp."), "{tag_miss}");
         assert!(!tag_miss.contains("find-authors-for-query"), "{tag_miss}");
+        assert!(corpus.contains("aria-hidden=\"true\""));
+        for miss in [&filtered, &tag_miss] {
+            assert!(miss.contains("alt=\"\"") && !miss.contains("data-illustration="));
+        }
         for html in [corpus, filtered, tag_miss] {
             assert_eq!(html.matches("role=\"status\"").count(), 1);
-            assert!(html.contains("alt=\"\""));
             assert!(!html.contains("<h3") && !html.contains("0 tác phẩm"));
         }
     }

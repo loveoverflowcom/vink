@@ -1,5 +1,7 @@
 # Empty artwork Web — R1, #258
 
+Web hiện dùng [minh hoạ SVG chung](../../apps/vink-web/assets/empty/README.md) cho tác phẩm và bộ sưu tập trống. Quy cách ảnh raster bên dưới áp dụng cho các WebP còn phát hành.
+
 Hướng theo [issue #258](https://github.com/loveoverflowcom/vink/issues/258) và ZIP đã pin trong
 [asset owner](../../apps/vink-web/assets/empty/README.md); trình bày trước code ngày 16/11/2026.
 Baseline `develop@f1b46703ae3329ee7cd11fb06db3f8157a31e5b9`.
@@ -14,7 +16,7 @@ Screen #explore — tìm tác phẩm công khai / trang thẻ
   Region #applied-filters — draft-vs-applied, Apply, bỏ thẻ
   Region #community-stream — aria-label="Tác phẩm khám phá", tabindex=-1
     EmptyState — chỉ nhánh successful empty hợp lệ
-      Image — 512×427, alt="", decoding=async
+      SVG trang viết khi kho trống, aria-hidden=true. Tìm không khớp dùng WebP 512×427, alt="", decoding=async
       State sentence — một polite result status
       Recovery actions — href thật; bỏ q/tag luôn reset cursor
     Pagination — next_cursor và link về trang đầu hiện hữu

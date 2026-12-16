@@ -77,7 +77,7 @@ function measureR7Profile() {
       (rect(rank).top >= rect(help).bottom - 1 || rect(rank).left - rect(help).right <= 32)),
     sectionRhythm: Boolean(type(works) === type(collections) && rect(works).right <= rect(collections).left + 1 &&
       worksEmpty.getClientRects().length && !collectionsEmpty.getClientRects().length &&
-      !worksEmpty.querySelector('img') && worksEmpty.querySelector('svg[data-icon=edit-outline][aria-hidden="true"]') && collectionsEmpty.querySelector('svg[aria-hidden="true"]')),
+      !worksEmpty.querySelector('img') && worksEmpty.querySelector('svg[data-illustration=works][aria-hidden="true"]') && collectionsEmpty.querySelector('svg[data-illustration=collections][aria-hidden="true"]')),
     noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 &&
       contentFits(amount) && contentFits(rank),
   };

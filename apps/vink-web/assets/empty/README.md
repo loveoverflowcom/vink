@@ -12,7 +12,7 @@ Giữ nguyên [manifest nguồn](asset-manifest.json), gồm generation ID, crop
 | ID / enum `EmptyArtwork` | Bytes | Vai trò |
 | --- | ---: | --- |
 | `no-results` / `NoResults` | 20.070 | Tìm không khớp hoặc trang kết quả rỗng, không khẳng định corpus rỗng |
-| `no-public-works` / `NoPublicWorks` | 16.444 | Successful unfiltered head rỗng, không continuation |
+| `no-public-works` / `NoPublicWorks` | 16.444 | Chỉ còn dùng trong công cụ chẩn đoán CMP |
 | `first-draft` / `FirstDraft` | 19.190 | First-use riêng tư của Desk #259; #258 nhập asset/composition |
 
 Mỗi ảnh: 512×427, VP8 lossy + alpha, một frame, ≤30 KiB (30.720 bytes, theo `verify.mjs`).
@@ -20,7 +20,7 @@ Một tệp phục vụ cả hai theme; Web không filter/invert, Drive hotlink,
 hoặc tải cả bộ.
 
 `cargo xtask build web` / `verify web` dùng `xtask/src/build.rs`: chạy `verify.mjs` rồi chỉ
-chép **ba WebP** vào `target/site/pkg/empty/`; Axum static handler hiện hữu phục vụ `/pkg/empty/`.
+chép **hai WebP** (no-results, first-draft) vào `target/site/pkg/empty/`; Axum static handler hiện hữu phục vụ `/pkg/empty/`.
 Manifest, script, PNG và preview không được chép vào site. `verify quick` cũng kiểm manifest/hash/container.
 
 ```bash
@@ -45,3 +45,14 @@ Consumer ngoài Web: CMP diagnostics #261 đọc chính manifest/bytes này qua 
 và chỉ sinh base64 vào build output, không check-in bản sao. Đổi bytes, ID hoặc manifest phải
 chạy lại cả `cargo xtask ui-preview cmp verify`;
 [LayoutSpec/decode CMP](../../../../docs/design-system/native-empty-state-artwork.md).
+
+
+## Minh hoạ dùng chung trên Web
+
+[Hai hình SVG](../../src/ui/empty_state/literary.rs) dùng nét vẽ riêng của Vink, dựa trên
+phác thảo của người dùng và hai bản nháp ImageGen ngày 16/12/2026. Màu lấy từ giao diện.
+Không đóng gói bản nháp PNG. Cả hai hình là trang trí, lời giải thích thuộc về từng màn hình.
+
+- `EmptyArtwork::NoPublicWorks` dùng trang viết và bút cho hồ sơ và Khám phá khi danh sách công khai thật sự trống.
+- `EmptyArtwork::NoCollections` dùng chồng sách và dấu trang cho hồ sơ và danh sách bộ sưu tập ở Bàn viết.
+- Giữ nguồn WebP `no-public-works` cho [bản chẩn đoán CMP](../../../../packages/ui-system/cmp/diagnostics/build.gradle.kts). Web không phát hành tệp này.

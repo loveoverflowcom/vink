@@ -175,7 +175,8 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   khi đổi tab. Trang đầu ghi số mục công khai, kèm dấu + nếu còn trang sau. Bỏ số khi
   chưa biết tổng ở trang tiếp theo hoặc khi tải lỗi. Tiêu đề tác phẩm dùng serif 18 px
   (16 px trên mobile), ngày 12 px, trích đoạn serif 15 px với giãn dòng 1,5. Trang đầu thực sự
-  rỗng dùng lời nhắc một dòng và minh họa sách hoặc biểu tượng bộ sưu tập ở bên trái. Các trạng
+  rỗng dùng minh hoạ căn giữa trên tiêu đề và lời nhắc. Tác phẩm dùng trang viết và bút,
+  Bộ sưu tập dùng chồng sách và dấu trang. Hình rộng 160 px, giảm còn 128 px dưới 760 px. Các trạng
   thái tải, lỗi và trang tiếp tục rỗng vẫn có thông tin riêng. Danh sách tác phẩm giữ typography
   văn học và bố cục hàng phẳng. Các nhóm chỉ số và liên kết reflow ở 320/390/834/1440 CSS px,
   chữ 100/200%, với focus nhìn thấy rõ trên cả nền sáng và tối. Khách dùng CTA Theo dõi từ SSR,
