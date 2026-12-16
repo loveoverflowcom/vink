@@ -73,6 +73,40 @@ done
 | VINK_PROD_ORIGIN_KEY | Xác thực giữa edge và origin, chỉ dùng khi khôi phục hoặc xoay khóa. |
 | VINK_PROD_RESEND_API_KEY | Mail production, không cần tải cho release thông thường. |
 
+## Khóa OpenAI cho kiểm duyệt
+
+Chỉ lấy khóa mới cấp riêng cho project Vink, giới hạn quyền vào Moderations. Nếu khóa từng
+xuất hiện trong chat hoặc log, thu hồi ở OpenAI và thêm phiên bản mới vào
+`VINK_PROD_OPENAI_API_KEY`. `ENABLED` chỉ cho biết phiên bản đang bật. Quyền đọc do IAM
+quyết định; hiệu lực của khóa do OpenAI xác nhận. Không mặc định dùng phiên bản `1` hoặc `latest`.
+
+Trên máy quản trị đã đăng nhập gcloud, lấy số phiên bản mới đã xác minh trong Console.
+Cấp quyền [Secret Manager Secret Accessor](https://docs.cloud.google.com/secret-manager/docs/access-secret-version)
+trên đúng secret. Chạy bằng Bash, sau khi đặt `VINK_OPENAI_SECRET_VERSION` thành số đó:
+
+```bash
+(
+  set +x
+  set -euo pipefail
+  case "${VINK_OPENAI_SECRET_VERSION:-}" in
+    ''|0*|*[!0-9]*) printf '%s\n' 'Cần số phiên bản OpenAI đã xác minh.' >&2; exit 2 ;;
+  esac
+  umask 077
+  tmp=$(mktemp -d)
+  trap 'rm -f "$tmp/api-key"; rmdir "$tmp"' EXIT
+  gcloud secrets versions access "$VINK_OPENAI_SECRET_VERSION" \
+    --project=vink-d0846 --secret=VINK_PROD_OPENAI_API_KEY --out-file="$tmp/api-key"
+  chmod 600 "$tmp/api-key"
+  test -s "$tmp/api-key"
+  # Dùng tệp này trong cùng subshell, chỉ khi chạy bước cài khóa đã được duyệt.
+)
+```
+
+Không in nội dung tệp hoặc đưa vào Git, TOML, log hay biến môi trường. Cách cài tệp chỉ
+cho worker, kiểm proxy/TLS và quay lui nằm trong [runbook OpenAI](../../docs/domains/moderation/implementation.md#32-openai-omni-moderation).
+Lấy khóa không bật evaluator. Bản sao khóa quản trị dùng chung trong
+`VINK_OPS_SSH_PRIVATE_KEY` không phải đường deploy mặc định; không tự động tải hoặc đồng bộ sang CI.
+
 ## GitHub Actions
 
 Workflow publish-images.yml lấy `vars.VINK_RELEASE_SSH_HOST`, `secrets.VINK_RELEASE_KNOWN_HOSTS` và `secrets.VINK_RELEASE_SSH_KEY` từ Environment `vink-production`. Hiện Environment chưa có. Job publish dùng quyền GHCR của workflow. Không cần đưa token Pages hoặc khóa quản trị vào repo secrets.
