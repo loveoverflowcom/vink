@@ -1,0 +1,42 @@
+version = 1
+id = "VDR-WORK-OPENAI-MODERATION"
+revision = 1
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Kiểm duyệt tác phẩm bằng OpenAI omni-moderation, bật bằng cấu hình"
+resolution = """
+Nguồn: lời chủ sản phẩm ngày 16/12/2026: “tôi muốn dùng” omni-moderation-latest và “Tạo PR bổ sung biến môi trường hoặc cấu hình để bật sang API thật, nhớ dùng api moni để miễn phí, tránh dùng api khác phát sinh phí của tôi”.
+
+Chủ sản phẩm đã nêu:
+1. Có cấu hình để chuyển evaluator tác phẩm từ mock sang API thật của OpenAI, dùng omni-moderation-latest.
+2. Chỉ dùng API moderation miễn phí. Không gọi API khác có thể phát sinh phí.
+
+Đề xuất khi triển khai, chờ chủ sản phẩm xác nhận:
+3. VINK_EVALUATOR=openai-moderation là lựa chọn bật tường minh. Mặc định giữ mock theo VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP. Endpoint và tên model là hằng trong code, không có biến để đổi.
+4. Không mục nào bị gắn cờ thì duyệt. Có mục bị gắn cờ thì chuyển người duyệt. Evaluator này không từ chối, vì API không trả căn cứ và đoạn vi phạm mà M05 (#639) yêu cầu.
+5. Lỗi, timeout, hết hạn mức hoặc kết quả sai dạng không bao giờ thành duyệt. Thử lại tối đa ba lượt rồi chuyển người duyệt.
+6. Chỉ gửi tiêu đề và nội dung của đúng bản tác giả đã gửi công khai. Không gửi nháp, bình luận, thẻ, ID hay thông tin tác giả. Đọc lại ý định công khai, MOD-14 và chế độ duyệt ngay trước khi gửi.
+7. Lịch sử ghi ai_real cùng tên model. API và Vink Admin báo openai_moderation_unqualified vì bộ đánh giá tiếng Việt của MOD-06 chưa chạy.
+8. Không quét lại bài mock đã duyệt (M04, #639). Không áp cho bình luận.
+"""
+rationale = """
+Mock hiện duyệt mọi lần gửi hợp lệ, nên evaluator này chỉ thêm khả năng giữ bài lại cho người xem. Tài liệu OpenAI đọc ngày 16/12/2026 ghi endpoint moderation miễn phí, không dùng dữ liệu để train và không lưu để giám sát lạm dụng. Tài liệu không nêu chất lượng tiếng Việt. Các nhóm của model là an toàn nội dung, không gồm spam, bản quyền hay chất lượng văn chương. Văn học có bạo lực hoặc tình dục có thể bị gắn cờ nhầm, vì vậy đích là hàng chờ người thay vì từ chối. Bật trên production trước khi có kết quả MOD-06 là ngoại lệ cần chủ sản phẩm xác nhận. Không giải quyết VDR-WORK-AI-MODERATION-PILOT.
+"""
+requires = [
+    "ADM-05@r1",
+    "USER-03@r1",
+    "USER-05@r1",
+    "USER-14@r1",
+]
+related_ids = [
+    "INV-08",
+    "MOD-05",
+    "MOD-06",
+    "MOD-07",
+    "MOD-08",
+    "MOD-09",
+    "MOD-14",
+    "PUB-06",
+]

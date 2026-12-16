@@ -4,7 +4,9 @@
 //! applies the answer through [`crate::persistence::evaluation::finish_job`], which re-checks
 //! the claim, the automation mode and the decision fence in the applying commit.
 //!
-//! No real AI provider exists. The owner's bootstrap of 25/11/2026 (#536) runs the consumer with
+//! `VINK_EVALUATOR=openai-moderation` asks the free OpenAI moderation endpoint
+//! ([`crate::openai_moderation`]); it is opt-in and not yet qualified under MOD-06.
+//! Otherwise no AI runs. The owner's bootstrap of 25/11/2026 (#536) runs the consumer with
 //! the scripted mock by default in every profile, production included: the mock reads no content,
 //! calls no network and approves each valid submission (`approve` bound to the job on its first
 //! claim). It is not content moderation. Three switches stay apart:
@@ -23,9 +25,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::application::ports::StoreError;
+use crate::domain::moderation::WorkEvaluatorAnswer;
+use crate::domain::moderation::automation::EvaluatorReadiness;
 pub use crate::evaluation_settings::{EvaluationSettings, Evaluator};
+use crate::openai_moderation::{self, OpenAiModeration};
 use crate::persistence::evaluation::{
-    ClaimedJob, JobOutcome, MOCK_SCENARIOS, claim_job, finish_job, scripted_outcome,
+    AnsweredBy, ClaimedJob, JobOutcome, MOCK_SCENARIOS, claim_job, finish_answered_job,
+    scripted_outcome, submitted_text,
 };
 use sqlx::postgres::PgPool;
 use tokio::sync::watch;
@@ -34,16 +40,23 @@ use uuid::Uuid;
 pub struct EvaluationWorker {
     pool: PgPool,
     settings: EvaluationSettings,
+    openai: Option<OpenAiModeration>,
     worker_id: String,
     processed_count: AtomicU64,
 }
 
 impl EvaluationWorker {
-    pub fn new(pool: PgPool, settings: EvaluationSettings) -> Self {
+    /// `openai` is used only when `settings` select it; without it those jobs go to people.
+    pub fn new(
+        pool: PgPool,
+        settings: EvaluationSettings,
+        openai: Option<OpenAiModeration>,
+    ) -> Self {
         let worker_id = format!("eval-worker-{}", Uuid::now_v7());
         Self {
             pool,
             settings,
+            openai,
             worker_id,
             processed_count: AtomicU64::new(0),
         }
@@ -72,31 +85,54 @@ impl EvaluationWorker {
         }
     }
 
-    /// One claim and finish under `settings`.
+    /// One claim and finish under `settings`, without a provider.
     pub async fn pass(
         pool: &PgPool,
         worker_id: &str,
         settings: &EvaluationSettings,
     ) -> Result<Option<JobOutcome>, StoreError> {
+        Self::pass_with(pool, worker_id, settings, None).await
+    }
+
+    /// One claim and finish under `settings`, asking `openai` when the settings select it.
+    pub async fn pass_with(
+        pool: &PgPool,
+        worker_id: &str,
+        settings: &EvaluationSettings,
+        openai: Option<&OpenAiModeration>,
+    ) -> Result<Option<JobOutcome>, StoreError> {
+        if !settings.enabled {
+            return Ok(None);
+        }
         let lease = i64::try_from(settings.lease_duration.as_secs().max(1)).unwrap_or(30);
         let Some(claim) = claim_job(pool, worker_id, lease, settings.default_scenario()).await?
         else {
             return Ok(None);
         };
-        let outcome = if claim.exceeded_attempt_budget() {
-            None
-        } else {
-            Self::evaluate(&claim, settings)
+        let (answered_by, outcome) = match settings.evaluator {
+            Evaluator::OpenAiModeration => (
+                AnsweredBy::Provider {
+                    model: openai_moderation::MODEL,
+                },
+                Self::ask_openai(pool, worker_id, &claim, openai).await?,
+            ),
+            Evaluator::Mock | Evaluator::Manual => {
+                let scripted = (!claim.exceeded_attempt_budget())
+                    .then(|| scripted_outcome(&claim, settings.honoured_scenarios()))
+                    .flatten();
+                (AnsweredBy::Script, scripted)
+            }
         };
         let backoff = i64::try_from(settings.retry_backoff.as_secs()).unwrap_or(0);
-        let scripted_verdict = outcome.is_some();
-        let finished = finish_job(pool, worker_id, &claim, outcome, backoff).await?;
+        let verdict = outcome.is_some();
+        let finished =
+            finish_answered_job(pool, worker_id, &claim, outcome, answered_by, backoff).await?;
         tracing::info!(
             job = %claim.id,
             claim_generation = claim.claim_generation,
             attempt = claim.attempts,
             evaluator = settings.evaluator.as_str(),
-            scripted_verdict,
+            verdict,
             scenario = claim.scenario.as_deref().unwrap_or("none"),
             outcome = ?finished,
             "evaluation job finished"
@@ -104,12 +140,32 @@ impl EvaluationWorker {
         Ok(Some(finished))
     }
 
-    /// The evaluator call, outside any transaction. Only the scripted mock exists.
-    fn evaluate(
+    /// The provider call, outside any transaction. A spent attempt budget, a missing provider or
+    /// a claim that no longer holds sends nothing out; people decide or the finish is stale.
+    async fn ask_openai(
+        pool: &PgPool,
+        worker_id: &str,
         claim: &ClaimedJob,
-        settings: &EvaluationSettings,
-    ) -> Option<crate::domain::moderation::WorkEvaluatorAnswer> {
-        scripted_outcome(claim, settings.honoured_scenarios())
+        openai: Option<&OpenAiModeration>,
+    ) -> Result<Option<WorkEvaluatorAnswer>, StoreError> {
+        let Some(openai) = openai else {
+            return Ok(None);
+        };
+        // A lost acknowledgement may hide a flagged answer. Only a committed
+        // retry (new job id) can send again. Reclaims go to a person.
+        if claim.exceeded_attempt_budget()
+            || claim.claim_generation != 1
+            || claim.scenario.as_deref() != Some(EvaluatorReadiness::OpenAiUnqualified.routing())
+        {
+            return Ok(None);
+        }
+        Ok(Some(
+            openai
+                .moderate(claim.id, async {
+                    submitted_text(pool, worker_id, claim).await.ok().flatten()
+                })
+                .await,
+        ))
     }
 
     /// Supervised loop for a tokio task.
@@ -124,7 +180,6 @@ impl EvaluationWorker {
             worker_id = %self.worker_id,
             evaluator = self.settings.evaluator.as_str(),
             mock = self.settings.default_scenario().unwrap_or("none"),
-            ai_moderation = "not_implemented",
             "evaluation worker started"
         );
         let mut backoff = self.settings.poll_min;
@@ -133,7 +188,14 @@ impl EvaluationWorker {
                 tracing::info!("evaluation worker stopping on signal");
                 break;
             }
-            match Self::pass(&self.pool, &self.worker_id, &self.settings).await {
+            match Self::pass_with(
+                &self.pool,
+                &self.worker_id,
+                &self.settings,
+                self.openai.as_ref(),
+            )
+            .await
+            {
                 Ok(Some(_)) => {
                     self.processed_count.fetch_add(1, Ordering::Relaxed);
                     backoff = self.settings.poll_min;

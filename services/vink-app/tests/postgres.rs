@@ -875,9 +875,13 @@ async fn app(pool: &PgPool) -> Router {
 }
 
 fn app_router(pool: &PgPool) -> Router {
+    router_with_store(pool, PgStore::new(pool.clone()))
+}
+
+fn router_with_store(pool: &PgPool, store: PgStore) -> Router {
     router(
         AppState::new(
-            Vink::new(PgStore::new(pool.clone())),
+            Vink::new(store),
             Arc::new(HeaderIdentity),
             ORIGIN,
             std::path::Path::new("target/site"),

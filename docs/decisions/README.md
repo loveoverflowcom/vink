@@ -194,6 +194,7 @@ Bản trước [VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.tom
 ### Kiểm duyệt cộng đồng và Vink Admin
 
 - **Mock evaluator bootstrap:** [VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r1](proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml) ([#536](https://github.com/loveoverflowcom/vink/issues/536)) và [@r2](proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r2.toml) ([#639](https://github.com/loveoverflowcom/vink/issues/639)) đang `PENDING` ([vận hành](../domains/moderation/implementation.md#31-mock-bootstrap-và-công-tắc-vận-hành-536)).
+- **OpenAI omni-moderation:** [VDR-WORK-OPENAI-MODERATION@r1](proposals/moderation/VDR-WORK-OPENAI-MODERATION.r1.toml) `PENDING`. Evaluator bật bằng cấu hình, mặc định tắt ([cách bật](../domains/moderation/implementation.md#32-openai-omni-moderation)).
 - **Khôi phục bình luận (OP-03 A, [#797](https://github.com/loveoverflowcom/vink/issues/797)):** `PRODUCT_CONFIRMED` theo [VDR-MODERATION-COMMENT-RESTORE@r1](signoffs/moderation/VDR-MODERATION-COMMENT-RESTORE.r1.toml).
 - **Quản trị Moderator V1 ([#747](https://github.com/loveoverflowcom/vink/issues/747) / [#781](https://github.com/loveoverflowcom/vink/issues/781)):** xem [đặc tả V1](../domains/moderation/community-moderation-v1.md).
   - `ADM-01@r3`: `PRODUCT_CONFIRMED` ngày 04/12/2026 ([signoff](signoffs/moderation/ADM-01.r3.toml), digest `42846cb2d0965908b88625baa7d097c12a18529b0e2da915029b86bced8b5ff7`), bổ nhiệm Works + Comments toàn Vink ([proposal r2 lịch sử](proposals/moderation/ADM-01.r2.toml)).

@@ -1078,7 +1078,7 @@ impl AutomationStateDto {
             work_routing: if automation.human_queue_origin(evaluator).is_some() {
                 "human_queue"
             } else {
-                "scripted_mock"
+                evaluator.routing()
             },
         }
     }
@@ -1969,6 +1969,20 @@ mod tests {
                 AutomationVersion::new(2).unwrap(),
             ),
             EvaluatorReadiness::Mock536,
+        );
+        // A configured provider is named as unqualified; a pause still routes to people.
+        let openai = EvaluatorReadiness::OpenAiUnqualified;
+        let running = AutomationStateDto::new(Automation::INITIAL, openai);
+        assert_eq!(running.evaluator_readiness, "openai_moderation_unqualified");
+        assert_eq!(running.work_routing, "openai_moderation");
+        let stopped = Automation::restore(
+            AutomationMode::Paused,
+            WorkReviewPolicy::Ai,
+            AutomationVersion::new(2).unwrap(),
+        );
+        assert_eq!(
+            AutomationStateDto::new(stopped, openai).work_routing,
+            "human_queue"
         );
         for (state, fixture) in [
             (

@@ -54,6 +54,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 | [Pilot AI kiểm duyệt tác phẩm song song trên môi trường cô lập bằng bài gửi thật](../../../docs/decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) · `VDR-WORK-AI-MODERATION-PILOT@r2` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Mock evaluator duyệt mặc định cho tác phẩm ở mọi môi trường, kể cả production (bootstrap)](../../../docs/decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r1.toml) · `VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Mock evaluator duyệt mặc định cho tác phẩm ở mọi môi trường, kể cả production (bootstrap)](../../../docs/decisions/proposals/moderation/VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP.r2.toml) · `VDR-WORK-MOCK-EVALUATOR-BOOTSTRAP@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Kiểm duyệt tác phẩm bằng OpenAI omni-moderation, bật bằng cấu hình](../../../docs/decisions/proposals/moderation/VDR-WORK-OPENAI-MODERATION.r1.toml) · `VDR-WORK-OPENAI-MODERATION@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 5. Kiểm duyệt và AI
 
@@ -99,7 +100,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 ### MOD-06 · Có bộ đánh giá tiếng Việt và chế độ thu hồi tự động hóa
 
 - **Ưu tiên** — Must trước tự động duyệt
-- **Nghiệm thu** — Mẫu có thơ, phương ngữ, lời thoại, trào phúng và nội dung mơ hồ; đo sai lệch/false positives theo loại; ngưỡng cho phép được review; có thể tắt auto-approval mà vẫn giữ human queue. **10/11/2026:** hướng sản phẩm là AI tự duyệt (MOD-07/08), nhưng **bật auto-approval production vẫn cần mục này**; lượt tài liệu/model không bật gì. **25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536)):** chủ sản phẩm cho ngoại lệ bootstrap “Mặc định là bật cho mock đã, tôi sửa sau”, áp cho tác phẩm ở mọi môi trường kể cả VPS/production. Mock kịch bản duyệt mọi lần gửi công khai hợp lệ, không đọc nội dung và không phải AI hay kiểm duyệt nội dung. Operator chuyển `manual` hoặc dừng consumer bằng cấu hình. Admin dừng tự động (MOD-14) thắng cấu hình. Ngoại lệ không áp cho bình luận. Bật auto-approval bằng AI thật vẫn cần mục này
+- **Nghiệm thu** — Mẫu có thơ, phương ngữ, lời thoại, trào phúng và nội dung mơ hồ; đo sai lệch/false positives theo loại; ngưỡng cho phép được review; có thể tắt auto-approval mà vẫn giữ human queue. **10/11/2026:** hướng sản phẩm là AI tự duyệt (MOD-07/08), nhưng **bật auto-approval production vẫn cần mục này**; lượt tài liệu/model không bật gì. **25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536)):** chủ sản phẩm cho ngoại lệ bootstrap “Mặc định là bật cho mock đã, tôi sửa sau”, áp cho tác phẩm ở mọi môi trường kể cả VPS/production. Mock kịch bản duyệt mọi lần gửi công khai hợp lệ, không đọc nội dung và không phải AI hay kiểm duyệt nội dung. Operator chuyển `manual` hoặc dừng consumer bằng cấu hình. Admin dừng tự động (MOD-14) thắng cấu hình. Ngoại lệ không áp cho bình luận. Bật auto-approval bằng AI thật vẫn cần mục này. **16/12/2026:** chủ sản phẩm yêu cầu cấu hình để bật API thật bằng OpenAI omni-moderation miễn phí. Runtime có lựa chọn `VINK_EVALUATOR=openai-moderation`, mặc định tắt, báo `openai_moderation_unqualified`. Bài không bị gắn cờ được duyệt, bài bị gắn cờ chờ người. Bộ đánh giá tiếng Việt của mục này chưa chạy
 
 ## 14.2. Kiểm duyệt bằng trợ lý AI, quản trị viên, moderator và phản đối (MOD-07..15)
 
@@ -109,7 +110,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Ki
 
 ### MOD-07 · Hiệu lực của kết quả đánh giá
 
-Evaluator trả kết quả **có cấu trúc** gắn target, revision/content digest, policy version, evaluation/job identity, outcome và lý do. Chỉ kết quả hợp lệ, còn hiệu lực, đúng phiên bản và đủ authority mới tạo quyết định nghiệp vụ. Hiện tại: contract + mock scripted, **không** provider thật. Từ #536, mock `approve` chạy mặc định cả production theo ngoại lệ bootstrap ở MOD-06; lịch sử truy được job và kịch bản đã gắn
+Evaluator trả kết quả **có cấu trúc** gắn target, revision/content digest, policy version, evaluation/job identity, outcome và lý do. Chỉ kết quả hợp lệ, còn hiệu lực, đúng phiên bản và đủ authority mới tạo quyết định nghiệp vụ. Hiện tại: contract, mock scripted và evaluator OpenAI omni-moderation bật bằng cấu hình (mặc định tắt). Từ #536, mock `approve` chạy mặc định cả production theo ngoại lệ bootstrap ở MOD-06; lịch sử truy được job và kịch bản đã gắn
 
 - **Nghiệm thu** — Sai revision, trùng, sai policy, sau khi target bị xóa/gỡ, sau admin override: không mutation. Output không hợp lệ không thành duyệt
 - **Đề xuất UX và dữ liệu** — Kết quả lưu append-only: target, digest, policy, job, outcome, mã lý do, thời điểm; không lưu prompt/nội dung riêng vào log
@@ -120,7 +121,7 @@ Evaluator trả kết quả **có cấu trúc** gắn target, revision/content d
 
 Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues/747): Works có AI, Human và Hybrid; ưu tiên Hybrid sau qualification theo MOD-06. Lỗi/timeout retry trong giới hạn, hết retry hoặc cần xem thêm thì giữ ca chờ người có quyền. Comments thủ công/hậu kiểm. Giữ ngoại lệ mock #536 theo MOD-06. Trạng thái chờ không xác nhận đã có người nhận hoặc cam kết thời hạn
 
-- **Nghiệm thu** — Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh. Human chuyển thẳng ca Works cho người duyệt; AI và Hybrid dùng mock bootstrap khi cấu hình cho phép, hoặc hàng chờ người nếu chưa cấu hình. API báo riêng policy, evaluator và đường xử lý. Qualification #182/MOD-06 cần được hoàn tất trước khi runtime có evaluator thật
+- **Nghiệm thu** — Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh. Human chuyển thẳng ca Works cho người duyệt; AI và Hybrid dùng mock bootstrap khi cấu hình cho phép, hoặc hàng chờ người nếu chưa cấu hình. API báo riêng policy, evaluator và đường xử lý. Evaluator thật chưa đạt #182/MOD-06 chỉ chạy khi operator bật tường minh và phải báo là chưa đạt
 - **Đề xuất UX và dữ liệu** — Chữ trạng thái không nêu thời hạn. Có đếm số lần thử và trần retry (giá trị để PR runtime đo)
 - **Mốc truy vết trong nguồn** — USER-05@r1 ghi AI mặc định. USER-05@r2 ghi delta Q06–Q07, PENDING đến khi có signoff đúng revision và SHA-256.
 

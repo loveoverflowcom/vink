@@ -122,7 +122,8 @@ Screen #admin — trong vùng cuộn #adm-main
     Region #moderation-heading — H1 “Kiểm duyệt & AI” + mô tả ngắn; nút đọc lại toàn màn
     Surface #mod-automation — cấu hình chế độ duyệt Works & dừng khẩn cấp MOD-14
       Region #mod-automation-status — StatusBadge trạng thái chạy (Đang bật / Đang dừng khẩn cấp MOD-14),
-        định tuyến Works hiện hành (scripted_mock / human_queue), mức sẵn sàng evaluator (not_configured / mock_#536),
+        định tuyến Works hiện hành (scripted_mock / openai_moderation / human_queue), mức sẵn sàng evaluator
+        (not_configured / mock_#536 / openai_moderation_unqualified),
         version CAS và ghi chú Comments V1 luôn thủ công/hậu kiểm
       Region #mod-emergency-controls — công tắc MOD-14 độc lập: “Dừng khẩn cấp (MOD-14)” (Danger, hiệu lực ngay
         không cần xác thực 5 phút) | “Bật lại tự động” (Filled, yêu cầu xác thực 5 phút)

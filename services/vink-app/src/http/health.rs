@@ -11,6 +11,7 @@ use axum::{Json, Router};
 use serde_json::{Value, json};
 
 use super::AppState;
+use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::identity::client::{Authority, CallError};
 use crate::persistence::{SchemaState, recovery, role_is_privileged, schema_state};
 
@@ -25,9 +26,13 @@ async fn live() -> Json<Value> {
 }
 
 /// Integrations that do not exist yet are reported as such, never as healthy.
-pub fn integrations(identity: &str) -> Value {
+/// `ai_moderation` names the configured evaluator only: the worker owns the key and the calls.
+pub fn integrations(identity: &str, evaluator: EvaluatorReadiness) -> Value {
     json!({
-        "ai_moderation": "not_implemented",
+        "ai_moderation": match evaluator {
+            EvaluatorReadiness::OpenAiUnqualified => evaluator.as_str(),
+            EvaluatorReadiness::NotConfigured | EvaluatorReadiness::Mock536 => "not_implemented",
+        },
         "jobs": "none",
         "identity": identity,
     })
@@ -90,7 +95,27 @@ async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
         Json(json!({
             "status": if ready { "ready" } else { "not_ready" },
             "checks": { "database": database, "schema": schema, "role": role, "recovery": recovery },
-            "integrations": integrations(identity),
+            "integrations": integrations(identity, state.vink.store().evaluator()),
         })),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ai_moderation_names_only_a_configured_provider() {
+        let label = |evaluator| integrations("available", evaluator)["ai_moderation"].clone();
+        for none in [
+            EvaluatorReadiness::NotConfigured,
+            EvaluatorReadiness::Mock536,
+        ] {
+            assert_eq!(label(none), "not_implemented");
+        }
+        assert_eq!(
+            label(EvaluatorReadiness::OpenAiUnqualified),
+            "openai_moderation_unqualified"
+        );
+    }
 }

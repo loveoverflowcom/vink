@@ -22,8 +22,13 @@ uuid = { workspace = true, features = ["v4", "v7", "serde"] }
 time = { workspace = true, features = ["serde", "formatting", "parsing", "macros"] }
 prost.workspace = true
 hyper = { version = "1.13.0", features = ["http1", "client"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
+hyper-util = { version = "0.1.21", features = ["tokio", "client-legacy", "client-proxy", "http1"] }
 http-body-util = "0.1.5"
+# OpenAI moderation over HTTPS. Not reqwest: it brings tower-http into the worker graph.
+hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "ring", "tls12", "webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+libc = "0.2"
+tower-service = "0.3"
 
 [dev-dependencies]
 axum.workspace = true

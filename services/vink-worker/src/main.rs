@@ -4,9 +4,10 @@
 //! for shadow admission observations and explicit operator post-review (never approval), and
 //! an hourly housekeeping pass: expired sign-in rate-limit windows (D-05) and discussion events
 //! whose deliveries all finished more than [`EVENT_RETENTION_DAYS`] days ago and owe no review
-//! finalization. Admission post-review has no producer; no AI provider is configured. The work
-//! evaluation consumer (`vink_worker::evaluation_worker`) runs the scripted mock approve by default
-//! (#536); `VINK_EVALUATOR=manual` routes every job to people instead.
+//! finalization. Admission post-review has no producer. The work evaluation consumer
+//! (`vink_worker::evaluation_worker`) runs the scripted mock approve by default (#536);
+//! `VINK_EVALUATOR=manual` routes every job to people and `VINK_EVALUATOR=openai-moderation` asks
+//! the free OpenAI moderation endpoint (`vink_worker::openai_moderation`).
 //! Acknowledged Notifications v1 events (#346) are pruned after their replay horizon, and work
 //! view windows and receipts (#341) once older than 24 hours (VIEW-11). The Ấn consumer
 //! (`vink_worker::reputation_worker`, #646) applies `reputation_events` once a backfill set readiness
@@ -75,6 +76,18 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // Built before anything starts, so a missing or readable-by-others key file fails startup.
+    let openai = match vink_worker::openai_moderation::OpenAiModeration::from_lookup(
+        config.profile,
+        &evaluation,
+        |key| std::env::var(key).ok(),
+    ) {
+        Ok(openai) => openai,
+        Err(error) => {
+            eprintln!("vink-worker: invalid configuration: {error}");
+            return ExitCode::from(2);
+        }
+    };
     let reputation = match vink_worker::reputation_worker::ReputationSettings::from_lookup(|key| {
         std::env::var(key).ok()
     }) {
@@ -112,7 +125,12 @@ fn main() -> ExitCode {
         }
     };
     tokio.block_on(run(
-        config, outbox, evaluation, reputation, analytics, relay,
+        config,
+        outbox,
+        (evaluation, openai),
+        reputation,
+        analytics,
+        relay,
     ))
 }
 
@@ -143,7 +161,10 @@ async fn outbox_status(
 async fn run(
     config: Config,
     settings: OutboxSettings,
-    eval_settings: vink_worker::evaluation_worker::EvaluationSettings,
+    (eval_settings, openai): (
+        vink_worker::evaluation_worker::EvaluationSettings,
+        Option<vink_worker::openai_moderation::OpenAiModeration>,
+    ),
     reputation_settings: vink_worker::reputation_worker::ReputationSettings,
     analytics_settings: vink_worker::analytics_worker::AnalyticsSettings,
     relay_transport: Option<RelayTransport>,
@@ -210,7 +231,11 @@ async fn run(
         },
         post_review = "operator_rereview.v1",
         admission_post_review = "no_producer",
-        ai_moderation = "not_implemented",
+        ai_moderation = if openai.is_some() {
+            vink_worker::openai_moderation::MODEL
+        } else {
+            "not_implemented"
+        },
         "vink-worker started"
     );
     if status == "refused_privileged_role" {
@@ -268,8 +293,11 @@ async fn run(
         })
     });
     let mut evaluation = eval_settings.enabled.then(|| {
-        let worker =
-            vink_worker::evaluation_worker::EvaluationWorker::new(pool.clone(), eval_settings);
+        let worker = vink_worker::evaluation_worker::EvaluationWorker::new(
+            pool.clone(),
+            eval_settings,
+            openai,
+        );
         tokio::spawn(worker.run(stopped.clone()))
     });
     let mut reputation = reputation_settings.enabled.then(|| {

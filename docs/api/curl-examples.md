@@ -367,7 +367,7 @@ curl -sS -i -H "Cookie: __Host-vink_session=$MOD_SESSION" \
 
 ## 6. Works / Comments / Appeals — luồng duyệt tác phẩm, bình luận và phản đối
 
-AI thật vẫn đóng theo `MOD-06`/`#182`. Vì mục 4 đã chuyển kiểm duyệt sang `paused` (`MOD-14`), yêu cầu công khai mới gửi sẽ lập tức mở ca `human_review` trên hàng chờ mà không cần `vink-worker` (khi muốn thử evaluator mock cục bộ, chạy riêng `cargo xtask dev worker` với `VINK_EVALUATOR=manual`). Lưu ý: quyết định do **Admin** kết luận là chung thẩm (`409 final_decision`), còn quyết định do **Moderator** kết luận thì tác giả có thể nộp phản đối để Admin xem lại.
+AI thật mặc định tắt ([cách bật](../domains/moderation/implementation.md#32-openai-omni-moderation)). Vì mục 4 đã chuyển kiểm duyệt sang `paused` (`MOD-14`), yêu cầu công khai mới gửi sẽ lập tức mở ca `human_review` trên hàng chờ mà không cần `vink-worker` (khi muốn thử evaluator mock cục bộ, chạy riêng `cargo xtask dev worker` với `VINK_EVALUATOR=manual`). Lưu ý: quyết định do **Admin** kết luận là chung thẩm (`409 final_decision`), còn quyết định do **Moderator** kết luận thì tác giả có thể nộp phản đối để Admin xem lại.
 
 ```bash
 # Author tạo và gửi một tác phẩm mới sau khi automation đã paused để mở ca kiểm duyệt tay

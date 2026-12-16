@@ -452,9 +452,9 @@ dùng phiên Staff hiện hành và không cần xác thực lại. Resume và c
 đủ hai yếu tố trong 5 phút. Chuyển Human hoặc Pause mở hàng chờ người cho các job chưa quyết định.
 Một thao tác thay đổi không làm chạy lại job đã chuyển.
 
-`evaluator_readiness` nhận `not_configured` hoặc `mock_#536`. Giá trị dành cho evaluator thật
-là `qualified_#182` sau khi đạt MOD-06. Cả AI và Hybrid hiện chỉ có thể dùng `scripted_mock`
-hoặc `human_queue` theo trường `work_routing`. Comments V1 duyệt thủ công và hậu kiểm.
+`evaluator_readiness` nhận `not_configured`, `mock_#536` hoặc `openai_moderation_unqualified`
+(OpenAI omni-moderation do operator bật, chưa đạt MOD-06). `qualified_#182` dành cho evaluator đã
+đạt MOD-06. `work_routing` nhận `scripted_mock`, `openai_moderation` hoặc `human_queue`. Comments V1 duyệt thủ công và hậu kiểm.
 
 Audit mới nhất trước, với khóa phụ ổn định cho sự kiện trùng thời điểm. Query nhận `actor`
 (UUID principal), `action_kind`, `target_type`, `from` (gồm) và `until` (không gồm)
@@ -867,7 +867,8 @@ migrations, otherwise `503` with `checks.database` (`ok`/`unavailable`) and `che
 (`current`/`pending_migrations`/`diverged`/`unknown`; `diverged` means an unfinished, edited or
 unknown applied migration). `checks.role` is `restricted`, `privileged` (the database role can
 change schema or roles) or `unknown`; in the production profile `privileged` is `503`. It also
-reports `integrations.ai_moderation` as `not_implemented`,
+reports `integrations.ai_moderation` as `not_implemented` (or `openai_moderation_unqualified` when
+that evaluator is configured; the App does not probe the key or the provider),
 `integrations.jobs` as `none` and `integrations.identity` as `not_configured`, `no_authority`,
 `available` or `unavailable` — informational: public reading does not depend on Identity, so
 Identity never makes the App not ready.

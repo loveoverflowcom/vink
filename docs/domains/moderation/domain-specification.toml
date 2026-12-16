@@ -42,7 +42,7 @@ acceptance = "Prompt injection trong truyện không được thực thi như ch
 id = "MOD-06"
 title = "Có bộ đánh giá tiếng Việt và chế độ thu hồi tự động hóa"
 priority = "Must trước tự động duyệt"
-acceptance = "Mẫu có thơ, phương ngữ, lời thoại, trào phúng và nội dung mơ hồ; đo sai lệch/false positives theo loại; ngưỡng cho phép được review; có thể tắt auto-approval mà vẫn giữ human queue. **10/11/2026:** hướng sản phẩm là AI tự duyệt (MOD-07/08), nhưng **bật auto-approval production vẫn cần mục này**; lượt tài liệu/model không bật gì. **25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536)):** chủ sản phẩm cho ngoại lệ bootstrap “Mặc định là bật cho mock đã, tôi sửa sau”, áp cho tác phẩm ở mọi môi trường kể cả VPS/production. Mock kịch bản duyệt mọi lần gửi công khai hợp lệ, không đọc nội dung và không phải AI hay kiểm duyệt nội dung. Operator chuyển `manual` hoặc dừng consumer bằng cấu hình. Admin dừng tự động (MOD-14) thắng cấu hình. Ngoại lệ không áp cho bình luận. Bật auto-approval bằng AI thật vẫn cần mục này"
+acceptance = "Mẫu có thơ, phương ngữ, lời thoại, trào phúng và nội dung mơ hồ; đo sai lệch/false positives theo loại; ngưỡng cho phép được review; có thể tắt auto-approval mà vẫn giữ human queue. **10/11/2026:** hướng sản phẩm là AI tự duyệt (MOD-07/08), nhưng **bật auto-approval production vẫn cần mục này**; lượt tài liệu/model không bật gì. **25/11/2026 ([#536](https://github.com/loveoverflowcom/vink/issues/536)):** chủ sản phẩm cho ngoại lệ bootstrap “Mặc định là bật cho mock đã, tôi sửa sau”, áp cho tác phẩm ở mọi môi trường kể cả VPS/production. Mock kịch bản duyệt mọi lần gửi công khai hợp lệ, không đọc nội dung và không phải AI hay kiểm duyệt nội dung. Operator chuyển `manual` hoặc dừng consumer bằng cấu hình. Admin dừng tự động (MOD-14) thắng cấu hình. Ngoại lệ không áp cho bình luận. Bật auto-approval bằng AI thật vẫn cần mục này. **16/12/2026:** chủ sản phẩm yêu cầu cấu hình để bật API thật bằng OpenAI omni-moderation miễn phí. Runtime có lựa chọn `VINK_EVALUATOR=openai-moderation`, mặc định tắt, báo `openai_moderation_unqualified`. Bài không bị gắn cờ được duyệt, bài bị gắn cờ chờ người. Bộ đánh giá tiếng Việt của mục này chưa chạy"
 
 [[section]]
 kind = "requirement"
@@ -52,7 +52,7 @@ context = "../../product/requirements.md#142-kiểm-duyệt-bằng-trợ-lý-ai-
 [[section.requirement]]
 id = "MOD-07"
 title = "Hiệu lực của kết quả đánh giá"
-statement = "Evaluator trả kết quả **có cấu trúc** gắn target, revision/content digest, policy version, evaluation/job identity, outcome và lý do. Chỉ kết quả hợp lệ, còn hiệu lực, đúng phiên bản và đủ authority mới tạo quyết định nghiệp vụ. Hiện tại: contract + mock scripted, **không** provider thật. Từ #536, mock `approve` chạy mặc định cả production theo ngoại lệ bootstrap ở MOD-06; lịch sử truy được job và kịch bản đã gắn"
+statement = "Evaluator trả kết quả **có cấu trúc** gắn target, revision/content digest, policy version, evaluation/job identity, outcome và lý do. Chỉ kết quả hợp lệ, còn hiệu lực, đúng phiên bản và đủ authority mới tạo quyết định nghiệp vụ. Hiện tại: contract, mock scripted và evaluator OpenAI omni-moderation bật bằng cấu hình (mặc định tắt). Từ #536, mock `approve` chạy mặc định cả production theo ngoại lệ bootstrap ở MOD-06; lịch sử truy được job và kịch bản đã gắn"
 acceptance = "Sai revision, trùng, sai policy, sau khi target bị xóa/gỡ, sau admin override: không mutation. Output không hợp lệ không thành duyệt"
 design_proposal = "Kết quả lưu append-only: target, digest, policy, job, outcome, mã lý do, thời điểm; không lưu prompt/nội dung riêng vào log"
 
@@ -61,7 +61,7 @@ id = "MOD-08"
 title = "Đường xử lý khi bộ đánh giá lỗi"
 source_note = "USER-05@r1 ghi AI mặc định. USER-05@r2 ghi delta Q06–Q07, PENDING đến khi có signoff đúng revision và SHA-256."
 statement = "Hướng V1 theo [#747 Q06–Q07](https://github.com/loveoverflowcom/vink/issues/747): Works có AI, Human và Hybrid; ưu tiên Hybrid sau qualification theo MOD-06. Lỗi/timeout retry trong giới hạn, hết retry hoặc cần xem thêm thì giữ ca chờ người có quyền. Comments thủ công/hậu kiểm. Giữ ngoại lệ mock #536 theo MOD-06. Trạng thái chờ không xác nhận đã có người nhận hoặc cam kết thời hạn"
-acceptance = "Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh. Human chuyển thẳng ca Works cho người duyệt; AI và Hybrid dùng mock bootstrap khi cấu hình cho phép, hoặc hàng chờ người nếu chưa cấu hình. API báo riêng policy, evaluator và đường xử lý. Qualification #182/MOD-06 cần được hoàn tất trước khi runtime có evaluator thật"
+acceptance = "Mọi outcome khác Approve giữ nguyên thứ đang công khai. Không có chuỗi “đã chuyển cho người duyệt” khi chưa có kênh. Human chuyển thẳng ca Works cho người duyệt; AI và Hybrid dùng mock bootstrap khi cấu hình cho phép, hoặc hàng chờ người nếu chưa cấu hình. API báo riêng policy, evaluator và đường xử lý. Evaluator thật chưa đạt #182/MOD-06 chỉ chạy khi operator bật tường minh và phải báo là chưa đạt"
 design_proposal = "Chữ trạng thái không nêu thời hạn. Có đếm số lần thử và trần retry (giá trị để PR runtime đo)"
 
 [[section.requirement]]

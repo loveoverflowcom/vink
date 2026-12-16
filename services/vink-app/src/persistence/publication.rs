@@ -29,6 +29,7 @@ use crate::domain::document::{DocumentData, Title};
 use crate::domain::draft::DraftVersion;
 use crate::domain::ids::{EvaluationId, GrantId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::ReviewRequest;
+use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::domain::moderation::case::CaseOrigin;
 use crate::domain::moderation::{
     AdminVerdict, DecisionProvenance, DecisionReason, DecisionVersion, EvaluationJobFacts,
@@ -1229,19 +1230,23 @@ impl AuthorPublicationStore for PgStore {
                         work_id.as_uuid(),
                     ));
                 };
-                // The worker binds the scripted mock verdict, if any, on first claim (#536).
+                // Pin external processing at submission. Legacy and mock jobs must never
+                // acquire permission to send text merely because the worker was restarted.
+                let provider = (self.evaluator == EvaluatorReadiness::OpenAiUnqualified)
+                    .then_some(self.evaluator.routing());
                 query(
                     "INSERT INTO work_evaluation_jobs (
                          id, work_id, revision_id, content_digest, policy_version, state,
-                         claim_generation, attempts, max_attempts, created_at, updated_at
+                         claim_generation, attempts, max_attempts, scenario, created_at, updated_at
                      )
-                     VALUES ($1, $2, $3, $4, $5, 'open', 0, 0, 3, now(), now())",
+                     VALUES ($1, $2, $3, $4, $5, 'open', 0, 0, 3, $6, now(), now())",
                 )
                 .bind(ticket.id.as_uuid())
                 .bind(work_id.as_uuid())
                 .bind(revision_id.as_uuid())
                 .bind(digest.as_str())
                 .bind(ticket.policy.get())
+                .bind(provider)
                 .execute(&mut *tx)
                 .await
                 .map_err(classify)?;
