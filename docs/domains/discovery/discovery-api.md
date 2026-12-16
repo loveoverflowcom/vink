@@ -251,7 +251,7 @@ PostgreSQL thật qua router production. Kết quả chạy ở mục 10.
 ## 9. Còn thiếu
 
 - **UI & đọc công khai:** Khám phá (#100) đã chuyển sang truy vấn server qua `GET /api/v1/works`
-  với `q`, lọc thẻ, trang thẻ `/the/{slug}` và phân trang cursor, cộng phục hồi theo field khi
+  với `q`, lọc thẻ, trang thẻ `/tags/{tagId}/{slug}` (cũ `/the/{slug}` → 301) và phân trang cursor, cộng phục hồi theo field khi
   `422` (`cursor` vs `q`/`tag`/`limit`/`query`). Xem thêm [tổng hợp Khám phá UI](discovery-interface.md)
   và [READ-02](../public-reading/read-freshness.md).
 - **Publication:** ở lát #98 lịch sử chưa có writer production; từ #158 đã có author publication

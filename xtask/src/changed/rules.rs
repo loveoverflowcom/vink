@@ -1378,11 +1378,20 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
     use UnitOwner as U;
     let Some(owner) = package.owner else { return };
     match owner {
-        U::App if package.name == "vink-worker" => sel.add(
-            "verify postgres",
-            "worker/relay processes across App, Notifications and recovery",
-            path,
-        ),
+        U::App if package.name == "vink-worker" => {
+            sel.add(
+                "verify postgres",
+                "worker/relay processes across App, Notifications and recovery",
+                path,
+            );
+            if local == "src/taxonomy_worker.rs" {
+                sel.scenario(
+                    Scenario::TaxonomyPlayground,
+                    "taxonomy shadow worker exercised by the Playground scenario",
+                    path,
+                );
+            }
+        }
         U::App => app_lanes(sel, local, path),
         U::Web => sel.web_all("Web crate renders every SSR/hydrated/CSR route", path),
         U::Identity => {
@@ -1444,7 +1453,16 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
                 path,
             );
         }
-        U::Preview => sel.add("verify preview", "Leptos preview browser checks", path),
+        U::Preview => {
+            sel.add("verify preview", "Leptos preview browser checks", path);
+            if local == "src/taxonomy_playground.rs" {
+                sel.scenario(
+                    Scenario::TaxonomyPlayground,
+                    "Playground UI mounted by App at /taxonomy-playground/",
+                    path,
+                );
+            }
+        }
         U::Xtask => xtask_lanes(sel, local, path),
         U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews => {}
     }
@@ -1488,6 +1506,20 @@ fn app_lanes(sel: &mut Selection, local: &str, path: &str) {
         l if l.starts_with("src/identity/") => {
             sel.add(pg, "App identity client", path);
             sel.identity_web("App talks to the real Identity process", path);
+        }
+        "src/http/taxonomy_playground.rs"
+        | "src/application/taxonomy_provider.rs"
+        | "src/persistence/taxonomy/jobs.rs" => {
+            sel.add(
+                pg,
+                "taxonomy shadow API, provider or job store on a real cluster",
+                path,
+            );
+            sel.scenario(
+                Scenario::TaxonomyPlayground,
+                "internal Playground API, provider or job store exercised by taxonomy-playground",
+                path,
+            );
         }
         l if l.starts_with("src/http/")
             || l.starts_with("src/application/")

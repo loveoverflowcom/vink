@@ -153,6 +153,7 @@ Registry kết hợp các dữ kiện đọc từ checkout ([graph.rs](../../xta
   có hai host đối chiếu một fixture. `worker.mjs`, test Node của nó và fixture JSON ghi nghĩa vụ thủ công
   `node --test infra/cloudflare/production/worker.test.mjs`. Worker và fixture chọn thêm `standalone`
   vì `dev-server.mjs` dùng handler của Worker; fixture chọn thêm `appearance` cho redirect SSR.
+- Thay đổi `apps/vink-preview/leptos/src/taxonomy_playground.rs`, các file Playground/provider/job store của App (`src/http/taxonomy_playground.rs`, `src/application/taxonomy_provider.rs`, `src/persistence/taxonomy/jobs.rs` và dữ liệu policy/output JSON nhúng kèm) hoặc `services/vink-worker/src/taxonomy_worker.rs` đều chọn `verify web --scenario taxonomy-playground`.
 
 Docs chọn `verify static docs`. Lane này đọc metadata skill, đối chiếu symlink Claude với thư mục canonical, kiểm đích link Markdown và anchor của heading hoặc thẻ neo trong tài liệu, và chặn nhãn `*_CONFIRMED` nằm ngoài [bốn chiều trạng thái](../README.md#bốn-chiều-trạng-thái). Registry kiểm revision, hash, tham chiếu và drift của bản đọc. CSS chọn token/repo guard, toàn bộ Web và standalone. Editor
 chọn các scenario có editor. Domain App chọn unit, `discussion` hoặc Kani nếu bị replay hay compile.
@@ -335,7 +336,8 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 | `editor` | Sample App/author và catalog thật | Cùng client navigation Reader → Desk → nháp, Vietnamese input, save/reload, conflict, leave/back, late ACK, undo/redo và `draftTags` |
 | `editor-format` | Sample App/author và nháp fixture tạo qua API/UI | `deskRefusesLossyOpen`, `markdownLivePreviewAndFormatPicker`, `editorDeskRegressions`, `deskBudget` (route Product, cold/warm và input), `markdownBudget` (dispatch CM), `editorCoreContracts` (preset, mount trễ/lỗi) |
 | `storage` | App scratch, hai tab Chrome và reopen cùng profile | `publicStorage`/`storageReopened` trên WASM qualification (`perf-probe`), IndexedDB envelope/transaction/epoch/quota/migration; chạy một lần khi ghép với `main` |
-| `discovery` | Seed/catalog + corpus SQL riêng | `discovery-corpus` |
+| `discovery` | Seed/catalog + corpus SQL riêng | `discovery-corpus` (gồm `taxonomyBranches`, `discovery-taxonomy-ledger.mjs`) |
+| `taxonomy-playground` | App + Identity + `vink-worker` + Leptos Preview + PG scratch `vink_taxonomy_scratch_web` + corpus SQL | `taxonomy-playground` — auth/grant, mock/manual/retry/late, CAS override, Reader `/w/:id/:slug`, Search cha/con, page 2/ETag/cache và deep link con ngoài trang 200; **Opt-in** |
 | `restart` | `restart-prepare` lưu và reload nháp riêng, catalog Đô thị/Mùa; stop → retire tag → start | Giữ `afterRestartPhase` và `retiredTagAfterRestart` cho đúng draft/version/title, tag và unsaved buffer |
 | `endorsement` | Sample App; App tác giả + reader có moderator grant trong scratch | `endorsement`, không cần Identity |
 | `review` | Sample App, tag catalog, tác giả + admin + reviewer trong scratch | `review-withdrawn`, phản đối tại Bàn viết, quyền API ca/quyết định, snapshot Markdown và Reader SSR/hydrate |

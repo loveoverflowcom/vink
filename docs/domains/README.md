@@ -7,7 +7,7 @@ Mỗi thư mục tập hợp đặc tả, thiết kế và bằng chứng triể
 | [Thống kê quản trị](analytics/) | [analytics](../decisions/proposals/analytics/) |
 | [Tài khoản và xác thực](accounts/) | [account](../decisions/proposals/account/) · [audience-age](../decisions/proposals/audience-age/) |
 | [Bộ sưu tập](collections/) | Tra theo ID trong kho quyết định |
-| [Khám phá và phân loại](discovery/) | [discovery](../decisions/proposals/discovery/) |
+| [Khám phá và phân loại](discovery/) | [discovery](../decisions/proposals/discovery/) · [taxonomy](../decisions/proposals/taxonomy/) · [hashtags](../decisions/proposals/hashtags/) |
 | [Thảo luận](discussion/) | [discussion](../decisions/proposals/discussion/) |
 | [Biểu cảm](expressions/) | Tra theo ID trong kho quyết định |
 | [Ghi nhận văn học](literary-endorsement/) | [endorsement](../decisions/proposals/endorsement/) |

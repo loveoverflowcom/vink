@@ -200,5 +200,5 @@ Danh sách đọc đúng một trang qua index một phần. Gợi ý không cò
 
 - #737 ([đã triển khai](taxonomy-v2-discovery.md)): public projection (con hiệu lực, cha suy ra, lọc theo nhóm
   canonical, cursor `422` khi tập canonical đổi), đọc ghi đè của revision đang bind.
-- #738: Web dùng `parent`, `next_cursor`, deep link con.
-- #739: nguồn AI (bảng riêng), generation, kill switch; `decide_override` đã nhận trạng thái không có AI.
+- #738 ([đã triển khai](tag-discovery-design.md#738--lọc-thẻ-hai-cấp-reader-footer)): Web dùng `parent`, `next_cursor`, deep link con; duyệt design r1 và kiểm IME/screen reader hệ điều hành là gate riêng.
+- #739 ([đã triển khai trên scratch](taxonomy-playground.md)): nguồn AI (bảng riêng), generation, kill switch; `decide_override` đã nhận trạng thái không có AI. `REAL_AI=NOT_RUN`, `PUBLIC_AI_PROJECTION=OFF`.

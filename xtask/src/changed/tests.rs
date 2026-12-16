@@ -1336,3 +1336,36 @@ fn dispatcher_records_bundle_smoke_and_owner_alias_uses_the_same_unit_target() {
         "verify unit work-views"
     );
 }
+
+#[test]
+fn taxonomy_playground_sources_select_the_playground_scenario() {
+    for input in [
+        "apps/vink-preview/leptos/src/taxonomy_playground.rs",
+        "services/vink-app/src/http/taxonomy_playground.rs",
+        "services/vink-app/src/application/taxonomy_provider.rs",
+        "services/vink-app/src/application/taxonomy-policy-v1.txt",
+        "services/vink-app/src/application/taxonomy-output-v1.json",
+        "services/vink-app/src/persistence/taxonomy/jobs.rs",
+        "services/vink-worker/src/taxonomy_worker.rs",
+    ] {
+        assert!(
+            select(&[input])
+                .1
+                .iter()
+                .filter(|cmd| cmd.starts_with("verify web"))
+                .any(|cmd| web_plan(cmd)
+                    .scenarios
+                    .contains(&Scenario::TaxonomyPlayground)),
+            "{input}"
+        );
+    }
+    assert!(
+        !select(&["apps/vink-preview/leptos/src/discovery_reputation.rs"])
+            .1
+            .iter()
+            .filter(|cmd| cmd.starts_with("verify web"))
+            .any(|cmd| web_plan(cmd)
+                .scenarios
+                .contains(&Scenario::TaxonomyPlayground))
+    );
+}

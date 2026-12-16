@@ -6,7 +6,7 @@ kể cả khi mở trực tiếp hoặc dùng Back. Chữ đang soạn và lựa
 1. [DiscoveryPage và DiscoverShell](../../../apps/vink-web/src/pages/discovery.rs) đọc
    mode, scope tìm, q, tag và cursor từ router. Thanh chế độ và Search dock giữ
    hai nhóm link riêng. URL tìm tác giả cũ tiếp tục vào phạm vi Tác giả. Trang
-   `/the/:slug` giữ ô “Tìm trong thẻ” riêng. [LayoutSpec R1](search-reputation-r1.md)
+   `/tags/:tagId/:slug` (cũ `/the/:slug` → 301) giữ ô “Tìm trong thẻ” riêng. [LayoutSpec R1](search-reputation-r1.md)
    sở hữu anatomy và tương tác hiện hành.
 2. [works_resource](../../../apps/vink-web/src/api.rs#L579) ở SSR gọi `SharedPublicReads` trực
    tiếp. [PublicReadsAdapter::works](../../../services/vink-app/src/http/ssr.rs#L152) gọi
