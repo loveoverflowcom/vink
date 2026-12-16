@@ -577,3 +577,21 @@ test('document probe combines host and path, omits credentials and rejects exter
     assert.doesNotMatch(await res.text(),/canonical|og:url|mau-mua/);
   }
 });
+
+test('public document normalization never redirects foreign hosts, API calls or writes', async () => {
+  let probes = 0;
+  const serve = handler({'/':{}}, () => { probes++; throw Error('unexpected origin request'); });
+  const path = '/w/33333333-3333-4333-8333-333333333333';
+  for (const [host, route, method, status] of [
+    ['https://foreign.example', path, 'GET', 404],
+    ['https://www.vink.forum', '/api/v1/works', 'GET', 404],
+    ['http://vink.forum', '/api/v1/works', 'HEAD', 404],
+    ['https://www.vink.forum', path, 'POST', 405],
+    ['https://vink.forum', path, 'POST', 405],
+  ]) {
+    const response = await serve(new Request(host + route, {method, headers:{'CF-Connecting-IP':'192.0.2.1'}}), env);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('location'), null);
+  }
+  assert.equal(probes, 0);
+});

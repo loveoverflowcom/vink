@@ -330,6 +330,10 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       return textError(508, "Origin routing loop");
     }
     const normalizeHost = url.hostname === "www.vink.forum" || (url.hostname === publicHost && url.protocol === "http:");
+    // Scheme/host normalization is for document reads. Never replay a write or an API
+    // request on another authority. The canonical API continues through the normal proxy.
+    if (normalizeHost && !["GET", "HEAD"].includes(request.method)) return textError(405, "Read-only host");
+    if (normalizeHost && /^\/api(?:\/|$)/.test(url.pathname)) return textError(404, "Use the canonical API host");
     if ((normalizeHost || url.hostname === publicHost) && dynamicDocument(url.pathname)) {
       if (!["GET","HEAD"].includes(request.method)) return textError(405, "Read-only document");
       if (Object.hasOwn(inventory, "/") || normalizeHost) {
