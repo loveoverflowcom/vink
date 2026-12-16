@@ -54,11 +54,13 @@ impl WorkReviewPolicy {
     }
 }
 
-/// Evaluator configuration. Qualification (#182/MOD-06) has no runtime path in this release.
+/// Evaluator configuration. Qualification (#182/MOD-06) has no runtime path in this release: the
+/// OpenAI moderation evaluator is the operator's opt-in and is reported as unqualified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EvaluatorReadiness {
     NotConfigured,
     Mock536,
+    OpenAiUnqualified,
 }
 
 impl EvaluatorReadiness {
@@ -66,6 +68,16 @@ impl EvaluatorReadiness {
         match self {
             Self::NotConfigured => "not_configured",
             Self::Mock536 => "mock_#536",
+            Self::OpenAiUnqualified => "openai_moderation_unqualified",
+        }
+    }
+
+    /// Where a new submission goes when neither the switch nor the policy names people.
+    pub const fn routing(self) -> &'static str {
+        match self {
+            Self::NotConfigured => "human_queue",
+            Self::Mock536 => "scripted_mock",
+            Self::OpenAiUnqualified => "openai_moderation",
         }
     }
 }
@@ -164,7 +176,7 @@ impl Automation {
             (AutomationMode::Paused, _, _) => Some(CaseOrigin::AutomationPaused),
             (_, WorkReviewPolicy::Human, _) => Some(CaseOrigin::HumanPolicy),
             (_, _, EvaluatorReadiness::NotConfigured) => Some(CaseOrigin::EvaluatorUncertain),
-            (_, _, EvaluatorReadiness::Mock536) => None,
+            (_, _, EvaluatorReadiness::Mock536 | EvaluatorReadiness::OpenAiUnqualified) => None,
         }
     }
 

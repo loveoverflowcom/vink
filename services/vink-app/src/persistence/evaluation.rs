@@ -8,6 +8,7 @@
 //! nothing. A pause, a private withdrawal or a human decision committed first is seen here and
 //! the stale result has no effect.
 
+use sqlx::types::Json;
 use sqlx::{PgPool, query, query_as};
 use uuid::Uuid;
 
@@ -17,6 +18,7 @@ use super::moderation_write::{
 };
 use super::postgres::{classify, integrity};
 use crate::application::ports::StoreError;
+use crate::domain::document::DocumentData;
 use crate::domain::ids::{EvaluationId, RevisionId, WorkId};
 use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::domain::moderation::case::CaseOrigin;
@@ -45,6 +47,53 @@ impl ClaimedJob {
     pub fn exceeded_attempt_budget(&self) -> bool {
         self.attempts > self.max_attempts
     }
+}
+
+/// Who answered for a claim, recorded with the decision (#798).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnsweredBy {
+    /// The scripted mock: provenance follows the scenario bound to the job.
+    Script,
+    /// A provider read the submitted text; `model` is the pinned model name.
+    Provider { model: &'static str },
+}
+
+/// The submitted text an external evaluator may read. No `Debug`: it is the author's manuscript.
+pub struct SubmittedText {
+    pub title: String,
+    pub source: String,
+}
+
+/// The text of a live claim, read right before it leaves Vink. `None` when the claim no longer
+/// holds, automation is paused, people review every Work, or the revision is no longer the one
+/// the author submitted: then nothing is sent (MOD-05, MOD-14).
+pub async fn submitted_text(
+    pool: &PgPool,
+    worker_id: &str,
+    claim: &ClaimedJob,
+) -> Result<Option<SubmittedText>, StoreError> {
+    let row: Option<(String, Json<DocumentData>)> = query_as(
+        "SELECT r.title, r.document
+           FROM work_evaluation_jobs j
+           JOIN work_review_targets t ON t.work_id = j.work_id AND t.revision_id = j.revision_id
+                AND t.content_hash = j.content_digest AND t.policy_version = j.policy_version
+                AND t.submitted
+           JOIN revisions r ON r.id = j.revision_id AND r.work_id = j.work_id
+          WHERE j.id = $1 AND j.state = 'leased' AND j.claim_generation = $2
+            AND j.claimed_by = $3 AND j.lease_expires_at > clock_timestamp()
+            AND EXISTS (SELECT 1 FROM moderation_automation_state a
+                         WHERE a.id = 1 AND a.mode = 'enabled' AND a.work_review_policy <> 'human')",
+    )
+    .bind(claim.id)
+    .bind(claim.claim_generation)
+    .bind(worker_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(classify)?;
+    Ok(row.map(|(title, Json(document))| SubmittedText {
+        title,
+        source: document.source,
+    }))
 }
 
 /// What finishing a claim did (for logs and tests).
@@ -148,12 +197,25 @@ pub fn scripted_outcome(claim: &ClaimedJob, honoured: &[&str]) -> Option<WorkEva
     }
 }
 
-/// Apply the evaluator's answer for `claim` (`None`: no verdict, route to people) in one commit.
+/// [`finish_answered_job`] for the scripted mock and for jobs without an evaluator.
 pub async fn finish_job(
     pool: &PgPool,
     worker_id: &str,
     claim: &ClaimedJob,
     outcome: Option<WorkEvaluatorAnswer>,
+    retry_backoff_seconds: i64,
+) -> Result<JobOutcome, StoreError> {
+    let by = AnsweredBy::Script;
+    finish_answered_job(pool, worker_id, claim, outcome, by, retry_backoff_seconds).await
+}
+
+/// Apply the evaluator's answer for `claim` (`None`: no verdict, route to people) in one commit.
+pub async fn finish_answered_job(
+    pool: &PgPool,
+    worker_id: &str,
+    claim: &ClaimedJob,
+    outcome: Option<WorkEvaluatorAnswer>,
+    answered_by: AnsweredBy,
     retry_backoff_seconds: i64,
 ) -> Result<JobOutcome, StoreError> {
     let mut tx = pool.begin().await.map_err(classify)?;
@@ -170,13 +232,15 @@ pub async fn finish_job(
         return Ok(JobOutcome::Refused(EvaluationRefusal::TargetGone));
     }
     let automation = super::moderation::locked_automation(&mut tx).await?;
-    let human_origin = automation
-        .human_queue_origin(EvaluatorReadiness::Mock536)
-        .or_else(|| {
-            claim
-                .exceeded_attempt_budget()
-                .then_some(CaseOrigin::RetriesExhausted)
-        });
+    let readiness = match answered_by {
+        AnsweredBy::Script => EvaluatorReadiness::Mock536,
+        AnsweredBy::Provider { .. } => EvaluatorReadiness::OpenAiUnqualified,
+    };
+    let human_origin = automation.human_queue_origin(readiness).or_else(|| {
+        claim
+            .exceeded_attempt_budget()
+            .then_some(CaseOrigin::RetriesExhausted)
+    });
 
     // The claim fence: still leased by this exact claim.
     let held: Option<(String, i64, Option<String>)> = query_as(
@@ -353,6 +417,16 @@ pub async fn finish_job(
     // A decided outcome: decision, history, pointers and job state in this commit.
     let next_pub = transition.publication.facts();
     let next_mod = transition.moderation.facts();
+    let (evaluator_kind, evaluator_model) = match answered_by {
+        AnsweredBy::Script => {
+            let mock = claim
+                .scenario
+                .as_deref()
+                .is_some_and(|scenario| MOCK_SCENARIOS.contains(&scenario));
+            (mock.then_some("ai_mock"), None)
+        }
+        AnsweredBy::Provider { model } => (Some("ai_real"), Some(model)),
+    };
     write_decision(
         &mut tx,
         next_pub,
@@ -361,11 +435,8 @@ pub async fn finish_job(
         DecisionSource {
             evaluation: Some(evaluation),
             evaluator_message: answer.message(),
-            evaluator_kind: claim
-                .scenario
-                .as_deref()
-                .filter(|scenario| MOCK_SCENARIOS.contains(scenario))
-                .map(|_| "ai_mock"),
+            evaluator_kind,
+            evaluator_model,
             ..Default::default()
         },
     )

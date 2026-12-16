@@ -171,6 +171,7 @@ pub(crate) struct DecisionSource<'a> {
     pub historical_correction: bool,
     pub publicly_withdrawn: bool,
     pub evaluator_kind: Option<&'static str>,
+    pub evaluator_model: Option<&'static str>,
 }
 
 /// Write the revision's decision exactly as the core holds it (version, policy, provenance and
@@ -333,10 +334,10 @@ pub(crate) async fn write_decision(
              id, work_id, revision_id, decision_version, moderation, policy_version,
              provenance_kind, policy_reason_code, needs_admin_cause, actor_id,
              moderator_grant_id, reason, evaluation_id, case_id, appeal_id, evaluator_message,
-             is_correction, publicly_withdrawn, evaluator_kind, created_at
+             is_correction, publicly_withdrawn, evaluator_kind, evaluator_model, created_at
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-                 $17, $18, $19, now())
+                 $17, $18, $19, $20, now())
          ON CONFLICT (work_id, revision_id, decision_version) DO NOTHING",
     )
     .bind(Uuid::now_v7())
@@ -358,6 +359,7 @@ pub(crate) async fn write_decision(
     .bind(source.correction)
     .bind(source.publicly_withdrawn)
     .bind(source.evaluator_kind)
+    .bind(source.evaluator_model)
     .execute(&mut *conn)
     .await
     .map_err(classify)?;

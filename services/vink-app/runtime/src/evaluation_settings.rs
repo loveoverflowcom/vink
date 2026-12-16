@@ -10,6 +10,9 @@ pub enum Evaluator {
     Mock,
     /// No evaluator: the human queue decides every job.
     Manual,
+    /// The free OpenAI moderation endpoint reads the submitted text (opt-in, not yet qualified
+    /// under MOD-06). It can approve or hand over to people; it never rejects.
+    OpenAiModeration,
 }
 
 impl Evaluator {
@@ -18,6 +21,7 @@ impl Evaluator {
         match self {
             Self::Mock => "scripted_mock",
             Self::Manual => "manual",
+            Self::OpenAiModeration => "openai_moderation",
         }
     }
 }
@@ -57,10 +61,11 @@ impl Default for EvaluationSettings {
 impl EvaluationSettings {
     pub fn readiness(&self) -> vink_app_core::domain::moderation::automation::EvaluatorReadiness {
         use vink_app_core::domain::moderation::automation::EvaluatorReadiness;
-        if self.enabled && self.evaluator == Evaluator::Mock {
-            EvaluatorReadiness::Mock536
-        } else {
-            EvaluatorReadiness::NotConfigured
+        match self.evaluator {
+            _ if !self.enabled => EvaluatorReadiness::NotConfigured,
+            Evaluator::Mock => EvaluatorReadiness::Mock536,
+            Evaluator::Manual => EvaluatorReadiness::NotConfigured,
+            Evaluator::OpenAiModeration => EvaluatorReadiness::OpenAiUnqualified,
         }
     }
 
@@ -88,9 +93,14 @@ impl EvaluationSettings {
         match get("VINK_EVALUATOR").as_deref().map(str::trim) {
             None | Some("" | "mock") => settings.evaluator = Evaluator::Mock,
             Some("manual") => settings.evaluator = Evaluator::Manual,
+            Some("openai-moderation") => {
+                settings.evaluator = Evaluator::OpenAiModeration;
+                // A per-minute provider limit needs a longer wait than the mock.
+                settings.retry_backoff = Duration::from_secs(30);
+            }
             Some(other) => {
                 return Err(format!(
-                    "VINK_EVALUATOR: expected `mock` or `manual`, got `{other}`"
+                    "VINK_EVALUATOR: expected `mock`, `manual` or `openai-moderation`, got `{other}`"
                 ));
             }
         }
@@ -98,14 +108,12 @@ impl EvaluationSettings {
             .map(|raw| raw.trim().to_owned())
             .filter(|raw| !raw.is_empty());
         match (settings.evaluator, scenario) {
-            (Evaluator::Manual, Some(_)) => {
+            (Evaluator::Manual | Evaluator::OpenAiModeration, Some(_)) => {
                 return Err(
-                    "VINK_MOCK_EVALUATION_SCENARIO: set only with `VINK_EVALUATOR=mock`; \
-                     `manual` sends every job to people"
-                        .to_owned(),
+                    "VINK_MOCK_EVALUATION_SCENARIO: set only with `VINK_EVALUATOR=mock`".to_owned(),
                 );
             }
-            (Evaluator::Manual, None) => {
+            (Evaluator::Manual | Evaluator::OpenAiModeration, None) => {
                 settings.mock_scenarios = &[];
                 settings.mock_scenario = None;
             }
@@ -127,19 +135,19 @@ impl EvaluationSettings {
         Ok(settings)
     }
 
-    /// The scenario bound to a job on its first claim (none in manual mode).
+    /// The scenario bound to a job on its first claim (mock mode only).
     pub fn default_scenario(&self) -> Option<&str> {
         match self.evaluator {
             Evaluator::Mock => self.mock_scenario.as_deref(),
-            Evaluator::Manual => None,
+            Evaluator::Manual | Evaluator::OpenAiModeration => None,
         }
     }
 
-    /// The job-bound verdicts honoured now (none in manual mode).
+    /// The job-bound verdicts honoured now (mock mode only).
     pub fn honoured_scenarios(&self) -> &'static [&'static str] {
         match self.evaluator {
             Evaluator::Mock => self.mock_scenarios,
-            Evaluator::Manual => &[],
+            Evaluator::Manual | Evaluator::OpenAiModeration => &[],
         }
     }
 }
@@ -258,6 +266,35 @@ mod tests {
         assert!(error.contains("only with `VINK_EVALUATOR=mock`"), "{error}");
     }
 
+    /// The provider is an explicit opt-in: it binds no scenario and honours none bound earlier.
+    #[test]
+    fn openai_moderation_is_opt_in_and_never_reuses_a_mock_verdict() {
+        use vink_app_core::domain::moderation::automation::EvaluatorReadiness;
+        for profile in [Profile::Production, Profile::Local] {
+            let on = settings(profile, &[("VINK_EVALUATOR", "openai-moderation")]);
+            assert_eq!(on.evaluator, Evaluator::OpenAiModeration);
+            assert_eq!(on.default_scenario(), None);
+            assert!(on.honoured_scenarios().is_empty());
+            assert_eq!(on.readiness(), EvaluatorReadiness::OpenAiUnqualified);
+        }
+        let stopped = settings(
+            Profile::Production,
+            &[
+                ("VINK_EVALUATOR", "openai-moderation"),
+                ("VINK_WORKER_EVALUATION", "disabled"),
+            ],
+        );
+        assert_eq!(stopped.readiness(), EvaluatorReadiness::NotConfigured);
+        let error = error(
+            Profile::Local,
+            &[
+                ("VINK_EVALUATOR", "openai-moderation"),
+                ("VINK_MOCK_EVALUATION_SCENARIO", "approve"),
+            ],
+        );
+        assert!(error.contains("only with `VINK_EVALUATOR=mock`"), "{error}");
+    }
+
     #[test]
     fn consumer_stops_only_when_disabled_and_invalid_values_fail_startup() {
         let settings = settings(
@@ -280,7 +317,8 @@ mod tests {
     }
 
     #[test]
-    fn labels_never_claim_an_ai_review() {
+    fn labels_name_the_evaluator_exactly() {
+        assert_eq!(Evaluator::OpenAiModeration.as_str(), "openai_moderation");
         assert_eq!(Evaluator::Mock.as_str(), "scripted_mock");
         assert_eq!(Evaluator::Manual.as_str(), "manual");
     }

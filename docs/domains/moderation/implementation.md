@@ -16,9 +16,10 @@ Bốn chiều trạng thái:
    giữ `PENDING` tới khi có signoff đúng revision.
 2. **Architecture decision:** không có ADR mới. Thứ tự khóa, lease và hàng ca duyệt dưới đây là
    thiết kế triển khai, không phải quyết định `Accepted`.
-3. **Implementation level:** `persistence-api` + `worker-provider` (chỉ evaluator kịch bản; từ
-   #536 chạy mặc định ở mọi profile, production chỉ có `approve`) + `web` + governance cho bình luận: reader thay thế, hàng ca tác phẩm, phản đối,
-   dừng/bật tự động và kiểm quyền tại commit. ADM-01@r3 dùng bổ nhiệm cho một principal trên cả Works và Comments. Chưa có AI provider thật, ca bình
+3. **Implementation level:** `persistence-api` + `worker-provider` (evaluator kịch bản; từ
+   #536 chạy mặc định ở mọi profile, production chỉ có `approve`; OpenAI omni-moderation bật bằng
+   cấu hình, [mục 3.2](#32-openai-omni-moderation)) + `web` + governance cho bình luận: reader thay thế, hàng ca tác phẩm, phản đối,
+   dừng/bật tự động và kiểm quyền tại commit. ADM-01@r3 dùng bổ nhiệm cho một principal trên cả Works và Comments. Chưa có ca bình
    luận, UI kiểm duyệt bình luận hay UI quản lý grant/nhóm.
 4. **Verification evidence:** xem mục 7.
 
@@ -121,7 +122,7 @@ dùng bản sửa hoặc migration roll-forward giữ ba dạng audit.
 
 - **Claim:** giao dịch ngắn chỉ claim khi chế độ là `enabled`. Claim tăng `claim_generation`
   và `attempts`, đặt lease (30 s). Lease hết hạn thì claim lại với cùng `EvaluationId`.
-- **Evaluator** chạy ngoài giao dịch. Chỉ có evaluator kịch bản (`approve`, `reject`,
+- **Evaluator** chạy ngoài giao dịch. Mặc định là evaluator kịch bản (`approve`, `reject`,
   `needs_admin`, `invalid_output`, `timeout`, `provider_error`). Kịch bản gắn bền vào job ở
   lần claim đầu.
 - **Áp kết quả** trong một commit theo thứ tự khóa ở mục 2. Commit kiểm job còn `leased` bởi đúng
@@ -139,7 +140,7 @@ dùng bản sửa hoặc migration roll-forward giữ ba dạng audit.
 - **Pilot AI đối chiếu song song (chưa triển khai):** thiết kế cho thử nghiệm AI ngoài trên môi trường
   `App + PostgreSQL` cô lập xem tại [đặc tả pilot AI kiểm duyệt tác phẩm](evaluator-pilot.md)
   (`DESIGN_PROPOSED`, `NOT_IMPLEMENTED`, proposal [`VDR-WORK-AI-MODERATION-PILOT@r2`](../../decisions/proposals/moderation/VDR-WORK-AI-MODERATION-PILOT.r2.toml) `PENDING`);
-  worker chính hiện tại vẫn không đọc nội dung bài trong `ClaimedJob` và `/health/ready` giữ `ai_moderation: not_implemented`.
+  `ClaimedJob` không mang nội dung bài. Evaluator ở [mục 3.2](#32-openai-omni-moderation) là đường riêng, không phải pilot này.
   Vì mock bật mặc định từ #536, preflight pilot phải đặt tường minh `VINK_EVALUATOR=manual` hoặc
   admin dừng tự động. Pilot không được dựa vào mặc định.
 
@@ -156,7 +157,7 @@ quyết định. Lưu nháp và snapshot đơn thuần không tạo job. Bình l
 | Biến (compose) | Giá trị | Ý nghĩa |
 | --- | --- | --- |
 | `VINK_WORKER_EVALUATION` (`VINK_PROD_WORKER_EVALUATION` / `VINK_TEST_WORKER_EVALUATION`) | `enabled` (mặc định, cả khi rỗng), `disabled` | Dừng kỹ thuật consumer. App có cùng cấu hình chuyển lượt gửi mới sang hàng chờ người. Các job cũ đang mở chờ consumer chạy lại hoặc Admin chuyển chúng qua MOD-14. |
-| `VINK_EVALUATOR` (`VINK_PROD_EVALUATOR` / `VINK_TEST_EVALUATOR`) | `mock` (mặc định), `manual` | Với `manual`, consumer vẫn chạy nhưng không có evaluator. App mở ca `evaluator_uncertain` cho lượt gửi mới. Consumer chuyển job cũ thành `rerouted` và mở ca người. Kịch bản đã gắn khi mock còn chạy không được dùng lại. |
+| `VINK_EVALUATOR` (`VINK_PROD_EVALUATOR` / `VINK_TEST_EVALUATOR`) | `mock` (mặc định), `manual`, `openai-moderation` | `openai-moderation`: xem [mục 3.2](#32-openai-omni-moderation). Với `manual`, consumer vẫn chạy nhưng không có evaluator. App mở ca `evaluator_uncertain` cho lượt gửi mới. Consumer chuyển job cũ thành `rerouted` và mở ca người. Kịch bản đã gắn khi mock còn chạy không được dùng lại. |
 | `VINK_MOCK_EVALUATION_SCENARIO` | production: chỉ `approve`; local: thêm `reject`, `needs_admin`, `invalid_output`, `timeout`, `provider_error` | Kịch bản gắn vào job ở lần claim đầu. Đặt cùng `manual` thì worker từ chối khởi động. Ở production, job mang kịch bản khác `approve` được chuyển cho người duyệt. |
 
 Giá trị khác làm `vink-worker` dừng khi khởi động (exit 2). Compose production/test lấy hai biến có
@@ -172,7 +173,7 @@ Job đã `rerouted` và ca đã nhận tiếp tục ở hàng chờ người.
 job đang mở hoặc đã claim sang người trong cùng giao dịch. `ai` và `hybrid` dùng mock kịch bản khi
 cấu hình cho phép. Khi evaluator chưa cấu hình, hàng chờ người nhận lượt gửi mới. App trả
 `work_review_policy`, `evaluator_readiness` và `work_routing`. Trạng thái `mock_#536` chỉ biểu thị
-cấu hình mock. Qualification `qualified_#182` cần bộ đánh giá thật đạt MOD-06 trước khi hỗ trợ.
+cấu hình mock; `openai_moderation_unqualified` là [mục 3.2](#32-openai-omni-moderation). Qualification `qualified_#182` cần bộ đánh giá thật đạt MOD-06 trước khi hỗ trợ.
 Dừng luôn ưu tiên hơn policy. Bật lại và chọn AI/Hybrid cần xác thực lại 5 phút, lý do và CAS.
 
 Migration `20261225000000_staff_system` ghi mặc định `hybrid` để giữ bootstrap #536 khi nâng cấp
@@ -184,15 +185,61 @@ policy, ca `human_policy` hoặc actor ghế Staff theo schema mới.
 mock ghi rõ `evaluator_kind = 'ai_mock'` trên dòng lịch sử cùng `evaluation_id`. Lịch sử cũ truy
 được mock nếu job đã áp kết quả và còn kịch bản mock gắn đúng quyết định. Khi thiếu bằng chứng,
 API Staff trả `source_kind: null` cùng `missing_legacy_evidence: true`. `ai_real` chỉ có nghĩa
-khi dấu nguồn được ghi rõ. Worker hiện hỗ trợ mock và điều phối sang người duyệt theo MOD-06.
+khi dấu nguồn được ghi rõ, kèm `evaluator_model`.
 
-Log khởi động ghi `evaluation`, `evaluator` (`scripted_mock` hoặc `manual`), `evaluation_mock` và
-`ai_moderation=not_implemented`. Mỗi job ghi `evaluator`, `scripted_verdict`, `scenario` và outcome;
-không ghi nội dung bài hay secret. `/health/ready` của App giữ `ai_moderation: not_implemented`.
+Log khởi động ghi `evaluation`, `evaluator` (`scripted_mock`, `manual` hoặc `openai_moderation`),
+`evaluation_mock` và `ai_moderation` (`not_implemented` hoặc tên model). Mỗi job ghi `evaluator`,
+`verdict`, `scenario` và outcome; không ghi nội dung bài hay secret. `/health/ready` của App giữ
+`ai_moderation: not_implemented` với mock và `manual`.
 
 **Rủi ro đã nhận:** mọi nội dung qua validation có thể lên công khai, kể cả spam hoặc vi phạm.
 Đường can thiệp hiện có: admin dừng tự động, `manual`, moderator/admin bác bản đang đăng (MOD-13).
 Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không trình bày kết quả mock là AI đã kiểm duyệt.
+
+### 3.2. OpenAI omni-moderation
+
+Theo yêu cầu ngày 16/12/2026 của chủ sản phẩm, đề xuất
+[`VDR-WORK-OPENAI-MODERATION@r1`](../../decisions/proposals/moderation/VDR-WORK-OPENAI-MODERATION.r1.toml)
+đang `PENDING`. Mặc định tắt. [Client](../../../services/vink-worker/src/openai_moderation.rs) chỉ gọi
+`POST https://api.openai.com/v1/moderations` với `omni-moderation-latest`. Hai giá trị này là hằng,
+không có biến để đổi sang endpoint tính phí. OpenAI ghi endpoint này
+[miễn phí](https://developers.openai.com/api/docs/guides/moderation), không dùng dữ liệu để train và
+[không lưu](https://developers.openai.com/api/docs/guides/your-data) (đọc ngày 16/12/2026).
+
+| Kết quả | Đường xử lý |
+| --- | --- |
+| Không phần nào bị gắn cờ | Duyệt, lịch sử ghi `ai_real` và `omni-moderation-latest` |
+| Có phần bị gắn cờ | Ca người `evaluator_uncertain`; không tự từ chối |
+| Timeout 20 giây, lỗi mạng, 4xx/5xx, hết hạn mức | Thử lại sau 30 rồi 60 giây; hết ba lượt thì ca `retries_exhausted` |
+| JSON sai dạng hoặc thiếu kết quả | Ca `invalid_output` |
+
+Worker gửi tiêu đề và nội dung của đúng bản đã gửi công khai, chia phần tối đa 8.000 ký tự. Nháp,
+bình luận, thẻ, ID và tác giả không rời Vink. Ngay trước khi gửi, worker đọc lại lease, ý định công
+khai, MOD-14 và chế độ duyệt. Model kiểm an toàn nội dung, không kiểm spam, bản quyền hay chất lượng
+văn chương. Chất lượng tiếng Việt chưa đo (MOD-06). Hạn mức tài khoản Free là 10.000 token/phút, nên
+tác phẩm rất dài có thể luôn vào hàng chờ người.
+
+| Biến | Nơi đặt | Ý nghĩa |
+| --- | --- | --- |
+| `VINK_EVALUATOR=openai-moderation` (`VINK_PROD_EVALUATOR` / `VINK_TEST_EVALUATOR`) | App và worker | Bật. Đặt cùng `VINK_MOCK_EVALUATION_SCENARIO` thì App và worker từ chối khởi động |
+| `VINK_OPENAI_API_KEY_FILE` (compose: `VINK_{PROD,TEST}_OPENAI_API_KEY_FILE` là đường dẫn trên host) | Chỉ worker | Tệp chứa khóa, mode `0600`, UID của worker. Thiếu tệp hoặc tệp người khác đọc được thì worker dừng với exit 2. Khóa đặt thẳng trong `VINK_OPENAI_API_KEY` bị từ chối |
+| `VINK_OPENAI_PROXY` (`VINK_PROD_OPENAI_PROXY` / `VINK_TEST_OPENAI_PROXY`) | Chỉ worker | Proxy CONNECT `http://host:port`. Rỗng là đi thẳng |
+
+**Bật ở máy local:** lưu khóa vào tệp ngoài repo, `chmod 600`, đặt hai biến đầu cho App và worker.
+
+**Bật trên production:** mạng `vink-prod-db` của worker là `--internal --disable-dns`, không ra
+Internet. Các bước dưới đây chưa chạy trên host.
+
+1. Dựng proxy CONNECT riêng theo [mẫu Resend](../../../infra/auth-mail/squid.conf.example), chỉ cho
+   `api.openai.com:443` và nguồn là IP của worker. Gắn proxy vào `vink-prod-db` với IP cố định và một
+   uplink riêng. Mở firewall đúng chiều worker → proxy cổng 3128.
+2. Tạo `/etc/vink-prod/openai/api-key`, owner UID 10001, mode `0600`.
+3. Trong `/etc/vink-prod/release.env`, đặt `VINK_PROD_EVALUATOR`, `VINK_PROD_OPENAI_API_KEY_FILE` và
+   `VINK_PROD_OPENAI_PROXY` (dùng IP vì mạng tắt DNS). Tạo lại container App và worker.
+4. Gửi một bài thử. Vink Admin phải báo OpenAI omni-moderation và lịch sử ghi nguồn AI.
+
+Đổi khóa thì thay tệp rồi tạo lại container worker. Quay lui: đặt `mock` hoặc `manual` rồi tạo lại
+App và worker. Job còn mở theo evaluator mới, quyết định cũ giữ nguyên. Không quét lại bài mock đã duyệt.
 
 ## 4. HTTP API (`no-store`)
 

@@ -199,14 +199,17 @@ pub fn mode_label(mode: &str) -> String {
     }
 }
 
-/// The App's readiness for the evaluator. Mock #536 is never labelled as real AI; qualification
-/// #182 (MOD-06) is the only path to a real provider and is not offered here.
+/// The App's readiness for the evaluator. Mock #536 is never labelled as real AI, and the opt-in
+/// OpenAI evaluator is never labelled as qualified (#182, MOD-06).
 pub fn readiness_label(readiness: Option<EvaluatorReadiness>) -> &'static str {
     match readiness {
         Some(EvaluatorReadiness::NotConfigured) => {
             "Chưa cấu hình — AI thật chưa đủ điều kiện (#182, MOD-06)"
         }
         Some(EvaluatorReadiness::Mock536) => "Mock bootstrap #536 — không phải AI thật",
+        Some(EvaluatorReadiness::OpenAiUnqualified) => {
+            "OpenAI omni-moderation — AI thật, chưa qua bộ đánh giá tiếng Việt (MOD-06)"
+        }
         Some(EvaluatorReadiness::Qualified182) => "Đã đủ điều kiện (#182)",
         None => "Máy chủ chưa báo",
     }
@@ -216,6 +219,7 @@ pub const fn readiness_key(readiness: Option<EvaluatorReadiness>) -> &'static st
     match readiness {
         Some(EvaluatorReadiness::NotConfigured) => "not_configured",
         Some(EvaluatorReadiness::Mock536) => "mock_#536",
+        Some(EvaluatorReadiness::OpenAiUnqualified) => "openai_moderation_unqualified",
         Some(EvaluatorReadiness::Qualified182) => "qualified_#182",
         None => "unknown",
     }
@@ -225,6 +229,7 @@ pub fn routing_label(routing: Option<&str>) -> String {
     match routing {
         Some("human_queue") => "Hàng chờ người duyệt".into(),
         Some("scripted_mock") => "Evaluator mock (#536)".into(),
+        Some("openai_moderation") => "OpenAI omni-moderation".into(),
         Some(other) => format!("Không rõ ({other})"),
         None => "Máy chủ chưa báo".into(),
     }
@@ -666,6 +671,12 @@ mod tests {
         state.work_routing = Some("scripted_mock".into());
         assert_eq!(routing_reason(&state), None);
         assert!(readiness_label(Some(EvaluatorReadiness::Mock536)).contains("không phải AI thật"));
+        let openai = readiness_label(Some(EvaluatorReadiness::OpenAiUnqualified));
+        assert!(openai.contains("AI thật") && openai.contains("chưa qua bộ đánh giá"));
+        assert_eq!(
+            routing_label(Some("openai_moderation")),
+            "OpenAI omni-moderation"
+        );
     }
 
     #[test]

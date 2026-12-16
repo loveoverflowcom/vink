@@ -58,6 +58,8 @@ pub enum EvaluatorReadiness {
     NotConfigured,
     #[serde(rename = "mock_#536")]
     Mock536,
+    #[serde(rename = "openai_moderation_unqualified")]
+    OpenAiUnqualified,
     #[serde(rename = "qualified_#182")]
     Qualified182,
 }
@@ -531,6 +533,7 @@ impl Automation {
             evaluator_readiness: Some(match value.evaluator_readiness.as_str() {
                 "not_configured" => EvaluatorReadiness::NotConfigured,
                 "mock_#536" => EvaluatorReadiness::Mock536,
+                "openai_moderation_unqualified" => EvaluatorReadiness::OpenAiUnqualified,
                 "qualified_#182" => EvaluatorReadiness::Qualified182,
                 _ => return None,
             }),

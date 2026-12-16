@@ -48,8 +48,14 @@ services:
       # VINK_TEST_EVALUATOR=manual (people decide) or VINK_TEST_WORKER_EVALUATION=disabled.
       VINK_WORKER_EVALUATION: ${VINK_TEST_WORKER_EVALUATION:-enabled}
       VINK_EVALUATOR: ${VINK_TEST_EVALUATOR:-mock}
+      # Read only with VINK_TEST_EVALUATOR=openai-moderation (free moderation endpoint).
+      VINK_OPENAI_API_KEY_FILE: /run/vink-openai/api-key
+      VINK_OPENAI_PROXY: ${VINK_TEST_OPENAI_PROXY:-}
       VINK_AUTH_SIGN_IN: disabled
       VINK_LOG_FORMAT: json
+    volumes:
+      # Without a key file the mount is an empty device and the opt-in refuses to start.
+      - ${VINK_TEST_OPENAI_API_KEY_FILE:-/dev/null}:/run/vink-openai/api-key:ro
     stop_grace_period: 20s
   identity:
     image: ${VINK_TEST_IDENTITY_IMAGE:?}
