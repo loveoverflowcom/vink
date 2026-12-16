@@ -77,16 +77,17 @@ fn main() -> ExitCode {
         }
     };
     // Built before anything starts, so a missing or readable-by-others key file fails startup.
-    let openai =
-        match vink_worker::openai_moderation::OpenAiModeration::from_lookup(&evaluation, |key| {
-            std::env::var(key).ok()
-        }) {
-            Ok(openai) => openai,
-            Err(error) => {
-                eprintln!("vink-worker: invalid configuration: {error}");
-                return ExitCode::from(2);
-            }
-        };
+    let openai = match vink_worker::openai_moderation::OpenAiModeration::from_lookup(
+        config.profile,
+        &evaluation,
+        |key| std::env::var(key).ok(),
+    ) {
+        Ok(openai) => openai,
+        Err(error) => {
+            eprintln!("vink-worker: invalid configuration: {error}");
+            return ExitCode::from(2);
+        }
+    };
     let reputation = match vink_worker::reputation_worker::ReputationSettings::from_lookup(|key| {
         std::env::var(key).ok()
     }) {

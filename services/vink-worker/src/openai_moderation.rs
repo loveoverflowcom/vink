@@ -26,11 +26,11 @@ use hyper::{Method, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::connect::proxy::Tunnel;
-use hyper_util::client::legacy::{Client, ResponseFuture};
-use hyper_util::rt::TokioExecutor;
 use serde::{Deserialize, Serialize};
+use tower_service::Service as _;
 use uuid::Uuid;
 
+use crate::config::Profile;
 use crate::domain::moderation::{RawEvaluatorOutput, WorkEvaluatorAnswer};
 use crate::evaluation_settings::{EvaluationSettings, Evaluator};
 use crate::persistence::evaluation::SubmittedText;
@@ -39,7 +39,7 @@ use crate::persistence::evaluation::SubmittedText;
 pub const MODEL: &str = "omni-moderation-latest";
 const ENDPOINT: &str = "https://api.openai.com/v1/moderations";
 pub const KEY_FILE_VARIABLE: &str = "VINK_OPENAI_API_KEY_FILE";
-/// Optional CONNECT proxy for a worker whose network has no way out (production).
+/// Required CONNECT proxy in the production profile.
 pub const PROXY_VARIABLE: &str = "VINK_OPENAI_PROXY";
 /// Below the 30 s claim lease, so a second worker never repeats a call still in flight.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -59,17 +59,8 @@ pub struct OpenAiModeration {
 /// Straight to the endpoint or through a CONNECT tunnel. TLS ends at the endpoint either way,
 /// redirects are not followed and no proxy is picked up from the environment.
 enum Transport {
-    Direct(Client<HttpsConnector<HttpConnector>, Full<Bytes>>),
-    Tunnelled(Client<HttpsConnector<Tunnel<HttpConnector>>, Full<Bytes>>),
-}
-
-impl Transport {
-    fn request(&self, request: hyper::Request<Full<Bytes>>) -> ResponseFuture {
-        match self {
-            Self::Direct(client) => client.request(request),
-            Self::Tunnelled(client) => client.request(request),
-        }
-    }
+    Direct(HttpsConnector<HttpConnector>),
+    Tunnelled(HttpsConnector<Tunnel<HttpConnector>>),
 }
 
 #[derive(Serialize)]
@@ -81,18 +72,63 @@ struct Request<'a> {
 /// The fields Vink reads; the provider may add others.
 #[derive(Deserialize)]
 struct Response {
+    id: String,
+    model: String,
     results: Vec<PartResult>,
 }
 
 #[derive(Deserialize)]
 struct PartResult {
     flagged: bool,
-    categories: BTreeMap<String, Option<bool>>,
+    #[serde(deserialize_with = "categories")]
+    categories: BTreeMap<String, bool>,
 }
+
+// Fail closed on missing, null or duplicate category flags. A later false
+// must never overwrite an earlier true in an untrusted JSON object.
+fn categories<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, bool>, D::Error> {
+    struct Flags;
+    impl<'de> serde::de::Visitor<'de> for Flags {
+        type Value = BTreeMap<String, bool>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("unique moderation flags")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut flags = BTreeMap::new();
+            while let Some((name, flag)) = map.next_entry()? {
+                if flags.insert(name, flag).is_some() {
+                    return Err(serde::de::Error::custom("duplicate flag"));
+                }
+            }
+            Ok(flags)
+        }
+    }
+    d.deserialize_map(Flags)
+}
+
+const REQUIRED: &[&str] = &[
+    "sexual",
+    "sexual/minors",
+    "harassment",
+    "harassment/threatening",
+    "hate",
+    "hate/threatening",
+    "illicit",
+    "illicit/violent",
+    "self-harm",
+    "self-harm/intent",
+    "self-harm/instructions",
+    "violence",
+    "violence/graphic",
+];
 
 impl OpenAiModeration {
     /// `None` unless the settings select this evaluator and the consumer runs.
     pub fn from_lookup(
+        profile: Profile,
         settings: &EvaluationSettings,
         get: impl Fn(&str) -> Option<String>,
     ) -> Result<Option<Self>, String> {
@@ -114,6 +150,11 @@ impl OpenAiModeration {
             .map(|raw| connect_proxy(&raw))
             .transpose()
             .map_err(|error| format!("{PROXY_VARIABLE}: {error}"))?;
+        if profile == Profile::Production && proxy.is_none() {
+            return Err(format!(
+                "{PROXY_VARIABLE}: production requires a CONNECT proxy"
+            ));
+        }
         Self::build(key_file, Uri::from_static(ENDPOINT), proxy, TIMEOUT)
             .map(Some)
             .map_err(str::to_owned)
@@ -154,12 +195,10 @@ impl OpenAiModeration {
         .enable_http1();
         let mut tcp = HttpConnector::new();
         tcp.enforce_http(false);
-        let builder = Client::builder(TokioExecutor::new());
+
         let transport = match proxy {
-            None => Transport::Direct(builder.build(tls.wrap_connector(tcp))),
-            Some(proxy) => {
-                Transport::Tunnelled(builder.build(tls.wrap_connector(Tunnel::new(proxy, tcp))))
-            }
+            None => Transport::Direct(tls.wrap_connector(tcp)),
+            Some(proxy) => Transport::Tunnelled(tls.wrap_connector(Tunnel::new(proxy, tcp))),
         };
         Ok(Self {
             transport,
@@ -170,10 +209,13 @@ impl OpenAiModeration {
     }
 
     /// Ask about one submission. Every failure is an answer that does not approve.
-    pub async fn moderate(&self, job: Uuid, text: &SubmittedText) -> WorkEvaluatorAnswer {
-        let parts = parts(&text.title, &text.source);
-        match tokio::time::timeout(self.timeout, self.call(&parts)).await {
-            Ok(Ok(body)) => verdict(job, &body, parts.len()),
+    pub(crate) async fn moderate(
+        &self,
+        job: Uuid,
+        text: impl Future<Output = Option<SubmittedText>>,
+    ) -> WorkEvaluatorAnswer {
+        match tokio::time::timeout(self.timeout, self.call(text)).await {
+            Ok(Ok((body, count))) => verdict(job, &body, count),
             Err(_) => {
                 tracing::warn!(%job, "openai moderation timed out");
                 WorkEvaluatorAnswer::Timeout
@@ -185,38 +227,59 @@ impl OpenAiModeration {
         }
     }
 
-    async fn call(&self, parts: &[String]) -> Result<Bytes, Failure> {
-        // Read per call, so a replaced key needs no restart.
+    async fn call(
+        &self,
+        text: impl Future<Output = Option<SubmittedText>>,
+    ) -> Result<(Bytes, usize), Failure> {
+        // Resolve DNS, CONNECT and verify TLS before polling the authority query.
+        // A withdrawal during connection setup must prevent even the first body byte.
+        let stream = match &self.transport {
+            Transport::Direct(tcp) => tcp.clone().call(self.endpoint.clone()).await,
+            Transport::Tunnelled(proxy) => proxy.clone().call(self.endpoint.clone()).await,
+        }
+        .map_err(|_| Failure("connection", None))?;
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(stream)
+            .await
+            .map_err(|_| Failure("handshake", None))?;
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        // Revalidate the mounted file on every call.
         let key = authorization(&self.key_file).map_err(|reason| Failure(reason, None))?;
+        let text = text.await.ok_or(Failure("claim unavailable", None))?;
+        let parts = parts(&text.title, &text.source);
         let payload = serde_json::to_vec(&Request {
             model: MODEL,
-            input: parts,
+            input: &parts,
         })
         .expect("strings serialize");
         let request = hyper::Request::builder()
             .method(Method::POST)
-            .uri(self.endpoint.clone())
+            .uri(self.endpoint.path())
+            .header(
+                hyper::header::HOST,
+                self.endpoint.authority().expect("fixed authority").as_str(),
+            )
             .header(AUTHORIZATION, key)
             .header(CONTENT_TYPE, "application/json")
             .header(
                 USER_AGENT,
                 concat!("vink-worker/", env!("CARGO_PKG_VERSION")),
             )
-            .body(Full::from(payload))
+            .body(Full::<Bytes>::from(payload))
             .expect("fixed request parts");
-        let response = self
-            .transport
-            .request(request)
+        let response = sender
+            .send_request(request)
             .await
             .map_err(|_| Failure("network", None))?;
         let status = response.status();
-        if !status.is_success() {
+        if status != hyper::StatusCode::OK {
             return Err(Failure("status", Some(status.as_u16())));
         }
         Limited::new(response.into_body(), MAX_BODY)
             .collect()
             .await
-            .map(|body| body.to_bytes())
+            .map(|body| (body.to_bytes(), parts.len()))
             .map_err(|_| Failure("body unreadable or too large", None))
     }
 }
@@ -229,13 +292,22 @@ fn verdict(job: Uuid, body: &[u8], expected: usize) -> WorkEvaluatorAnswer {
     let Ok(response) = serde_json::from_slice::<Response>(body) else {
         return WorkEvaluatorAnswer::InvalidOutput;
     };
+    if response.id.trim().is_empty() || !response.model.starts_with("omni-moderation-") {
+        return WorkEvaluatorAnswer::InvalidOutput;
+    }
     let results = response.results;
-    if results.len() != expected || results.iter().any(|part| part.categories.is_empty()) {
+    if results.len() != expected
+        || results.iter().any(|part| {
+            REQUIRED
+                .iter()
+                .any(|key| !part.categories.contains_key(*key))
+        })
+    {
         return WorkEvaluatorAnswer::InvalidOutput;
     }
     let flagged = results
         .iter()
-        .filter(|part| part.flagged || part.categories.values().any(|hit| *hit == Some(true)))
+        .filter(|part| part.flagged || part.categories.values().any(|hit| *hit))
         .count();
     if flagged > 0 {
         tracing::info!(%job, flagged_parts = flagged, parts = expected, "openai moderation flagged a submission");
@@ -282,13 +354,13 @@ fn connect_proxy(raw: &str) -> Result<Uri, &'static str> {
 fn authorization(path: &Path) -> Result<HeaderValue, &'static str> {
     let file = std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NONBLOCK)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
         .map_err(|_| "API key file is not readable")?;
     let meta = file
         .metadata()
         .map_err(|_| "API key file metadata unavailable")?;
-    if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
+    if !meta.is_file() || meta.permissions().mode() & 0o7777 != 0o600 {
         return Err("API key must be a file without group or other access (chmod 600)");
     }
     let mut token = String::new();
@@ -320,7 +392,6 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::config::Profile;
     use crate::domain::moderation::EvaluatorOutcome;
 
     struct KeyFile(PathBuf);
@@ -369,7 +440,14 @@ mod tests {
     }
 
     fn result(flagged: bool, sexual: bool) -> Value {
-        json!({"flagged": flagged, "categories": {"sexual": sexual, "illicit": null},
+        json!({"flagged": flagged, "categories": {
+                   "sexual": sexual, "sexual/minors": false,
+                   "harassment": false, "harassment/threatening": false,
+                   "hate": false, "hate/threatening": false,
+                   "illicit": false, "illicit/violent": false,
+                   "self-harm": false, "self-harm/intent": false, "self-harm/instructions": false,
+                   "violence": false, "violence/graphic": false
+               },
                "category_scores": {"sexual": 0.1}})
     }
 
@@ -382,7 +460,7 @@ mod tests {
             title: "Mưa".into(),
             source: "Dòng thơ.\n\nDòng sau.".into(),
         };
-        let answer = client.moderate(Uuid::now_v7(), &text).await;
+        let answer = client.moderate(Uuid::now_v7(), async { Some(text) }).await;
         (answer.outcome(), seen)
     }
 
@@ -390,16 +468,19 @@ mod tests {
     fn only_the_free_moderation_endpoint_is_reachable() {
         let key = KeyFile::new("sk-fixture_key", 0o600);
         let path = key.0.to_str().unwrap().to_owned();
-        let client = OpenAiModeration::from_lookup(&settings("openai-moderation"), |name| {
-            // Names an operator might try: none of them moves the endpoint.
-            match name {
-                KEY_FILE_VARIABLE => Some(path.clone()),
-                "VINK_OPENAI_BASE_URL" | "OPENAI_BASE_URL" => Some("https://example.test".into()),
-                _ => None,
-            }
-        })
-        .unwrap()
-        .unwrap();
+        let client =
+            OpenAiModeration::from_lookup(Profile::Local, &settings("openai-moderation"), |name| {
+                // Names an operator might try: none of them moves the endpoint.
+                match name {
+                    KEY_FILE_VARIABLE => Some(path.clone()),
+                    "VINK_OPENAI_BASE_URL" | "OPENAI_BASE_URL" => {
+                        Some("https://example.test".into())
+                    }
+                    _ => None,
+                }
+            })
+            .unwrap()
+            .unwrap();
         assert_eq!(client.endpoint, "https://api.openai.com/v1/moderations");
         assert!(MODEL.starts_with("omni-moderation-"));
         let public: SocketAddr = "192.0.2.1:80".parse().unwrap();
@@ -410,14 +491,17 @@ mod tests {
     #[test]
     fn the_key_is_required_private_and_only_read_when_selected() {
         for evaluator in ["mock", "manual"] {
-            let built = OpenAiModeration::from_lookup(&settings(evaluator), |_| {
-                panic!("nothing is read without the opt-in")
-            });
+            let built =
+                OpenAiModeration::from_lookup(Profile::Production, &settings(evaluator), |_| {
+                    panic!("nothing is read without the opt-in")
+                });
             assert!(built.unwrap().is_none());
         }
         let on = settings("openai-moderation");
         let error = |get: &dyn Fn(&str) -> Option<String>| {
-            OpenAiModeration::from_lookup(&on, get).err().unwrap()
+            OpenAiModeration::from_lookup(Profile::Production, &on, get)
+                .err()
+                .unwrap()
         };
         assert!(error(&|_| None).contains("missing"));
         let inline = error(&|name| (name == "VINK_OPENAI_API_KEY").then(|| "sk-inline".into()));
@@ -454,18 +538,22 @@ mod tests {
             String::from_utf8(head[..read].to_vec()).unwrap()
         });
         let build = |proxy: String| {
-            OpenAiModeration::from_lookup(&settings("openai-moderation"), |name| match name {
-                KEY_FILE_VARIABLE => Some(path.clone()),
-                PROXY_VARIABLE => Some(proxy.clone()),
-                _ => None,
-            })
+            OpenAiModeration::from_lookup(
+                Profile::Production,
+                &settings("openai-moderation"),
+                |name| match name {
+                    KEY_FILE_VARIABLE => Some(path.clone()),
+                    PROXY_VARIABLE => Some(proxy.clone()),
+                    _ => None,
+                },
+            )
         };
         let client = build(format!("http://{address}")).unwrap().unwrap();
         let text = SubmittedText {
             title: "Mưa".into(),
             source: "Thơ.".into(),
         };
-        let answer = client.moderate(Uuid::now_v7(), &text).await;
+        let answer = client.moderate(Uuid::now_v7(), async { Some(text) }).await;
         assert_eq!(answer.outcome(), EvaluatorOutcome::ProviderError);
         let head = seen.await.unwrap();
         assert!(
@@ -483,9 +571,59 @@ mod tests {
             assert!(error.starts_with(PROXY_VARIABLE), "{error}");
         }
         assert!(
-            build(String::new()).unwrap().is_some(),
-            "empty means direct"
+            build(String::new()).is_err(),
+            "production cannot bypass the proxy"
         );
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_without_tls_cannot_read_a_submission() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let key = KeyFile::new("sk-fixture_key", 0o600);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(stream.read_u8().await.unwrap());
+            }
+            assert!(request.starts_with(b"CONNECT api.openai.com:443 "));
+            stream
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .await
+                .unwrap();
+            assert_eq!(stream.read_u8().await.unwrap(), 0x16); // TLS handshake
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+        });
+        let client = OpenAiModeration::from_lookup(
+            Profile::Production,
+            &settings("openai-moderation"),
+            |name| match name {
+                KEY_FILE_VARIABLE => Some(key.0.to_string_lossy().into_owned()),
+                PROXY_VARIABLE => Some(proxy.clone()),
+                _ => None,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let answer = client
+            .moderate(Uuid::now_v7(), async {
+                panic!("authority polled before TLS")
+            })
+            .await;
+        assert_eq!(answer.outcome(), EvaluatorOutcome::ProviderError);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn authority_lost_after_connect_sends_no_request() {
+        let key = KeyFile::new("sk-fixture_key", 0o600);
+        let (address, seen) = provider(StatusCode::OK, String::new(), Duration::ZERO).await;
+        let client = OpenAiModeration::loopback(key.0.clone(), address, TIMEOUT).unwrap();
+        let answer = client.moderate(Uuid::now_v7(), async { None }).await;
+        assert_eq!(answer.outcome(), EvaluatorOutcome::ProviderError);
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -510,15 +648,16 @@ mod tests {
     async fn anything_but_a_clean_complete_answer_never_approves() {
         use EvaluatorOutcome::{InvalidOutput, ProviderError, Uncertain};
         let ok = StatusCode::OK;
-        let one = |part: Value| json!({ "results": [part] }).to_string();
+        let one =
+            |part: Value| json!({"id":"modr-1", "model":MODEL, "results": [part] }).to_string();
         for (status, body, expected) in [
             (ok, one(result(true, true)), Uncertain),
             (ok, one(result(true, false)), Uncertain),
             (ok, one(result(false, true)), Uncertain),
-            (ok, json!({"results": []}).to_string(), InvalidOutput),
+            (ok, json!({"id":"modr-1", "model":MODEL, "results": []}).to_string(), InvalidOutput),
             (
                 ok,
-                json!({"results": [result(false, false), result(false, false)]}).to_string(),
+                json!({"id":"modr-1", "model":MODEL, "results": [result(false, false), result(false, false)]}).to_string(),
                 InvalidOutput,
             ),
             (
@@ -529,6 +668,32 @@ mod tests {
             (
                 ok,
                 one(json!({"categories": {"sexual": false}})),
+                InvalidOutput,
+            ),
+            (
+                ok,
+                one(json!({"flagged":false, "categories":{"violence":null}})),
+                InvalidOutput,
+            ),
+            (
+                ok,
+                one(json!({"flagged":false, "categories":{"other":false}})),
+                InvalidOutput,
+            ),
+            (
+                ok,
+                one(result(false, false))
+                    .replace("\"sexual\":false", "\"sexual\":true,\"sexual\":false"),
+                InvalidOutput,
+            ),
+            (
+                StatusCode::PARTIAL_CONTENT,
+                one(result(false, false)),
+                ProviderError,
+            ),
+            (
+                ok,
+                one(result(false, false)).replace(MODEL, "other-model"),
                 InvalidOutput,
             ),
             (ok, "approve".into(), InvalidOutput),
@@ -566,11 +731,13 @@ mod tests {
             title: "Mưa".into(),
             source: "Thơ.".into(),
         };
-        let slow = client.moderate(Uuid::now_v7(), &text).await;
+        let slow = client.moderate(Uuid::now_v7(), async { Some(text) }).await;
         assert_eq!(slow.outcome(), EvaluatorOutcome::Timeout);
         drop(key);
         let sent = seen.lock().unwrap().len();
-        let gone = client.moderate(Uuid::now_v7(), &text).await;
+        let gone = client
+            .moderate(Uuid::now_v7(), async { panic!("missing key") })
+            .await;
         assert_eq!(gone.outcome(), EvaluatorOutcome::ProviderError);
         assert_eq!(seen.lock().unwrap().len(), sent);
     }

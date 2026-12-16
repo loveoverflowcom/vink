@@ -81,12 +81,17 @@ pub async fn submitted_text(
            JOIN revisions r ON r.id = j.revision_id AND r.work_id = j.work_id
           WHERE j.id = $1 AND j.state = 'leased' AND j.claim_generation = $2
             AND j.claimed_by = $3 AND j.lease_expires_at > clock_timestamp()
+            AND j.scenario = $4 AND j.claim_generation = 1 AND j.attempts <= j.max_attempts
+            AND EXISTS (SELECT FROM work_revision_moderation m
+                         WHERE m.work_id = j.work_id AND m.revision_id = j.revision_id
+                           AND m.moderation = 'pending')
             AND EXISTS (SELECT 1 FROM moderation_automation_state a
                          WHERE a.id = 1 AND a.mode = 'enabled' AND a.work_review_policy <> 'human')",
     )
     .bind(claim.id)
     .bind(claim.claim_generation)
     .bind(worker_id)
+    .bind(EvaluatorReadiness::OpenAiUnqualified.routing())
     .fetch_optional(pool)
     .await
     .map_err(classify)?;

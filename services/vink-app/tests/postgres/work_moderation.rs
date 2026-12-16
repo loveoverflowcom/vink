@@ -3369,6 +3369,15 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
 // against a fake provider on loopback. No test reaches OpenAI.
 // ---------------------------------------------------------------------------
 
+async fn openai_app(pool: &PgPool) -> Router {
+    use vink_app::domain::moderation::automation::EvaluatorReadiness;
+    seed(pool).await;
+    router_with_store(
+        pool,
+        PgStore::new(pool.clone()).with_evaluator(EvaluatorReadiness::OpenAiUnqualified),
+    )
+}
+
 struct FakeOpenAi {
     client: vink_worker::openai_moderation::OpenAiModeration,
     /// Request bodies, in order.
@@ -3392,8 +3401,15 @@ impl FakeOpenAi {
         let log = sent.clone();
         let router = Router::new().fallback(move |body: String| {
             log.lock().unwrap().push(json(&body));
-            let answer = json!({"results": [
-                {"flagged": flagged, "categories": {"violence": flagged}}
+            let answer = json!({"id":"modr-fixture","model":"omni-moderation-latest","results": [
+                {"flagged": flagged, "categories": {
+                    "sexual": false, "sexual/minors": false,
+                    "harassment": false, "harassment/threatening": false,
+                    "hate": false, "hate/threatening": false,
+                    "illicit": false, "illicit/violent": false,
+                    "self-harm": false, "self-harm/intent": false, "self-harm/instructions": false,
+                    "violence": flagged, "violence/graphic": false
+                }}
             ]});
             async move { (status, answer.to_string()) }
         });
@@ -3448,13 +3464,13 @@ async fn case_origins(pool: &PgPool, revision: Uuid) -> Vec<String> {
 }
 
 /// A clean answer publishes exactly the submitted revision, and only its text leaves Vink: a draft
-/// saved later is never sent. A mock verdict bound earlier is ignored and history names the model.
+/// saved later is never sent. History names the model.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn openai_moderation_publishes_a_clean_submission_and_sends_only_its_text(pool: PgPool) {
     use vink_app::domain::moderation::AppliedEvaluation;
     use vink_app::persistence::evaluation::JobOutcome;
 
-    let app = app(&pool).await;
+    let app = openai_app(&pool).await;
     let work = dev_seed::SAMPLE_WORK;
     let openai = FakeOpenAi::start(StatusCode::OK, false).await;
     let vink = Vink::new(PgStore::new(pool.clone()));
@@ -3471,7 +3487,7 @@ async fn openai_moderation_publishes_a_clean_submission_and_sends_only_its_text(
         "a snapshot is not a submission"
     );
     request_public(&app, work, &revision, 2, "openai-submit").await;
-    set_scenario(&pool, work, "reject").await;
+
     vink.save_draft(author(), draft(2, "Nháp riêng", "Câu chưa gửi ai."))
         .await
         .unwrap();
@@ -3502,7 +3518,7 @@ async fn openai_moderation_publishes_a_clean_submission_and_sends_only_its_text(
 /// A flagged submission is neither published nor rejected: people decide.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn openai_moderation_hands_a_flagged_submission_to_people(pool: PgPool) {
-    let app = app(&pool).await;
+    let app = openai_app(&pool).await;
     let work = dev_seed::SAMPLE_WORK;
     let openai = FakeOpenAi::start(StatusCode::OK, true).await;
     let revision = snapshot(&app, work, "flagged-snapshot", 1).await;
@@ -3522,7 +3538,7 @@ async fn openai_moderation_hands_a_flagged_submission_to_people(pool: PgPool) {
 async fn openai_moderation_failures_end_in_the_human_queue(pool: PgPool) {
     use vink_app::persistence::evaluation::JobOutcome;
 
-    let app = app(&pool).await;
+    let app = openai_app(&pool).await;
     let work = dev_seed::SAMPLE_WORK;
     let openai = FakeOpenAi::start(StatusCode::TOO_MANY_REQUESTS, false).await;
     let revision = snapshot(&app, work, "limited-snapshot", 1).await;
@@ -3548,7 +3564,7 @@ async fn openai_moderation_failures_end_in_the_human_queue(pool: PgPool) {
 async fn openai_moderation_reads_no_text_after_a_pause_or_withdrawal(pool: PgPool) {
     use vink_app::persistence::evaluation::{JobOutcome, claim_job, submitted_text};
 
-    let app = app(&pool).await;
+    let app = openai_app(&pool).await;
     let work = dev_seed::SAMPLE_WORK;
     let admin = dev_seed::OTHER_PRINCIPAL;
     seat_admin(&pool, admin).await;
@@ -3608,5 +3624,63 @@ async fn openai_moderation_reads_no_text_after_a_pause_or_withdrawal(pool: PgPoo
             .await
             .unwrap(),
         Some(JobOutcome::Rerouted)
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn openai_does_not_collect_old_mock_submissions(pool: PgPool) {
+    use vink_app::persistence::evaluation::JobOutcome;
+    let app = app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let fake = FakeOpenAi::start(StatusCode::OK, false).await;
+    let revision = snapshot(&app, work, "legacy-snapshot", 1).await;
+    request_public(&app, work, &revision, 2, "legacy-submit").await;
+    assert_eq!(fake.pass(&pool).await, Some(JobOutcome::Rerouted));
+    assert_eq!(fake.calls(), 0);
+    assert_eq!(
+        case_origins(&pool, Uuid::parse_str(&revision).unwrap()).await,
+        ["evaluator_uncertain"]
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn openai_retry_never_inherits_mock_approval_after_rollback(pool: PgPool) {
+    use vink_app::persistence::evaluation::JobOutcome;
+    let app = openai_app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let fake = FakeOpenAi::start(StatusCode::BAD_GATEWAY, false).await;
+    let revision = snapshot(&app, work, "retry-snapshot", 1).await;
+    request_public(&app, work, &revision, 2, "retry-submit").await;
+    assert_eq!(fake.pass(&pool).await, Some(JobOutcome::Retried));
+    assert_eq!(
+        EvaluationWorker::pass(&pool, "rollback", &production_settings(&[]))
+            .await
+            .unwrap(),
+        Some(JobOutcome::Rerouted)
+    );
+    let id = Uuid::parse_str(&revision).unwrap();
+    assert_ne!(public_pointer(&pool, work).await, Some(id));
+    assert_eq!(case_origins(&pool, id).await, ["evaluator_uncertain"]);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn openai_lost_ack_never_replays_an_uncertain_result(pool: PgPool) {
+    use vink_app::persistence::evaluation::{JobOutcome, claim_job};
+    let app = openai_app(&pool).await;
+    let work = dev_seed::SAMPLE_WORK;
+    let fake = FakeOpenAi::start(StatusCode::OK, false).await;
+    let revision = snapshot(&app, work, "lost-snapshot", 1).await;
+    request_public(&app, work, &revision, 2, "lost-submit").await;
+    let claim = claim_job(&pool, "lost", 30, None).await.unwrap().unwrap();
+    sqlx::query("UPDATE work_evaluation_jobs SET lease_expires_at = now() WHERE id = $1")
+        .bind(claim.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(fake.pass(&pool).await, Some(JobOutcome::Rerouted));
+    assert_eq!(fake.calls(), 0);
+    assert_eq!(
+        case_origins(&pool, Uuid::parse_str(&revision).unwrap()).await,
+        ["evaluator_uncertain"]
     );
 }

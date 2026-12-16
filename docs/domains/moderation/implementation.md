@@ -200,7 +200,13 @@ Kiểm duyệt không có lệnh xóa tác phẩm (PUB-08, 30/11/2026). Không t
 
 Theo yêu cầu ngày 16/12/2026 của chủ sản phẩm, đề xuất
 [`VDR-WORK-OPENAI-MODERATION@r1`](../../decisions/proposals/moderation/VDR-WORK-OPENAI-MODERATION.r1.toml)
-đang `PENDING`. Mặc định tắt. [Client](../../../services/vink-worker/src/openai_moderation.rs) chỉ gọi
+đang `PENDING`. Lúc 15:11 ICT ngày 16/12/2026, Mạnh xác nhận “Cứ bật thoải mái, tôi tự test trên domain production”.
+Ngoại lệ chỉ áp dụng cho bộ đánh giá tiếng Việt MOD-06 của lượt bật này. Bộ đánh giá chưa chạy,
+quyết định chưa ký. Trước khi bật phải xác nhận điều khoản xử lý dữ liệu và quyền gửi tác phẩm
+cho nhà cung cấp, kiểm chứng proxy, TLS, backup và phương án quay lui theo
+[runbook production](../../../infra/production/early-production.md). Thiếu điều kiện nào thì giữ tắt.
+
+Mặc định tắt. [Client](../../../services/vink-worker/src/openai_moderation.rs) chỉ gọi
 `POST https://api.openai.com/v1/moderations` với `omni-moderation-latest`. Hai giá trị này là hằng,
 không có biến để đổi sang endpoint tính phí. OpenAI ghi endpoint này
 [miễn phí](https://developers.openai.com/api/docs/guides/moderation), không dùng dữ liệu để train và
@@ -223,9 +229,9 @@ tác phẩm rất dài có thể luôn vào hàng chờ người.
 | --- | --- | --- |
 | `VINK_EVALUATOR=openai-moderation` (`VINK_PROD_EVALUATOR` / `VINK_TEST_EVALUATOR`) | App và worker | Bật. Đặt cùng `VINK_MOCK_EVALUATION_SCENARIO` thì App và worker từ chối khởi động |
 | `VINK_OPENAI_API_KEY_FILE` (compose: `VINK_{PROD,TEST}_OPENAI_API_KEY_FILE` là đường dẫn trên host) | Chỉ worker | Tệp chứa khóa, mode `0600`, UID của worker. Thiếu tệp hoặc tệp người khác đọc được thì worker dừng với exit 2. Khóa đặt thẳng trong `VINK_OPENAI_API_KEY` bị từ chối |
-| `VINK_OPENAI_PROXY` (`VINK_PROD_OPENAI_PROXY` / `VINK_TEST_OPENAI_PROXY`) | Chỉ worker | Proxy CONNECT `http://host:port`. Rỗng là đi thẳng |
+| `VINK_OPENAI_PROXY` (`VINK_PROD_OPENAI_PROXY` / `VINK_TEST_OPENAI_PROXY`) | Chỉ worker | Proxy CONNECT `http://host:port`. Bắt buộc cho profile production, kể cả Compose test. Chỉ local mới được đi thẳng |
 
-**Bật ở máy local:** lưu khóa vào tệp ngoài repo, `chmod 600`, đặt hai biến đầu cho App và worker.
+**Bật ở máy local:** lưu khóa ngoài repo với mode `0600`. Đặt evaluator cho cả hai tiến trình và đường dẫn khóa riêng cho worker.
 
 **Bật trên production:** mạng `vink-prod-db` của worker là `--internal --disable-dns`, không ra
 Internet. Các bước dưới đây chưa chạy trên host.
@@ -239,7 +245,10 @@ Internet. Các bước dưới đây chưa chạy trên host.
 4. Gửi một bài thử. Vink Admin phải báo OpenAI omni-moderation và lịch sử ghi nguồn AI.
 
 Đổi khóa thì thay tệp rồi tạo lại container worker. Quay lui: đặt `mock` hoặc `manual` rồi tạo lại
-App và worker. Job còn mở theo evaluator mới, quyết định cũ giữ nguyên. Không quét lại bài mock đã duyệt.
+App và worker. App ghim đường OpenAI trong `scenario` khi nhận yêu cầu công khai. Job cũ của mock không gửi ra ngoài.
+Khi đổi giữa OpenAI và mock, job không khớp chuyển người duyệt. Job OpenAI mất xác nhận sau khi
+nhận lease cũng chuyển người. Worker chỉ gửi lại khi giao dịch đã tạo job thử lại với ID khác.
+Quyết định cũ giữ nguyên. Không quét lại bài mock đã duyệt.
 
 ## 4. HTTP API (`no-store`)
 

@@ -4638,6 +4638,7 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "tower-service",
  "tracing",
  "uuid",
  "vink-app-core",

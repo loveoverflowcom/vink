@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use crate::application::ports::StoreError;
 use crate::domain::moderation::WorkEvaluatorAnswer;
+use crate::domain::moderation::automation::EvaluatorReadiness;
 pub use crate::evaluation_settings::{EvaluationSettings, Evaluator};
 use crate::openai_moderation::{self, OpenAiModeration};
 use crate::persistence::evaluation::{
@@ -100,6 +101,9 @@ impl EvaluationWorker {
         settings: &EvaluationSettings,
         openai: Option<&OpenAiModeration>,
     ) -> Result<Option<JobOutcome>, StoreError> {
+        if !settings.enabled {
+            return Ok(None);
+        }
         let lease = i64::try_from(settings.lease_duration.as_secs().max(1)).unwrap_or(30);
         let Some(claim) = claim_job(pool, worker_id, lease, settings.default_scenario()).await?
         else {
@@ -147,13 +151,21 @@ impl EvaluationWorker {
         let Some(openai) = openai else {
             return Ok(None);
         };
-        if claim.exceeded_attempt_budget() {
+        // A lost acknowledgement may hide a flagged answer. Only a committed
+        // retry (new job id) can send again. Reclaims go to a person.
+        if claim.exceeded_attempt_budget()
+            || claim.claim_generation != 1
+            || claim.scenario.as_deref() != Some(EvaluatorReadiness::OpenAiUnqualified.routing())
+        {
             return Ok(None);
         }
-        let Some(text) = submitted_text(pool, worker_id, claim).await? else {
-            return Ok(None);
-        };
-        Ok(Some(openai.moderate(claim.id, &text).await))
+        Ok(Some(
+            openai
+                .moderate(claim.id, async {
+                    submitted_text(pool, worker_id, claim).await.ok().flatten()
+                })
+                .await,
+        ))
     }
 
     /// Supervised loop for a tokio task.
