@@ -867,6 +867,524 @@
       "entry": "field.form"
     }
   ],
+  "retained_css": {
+    "apps/vink-web/style/vink.css": [
+      {
+        "owner": "apps/vink-web/src/account.rs",
+        "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
+        "families": "#account-session #page-account #page-account-management #saved-heading .vk-account .vk-account-hero .vk-account-management-lead .vk-account-session .vk-account-setting-badge .vk-account-setting-chevron .vk-account-setting-detail .vk-account-setting-label .vk-account-setting-link .vk-account-setting-link--danger .vk-account-setting-row .vk-account-setting-row--unsupported .vk-account-settings .vk-account-settings-enter .vk-account-settings__list .vk-account-settings__list--danger .vk-account-status .vk-appearance-card .vk-auth-entry .vk-auth-exit .vk-muted"
+      },
+      {
+        "owner": "apps/vink-web/src/account/forms.rs",
+        "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
+        "families": "#pen-name-form .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-reader-auth-lead"
+      },
+      {
+        "owner": "apps/vink-web/src/account/forms/deletion.rs",
+        "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
+        "families": ".vk-account-setting"
+      },
+      {
+        "owner": "apps/vink-web/src/account/forms/email.rs",
+        "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
+        "families": "#account-email #password-register #password-register-submit #registration-resend-note #registration-verify #registration-verify-submit .vk-account-email-value .vk-account-setting-badge--verified .vk-account-setting-value .vk-code-row .vk-registration-reverify .vk-registration-reverify__email .vk-registration-reverify__lead .vk-registration-reverify__title"
+      },
+      {
+        "owner": "apps/vink-web/src/appearance.rs",
+        "reason": "Cỡ chữ gốc và icon theo thiết lập giao diện.",
+        "families": ".vk-account-avatar .vk-appearance-region .vk-appearance-row .vk-nav-account-avatar"
+      },
+      {
+        "owner": "apps/vink-web/src/document.rs",
+        "reason": "Prose và đoạn văn sinh từ nội dung, kể cả khi in.",
+        "families": ".vk-block .vk-doc-chunk .vk-document"
+      },
+      {
+        "owner": "apps/vink-web/src/document/markdown.rs",
+        "reason": "Prose và đoạn văn sinh từ nội dung, kể cả khi in.",
+        "families": ".vk-comment-markdown .vk-markdown .vk-markdown__image .vk-markdown__literal"
+      },
+      {
+        "owner": "apps/vink-web/src/editor.rs",
+        "reason": "CodeMirror sinh DOM khi Rust mount EditorHandle.",
+        "families": ".cm-content .cm-editor .cm-focused .cm-line .cm-scroller .vk-editor-body"
+      },
+      {
+        "owner": "apps/vink-web/src/lib.rs",
+        "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
+        "families": ".vk-main"
+      },
+      {
+        "owner": "apps/vink-web/src/notifications/destinations.rs",
+        "reason": "Trạng thái đọc và bố cục mục thông báo.",
+        "families": "#work-endorsers .vk-notif-decision__chips .vk-notif-decision__panel .vk-notif-decision__reason .vk-notif-endorser-total .vk-notif-endorsers .vk-reader-count"
+      },
+      {
+        "owner": "apps/vink-web/src/notifications/device.rs",
+        "reason": "Trạng thái đọc và bố cục mục thông báo.",
+        "families": "#device-push-recheck .vk-notif-device .vk-notif-device__guide .vk-notif-device__settings .vk-notif-device__status .vk-notif-device__title"
+      },
+      {
+        "owner": "apps/vink-web/src/notifications/inbox.rs",
+        "reason": "Trạng thái đọc và bố cục mục thông báo.",
+        "families": "#notification-read-all #notification-read-all-note .vk-notif-body .vk-notif-empty .vk-notif-header-row .vk-notif-loading .vk-notif-more .vk-notif-page__head .vk-notif-popover__foot .vk-notif-popover__head .vk-notif-popover__scroll .vk-notif-title .vk-notif-unread"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/author_discovery.rs",
+        "reason": "Kích thước hàng tác giả và nút theo dõi khi nhãn đổi.",
+        "families": ".vk-author-search__list .vk-author-search__notice .vk-author-search__results .vk-author-search__row .vk-author-search__scope-note"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/author_discovery/browser.rs",
+        "reason": "Kích thước hàng tác giả và nút theo dõi khi nhãn đổi.",
+        "families": ".vk-author-search__follow .vk-author-search__follow-sizer .vk-author-search__follow-status .vk-author-search__self"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/collections.rs",
+        "reason": "Lưới, thứ tự và điều khiển theo trạng thái bộ sưu tập.",
+        "families": ".vk-collections .vk-collections--page .vk-collections--region .vk-collections__actions .vk-collections__context .vk-collections__description .vk-collections__items .vk-collections__listing .vk-collections__listing-body .vk-collections__public-heading .vk-collections__title-row .vk-collections__work-link"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/collections/owner.rs",
+        "reason": "Lưới, thứ tự và điều khiển theo trạng thái bộ sưu tập.",
+        "families": ".vk-collections--desk"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/collections/owner/browser.rs",
+        "reason": "Lưới, thứ tự và điều khiển theo trạng thái bộ sưu tập.",
+        "families": "#collection-delete-dialog .vk-collections__choice .vk-collections__choice-text .vk-collections__detail .vk-collections__detail-description .vk-collections__detail-heading .vk-collections__detail-status .vk-collections__detail-tools .vk-collections__dialog-feedback .vk-collections__form .vk-collections__mark .vk-collections__owner-heading .vk-collections__review-chip .vk-collections__workspace"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/collections/owner/browser/members.rs",
+        "reason": "Lưới, thứ tự và điều khiển theo trạng thái bộ sưu tập.",
+        "families": "#collection-add-works .vk-collections__drag-note .vk-collections__grip .vk-collections__member .vk-collections__member--dragging .vk-collections__member-title .vk-collections__members-heading .vk-collections__order-notice .vk-collections__order-notice-host .vk-collections__pick .vk-collections__pick-empty .vk-collections__pick-feedback .vk-collections__pick-label .vk-collections__pick-list .vk-collections__pick-more .vk-collections__pick-state .vk-collections__pick-title .vk-collections__section"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/desk.rs",
+        "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
+        "families": "#create-draft-note #draft-title #editor-focus-toggle #editor-mobile-panel-toggle #editor-rail-expand #editor-rail-options #editor-rail-outline #editor-work-actions-toggle #format-convert-dialog #md-bold #md-heading-tool #md-italic #md-link #save #submission-body-errors #work-options-toggle #work-tags-query-toggle .vk-desk .vk-desk--editor .vk-desk--index .vk-desk-access .vk-desk-access--guest .vk-desk-create .vk-desk-create__format .vk-desk-create__label .vk-desk-heading .vk-desk-loading .vk-desk-loading__placeholder .vk-draft-action-content .vk-draft-action-icon .vk-editor .vk-editor-body__pending .vk-editor-glyph .vk-editor-heading__back .vk-editor-mobile-panel-btn .vk-editor-outline .vk-editor-outline__empty .vk-editor-outline__entry .vk-editor-outline__item--h2 .vk-editor-outline__item--sub .vk-editor-outline__item--title .vk-editor-outline__list .vk-editor-panel .vk-editor-panel__body .vk-editor-panel__drawer .vk-editor-panel__header .vk-editor-paper .vk-editor-paper__column .vk-editor-rail .vk-editor-tabs .vk-editor-title .vk-editor-topbar .vk-editor-topbar__left .vk-editor-topbar__right .vk-editor-work-actions .vk-editor-work-actions__danger .vk-editor-work-actions__detail .vk-editor-work-actions__info .vk-editor-work-actions__shortcuts .vk-editor-workspace .vk-field .vk-format-preview__source .vk-md-heading-menu .vk-md-heading-menu__entry .vk-md-toolbar .vk-save-slot .vk-save-slot__action .vk-save-slot__icon .vk-save-slot__readout .vk-save-status .vk-work-options__body"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/desk/works.rs",
+        "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
+        "families": "#draft-results #draft-scope #draft-search-help .vk-desk-heading__actions .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-search__clip .vk-draft-sort-help .vk-draft-tools .vk-drafts-region"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/desk_review.rs",
+        "reason": "Bố cục biên nhận, lịch sử duyệt và hành động khi văn bản dài.",
+        "families": "#desk-review #desk-review-content #desk-review-feedback #desk-review-history-toggle .vk-desk-review-action .vk-notif-decision .vk-notif-page .vk-review .vk-review-actions .vk-review-appeal .vk-review-chip .vk-review-field .vk-review-field__count .vk-review-history .vk-review-history__appeal .vk-review-history__count .vk-review-history__entries .vk-review-history__entry .vk-review-history__icon .vk-review-history__link .vk-review-history__time .vk-review-history__top .vk-review-message .vk-review-message__label .vk-review-message__text .vk-review-status .vk-review-step .vk-review-step__context .vk-review-step__heading .vk-review-step__help .vk-review-step__title .vk-review-tag .vk-review-work .vk-review-work__current .vk-review-work__row .vk-review-work__title .vk-review__appeal .vk-review__body .vk-review__chevron .vk-review__decided .vk-review__eyebrow .vk-review__heading .vk-review__note .vk-review__verdict"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discovery.rs",
+        "reason": "Lưới kết quả và trạng thái tìm kiếm theo breakpoint.",
+        "families": "#community-stream #discovery-search-dock #open-public-search #public-collection #public-results #ranking-growth-help-dialog #tag-picker .vk-applied-filter .vk-applied-filters__clear .vk-applied-tag .vk-applied-tag__context .vk-applied-tag__label .vk-applied-tag__note .vk-applied-tag__placeholder .vk-discovery .vk-discovery--following .vk-discovery--tag .vk-discovery-branch .vk-discovery-branch__clear .vk-discovery-branch__head .vk-discovery-branch__label .vk-discovery-catalog-error .vk-discovery-clear .vk-discovery-filter-form .vk-discovery-legacy .vk-discovery-limit .vk-discovery-mode-row .vk-discovery-option .vk-discovery-query-miss .vk-discovery-search-navigation .vk-discovery-sheet-footer .vk-discovery-toolbar .vk-discovery-tools .vk-explore .vk-explore-modes .vk-explore__heading .vk-explore__top .vk-public-list .vk-public-pagination .vk-public-row__byline .vk-public-row__card .vk-public-row__link .vk-public-row__main .vk-public-scope .vk-public-search .vk-ranking-context .vk-ranking-context__all .vk-ranking-context__summary .vk-ranking-controls .vk-reader-tag .vk-search-group-heading .vk-search-more .vk-search-scopes .vk-tag-dock .vk-tag-launcher .vk-tag-loading-card .vk-tag-recovery"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discovery/feed.rs",
+        "reason": "Lưới kết quả và trạng thái tìm kiếm theo breakpoint.",
+        "families": "#following-feed-heading"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discovery/feed/browser.rs",
+        "reason": "Lưới kết quả và trạng thái tìm kiếm theo breakpoint.",
+        "families": "#following-feed-empty-heading .vk-feed-content .vk-feed-no-follows"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discussion.rs",
+        "reason": "Bố cục luồng, nháp, phản hồi và trạng thái theo quyền.",
+        "families": "#discussion-load-retry-note .vk-discussion .vk-discussion-closed-actions .vk-discussion-composer .vk-discussion-composer-context .vk-discussion-composer-heading .vk-discussion-copy-status .vk-discussion-delivery .vk-discussion-delivery-slot .vk-discussion-delivery__context .vk-discussion-delivery__head .vk-discussion-draft-recovery__title .vk-discussion-draft-text .vk-discussion-empty .vk-discussion-empty__mark .vk-discussion-fixture-note .vk-discussion-head .vk-discussion-inline-error .vk-discussion-live .vk-discussion-load .vk-discussion-load-error .vk-discussion-mode .vk-discussion-mode-action .vk-discussion-mode__detail .vk-discussion-mode__status .vk-discussion-own .vk-discussion-own-body .vk-discussion-own-card .vk-discussion-own-card__meta .vk-discussion-own-chip .vk-discussion-own-head .vk-discussion-own-head__note .vk-discussion-own-rejection .vk-discussion-own-rejection__label .vk-discussion-pagination .vk-discussion-public-head .vk-discussion-readonly-notice .vk-discussion-recovered .vk-discussion-recovered__head .vk-discussion-reply-composer .vk-discussion-reply-kept .vk-discussion-root .vk-discussion-state-card .vk-discussion-state-card__body .vk-discussion-target-lost .vk-discussion-target-lost__actions .vk-discussion-target-lost__head"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discussion/auth.rs",
+        "reason": "Bố cục luồng, nháp, phản hồi và trạng thái theo quyền.",
+        "families": "#reader-auth .vk-reader-auth .vk-reader-auth-bar"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discussion/compact.rs",
+        "reason": "Bố cục luồng, nháp, phản hồi và trạng thái theo quyền.",
+        "families": ".vk-comment-cancel .vk-comment-editor .vk-comment-format .vk-comment-hint .vk-comment-native .vk-comment-toolbar .vk-compact-field"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/endorsement.rs",
+        "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
+        "families": ".vk-notif-note"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/follow.rs",
+        "reason": "Trạng thái quan hệ và action thay đổi theo phiên.",
+        "families": "#follow-sign-in #profile-following-visibility-indicator #rel-back-profile #relationship-private .vk-author-bio .vk-author-identity .vk-author-identity__name .vk-author-identity__name-row .vk-author-identity__top .vk-author-social .vk-author-social__facts .vk-follow-mutual .vk-follow-region .vk-profile-metric__label .vk-profile-metric__number .vk-profile-metric__value .vk-profile-relationships .vk-profile-surface .vk-rel-append-error .vk-rel-direction .vk-rel-direction__count .vk-rel-directions .vk-rel-header .vk-rel-header__identity .vk-rel-item .vk-rel-label .vk-rel-list .vk-rel-page--results .vk-rel-pagination .vk-rel-stat .vk-rel-wrapper .vk-state-page .vk-state-slot"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/follow/browser.rs",
+        "reason": "Trạng thái quan hệ và action thay đổi theo phiên.",
+        "families": "#follow-action #follow-action-note #follow-status #own-profile-edit-link .vk-follow-actions .vk-follow-controls .vk-follow-label .vk-follow-label__state .vk-follow-label__unfollow"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/handle.rs",
+        "reason": "Hồ sơ công khai, tên dài và thẻ tác phẩm ở cột hẹp.",
+        "families": "#profile-unavailable .vk-author-public .vk-author-seal .vk-author-works .vk-brand .vk-brand__lockup .vk-feed-date .vk-profile-empty .vk-profile-section .vk-profile-section__heading .vk-profile-work .vk-profile-work__excerpt .vk-profile-work__excerpt--lines .vk-profile-work__link .vk-profile-work__meta .vk-profile-work__title .vk-public-row__excerpt .vk-public-row__eyebrow .vk-public-row__tag .vk-public-row__title"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/me.rs",
+        "reason": "Nhóm liên kết và khoảng cách của trang Tôi theo chiều rộng.",
+        "families": "#me .vk-me"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/mod.rs",
+        "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
+        "families": "#reader-return .vk-public-row .vk-reader-endorsement .vk-reader-page .vk-reader__header"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/profile.rs",
+        "reason": "Nhãn trường, vùng nhập và trạng thái hiển thị hồ sơ.",
+        "families": "#settings-link .vk-account-link"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/profile/browser.rs",
+        "reason": "Nhãn trường, vùng nhập và trạng thái hiển thị hồ sơ.",
+        "families": "#quyen-rieng-tu .vk-profile-form .vk-profile-setting-row .vk-profile-setting-row--static .vk-profile-setting-row__value .vk-profile-settings-list"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/profile/browser/avatar.rs",
+        "reason": "Lưới ảnh, chọn, focus và dialog thích ứng.",
+        "families": "#avatar-conflict #avatar-entry #avatar-filters #avatar-grid #avatar-picker #avatar-picker-actions #avatar-picker-scroll #avatar-picker-title #avatar-preview #avatar-saved .vk-avatar-conflict__actions .vk-avatar-conflict__comparison .vk-avatar-filters .vk-avatar-filters__nudge .vk-avatar-picker-unavailable .vk-avatar-preview__meta .vk-avatar-preview__name .vk-avatar-save-feedback .vk-avatar-skeleton .vk-avatar-tile__check .vk-profile-avatar-current .vk-profile-avatar-hero .vk-profile-avatar-hero__entry .vk-profile-avatar-hero__image .vk-profile-avatar-hero__meta"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/profile/browser/read.rs",
+        "reason": "Nhãn trường, vùng nhập và trạng thái hiển thị hồ sơ.",
+        "families": ".vk-account-handle .vk-account-profile-note"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/publication.rs",
+        "reason": "Bố cục gửi duyệt, trạng thái và thông báo lỗi.",
+        "families": "#submission-summary .vk-publication .vk-publication__actions .vk-publication__live .vk-publication__status"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/reputation.rs",
+        "reason": "Bảng điểm, chỉ báo và hộp giải thích theo kích thước màn hình.",
+        "families": "#profile-an-help-dialog .vk-profile-score .vk-profile-score__actions .vk-profile-score__failure .vk-profile-score__label .vk-profile-score__ranking"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/reputation/board.rs",
+        "reason": "Bảng điểm, chỉ báo và hộp giải thích theo kích thước màn hình.",
+        "families": ".vk-rep-board .vk-rep-board__state .vk-rep-sentinel"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
+        "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
+        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__handle .vk-saved-byline__text .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__event .vk-saved-row__event-label .vk-saved-row__meta .vk-saved-row__neutral .vk-saved-skeleton"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
+        "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
+        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-head .vk-library-list .vk-library-meta .vk-library-time"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/submitted_revision.rs",
+        "reason": "Banner bản gửi và dòng thao tác khi nhãn xuống hàng.",
+        "families": "#submitted-back .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/work_info.rs",
+        "reason": "Ghi chú và khôi phục trong bảng thông tin tác phẩm.",
+        "families": ".vk-editor-recovery .vk-notice__actions .vk-work-info__status"
+      },
+      {
+        "owner": "apps/vink-web/src/shell.rs",
+        "reason": "Điều hướng theo breakpoint, lớp phủ và khoảng trống của shell.",
+        "families": "#bottom-navigation #navigation #shell .vk-notif-popover .vk-notif-text-probe .vk-rail-modal"
+      },
+      {
+        "owner": "apps/vink-web/src/ui/empty_state.rs",
+        "reason": "Minh họa và hành động của trạng thái trống ở vùng hẹp.",
+        "families": ".vk-empty-state .vk-empty-state--compact .vk-empty-state--region .vk-empty-state__actions .vk-empty-state__art .vk-empty-state__icon .vk-empty-state__message .vk-empty-state__text .vk-empty-state__title .vk-read-failure .vk-read-failure-inline"
+      },
+      {
+        "owner": "apps/vink-web/src/ui/mod.rs",
+        "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
+        "families": ".vk-pending-read .vk-refresh-progress"
+      },
+      {
+        "owner": "apps/vink-web/src/ui/search_dock.rs",
+        "reason": "Vị trí mở và đóng thanh tìm kiếm của trang.",
+        "families": ".vk-search-close .vk-search-launcher"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/action.rs",
+        "reason": "Trạng thái nút, vòng focus và vùng nhấn dùng chung.",
+        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--filled .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/feedback.rs",
+        "reason": "Dialog, lớp phủ, trạng thái và chuyển động phản hồi.",
+        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-dialog .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__header-action .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge__bar .vk-ui-skeleton .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__text"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/field.rs",
+        "reason": "Control native, placeholder, nhãn và trạng thái validation.",
+        "families": ".vk-ui-choice__input .vk-ui-choice__label .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__control .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__query .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target .vk-ui-select"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/media.rs",
+        "reason": "Tỉ lệ khung, kích thước và fallback ảnh theo vai trò.",
+        "families": ".vk-ui-avatar .vk-ui-byline .vk-ui-byline__identity .vk-ui-byline__name .vk-ui-icon .vk-ui-identity-handle .vk-ui-identity-name .vk-ui-moderator-badge"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/menu.rs",
+        "reason": "Neo menu, hit target và trạng thái mở.",
+        "families": ".vk-ui-menu .vk-ui-menu__trigger"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/navigation.rs",
+        "reason": "Bố cục rail, tooltip và focus khi đổi breakpoint.",
+        "families": ".vk-ui-bottom-nav .vk-ui-nav-item .vk-ui-nav-item__label .vk-ui-rail .vk-ui-scaffold .vk-ui-scaffold__content"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/notification.rs",
+        "reason": "Hình dạng badge và kích thước chỉ báo.",
+        "families": ".vk-ui-shape-mark"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/support.rs",
+        "reason": "Trợ giúp, tooltip và nội dung mở rộng theo focus.",
+        "families": ".vk-ui-plain-tooltip .vk-ui-plain-tooltip__text"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/text.rs",
+        "reason": "Kiểu chữ và tone ghép theo enum của Text.",
+        "families": ".vk-ui-heading"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/toggle.rs",
+        "reason": "Trạng thái chọn, focus và nhãn của điều khiển.",
+        "families": ".vk-ui-toggle .vk-ui-toggle__control .vk-ui-toggle__count .vk-ui-toggle__feedback .vk-ui-toggle__split"
+      },
+      {
+        "owner": "packages/ui-system/patterns/leptos/src/lib.rs",
+        "reason": "Kiểu và trạng thái con của component dùng chung giữa các host.",
+        "families": ".vk-action-pair .vk-action-pair__placeholder .vk-discussion-reply-lane .vk-endorsement .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-save"
+      },
+      {
+        "owner": "packages/ui-system/patterns/leptos/src/tags.rs",
+        "reason": "Bố cục chip và danh sách nhóm thẻ.",
+        "families": ".vk-tag-chip__body .vk-tag-themes__controls"
+      },
+      {
+        "owner": "packages/ui-system/patterns/leptos/src/timestamp.rs",
+        "reason": "Hiển thị chi tiết thời điểm theo trạng thái mở.",
+        "families": ".vk-time-disclosure"
+      },
+      {
+        "owner": "apps/vink-web/src/lib.rs",
+        "reason": "Reset của host và focus mặc định, không dùng Preflight.",
+        "families": "* *::before *::after html body a :focus-visible"
+      },
+      {
+        "owner": "apps/vink-web/src/appearance.rs",
+        "reason": "Cỡ chữ gốc và icon theo thiết lập giao diện.",
+        "families": ":root[data-text=\"150\"] :root[data-text=\"200\"] [data-appearance-icon=\"palette\"]"
+      },
+      {
+        "owner": "apps/vink-web/src/account.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-account-settings-enter"
+      },
+      {
+        "owner": "apps/vink-web/src/notifications/inbox.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-notif-appear"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/profile/browser/avatar.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-avatar-check-in"
+      }
+    ],
+    "packages/ui-system/leptos/style/vink-ui.css": [
+      {
+        "owner": "apps/vink-web/src/pages/desk.rs",
+        "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
+        "families": ".vk-ui-type-page-title"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/action.rs",
+        "reason": "Trạng thái nút, vòng focus và vùng nhấn dùng chung.",
+        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--danger .vk-ui-button--danger-text .vk-ui-button--outlined .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button .vk-ui-link--standalone"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/feedback.rs",
+        "reason": "Dialog, lớp phủ, trạng thái và chuyển động phản hồi.",
+        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-arc__track .vk-ui-dialog .vk-ui-dialog--large .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__icon .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__label .vk-ui-edge__track .vk-ui-notice .vk-ui-panel .vk-ui-panel__actions .vk-ui-panel__code .vk-ui-panel__message .vk-ui-panel__symbol .vk-ui-region .vk-ui-region__progress .vk-ui-region__skeleton .vk-ui-region__unlawful .vk-ui-skeleton .vk-ui-skeleton--block .vk-ui-skeleton--text .vk-ui-skeleton__avatar .vk-ui-skeleton__line .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__action .vk-ui-snackbar__close .vk-ui-snackbar__text"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/field.rs",
+        "reason": "Control native, placeholder, nhãn và trạng thái validation.",
+        "families": ".vk-ui-choice .vk-ui-choice--switch .vk-ui-choice__input .vk-ui-choice__state .vk-ui-choice__target .vk-ui-field .vk-ui-field--auth .vk-ui-field--floating .vk-ui-field--underline .vk-ui-field__control .vk-ui-field__control--select .vk-ui-field__error .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-field__reveal .vk-ui-group .vk-ui-group--segmented .vk-ui-group__note .vk-ui-input .vk-ui-input--area .vk-ui-input--grow .vk-ui-link .vk-ui-otp__indicators .vk-ui-search .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__query .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__icon .vk-ui-segmented__target .vk-ui-select .vk-ui-select--icon-tonal .vk-ui-select--underline .vk-ui-visually-hidden"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/layout.rs",
+        "reason": "Biến thể kích thước, nền và khoảng cách theo container.",
+        "families": ".vk-ui-divider .vk-ui-grid .vk-ui-stack .vk-ui-surface .vk-ui-surface--container .vk-ui-surface--high .vk-ui-surface--highest .vk-ui-surface--low .vk-ui-surface--primary"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/media.rs",
+        "reason": "Tỉ lệ khung, kích thước và fallback ảnh theo vai trò.",
+        "families": ".vk-search-mark .vk-ui-avatar .vk-ui-avatar--feed .vk-ui-avatar--list .vk-ui-avatar--reader .vk-ui-avatar--sm .vk-ui-avatar--spotlight .vk-ui-avatar-group .vk-ui-avatar-group__more .vk-ui-avatar__image .vk-ui-avatar__initials .vk-ui-byline .vk-ui-byline__handle .vk-ui-byline__identity .vk-ui-byline__meta .vk-ui-byline__name .vk-ui-byline__person .vk-ui-byline__text .vk-ui-frame .vk-ui-frame--square .vk-ui-frame--wide .vk-ui-frame__fallback .vk-ui-frame__image .vk-ui-icon .vk-ui-icon--sm .vk-ui-identity-handle .vk-ui-identity-name .vk-ui-moderator-badge"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/menu.rs",
+        "reason": "Neo menu, hit target và trạng thái mở.",
+        "families": ".vk-ui-menu .vk-ui-menu__icon .vk-ui-menu__item .vk-ui-menu__label .vk-ui-menu__list .vk-ui-menu__separator"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/navigation.rs",
+        "reason": "Bố cục rail, tooltip và focus khi đổi breakpoint.",
+        "families": ".vk-ui-bottom-nav .vk-ui-nav-item .vk-ui-nav-item__badge .vk-ui-nav-item__indicator .vk-ui-nav-item__label .vk-ui-nav-utility .vk-ui-nav-utility--tonal .vk-ui-nav-utility__badge .vk-ui-rail .vk-ui-rail-collapse .vk-ui-rail-expand .vk-ui-rail-toggle .vk-ui-rail__account .vk-ui-rail__brand .vk-ui-rail__primary .vk-ui-scaffold .vk-ui-scaffold__content .vk-ui-skip-link .vk-ui-tooltip .vk-ui-top-bar"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/notification.rs",
+        "reason": "Hình dạng badge và kích thước chỉ báo.",
+        "families": ".vk-ui-badge .vk-ui-shape-mark .vk-ui-shape-mark--glyph .vk-ui-shape-mark__icon .vk-ui-shape-mark__shape"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/root.rs",
+        "reason": "Kiểu và trạng thái con của component dùng chung giữa các host.",
+        "families": ".vk-ui"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/stepper.rs",
+        "reason": "Nút tăng giảm và chỉ báo trong không gian hẹp.",
+        "families": ".vk-ui-compact-stepper .vk-ui-compact-stepper__mark"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/support.rs",
+        "reason": "Trợ giúp, tooltip và nội dung mở rộng theo focus.",
+        "families": ".vk-ui-plain-tooltip .vk-ui-plain-tooltip__text .vk-ui-plain-tooltip__text--compact .vk-ui-supporting-details .vk-ui-supporting-details__content"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/text.rs",
+        "reason": "Kiểu chữ và tone ghép theo enum của Text.",
+        "families": ".vk-ui-heading .vk-ui-text .vk-ui-tone-error .vk-ui-tone-muted .vk-ui-tone-primary .vk-ui-tone-warning .vk-ui-type-body .vk-ui-type-caption .vk-ui-type-code .vk-ui-type-display .vk-ui-type-headline .vk-ui-type-label .vk-ui-type-reading .vk-ui-type-title"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/toggle.rs",
+        "reason": "Trạng thái chọn, focus và nhãn của điều khiển.",
+        "families": ".vk-ui-toggle .vk-ui-toggle__control .vk-ui-toggle__count .vk-ui-toggle__feedback .vk-ui-toggle__glyph .vk-ui-toggle__label .vk-ui-toggle__mark .vk-ui-toggle__note-mark .vk-ui-toggle__outcome-link"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/feedback.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-ui-spin"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/feedback.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-ui-shimmer"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/feedback.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-ui-breathe"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/feedback.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-ui-slide"
+      }
+    ],
+    "apps/vink-preview/leptos/style/preview.css": [
+      {
+        "owner": "apps/vink-preview/leptos/src/components.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vkp-figure .vkp-form .vkp-form-probe .vkp-icon-cell .vkp-narrow .vkp-outline .vkp-row"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/discovery_reputation.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vk-rep-preview .vk-rep-preview__choices .vk-rep-preview__label .vk-rep-preview__search .vk-rep-preview__section"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/endorsement.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vkp-endorsement-replies"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/expressions.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vk-expression-art .vk-expression-attribution .vk-expression-fixture .vk-expression-grid .vk-expression-pilot .vk-expression-poem .vk-expression-status .vk-expression-unicode .vk-eyebrow .vk-muted .vk-scope"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/lib.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": "#specimen-scope .is-moved .vkp-brand .vkp-choice .vkp-contrast .vkp-control .vkp-controls .vkp-density .vkp-effective .vkp-entries .vkp-facts .vkp-frame .vkp-h .vkp-header .vkp-inspector .vkp-log .vkp-loop .vkp-meta .vkp-motion .vkp-mover .vkp-nav .vkp-nested .vkp-nested__pane .vkp-note .vkp-page .vkp-radii .vkp-radius .vkp-scenarios .vkp-scope .vkp-search .vkp-space .vkp-spaces .vkp-specimen__head .vkp-stage .vkp-swatch .vkp-swatch__sample .vkp-swatches .vkp-track .vkp-type .vkp-type__meta .vkp-type__sample .vkp-workbench"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/navigation.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vkp-nav-brand .vkp-rail-only .vkp-shell-frame .vkp-shell-main .vkp-shell-meta .vkp-shell-viewport .vkp-topbar-sample"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/notifications.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vk-notif-preview-inbox .vk-notif-preview-rail"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/screens.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vkp-screen-grid"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/states.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".vkp-edge .vkp-playground-bar .vkp-works"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/taxonomy_playground.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": ".taxonomy-playground"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/writing_history.rs",
+        "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
+        "families": "#history-scenario .vkp-history-editor .vkp-writing-focus"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/action.rs",
+        "reason": "Trạng thái nút, vòng focus và vùng nhấn dùng chung.",
+        "families": ".vk-ui-action .vk-ui-button__label"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/field.rs",
+        "reason": "Control native, placeholder, nhãn và trạng thái validation.",
+        "families": ".vk-ui-field .vk-ui-search__shell"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/layout.rs",
+        "reason": "Biến thể kích thước, nền và khoảng cách theo container.",
+        "families": ".vk-ui-surface"
+      },
+      {
+        "owner": "packages/ui-system/leptos/src/navigation.rs",
+        "reason": "Bố cục rail, tooltip và focus khi đổi breakpoint.",
+        "families": ".vk-ui-rail .vk-ui-top-bar"
+      },
+      {
+        "owner": "packages/ui-system/patterns/leptos/src/lib.rs",
+        "reason": "Kiểu và trạng thái con của component dùng chung giữa các host.",
+        "families": ".vk-editor-toolbar"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/lib.rs",
+        "reason": "Reset của host và focus mặc định, không dùng Preflight.",
+        "families": "* *::before *::after html body"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/lib.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vkp-spin"
+      }
+    ]
+  },
   "style_exceptions": [
     {
       "path": "packages/ui-system/patterns/leptos/patterns.css",

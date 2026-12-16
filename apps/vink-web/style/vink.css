@@ -651,15 +651,6 @@ a {
   margin: 0;
 }
 
-.vk-eyebrow {
-  margin: 0 0 var(--vk-space-2);
-  color: var(--vk-primary);
-  font-weight: var(--vk-type-label-weight);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: var(--vk-type-caption-size);
-}
-
 .vk-muted {
   color: var(--vk-on-surface-variant);
 }
@@ -784,7 +775,6 @@ a {
 .vk-discussion-draft-text[data-selected="true"], .vk-discussion-draft-text:focus-visible { outline-color: var(--vk-primary); }
 .vk-discussion-composer { display: grid; gap: var(--vk-space-2); min-width: 0; }
 .vk-discussion-mode > p, .vk-discussion-composer > p, .vk-discussion-root > p, .vk-discussion-reply-composer > p { margin: 0; }
-.vk-discussion-closed-banner,
 .vk-discussion-target-lost {
   display: grid;
   gap: var(--vk-space-2);
@@ -792,16 +782,6 @@ a {
   border-radius: var(--vk-radius-lg);
   min-width: 0;
 }
-.vk-discussion-closed-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: var(--vk-surface-container-highest);
-  color: var(--vk-on-surface);
-}
-.vk-discussion-closed-banner > .vk-ui-icon { flex-shrink: 0; margin-block-start: 2px; }
-.vk-discussion-closed-banner strong { display: block; font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight); }
-.vk-discussion-closed-banner p,
 .vk-discussion-target-lost p { margin: 2px 0 0; font-size: var(--vk-type-caption-size); overflow-wrap: anywhere; }
 .vk-discussion-closed-actions {
   display: flex;
@@ -2178,10 +2158,6 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--vk-space-2);
-}
-
-.vk-field__label {
-  font-weight: var(--vk-type-label-weight);
 }
 
 /* CodeMirror host shell. Rules targeting the injected editor live in the unlayered Web entry. */
@@ -4115,12 +4091,9 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 /* At large text sizes a single title word or action must not size the grid track. */
 #desk-review-content { grid-template-columns: minmax(0, 1fr); }
 .vk-notif-decision__panel p { margin: 0; }
-.vk-notif-decision__chips,
-.vk-notif-decision__actions { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); }
-.vk-notif-decision__actions:empty { display: none; }
+.vk-notif-decision__chips { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); }
 .vk-notif-decision__reason { padding: var(--vk-space-4); background: var(--vk-surface-container); }
 .vk-notif-decision__reason > .vk-ui-heading { margin-block: 0 var(--vk-space-2); font-size: var(--vk-type-title-size); }
-.vk-notif-unread--attention { background: var(--vk-tertiary); color: var(--vk-on-tertiary); }
 #work-endorsers {
   inline-size: min(30rem, calc(100% - 2 * var(--vk-overlay-margin)));
   background: var(--vk-surface-container);
@@ -4452,7 +4425,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   margin-block: var(--vk-space-3);
 }
 .vk-collections__description { white-space: pre-wrap; color: var(--vk-on-surface-variant); }
-.vk-collections__actions, .vk-collections__picker-row {
+.vk-collections__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4463,7 +4436,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   max-inline-size: 100%;
 }
 .vk-collections__listing, .vk-collections__work-link,
-.vk-collections__member, .vk-collections__picker-row {
+.vk-collections__member {
   border-radius: var(--vk-radius-control-48);
   background: var(--vk-surface-container-low);
   padding: var(--vk-space-2) var(--vk-space-3);
@@ -4640,7 +4613,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   min-block-size: var(--vk-size-hit-target);
   color: inherit;
 }
-.vk-collections__picker-row { justify-content: space-between; }
 .vk-collections__detail ol.vk-collections__items { container: vk-collection-members / inline-size; }
 @container vk-collection-members (max-width: 12rem) {
   .vk-collections__member { grid-template-columns: auto 1fr; }
@@ -5194,7 +5166,4 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   @keyframes vk-avatar-check-in {
     from { opacity: 0; transform: scale(0.8); }
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .vk-avatar-preview__cookie[data-turned="true"] { transform: none; }
 }
