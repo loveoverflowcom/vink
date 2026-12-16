@@ -1,4 +1,4 @@
-//! `/thanh-vien/:principal_id/ghe-cuoi`: dedicated multi-step flow for revoking the last
+//! `/members/:principal_id/last-seat`: dedicated multi-step flow for revoking the last
 //! Admin seat (`Step::Consequence` -> `Step::Credentials` -> `Step::Code`), bound to the
 //! active Staff session and current seat holder set.
 
@@ -200,9 +200,9 @@ pub fn LastSeatPage() -> impl IntoView {
             password.set(String::new());
             code.set(String::new());
             if !pid.is_empty() {
-                navigate(&format!("/thanh-vien/{pid}"), Default::default());
+                navigate(&format!("/members/{pid}"), Default::default());
             } else {
-                navigate("/thanh-vien", Default::default());
+                navigate("/members", Default::default());
             }
         }
     });
@@ -233,7 +233,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                 .into(),
                         )));
                         if !pid.is_empty() {
-                            nav(&format!("/thanh-vien/{pid}"), Default::default());
+                            nav(&format!("/members/{pid}"), Default::default());
                         }
                     }
                     Err(err) => {

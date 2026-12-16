@@ -1,4 +1,4 @@
-//! `/he-thong/thong-ke` (#1030): the site-wide figures of `GET /staff/analytics/overview`.
+//! `/system/analytics` (#1030): the site-wide figures of `GET /staff/analytics/overview`.
 //!
 //! Layout: [LayoutSpec Thống kê](../../../../docs/domains/moderation/admin-layout-spec.md). One
 //! column of blocks; inside a block the figures wrap as tiles. A tile writes a number only when
@@ -72,7 +72,7 @@ pub fn AnalyticsPage() -> impl IntoView {
     view! {
         <section id="analytics-page" class="vk-admin-page" aria-labelledby="admin-page-title">
             <header id="analytics-header" class="vk-admin-page__header">
-                <p><a class="vk-ui-link" id="analytics-back" href="/he-thong">"← Hệ thống"</a></p>
+                <p><a class="vk-ui-link" id="analytics-back" href="/system">"← Hệ thống"</a></p>
                 <div id="analytics-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Thống kê"</Heading>
                 </div>

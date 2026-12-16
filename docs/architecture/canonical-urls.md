@@ -144,6 +144,12 @@ không nằm trong router Product Web.
 | `/he-thong/nhat-ky` | `/system/audit-log` |
 | `/he-thong/thong-ke` | `/system/analytics` |
 
+Host kiểm thử Staff đối chiếu 15 dòng trong [fixture](canonical-urls-fixtures.json).
+GET/HEAD của bookmark cũ trả 301 trực tiếp trước SPA, giữ nguyên UUID và hai lane riêng.
+Chỉ giữ `q` và `cursor` đơn trị, không rỗng và không có ký tự điều khiển. Không chuyển tiếp `next`.
+Đây là chính sách tương thích của host kiểm thử, không thay bộ lọc hay quyền API.
+Đối chiếu [runbook](../../infra/production/admin-edge.md) trước khi chuẩn bị candidate.
+
 ## F · Liên kết sâu trên Mobile (PR 4 · `#1126`)
 
 - Android App Links và iOS Universal Links chỉ nhận HTTPS trên host chuẩn `vink.forum` cho Reader

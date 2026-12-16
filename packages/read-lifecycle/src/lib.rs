@@ -147,7 +147,7 @@ mod tests {
     }
 
     /// CHOICE-01 matrix: the flight rule both callers rely on. Product Web uses every row
-    /// (refresh joins a running head, a head supersedes an append). Vink Admin `/thanh-vien`
+    /// (refresh joins a running head, a head supersedes an append). Vink Admin `/members`
     /// uses head-after-`change_scope` (search), append-on-idle and the blocked rows (one read at
     /// a time); it never issues a head without changing scope first.
     #[test]

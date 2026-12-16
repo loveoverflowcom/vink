@@ -1,4 +1,4 @@
-//! `/phan-hoi/tai-khoan/:report_id` and `/phan-hoi/bao-cao/:report_id`: one report read from
+//! `/feedback/accounts/:report_id` and `/feedback/escalated/:report_id`: one report read from
 //! its own lane, its history, the Moderator's escalation reason and the Admin resolution.
 //!
 //! R2 08/09/14: evidence cards + history timeline alongside an inline conclusion card.
@@ -33,8 +33,8 @@ use crate::moderation::state::{InFlightGuard, MAX_DECISION_REASON, decision_reas
 
 fn lane_from_segment(segment: &str) -> Option<ReportLane> {
     match segment {
-        "tai-khoan" => Some(ReportLane::Feedback),
-        "bao-cao" => Some(ReportLane::Escalated),
+        "accounts" => Some(ReportLane::Feedback),
+        "escalated" => Some(ReportLane::Escalated),
         _ => None,
     }
 }
@@ -371,7 +371,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 store.clear_return_restore();
             }
             store.select_tab(tab);
-            navigate.with_value(|nav| nav("/phan-hoi", Default::default()));
+            navigate.with_value(|nav| nav("/feedback", Default::default()));
         }
     };
 
@@ -598,8 +598,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let history = d.staff.history.clone();
                 let details = d.staff.details.clone();
                 let reporter = d.staff.reporter_id.clone();
-                let work_href = report.work_id.as_ref().map(|w| format!("/kiem-duyet/tac-pham/{w}"));
-                let comment_href = report.comment_id.as_ref().map(|c| format!("/kiem-duyet/nhan-xet/{c}"));
+                let work_href = report.work_id.as_ref().map(|w| format!("/moderation/works/{w}"));
+                let comment_href = report.comment_id.as_ref().map(|c| format!("/moderation/comments/{c}"));
                 let title = format!("{} · {}", kind_label(&report.kind), reason_label(&report.reason));
                 let (pill_kind, pill_label) = row_kind_pill(&report);
                 view! {

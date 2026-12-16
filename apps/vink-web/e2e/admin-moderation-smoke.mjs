@@ -163,11 +163,11 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   execFileSync(process.env.VINK_E2E_APP_BIN, ['moderator', 'appoint', principalMod, 'never', 'verify web #880 non-admin moderator'], { env: process.env, stdio: 'pipe' });
 
   await staff.viewport(1440, 900);
-  await staff.goto(origin + '/kiem-duyet');
+  await staff.goto(origin + '/moderation');
   await staffSignInFull(staff, admin1Account, ctx, 'staff1');
 
   await staff2.viewport(1440, 900);
-  await staff2.goto(origin + '/kiem-duyet');
+  await staff2.goto(origin + '/moderation');
   await staffSignInFull(staff2, admin2Account, ctx, 'staff2');
 
   // Ensure automation is paused so submitted works enter human review queues deterministically.
@@ -193,12 +193,12 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
 
   const staffWire = new Wire(staff);
   await staff.viewport(1440, 900);
-  await staff.goto(origin + '/kiem-duyet');
+  await staff.goto(origin + '/moderation');
   await staff.waitFor(
     "Boolean(document.querySelector('#automation-mode')) && Boolean(document.querySelector('#mod-tab-works')) && Boolean(document.querySelector('#mod-tab-comments')) && Boolean(document.querySelector('#mod-tab-appeals'))",
     'hub mounts with MOD-14 panel and three source tabs',
   );
-  await checkNoOverflow(staff, '/kiem-duyet', check);
+  await checkNoOverflow(staff, '/moderation', check);
   await captureR2(staff, 'hang-cho', [[1440, 920], [390, 1400]]);
 
   const hasScopeAndLookup = await staff.eval(`Boolean(document.querySelector('#mod-filter-scope')) && Boolean(document.querySelector('#mod-lookup-form')) &&
@@ -220,7 +220,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // Open caseA, verify snapshot & Back restoration to hub.
   await staff.click(`#mod-item-case-${caseA.id}`);
   await staff.waitFor(
-    `location.pathname === '/kiem-duyet/ca/${caseA.id}' && document.querySelector('#work-snapshot-body')?.textContent.includes('Khổ thơ kiểm duyệt hai')`,
+    `location.pathname === '/moderation/cases/${caseA.id}' && document.querySelector('#work-snapshot-body')?.textContent.includes('Khổ thơ kiểm duyệt hai')`,
     'work case detail loads snapshot text and title',
   );
   check(
@@ -231,7 +231,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
 
   await staff.eval('history.back()');
   await staff.waitFor(
-    `location.pathname === '/kiem-duyet' && document.querySelector('#mod-tab-works')?.getAttribute('aria-selected') === 'true' && document.activeElement?.id === 'mod-item-case-${caseA.id}'`,
+    `location.pathname === '/moderation' && document.querySelector('#mod-tab-works')?.getAttribute('aria-selected') === 'true' && document.activeElement?.id === 'mod-item-case-${caseA.id}'`,
     'Back from work case restores hub tab and row focus',
   );
   check(true, '#880 AC-01: Back restores queue tab and focused item');
@@ -239,9 +239,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // Unreachable 404 deep links show clean Vietnamese error state without crashing.
   const missingId = '00000000-0000-4000-8000-000000000099';
   for (const [subpath, errId] of [
-    [`/kiem-duyet/ca/${missingId}`, '#work-case-load-error'],
-    [`/kiem-duyet/phan-doi/${missingId}`, '#appeal-load-error'],
-    [`/kiem-duyet/nhan-xet/${missingId}`, '#comment-load-error'],
+    [`/moderation/cases/${missingId}`, '#work-case-load-error'],
+    [`/moderation/appeals/${missingId}`, '#appeal-load-error'],
+    [`/moderation/comments/${missingId}`, '#comment-load-error'],
   ]) {
     await staff.goto(origin + subpath);
     await staff.waitFor(`Boolean(document.querySelector(${JSON.stringify(errId)}))`, `404 deep link ${subpath} renders LoadErrorView`);
@@ -249,8 +249,8 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   check(true, '#880 AC-01: unreachable case/appeal/comment deep links handle 404 cleanly');
 
   // ---- AC-02: Real 409 lock contention, reload, takeover, note, release & conclude -----------
-  await staff.goto(origin + `/kiem-duyet/ca/${caseA.id}`);
-  await staff2.goto(origin + `/kiem-duyet/ca/${caseA.id}`);
+  await staff.goto(origin + `/moderation/cases/${caseA.id}`);
+  await staff2.goto(origin + `/moderation/cases/${caseA.id}`);
   await staff.waitFor(`Boolean(document.querySelector('#work-case-claim'))`, 'staff sees queued caseA at v1');
   await staff2.waitFor(`Boolean(document.querySelector('#work-case-claim'))`, 'staff2 sees queued caseA at v1');
 
@@ -301,7 +301,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await staff.click('#work-case-claim');
   await staff.waitFor(`Boolean(document.querySelector('#work-case-conclude'))`, 'staff reclaimed caseA (v6)');
   await captureR2(staff, 'ca-tac-pham', [[1440, 1240], [390, 2400]]);
-  await checkNoOverflow(staff, '/kiem-duyet/ca (claimed decision card)', check);
+  await checkNoOverflow(staff, '/moderation/cases (claimed decision card)', check);
 
   const concludeWire = new Wire(staff);
   const concludePath = `/api/v1/staff/moderation/works/cases/${caseA.id}/conclude`;
@@ -370,16 +370,16 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
 
   // Age staff session > 5m, open appeal from Appeals tab, reverse with 2FA step-up.
   check(ageStaffSessions(10) >= 1, '#880 AC-03: aged Staff session past 5m before appeal conclude');
-  await staff.goto(origin + '/kiem-duyet');
+  await staff.goto(origin + '/moderation');
   await staff.waitFor("Boolean(document.querySelector('#mod-tab-appeals'))", 'hub ready for appeals tab');
   await staff.click('#mod-tab-appeals');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-appeal-${appealB.id}'))`, 'appealB listed in Appeals tab');
   await staff.click(`#mod-item-appeal-${appealB.id}`);
   await staff.waitFor(
-    `location.pathname === '/kiem-duyet/phan-doi/${appealB.id}' && Boolean(document.querySelector('#appeal-reverse')) && document.querySelector('#appeal-snapshot-body')?.textContent.includes('Khổ thơ chờ từ chối')`,
+    `location.pathname === '/moderation/appeals/${appealB.id}' && Boolean(document.querySelector('#appeal-reverse')) && document.querySelector('#appeal-snapshot-body')?.textContent.includes('Khổ thơ chờ từ chối')`,
     'appeal detail opens with snapshot and Reverse button',
   );
-  await checkNoOverflow(staff, '/kiem-duyet/phan-doi/:appeal_id', check);
+  await checkNoOverflow(staff, '/moderation/appeals/:appeal_id', check);
 
   await staff.click('#appeal-reverse');
   await submitReasonDialog(staff, 'Admin đảo quyết định: cho phép công khai bản gửi.');
@@ -391,14 +391,14 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   const pubBResp = await fetch(`${base}/api/v1/works/${workB}/publication`);
   check(pubBResp.status === 200, '#880 AC-03: reversed appeal publishes workB publicly');
 
-  // Age session > 5m again, then perform proactive correction on /kiem-duyet/tac-pham/:workB.
+  // Age session > 5m again, then perform proactive correction on /moderation/works/:workB.
   check(ageStaffSessions(10) >= 1, '#880 AC-03: aged Staff session past 5m before proactive correction');
   await staff.click('#appeal-goto-work');
   await staff.waitFor(
-    `location.pathname === '/kiem-duyet/tac-pham/${workB}' && Boolean(document.getElementById('work-correct-reject-${revB}'))`,
+    `location.pathname === '/moderation/works/${workB}' && Boolean(document.getElementById('work-correct-reject-${revB}'))`,
     'workB detail shows proactive correction action on settled revision',
   );
-  await checkNoOverflow(staff, '/kiem-duyet/tac-pham/:work_id', check);
+  await checkNoOverflow(staff, '/moderation/works/:work_id', check);
   await staff.click(`#work-correct-reject-${revB}`);
   await submitReasonDialog(staff, 'Sửa sai chủ động #880: rút lại quyết định duyệt ở revision này.');
   await adminReauthDialog(staff, admin1Account, ctx);
@@ -414,7 +414,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // ---- AC-04: Work post-review unpublish (preserving author work) + Comment queue, A-12 deep
   //      link hide/OP-03 A restore, author-removed refusal, and MOD-12 self-recusal --------
   // Post-review unpublish on public workA:
-  await staff.goto(origin + `/kiem-duyet/tac-pham/${workA}`);
+  await staff.goto(origin + `/moderation/works/${workA}`);
   await staff.waitFor("Boolean(document.querySelector('#work-unpublish-btn'))", 'workA offers post-review unpublish');
   await staff.click('#work-unpublish-btn');
   await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.');
@@ -477,13 +477,13 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   const c3Id = c3Resp.body.comment_id;
 
   // Staff opens Comments tab -> clicks c1 -> approves.
-  await staff.goto(origin + '/kiem-duyet');
+  await staff.goto(origin + '/moderation');
   await staff.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'hub ready for comments tab');
   await staff.click('#mod-tab-comments');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-comment-${c1Id}'))`, 'c1 visible in Comments tab');
   await staff.click(`#mod-item-comment-${c1Id}`);
   await staff.waitFor(
-    `location.pathname === '/kiem-duyet/nhan-xet/${c1Id}' && Boolean(document.querySelector('#comment-approve')) && document.querySelector('#comment-body-text')?.textContent.includes('Nhận xét c1')`,
+    `location.pathname === '/moderation/comments/${c1Id}' && Boolean(document.querySelector('#comment-approve')) && document.querySelector('#comment-body-text')?.textContent.includes('Nhận xét c1')`,
     'c1 opens from comment queue with body and approve CTA',
   );
   await staff.click('#comment-approve');
@@ -493,12 +493,12 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   );
 
   // A-12 deep-link test: full page reload with empty queue cache still loads history + post-review -> hide -> OP-03 A restore!
-  await staff.goto(origin + `/kiem-duyet/nhan-xet/${c1Id}`);
+  await staff.goto(origin + `/moderation/comments/${c1Id}`);
   await staff.waitFor(
     `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && Boolean(document.querySelector('#comment-hide'))`,
     'A-12 deep-link reload resolves approved comment post-review',
   );
-  await checkNoOverflow(staff, '/kiem-duyet/nhan-xet/:comment_id', check);
+  await checkNoOverflow(staff, '/moderation/comments/:comment_id', check);
   await staff.click('#comment-hide');
   await submitReasonDialog(staff, 'Ẩn hậu kiểm thử OP-03 A.');
   await staff.waitFor(
@@ -525,7 +525,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   });
   const delC2 = await call(author, `/api/v1/works/${workC}/discussion/comments/${c2Id}`, { method: 'DELETE' });
   assert.equal(delC2.status, 200);
-  await staff.goto(origin + `/kiem-duyet/nhan-xet/${c2Id}`);
+  await staff.goto(origin + `/moderation/comments/${c2Id}`);
   await staff.waitFor(
     `Boolean(document.querySelector('#comment-op03-removed-notice')) && !document.querySelector('#comment-restore')`,
     'author-removed comment refuses restore under OP-03 A',
@@ -541,7 +541,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     !c3QueueStaff2.body.items.some((c) => c.comment_id === c3Id),
     '#880 AC-04: own pending comment is absent from staff2 comment queue (MOD-12)',
   );
-  await staff2.goto(origin + '/kiem-duyet');
+  await staff2.goto(origin + '/moderation');
   await staff2.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'staff2 hub ready for comments tab');
   await staff2.click('#mod-tab-comments');
   await staff2.waitFor(
@@ -553,7 +553,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     !(await staff2.eval(`Boolean(document.getElementById('mod-item-comment-${c3Id}'))`)),
     '#880 AC-04: staff2 Comments tab does not list own comment (MOD-12)',
   );
-  await staff.goto(origin + '/kiem-duyet');
+  await staff.goto(origin + '/moderation');
   await staff.waitFor("Boolean(document.querySelector('#mod-tab-comments'))", 'hub ready for c3 approval');
   await staff.click('#mod-tab-comments');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-comment-${c3Id}'))`, 'c3 visible in staff Comments tab');
@@ -561,7 +561,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await staff.waitFor(`Boolean(document.querySelector('#comment-approve'))`, 'c3 approve CTA for staff');
   await staff.click('#comment-approve');
   await staff.waitFor(`document.querySelector('#comment-status')?.textContent.includes('Đã duyệt')`, 'c3 approved by staff');
-  await staff2.goto(origin + `/kiem-duyet/nhan-xet/${c3Id}`);
+  await staff2.goto(origin + `/moderation/comments/${c3Id}`);
   await staff2.waitFor(
     `Boolean(document.querySelector('#comment-recused-notice')) && !document.querySelector('#comment-approve')`,
     'staff2 self-recusal notice shown and actions blocked on own comment (MOD-12)',

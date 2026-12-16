@@ -1,7 +1,7 @@
-//! Hệ thống (`/he-thong`, `/he-thong/nhat-ky`, #882; `/he-thong/thong-ke`, #1030): the Staff
+//! Hệ thống (`/system`, `/system/audit-log`, #882; `/system/analytics`, #1030): the Staff
 //! session, the operational facts the App lets an Admin see (`GET /staff/system/status`), the
 //! cross-case audit (`GET /staff/system/audit`) and the site-wide figures of Thống kê
-//! (`GET /staff/analytics/overview`). Plus [`AutomationPanel`], which `/kiem-duyet` shows.
+//! (`GET /staff/analytics/overview`). Plus [`AutomationPanel`], which `/moderation` shows.
 //!
 //! The audit store lives inside the signed-in shell, so ending the session, losing the seat or
 //! a session change drops every loaded row with it. Audit rows hold identifiers, kinds and

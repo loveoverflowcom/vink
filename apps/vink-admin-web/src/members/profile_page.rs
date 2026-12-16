@@ -1,4 +1,4 @@
-//! `/thanh-vien/:principal_id`: member profile with Moderator appointment (`ADM-01@r3`) and
+//! `/members/:principal_id`: member profile with Moderator appointment (`ADM-01@r3`) and
 //! Admin seat management — two independent decision surfaces backed by live Staff APIs.
 
 use leptos::prelude::*;
@@ -750,7 +750,7 @@ pub fn ProfilePage() -> impl IntoView {
         if store.can_history_back.get_untracked() && browser_back() {
             return;
         }
-        navigate.with_value(|nav| nav("/thanh-vien", Default::default()));
+        navigate.with_value(|nav| nav("/members", Default::default()));
     };
 
     view! {
@@ -1167,7 +1167,7 @@ pub fn ProfilePage() -> impl IntoView {
                                                         })
                                                         on_press=move |_| {
                                                             navigate.with_value(|nav| {
-                                                                nav(&format!("/thanh-vien/{target_last}/ghe-cuoi"), Default::default());
+                                                                nav(&format!("/members/{target_last}/last-seat"), Default::default());
                                                             });
                                                         }
                                                     >"Thu hồi ghế cuối…"</Button>

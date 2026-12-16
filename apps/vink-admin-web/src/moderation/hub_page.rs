@@ -1,4 +1,4 @@
-//! `/kiem-duyet`: MOD-14 automation control, per-source moderation queues (`Tác phẩm`,
+//! `/moderation`: MOD-14 automation control, per-source moderation queues (`Tác phẩm`,
 //! `Nhận xét`, `Phản đối`) with independent cursor pagination (CHOICE-01), in-page filter
 //! over loaded items, and direct lookup by ID.
 
@@ -235,10 +235,10 @@ pub fn ModerationHubPage() -> impl IntoView {
         lookup_err.set(None);
         let encoded = api::encode_query_component(&raw_id);
         let target = match lookup_kind.get_untracked().as_deref() {
-            Some("case") => format!("/kiem-duyet/ca/{encoded}"),
-            Some("comment") => format!("/kiem-duyet/nhan-xet/{encoded}"),
-            Some("appeal") => format!("/kiem-duyet/phan-doi/{encoded}"),
-            _ => format!("/kiem-duyet/tac-pham/{encoded}"),
+            Some("case") => format!("/moderation/cases/{encoded}"),
+            Some("comment") => format!("/moderation/comments/{encoded}"),
+            Some("appeal") => format!("/moderation/appeals/{encoded}"),
+            _ => format!("/moderation/works/{encoded}"),
         };
         navigate.with_value(|nav| nav(&target, Default::default()));
     };
@@ -343,7 +343,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                                         children=move |case: api::CaseSummary| {
                                             let case_id = case.id.clone();
                                             let case_id_click = case_id.clone();
-                                            let href = format!("/kiem-duyet/ca/{case_id}");
+                                            let href = format!("/moderation/cases/{case_id}");
                                             let link_id = format!("mod-item-case-{case_id}");
                                             let title = case
                                                 .title
@@ -395,7 +395,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                                         children=move |entry: api::CommentQueueEntry| {
                                             let cid = entry.comment_id.clone();
                                             let entry_click = entry.clone();
-                                            let href = format!("/kiem-duyet/nhan-xet/{cid}");
+                                            let href = format!("/moderation/comments/{cid}");
                                             let link_id = format!("mod-item-comment-{cid}");
                                             let title = entry
                                                 .work_title
@@ -448,7 +448,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                                         children=move |appeal: api::Appeal| {
                                             let aid = appeal.id.clone();
                                             let aid_click = aid.clone();
-                                            let href = format!("/kiem-duyet/phan-doi/{aid}");
+                                            let href = format!("/moderation/appeals/{aid}");
                                             let link_id = format!("mod-item-appeal-{aid}");
                                             let title = format!("Phản đối tác phẩm {}", short_id(&appeal.work_id));
                                             let reason_preview = appeal

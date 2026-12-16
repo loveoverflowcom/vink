@@ -12,11 +12,12 @@ trước khi dùng, không đoán command cho host chưa có.
 | App Web | [routes](../../../../apps/vink-web/src/lib.rs), [shell](../../../../apps/vink-web/src/shell.rs), [navigation](../../../../apps/vink-web/src/navigation.rs), [feature map](../../../../docs/engineering/feature-map.md) | Route thực, entry/click-path, selected destination, back/return context, guard, overlay và responsive |
 | Component/pattern | [UI system](../../../../packages/ui-system/README.md), [patterns](../../../../packages/ui-system/patterns/README.md), [components](../../../../packages/ui-system/shared/components.md), [states](../../../../packages/ui-system/shared/states.md), [navigation contract](../../../../packages/ui-system/shared/navigation.md) | API/source owner, trạng thái hỗ trợ, nơi dùng và khác biệt renderer có chủ đích |
 | Preview/recipe | [catalog](../../../../packages/ui-system/shared/preview-catalog.json), [Leptos preview](../../../../packages/ui-system/leptos/README.md), [CMP](../../../../packages/ui-system/cmp/README.md) | Catalog version, entry ID, scenario ID, renderer, scope/theme, inspector/event log; mẫu không có service authority |
+| Staff | [Admin](../../../../apps/vink-admin-web/README.md), [host](../../../../infra/production/admin-edge.md) | Host riêng, nhóm `/members`, `/moderation`, `/feedback`, `/system`, phiên, focus và fixture |
 | Tokens | [tokens.json](../../../../packages/ui-system/shared/tokens.json), [schema](../../../../packages/ui-system/shared/tokens.schema.json), [shared](../../../../packages/ui-system/shared/README.md) | Version/hash, alias/role, generated derivatives, overrides, effective values + đơn vị |
 
-Ở mốc trên, app có `/`, `/tac-pham/:id`, `/ban-viet`, `/ban-viet/:id`, `/toi` và
+Tra [bảng chuẩn](../../../../docs/architecture/canonical-urls.md) cho Product và Staff. Product có `/`, `/w/:id/:slug`, `/desk`, `/desk/:id`, `/me` và
 fallback. ID gợi ý: `explore.feed`, `reader.detail`, `desk.home`, `editor.draft`,
-`me.utility`. Khi chụp `/toi`, đối chiếu [Auth Web](../../../../docs/domains/accounts/web-authentication.md)
+`me.utility`. Khi chụp `/me`, đối chiếu [Auth Web](../../../../docs/domains/accounts/web-authentication.md)
 với chế độ Identity hoặc fixture đang chạy. Ghi route, trạng thái tài khoản và bằng chứng đúng
 với lần chụp đó trước khi cập nhật registry.
 

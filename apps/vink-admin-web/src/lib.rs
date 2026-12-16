@@ -328,12 +328,12 @@ fn Shell() -> impl IntoView {
         }
         if previous
             .as_ref()
-            .is_some_and(|old| old.ends_with("/ghe-cuoi"))
-            && !next.ends_with("/ghe-cuoi")
+            .is_some_and(|old| old.ends_with("/last-seat"))
+            && !next.ends_with("/last-seat")
         {
             store.close_last_seat_flow();
         }
-        if next == "/thanh-vien" {
+        if next == "/members" {
             mod_store.clear_return_restore();
             fb_store.clear_return_restore();
             if let Some((scroll_y, focus_pid)) = store.consume_return_restore() {
@@ -342,17 +342,17 @@ fn Shell() -> impl IntoView {
                 members::scroll_window_to_top();
                 focus_target("main");
             }
-        } else if next.starts_with("/thanh-vien/") && next.ends_with("/ghe-cuoi") {
+        } else if next.starts_with("/members/") && next.ends_with("/last-seat") {
             mod_store.clear_return_restore();
             store.mark_entered_subpage();
             members::scroll_window_to_top();
             focus_target_or_main("last-seat-heading");
-        } else if next.starts_with("/thanh-vien/") {
+        } else if next.starts_with("/members/") {
             mod_store.clear_return_restore();
             members::scroll_window_to_top();
             if previous
                 .as_ref()
-                .is_some_and(|old| old.ends_with("/ghe-cuoi"))
+                .is_some_and(|old| old.ends_with("/last-seat"))
             {
                 focus_first_target_or_main(&[
                     "action-last-seat",
@@ -362,7 +362,7 @@ fn Shell() -> impl IntoView {
             } else {
                 focus_target_or_main("profile-heading");
             }
-        } else if next == "/kiem-duyet" {
+        } else if next == "/moderation" {
             store.clear_return_restore();
             fb_store.clear_return_restore();
             if let Some((scroll_y, focus_id)) = mod_store.consume_return_restore() {
@@ -371,23 +371,23 @@ fn Shell() -> impl IntoView {
                 members::scroll_window_to_top();
                 focus_target("main");
             }
-        } else if next.starts_with("/kiem-duyet/ca/") {
+        } else if next.starts_with("/moderation/cases/") {
             store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target_or_main("work-heading");
-        } else if next.starts_with("/kiem-duyet/tac-pham/") {
+        } else if next.starts_with("/moderation/works/") {
             store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target_or_main("work-page-heading");
-        } else if next.starts_with("/kiem-duyet/phan-doi/") {
+        } else if next.starts_with("/moderation/appeals/") {
             store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target_or_main("appeal-heading");
-        } else if next.starts_with("/kiem-duyet/nhan-xet/") {
+        } else if next.starts_with("/moderation/comments/") {
             store.clear_return_restore();
             members::scroll_window_to_top();
             focus_target_or_main("comment-heading");
-        } else if next == "/phan-hoi" {
+        } else if next == "/feedback" {
             store.clear_return_restore();
             mod_store.clear_return_restore();
             if let Some((scroll_y, focus_id)) = fb_store.consume_return_restore() {
@@ -396,7 +396,7 @@ fn Shell() -> impl IntoView {
                 members::scroll_window_to_top();
                 focus_target("main");
             }
-        } else if next.starts_with("/phan-hoi/") {
+        } else if next.starts_with("/feedback/") {
             store.clear_return_restore();
             mod_store.clear_return_restore();
             members::scroll_window_to_top();
@@ -407,8 +407,8 @@ fn Shell() -> impl IntoView {
             fb_store.clear_return_restore();
             members::scroll_window_to_top();
             match next.as_str() {
-                "/he-thong/nhat-ky" => focus_target_or_main("audit-heading"),
-                "/he-thong" if previous.as_deref() == Some("/he-thong/nhat-ky") => {
+                "/system/audit-log" => focus_target_or_main("audit-heading"),
+                "/system" if previous.as_deref() == Some("/system/audit-log") => {
                     focus_target_or_main("system-audit-link");
                 }
                 _ => focus_target("main"),
@@ -467,7 +467,7 @@ fn Shell() -> impl IntoView {
                     destinations=destinations()
                     brand=move || view! { <a class="vk-admin-brand" href="/">"Vink Admin"</a> }
                     account=move || view! {
-                        <a class="vk-admin-account" href="/he-thong" id="admin-account">
+                        <a class="vk-admin-account" href="/system" id="admin-account">
                             <vink_ui::Icon name=IconName::Person />
                             <span class="vk-admin-account__name">{name}</span>
                         </a>
@@ -478,7 +478,7 @@ fn Shell() -> impl IntoView {
                 <TopBar
                     brand=move || view! { <a class="vk-admin-brand" href="/">"Vink Admin"</a> }
                     actions=move || view! {
-                        <a class="vk-admin-account" href="/he-thong" aria-label="Phiên quản trị">
+                        <a class="vk-admin-account" href="/system" aria-label="Phiên quản trị">
                             <vink_ui::Icon name=IconName::Person />
                         </a>
                     }
@@ -498,19 +498,19 @@ fn Shell() -> impl IntoView {
             <main id="main" class="vk-admin-main" tabindex="-1">
                 <Routes fallback=pages::NotFound>
                     <Route path=path!("/") view=pages::Overview />
-                    <Route path=path!("/thanh-vien") view=members::MembersPage />
-                    <Route path=path!("/thanh-vien/:principal_id") view=members::ProfilePage />
-                    <Route path=path!("/thanh-vien/:principal_id/ghe-cuoi") view=members::LastSeatPage />
-                    <Route path=path!("/kiem-duyet") view=moderation::ModerationHubPage />
-                    <Route path=path!("/kiem-duyet/ca/:case_id") view=moderation::WorkCasePage />
-                    <Route path=path!("/kiem-duyet/tac-pham/:work_id") view=moderation::WorkPage />
-                    <Route path=path!("/kiem-duyet/phan-doi/:appeal_id") view=moderation::AppealPage />
-                    <Route path=path!("/kiem-duyet/nhan-xet/:comment_id") view=moderation::CommentPage />
-                    <Route path=path!("/phan-hoi") view=feedback::FeedbackInboxPage />
-                    <Route path=path!("/phan-hoi/:lane/:report_id") view=feedback::ReportDetailPage />
-                    <Route path=path!("/he-thong") view=system::SystemPage />
-                    <Route path=path!("/he-thong/nhat-ky") view=system::AuditLogPage />
-                    <Route path=path!("/he-thong/thong-ke") view=system::AnalyticsPage />
+                    <Route path=path!("/members") view=members::MembersPage />
+                    <Route path=path!("/members/:principal_id") view=members::ProfilePage />
+                    <Route path=path!("/members/:principal_id/last-seat") view=members::LastSeatPage />
+                    <Route path=path!("/moderation") view=moderation::ModerationHubPage />
+                    <Route path=path!("/moderation/cases/:case_id") view=moderation::WorkCasePage />
+                    <Route path=path!("/moderation/works/:work_id") view=moderation::WorkPage />
+                    <Route path=path!("/moderation/appeals/:appeal_id") view=moderation::AppealPage />
+                    <Route path=path!("/moderation/comments/:comment_id") view=moderation::CommentPage />
+                    <Route path=path!("/feedback") view=feedback::FeedbackInboxPage />
+                    <Route path=path!("/feedback/:lane/:report_id") view=feedback::ReportDetailPage />
+                    <Route path=path!("/system") view=system::SystemPage />
+                    <Route path=path!("/system/audit-log") view=system::AuditLogPage />
+                    <Route path=path!("/system/analytics") view=system::AnalyticsPage />
                 </Routes>
             </main>
         </AdaptiveScaffold>
@@ -529,11 +529,11 @@ mod tests {
 
     #[test]
     fn a_destination_is_current_for_its_subtree_only() {
-        assert!(current("/he-thong", "/he-thong"));
-        assert!(current("/he-thong/nhat-ky", "/he-thong"));
-        assert!(current("/he-thong/thong-ke", "/he-thong"));
-        assert!(!current("/he-thong-khac", "/he-thong"));
-        assert!(!current("/", "/he-thong"));
+        assert!(current("/system", "/system"));
+        assert!(current("/system/audit-log", "/system"));
+        assert!(current("/system/analytics", "/system"));
+        assert!(!current("/system-khac", "/system"));
+        assert!(!current("/", "/system"));
     }
 
     /// Q13: exactly four groups, each a route the router serves.

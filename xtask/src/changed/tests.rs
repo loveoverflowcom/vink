@@ -26,6 +26,29 @@ fn select(paths: &[&str]) -> (rules::Selection, Vec<String>) {
 }
 
 #[test]
+fn canonical_url_checks_cover_both_hosts_and_the_public_builder() {
+    for (path, expected) in [
+        (
+            "apps/vink-web/e2e/admin-members-smoke.mjs",
+            "--scenario publication",
+        ),
+        (
+            "apps/vink-web/e2e/canonical-urls-smoke.mjs",
+            "--scenario appearance",
+        ),
+        ("packages/public-url/src/lib.rs", "verify unit public-url"),
+        ("apps/vink-admin-web/src/lib.rs", "verify unit admin"),
+    ] {
+        let (selection, commands) = select(&[path]);
+        assert!(selection.fallback.is_empty(), "{path}");
+        assert!(
+            commands.iter().any(|c| c.contains(expected)),
+            "{path}: {commands:?}"
+        );
+    }
+}
+
+#[test]
 fn search_scope_configs_select_only_repository_checks() {
     for path in [".ignore", ".geminiignore", ".claude/settings.json"] {
         let (selection, commands) = select(&[path]);

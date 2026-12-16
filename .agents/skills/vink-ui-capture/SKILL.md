@@ -25,6 +25,8 @@ surface và [contract bàn giao](references/evidence-contract.md) trước khi g
   cho màn `/me` (và các màn tài khoản/cài đặt) có Identity cục bộ và giữ `authenticated` riêng với `local-fixture`. Bề mặt
   thực sự chưa có (như auth native CMP) ghi `NOT_IMPLEMENTED`; không dựng auth giả để đủ ma trận.
 
+- Chụp Staff trên host Admin riêng bằng scenario `admin-system` hoặc `admin-analytics`. Ghi URL chuẩn, lane, trạng thái phiên và focus sau Back. Giữ ID cảnh ổn định.
+
 ## Thu thập
 
 1. Lập inventory và ma trận dự kiến trước khi chạy. Với scope toàn UI, liệt kê cả

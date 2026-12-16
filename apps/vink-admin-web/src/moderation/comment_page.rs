@@ -1,4 +1,4 @@
-//! `/kiem-duyet/nhan-xet/:comment_id`: comment moderation, A-12 deep-link post-review
+//! `/moderation/comments/:comment_id`: comment moderation, A-12 deep-link post-review
 //! (`GET /post-review` + `GET /history`), OP-03 A restore (`VDR-MODERATION-COMMENT-RESTORE@r1`),
 //! author-removal refusal, MOD-12 self-recusal, and append-only comment history.
 
@@ -112,7 +112,7 @@ pub fn CommentPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/kiem-duyet", &move |to| {
+        back_to_queue_or("/moderation", &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -368,7 +368,7 @@ pub fn CommentPage() -> impl IntoView {
                                             <dt>"Mã nhận xét"</dt>
                                             <dd class="vk-admin-code">{cid}</dd>
                                             <dt>"Thuộc tác phẩm"</dt>
-                                            <dd><a class="vk-admin-code" href=format!("/kiem-duyet/tac-pham/{}", h.work_id)>{h.work_id.clone()}</a></dd>
+                                            <dd><a class="vk-admin-code" href=format!("/moderation/works/{}", h.work_id)>{h.work_id.clone()}</a></dd>
                                             <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
                                             <dd>{format!("v{version_display}")}</dd>
                                             {entry_for_facts.map(|author| view! {

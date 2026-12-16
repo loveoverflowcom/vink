@@ -197,11 +197,11 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
       }
     });
   }` });
-  await staff.goto(origin + '/thanh-vien');
+  await staff.goto(origin + '/members');
   await staff.send('Page.removeScriptToEvaluateOnNewDocument', observer);
   await staff.waitFor("document.querySelectorAll('#members-list .vk-admin-list__item').length >= 30 && Boolean(document.querySelector('#members-load-more'))",
     'members first page loaded with cursor continuation');
-  await checkNoOverflow(staff, '/thanh-vien', check);
+  await checkNoOverflow(staff, '/members', check);
   await captureMembersR2(staff, 'danh-sach', '#members-list');
 
   // The scaffold sets the measured bottom bar height through CSSOM, which CSP allows.
@@ -245,7 +245,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   const navWire = new Wire(staff);
   try {
     await staff.click('#' + targetRowId);
-    await staff.waitFor(`location.pathname === '/thanh-vien/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
+    await staff.waitFor(`location.pathname === '/members/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
       'member profile opens from list row');
     const card = await staff.eval(`(() => {
       const surface = document.querySelector('#profile-moderator > .vk-ui-surface');
@@ -258,8 +258,8 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
       `Admin CSP: profile card keeps Surface padding/radius and Stack gap (got ${card})`);
     const getsBeforeBack = navWire.count('GET', '/api/v1/staff/members');
     await staff.click('#profile-back-btn');
-    await staff.waitFor("location.pathname === '/thanh-vien' && Boolean(document.querySelector('#members-list'))",
-      'Back returns to /thanh-vien');
+    await staff.waitFor("location.pathname === '/members' && Boolean(document.querySelector('#members-list'))",
+      'Back returns to /members');
     await staff.waitFor(`document.activeElement?.id === ${JSON.stringify(targetRowId)}`,
       'Back restores focus onto previously opened member row');
     const restoredCount = await staff.eval("document.querySelectorAll('#members-list .vk-admin-list__item').length");
@@ -302,9 +302,9 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor(`Boolean(document.querySelector('#member-link-${ANH_THU_1}')) && Boolean(document.querySelector('#member-link-${ANH_THU_2}'))`,
     'search shows both similar handles anh-thu and anh-thu-2');
   await staff.click(`#member-link-${ANH_THU_1}`);
-  await staff.waitFor(`location.pathname === '/thanh-vien/${ANH_THU_1}' && document.querySelector('#admin-page-title')?.textContent.trim() === 'Ánh Thư'`,
+  await staff.waitFor(`location.pathname === '/members/${ANH_THU_1}' && document.querySelector('#admin-page-title')?.textContent.trim() === 'Ánh Thư'`,
     'opens exact principal_id for anh-thu');
-  await checkNoOverflow(staff, '/thanh-vien/:principal_id', check);
+  await checkNoOverflow(staff, '/members/:principal_id', check);
 
   // Deep-link reload against PostgreSQL resolves exact `principal_id` without confusing anh-thu-2.
   await staff.send('Page.reload', { ignoreCache: true });
@@ -319,12 +319,12 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
 
   // Navigate back to list and search `tac-gia` for AC-02 & AC-04 tests on `principalA`.
   await staff.click('#profile-back-btn');
-  await staff.waitFor("location.pathname === '/thanh-vien'", 'returns to /thanh-vien');
+  await staff.waitFor("location.pathname === '/members'", 'returns to /members');
   await setInput(staff, '#members-q', 'Tác giả [Mẫu]');
   await staff.click('#members-search-submit');
   await staff.waitFor(`Boolean(document.querySelector('#member-link-${principalA}'))`, 'finds principalA by display name');
   await staff.click(`#member-link-${principalA}`);
-  await staff.waitFor(`location.pathname === '/thanh-vien/${principalA}' && Boolean(document.querySelector('#action-appoint'))`,
+  await staff.waitFor(`location.pathname === '/members/${principalA}' && Boolean(document.querySelector('#action-appoint'))`,
     'opens principalA profile ready for Moderator appointment');
 
   // Verify read-only moderation groups call succeeds (JSON returns top-level array).
@@ -429,13 +429,13 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("document.querySelector('#seat-status')?.innerText.includes('Không giữ ghế Admin') && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
     'principalA Admin seat removed cleanly (back to 1 seat)');
 
-  // ---- AC-03: Last Admin seat self-revoke (/ghe-cuoi): cancel, concurrent conflict, 2FA -> 204 ----
-  await staff.goto(origin + `/thanh-vien/${principalAdmin}`);
+  // ---- AC-03: Last Admin seat self-revoke (/last-seat): cancel, concurrent conflict, 2FA -> 204 ----
+  await staff.goto(origin + `/members/${principalAdmin}`);
   await staff.waitFor("Boolean(document.querySelector('#action-last-seat')) && document.querySelector('#seat-status')?.innerText.includes('1 ghế Admin')",
     'viewer sole seat shows Thao tác ghế cuối');
   await captureMembersR2(staff, 'ho-so', '#profile-heading');
   await staff.click('#action-last-seat');
-  await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}/ghe-cuoi' && Boolean(document.querySelector('#last-seat-step1-next'))`,
+  await staff.waitFor(`location.pathname === '/members/${principalAdmin}/last-seat' && Boolean(document.querySelector('#last-seat-step1-next'))`,
     'last-seat Step 1 renders');
   await captureMembersR2(staff, 'ghe-cuoi', '#last-seat-heading');
 
@@ -446,7 +446,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
 
   // Mid-flow cancel keeps the seat intact.
   await staff.click('#last-seat-cancel');
-  await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}' && Boolean(document.querySelector('#action-last-seat'))`,
+  await staff.waitFor(`location.pathname === '/members/${principalAdmin}' && Boolean(document.querySelector('#action-last-seat'))`,
     'mid-flow cancel returns to profile with sole seat preserved');
 
   // Concurrent seat change triggers 409 not_last_seat & reconciles cleanly.
@@ -463,7 +463,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.waitFor("Boolean(document.querySelector('#last-seat-stale-back')) && document.querySelector('#last-seat-notice')?.innerText.includes('không còn là ghế Admin cuối')",
     '409 not_last_seat reconciles stale last-seat basis');
   await staff.click('#last-seat-stale-back');
-  await staff.waitFor(`location.pathname === '/thanh-vien/${principalAdmin}' && Boolean(document.querySelector('#action-remove-seat'))`,
+  await staff.waitFor(`location.pathname === '/members/${principalAdmin}' && Boolean(document.querySelector('#action-remove-seat'))`,
     'reconciled profile reflects 2 admin seats (no longer last seat)');
 
   // Remove principalA's seat via CLI, reload viewer profile, then complete full last-seat self-revoke.

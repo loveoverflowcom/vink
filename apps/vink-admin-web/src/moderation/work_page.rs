@@ -1,4 +1,4 @@
-//! `/kiem-duyet/tac-pham/:work_id`: work-level post-review unpublish (preserving author work &
+//! `/moderation/works/:work_id`: work-level post-review unpublish (preserving author work &
 //! drafts), revision-scoped proactive correction (with 5m step-up reauth), opening intervention
 //! cases, and full revision-grouped moderation history.
 
@@ -125,7 +125,7 @@ pub fn WorkPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/kiem-duyet", &move |to| {
+        back_to_queue_or("/moderation", &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -344,7 +344,7 @@ pub fn WorkPage() -> impl IntoView {
             });
             match reply {
                 Ok(opened) => {
-                    let target = format!("/kiem-duyet/ca/{}", opened.case_id);
+                    let target = format!("/moderation/cases/{}", opened.case_id);
                     navigate.with_value(|nav| nav(&target, Default::default()));
                 }
                 Err(err) => settle_write(wid, Err(err)),
@@ -470,7 +470,7 @@ pub fn WorkPage() -> impl IntoView {
                                                                 view! {
                                                                     <p class="vk-admin-event__line">
                                                                         "Đang có phản đối mở — "
-                                                                        <a href=format!("/kiem-duyet/phan-doi/{aid}")>"Mở phản đối để kết luận"</a>
+                                                                        <a href=format!("/moderation/appeals/{aid}")>"Mở phản đối để kết luận"</a>
                                                                     </p>
                                                                 }.into_any()
                                                             } else if recused {

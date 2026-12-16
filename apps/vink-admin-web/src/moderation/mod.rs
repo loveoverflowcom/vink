@@ -1,5 +1,5 @@
 //! Moderation & AI queues, work cases, post-review unpublish/hide/restore, proactive
-//! corrections, revision-scoped history and work appeals (`/kiem-duyet/*`).
+//! corrections, revision-scoped history and work appeals (`/moderation/*`).
 //!
 //! All reads and writes go through the App's Staff entrance (`/api/v1/staff/moderation/*`).
 

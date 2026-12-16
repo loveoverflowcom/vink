@@ -1,4 +1,4 @@
-//! `/he-thong/nhat-ky`: the cross-case audit, newest first, one cursor per filter.
+//! `/system/audit-log`: the cross-case audit, newest first, one cursor per filter.
 //!
 //! CHOICE-01: each row shows every field the App returns in place. The audit has no event
 //! identifier or single-event read, so a separate event page could only echo the loaded row.
@@ -150,7 +150,7 @@ pub fn AuditLogPage() -> impl IntoView {
     view! {
         <section id="audit-page" class="vk-admin-page" aria-labelledby="admin-page-title">
             <header class="vk-admin-page__header">
-                <p><a class="vk-ui-link" id="audit-back" href="/he-thong">"← Hệ thống"</a></p>
+                <p><a class="vk-ui-link" id="audit-back" href="/system">"← Hệ thống"</a></p>
                 <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
                 </div>

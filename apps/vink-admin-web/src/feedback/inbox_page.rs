@@ -1,4 +1,4 @@
-//! `/phan-hoi`: two lane tabs (`Phản hồi tài khoản`, `Báo cáo chuyển lên`), each with its own
+//! `/feedback`: two lane tabs (`Phản hồi tài khoản`, `Báo cáo chuyển lên`), each with its own
 //! cursor (CHOICE-01). The status chips filter only the rows already loaded. Rows never carry
 //! the reporter's identity or words.
 

@@ -522,5 +522,82 @@
   "reserved_handles": {
     "existing": ["admin", "api", "vink", "support", "moderator", "toi", "ban-viet", "kiem-duyet"],
     "approved_additions": ["me", "settings", "login", "desk", "notifications", "w", "collections", "tags", "explore"]
-  }
+  },
+  "staff_redirects": [
+    {
+      "input": "/",
+      "location": "/",
+      "status": 200
+    },
+    {
+      "input": "/thanh-vien",
+      "location": "/members",
+      "status": 301
+    },
+    {
+      "input": "/thanh-vien/A0000000-1111-4222-8333-444444444444",
+      "location": "/members/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/thanh-vien/A0000000-1111-4222-8333-444444444444/ghe-cuoi",
+      "location": "/members/A0000000-1111-4222-8333-444444444444/last-seat",
+      "status": 301
+    },
+    {
+      "input": "/kiem-duyet",
+      "location": "/moderation",
+      "status": 301
+    },
+    {
+      "input": "/kiem-duyet/ca/A0000000-1111-4222-8333-444444444444",
+      "location": "/moderation/cases/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/kiem-duyet/tac-pham/A0000000-1111-4222-8333-444444444444",
+      "location": "/moderation/works/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/kiem-duyet/phan-doi/A0000000-1111-4222-8333-444444444444",
+      "location": "/moderation/appeals/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/kiem-duyet/nhan-xet/A0000000-1111-4222-8333-444444444444",
+      "location": "/moderation/comments/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/phan-hoi",
+      "location": "/feedback",
+      "status": 301
+    },
+    {
+      "input": "/phan-hoi/tai-khoan/A0000000-1111-4222-8333-444444444444",
+      "location": "/feedback/accounts/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/phan-hoi/bao-cao/A0000000-1111-4222-8333-444444444444",
+      "location": "/feedback/escalated/A0000000-1111-4222-8333-444444444444",
+      "status": 301
+    },
+    {
+      "input": "/he-thong",
+      "location": "/system",
+      "status": 301
+    },
+    {
+      "input": "/he-thong/nhat-ky",
+      "location": "/system/audit-log",
+      "status": 301
+    },
+    {
+      "input": "/he-thong/thong-ke",
+      "location": "/system/analytics",
+      "status": 301
+    }
+  ]
 }

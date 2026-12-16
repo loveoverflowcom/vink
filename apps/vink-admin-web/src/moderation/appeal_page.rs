@@ -1,4 +1,4 @@
-//! `/kiem-duyet/phan-doi/:appeal_id`: work appeal detail, submitted snapshot, Admin conclusion
+//! `/moderation/appeals/:appeal_id`: work appeal detail, submitted snapshot, Admin conclusion
 //! (uphold/reverse with mandatory reason and 5-minute step-up reauth), and revision-scoped history.
 
 use leptos::prelude::*;
@@ -170,7 +170,7 @@ pub fn AppealPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/kiem-duyet", &move |to| {
+        back_to_queue_or("/moderation", &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -390,7 +390,7 @@ pub fn AppealPage() -> impl IntoView {
             {move || detail.get().map(|d| {
                 let appeal = settled_appeal.get().unwrap_or_else(|| d.appeal.clone());
                 let is_open = appeal.state == "open";
-                let work_href = format!("/kiem-duyet/tac-pham/{}", appeal.work_id);
+                let work_href = format!("/moderation/works/{}", appeal.work_id);
                 let rev_id = appeal.revision_id.clone();
                 let rev_id_for_history = rev_id.clone();
                 let dv = appeal.decision_version;

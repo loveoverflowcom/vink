@@ -75,3 +75,26 @@ impl Page {
         path
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dynamic_data_cannot_select_a_staff_route() {
+        for (page, prefix) in [
+            (Page::Work, "w"),
+            (Page::Collection, "collections"),
+            (Page::Tag, "tags"),
+        ] {
+            let id = "/members?next=/system";
+            let path = format!("/{prefix}/%2Fmembers%3Fnext%3D%2Fsystem");
+            assert_eq!(page.href(id, None), path);
+            assert_eq!(
+                page.href(id, Some("Đường /feedback")),
+                format!("{path}/duong-feedback")
+            );
+            assert!(canonical_uuid(id).is_none());
+        }
+    }
+}

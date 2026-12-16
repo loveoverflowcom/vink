@@ -1,4 +1,4 @@
-//! Phản hồi (`/phan-hoi/*`, #881): Staff feedback about accounts, privacy and technical
+//! Phản hồi (`/feedback/*`, #881): Staff feedback about accounts, privacy and technical
 //! problems (`/api/v1/staff/feedback`) and content reports a Moderator escalated
 //! (`/api/v1/staff/moderation/reports`). CHOICE-01: one tab per lane with that lane's own
 //! cursor, because the App offers no merged order or filter (A-16). The App decides every
