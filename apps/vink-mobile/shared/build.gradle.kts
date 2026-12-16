@@ -57,6 +57,7 @@ kotlin {
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             api(project(":core"))
             implementation(project(":ui"))
+            implementation(libs.jetbrains.markdown)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -155,4 +156,8 @@ tasks.named<Test>("desktopTest") {
     inputs.files(fixtures.asFileTree.matching { include("reader.*.pb") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("vink.readerFixtures", fixtures.asFile.absolutePath)
+    val titleAuthorityFixtures = layout.projectDirectory.dir("../../../services/vink-app/tests/fixtures/title-authority")
+    inputs.files(titleAuthorityFixtures.asFileTree.matching { include("*.json") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("vink.titleAuthorityFixtures", titleAuthorityFixtures.asFile.absolutePath)
 }

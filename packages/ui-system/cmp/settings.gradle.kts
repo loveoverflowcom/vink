@@ -1,7 +1,7 @@
 // Vink UI system — Compose Multiplatform renderer (`:ui`) and its desktop preview (`:preview`).
 // The preview is an app, not a library: its sources live in `apps/vink-preview/cmp` (#552) and
 // nothing in `:ui`, `:patterns` or `:diagnostics` may depend on it.
-// Versions are pinned here and in gradle/wrapper; see README.md for the compatibility record.
+// Versions are pinned in gradle/libs.versions.toml and gradle/wrapper; see README.md for the compatibility record.
 pluginManagement {
     repositories {
         gradlePluginPortal()

@@ -1,0 +1,25 @@
+# Shared dependency pins for the single CMP & mobile Gradle root (`packages/ui-system/cmp`).
+# Verified against Maven Central and Google Maven metadata on 2026-12-16 (#1053).
+
+[versions]
+kotlin = "2.4.21"
+compose-multiplatform = "1.13.0"
+compose-material3 = "1.13.0"
+agp = "8.11.1"
+activity-compose = "1.13.0"
+compose-ui-test-junit4 = "1.13.1"
+jetbrains-markdown = "0.7.18"
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+
+[libraries]
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
+androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "compose-ui-test-junit4" }
+jetbrains-markdown = { module = "org.jetbrains:markdown", version.ref = "jetbrains-markdown" }
