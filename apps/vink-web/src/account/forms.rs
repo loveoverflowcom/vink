@@ -156,10 +156,17 @@ impl InputValue {
         }
     }
 
+    fn reset(self) {
+        let _ = self.composing.try_set(false);
+        let _ = self.blocked.try_set(false);
+        let _ = self.missing.try_set(false);
+    }
+
     fn clear(self) {
         if let Some(Some(node)) = self.node.try_get_untracked() {
             node.set_value("");
         }
+        self.reset();
     }
 
     fn focus_on_mount(self, enabled: bool) {
@@ -746,6 +753,7 @@ fn EmailSignIn(
                     Ok(Reply::Challenge(expires)) => {
                         focus_code.set_value(focus_within("#sign-in-email"));
                         address.set(value);
+                        email.reset();
                         code.clear();
                         challenge.set(Some(Challenge { expires }));
                         error.set(None);
@@ -759,6 +767,7 @@ fn EmailSignIn(
                         }
                         if failure.uncertain() {
                             // A resend may have replaced the challenge cookie even without an ACK.
+                            email.reset();
                             code.clear();
                             challenge.set(None);
                         }
@@ -816,6 +825,7 @@ fn EmailSignIn(
                                 }
                                 Err(failure) => {
                                     if matches!(failure, AuthError::ChallengeClosed | AuthError::AccountDisabled | AuthError::Suspended) {
+                                        email.reset();
                                         code.clear();
                                         challenge.set(None);
                                     }
@@ -868,6 +878,7 @@ fn EmailSignIn(
                                 ActionState::Disabled { reason: None }
                             } else { ActionState::Enabled })
                             on_press=move |_| {
+                                email.reset();
                                 code.clear();
                                 address.set(String::new());
                                 session.auth.update(|gate| gate.forget_hint(Operation::EmailChallenge));

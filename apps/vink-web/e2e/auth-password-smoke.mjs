@@ -13,7 +13,7 @@ import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.m
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
 import { avatarPicker } from './avatar-picker-smoke.mjs';
-import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationChallenge, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkEmailSignInIme, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationChallenge, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
@@ -1770,9 +1770,26 @@ export async function accountDeletion(page, { args, check, openPage }) {
   // instead of auto-creating a passwordless account.
   await page.click('#use-email-code');
   await page.waitFor(q('#sign-in-address'), 'email sign-in entry for new email');
+  await checkEmailSignInIme(page, check, email, { submitWith: 'enter' });
+  await mailedCode(args.outbox, email, seen);
+  // Step-switch reset check: an interrupted composition on #sign-in-digits must not survive
+  // switching back to #sign-in-email or re-entering #sign-in-digits.
+  await page.eval(`(() => {
+    const code = ${q('#sign-in-digits')};
+    code.focus();
+    code.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  })()`);
+  await page.click('#sign-in-complete');
+  await page.waitFor(`${contains('Bộ gõ chưa xác nhận')}`, 'code field blocks submit while composing');
+  await page.click('#sign-in-change');
+  await page.waitFor(q('#sign-in-address'), 'changing email returns to address step');
+  check(await page.eval(`!${contains('Bộ gõ chưa xác nhận')} && ${q('#sign-in-address')}.getAttribute('aria-invalid') !== 'true'`),
+    '#1092 changing email clears prior IME warning');
   await fill(page, '#sign-in-address', email);
   await page.click('#sign-in-send');
-  await page.waitFor(q('#sign-in-digits'), 'email sign-in code step for new email');
+  await page.waitFor(q('#sign-in-digits'), 're-entered code step');
+  check(await page.eval(`!${contains('Bộ gõ chưa xác nhận')} && ${q('#sign-in-digits')}.getAttribute('aria-invalid') !== 'true' && ${q('#sign-in-digits')}.value === ''`),
+    '#1092 InputValue::clear resets composing/blocked across step transitions');
   await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
   await page.click('#sign-in-complete');
   await page.waitFor(q(REGISTER), 'new email OTP sign-in transitions to Stage 3 account setup');

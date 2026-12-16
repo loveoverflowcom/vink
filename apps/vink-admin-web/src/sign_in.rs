@@ -218,6 +218,7 @@ pub fn TwoStepSignIn(
             match reply {
                 Ok(sent) => {
                     password.clear();
+                    composing.set(false);
                     expires.set(Some(sent.expires_at));
                     step.set(Step::Code);
                 }
@@ -340,9 +341,7 @@ pub fn TwoStepSignIn(
 
     view! {
         <div class="vk-admin-sign-in" data-dialog=dialog.then_some("true")
-            data-step=move || if on_second.get() { "code" } else { "password" }
-            on:compositionstart=move |_| composing.set(true)
-            on:compositionend=move |_| composing.set(false)>
+            data-step=move || if on_second.get() { "code" } else { "password" }>
             <CompactStepper label="Tiến trình xác thực" first="Mật khẩu"
                 second="Mã email" on_second />
             <div class="vk-admin-auth-heading">
@@ -366,6 +365,7 @@ pub fn TwoStepSignIn(
                                 name="username" autocomplete="username" required=true mode leading=IconName::PersonOutline
                                 error=Signal::derive(move || missing_name.get().then_some("Nhập tên đăng nhập."))
                                 on_input=move |input: TextInput| {
+                                    composing.set(input.composing);
                                     if !input.composing {
                                         missing_name.set(false);
                                         if !retry_wait.get_untracked() { error.set(None); }
@@ -377,6 +377,7 @@ pub fn TwoStepSignIn(
                                 name="password" autocomplete="current-password" required=true mode leading=IconName::LockOutline
                                 error=Signal::derive(move || missing_password.get().then_some("Nhập mật khẩu."))
                                 on_input=move |input: TextInput| {
+                                    composing.set(input.composing);
                                     if !input.composing {
                                         missing_password.set(false);
                                         if !retry_wait.get_untracked() { error.set(None); }
@@ -402,6 +403,7 @@ pub fn TwoStepSignIn(
                             error=code_error mode
                             described_by=expiry.with_untracked(|label| label.as_ref().map(|_| expires_id.get_value()))
                             on_input=move |input: TextInput| {
+                                composing.set(input.composing);
                                 if !input.composing {
                                     code_error.set(None);
                                     if let Some(node) = code.0.get_untracked() {

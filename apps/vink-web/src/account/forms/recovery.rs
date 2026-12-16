@@ -75,6 +75,9 @@ pub(super) fn RecoveryForm(
         }
     };
     let reset = move || {
+        email.reset();
+        code.clear();
+        password.clear();
         proof.set_value(String::new());
         request_id.set_value(String::new());
         receipt_absent.set(false);
@@ -119,6 +122,7 @@ pub(super) fn RecoveryForm(
                 }
                 match reply {
                     Ok(Reply::RecoveryChallenge(id, expires)) => {
+                        email.reset();
                         address.set_value(mail);
                         receipt_absent.set(false);
                         request_id.set_value(id);

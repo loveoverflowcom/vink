@@ -195,9 +195,23 @@ fn DeletionForm(
             <p>"Tác phẩm và bản nháp của bạn sẽ bị xóa. Bạn sẽ đăng xuất trên mọi thiết bị. Không thể khôi phục tài khoản."</p>
             <div class="vk-account-actions">
                 <Button id="account-delete-with-password" variant=ButtonVariant::Text state=idle
-                    on_press=move |_| { error.set(None); email_mode.set(false); }>"Dùng mật khẩu"</Button>
+                    on_press=move |_| {
+                        error.set(None);
+                        username.reset();
+                        password.reset();
+                        email.reset();
+                        code.reset();
+                        email_mode.set(false);
+                    }>"Dùng mật khẩu"</Button>
                 <Button id="account-delete-with-email" variant=ButtonVariant::Text state=idle
-                    on_press=move |_| { error.set(None); email_mode.set(true); }>"Dùng mã email"</Button>
+                    on_press=move |_| {
+                        error.set(None);
+                        username.reset();
+                        password.reset();
+                        email.reset();
+                        code.reset();
+                        email_mode.set(true);
+                    }>"Dùng mã email"</Button>
             </div>
             {move || if !email_mode.get() {
                 view! {
