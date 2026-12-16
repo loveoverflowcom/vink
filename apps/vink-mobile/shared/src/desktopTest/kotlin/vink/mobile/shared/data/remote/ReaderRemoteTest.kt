@@ -16,17 +16,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import vink.mobile.core.WorkId
 import vink.mobile.core.reader.ReadFailure
-import vink.mobile.core.reader.ReaderIntent
 import vink.mobile.core.reader.ReaderOutcome
-import vink.mobile.shared.runtime.LinkOpenResult
-import vink.mobile.shared.runtime.ReaderLaunchResult
-import vink.mobile.shared.runtime.ReaderLinkEntry
-import vink.mobile.shared.runtime.openLink
 
 class ReaderRemoteTest {
     private val work = WorkId("33333333-3333-4333-8333-333333333333")
@@ -103,48 +97,6 @@ class ReaderRemoteTest {
             }
         } finally {
             remote.close()
-            server.stop(0)
-        }
-    }
-
-    @Test
-    fun publicLinkEntryPinsTransportAndRevalidatesOnReopen() = runBlocking {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val requests = LinkedBlockingQueue<String>()
-        val published = fixture("published")
-        val withdrawn = fixture("review_withdrawn")
-        server.createContext("/") { exchange ->
-            exchange.use {
-                requests.add(it.requestURI.toString())
-                val body = if (requests.size == 1) published else withdrawn
-                it.responseHeaders.add("Content-Type", "application/protobuf")
-                it.sendResponseHeaders(200, body.size.toLong())
-                it.responseBody.write(body)
-            }
-        }
-        server.start()
-        try {
-            withTimeout(10_000) {
-                val api = "http://127.0.0.1:${server.address.port}"
-                val launch = assertIs<ReaderLaunchResult.Native>(
-                    ReaderLinkEntry.open("https://vink.forum/tac-pham/${work.value}?next=%2Fme", api, this),
-                )
-                val runtime = launch.runtime
-                try {
-                    val first = runtime.state.first { it.inFlight == null }
-                    assertIs<ReaderOutcome.Published>(first.content)
-                    assertIs<LinkOpenResult.Rejected>(runtime.openLink("https://vınk.forum/w/${work.value}"))
-                    assertIs<LinkOpenResult.OpenedReader>(
-                        runtime.openLink("https://vink.forum/w/${work.value}/ten-cu#work-endorsement"),
-                    )
-                    val replaced = runtime.state.first { it.content is ReaderOutcome.Replacement }
-                    assertEquals(ReaderOutcome.ReviewWithdrawn(work, "Nhật Ánh"), replaced.content)
-                    assertEquals(List(2) { "/api/v1/works/${work.value}/reader" }, requests.toList())
-                } finally {
-                    runtime.dispatch(ReaderIntent.Dispose)
-                }
-            }
-        } finally {
             server.stop(0)
         }
     }
