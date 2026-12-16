@@ -94,8 +94,12 @@ class Packages(unittest.TestCase):
             root = Path(tmp)
             for rev in (A, B):
                 site = root / rev
-                favicon = "brand/vpen-r1-mark-light-96.png"
+                favicon = art.LEGACY_ICON if rev == A else art.SEARCH_ICON
                 package(site / "_v", rev, [favicon])
+                if rev == A:
+                    pkg = site / "_v" / rev / "pkg"
+                    (pkg / art.BRAND_SVG).rename(pkg / art.LEGACY_SVG)
+                    (pkg / art.SEARCH_ICON).unlink()
                 (site / "index.html").write_text(f'<link rel="icon" href="/pkg/{favicon}"><script src="/_v/{rev}/pkg/vink.js"></script>')
             for current, previous in ((B, A), (A, B)):
                 output = root / ("pages-" + current)
@@ -103,6 +107,7 @@ class Packages(unittest.TestCase):
                 self.assertEqual((output / "index.html").read_bytes(), (root / current / "index.html").read_bytes())
                 worker = (output / "_worker.js").read_text().split("const releases = ", 1)[1]
                 index, _ = json.JSONDecoder().raw_decode(worker)
+                favicon = art.LEGACY_ICON if current == A else art.SEARCH_ICON
                 alias = index[f"/pkg/{favicon}"]
                 self.assertEqual(alias["type"], "image/png")
                 self.assertEqual(alias["path"], f"/_v/{current}/pkg/{favicon}")
@@ -140,6 +145,24 @@ class Packages(unittest.TestCase):
             (archives / A / "pkg/vink.css").write_text("drift")
             with self.assertRaisesRegex(ValueError, "drift"):
                 art.stage(archives, A, root / "drift")
+
+    def test_search_icon_follows_ssr_release_with_legacy_assets(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        archives = root / "archives"
+        package(archives, A)
+        package(archives, B)
+        pkg = archives / A / "pkg"
+        (pkg / art.BRAND_SVG).rename(pkg / art.LEGACY_SVG)
+        (pkg / art.SEARCH_ICON).rename(pkg / art.LEGACY_ICON)
+        with self.assertRaisesRegex(ValueError, "missing assets"):
+            art.inventory(pkg)
+        (pkg.parent / "manifest.json").write_bytes(art.encode(art.record(pkg, spec(A), retained=True)))
+        for rev, icon in ((B, art.SEARCH_ICON), (A, art.LEGACY_ICON)):
+            output = root / rev
+            art.stage(archives, rev, output, A)
+            worker = (output / "_worker.js").read_text().split("const releases = ", 1)[1]
+            index, _ = json.JSONDecoder().raw_decode(worker)
+            self.assertEqual(index[f"/pkg/{icon}"]["path"], f"/_v/{rev}/pkg/{icon}")
 
     def test_rejects_wrong_target_image_and_public_files(self):
         for key, value in (("public_origin", "https://test.vink.forum"), ("environment", "test"),
@@ -319,7 +342,7 @@ class ContentAddressed(unittest.TestCase):
         brand = next(p for p in paths if "/brand/" in p).rsplit("/", 1)[0]
         fonts = next(p for p in paths if "/fonts/" in p).rsplit("/", 1)[0]
         (site / "index.html").write_text(
-            f'<link rel="icon" href="{brand}/vpen-r1-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
+            f'<link rel="icon" href="{brand}/style6-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
         (pkg / "vink.css").write_text(f'@font-face{{src:url({fonts}/literata-variable.woff2)}}' + "x" * 2048)
         return site
 

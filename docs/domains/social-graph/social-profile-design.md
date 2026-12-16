@@ -74,7 +74,7 @@ Mỗi trạng thái chỉ nhấn một hành động chính.
 | Dưới 760 px · 320/390 | Thanh dưới kiểu Material 3, nền tonal liền mép; ba ô bằng nhau theo thứ tự **Khám phá → Bàn viết → Tôi**. Pill tối đa 64 × 32 CSS px chỉ bao icon đang chọn. Nhãn luôn ở dưới pill và được xuống dòng. Đích dùng link thật, trạng thái hiện hành dùng `aria-current="page"`; **Tôi** vẫn hiện và active trong Chỉnh hồ sơ. Logo Vink tĩnh ở đầu màn. |
 | 760–1099 px · 834/1024 | Mặc định rail 96 px. Icon trên nhãn. Toggle **Mở rộng thanh điều hướng** ở đầu, Tôi ở chân. |
 | Từ 1100 px · 1440 | Mặc định rail 220 px. Icon cạnh nhãn. Toggle **Thu gọn thanh điều hướng** cùng vị trí, Tôi ở chân. |
-| Cả hai trạng thái rail | Toggle là nút có tên, tooltip, `aria-expanded` và `aria-controls`. Preference rail của thiết bị thắng mặc định và có lại hiệu lực khi từ mobile trở lên. Giữ quy ước riêng của Bàn viết editor trong UIS-04. Logo tĩnh cùng lockup V/ngòi bút nằm trong phần đầu Khám phá ở cả hai trạng thái; rail bắt đầu bằng toggle. Dùng [asset theo theme](../../../apps/vink-web/assets/brand/README.md) và tên tiếp cận “Vink”. |
+| Cả hai trạng thái rail | Toggle là nút có tên, tooltip, `aria-expanded` và `aria-controls`. Preference rail của thiết bị thắng mặc định và có lại hiệu lực khi từ mobile trở lên. Giữ quy ước riêng của Bàn viết editor trong UIS-04. Logo Style 6 nằm trong phần đầu Khám phá ở cả hai trạng thái; rail bắt đầu bằng toggle. Dùng [asset theo theme](../../../apps/vink-web/assets/brand/README.md) và tên tiếp cận “Vink”. |
 
 **Tôi và Giao diện.** Link Tôi từ cả hai khung mở `/toi`. Khách có “Đăng nhập” và
 có thể đổi giao diện. Chủ có “Chỉnh hồ sơ”, lối xem hồ sơ công khai và hành động

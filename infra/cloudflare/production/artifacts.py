@@ -23,7 +23,7 @@ FILES = re.compile(
     r"vink(?:-editor)?\.js|vink\.css|vink_bg\.wasm|author-landscape\.webp|"
     r"snippets/vink-web-[a-f0-9]+/(?:(?:editor|expressions)/bridge|public-cache/indexeddb|profile/(?:navigation|handle))\.js|"
     r"snippets/vink-patterns-[a-f0-9]+/inline[0-9]+\.js|"
-    r"fonts/(?:[\w-]+\.woff2|OFL-[\w-]+\.txt)|brand/vpen-r1-[\w-]+\.(?:svg|png|webmanifest)|"
+    r"fonts/(?:[\w-]+\.woff2|OFL-[\w-]+\.txt)|brand/(?:style6|vpen-r1)-[\w-]+\.(?:svg|png|webmanifest)|"
     + AVATAR_FILE + r"|empty/vink-empty-[\w-]+\.webp|expressions/(?:build\.json|pilot\.js|NOTICE\.txt|"
     r"LICENSE-(?:STATIC|DOTLOTTIE|THIRD-PARTY)\.txt|LICENSE-ANIMATED\.md|"
     r"assets/noto-[\w-]+\.(?:svg|json)|runtime/dotlottie-[\w-]+\.(?:wasm|js))", re.ASCII)
@@ -36,9 +36,13 @@ SERVICE_WORKER = "vink-service-worker.js"
 PRECOMPRESS = {"text/javascript", "text/css", "application/wasm", "image/svg+xml",
                "application/manifest+json", "application/json", "text/plain"}
 PRECOMPRESS_MIN = 1024
+BRAND_SVG = "brand/style6-favicon.svg"
+SEARCH_ICON = "brand/style6-mark-light-96.png"
+LEGACY_SVG = "brand/vpen-r1-favicon.svg"
+LEGACY_ICON = "brand/vpen-r1-mark-light-96.png"
 REQUIRED = {"vink.js", "vink.css", "vink_bg.wasm", "vink-editor.js",
             "fonts/be-vietnam-pro-400.woff2", "fonts/literata-variable.woff2",
-            "brand/vpen-r1-favicon.svg", "empty/vink-empty-first-draft.webp"}
+            BRAND_SVG, SEARCH_ICON, "empty/vink-empty-first-draft.webp"}
 
 
 def require(ok, reason):
@@ -77,7 +81,7 @@ def is_preview_asset(name):
         ("vink-admin", "vink_admin", "vink-ui-preview-", "vink_ui_preview", "vink-preview", "expression_hydration")) for part in parts)
 
 
-def inventory(pkg, *, retained=False):
+def inventory(pkg, *, retained=False, legacy_brand=False):
     entries = {}
     require(pkg.is_dir() and not pkg.is_symlink(), "expected pkg directory")
     for file in sorted(pkg.rglob("*")):
@@ -91,7 +95,11 @@ def inventory(pkg, *, retained=False):
         size = file.stat().st_size
         require(0 < size <= MAX_FILE, f"Pages file limit or empty asset: {name} ({size})")
         entries[name] = {"bytes": size, "sha256": sha(file.read_bytes()), "type": TYPES[file.suffix]}
-    require(REQUIRED <= entries.keys(), f"missing assets: {sorted(REQUIRED - entries.keys())}")
+    required = REQUIRED
+    if (retained or legacy_brand) and LEGACY_SVG in entries and BRAND_SVG not in entries:
+        # Older archives predate the PNG alias. Validate their original SVG requirement.
+        required = (REQUIRED - {BRAND_SVG, SEARCH_ICON}) | {LEGACY_SVG}
+    require(required <= entries.keys(), f"missing assets: {sorted(required - entries.keys())}")
     validate_split(pkg, entries)
     return entries
 
@@ -212,6 +220,12 @@ def stage(archives, target, output, legacy=None):
             for name, item in receipt["assets"].items():
                 index[f"/pkg/{name}"] = {**item, "path": f"/_v/{archive.name}/pkg/{name}"}
     require(f"/_v/{target}/pkg/vink.js" in index, "release missing")
+    # The legacy /pkg namespace can stay pinned to an earlier release. The public
+    # favicon must resolve to the selected release even across a brand change.
+    for icon in (SEARCH_ICON, LEGACY_ICON):
+        path = f"/_v/{target}/pkg/{icon}"
+        if path in index:
+            index[f"/pkg/{icon}"] = {**index[path], "path": path}
     require_references(output, index, [p for p in index if p.startswith("/_v/") and p.endswith("/pkg/vink.css")])
     precompress(output, index)
     return write_worker(output, index)
@@ -266,7 +280,7 @@ def stage_spa(active, retained, output):
             namespace = site / "_v" / version
             require(not namespace.is_symlink() and not namespace.parent.is_symlink(), "symlink in release path")
             pkg = namespace / "pkg"
-            entries = inventory(pkg)
+            entries = inventory(pkg, legacy_brand=b"vpen-r1-" in entry)
             script = spa_service_worker(site, entry)
         if version in packages:
             require((entries, script) == packages[version][1:], "different bytes for immutable release")
@@ -280,10 +294,11 @@ def stage_spa(active, retained, output):
             (build / SERVICE_WORKER).write_bytes(script)
             index[f"/{SERVICE_WORKER}"] = {"sha256": sha(script), "bytes": len(script),
                                            "type": TYPES[".js"], "revision": active_version}
-        favicon = "brand/vpen-r1-mark-light-96.png"
-        if f"/pkg/{favicon}".encode() in shell:
-            path = f"/_v/{active_version}/pkg/{favicon}"
-            index[f"/pkg/{favicon}"] = {**index[path], "path": path}
+        for icon in (SEARCH_ICON, LEGACY_ICON):
+            if f"/pkg/{icon}".encode() in shell:
+                path = f"/_v/{active_version}/pkg/{icon}"
+                require(path in index, "missing public favicon")
+                index[f"/pkg/{icon}"] = {**index[path], "path": path}
         (build / "index.html").write_bytes(shell)
         require_references(build, index, ["/index.html"] + [f"/_v/{v}/pkg/vink.css" for v in packages])
         precompress(build, index)

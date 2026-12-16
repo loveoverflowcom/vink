@@ -66,15 +66,16 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     if (path === '/') {
       const icon = await page.eval(`new DOMParser().parseFromString(${JSON.stringify(head)}, 'text/html')
         .querySelector('link[rel="icon"][type="image/png"][sizes="96x96"]')?.getAttribute('href')`);
-      check(icon === '/pkg/brand/vpen-r1-mark-light-96.png', 'stable raster favicon in HTML');
-      for (const image of [new URL(icon, base), raw.card.image]) {
+      check(icon === '/pkg/brand/style6-mark-light-96.png', 'stable raster favicon in HTML');
+      for (const [image, size] of [[new URL(icon, base), 96], [raw.card.image, 512]]) {
         for (const method of ['HEAD', 'GET']) {
           const reply = await fetch(image, { method });
           check(reply.status === 200 && reply.headers.get('content-type')?.startsWith('image/png'),
             method + ' public PNG ' + image);
           if (method === 'GET') {
             const bytes = Buffer.from(await reply.arrayBuffer());
-            check(bytes.readUInt32BE(0) === 0x89504e47, 'PNG signature');
+            check(bytes.readUInt32BE(0) === 0x89504e47 && bytes.readUInt32BE(16) === size &&
+              bytes.readUInt32BE(20) === size, 'square public PNG at ' + size + 'px');
           }
         }
       }

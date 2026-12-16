@@ -332,7 +332,7 @@ async function matrix(page, scenario, anchor, check) {
     if (scenario === 'registration-complete' && width === 390 && scale === 100)
       check(!measured.partial, 'registration fits above the bottom bar at 390×844');
     if (measured.minContrast !== null) check(measured.minContrast >= 4.5, `${scenario}: measured label/help/error contrast ≥ 4.5:1`);
-    if (guest) check(measured.logoVisible && measured.logoAsset.includes(`/brand/vpen-r1-lockup-${theme}.svg`) &&
+    if (guest) check(measured.logoVisible && measured.logoAsset.includes(`/brand/style6-mark-${theme}.svg`) &&
       measured.singleColumn && measured.ordered, `#327 ${scenario} ${width}/${theme}/${scale}: theme asset and one-column reading order`);
     check(measured.rootSize === `${16 * scale / 100}px`, 'Auth uses the expected root text size');
     const actionsR31 = authMode ? await checkAuthR31(page, check, `/toi ${width}/${theme}/${scale}`, scenario) : undefined;

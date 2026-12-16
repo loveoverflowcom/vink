@@ -240,7 +240,7 @@ export async function discoveryReturnPosition(page, { args, check }) {
       await page.eval(`(() => {
         const style = document.createElement('style');
         style.id='return-probe-style';
-        style.textContent="@font-face{font-family:ReturnProbe;font-display:swap;src:url('/pkg/fonts/literata-variable.woff2?return-probe')} .vk-public-row__link{font-family:ReturnProbe,serif} .vk-public-row:first-of-type::before{content:'';display:block;width:32px;height:32px;background-image:url('/pkg/brand/vpen-r1-mark-light-32.png?return-probe')}";
+        style.textContent="@font-face{font-family:ReturnProbe;font-display:swap;src:url('/pkg/fonts/literata-variable.woff2?return-probe')} .vk-public-row__link{font-family:ReturnProbe,serif} .vk-public-row:first-of-type::before{content:'';display:block;width:32px;height:32px;background-image:url('/pkg/brand/style6-mark-light-32.png?return-probe')}";
         document.head.append(style);
       })()`);
       await page.click('#reader-return');

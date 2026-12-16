@@ -35,7 +35,7 @@ Delta [#720](https://github.com/loveoverflowcom/vink/issues/720) ngày 30/11: t�
 
 ```text
 Khám phá
-  Header: H1 · nút tìm · logo V-pen
+  Header: H1 · nút tìm · logo Style 6
   Chế độ Khám phá: Tất cả | Đang theo dõi (gated) | Xếp hạng (gated)
   Khi tìm kiếm: Search dock thay header và hàng chế độ: Back · SearchField Bar (q, X)
     Phạm vi tìm kiếm duy nhất: Tất cả | Tác phẩm | Tác giả

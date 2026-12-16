@@ -61,7 +61,7 @@ createServer(async (req, res) => {
     res.end(await response.text());
     return;
   }
-  const favicon = url.pathname === "/pkg/brand/vpen-r1-mark-light-96.png";
+  const favicon = url.pathname === "/pkg/brand/style6-mark-light-96.png";
   const asset = favicon || /^\/(?:_v\/[0-9a-f]{40}\/pkg|_h\/[0-9a-f]{64})\/(?:[a-zA-Z0-9_-]+\/)*[\w.-]+$/.test(url.pathname);
   if (!asset && route !== 'document') return fail(404, 'Not found');
   const file = resolve(site, asset ? '.' + url.pathname : 'index.html');
