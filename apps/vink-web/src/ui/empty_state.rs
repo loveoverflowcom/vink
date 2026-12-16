@@ -6,23 +6,30 @@
 //! (discussion, a dialog, a profile list) and never turns `.vk-main` into a flex column.
 //! A `region` state (#587) also stays in its region's normal flow, but keeps the full-size
 //! artwork → sentence group (the public profile's true-empty works region).
+mod literary;
+
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmptyArtwork {
     NoResults,
     NoPublicWorks,
+    NoCollections,
     /// Desk private first-use only (#259); never a claim about public discovery.
     FirstDraft,
 }
 
 impl EmptyArtwork {
-    pub const fn src(self) -> &'static str {
-        match self {
+    fn render(self) -> AnyView {
+        let src = match self {
+            Self::NoPublicWorks => return literary::Illustration::Works.render(),
+            Self::NoCollections => return literary::Illustration::Collections.render(),
             Self::NoResults => "/pkg/empty/vink-empty-no-results.webp",
-            Self::NoPublicWorks => "/pkg/empty/vink-empty-no-public-works.webp",
             Self::FirstDraft => "/pkg/empty/vink-empty-first-draft.webp",
-        }
+        };
+        view! {
+            <img class="vk-empty-state__art" src=crate::asset_url(src) alt="" width="512" height="427" decoding="async" />
+        }.into_any()
     }
 }
 
@@ -99,9 +106,7 @@ pub fn EmptyState(
         Some(hook) => format!("vk-empty-state{placement} {hook}"),
     };
     let decoration = if let Some(artwork) = artwork {
-        Some(view! {
-            <img class="vk-empty-state__art" src=crate::asset_url(artwork.src()) alt="" width="512" height="427" decoding="async" />
-        }.into_any())
+        Some(artwork.render())
     } else if let Some(mark) = mark {
         Some(mark())
     } else {
@@ -265,12 +270,12 @@ mod tests {
         );
         assert!(!out.contains("vk-empty-state--compact"), "{out}");
         assert!(
-            out.contains("class=\"vk-empty-state__art\"")
-                && out.contains("vink-empty-no-public-works.webp")
-                && out.contains("alt=\"\""),
+            out.contains("data-illustration=\"works\"")
+                && out.contains("aria-hidden=\"true\"")
+                && !out.contains("<img"),
             "{out}"
         );
-        let art = out.find("vk-empty-state__art").unwrap();
+        let art = out.find("data-illustration").unwrap();
         assert!(
             art < out.find("Chưa có tác phẩm công khai.").unwrap(),
             "{out}"
@@ -278,6 +283,13 @@ mod tests {
         assert!(
             !out.contains("role=\"status\"") && !out.contains("<h"),
             "{out}"
+        );
+        let collections = html(|| {
+            view! { <EmptyState region=true artwork=EmptyArtwork::NoCollections /> }.into_any()
+        });
+        assert!(
+            collections.contains("data-illustration=\"collections\"")
+                && collections.contains("aria-hidden=\"true\"")
         );
         let page = html(|| view! { <EmptyState message="x" /> }.into_any());
         assert!(page.contains("class=\"vk-empty-state\""), "{page}");

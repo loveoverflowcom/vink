@@ -532,9 +532,7 @@ pub const STATIC_GROUPS: [StaticGroup; 3] = [
         include: |name| {
             matches!(
                 name,
-                "vink-empty-no-results.webp"
-                    | "vink-empty-no-public-works.webp"
-                    | "vink-empty-first-draft.webp"
+                "vink-empty-no-results.webp" | "vink-empty-first-draft.webp"
             )
         },
     },

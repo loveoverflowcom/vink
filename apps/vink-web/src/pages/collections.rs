@@ -1,14 +1,14 @@
 use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::{use_location, use_params_map, use_query_map};
-use vink_ui::{Avatar, AvatarKind, AvatarSize, IconName, Link, LinkVariant};
+use vink_ui::{Avatar, AvatarKind, AvatarSize, Link, LinkVariant};
 #[cfg(feature = "browser")]
 use vink_ui::{Button, ButtonVariant};
 
 use crate::api::{LoadError, collections};
 use crate::contract::collections::{Listing, PublicProjection, PublicRead, ReadingContext};
 use crate::discovery::encode;
-use crate::ui::empty_state::{EmptyState, NotFoundContent};
+use crate::ui::empty_state::{EmptyArtwork, EmptyState, NotFoundContent};
 
 pub(crate) mod owner;
 
@@ -271,8 +271,9 @@ fn PublicPage(
                             <h2 id="collections-title" tabindex="-1" class="vk-ui-heading" class:vk-ui-visually-hidden=is_profile>{heading}</h2>
                             {if page.items.is_empty() && is_profile && !continued && page.next_cursor.is_none() {
                                 view! {
-                                    <EmptyState region=true icon=IconName::BookmarkBorder
-                                        hook="vk-profile-empty" message="Chưa có bộ sưu tập công khai." />
+                                    <EmptyState region=true artwork=EmptyArtwork::NoCollections
+                                        hook="vk-profile-empty" title="Chưa có bộ sưu tập công khai"
+                                        message="Các tuyển tập và chuỗi bài tác giả chia sẻ sẽ xuất hiện ở đây." />
                                 }.into_any()
                             } else if page.items.is_empty() {
                                 let message = if is_profile { "Trang này không còn bộ sưu tập." }

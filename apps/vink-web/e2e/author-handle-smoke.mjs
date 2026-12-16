@@ -241,16 +241,16 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     ),
     'public zero-work profile without owner controls',
   );
-  // #587: the true empty carries an outline icon inside the works region, with no action,
+  // #587: the true empty carries an illustration inside the works region, with no action,
   // and stays in the region's flow instead of turning the page into a centring column.
   check(
     await guest.eval(`(() => {
       const state = ${has('section[aria-labelledby="author-works-tab"] .vk-author-works-empty.vk-empty-state--region')};
-      const art = state?.querySelector('svg[data-icon=edit-outline]');
+      const art = state?.querySelector('svg[data-illustration=works]');
       return !!art && art.getAttribute('aria-hidden') === 'true' && !state.querySelector('img')
         && !state.querySelector('a, button') && !getComputedStyle(${has('.vk-main')}).display.includes('flex');
     })()`),
-    '#587 zero-work profile shows the region icon without a CTA or page-wide centring',
+    '#587 zero-work profile shows the region illustration without a CTA or page-wide centring',
   );
   await fill(tab, field, initial);
   await tab.click(submit);

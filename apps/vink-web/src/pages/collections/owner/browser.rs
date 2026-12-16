@@ -422,9 +422,13 @@ pub(super) fn Workspace(session: Session, scope: String) -> AnyView {
                 <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang tải danh sách…" shape=vink_ui::SkeletonShape::Card /> }>
                     {move || match list.get() {
                         Some(Ok(page)) => view! {
-                            {(page.items.is_empty() && !create_open.get()).then(|| view! { <crate::ui::empty_state::EmptyState compact=true
-                                icon=IconName::BookmarkBorder
-                                message=if cursor.get().is_some() { "Trang này không còn bộ sưu tập." } else { "Bạn chưa có bộ sưu tập." } /> })}
+                            {(page.items.is_empty() && !create_open.get()).then(|| if cursor.get().is_some() {
+                                view! { <crate::ui::empty_state::EmptyState compact=true message="Trang này không còn bộ sưu tập." /> }
+                            } else {
+                                view! { <crate::ui::empty_state::EmptyState region=true
+                                    artwork=crate::ui::empty_state::EmptyArtwork::NoCollections
+                                    message="Bạn chưa có bộ sưu tập." /> }
+                            })}
                             {(!page.items.is_empty()).then(|| view! {
                                 <ul class="vk-collections__items">
                                     {page.items.into_iter().map(|item| {
