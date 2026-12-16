@@ -14,7 +14,6 @@ use vink_app::application::discussion::{ModerateComment, ModerationAction, Submi
 use vink_app::application::endorsement::SetWorkEndorsement;
 use vink_app::domain::discussion::moderation::GrantNote;
 use vink_app::domain::ids::CommentId;
-use vink_app::domain::revision::RevisionContent;
 use vink_app::notification_inbox::{
     InboxCommand, InboxFailure, InboxFuture, NotificationInbox, WireCount, WireGroup, WirePage,
 };
