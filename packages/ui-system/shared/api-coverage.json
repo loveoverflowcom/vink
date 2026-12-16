@@ -877,7 +877,7 @@
       {
         "owner": "apps/vink-web/src/account/forms.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#pen-name-form .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-reader-auth-lead"
+        "families": "#pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-code-context .vk-code-expiry .vk-reader-auth-lead"
       },
       {
         "owner": "apps/vink-web/src/account/forms/deletion.rs",
@@ -1386,6 +1386,12 @@
     ]
   },
   "style_exceptions": [
+    {
+      "path": "apps/vink-web/style/vink.css",
+      "declaration": "font-variant-numeric: tabular-nums",
+      "owner": "apps/vink-web/src/account/forms.rs",
+      "reason": "Chữ số rộng bằng nhau giữ ổn định chiều rộng nút gửi lại mã khi đếm ngược."
+    },
     {
       "path": "packages/ui-system/patterns/leptos/patterns.css",
       "declaration": "font-variant-numeric: tabular-nums",
