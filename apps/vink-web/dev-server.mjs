@@ -3,7 +3,7 @@ import {createServer, request as proxy} from 'node:http';
 import {createReadStream} from 'node:fs';
 import {stat, readFile} from 'node:fs/promises';
 import {resolve, extname} from 'node:path';
-import {dynamicDocument, publicDocument, privateDocument, spaRoute, staticRedirect} from '../../infra/cloudflare/production/worker.mjs';
+import {dynamicDocument, publicDocument, privateDocument, privateShell, spaRoute, staticRedirect} from '../../infra/cloudflare/production/worker.mjs';
 
 const [site = 'target/spa', portArg = '8080', apiPortArg = '3000'] = process.argv.slice(2);
 function port(value) {
@@ -66,10 +66,16 @@ createServer(async (req, res) => {
   if (!asset && route !== 'document') return fail(404, 'Not found');
   const file = resolve(site, asset ? '.' + url.pathname : 'index.html');
   try {
+    if (!asset && privateDocument(url)) {
+      const page = privateShell(url.pathname, req.method === 'HEAD' ? null : await readFile(file, 'utf8'));
+      res.writeHead(page.status, {'content-type': types['.html'], 'cache-control': 'no-store',
+        'x-robots-tag': 'noindex, nofollow'});
+      res.end(page.body);
+      return;
+    }
     const info = await stat(file);
     if (!info.isFile()) return fail(404, 'Not found');
     res.writeHead(200, {'content-type': types[extname(file)] ?? 'application/octet-stream',
-      ...(!asset && privateDocument(url) && {'x-robots-tag': 'noindex, nofollow'}),
       'content-length': info.size, 'cache-control': favicon ? 'no-cache' : asset ? 'public, max-age=31536000, immutable' : 'no-store'});
     if (req.method === 'HEAD') res.end();
     else createReadStream(file).on('error', () => res.destroy()).pipe(res);
