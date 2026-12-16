@@ -35,7 +35,7 @@ fun safeMarkdownHref(href: String): String? {
     if (rest.isEmpty() || rest[0] == '/' || rest[0] == '?' || rest[0] == '#') return null
     val authorityEnd = rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it }
     val authority = rest.substring(0, authorityEnd)
-    if (authority.isEmpty() || '@' in authority) return null
+    if (authority.isEmpty() || '@' in authority || '%' in authority) return null
     if (!hasValidHostPort(authority)) return null
     return href
 }
@@ -80,8 +80,14 @@ fun resolveReaderLink(href: String): ReaderLinkAction? {
     } else {
         safe
     }
+    // External HTTP(S) destinations follow the document policy. Links to Vink
+    // must also obey the same public route and query rules as the native host.
+    val authority = candidate.substringAfter("://").takeWhile { it !in "/?#" }
+    val host = authority.substringBefore(':').trimEnd('.')
+    if (!host.equals(VinkLinks.CANONICAL_HOST, ignoreCase = true)) return ReaderLinkAction.External(safe)
     return when (val parsed = VinkLinks.parse(candidate)) {
         is VinkLink.Reader -> ReaderLinkAction.OpenWork(parsed.workId)
-        else -> ReaderLinkAction.External(safe)
+        is VinkLink.WebFallback -> ReaderLinkAction.External(parsed.safeWebUrl)
+        is VinkLink.Rejected -> null
     }
 }

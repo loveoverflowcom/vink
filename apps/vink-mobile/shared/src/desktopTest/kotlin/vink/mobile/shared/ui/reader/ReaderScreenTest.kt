@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -21,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -361,7 +364,7 @@ class ReaderScreenTest {
                     systemDark = true,
                 ) {
                     darkSurface = LocalVink.current.colors.argb(ColorRole.Surface)
-                    Box(Modifier.size(360.dp, 720.dp)) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
                         ReaderScreen(state = activeRefresh, onIntent = {})
                     }
                 }
@@ -372,8 +375,8 @@ class ReaderScreenTest {
         assertEquals(ColorRole.Surface.dark, darkSurface)
         onNodeWithTag("region-progress").assert(SemanticsMatcher.expectValue(LoopRunning, false))
         onNodeWithText("Tác phẩm vừa có bản cập nhật.").assertExists()
-        onNode(hasText("Xem bản mới") and hasClickAction()).assertExists()
-        onNodeWithText("Mưa trên phố cũ").assertExists()
+        onNode(hasText("Xem bản mới") and hasClickAction()).assertIsDisplayed()
+        onNodeWithText("Mưa trên phố cũ").assertIsDisplayed()
     }
 
     @Test
@@ -417,10 +420,61 @@ class ReaderScreenTest {
         )
         waitForIdle()
         onNodeWithText("Tiêu đề B").assertExists()
+        onNodeWithTag("reader-title").assertIsFocused()
         onNodeWithText("Thân bài mới.").assertExists()
         onNodeWithText("Tiêu đề A").assertDoesNotExist()
         onNodeWithText("Thẻ A").assertDoesNotExist()
         onNodeWithTag("reader-tags").assertDoesNotExist()
+    }
+
+    @Test
+    fun linkToLeadingHeadingBringsHeaderBackIntoView() = runComposeUiTest {
+        val source = "# Mưa\n\n" + "Phố vắng.\n\n".repeat(30) + "[Về đầu](#muc-1)"
+        val opening = ReaderState.mount(workA)
+        val article = publication(title = "Mưa", document = Document(DocumentFormat.Markdown, source))
+        val state = opening.state.complete(opening.load!!, ReaderOutcome.Published(article))
+        val scroll = ScrollState(0)
+        setContent {
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                Box(Modifier.size(360.dp, 480.dp)) {
+                    ReaderScreen(state, onIntent = {}, scrollState = scroll)
+                }
+            }
+        }
+        val link = onNodeWithText("Về đầu")
+        link.performScrollTo()
+        waitForIdle()
+        assertTrue(scroll.value > 0)
+        link.performFirstLinkClick()
+        waitForIdle()
+        assertEquals(0, scroll.value)
+    }
+
+    @Test
+    fun unchangedLinksDispatchThroughCurrentHostAfterRecomposition() = runComposeUiTest {
+        val source = "[Bài khác](/w/${workB.value})\n\n## [Ngoài](https://example.org/)"
+        val opening = ReaderState.mount(workA)
+        val article = publication(document = Document(DocumentFormat.Markdown, source))
+        val state = opening.state.complete(opening.load!!, ReaderOutcome.Published(article))
+        val calls = mutableListOf<String>()
+        var host by mutableStateOf("old")
+        setContent {
+            val current = host
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                ReaderScreen(
+                    state,
+                    onIntent = { calls += "$current $it" },
+                    onOpenHref = { calls += "$current $it" },
+                )
+            }
+        }
+        waitForIdle()
+        host = "new"
+        waitForIdle()
+        onNodeWithText("Bài khác").performFirstLinkClick()
+        onNodeWithText("Ngoài").performFirstLinkClick()
+        waitForIdle()
+        assertEquals(listOf("new ${ReaderIntent.Open(workB)}", "new https://example.org/"), calls)
     }
 
     @Test

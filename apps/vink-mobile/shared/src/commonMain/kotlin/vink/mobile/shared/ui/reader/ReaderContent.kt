@@ -1,5 +1,6 @@
 package vink.mobile.shared.ui.reader
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
@@ -61,12 +62,14 @@ internal fun ReaderDocumentContent(
     effectiveTitle: String,
     narrow: Boolean,
     articleFocus: FocusRequester,
+    scrollState: ScrollState,
     onOpenWork: (WorkId) -> Unit,
     onOpenHref: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val headerTitle = (document.blocks.firstOrNull() as? ReaderBlock.Title)?.takeIf { document.leadingH1 }
     val bodyBlocks = remember(document) {
-        if (document.leadingH1 && document.blocks.firstOrNull() is ReaderBlock.Title) {
+        if (headerTitle != null) {
             document.blocks.drop(1)
         } else {
             document.blocks
@@ -78,9 +81,12 @@ internal fun ReaderDocumentContent(
     val onLinkClick: (String) -> Unit = { href ->
         when (val action = resolveReaderLink(href)) {
             is ReaderLinkAction.Anchor -> {
-                val requester = anchorRequesters[action.id]
-                if (requester != null) {
-                    scope.launch { requester.bringIntoView() }
+                if (action.id == headerTitle?.anchorId) {
+                    scope.launch { scrollState.scrollTo(0) }
+                } else {
+                    anchorRequesters[action.id]?.let { requester ->
+                        scope.launch { requester.bringIntoView() }
+                    }
                 }
             }
             is ReaderLinkAction.OpenWork -> onOpenWork(action.workId)
@@ -181,7 +187,7 @@ private fun ReaderBlockView(
                 ReaderHeadingLevel.H5 -> HeadingLevel.H5 to TypeRole.Label
                 ReaderHeadingLevel.H6 -> HeadingLevel.H6 to TypeRole.Label
             }
-            val text = remember(block.inlines, vink) {
+            val text = remember(block.inlines, vink, onLinkClick) {
                 buildReaderAnnotatedString(block.inlines, vink, onLinkClick)
             }
             Text(
@@ -195,7 +201,7 @@ private fun ReaderBlockView(
             )
         }
         is ReaderBlock.Paragraph -> {
-            val text = remember(block.inlines, vink) {
+            val text = remember(block.inlines, vink, onLinkClick) {
                 buildReaderAnnotatedString(block.inlines, vink, onLinkClick)
             }
             Text(
@@ -372,8 +378,12 @@ private fun buildReaderAnnotatedString(
                     appendAll(inline.children)
                 }
                 is ReaderInline.Link -> {
-                    withLink(LinkAnnotation.Clickable(inline.href, linkStyle) { onLinkClick(inline.href) }) {
+                    if (resolveReaderLink(inline.href) == null) {
                         appendAll(inline.children)
+                    } else {
+                        withLink(LinkAnnotation.Clickable(inline.href, linkStyle) { onLinkClick(inline.href) }) {
+                            appendAll(inline.children)
+                        }
                     }
                 }
             }

@@ -144,6 +144,15 @@ class ReaderDocumentTest {
     }
 
     @Test
+    fun unresolvedReferencesRemainLiteralAndKnownReferencesStillWork() {
+        val source = "[chưa có] và [tên][thiếu] và ![ảnh][thiếu] và [đọc][đích]\n\n[đích]: https://example.org/"
+        val blocks = ReaderDocument.project(Document(DocumentFormat.Markdown, source)).blocks
+        val paragraph = assertIs<ReaderBlock.Paragraph>(blocks.single())
+        assertEquals("[chưa có] và [tên][thiếu] và ![ảnh][thiếu] và đọc", flatten(paragraph.inlines))
+        assertEquals("https://example.org/", paragraph.inlines.filterIsInstance<ReaderInline.Link>().single().href)
+    }
+
+    @Test
     fun readerLinkActionsClassifyAnchorsWorksAndExternalUrls() {
         val workUuid = "33333333-3333-4333-8333-333333333333"
         assertEquals(ReaderLinkAction.Anchor("muc-2"), resolveReaderLink("#muc-2"))
@@ -152,7 +161,16 @@ class ReaderDocumentTest {
             ReaderLinkAction.OpenWork(WorkId(workUuid)),
             resolveReaderLink("https://vink.forum/tac-pham/$workUuid"),
         )
-        assertEquals(ReaderLinkAction.External("/"), resolveReaderLink("/"))
+        assertEquals(ReaderLinkAction.External("https://vink.forum/"), resolveReaderLink("/"))
+        assertEquals(
+            ReaderLinkAction.External("https://vink.forum/?q=mua"),
+            resolveReaderLink("/?q=mua&next=ignored"),
+        )
+        assertNull(resolveReaderLink("/api/v1/works"))
+        assertNull(resolveReaderLink("https://vink.forum/desk"))
+        assertNull(resolveReaderLink("/w/$workUuid/%2F"))
+        assertNull(resolveReaderLink("https://vink.forum:8443/"))
+        assertNull(resolveReaderLink("https://%76ink.forum/desk"))
         assertEquals(
             ReaderLinkAction.External("https://preview-network.invalid/link"),
             resolveReaderLink("https://preview-network.invalid/link"),

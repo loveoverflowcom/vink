@@ -259,7 +259,7 @@ thế và không giữ nội dung cũ khi quyền hiển thị bị rút.
 
 ```text
 Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measure (672.dp), lề ngang 16.dp (< 600.dp) / 24.dp (>= 600.dp)
-  TopBar (tối thiểu 56.dp) — Back tùy chọn ở đầu · Refresh (VinkIconButton 48.dp, Pending khi inFlight != null) ở cuối khi đã có content
+  TopBar (tối thiểu 56.dp) — Back tùy chọn ở đầu · Refresh (VinkIconButton 48.dp, Disabled và stateDescription khi inFlight != null) ở cuối khi đã có content
   VinkContentRegion — lớp EdgeProgress 4.dp phủ mép trên khi làm mới (0.dp xê dịch thân bài)
     [Initial Load: Absent + Loading]
       Skeleton #reader-skeleton — rememberLoadingGate + VinkSkeleton(Card), nhãn "Đang mở tác phẩm…", thông báo chậm lịch sự sau 8s
@@ -269,10 +269,10 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
       ReplacementSurface — VinkSurface(SurfaceTone.Low, Radius.Xl, Space.S6), liveRegion = Polite; tháo hoàn toàn Article khỏi cây UI và semantics
         Badge (VisibilityOff + nhãn trạng thái) → Tên tác giả (chỉ ReviewWithdrawn) → H1 (nhãn trạng thái) → Giải thích
     [Published: Present]
-      ScrollContainer (ScrollState nhớ theo state.work trong RAM; giữ vị trí qua refresh)
-        FreshnessSlot (inline phía trên #reader-paper)
-          UpdateNotice (state.update != null) — VinkInlineNotice(Info): "Tác phẩm vừa có bản cập nhật." + "Xem bản mới" (chuyển revision, cuộn về 0 và focus tiêu đề)
-          RefreshFailureNotice (Unavailable && update == null && inFlight == null) — VinkInlineNotice(Warning): "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó." + "Thử lại"
+      FreshnessSlot (ghim phía trên vùng cuộn để đọc được khi đang ở giữa bài)
+        UpdateNotice (state.update != null) — VinkInlineNotice(Info): "Tác phẩm vừa có bản cập nhật." + "Xem bản mới" (chuyển revision, cuộn về 0 và focus tiêu đề)
+        RefreshFailureNotice (Unavailable && update == null && inFlight == null) — VinkInlineNotice(Warning): "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó." + "Thử lại"
+      ScrollContainer (ScrollState nhớ theo state.work trong RAM, giữ vị trí qua refresh)
         Article #reader-paper (SelectionContainer cho văn bản thân bài)
           Header #reader-header — "Bản công khai" → H1 có điều kiện → VinkAuthorByline(Reader, narrow, ngày UTC, huy hiệu Điều phối viên nếu isModerator == true)
           Body — khối đọc Default (khổ/dòng/thụt lề) hoặc AST CommonMark lõi an toàn
@@ -285,7 +285,7 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
   `H1(displayTitle)` → `Byline`; `Body` hiển thị toàn bộ thân bài.
 - **`Markdown` có H1 đầu làm khối mở đầu (`leadingH1 == true`):** `Header` hiển thị `"Bản công
   khai"` → `H1(displayTitle)` → `Byline`, còn `Body` bỏ khối H1 đầu tiên đó để thứ tự đọc luôn
-  là `tiêu đề → tác giả → thân bài` và không lặp tiêu đề.
+  là `tiêu đề → tác giả → thân bài` và không lặp tiêu đề. Liên kết `#muc-1` cuộn về đầu bài.
 - **`Markdown` có lời dẫn trước H1 đầu (`hasH1 && !leadingH1`, kể cả fallback độ sâu > 24 có H1):**
   `Header` chỉ giữ `"Bản công khai"` → `Byline`, còn `H1(displayTitle)` giữ đúng vị trí trong `Body`
   (không lặp ở đầu trang).

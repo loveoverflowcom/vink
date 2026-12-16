@@ -145,6 +145,7 @@ class ReaderCaptureTest {
             it.state.complete(it.load!!, ReaderOutcome.Published(poemPublication("rev-2")))
         }
         capture("reader-refresh-update--light--narrow", refreshUpdate, ThemePreference.Light, fonts = fonts)
+        capture("reader-refresh-update--dark--narrow--text200", refreshUpdate, ThemePreference.Dark, fontScale = 2f, height = 640, fonts = fonts)
 
         val refreshFailed = publishedPoem.accept(ReaderIntent.Refresh).let {
             it.state.complete(it.load!!, ReadFailure.Unavailable)

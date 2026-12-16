@@ -407,7 +407,14 @@ private class MarkdownWalkContext(
         return coalesceText(out)
     }
 
+    // JetBrains parses reference candidates even without a matching definition.
+    // Only a resolved reference is a link/image in CommonMark.
+    private fun unresolvedReference(node: ASTNode): Boolean =
+        (node.type == MarkdownElementTypes.FULL_REFERENCE_LINK ||
+            node.type == MarkdownElementTypes.SHORT_REFERENCE_LINK) && resolveLinkDestination(node) == null
+
     private fun buildLinkInlines(node: ASTNode, depth: Int): List<ReaderInline>? {
+        if (unresolvedReference(node)) return listOf(ReaderInline.Text(slice(node)))
         val labelNode = node.children.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
             ?: node.children.firstOrNull { it.type == MarkdownElementTypes.LINK_LABEL }
         val innerNodes = labelNode?.let(::trimLinkBrackets) ?: emptyList()
@@ -435,6 +442,7 @@ private class MarkdownWalkContext(
                 it.type == MarkdownElementTypes.FULL_REFERENCE_LINK ||
                 it.type == MarkdownElementTypes.SHORT_REFERENCE_LINK
         }
+        if (linkNode != null && unresolvedReference(linkNode)) return ReaderInline.Text(slice(node))
         val labelNode = (linkNode ?: node).children.firstOrNull {
             it.type == MarkdownElementTypes.LINK_TEXT || it.type == MarkdownElementTypes.LINK_LABEL
         }

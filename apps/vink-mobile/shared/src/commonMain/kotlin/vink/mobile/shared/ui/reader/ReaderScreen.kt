@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -42,7 +41,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
-import vink.mobile.core.RevisionId
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.PublicTag
 import vink.mobile.core.reader.Publication
@@ -109,6 +107,16 @@ fun ReaderScreen(
     val gate = rememberLoadingGate(initialLoading, resolvedClock, loadingPolicy)
     val articleFocus = remember { FocusRequester() }
     val activeScroll = scrollState ?: remember(state.work) { ScrollState(0) }
+
+    // Keep this owner across the loading gap when navigating to another work.
+    var shownWork by remember { mutableStateOf(state.work) }
+    LaunchedEffect(state.work, state.content != null) {
+        if (state.content != null && shownWork != state.work) {
+            shownWork = state.work
+            activeScroll.scrollTo(0)
+            articleFocus.requestFocus()
+        }
+    }
 
     val problem = state.failure?.let { failureProblem(it, canReturn = onBack != null) }
     val regionState = regionStateFor(state, slow = initialLoading && gate.slow)
@@ -248,8 +256,7 @@ private fun ReaderBodyViewport(
                         if (pendingUpdate != null) {
                             VinkInlineNotice(
                                 tone = Tone.Info,
-                                title = "Tác phẩm vừa có bản cập nhật.",
-                                message = "Bạn vẫn đang đọc bản đã mở. Chọn “Xem bản mới” khi muốn chuyển; trang sẽ về đầu tác phẩm.",
+                                message = "Tác phẩm vừa có bản cập nhật.",
                                 action = RecoveryAction(RecoveryIntent.Reconcile, "Xem bản mới"),
                                 onRecover = { onIntent(ReaderIntent.ShowUpdate(pendingUpdate)) },
                                 modifier = Modifier.testTag("reader-update"),
@@ -382,6 +389,7 @@ private fun PublishedArticle(
             effectiveTitle = effectiveTitle,
             narrow = narrow,
             articleFocus = articleFocus,
+            scrollState = scrollState,
             onOpenWork = { targetId -> onIntent(ReaderIntent.Open(targetId)) },
             onOpenHref = onOpenHref,
         )
