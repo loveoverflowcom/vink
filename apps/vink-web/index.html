@@ -18,6 +18,35 @@
 <body class="m-0 flex min-h-screen flex-col">
   <noscript>Bật JavaScript để đọc và sử dụng Vink.</noscript>
   <script type="module">
+    // Chrome can finish native fragment navigation before CSR inserts the comment.
+    // Query-linked threads already restore focus in ReaderDiscussion.
+    function followCommentFragment(entry) {
+      if (!entry.pathname.startsWith('/w/') || !entry.hash.startsWith('#comment-') ||
+          entry.searchParams.has('comment') || entry.searchParams.has('nhan-xet')) return;
+      const controller = new AbortController();
+      const observer = new MutationObserver(align);
+      const timer = setTimeout(stop, 15000);
+      function stop() {
+        controller.abort();
+        observer.disconnect();
+        clearTimeout(timer);
+      }
+      function align() {
+        if (location.href !== entry.href || document.activeElement !== document.body) return stop();
+        const comment = document.getElementById(entry.hash.slice(1));
+        if (!comment?.matches('#feedback-region article.vk-discussion-comment')) return;
+        stop();
+        comment.focus({preventScroll: true});
+        comment.scrollIntoView({block: 'center'});
+      }
+      for (const event of ['keydown', 'pointerdown', 'wheel', 'pagehide', 'hashchange', 'popstate']) {
+        window.addEventListener(event, stop, {signal: controller.signal, passive: true});
+      }
+      observer.observe(document.body, {childList: true, subtree: true});
+      align();
+    }
+
+    const entry = new URL(location.href);
     const status = document.createElement('div');
     status.setAttribute('role', 'status');
     status.setAttribute('data-nosnippet', '');
@@ -28,6 +57,7 @@
       await init();
       mount();
       status.remove();
+      followCommentFragment(entry);
     } catch {
       status.textContent = 'Chưa mở được Vink. ';
       const retry = document.createElement('a');

@@ -7584,7 +7584,12 @@ async function standaloneDiscussionReply(cdp) {
     // Only the discussion projection is supplied by the contract fixture. The
     // Reader, guest Session and Auth dialog run through the real standalone host.
     const release = await fabricate(page, 'GET', reads + '/public', 200, fixture);
-    await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
+    const anchor = '#comment-' + rootId;
+    await page.goto(args.base + '/tac-pham/' + SAMPLE_WORK + anchor,
+      args.base + '/w/' + SAMPLE_WORK + '/mau-mua-tren-pho-cu' + anchor);
+    await page.waitFor(`document.activeElement?.id === ${JSON.stringify(anchor.slice(1))} &&
+      document.activeElement.getBoundingClientRect().top < innerHeight`,
+      'the legacy Reader fragment reaches the public comment after CSR mount');
     await page.waitFor(`document.querySelector('#reply-to-${rootId}') &&
       document.querySelector('#reader-auth')?.dataset.standing === 'anonymous'`, '#616 CSR loaded a guest reply target');
     await release();
