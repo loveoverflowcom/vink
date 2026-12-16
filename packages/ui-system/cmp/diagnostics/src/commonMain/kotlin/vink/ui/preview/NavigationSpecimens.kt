@@ -123,10 +123,10 @@ object DiagnosticLinks {
 
     fun link(route: Route): String = when (route) {
         is Route.Explore -> "/${query(route.query)}"
-        is Route.Reader -> "/tac-pham/${encode(route.workId)}${query(route.query)}"
-        Route.Desk -> "/ban-viet"
-        is Route.Editor -> "/ban-viet/${encode(route.draftId)}"
-        Route.Me -> "/toi"
+        is Route.Reader -> "/w/${encode(route.workId)}${query(route.query)}"
+        Route.Desk -> "/desk"
+        is Route.Editor -> "/desk/${encode(route.draftId)}"
+        Route.Me -> "/me"
         is Route.NotFound -> "/"
     }
 
@@ -137,13 +137,18 @@ object DiagnosticLinks {
         val path = noHash.substringBefore('?')
         val params = noHash.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.map { it.substringBefore('=') to it.substringAfter('=', "") }
         val q = params.firstOrNull { it.first == "q" }?.second?.let { decode(it) ?: return Route.NotFound(raw) } ?: ""
-        val segments = path.split('/').filter { it.isNotEmpty() }.map { decode(it) ?: return Route.NotFound(raw) }
+        val segments = path.split('/').filter { it.isNotEmpty() }.map {
+            val decoded = decode(it) ?: return Route.NotFound(raw)
+            if ('/' in decoded || '\\' in decoded || decoded == "." || decoded == "..") return Route.NotFound(raw)
+            decoded
+        }
         return when {
             segments.isEmpty() -> Route.Explore(q)
+            segments.size in 2..3 && segments[0] == "w" && ID.matches(segments[1]) -> Route.Reader(segments[1], q)
             segments.size == 2 && segments[0] == "tac-pham" && ID.matches(segments[1]) -> Route.Reader(segments[1], q)
-            segments == listOf("ban-viet") -> Route.Desk
-            segments.size == 2 && segments[0] == "ban-viet" && ID.matches(segments[1]) -> Route.Editor(segments[1])
-            segments == listOf("toi") -> Route.Me
+            segments == listOf("desk") || segments == listOf("ban-viet") -> Route.Desk
+            segments.size == 2 && (segments[0] == "desk" || segments[0] == "ban-viet") && ID.matches(segments[1]) -> Route.Editor(segments[1])
+            segments == listOf("me") || segments == listOf("toi") -> Route.Me
             else -> Route.NotFound(raw)
         }
     }
@@ -490,10 +495,11 @@ private fun Adapter(host: DiagnosticNavigator, scenario: String) {
     when (scenario) {
         "deep-link" -> {
             val samples = listOf(
-                "/tac-pham/33333333-3333-4333-8333-333333333333?q=%C4%90%C6%B0%E1%BB%9Dng%20v%E1%BB%81",
-                "/ban-viet/ban-nhap-mau",
+                "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu?q=%C4%90%C6%B0%E1%BB%9Dng%20v%E1%BB%81",
+                "/tac-pham/33333333-3333-4333-8333-333333333333",
+                "/desk/ban-nhap-mau",
                 "/ban-vietnam",
-                "//outside.example/toi",
+                "//outside.example/me",
                 "https://outside.example/",
                 "/?q=%E0%A4%A",
             )

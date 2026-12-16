@@ -206,6 +206,13 @@
       "private": true
     },
     {
+      "id": "desk-exact-decision-above-js-safe-integer",
+      "input": "/ban-viet/33333333-3333-4333-8333-333333333333/kiem-duyet?revision=44444444-4444-4444-8444-444444444444&decision=9007199254740993",
+      "status": 301,
+      "location": "/desk?review=33333333-3333-4333-8333-333333333333&revision=44444444-4444-4444-8444-444444444444&decision=9007199254740993",
+      "private": true
+    },
+    {
       "id": "desk-duplicate-review-query-dropped",
       "input": "/ban-viet?review=33333333-3333-4333-8333-333333333333&review=44444444-4444-4444-8444-444444444444",
       "status": 301,
@@ -439,6 +446,7 @@
     { "url": "/", "private": false },
     { "url": "/?mode=ranking", "private": false },
     { "url": "/?mode=following", "private": true },
+    { "url": "/?mode=ranking&mode=following", "private": true },
     { "url": "/tac-pham/33333333-3333-4333-8333-333333333333", "private": false },
     { "url": "/bo-suu-tap/33333333-3333-4333-8333-333333333333", "private": false },
     { "url": "/the/tho", "private": false },

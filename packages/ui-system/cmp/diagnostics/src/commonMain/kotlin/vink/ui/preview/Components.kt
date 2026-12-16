@@ -366,12 +366,12 @@ private fun ActionLink(long: Boolean) {
     val go: (String) -> Unit = { log("link → điều hướng $it (host)") }
     if (long) {
         VinkContainer {
-            VinkLink("Một tiêu đề rất dài để kiểm tra việc xuống dòng của đường link tiếng Việt có dấu ở màn hình hẹp", "/tac-pham/mau-1", go)
+            VinkLink("Một tiêu đề rất dài để kiểm tra việc xuống dòng của đường link tiếng Việt có dấu ở màn hình hẹp", "/w/mau-1", go)
         }
         return
     }
-    VinkLink("Ghi chép từ phố Hàng Đường", "/tac-pham/mau-1", go, Modifier.testTag("link-inline"))
-    VinkLink("Về Bàn viết", "/ban-viet", go, variant = LinkVariant.Standalone)
+    VinkLink("Ghi chép từ phố Hàng Đường", "/w/mau-1", go, Modifier.testTag("link-inline"))
+    VinkLink("Về Bàn viết", "/desk", go, variant = LinkVariant.Standalone)
     VinkLink("Nguồn icon (Apache-2.0)", "https://github.com/google/material-design-icons", go, variant = LinkVariant.Standalone, external = true)
     VinkLink("URL bị từ chối hiển thị như chữ", "javascript:alert(1)", go, Modifier.testTag("link-refused"))
 }

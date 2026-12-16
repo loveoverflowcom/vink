@@ -24,7 +24,13 @@ const textError = (status, message) => new Response(message, {
 const PRIVATE_ROBOTS = "noindex, nofollow";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const POSITIVE_INT_RE = /^[1-9][0-9]*$/;
+// Match Rust's positive i64 without rounding a decision version through JS Number.
+function decisionVersion(raw) {
+  if (!/^\+?\d+$/.test(raw)) return null;
+  const digits = raw.replace(/^\+?0*/, "");
+  if (!digits || digits.length > 19 || (digits.length === 19 && digits > "9223372036854775807")) return null;
+  return digits;
+}
 const RESERVED_HANDLES = new Set(["admin", "api", "vink", "support", "moderator", "toi", "ban-viet", "kiem-duyet"]);
 const encodeSegment = value =>
   encodeURIComponent(value).replace(/[!'()*]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase());
@@ -75,9 +81,9 @@ function parseValidDeskQuery(params) {
   const out = new URLSearchParams();
   out.append("review", reviewVals[0].toLowerCase());
   if (revVals.length === 0 && decVals.length === 0) return out.toString();
-  if (revVals.length === 1 && decVals.length === 1 && UUID_RE.test(revVals[0]) && POSITIVE_INT_RE.test(decVals[0])) {
+  if (revVals.length === 1 && decVals.length === 1 && UUID_RE.test(revVals[0]) && decisionVersion(decVals[0])) {
     out.append("revision", revVals[0].toLowerCase());
-    out.append("decision", String(Number(decVals[0])));
+    out.append("decision", decisionVersion(decVals[0]));
     return out.toString();
   }
   return null;
@@ -87,8 +93,8 @@ function parseValidDecisionPair(params) {
   const revVals = params.getAll("revision");
   const decVals = params.getAll("decision");
   if (revVals.length !== 1 || decVals.length !== 1) return null;
-  if (!UUID_RE.test(revVals[0]) || !POSITIVE_INT_RE.test(decVals[0])) return null;
-  return [revVals[0].toLowerCase(), String(Number(decVals[0]))];
+  if (!UUID_RE.test(revVals[0]) || !decisionVersion(decVals[0])) return null;
+  return [revVals[0].toLowerCase(), decisionVersion(decVals[0])];
 }
 
 function safeInternalNext(raw) {
@@ -240,11 +246,23 @@ export function staticRedirect(url) {
   return resolveStaticRedirect(url.pathname, url.search);
 }
 
+const savedAlias = path => /^\/@[^/]+\/da-luu\/?$/.test(path);
+
+// Keep the shell for owner verification. Only the verified browser may replace the URL.
+export function privateShell(path, html) {
+  if (html !== null && !html.includes("</head>")) throw Error("Missing document head");
+  return {
+    status: savedAlias(path) ? 404 : 200,
+    body: html === null ? null : html.replace("</head>",
+      '<meta data-vink-document name="robots" content="noindex, nofollow"></head>'),
+  };
+}
+
 export function privateDocument(url) {
   return /^\/(?:me|settings|desk|notifications|ban-viet|toi|thong-bao)(?:\/|$)/.test(url.pathname) ||
-    /^\/@[^/]+\/da-luu\/?$/.test(url.pathname) ||
+    savedAlias(url.pathname) ||
     /^\/tac-pham\/[^/]+\/tham\/[^/]+\/?$/.test(url.pathname) ||
-    (url.pathname === "/" && url.searchParams.get("mode") === "following");
+    (url.pathname === "/" && url.searchParams.getAll("mode").includes("following"));
 }
 
 // Crawler documents come from App in both the standalone and SSR topologies.
@@ -353,8 +371,8 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
       }
     }
     if (url.hostname === "www.vink.forum" || (url.hostname === publicHost && url.protocol === "http:")) {
-      const status = request.url.startsWith("http:") ? 308 : 301;
       const canonical = ["GET", "HEAD"].includes(request.method) ? staticRedirect(url) : null;
+      const status = !canonical && url.protocol === "http:" ? 308 : 301;
       const target = canonical ? new URL(canonical, `https://${publicHost}`) : new URL(url.href);
       target.protocol = "https:";
       target.host = publicHost;
@@ -462,10 +480,15 @@ export function handler(inventory, originFetch = fetch, assetFetch = fetch) {
           if (page.status !== 200 || !page.headers.get("content-type")?.startsWith("text/html")) {
             return textError(502, "Published document unavailable");
           }
-          return new Response(request.method === "HEAD" ? null : page.body, { headers: {
+          const head = request.method === "HEAD";
+          const privatePage = privateDocument(url);
+          const {status, body} = privatePage
+            ? privateShell(url.pathname, head ? null : await page.text())
+            : {status: 200, body: head ? null : page.body};
+          return new Response(body, { status, headers: {
             "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
             "content-security-policy": "worker-src 'self'",
-            ...(privateDocument(url) && { "x-robots-tag": PRIVATE_ROBOTS }),
+            ...(privatePage && { "x-robots-tag": PRIVATE_ROBOTS }),
             "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
           } });
         } catch { return textError(502, "Document storage unavailable"); }

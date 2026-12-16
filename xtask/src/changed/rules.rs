@@ -842,6 +842,11 @@ fn web_assets(sel: &mut Selection, path: &str) -> bool {
                 "canonical-urls-smoke.mjs reads the fixture for the SSR redirects",
                 path,
             );
+            sel.add(
+                "ui-preview cmp verify",
+                "mobile :core reads canonical-urls-fixtures.json in place",
+                path,
+            );
         }
         return true;
     }

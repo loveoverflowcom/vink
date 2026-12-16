@@ -12,8 +12,8 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
 | --- | --- | --- |
 | Quyết định sản phẩm | `PRODUCT_CONFIRMED` | [`VDR-CANONICAL-URLS@r1`](../decisions/proposals/platform/VDR-CANONICAL-URLS.r1.toml) · [signoff](../decisions/signoffs/platform/VDR-CANONICAL-URLS.r1.toml) ngày 15/12/2026 |
 | Quyết định kiến trúc | `Provisional` | CHOICE-01 phương án B (matcher có kiểu ở từng host đối chiếu cùng một fixture JSON) |
-| Mức triển khai | PR 1/4 ([#1130](https://github.com/loveoverflowcom/vink/pull/1130)): Product Web (`apps/vink-web`), legacy SSR (`services/vink-app/src/http/ssr.rs`), Edge Worker (`infra/cloudflare/production/worker.mjs`) và `APPROVED_ROUTES` cho các trang riêng Product · PR 2/4 ([#1133](https://github.com/loveoverflowcom/vink/pull/1133)): public resolver, Follow, sitemap, reserved handles · PR 3/4 ([#1134](https://github.com/loveoverflowcom/vink/pull/1134)): Vink Admin (`apps/vink-admin-web`), host kiểm thử Staff 301 và guard hai router (`xtask`) | Chưa triển khai: PR 4/4 ([#1126](https://github.com/loveoverflowcom/vink/issues/1126)) CMP Mobile deep links |
-| Bằng chứng | Xem phần Kiểm chứng của PR triển khai từng lát và [fixture chuẩn](canonical-urls-fixtures.json) | Đối chiếu trực tiếp trên `worker.test.mjs`, unit `vink-web`, `ssr_boundary`, `verify admin`, `verify unit xtask` và các kịch bản `verify web` |
+| Mức triển khai | PR 1/4 ([#1130](https://github.com/loveoverflowcom/vink/pull/1130)): Product Web (`apps/vink-web`), legacy SSR (`services/vink-app/src/http/ssr.rs`), Edge Worker (`infra/cloudflare/production/worker.mjs`) và `APPROVED_ROUTES` cho các trang riêng Product · PR 2/4 ([#1133](https://github.com/loveoverflowcom/vink/pull/1133)): public resolver, Follow, sitemap, reserved handles · PR 3/4 ([#1134](https://github.com/loveoverflowcom/vink/pull/1134)): Vink Admin (`apps/vink-admin-web`), host kiểm thử Staff 301 và guard hai router (`xtask`) · PR 4/4 ([#1139](https://github.com/loveoverflowcom/vink/pull/1139)): thư viện CMP `:core`/`:shared` (`ReaderLink.kt`, `ReaderLinkHandler.kt`) và Preview specimens | Chưa triển khai trên host native thật: app shell Android ([#1062](https://github.com/loveoverflowcom/vink/issues/1062)), app shell iOS ([#1063](https://github.com/loveoverflowcom/vink/issues/1063)), định danh ký ứng dụng và xuất bản `.well-known` trên `vink.forum` |
+| Bằng chứng | Xem phần Kiểm chứng của PR triển khai từng lát và [fixture chuẩn](canonical-urls-fixtures.json) | Đối chiếu trực tiếp trên `worker.test.mjs`, unit `vink-web`, `ssr_boundary`, `verify admin`, `verify unit xtask`, `ui-preview cmp verify` (`:core`, `:shared`, Preview) và các kịch bản `verify web`; chưa có kiểm thiết bị Android/iOS đã ký |
 
 ## A · Không gian tên và trang cá nhân / hệ thống
 
@@ -154,10 +154,53 @@ Chỉ giữ `q` và `cursor` đơn trị, không rỗng và không có ký tự 
 
 - Android App Links và iOS Universal Links chỉ nhận HTTPS trên host chuẩn `vink.forum` cho Reader
   (`/w/` và `/tac-pham/`) trước.
-- Các đường dẫn hợp lệ khác của Web mở bằng trình duyệt, không tạo vòng lặp mở lại ứng dụng.
+- Các đường dẫn hợp lệ khác của Web (`/`, `/@:handle`, `/@:handle/{followers,following,nguoi-theo-doi,dang-theo-doi}`, `/collections/:id(/:slug)`, `/bo-suu-tap/:id`, `/tags/:id(/:slug)`, `/the/:slug`) trả `VinkLink.WebFallback(safeWebUrl)` để mở bằng trình duyệt theo host an toàn, không tạo vòng lặp mở lại ứng dụng.
 - Mở rộng sang `/@`, `/collections/`, `/tags/` khi có đích native và chính sách fallback tương ứng.
-- Ứng dụng phân giải trực tiếp `WorkId` từ cả đường dẫn mới và cũ mà không phụ thuộc redirect HTTP,
-  giữ `ReaderRemote` tắt `followRedirects` với base API tin cậy từ cấu hình.
+- Ứng dụng phân giải trực tiếp `WorkId` từ cả đường dẫn mới (`/w/:id`, `/w/:id/:slug`) và cũ (`/tac-pham/:id`) qua [`VinkLinks.parse`](../../apps/vink-mobile/core/src/commonMain/kotlin/vink/mobile/core/reader/ReaderLink.kt) mà không phụ thuộc redirect HTTP, giữ [`ReaderRemote`](../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/data/remote/ReaderRemote.kt) tắt `followRedirects` với base API tin cậy từ cấu hình.
+- **Lựa chọn kỹ thuật CHOICE-01 (chọn phương án A):** tách bộ phân tích URL thuần Kotlin stdlib tại `:core` (`VinkLinks.parse`) và adapter khởi chạy/điều hướng tại `:shared` (`ReaderLinkEntry.open`, `ReaderRuntime.openLink`). Lý do: repo hiện chưa có app shell phát hành cho Android (`#1062`) và iOS (`#1063`), đồng thời guard nguồn `checks::mobile` cấm `java.net`/`android.net`/`platform.*`/`io.ktor` trong `:core` và `:shared.runtime`; phân tích chuỗi URL gốc trực tiếp bảo đảm cùng quy tắc decoding (`%2f`, `%5c`, `%25`, `.`/`..`, cổng `:443`, thông tin đăng nhập, slug NFC/NFD) trên JVM, Android và iOS. Đánh đổi: host shell `#1062`/`#1063` phải truyền chuỗi URL thô (`Intent.dataString` / `NSURL.absoluteString`) thay vì URI đã normalize của OS; được kiểm bằng `canonical-urls-fixtures.json` trên JVM và bộ test chung trên `iosSimulatorArm64Test`.
+
+- Khi nhận kết quả Web, host chỉ mở `safeWebUrl` bằng trình duyệt tách khỏi handler của ứng dụng. Chuyển đúng một lần qua callback `openWeb` hoặc xử lý kết quả trả về. Không gửi lại URL vào intent của ứng dụng. Với `Rejected`, không mở URL thô và không gửi yêu cầu Reader.
+- Host truyền chuỗi gốc với scheme và tên miền ASCII, prefix Reader nguyên văn. Trình phân tích giữ ngữ cảnh công khai theo route khi chuyển sang Web, loại `next` và không chuyển query hay fragment vào API Đọc.
+
+### Đặc tả nối host cho `#1062` (Android) và `#1063` (iOS)
+
+Repo hiện chỉ có thư viện sản phẩm `:core`, `:shared` và host chẩn đoán Preview; **chưa có** app shell phát hành, application/bundle ID sản phẩm, chứng thư ký hay tệp `.well-known` trên `vink.forum`.
+
+- **Android App Links (`#1062`):**
+  - `AndroidManifest.xml` của app shell đặt `android:launchMode="singleTop"` (hoặc tương đương), nhận cả `onCreate` (cold start) lẫn `onNewIntent` (warm start) và chuyển `intent.dataString` vào `ReaderLinkEntry.open(...)` / `runtime.openLink(...)`.
+  - `<intent-filter android:autoVerify="true">` cho `ACTION_VIEW` + `DEFAULT` + `BROWSABLE`:
+    - `android:scheme="https"`, `android:host="vink.forum"`
+    - `android:pathPrefix="/w/"` và `android:pathPrefix="/tac-pham/"` (lọc loại trừ `/tac-pham/*/tham/*` ngay trong `VinkLinks.parse` → `ForbiddenPath`).
+  - Lược đồ `https://vink.forum/.well-known/assetlinks.json`:
+    ```json
+    [{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "CHƯA CẤP — chốt ở #1062",
+        "sha256_cert_fingerprints": ["CHƯA KÝ — fingerprint khóa phát hành"]
+      }
+    }]
+    ```
+- **iOS Universal Links (`#1063`):**
+  - Entitlement `com.apple.developer.associated-domains`: `applinks:vink.forum`.
+  - Cold start và warm start nhận URL từ `onOpenURL` / `NSUserActivity` (`webpageURL?.absoluteString`) và chuyển chuỗi thô vào `ReaderLinkEntry.open(...)` / `runtime.openLink(...)`.
+  - Lược đồ `https://vink.forum/.well-known/apple-app-site-association` (đặt quy tắc `exclude` cho `/tac-pham/*/tham/*` **trước** mẫu cho phép):
+    ```json
+    {
+      "applinks": {
+        "details": [{
+          "appIDs": ["CHƯA CẤP — TeamID.BundleID ở #1063"],
+          "components": [
+            { "/": "/tac-pham/*/tham/*", "exclude": true },
+            { "/": "/w/*" },
+            { "/": "/tac-pham/*" }
+          ]
+        }]
+      }
+    }
+    ```
+- **Điều kiện còn thiếu để nghiệm thu thiết bị thật:** cần hoàn tất app shell `#1062` và `#1063`, cấp `package_name` / `sha256_cert_fingerprints` / `TeamID.BundleID` thật, xuất bản `.well-known` trên edge `https://vink.forum`, và chạy kiểm tra mở link trên Android + iOS thật (cả đã cài lẫn chưa cài app).
 
 ## Quy tắc chuyển hướng, an toàn và lựa chọn kỹ thuật CHOICE-01
 

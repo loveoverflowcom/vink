@@ -309,14 +309,15 @@ test('static standalone documents work offline while dynamic documents fail clos
   const bindings = { ...env, ASSETS: { fetch(req) {
     assert.equal(new URL(req.url).pathname, '/');
     assert.equal([...req.headers].length, 0);
-    return new Response(req.method === 'HEAD' ? null : 'SPA', {headers: {'content-type': 'text/html'}});
+    return new Response(req.method === 'HEAD' ? null : '<head></head>SPA', {headers: {'content-type': 'text/html'}});
   } } };
   for (const path of ['/', '/desk/123', '/duong-dan-la']) {
     for (const method of ['GET', 'HEAD']) {
       const res = await send(serve, path, {method, headers: {accept: 'text/html', cookie: 'private'}}, bindings);
       assert.equal(res.status, 200);
       assert.equal(res.headers.get('cache-control'), 'no-store');
-      assert.equal(await res.text(), method === 'GET' ? 'SPA' : '');
+      const meta = path === '/desk/123' ? '<meta data-vink-document name="robots" content="noindex, nofollow">' : '';
+      assert.equal(await res.text(), method === 'GET' ? '<head>' + meta + '</head>SPA' : '');
     }
   }
   for (const path of ['/api', '/api/v2/absent', '/health/unknown', '/pkg/not.js', '/missing.wasm', '/_v/missing']) {
@@ -427,7 +428,7 @@ test('Product API request scopes reach the App without trusting internal headers
 
 test('crawler documents reach App with either package and private headers stay on their routes', async () => {
   for (const standalone of [false, true]) {
-    const html = () => new Response('Web', {headers: {'content-type': 'text/html'}});
+    const html = () => new Response('<head></head>Web', {headers: {'content-type': 'text/html'}});
     const serve = handler(standalone ? {...index, '/': {}} : index, req => {
       const path = new URL(req.url).pathname;
       if (path.endsWith('.xml') || path === '/robots.txt') {
@@ -452,10 +453,11 @@ test('crawler documents reach App with either package and private headers stay o
         assert.match(response.headers.get('x-robots-tag'), /noindex/);
       }
     }
-    for (const path of ['/desk/edit', '/me', '/settings/privacy', '/notifications', '/@abc/da-luu', '/?mode=following', '/notifications/works/123/endorsers/abc', '/']) {
+    for (const path of ['/desk/edit', '/me', '/settings/privacy', '/notifications', '/@abc/da-luu', '/?mode=following', '/?mode=ranking&mode=following', '/notifications/works/123/endorsers/abc', '/']) {
       const response = await send(serve, path, {headers: {accept: 'text/html'}}, bindings);
       assert.equal(response.headers.get('x-robots-tag'),
         ['/'].includes(path) ? null : 'noindex, nofollow', path);
+      if (standalone && path !== '/') assert.match(await response.text(), /name="robots" content="noindex, nofollow"/);
     }
   }
 });
@@ -483,11 +485,12 @@ test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and
   }
 
   for (const standalone of [false, true]) {
-    const html = () => new Response('Web', { headers: { 'content-type': 'text/html' } });
+    const html = () => new Response('<head></head>Web', { headers: { 'content-type': 'text/html' } });
     const originCalls = [];
     const serve = handler(standalone ? { ...index, '/': {} } : index, req => {
       originCalls.push(new URL(req.url).pathname);
       if (req.method === 'POST') return new Response('Method not allowed', { status: 405 });
+      if (new URL(req.url).pathname === '/@an-nhien/da-luu') return new Response(null, {status: 404});
       return html();
     }, assert.fail);
     const bindings = { ...env, ASSETS: { fetch: html } };
@@ -510,7 +513,8 @@ test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and
     // /@handle/da-luu must never 301 at the edge (session-dependent owner verification).
     for (const method of ['GET', 'HEAD']) {
       const saved = await send(serve, '/@an-nhien/da-luu', { method, headers: { accept: 'text/html' } }, bindings);
-      assert.equal(saved.status, 200);
+      assert.equal(saved.status, 404);
+      if (standalone && method === 'GET') assert.match(await saved.text(), /name="robots" content="noindex, nofollow"/);
       assert.equal(saved.headers.get('location'), null);
       assert.equal(saved.headers.get('x-robots-tag'), 'noindex, nofollow');
       assert.equal(saved.headers.get('cache-control'), 'no-store');
@@ -524,7 +528,9 @@ test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and
     assert.equal(wwwLegacy.headers.get('cache-control'), 'no-store');
 
     const httpLegacy = await serve(new Request('http://vink.forum/ban-viet/bo-suu-tap', { headers: { 'cf-connecting-ip': '192.0.2.2' } }), bindings);
-    assert.equal(httpLegacy.status, 308);
+    assert.equal(httpLegacy.status, 301);
+    const upgrade = await serve(new Request('http://vink.forum/me'), bindings);
+    assert.equal(upgrade.status, 308);
     assert.equal(httpLegacy.headers.get('location'), 'https://vink.forum/desk/collections');
     assert.equal(httpLegacy.headers.get('x-robots-tag'), 'noindex, nofollow');
     assert.equal(httpLegacy.headers.get('cache-control'), 'no-store');

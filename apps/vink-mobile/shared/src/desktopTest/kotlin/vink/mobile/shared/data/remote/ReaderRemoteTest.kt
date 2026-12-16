@@ -100,4 +100,35 @@ class ReaderRemoteTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun httpRedirectsAreNeverFollowedAndEndpointStaysPinned() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = LinkedBlockingQueue<String>()
+        server.createContext("/") { exchange ->
+            requests.add(exchange.requestURI.toString())
+            exchange.use {
+                val code = if (it.requestURI.toString().contains(work.value)) 301 else 302
+                it.responseHeaders.add("Location", "/unexpected-redirect")
+                it.sendResponseHeaders(code, -1)
+            }
+        }
+        server.start()
+        val remote = ReaderRemote("http://127.0.0.1:${server.address.port}", readerClient(3000))
+        try {
+            assertEquals(ReadFailure.Unreadable, remote.read(work))
+            assertEquals(ReadFailure.Unreadable, remote.read(hidden))
+            assertEquals(
+                listOf(
+                    "/api/v1/works/${work.value}/reader",
+                    "/api/v1/works/${hidden.value}/reader",
+                ),
+                listOfNotNull(requests.poll(), requests.poll()),
+            )
+            assertTrue(requests.isEmpty())
+        } finally {
+            remote.close()
+            server.stop(0)
+        }
+    }
 }
