@@ -699,9 +699,9 @@ mod desk {
             "draft.save.unicode.request.pb",
             writing_pb::SaveDraftRequest {
                 expected_version: Some(7),
-                title: Some("Khổ thơ — Mưa".into()),
+                title: None,
                 document: Some(writing_pb::Document {
-                    format: "default".into(),
+                    format: "markdown".into(),
                     source: source.into(),
                 }),
             },
@@ -709,7 +709,7 @@ mod desk {
         assert_eq!(
             poem.document,
             DocumentData {
-                format: "default".into(),
+                format: "markdown".into(),
                 source: source.into(),
             }
         );
@@ -728,14 +728,9 @@ mod desk {
             },
         );
 
-        // `POST /drafts`: an empty body is `default`; `markdown` is explicit.
-        let created = writing_pb::CreateDraftRequest {
-            format: Some("markdown".into()),
-        };
-        assert_bytes("draft.create.request.pb", &created.encode_to_vec());
-        assert_eq!(
-            writing_pb::CreateDraftRequest::decode(&[][..]).unwrap(),
-            writing_pb::CreateDraftRequest { format: None }
+        assert_bytes(
+            "draft.create.request.pb",
+            &writing_pb::CreateDraftRequest {}.encode_to_vec(),
         );
     }
 
@@ -923,8 +918,8 @@ mod desk {
                 )),
                 published_at: datetime!(2026-10-30 08:00 UTC),
                 document: DocumentData {
-                    format: "default".into(),
-                    source: "Phố cũ mưa giăng sợi mỏng,\n\n    mái ngói rêu xanh.\n".into(),
+                    format: "markdown".into(),
+                    source: "# Mưa trên phố cũ\n\nPhố cũ mưa giăng sợi mỏng,\nmái ngói rêu xanh.\n\nThơ.\n".into(),
                 },
                 tags: vec![tag(1, "form", "Thơ", "thơ")],
                 child_tags: vec![],

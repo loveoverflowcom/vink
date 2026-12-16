@@ -1027,8 +1027,7 @@ async fn author_web_recovery_contract_on_real_rows(pool: PgPool) {
         let app = app.clone();
         let body = json!({
             "expected_version": version,
-            "title": title,
-            "document": { "format": "default", "source": format!("Dòng của {title}") }
+            "document": { "format": "markdown", "source": format!("# {title}\n\nDòng của {title}") }
         });
         async move {
             call(
@@ -1245,8 +1244,8 @@ async fn publication_submission_validates_exact_revision_without_mutation(pool: 
     let at_limit = "ơ".repeat(200_000);
     let mut version = 1;
     for source in ["", " \r\n\t\u{2800}", at_limit.as_str(), ""] {
-        let request = json!({"expected_version": version, "title": "",
-                             "document": {"format": "default", "source": source}});
+        let request = json!({"expected_version": version,
+                             "document": {"format": "markdown", "source": source}});
         let (status, _, _) = call(&app, "PUT", &draft, owner, Some(ORIGIN), Some(request)).await;
         assert_eq!(status, StatusCode::OK);
         let (_, _, saved) = call(&app, "GET", &draft, owner, None, None).await;

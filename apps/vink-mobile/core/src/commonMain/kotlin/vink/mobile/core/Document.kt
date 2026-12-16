@@ -1,12 +1,8 @@
 package vink.mobile.core
 
-/**
- * The formats of the canonical document (VDR-DOCUMENT-SOURCE-FORMAT@r2). The set is closed:
- * `asciidoc` is deferred and any other token is unknown, so [fromWire] answers `null` and the
- * caller refuses the document instead of guessing a format from its text.
- */
+/** Read discriminator only. LegacyLiteral is for immutable historical publications. */
 enum class DocumentFormat(val wire: String) {
-    Default("default"),
+    LegacyLiteral("default"),
     Markdown("markdown"),
     ;
 
@@ -21,4 +17,10 @@ enum class DocumentFormat(val wire: String) {
  * line endings. Nothing here normalizes, trims or re-flows it; paragraphs and stanzas are the
  * renderer's reading of this text.
  */
-data class Document(val format: DocumentFormat, val source: String)
+data class Document(val format: DocumentFormat, val source: String) {
+    companion object {
+        /** Never infer markup from the text, including historical lines starting with #. */
+        fun fromPublication(tag: String, source: String): Document? =
+            DocumentFormat.fromWire(tag)?.let { Document(it, source) }
+    }
+}

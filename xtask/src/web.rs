@@ -1642,7 +1642,7 @@ fn editor_first_drafts(
         .iter()
         .find(|(key, _)| key == "VINK_MIGRATE_DATABASE_URL")
         .ok_or("scratch migrator URL missing")?;
-    for (index, format) in ["default", "markdown"].into_iter().enumerate() {
+    for (index, theme) in ["light", "dark"].into_iter().enumerate() {
         let principal = format!("88888888-8888-4888-8888-{:012}", index + 256);
         crate::identity::sql(
             url,
@@ -1651,7 +1651,7 @@ fn editor_first_drafts(
             ),
         )?;
         let mut fixture = server.with_principal(&principal, free_port()?);
-        let state = scenario_state(state, format);
+        let state = scenario_state(state, theme);
         std::fs::create_dir_all(
             state
                 .parent()
@@ -1662,14 +1662,14 @@ fn editor_first_drafts(
         let mut running = fixture.start(root)?;
         smoke(
             root,
-            &["--phase", "editor-first-draft", "--first-format", format],
+            &["--phase", "editor-first-draft", "--first-theme", theme],
             chrome,
             &format!("http://127.0.0.1:{}", fixture.port),
             &state,
         )?;
         let status = running.terminate(Duration::from_secs(15))?;
         if !status.success() {
-            return Err(format!("first-draft fixture {format} exited with {status}"));
+            return Err(format!("first-draft fixture {theme} exited with {status}"));
         }
     }
     Ok(())
@@ -1705,7 +1705,7 @@ fn run_web_checks(
     }
     if selected.contains(&Scenario::EditorFirstDraft)
         && !report.step(
-            "first-use draft formats with fresh scratch principals",
+            "first Markdown drafts with fresh scratch principals",
             || {
                 editor_first_drafts(
                     root,

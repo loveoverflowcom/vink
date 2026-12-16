@@ -2,15 +2,13 @@
 //!
 //! The runtime lives in `apps/vink-web/editor` (TypeScript, built by `cargo xtask build` into
 //! `/pkg/vink-editor.js`) and is fetched only when an editor mounts. CodeMirror owns the live body
-//! text; [`BodySource::snapshot`] is the one way save, the format conversion preview and the leave
+//! text; [`BodySource::snapshot`] is the one way save and the leave
 //! guard read it. Save state stays with [`crate::desk_state::EditorSession`]. One view lives per open draft:
 //! reactive updates around it (status, notices, dialogs, theme, format) never remount it.
 
 use leptos::html;
 use leptos::prelude::*;
 use serde::Deserialize;
-
-use crate::contract::DocumentFormatDto;
 
 /// The surface controls editing capabilities independently of the persisted body's representation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,30 +26,6 @@ impl EditorPreset {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BodyFormat {
-    Plain,
-    Markdown,
-}
-
-impl BodyFormat {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Plain => "plain",
-            Self::Markdown => "markdown",
-        }
-    }
-}
-
-impl From<DocumentFormatDto> for BodyFormat {
-    fn from(format: DocumentFormatDto) -> Self {
-        match format {
-            DocumentFormatDto::Default => Self::Plain,
-            DocumentFormatDto::Markdown => Self::Markdown,
-        }
-    }
-}
-
 /// Ids of the visible label and hint that name and describe the text box.
 pub const BODY_LABEL_ID: &str = "editor-body-label";
 pub const BODY_HINT_ID: &str = "editor-body-hint";
@@ -62,7 +36,6 @@ pub const BODY_TITLE_ERROR_ID: &str = "editor-body-title-error";
 /// never enters the source, the saved draft, the title or the text box value, and `MissingTitle`
 /// still refuses submission without a real H1.
 pub const MARKDOWN_BODY_PLACEHOLDER: &str = "# Tiêu đề bài viết\n\nBắt đầu viết nội dung bài viết…";
-pub const PLAIN_BODY_PLACEHOLDER: &str = "Bắt đầu viết nội dung bài viết…";
 
 pub const FORMAT_BIT_BOLD: u8 = 1;
 pub const FORMAT_BIT_ITALIC: u8 = 2;
@@ -106,7 +79,6 @@ pub struct OutlineSnapshot {
 /// The body text of one open draft: the mounted view once ready, the loaded text before that.
 #[derive(Clone, Copy)]
 pub struct BodySource {
-    format: StoredValue<DocumentFormatDto>,
     loaded: StoredValue<String>,
     #[cfg(feature = "browser")]
     view: StoredValue<Option<bridge::EditorHandle>, LocalStorage>,
@@ -116,9 +88,8 @@ pub struct BodySource {
 }
 
 impl BodySource {
-    pub fn new(format: DocumentFormatDto, loaded: String) -> Self {
+    pub fn new(loaded: String) -> Self {
         Self {
-            format: StoredValue::new(format),
             loaded: StoredValue::new(loaded),
             #[cfg(feature = "browser")]
             view: StoredValue::new_local(None),
@@ -181,17 +152,6 @@ impl BodySource {
         {
             false
         }
-    }
-
-    pub fn apply_converted_document(&self, format: DocumentFormatDto, text: &str) {
-        self.format.try_set_value(format);
-        self.loaded.try_set_value(text.to_owned());
-        #[cfg(feature = "browser")]
-        self.view.try_with_value(|view| {
-            if let Some(view) = view {
-                view.apply_converted_document(format, text);
-            }
-        });
     }
 
     pub fn apply_heading(&self, level: u8) -> bool {
@@ -277,23 +237,20 @@ pub fn BodyEditor(
                 }
                 let outline_signal = source.outline;
                 let format_state_signal = source.format_state;
-                let format = source.format.get_value();
                 let mounted = loaded.and_then(|()| {
                     bridge::EditorHandle::mount(
                         &host,
                         bridge::MountOptions {
                             preset: EditorPreset::Document,
                             text: &source.loaded.get_value(),
-                            format: format.into(),
                             labelled_by: BODY_LABEL_ID,
                             described_by: &format!(
                                 "{BODY_HINT_ID} {BODY_TITLE_ERROR_ID} submission-body-errors"
                             ),
                             read_only: false,
-                            plain_placeholder: Some(PLAIN_BODY_PLACEHOLDER),
                             markdown_placeholder: Some(MARKDOWN_BODY_PLACEHOLDER),
                             on_change: Box::new(move || on_change.run(())),
-                            // The desk form observes composition from title, body and tag inputs.
+                            // The desk form observes composition from body and tag inputs.
                             on_composition: None,
                             on_outline: Some(Box::new(move |json: String| {
                                 if let Ok(snapshot) = serde_json::from_str::<OutlineSnapshot>(&json)
@@ -344,8 +301,7 @@ pub mod bridge {
     use wasm_bindgen::prelude::*;
     use web_sys::HtmlElement;
 
-    use super::{BodyFormat, EditorPreset};
-    use crate::contract::DocumentFormatDto;
+    use super::EditorPreset;
 
     #[wasm_bindgen(module = "/editor/bridge.js")]
     extern "C" {
@@ -361,8 +317,6 @@ pub mod bridge {
         fn focus_editor(handle: &JsValue);
         #[wasm_bindgen(js_name = isComposing)]
         fn is_composing(handle: &JsValue) -> bool;
-        #[wasm_bindgen(js_name = applyConvertedDocument)]
-        fn apply_converted_document(handle: &JsValue, format: &str, text: &str);
         #[wasm_bindgen(js_name = applyHeading)]
         fn apply_heading(handle: &JsValue, level: u8) -> bool;
         #[wasm_bindgen(js_name = applyInlineFormat)]
@@ -379,13 +333,10 @@ pub mod bridge {
 
     pub struct MountOptions<'a> {
         pub preset: EditorPreset,
-        pub format: BodyFormat,
         pub text: &'a str,
         pub labelled_by: &'a str,
         pub described_by: &'a str,
         pub read_only: bool,
-        /// Placeholder of an empty default document body; comments pass `None`.
-        pub plain_placeholder: Option<&'a str>,
         /// Placeholder of an empty Markdown document body; comments pass `None`.
         pub markdown_placeholder: Option<&'a str>,
         pub on_change: Box<dyn FnMut()>,
@@ -435,21 +386,16 @@ pub mod bridge {
             for (key, value) in [
                 ("text", config.text),
                 ("preset", config.preset.as_str()),
-                ("format", config.format.as_str()),
+                ("format", "markdown"),
                 ("labelledBy", config.labelled_by),
                 ("describedBy", config.described_by),
             ] {
                 Reflect::set(&options, &key.into(), &value.into())?;
             }
             Reflect::set(&options, &"readOnly".into(), &config.read_only.into())?;
-            if config.plain_placeholder.is_some() || config.markdown_placeholder.is_some() {
+            if let Some(hint) = config.markdown_placeholder {
                 let placeholders = Object::new();
-                if let Some(hint) = config.plain_placeholder {
-                    Reflect::set(&placeholders, &"plain".into(), &hint.into())?;
-                }
-                if let Some(hint) = config.markdown_placeholder {
-                    Reflect::set(&placeholders, &"markdown".into(), &hint.into())?;
-                }
+                Reflect::set(&placeholders, &"markdown".into(), &hint.into())?;
                 Reflect::set(&options, &"placeholders".into(), &placeholders)?;
             }
             Reflect::set(&options, &"onChange".into(), on_change.as_ref())?;
@@ -484,10 +430,6 @@ pub mod bridge {
             is_composing(&self.handle)
         }
 
-        pub fn apply_converted_document(&self, format: DocumentFormatDto, text: &str) {
-            apply_converted_document(&self.handle, BodyFormat::from(format).as_str(), text);
-        }
-
         pub fn apply_heading(&self, level: u8) -> bool {
             apply_heading(&self.handle, level)
         }
@@ -513,24 +455,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn canonical_default_maps_to_plain_for_either_surface() {
-        assert_eq!(
-            BodyFormat::from(DocumentFormatDto::Default).as_str(),
-            "plain"
-        );
-        assert_eq!(
-            BodyFormat::from(DocumentFormatDto::Markdown).as_str(),
-            "markdown"
-        );
-        assert_eq!(EditorPreset::Document.as_str(), "document");
-        assert_eq!(EditorPreset::Comment.as_str(), "comment");
-        assert_eq!(DocumentFormatDto::Default.as_str(), "default");
-    }
-
-    #[test]
     fn format_state_helpers_decode_independent_bits() {
         Owner::new().with(|| {
-            let body = BodySource::new(DocumentFormatDto::Markdown, String::new());
+            let body = BodySource::new(String::new());
             assert!(!body.is_bold() && !body.is_italic() && !body.is_heading() && !body.is_link());
             body.format_state.set(FORMAT_BIT_BOLD | FORMAT_BIT_LINK);
             assert!(body.is_bold());

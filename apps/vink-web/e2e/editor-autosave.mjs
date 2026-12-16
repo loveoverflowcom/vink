@@ -24,7 +24,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitFor(ready, 'private autosave fixture');
   const path = await page.eval('location.pathname');
   const id = path.split('/').pop();
-  await page.typeAtEnd('#draft-title', 'Thử lưu tự động');
+  await page.typeInBody('# Thử lưu tự động\n\n');
   await sleep(1800);
   check((await page.draft(id)).version === 1 && await page.status() === 'unsaved' &&
     await page.eval(`${label} === 'Chưa lưu' && document.querySelector('#save')?.textContent === 'Gửi'`), 'first Gửi waits for the author, visibly');
@@ -46,20 +46,20 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitFor(`${label} === 'Đang lưu'`, 'a slow autosave send shows progress', 5000);
   await page.typeInBody('\n\nĐêm về.');
   await gate.release(first); await page.waitStatus('unsaved');
-  check((await page.draft(id)).document.source === 'Mưa\n  qua hiên.', 'first ACK confirms only its own body');
+  check((await page.draft(id)).document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.', 'first ACK confirms only its own body');
   await gate.release(await gate.next()); await page.waitStatus('saved');
   const stored = await page.draft(id);
-  check(stored.version === 4 && stored.document.source === 'Mưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
+  check(stored.version === 4 && stored.document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
   check(await page.eval(silent), 'acknowledged autosave is silent');
   await gate.disable();
 
-  await page.eval("document.querySelector('#draft-title').focus()");
+  await page.eval("{const v=document.querySelector('.cm-content').cmTile.root.view;v.focus();v.dispatch({selection:{anchor:v.state.doc.line(1).to}})}");
   await page.send('Input.imeSetComposition', {text:'ư', selectionStart:1, selectionEnd:1});
   await sleep(1800);
   check((await page.draft(id)).version === 4, 'open title composition cannot autosave');
   await page.send('Input.insertText', {text:'ưa'});
   await page.waitStatus('saved');
-  check((await page.draft(id)).title === await page.eval("document.querySelector('#draft-title').value.trim().normalize('NFC')"), 'committed title autosaves without a second input');
+  check((await page.draft(id)).title === await page.eval("document.querySelector('.cm-content').cmTile.root.view.state.doc.line(1).text.slice(2).trim().normalize('NFC')"), 'committed title autosaves without a second input');
 
   // A response-stage pause allows the PostgreSQL commit through first.
   const response = new SaveGate(page, 'Response');

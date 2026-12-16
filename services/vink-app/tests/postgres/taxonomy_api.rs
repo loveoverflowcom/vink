@@ -482,8 +482,7 @@ async fn draft_tags_round_trip_privately_with_presence_and_catalog_rules(pool: P
     // Text and tags have separate versions: saving text neither needs nor touches tags.
     let text = json!({
         "expected_version": 1,
-        "title": "Sửa chữ, không sửa thẻ",
-        "document": { "format": "default", "source": "Một dòng mới." }
+        "document": {"format":"markdown","source":"# Sửa chữ, không sửa thẻ\n\nMột dòng mới." }
     });
     let (status, _, body) = call(
         &app,

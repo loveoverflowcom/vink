@@ -16,10 +16,10 @@ CodeMirror sửa **chữ nguồn**: đoạn văn và câu thơ ngăn bằng xu�
 Với bản Markdown, runtime chỉ trang trí Live Preview và đọc mục lục ([markdown.ts](src/markdown.ts));
 không sinh HTML và không đổi contract document v1. Enter chỉ xuống
 dòng (không tự chép thụt lề); Tab để chuyển focus. Mỗi bản nháp đang mở có đúng một `EditorView`;
-đổi theme là thay CSS variables; dialog, thông báo lưu và đổi định dạng (`applyConvertedDocument`)
+đổi theme là thay CSS variables; hộp thoại và thông báo lưu
 không remount view.
 
-Lưu, xem trước đổi định dạng và guard rời trang đều đọc `BodySource::snapshot()`, tức
+Lưu và guard rời trang đều đọc `BodySource::snapshot()`, tức
 `view.state.doc.toString()` tại thời điểm đó. Ctrl/⌘+S chờ IME commit xong.
 
 ## Focus và selection
@@ -46,15 +46,14 @@ Chọn vị trí bằng chuột tiếp tục dùng hành vi CodeMirror hiện c�
 
 ## Preset, định dạng và vòng đời (#617)
 
-Cả hai preset dùng cùng `createEditor(host, options)`, history, keymap, grammar CommonMark và cơ chế giữ vùng chọn qua focus. Mỗi host nhận một handle. `preset` chọn bề mặt. `format` chọn cách hiển thị chữ nguồn. Adapter Bàn viết ánh xạ DTO `default` sang `plain` ngay tại biên Rust. Reader dùng TextArea của #616 ngay khi mở. Aa kích hoạt preset Comment cho nháp mới chưa chỉnh; khi textarea đã có lịch sử, runtime áp dụng cùng phép biến đổi Markdown vào textarea hiện hữu qua `insertText`, không thay node.
+Cả hai preset dùng cùng `createEditor(host, options)`, history, keymap, grammar CommonMark và cơ chế giữ vùng chọn qua focus. Mỗi host nhận một handle. `preset` chọn bề mặt. Bàn viết luôn soạn Markdown. Reader dùng TextArea của #616 ngay khi mở. Aa kích hoạt preset Comment cho nháp mới chưa chỉnh; khi textarea đã có lịch sử, runtime áp dụng cùng phép biến đổi Markdown vào textarea hiện hữu qua `insertText`, không thay node.
 
 | Khả năng | `document` | `comment` |
 | --- | --- | --- |
-| Plain hoặc Markdown, Enter xuống dòng, Tab chuyển focus, undo/redo | Có | Có |
+| Enter xuống dòng, Tab chuyển focus, undo/redo | Có | Có |
 | Live Preview B/I/link, quote và marker theo caret trong Markdown | Có | Có |
 | Heading trang giấy, projection H1, lịch mục lục và nhảy đến heading | Có, projection khi có subscriber | Giữ ký hiệu heading như chữ nguồn |
 | Lệnh toolbar B/I/link | Khi Markdown, có quyền sửa và IME đã commit | Cùng điều kiện |
-| Chuyển format sau khi máy chủ xác nhận | Trên cùng view | Lệnh bị chặn |
 | Hình học | Giấy Bàn viết, chiều cao nội dung tối thiểu 50vh | Chữ UI, một dòng gọn và tự giãn, padding riêng |
 
 Rust gọi `editor::bridge::EditorHandle::load().await` khi cần nhập. Owner kiểm tra lại chính host và trạng thái còn sống **sau await**, rồi gọi `mount(host, MountOptions { preset, format, text, labelled_by, described_by, read_only, on_change, on_composition, on_outline })`. Mount giữ nguyên focus. Các ID nhãn và mô tả do caller cấp. Lần load đồng thời dùng chung promise của bridge.

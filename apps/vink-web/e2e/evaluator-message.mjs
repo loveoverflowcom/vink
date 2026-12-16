@@ -1,3 +1,4 @@
+import { replaceHeading } from './document.mjs';
 // Real author session, provider-only mock. The browser, App, Identity, worker, relay
 // and receiver use the same scratch deployment throughout this journey.
 import { chooseAudience } from './editor-panel.mjs';
@@ -505,7 +506,7 @@ async function deleteAndCheck(page, other, base, work, {
     'Escape closes work management only');
   const pendingText = 'Chữ đang viết, giữ nguyên khi hủy.';
   const cancelledDelete = captureRequest(page, 'POST', path);
-  await fill(page, '#draft-title', pendingText);
+  await replaceHeading(page, pendingText);
   await openManagement();
   await page.click(entry);
   await page.waitFor("document.querySelector('#delete-work-dialog')?.open", 'destructive confirmation');
@@ -539,7 +540,7 @@ async function deleteAndCheck(page, other, base, work, {
   await page.waitFor(`!document.querySelector('#delete-work-dialog')?.open
     && document.activeElement?.matches('${management}') && !document.querySelector('${entry}').checkVisibility()`,
     'cancel returns focus to the visible work management trigger');
-  assert.equal(await page.eval("document.querySelector('#draft-title').value"), pendingText);
+  assert.equal((await page.body()).split('\n')[0].slice(2), pendingText);
   assert.equal(cancelledDelete.count(), 0, 'cancelling sends no delete request');
   cancelledDelete.close();
   if (matrix) {

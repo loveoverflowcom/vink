@@ -13,7 +13,7 @@ use super::{CreateDraftControls, CreateNotice, DeskAccess, DeskHeading, DeskLoad
 use crate::author_works::{StatusFilter, read_state::AuthorWorkReads};
 #[cfg(feature = "browser")]
 use crate::author_works::{paging::PAGE_SIZE, read_state::Settled};
-use crate::contract::{ApiError, DocumentFormatDto};
+use crate::contract::ApiError;
 use crate::draft_list::{CreateState, DraftSort, search_key};
 #[cfg(feature = "browser")]
 use crate::navigation::NavigationGuard;
@@ -38,7 +38,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let dock_open = RwSignal::new(false);
     let close_if_empty = StoredValue::new(false);
     let creation = RwSignal::new(CreateState::Ready);
-    let create_format = RwSignal::new(DocumentFormatDto::Default);
     let recovery_focus = RwSignal::new(false);
     let list = RwSignal::new(AuthorWorkReads::new());
     let has_title = Signal::derive(move || applied.with(|q| !search_key(q).is_empty()));
@@ -313,9 +312,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 return;
             }
             let navigate = navigate.clone();
-            let picked_format = create_format.get_untracked();
             leptos::task::spawn_local(async move {
-                let outcome = crate::api::create_draft_with_format(picked_format).await;
+                let outcome = crate::api::create_draft().await;
                 // The route owner disposes this signal. A late reply must not navigate from a
                 // different page (and an uncertain POST is never automatically repeated). A
                 // reply for an earlier session is dropped as well: its draft is not this desk's.
@@ -409,7 +407,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         status=status.into() on_status=Callback::new(move |picked: StatusFilter| status.set(picked))
                         sort=sort.into() on_sort=Callback::new(move |picked: DraftSort| sort.set(picked))
                         creation=creation.into() can_create create
-                        create_format=create_format.into() on_format=Callback::new(move |picked: DocumentFormatDto| create_format.set(picked))
                         clear=clear_all more refresh refresh_disabled open_review review_pointer />
                 </div>
             </section>
@@ -493,8 +490,6 @@ fn AuthorWorkListView(
     creation: Signal<CreateState>,
     can_create: Signal<bool>,
     create: Callback<()>,
-    create_format: Signal<DocumentFormatDto>,
-    on_format: Callback<DocumentFormatDto>,
     clear: Callback<()>,
     more: Callback<()>,
     refresh: Callback<()>,
@@ -519,7 +514,7 @@ fn AuthorWorkListView(
             <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
                 <Show when=move || ready.get() && !first_use.get()>
-                    <CreateDraftControls creation can_create create create_format on_format />
+                    <CreateDraftControls creation can_create create />
                 </Show>
                 <div class="vk-draft-controls__status flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <p id="draft-scope" class="vk-muted" class:vk-ui-visually-hidden=move || first_use.get() || (!stale() && !loading.get() && !no_results.get() && !filtered.get() && list.with(|s| s.pages.chain.pages <= 1 && s.pages.chain.next_cursor.is_none() && s.pages.part <= 1))
@@ -559,7 +554,7 @@ fn AuthorWorkListView(
             <Show when=move || first_use.get()>
                 <div data-testid="draft-empty">
                     <EmptyState artwork=EmptyArtwork::FirstDraft title="Chưa có tác phẩm nào" message="Một trang dành riêng cho những điều bạn muốn viết.">
-                        <CreateDraftControls creation can_create create create_format on_format />
+                        <CreateDraftControls creation can_create create />
                     </EmptyState>
                 </div>
             </Show>

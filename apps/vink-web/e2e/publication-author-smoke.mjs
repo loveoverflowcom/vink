@@ -1,3 +1,4 @@
+import { replaceHeading } from './document.mjs';
 // PUB-AUTHOR-WEB-01 browser scenario: the author's whole path through the real Web, against the
 // real App, the real Identity process and scratch PostgreSQL (docs/domains/publication/author-publication-design.md).
 //
@@ -225,18 +226,17 @@ export async function newDraft(page, base, title, body) {
   await page.click('#create-draft');
   await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')`, 'the editor with its publication region');
   const work = await page.eval(`location.pathname.split('/').pop()`);
-  await fill(page, '#draft-title', title);
-  await page.typeInBody(body);
+  await page.typeInBody('# ' + title + '\n\n' + body);
   return work;
 }
 
 /** #533: drive the actual editor and count publication writes independently of its copy. */
 async function submissionStructure(author, base, check) {
   let pending;
-  for (const format of ['default', 'markdown']) {
+  {
+    const format = 'markdown';
     await author.goto(base + '/desk');
-    await author.waitFor(HYDRATED + " && document.querySelector('#create-draft-format')", 'draft format');
-    await author.eval(`const select = document.querySelector('#create-draft-format'); select.value = ${JSON.stringify(format)}; select.dispatchEvent(new Event('change', {bubbles:true}))`);
+    await author.waitFor(HYDRATED + " && document.querySelector('#create-draft')", 'draft format');
     await author.click('#create-draft');
     await author.waitFor(EDITOR_READY + " && document.querySelector('#publication')?.dataset.phase === 'ready'", 'new editor and publication facts');
     const work = await author.eval("location.pathname.split('/').pop()");
@@ -249,22 +249,12 @@ async function submissionStructure(author, base, check) {
     await author.eval("document.querySelector('#publication-primary').focus()");
     await author.key('Enter');
     await author.waitFor(summary + ".includes('tiêu đề và nội dung')", 'all issues from one press');
-    const field = format === 'default' ? '#draft-title' : '.cm-content';
+    const field = '.cm-content';
     check(await author.eval(`document.activeElement.matches(${JSON.stringify(field)})`), format + ' first field focused');
     check(await author.eval("document.querySelector('.cm-content').getAttribute('aria-describedby').includes('submission-body-errors')"), 'body description linked');
     check(await author.eval(`document.querySelector('#publication-live').getAttribute('role') === 'status' && document.querySelector('#publication-live').textContent.trim().length > 0`), 'one polite announcement for the failed attempt');
-    if (format === 'default') {
-      check(await author.eval(`(() => {
-        const title = document.querySelector('#draft-title'), style = getComputedStyle(title);
-        const marker = getComputedStyle(title.parentElement, '::before');
-        const errorIds = title.getAttribute('aria-describedby')?.split(' ') ?? [];
-        return title.getAttribute('aria-invalid') === 'true' && errorIds.some(id => document.getElementById(id)?.textContent) &&
-          style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 2 &&
-          style.backgroundImage === 'none' && marker.content === 'none';
-      })()`), 'invalid title has one native field outline and linked error');
+      {
       await matrix(author, 'missing-submission', check);
-      await fill(author, '#draft-title', 'Chưa đặt tên');
-    } else {
       check(await author.eval(`(() => {
         const body = document.querySelector('.vk-editor-body');
         return getComputedStyle(body).outlineStyle === 'none' && getComputedStyle(body, '::before').width === '3px';
@@ -1028,7 +1018,7 @@ async function rest(env) {
 
   // ---- AC-03: r1 public, r2 pending then rejected ----------------------------------------------
   console.log('  r1 stays public while r2 waits and is rejected:');
-  await fill(author, '#draft-title', TITLE_2);
+  await replaceHeading(author, TITLE_2);
   await author.typeInBody(`\n\n${LINE_2}`);
   check((await primary(author)) === 'Lưu và gửi duyệt', 'a work that is public still offers to send a new version, saving first');
   await author.click('#publication-primary');
@@ -1569,7 +1559,7 @@ async function sessions({ author, work, base, check, openPage, reopen, ctx }) {
   await reopen(author);
   // Fabricated (contract-shaped; the request never reaches the App): a temporary outage and a
   // refusal of the state read. Every other answer in this scenario is real.
-  const title = await author.eval(`document.querySelector('#draft-title').value`);
+  const title = (await author.body()).split('\n')[0].slice(2);
   let done = await fabricate(author, 'GET', `/api/v1/works/${work}/publication/state`, 503, { error: { code: 'dependency_unavailable', message: 'test fixture' } });
   await refreshOnReturn(author);
   await done();

@@ -1268,7 +1268,7 @@ async fn stale_note_and_lost_authority_are_persisted_honestly(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     let detail = json(&body);
     assert_eq!(detail["revision_id"], r2);
-    assert_eq!(detail["document"]["format"], "default");
+    assert_eq!(detail["document"]["format"], "markdown");
     assert!(detail["document"]["source"].is_string());
     assert_eq!(detail["decision_version"], 2);
 
@@ -2305,7 +2305,7 @@ async fn appeal_on_old_revision_never_overwrites_new_public_intent(pool: PgPool)
     let filed = file_appeal(&app, &old).await;
     let id = filed["appeal"]["id"].as_str().unwrap();
     let work = dev_seed::SAMPLE_WORK;
-    let (status,_,body)=call(&app,"PUT",&format!("/api/v1/drafts/{work}"),Some(dev_seed::SAMPLE_AUTHOR),Some(ORIGIN),Some(json!({"expected_version":1,"title":"Bản mới đang chờ", "document":{"format":"default","source":"Nội dung mới"}}))).await;
+    let (status,_,body)=call(&app,"PUT",&format!("/api/v1/drafts/{work}"),Some(dev_seed::SAMPLE_AUTHOR),Some(ORIGIN),Some(json!({"expected_version":1,"document": {"format":"markdown","source":"# Bản mới đang chờ\n\nNội dung mới"}}))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status,_,body)=call(&app,"POST",&snapshots_path(work),Some(dev_seed::SAMPLE_AUTHOR),Some(ORIGIN),Some(json!({"command_key":"appeal-new-snapshot","expected_draft_version":2,"expected_metadata_version":1}))).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -3168,7 +3168,7 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
     let appeal_id = filed["appeal"]["id"].as_str().unwrap();
     let (status, _, body) = call(
         &app, "PUT", &format!("/api/v1/drafts/{work}"), Some(author), Some(ORIGIN),
-        Some(json!({"expected_version":1,"title":"Bản công khai ba","document":{"format":"default","source":"Thân bài ba cần bảo vệ."}})),
+        Some(json!({"expected_version":1,"document": {"format":"markdown","source":"# Bản công khai ba\n\nThân bài ba cần bảo vệ."}})),
     ).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let r3 = snapshot(&app, work, "history-snapshot-three", 2).await;
@@ -3182,7 +3182,7 @@ async fn work_moderation_history_and_proactive_correction_preserve_newer_pointer
 
     let (status, _, body) = call(
         &app, "PUT", &format!("/api/v1/drafts/{work}"), Some(author), Some(ORIGIN),
-        Some(json!({"expected_version":2,"title":"Đang viết riêng","document":{"format":"default","source":"Nháp riêng không được xuất ra."}})),
+        Some(json!({"expected_version":2,"document": {"format":"markdown","source":"# Đang viết riêng\n\nNháp riêng không được xuất ra."}})),
     ).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let private = snapshot(&app, work, "history-private-snapshot", 3).await;

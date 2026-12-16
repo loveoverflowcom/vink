@@ -163,7 +163,6 @@ export async function documentBudget(page, { args, check }) {
       await page.waitFor(`!${view}.composing`, 'composition commit');
       // Remove one original scalar to keep the already maximal corpus at its domain boundary.
       await page.eval(`(() => {const v=__budgetView;const from=1;const cp=v.state.doc.sliceString(from).codePointAt(0);v.dispatch({changes:{from,to:from+(cp>65535?2:1),insert:''}});})()`);
-      await page.typeAtEnd('#draft-title', '  ');
       const before = await page.draft(fixture.work_id);
       await page.eval('window.__budgetBeforeSave=__budgetView.state.doc.toString()');
       const saveStart = performance.now();
@@ -178,7 +177,7 @@ export async function documentBudget(page, { args, check }) {
       check(after.version === before.version + 1 && row.save_status === 'saved',
         `${fixture.case}: valid document receives ACK and advances server version`);
       const liveSource = await page.eval('__budgetBeforeSave');
-      check(after.document.format === 'default' && after.document.source === liveSource,
+      check(after.document.format === 'markdown' && after.document.source === liveSource,
         `${fixture.case}: exact source including NFD survives manual save`);
       check(await page.eval(`__budgetView===${view} && __budgetView.state.doc.toString()===__budgetBeforeSave`), `${fixture.case}: exact live buffer survives save outcome`);
       check(row.manual_save_requests.length === 1 && row.manual_save_requests[0].path === `/api/v1/drafts/${fixture.work_id}`,
@@ -186,11 +185,8 @@ export async function documentBudget(page, { args, check }) {
       const { postData, base64Encoded } = await page.send('Network.getRequestPostData', { requestId: lastPutRequestId });
       const sent = requestBody({ headers: lastPutHeaders,
         postDataEntries: [{ bytes: base64Encoded ? postData : Buffer.from(postData, 'utf8').toString('base64') }] }, SCHEMAS.saveDraft);
-      check(sent.document.source === liveSource && sent.document.format === 'default',
+      check(sent.document.source === liveSource && sent.document.format === 'markdown',
         `${fixture.case}: request carries the exact editor source`);
-      check(sent.title === before.title && after.title === before.title
-        && await page.eval(`document.querySelector('#draft-title').value`) === before.title + '  ',
-        `${fixture.case}: request and stored title omit padding while the live input retains it`);
       if (fixture.case === 'tiny_blocks-200000') {
         await page.eval(`(()=>{const v=__budgetView;v.dispatch({changes:{from:v.state.doc.length,insert:'X'}});window.__budgetRejected=v.state.doc.toString();})()`);
         await page.click('#save'); await page.waitStatus('failed');
@@ -200,12 +196,12 @@ export async function documentBudget(page, { args, check }) {
         row.failed_save_preserves_buffer = true;
       }
       row.stale_status = await page.eval(`(async()=>{const r=await fetch('/api/v1/drafts/${fixture.work_id}',{method:'PUT',headers:{'content-type':'application/json'},
-        body:JSON.stringify({expected_version:1,title:'[Mẫu #229]',document:{format:'default',source:'Xung đột thử nghiệm'}})});return r.status;})()`);
+        body:JSON.stringify({expected_version:1,document:{format:'markdown',source:'Xung đột thử nghiệm'}})});return r.status;})()`);
       check(row.stale_status === 409, `${fixture.case}: stale saved-version remains 409`);
       {
         const external = await page.eval(`(async()=>{const d=await fetch('/api/v1/drafts/${fixture.work_id}').then(r=>r.json());
           const r=await fetch('/api/v1/drafts/${fixture.work_id}',{method:'PUT',headers:{'content-type':'application/json'},
-            body:JSON.stringify({expected_version:d.version,title:d.title,document:d.document})});return r.status;})()`);
+            body:JSON.stringify({expected_version:d.version,document:d.document})});return r.status;})()`);
         check(external === 200, 'a second writer advances the durable version');
         await page.eval(`(()=>{const v=__budgetView;v.dispatch({changes:{from:0,to:1,insert:'Z'}});window.__budgetBeforeSave=v.state.doc.toString();})()`);
         await page.click('#save');await page.waitStatus('conflict');

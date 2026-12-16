@@ -4,8 +4,9 @@ export const LITERARY_CORPUS = 'literary-review-v1';
 export const PROSE = {
   id: 'prose',
   title: 'Tiếng chèo qua xóm dưới',
-  format: 'default',
+  format: 'markdown',
   source: [
+    '# Tiếng chèo qua xóm dưới',
     'Sau đợt nước lớn, xóm dưới mất một đoạn đường. Những người đi chợ buổi sớm phải vòng qua bờ ruộng, đến chỗ cây bần mới trông thấy bến. Bà con để một chiếc ghế thấp trên nền gạch còn khô cho ai chờ đò có chỗ ngồi.',
     'Mẹ cho tôi mang theo một hũ muối. Bà dặn ghé nhà dì Bảy, nhưng đến ngã ba tôi lại nhận ra mình chưa từng sang đó một mình. Khói từ căn bếp ven sông bay là là mặt nước. Tôi đứng lại, chờ nghe trong tiếng chén đũa có ai gọi tên mình.',
     'Chiếc đò đến chậm. Người chèo đò chống sào vào gốc bần, cúi gỡ một sợi dây nhựa mắc dưới mũi. Trên thuyền có hai rổ ổi và một người đàn ông ôm chiếc quạt máy. Ông nhích sang bên cho tôi, giữ hộ cái hũ trong lúc tôi bước xuống.',
@@ -18,8 +19,9 @@ export const PROSE = {
 export const VERSE = {
   id: 'verse',
   title: 'Nắng qua hàng rào',
-  format: 'default',
+  format: 'markdown',
   source: [
+    '# Nắng qua hàng rào',
     'Bên rào còn một nhánh hoa\nMưa qua để lại trên tà áo em\nMột vệt đất đỏ bên thềm',
     'Em đi, khép cửa thật êm\nĐể con mèo ngủ dưới rèm buổi trưa\nĐể sân còn tiếng ngày mưa',
     'Mai về, em tháo dây phơi\nGấp mùi nắng lại, để nơi đầu giường\nCho đêm thôi lạnh bàn chân.',

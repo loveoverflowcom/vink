@@ -1,0 +1,30 @@
+version = 1
+id = "VDR-DOCUMENT-SOURCE-FORMAT"
+revision = 4
+
+[base]
+revision = 3
+sha256 = "95e49c094c81958655a2f524f4cabc289d49b80bd6367a82b1c8999db5fd2dd6"
+
+[content]
+kind = "architecture"
+domain = "content"
+title = "Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử"
+resolution = """
+#1141 thay lựa chọn định dạng trong #1106, #262, #409 và #1010. Tạo nháp không có tham số chọn định dạng. Mọi lần ghi mới dùng source Markdown UTF-8 (.md) nguyên văn, format cố định markdown trong vỏ truyền và lưu. Không lưu hay đồng bộ cây phân tích. Không đoán cú pháp. Giữ giới hạn, hàm băm và cách đọc nhân chứng r2, quy tắc H1 mở đầu, nhãn và đổi tên của r3. Nhãn không thể thay tên khi gửi duyệt.
+Nháp default cũ được chiếu sang Markdown khi mở để sửa. Escape tên riêng thành H1 nếu có và giữ ký tự thân bài ở nghĩa nguyên văn. Chỉ ghi khi lưu đúng chủ và đúng version. Chặn khi vượt giới hạn hoặc tên không khớp. Mọi snapshot mới dùng cùng phép chuyển. Không sửa bản đã nộp, hash, quyết định, URL hay con trỏ cũ. Reader giữ cách đọc literal cho lịch sử.
+Web mở thẳng mặt viết, giữ công cụ định dạng chữ, Live Preview và mục lục. CMP đọc nguồn từ projection công khai. Không có lựa chọn, preference hoặc hẹn hỗ trợ định dạng khác. Không đổi bình luận.
+"""
+rationale = """
+Hướng sản phẩm trong #1141 ngày 16/12/2026. Chọn CHOICE-01 B vì không có kiểm kê dữ liệu thật hay cửa sổ ngừng ghi. Tránh cập nhật hàng loạt và vẫn từ chối client cũ ghi sai. Đổi lại cần giữ đường đọc dữ liệu cũ, kiểm tra ngân sách sau escape và yêu cầu mở lại khi xung đột. Quyết định này chờ signoff riêng.
+"""
+requires = ["D-02-CONTENT@r1"]
+related_ids = [
+    "D-02-CONTENT",
+    "PUB-01",
+    "PUB-02",
+    "VDR-CONTENT-STORAGE",
+    "WR-01",
+    "WR-02",
+    "WR-03",
+]

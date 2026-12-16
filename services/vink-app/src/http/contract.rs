@@ -187,18 +187,13 @@ pub struct Draft {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CreateDraftRequest {
-    /// Optional format (`default` | `markdown`); omitted or null means `default` (#262).
-    #[serde(default)]
-    pub format: Option<String>,
-}
+pub struct CreateDraftRequest {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SaveDraftRequest {
     pub expected_version: i64,
-    /// Required for `default` documents; must be absent (or `null`) for `markdown` ones, whose
-    /// title is derived from the leading H1 (#263, #1106).
+    /// Markdown only. A separate title is refused.
     #[serde(default)]
     pub title: Option<String>,
     pub document: DocumentData,
@@ -2210,7 +2205,7 @@ mod tests {
         let draft = WorkingDraft {
             work_id: work(),
             version: DraftVersion::new(3).unwrap(),
-            content: content(),
+            content: content().into_markdown().unwrap(),
             updated_at: AT,
         };
         assert_twin("draft.get.json", &Draft::from(&draft));
@@ -2264,8 +2259,11 @@ mod tests {
         );
         let request: SaveDraftRequest = parse("draft.save.request.json");
         assert_eq!(request.expected_version, 3);
-        assert_eq!(request.title.as_deref(), Some(title().as_str()));
-        assert_eq!(Document::parse(request.document).unwrap(), document());
+        assert_eq!(request.title, None);
+        assert_eq!(
+            &Document::parse(request.document).unwrap(),
+            draft.content.document()
+        );
         // Markdown requests omit the title; `null` means the same.
         let mut markdown = fixture("draft.save.request.json");
         markdown.as_object_mut().unwrap().remove("title");
@@ -2286,16 +2284,8 @@ mod tests {
             serde_json::from_str::<CreateDraftRequest>(r#"{"format":"markdown","extra":1}"#)
                 .is_err()
         );
-        assert_eq!(
-            serde_json::from_str::<CreateDraftRequest>(r#"{"format":"markdown"}"#).unwrap(),
-            CreateDraftRequest {
-                format: Some("markdown".into()),
-            }
-        );
-        assert_eq!(
-            serde_json::from_str::<CreateDraftRequest>(r#"{}"#).unwrap(),
-            CreateDraftRequest { format: None }
-        );
+        assert!(serde_json::from_str::<CreateDraftRequest>(r#"{"format":"markdown"}"#).is_err());
+        assert!(serde_json::from_str::<CreateDraftRequest>(r#"{}"#).is_ok());
     }
 
     #[test]

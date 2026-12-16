@@ -13,12 +13,7 @@ fn reason() -> SuspensionReason {
 }
 
 fn save(work: WorkId, expected_version: i64, title: &str) -> SaveDraft {
-    SaveDraft {
-        work_id: work,
-        expected_version,
-        title: Some(title.into()),
-        document: doc(&[&["Dòng thơ"]]),
-    }
+    super::save(work, expected_version, title, doc(&[&["Dòng thơ"]]))
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -63,8 +58,7 @@ async fn draft_writes_are_refused_at_commit_once_suspended(pool: PgPool) {
         Some(ORIGIN),
         Some(json!({
             "expected_version": 1,
-            "title": "Qua HTTP",
-            "document": doc(&[&["Dòng"]]),
+            "document": source("markdown", "# Qua HTTP\n\nDòng"),
         })),
     )
     .await;

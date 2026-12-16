@@ -43,14 +43,10 @@ Yêu cầu và điều kiện liên quan: [Bàn viết và trình soạn thảo 
 
 Không cam kết cộng tác thời gian thực hoặc offline-first trong pilot. Local recovery, nếu có, phải phân biệt với bản đã lưu server, tách theo tài khoản và có cách xóa trên thiết bị dùng chung.
 
-**Chốt tiêu đề theo định dạng 16/11/2026 — #263:** Mặc định có tên riêng và body;
-Markdown lấy H1 đầu tiên làm tên, không có H1/H1 đầu rỗng thì UI hiện “Chưa đặt tên”.
-Không có hai nguồn tên writable; body Mặc định có dấu `#` vẫn là chữ, giữ tên riêng
-đến conversion chủ động sang Markdown. Placeholder không vượt validation/publication;
-giữ giới hạn tên hiện hành và nguồn khi lỗi. **17/11/2026 — #255:** thay hoàn toàn contract
-document bằng một `{format, source}`, không duy trì v1/v2 song song. Đây là hướng
-`PRODUCT_CONFIRMED`. Chủ sản phẩm duyệt [đúng kiến trúc r2](../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml)
-và cơ chế dừng khi có revision cũ. Viết lại snapshot bất biến (WR-03) hoặc migration dữ liệu thật cần ủy quyền riêng. Bàn viết dùng đúng format nguồn và Reader hiển thị revision đã duyệt qua
+**16/12/2026 · [#1141](https://github.com/loveoverflowcom/vink/issues/1141)** thay phần lựa chọn định dạng của #1106, #262, #409 và #1010.
+Viết bài mở thẳng trình soạn Markdown. Mỗi lần lưu ghi một nguồn UTF-8, không lưu cây cú pháp.
+Tên là H1 mở đầu. Nhãn tự suy giúp nhận diện nháp và không được ghi vào nguồn.
+Nháp cũ giữ tên riêng và nghĩa nguyên văn khi lưu sang Markdown. Lịch sử và bản công khai giữ nguyên theo
 [pipeline đọc #264](../domains/writing/document-format-implementation.md#2-pipeline-đọc-web). Xem [contract và giới hạn cutover](../domains/writing/document-source-format.md) và
 [owner title, corpus và dependency #255](../domains/writing/title-authority.md).
 
@@ -62,7 +58,7 @@ PUB-03 cần định nghĩa rõ phạm vi thu hồi trong hệ thống, thời h
 
 **Nghiệm thu PUB-01 (#533, giai đoạn 1).** Bàn viết lưu riêng cả nháp trống. Khi gửi duyệt,
 tác giả cần tiêu đề hiển thị được và thân bài có chữ hoặc số ngoài URL. Một chữ thơ là đủ.
-Markdown lấy H1 đầu tiên làm tiêu đề và kiểm phần còn lại theo CommonMark. Máy chủ đối chiếu
+Markdown lấy H1 mở đầu làm tiêu đề và kiểm phần còn lại theo CommonMark. Máy chủ đối chiếu
 revision đã chụp trước khi ghi ý định hoặc tạo việc duyệt. Dạng bài vẫn tùy chọn.
 [Quy tắc và các ngưỡng chờ duyệt](../domains/moderation/publication-moderation.md#điều-kiện-gửi-duyệt-533).
 

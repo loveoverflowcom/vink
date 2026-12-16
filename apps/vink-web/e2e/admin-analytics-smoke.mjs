@@ -557,7 +557,7 @@ export async function adminAnalyticsPhase(page, { args, check, openPage, serving
 // Use the same Reader, first-page search and CAS draft writes for load and fault tests.
 async function productOperations(product, work) {
   const draft = await call(product, '/api/v1/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ format: 'default' }) });
+    body: JSON.stringify({}) });
   assert.equal(draft.status, 201);
   let version = draft.body.version;
   const operations = {
@@ -566,7 +566,7 @@ async function productOperations(product, work) {
     save: async () => {
       const result = await call(product, '/api/v1/drafts/' + draft.body.work_id, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expected_version: version, title: 'Đo tải ' + version, document: { format: 'default', source: 'Một dòng.' } }),
+        body: JSON.stringify({ expected_version: version, document: { format: 'markdown', source: '# Đo tải ' + version + '\n\nMột dòng.' } }),
       });
       if (result.status === 200) version = result.body.version;
       return result;

@@ -48,11 +48,11 @@ export async function literaryFirstUse(page, { base, call, check }) {
 }
 
 async function createPrivateDraft(page, call, fixture) {
-  const { format, source, title } = fixture;
+  const { format, source } = fixture;
   const created = await call(page, '/api/v1/drafts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ format }),
+    body: JSON.stringify({}),
   });
   strictEqual(created.status, 201, `${fixture.id} draft created through App`);
   const id = created.body.work_id;
@@ -62,7 +62,6 @@ async function createPrivateDraft(page, call, fixture) {
     body: JSON.stringify({
       expected_version: 1,
       document: { format, source },
-      ...(format === 'default' ? { title } : {}),
     }),
   });
   strictEqual(saved.status, 200, `${fixture.id} draft saved through App`);
@@ -130,8 +129,8 @@ async function assertEditor(page, call, fixtures, id, fixture) {
 
 async function captureEditor(page, call, fixtures, id, fixture, scene) {
   await assertEditor(page, call, fixtures, id, fixture);
-  const targets = fixture.headings ? ['#editor-tab-outline', `${OUTLINE} [data-heading-from="0"]`] : ['#draft-title', '.cm-content'];
-  const kind = fixture.headings ? 'saved Markdown reopened with full outline' : 'saved Default draft reopened';
+  const targets = fixture.headings ? ['#editor-tab-outline', `${OUTLINE} [data-heading-from="0"]`] : ['.cm-content'];
+  const kind = fixture.headings ? 'saved Markdown reopened with full outline' : 'saved Markdown draft reopened';
   return capture(page, `editor-${fixture.id}`, kind, scene, targets, fixture.id,
     { version: 2, format: fixture.format, headings: fixture.headings ?? [], deskRow: true });
 }

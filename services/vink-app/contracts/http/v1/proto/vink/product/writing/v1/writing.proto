@@ -6,8 +6,7 @@ package vink.product.writing.v1;
 // Timestamps are RFC 3339 strings (`*_rfc3339`) with the same text as JSON. Textual states keep
 // the JSON token, so a value this build does not know stays unknown instead of being guessed.
 
-// The one document shape (VDR-DOCUMENT-SOURCE-FORMAT@r2): explicit format and the author's exact
-// source. `format` is `default` or `markdown`; an unknown format is refused like in JSON.
+// Exact Markdown source. Only historical reads can carry the legacy literal tag "default".
 message Document {
   string format = 1;
   string source = 2;
@@ -42,14 +41,13 @@ message Draft {
   optional string label = 6;
 }
 
-// Request of `POST /api/v1/drafts`. Absent `format` means `default`, like an empty JSON body.
+// POST /drafts always creates empty Markdown. Reject nonempty requests including legacy tag 1.
 message CreateDraftRequest {
-  optional string format = 1;
+  reserved 1;
+  reserved "format";
 }
 
-// Request of `PUT /api/v1/drafts/{work_id}`. `title` is required for a `default` document and
-// absent for a `markdown` one (its title is the leading H1), exactly as in JSON; presence is
-// explicit. There is no label field: the provider derives it.
+// PUT /drafts accepts only Markdown. The leading H1 owns the title. A supplied title is refused.
 message SaveDraftRequest {
   optional int64 expected_version = 1;
   optional string title = 2;

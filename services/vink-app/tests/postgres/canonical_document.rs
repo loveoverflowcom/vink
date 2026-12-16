@@ -415,14 +415,14 @@ async fn cutover_converts_retired_drafts_exactly_once(pool: PgPool) {
         stored(&pool, WorkId::from_uuid(empty)).await.1,
         serde_json::json!({"format": "default", "source": ""})
     );
-    // The runtime reads the converted draft as a default document: `#` stays literal text.
+    // Opening an old draft only projects editable Markdown. The row is unchanged.
     let vink = Vink::new(PgStore::new(pool.clone()));
     let loaded = vink
         .load_draft(author(), WorkId::from_uuid(work))
         .await
         .unwrap();
     assert_eq!(loaded.content.title().as_str(), "Tên riêng");
-    assert_eq!(loaded.content.format(), DocumentFormat::Default);
+    assert_eq!(loaded.content.format(), DocumentFormat::Markdown);
     // Repeating the migration is a no-op.
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
     assert_eq!(stored(&pool, WorkId::from_uuid(work)).await.1, document);
@@ -590,12 +590,10 @@ async fn backout_refuses_when_it_would_lose_text_or_history(pool: PgPool) {
         ("# Mưa", "markdown"),
     ] {
         let version = stored(&pool, work).await.2;
-        let command = if format == "markdown" {
-            markdown(work, version, text)
-        } else {
-            save(work, version, "Tên", source("default", text))
-        };
-        vink.save_draft(author(), command).await.unwrap();
+        // Historical rows for the retired backout, never an author write.
+        sqlx::query("UPDATE working_drafts SET document = $2, title = 'Tên' WHERE work_id = $1 AND version = $3")
+            .bind(work.as_uuid()).bind(json!({"format":format,"source":text})).bind(version)
+            .execute(&pool).await.unwrap();
         let error = run_backout(&pool).await.unwrap_err().to_string();
         assert!(error.contains("roll forward"), "{text:?}: {error}");
         assert_eq!(stored(&pool, work).await.1["source"], text, "untouched");
@@ -649,7 +647,7 @@ async fn backout_refuses_drafts_outside_retired_reader_limits(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn create_draft_accepts_optional_format_and_rejects_deferred_or_unknown(pool: PgPool) {
+async fn create_draft_has_no_format_option(pool: PgPool) {
     let _ = seeded(&pool).await;
     let router = app(&pool).await;
 
@@ -665,7 +663,7 @@ async fn create_draft_accepts_optional_format_and_rejects_deferred_or_unknown(po
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // Empty body defaults to `default`.
+    // Empty body creates Markdown.
     let (status, _, body) = call(
         &router,
         "POST",
@@ -676,17 +674,17 @@ async fn create_draft_accepts_optional_format_and_rejects_deferred_or_unknown(po
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(json(&body)["document"]["format"], "default");
+    assert_eq!(json(&body)["document"]["format"], "markdown");
     assert_eq!(json(&body)["version"], 1);
 
-    // Explicit `markdown` creates a Markdown draft at version 1.
+    // An empty JSON object is equivalent.
     let (status, _, body) = call(
         &router,
         "POST",
         "/api/v1/drafts",
         Some(dev_seed::SAMPLE_AUTHOR),
         Some(ORIGIN),
-        Some(json!({"format": "markdown"})),
+        Some(json!({})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -695,8 +693,11 @@ async fn create_draft_accepts_optional_format_and_rejects_deferred_or_unknown(po
     assert_eq!(json(&body)["title"], "");
     assert_eq!(json(&body)["version"], 1);
 
-    // Deferred (`asciidoc`) and unsupported formats are rejected with 422.
     for invalid in [
+        json!([]),
+        json!({"format":"markdown"}),
+        json!({"format":"default"}),
+        json!({"blocks":[]}),
         json!({"format": "asciidoc"}),
         json!({"format": "html"}),
         json!({"format": "markdown", "extra": true}),
@@ -712,4 +713,96 @@ async fn create_draft_accepts_optional_format_and_rejects_deferred_or_unknown(po
         .await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn legacy_literal_is_projected_once_then_saved_under_cas(pool: PgPool) {
+    let vink = seeded(&pool).await;
+    let work = sample_work();
+    let history = || async {
+        sqlx::query_as::<_, (String, String, serde_json::Value)>(
+            "SELECT content_hash, title, document FROM revisions WHERE id=$1",
+        )
+        .bind(dev_seed::SAMPLE_REVISION)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let original = history().await;
+    let seed = |text: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query("UPDATE working_drafts SET title='Mưa *x*', document=$2 WHERE work_id=$1")
+                .bind(work.as_uuid())
+                .bind(json!({"format":"default","source":text}))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+    seed("# Mưa\n**chữ**\n\n[x](https://vink.vn)".into()).await;
+    let before = stored(&pool, work).await;
+    let a = vink.load_draft(author(), work).await.unwrap();
+    let b = vink.load_draft(author(), work).await.unwrap();
+    assert_eq!(a.content, b.content);
+    let source = a.content.document().source();
+    assert_eq!(
+        source,
+        "# Mưa \\*x\\*\n\n\\# Mưa\n\\*\\*chữ\\*\\*\n\n\\[x\\]\\(https\\:\\/\\/vink\\.vn\\)"
+    );
+    assert_eq!(stored(&pool, work).await, before);
+    let router = app(&pool).await;
+    for invalid in [
+        json!({"format":"default","source":"x"}),
+        json!({"format":"asciidoc","source":"x"}),
+        json!({"blocks":[]}),
+        json!({"format":"markdown","source":{"blocks":[]}}),
+    ] {
+        let (status, _, _) = call(
+            &router,
+            "PUT",
+            &format!("/api/v1/drafts/{work}"),
+            Some(dev_seed::SAMPLE_AUTHOR),
+            Some(ORIGIN),
+            Some(json!({"expected_version":1,"document":invalid})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(stored(&pool, work).await, before);
+    }
+    let edited = format!("{source}\nThêm");
+    let change = markdown(work, 1, &edited);
+    assert!(vink.save_draft(other(), change.clone()).await.is_err());
+    assert_eq!(stored(&pool, work).await, before);
+    vink.save_draft(author(), change.clone()).await.unwrap();
+    for stale in [change, markdown(work, 1, b.content.document().source())] {
+        assert!(matches!(
+            vink.save_draft(author(), stale).await,
+            Err(DraftError::VersionConflict { .. })
+        ));
+    }
+    let next = vink.load_draft(author(), work).await.unwrap();
+    assert_eq!(next.content.document().source(), edited);
+    assert_eq!(next.content.title().as_str(), "Mưa *x*");
+    vink.save_draft(author(), markdown(work, 2, &edited))
+        .await
+        .unwrap();
+    assert_eq!(
+        stored(&pool, work).await,
+        (
+            "Mưa *x*".into(),
+            json!({"format":"markdown","source":edited}),
+            3
+        )
+    );
+    seed("*".repeat(120_000)).await;
+    let before = stored(&pool, work).await;
+    assert!(vink.load_draft(author(), work).await.is_err());
+    assert!(
+        vink.save_draft(author(), markdown(work, 3, "x"))
+            .await
+            .is_err()
+    );
+    assert_eq!(stored(&pool, work).await, before);
+    assert_eq!(history().await, original);
 }

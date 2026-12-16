@@ -28,9 +28,9 @@ async fn protobuf_draft_saves_once_and_reloads_exact_source(pool: PgPool) {
             .body(Body::from(
                 writing_pb::SaveDraftRequest {
                     expected_version: Some(1),
-                    title: Some("Một khổ thơ".into()),
+                    title: None,
                     document: Some(writing_pb::Document {
-                        format: "default".into(),
+                        format: "markdown".into(),
                         source: source.into(),
                     }),
                 }
@@ -680,12 +680,8 @@ async fn draft_query_plans(pool: PgPool) {
 /// search/sort/cursor without reading manuscripts, and rows written under r2 keep reading.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn draft_labels_are_stored_with_each_version_and_r2_titles_still_read(pool: PgPool) {
-    use vink_app::domain::document::DocumentFormat;
     let vink = seeded(&pool).await;
-    let created = vink
-        .create_draft_with_format(author(), DocumentFormat::Markdown)
-        .await
-        .unwrap();
+    let created = vink.create_draft(author()).await.unwrap();
     let stored = |work: WorkId| {
         let pool = pool.clone();
         async move {

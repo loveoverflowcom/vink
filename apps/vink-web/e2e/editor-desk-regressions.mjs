@@ -1,58 +1,33 @@
 import { openPanel } from './editor-panel.mjs';
 import { deepStrictEqual } from 'node:assert';
-import { checkSelectGeometry, selectCharacter } from '../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
 
 const CM = "document.querySelector('.cm-content')?.cmTile?.root?.view";
 const SAVE = '#save';
 
 export async function firstDraftFormat(page, { args, check }) {
-  const format = args['first-format'];
-  const picker = '#create-draft-format';
+  const format = 'markdown';
+  const theme = args['first-theme'];
   await page.viewport(320, 900);
   await page.goto(args.base + '/desk');
-  await page.waitFor(`document.querySelector('[data-testid=draft-empty] ${picker}:enabled')`, 'real zero-draft account');
-  check(await page.eval(`document.querySelectorAll('${picker}').length === 1 &&
-    document.querySelectorAll('#create-draft').length === 1 && document.querySelector('${picker}').value === 'default'`),
-  '#262 first-use owns one format picker and one CTA, initially Mặc định');
-  await page.eval(`document.documentElement.dataset.text = '200'; document.documentElement.dataset.theme = '${format === 'markdown' ? 'dark' : 'light'}'`);
+  await page.waitFor("document.querySelector('[data-testid=draft-empty] #create-draft:enabled')", 'real zero-draft account');
+  const { nodes } = await page.send('Accessibility.getFullAXTree');
+  check(nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Viết bài').length === 1 &&
+    !nodes.some(n => /Định dạng bản thảo|AsciiDoc|Mặc định/.test(n.name?.value ?? '')),
+    '#1141 one accessible action with no format picker');
+  await page.eval(`document.documentElement.dataset.text = '200'; document.documentElement.dataset.theme = '${theme}'`);
   await page.eval("document.querySelector('#desk-title').focus()");
   await page.key('Tab');
   check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/desk/collections"]')`),
     '#262 Tab reaches the Collections link in the desk header before first-draft controls');
   await page.key('Tab');
-  await page.waitFor(`document.activeElement === document.querySelector('${picker}')`, 'first-use Select focused by Tab');
-  const focus = await page.eval(`(() => {
-    const style = getComputedStyle(document.activeElement);
-    return { width: parseFloat(style.outlineWidth), style: style.outlineStyle, color: style.outlineColor };
-  })()`);
-  check(focus.width > 0 && focus.style !== 'none' && focus.color !== 'rgba(0, 0, 0, 0)',
-    `#262 first-use Select shows its keyboard focus ring (${JSON.stringify(focus)})`);
-  if (format === 'markdown') {
-    await selectCharacter(page, 'm');
-    await page.waitFor(`document.querySelector('${picker}').value === 'markdown'`, 'native Markdown option selected by keyboard');
-  }
-  check(await page.eval(`(() => {
-    const button = document.querySelector('#create-draft');
-    if (button.textContent !== 'Viết' || !button.querySelector('[data-icon=edit]') || button.querySelector('[data-icon=add]')) return false;
-    return ['#create-draft-format', '#create-draft'].every(id => {
-      const target = document.querySelector(id);
-      const style = getComputedStyle(target);
-      const radius = style.getPropertyValue('--vk-radius-full').trim();
-      return ['borderTopLeftRadius','borderTopRightRadius','borderBottomLeftRadius','borderBottomRightRadius']
-        .every(corner => style[corner] === radius) && target.getBoundingClientRect().height >= 48 && style.borderTopWidth === '0px';
-    });
-  })()`), '#614 first-use native format Select and Viết share a borderless pill shape with a 48px minimum');
-  await checkSelectGeometry(page, picker, check, '#262 first draft at 320px / text200', { icon: 16, inset: 16, reserve: 40, gap: 8 });
-  await page.key('Tab');
   check(await page.eval(`(() => {
     const cta = document.querySelector('#create-draft'), r = cta.getBoundingClientRect();
-    const bar = document.querySelector('.vk-ui-bottom-nav');
-    const bottom = bar?.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight;
-    return document.activeElement === cta && r.width >= 44 && r.height >= 44 && r.left >= 0 &&
-      r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= bottom + 1;
-  })()`), '#262 keyboard reaches the complete first-use CTA above navigation at 320px / text200');
-  await page.capture(`first-draft-${format}-320-200`, {
-    scenario: 'first-draft-format', requiredTargets: [picker, '#create-draft'], boundary: 'Chrome CDP, fresh PostgreSQL fixture principal',
+    return document.activeElement === cta && cta.textContent.trim() === 'Viết bài' &&
+      !document.querySelector('#create-draft-format') && r.height >= 48 &&
+      r.left >= 0 && r.right <= innerWidth + 1 && getComputedStyle(cta).outlineStyle !== 'none';
+  })()`), '#1141 keyboard goes straight to the visible CTA at 320px / text200');
+  await page.capture(`first-draft-${theme}-320-200`, {
+    scenario: 'first-draft-format', requiredTargets: ['#create-draft'], boundary: 'Chrome CDP, fresh PostgreSQL fixture principal',
   });
   await page.key('Enter');
   await page.waitFor(CM, 'first draft opens through the hydrated CTA');
@@ -63,13 +38,10 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.reload();
   await page.waitFor(CM, 'first draft reloads from PostgreSQL');
   check(await page.eval(`document.querySelector('.vk-editor').dataset.format === '${format}' &&
-    (document.querySelector('#draft-title') !== null) === ${format === 'default'} &&
+    !document.querySelector('#draft-title,#editor-format-region,#format-convert-dialog') &&
     (document.querySelector('#editor-markdown-toolbar') !== null) === ${format === 'markdown'} &&
     document.querySelectorAll('.cm-editor').length === 1`), `#262 reload opens the stored ${format} editor and controls`);
-  if (format === 'markdown') await markdownPlaceholder(page, { check, id });
-  else check(await page.eval(`document.querySelector('.vk-editor-placeholder[aria-hidden=true]')?.checkVisibility() &&
-    document.querySelector('#draft-title').getAttribute('placeholder') === 'Chưa đặt tên'`),
-  '#1008 AC-04 Mặc định keeps “Chưa đặt tên” on the title and has a decorative body hint');
+  await markdownPlaceholder(page, { check, id });
   const row = '#draft-row-' + id;
   const link = row + ' .vk-draft-row__link';
   const status = row + ' .vk-author-work__label';
@@ -114,9 +86,8 @@ export async function firstDraftFormat(page, { args, check }) {
   await expectPrivate('Bản nháp mới', 1, 'created');
   await page.click(link);
   await page.waitFor(CM, 'opens the private work from its Desk row');
-  if (format === 'markdown') await markdownPlaceholderComposition(page, { check });
-  if (format === 'default') await page.typeAtEnd('#draft-title', title);
-  const typed = format === 'markdown' ? `# ${title}\n\n${body}` : body;
+  await markdownPlaceholderComposition(page, { check });
+  const typed = `# ${title}\n\n${body}`;
   await page.typeInBody(typed);
   await page.click(SAVE);
   await page.waitStatus('saved');
@@ -256,11 +227,11 @@ async function write(page, path, method, body) {
   }).then(async r => ({status: r.status, body: await r.json()}))`);
 }
 
-async function openDraft(page, base, check, document, title) {
-  const created = await write(page, '/api/v1/drafts', 'POST', { format: document.format });
+async function openDraft(page, base, check, document) {
+  const created = await write(page, '/api/v1/drafts', 'POST', {});
   check(created.status === 201, `scratch ${document.format} fixture created through the API`);
   const id = created.body.work_id;
-  const saved = await write(page, '/api/v1/drafts/' + id, 'PUT', { expected_version: 1, document, title });
+  const saved = await write(page, '/api/v1/drafts/' + id, 'PUT', { expected_version: 1, document });
   check(saved.status === 200 && saved.body.version === 2, 'scratch source persisted before opening the editor');
   await page.goto(`${base}/desk/${id}`);
   await page.waitFor(CM, 'saved source opens on the writing desk');
@@ -441,35 +412,6 @@ async function titleValidation(page, { args, check }) {
     await expectMissingSnapshotTitle(page, check, id, saved.version);
   }
 
-  const plain = '# Dấu thăng là chữ\n\n' + notes;
-  const plainId = await openDraft(page, args.base, check, { format: 'default', source: plain }, 'Tên riêng');
-  const changeTitle = value => page.eval(`(() => {
-    const input = document.querySelector('#draft-title');
-    input.value = ${JSON.stringify(value)};
-    input.dispatchEvent(new InputEvent('input', {bubbles: true}));
-  })()`);
-  await changeTitle('Tên\u2028lỗi');
-  await page.click(SAVE);
-  await page.waitFor("document.querySelector('#draft-title[aria-invalid=true]')", 'Default invalid state is attached to the native title field');
-  await page.click('#save-recovery-jump');
-  check(await page.eval("document.activeElement?.id === 'draft-title'") && (await page.draft(plainId)).title === 'Tên riêng',
-    '#263 Default title refusal and recovery stay on its own field');
-  const invalid = await page.eval(`(() => {
-    const title = document.querySelector('#draft-title'), style = getComputedStyle(title);
-    return style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 2 &&
-      title.getAttribute('aria-describedby').split(/\\s+/).some(id => document.getElementById(id)?.textContent.includes('200'));
-  })()`);
-  check(invalid, 'rejected title retains both its visible error outline and linked guidance');
-  await page.capture('writing-invalid-title', {target:'#draft-title'});
-  await changeTitle('Tên riêng đã sửa');
-  await save(page);
-  check((await page.draft(plainId)).title === 'Tên riêng đã sửa' && await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(plain)}`),
-    '#263 a saved Default title remains independent of literal # source');
-  await changeTitle('');
-  await save(page);
-  const untitled = await page.draft(plainId);
-  check(untitled.title === '', '#263 blank Default title remains valid for a working draft');
-  await expectMissingSnapshotTitle(page, check, plainId, untitled.version);
 }
 
 async function outlineOffsets(page, { args, check }) {
@@ -496,11 +438,6 @@ async function outlineOffsets(page, { args, check }) {
       .map(el => [el.textContent, Number(el.dataset.headingLevel), Number(el.dataset.headingFrom)])`);
     deepStrictEqual(headings, expected, 'only AST headings appear, with their levels and UTF-16 offsets');
   }
-  await openDraft(page, args.base, check, { format: 'default', source }, 'Đối chứng văn bản');
-  check(await page.eval(`${SAME_VIEW} && ${SOURCE} === ${JSON.stringify(source)} &&
-    !document.querySelector('#editor-panel-outline [data-heading-from]')`),
-  '#553 the same source opens verbatim as Default without a Markdown outline');
-
   const id = await openDraft(page, args.base, check, { format: 'markdown', source });
   await openPanel(page, 'outline');
   await checkReadyOutline();

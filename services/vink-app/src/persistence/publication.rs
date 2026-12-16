@@ -893,7 +893,7 @@ impl AuthorPublicationStore for PgStore {
             // 5. Create immutable revision
             let rev_id = Uuid::now_v7();
             // The snapshot's title comes from the same saved version as its source.
-            let draft_content = super::postgres::content(draft.document, &draft.title)?;
+            let draft_content = super::postgres::editable_content(draft.document, &draft.title)?;
             // Standalone capture still accepts titled historical shapes. An untitled draft
             // cannot become a revision; return every structural issue for that exact version.
             if draft_content.title().is_empty() {

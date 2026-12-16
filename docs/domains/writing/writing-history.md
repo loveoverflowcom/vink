@@ -42,15 +42,15 @@ Chủ sản phẩm chọn phương án A ở cả ba dòng theo [quyết định
 **Đồng hồ và nội dung.** App dùng giờ máy chủ khi quyết định dưới khóa. Phân biệt giờ lưu nháp
 gốc với giờ chụp mốc. Nếu bài nằm yên ba tháng, mốc tạo ở lần sửa hôm nay bắt đầu tính hạn
 từ hôm nay. Giao diện dùng giờ địa phương và giải thích ngày tính hạn mức theo UTC.
-Lưu đúng [tài liệu chuẩn](document-source-format.md) gồm định dạng, nguồn nguyên văn và tiêu đề
-hợp lệ. Kiểm H1 Markdown, giữ tiêu đề rỗng hợp lệ của Mặc định, CRLF, NFD, dòng trống và dấu cách.
-So sánh đúng bộ ba này. Chỉ đổi thẻ, lưu trùng, mở xem, gửi duyệt hoặc yêu cầu lưu bị từ chối
-đều không tạo mốc. Bỏ qua phiên bản 1 trống lúc tạo bài, kể cả khi thao tác đầu tiên là chọn lại định dạng.
+Lưu đúng [tài liệu chuẩn](document-source-format.md) gồm nguồn Markdown nguyên văn và tiêu đề
+hợp lệ. Kiểm H1 tùy chọn, giữ CRLF, NFD, dòng trống và dấu cách.
+So sánh đúng nguồn và tiêu đề. Chỉ đổi thẻ, lưu trùng, mở xem, gửi duyệt hoặc yêu cầu lưu bị từ chối
+đều không tạo mốc. Bỏ qua phiên bản 1 trống lúc tạo bài.
 
 **Chọn mốc trước khi thay nháp.** Kiểm tra theo thứ tự sau.
 
 1. Lịch sử tắt thì lưu như hiện nay. Khi bật, chưa nhân đôi ngay nháp đang có.
-2. Nếu khôi phục hoặc đổi định dạng, chụp một mốc an toàn bất kể nhịp thường.
+2. Nếu khôi phục, chụp một mốc an toàn bất kể nhịp thường.
    Nếu khôi phục cùng nội dung, trả kết quả không đổi. Không tăng phiên bản hay chụp bản thừa.
 3. Với thay đổi khác, chụp mốc thường đầu tiên trong ngày UTC hoặc khi đã qua ít nhất
    15 phút từ mốc thường gần nhất. Chụp bản đã lưu **trước** thay đổi. Đây là lấy mẫu lúc
@@ -65,7 +65,7 @@ không tự nâng mốc thứ hai lên thay khi mốc đầu hết hạn.
 | --- | ---: | --- |
 | Mốc thường mới nhất | 12 | Tìm lại các lần sửa gần nhau |
 | Mốc thường đầu tiên của mỗi ngày UTC có ghi, lấy 30 ngày gần nhất có mốc | 30 | Giữ điểm bắt đầu của các ngày viết |
-| Mốc an toàn mới nhất | 5 | Quay lại sau khi chọn nhầm bản hoặc đổi định dạng |
+| Mốc an toàn mới nhất | 5 | Quay lại sau khi chọn nhầm bản |
 
 Ví dụ lúc 08:00 UTC, v17 được thay bằng v18, giữ v17. Lúc 08:06 lưu v19, bỏ qua v18.
 Lúc 08:15 lưu v20, giữ v19. Lúc 08:16 khôi phục v17, giữ v20 và tạo v21 có chữ của v17.
@@ -77,8 +77,8 @@ tiên ra sớm. **30 ngày là trần**, không hứa có đủ 30 ngày hay đ�
 - Hiển thị “Lịch sử sáng tác” trong phạm vi một bài. Lần đầu giải thích “Bật để giữ các
   bản nháp cũ trên máy chủ tối đa 30 ngày. Chỉ bạn xem được. Tắt sẽ xóa lịch sử của bài này.”
   Khi bật mà chưa có mốc, giải thích sẽ có mốc khi thay đổi nháp đã lưu. Lỗi tải cho phép thử lại.
-- Danh sách chỉ lấy thông tin từng mốc. Mở chi tiết ở chế độ chỉ đọc, giữ nguyên vùng viết. Cho biết rõ nếu mốc dùng định dạng khác với nháp.
-  Xác nhận “Thay nội dung và định dạng của bản nháp? Bản đang viết sẽ được giữ trong lịch sử.
+- Danh sách chỉ lấy thông tin từng mốc. Mở chi tiết ở chế độ chỉ đọc, giữ nguyên vùng viết. Mốc cũ chỉ đọc nguyên trạng. Khi khôi phục, áp dụng cùng phép chuyển an toàn như lúc mở nháp cũ.
+  Xác nhận “Thay nội dung của bản nháp? Bản đang viết sẽ được giữ trong lịch sử.
   Thẻ và bản đang đăng vẫn giữ nguyên.” Hủy không ghi gì.
 - Cho xem khi đang viết. Chỉ cho thay khi đã kết thúc IME, chữ và thẻ đã được xác nhận,
   không còn yêu cầu lưu đang chạy hay xung đột. Nếu chưa đủ, giữ nguyên chữ và cho lưu hoặc
@@ -99,7 +99,7 @@ thế hệ và phiên bản nguồn. Không dùng chung kho với revision hay d
 
 | Ý định từ Web, tên tạm | Đầu vào và kết quả |
 | --- | --- |
-| Xem danh sách | WorkId → trạng thái bật, thế hệ và tối đa 47 dòng theo thứ tự từ mới đến cũ, có ID, thời gian, lý do, định dạng và hạn tối đa. Không gửi nguồn. |
+| Xem danh sách | WorkId → trạng thái bật, thế hệ và tối đa 47 dòng theo thứ tự từ mới đến cũ, có ID, thời gian, lý do và hạn tối đa. Không gửi nguồn. |
 | Xem mốc | WorkId và ID mốc → tiêu đề và tài liệu của đúng mốc còn quyền. |
 | Bật hoặc tắt | WorkId, trạng thái đích, thế hệ dự kiến và khóa lệnh → trạng thái và thế hệ sau ghi. |
 | Khôi phục | WorkId, ID mốc, thế hệ, phiên bản nháp dự kiến và khóa lệnh → kết quả và phiên bản đã ghi. Web đọc lại nháp hiện hành trước khi tiếp tục. |
@@ -153,7 +153,7 @@ giữ các bản nền khi hết hạn. Dùng lại bảng revision sẽ kéo n�
 và quy tắc bất biến khác. [RFC lưu trữ](content-storage-proposal.md) còn chờ duyệt.
 Với [trần nguồn 2 MiB](draft-http-budget.md), 47 mốc là cận trên 94 MiB nguồn còn hiệu lực
 mỗi bài. Giả sử nguồn 20 KiB thì 47 mốc cộng lại là 940 KiB. Chưa tính hàng chờ dọn,
-chỉ mục, nén, WAL, bản sao và sao lưu. Đây là phép tính, chưa đo tải. Lưu ý việc đổi định dạng
+chỉ mục, nén, WAL, bản sao và sao lưu. Đây là phép tính, chưa đo tải. Lưu ý việc khôi phục
 liên tiếp có thể tạo nhiều dữ liệu chờ dọn dù hạn mức đọc nhỏ. Ưu tiên xóa phần vượt trần
 ngay trong giao dịch và đo trước khi mở rộng.
 
@@ -162,7 +162,7 @@ ngay trong giao dịch và đo trước khi mở rộng.
    JSON/Protobuf tương thích với bên gọi cũ.
 2. **PostgreSQL và vòng đời.** Migration bổ sung, không sao chép lịch sử cũ. Kiểm lưu đồng thời,
    mất phản hồi, xóa trong lúc thay, dọn trễ, DEL và phục hồi từ bản sao. Đo độ trễ lưu,
-   byte ghi và tốc độ dọn trên bài ngắn, dài và đổi định dạng liên tục. Nếu không giữ được
+   byte ghi và tốc độ dọn trên bài ngắn, dài và khôi phục liên tục. Nếu không giữ được
    hạn dọn hoặc ảnh hưởng lưu nháp, giữ tắt và xem lại cách lưu.
 3. **App và Web.** Chỉ mở sau khi đường chặn và dọn hoạt động. Kiểm tài khoản khác, Staff,
    dò ID, hai tab, IME, mất mạng, thơ và Markdown. Xác nhận bản đang đăng và bản chờ vẫn

@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use leptos::tachys::html::element::InnerHtmlValue;
 use leptos::tachys::renderer::Rndr;
 use sha2::{Digest, Sha256};
+#[cfg(test)]
 use unicode_normalization::UnicodeNormalization;
 
 use crate::contract::{DocumentDto, DocumentFormatDto};
@@ -16,7 +17,8 @@ use crate::contract::{DocumentDto, DocumentFormatDto};
 mod markdown;
 pub(crate) use markdown::render_comment;
 
-/// The desk's text as a default document, byte for byte.
+/// Historical Reader fixtures.
+#[cfg(test)]
 pub fn default_document(text: &str) -> DocumentDto {
     DocumentDto {
         format: DocumentFormatDto::Default,
@@ -37,118 +39,18 @@ pub fn markdown_document(text: &str) -> DocumentDto {
 pub enum NotEditable {
     /// CodeMirror normalizes `\r\n`/`\r` to `\n`; saving would silently change line endings.
     CarriageReturn,
+    LegacyProvider,
 }
 
 /// The desk opens a document only when saving its buffer would return the same source bytes.
 pub fn desk_editable(document: &DocumentDto) -> Result<(), NotEditable> {
+    if document.format != DocumentFormatDto::Markdown {
+        return Err(NotEditable::LegacyProvider);
+    }
     if document.source.contains('\r') {
         Err(NotEditable::CarriageReturn)
     } else {
         Ok(())
-    }
-}
-
-/// Result of previewing an intentional format conversion (#262).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConversionPreview {
-    pub target_format: DocumentFormatDto,
-    pub title: String,
-    pub source: String,
-    pub note: String,
-}
-
-fn escape_leading_atx_hashes(source: &str) -> String {
-    let mut out = String::with_capacity(source.len());
-    for (idx, line) in source.split('\n').enumerate() {
-        if idx > 0 {
-            out.push('\n');
-        }
-        let trimmed_start = line.trim_start_matches([' ', '\t']);
-        let indent_len = line.len() - trimmed_start.len();
-        if indent_len <= 3 && trimmed_start.starts_with('#') {
-            out.push_str(&line[..indent_len]);
-            out.push('\\');
-            out.push_str(trimmed_start);
-        } else {
-            out.push_str(line);
-        }
-    }
-    out
-}
-
-/// Computes an explicit, lossless conversion preview between `default` and `markdown` (#262).
-pub fn preview_format_conversion(
-    from: DocumentFormatDto,
-    to: DocumentFormatDto,
-    default_title: &str,
-    source: &str,
-) -> ConversionPreview {
-    if from == to {
-        return ConversionPreview {
-            target_format: to,
-            title: match to {
-                DocumentFormatDto::Default => default_title.trim().nfc().collect(),
-                DocumentFormatDto::Markdown => markdown_leading_h1(source),
-            },
-            source: source.to_owned(),
-            note: "Giữ nguyên định dạng hiện tại.".into(),
-        };
-    }
-    match (from, to) {
-        (DocumentFormatDto::Default, DocumentFormatDto::Markdown) => {
-            let clean_title: String = default_title.trim().nfc().collect();
-            let escaped = escape_leading_atx_hashes(source);
-            // A plain title must remain literal, even when it contains a link, entity or closing #.
-            let mut heading = String::new();
-            for c in clean_title.chars() {
-                if c.is_ascii_punctuation() {
-                    heading.push('\\');
-                }
-                heading.push(c);
-            }
-            let next_source = if clean_title.is_empty() {
-                escaped
-            } else if escaped.is_empty() {
-                format!("# {heading}")
-            } else {
-                format!("# {heading}\n\n{escaped}")
-            };
-            let note = if clean_title.is_empty() {
-                "Giữ nguyên chữ nguồn sang Markdown; các dấu # ở đầu dòng được escape (\\#) để không đổi nghĩa."
-            } else {
-                "Tiêu đề riêng được đặt làm H1 đầu tiên (# …); các dấu # ở đầu dòng có sẵn được escape (\\#)."
-            };
-            ConversionPreview {
-                target_format: DocumentFormatDto::Markdown,
-                title: markdown_leading_h1(&next_source),
-                source: next_source,
-                note: note.into(),
-            }
-        }
-        (DocumentFormatDto::Markdown, DocumentFormatDto::Default) => {
-            let extracted: String = markdown_leading_h1(source);
-            ConversionPreview {
-                target_format: DocumentFormatDto::Default,
-                title: extracted,
-                source: source.to_owned(),
-                note: "Nếu bài bắt đầu bằng H1, Vink dùng H1 đó làm tiêu đề riêng và giữ nguyên văn bản nguồn.".into(),
-            }
-        }
-        _ => unreachable!(),
-    }
-}
-
-/// The same CommonMark projection that the server materializes for this exact source.
-fn markdown_leading_h1(source: &str) -> String {
-    vink_markdown_text::leading_h1_projection(source)
-        .trim()
-        .nfc()
-        .collect()
-}
-
-impl ConversionPreview {
-    pub fn title_too_long(&self) -> bool {
-        self.title.chars().count() > 200
     }
 }
 
@@ -615,11 +517,31 @@ mod tests {
         assert!(html.contains("Phần cuối."));
     }
 
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn legacy_projection_reads_as_literal_poetry_without_a_second_heading() {
+        use leptos::tachys::view::RenderHtml;
+        let doc = markdown_document(
+            "# Mưa \\*x\\*\n\n\\# Mưa\n\\*\\*chữ\\*\\*\n\\[x\\]\\(https\\:\\/\\/vink\\.vn\\)\n&#32;&#32;thơ",
+        );
+        let reading = ReadingDocument::new(&doc);
+        assert!(reading.title_in_body());
+        let html = Owner::new()
+            .with(|| reading.render("Mưa *x*").to_html())
+            .replace("<!>", "");
+        assert_eq!(html.matches("<h1").count(), 1);
+        assert!(
+            html.contains("# Mưa\n**chữ**\n[x](https://vink.vn)\n  thơ"),
+            "{html}"
+        );
+        assert!(!html.contains("<strong") && !html.contains("<a "));
+    }
+
     #[test]
     fn editor_text_is_sent_exactly() {
         let text = "\r\n  Tiếng Việt ❤️‍🔥 👍🏽 👩‍👩‍👧‍👦 🇻🇳 1️⃣\n\n\n   \n\tVie\u{0323}\u{0302}t\r\n";
-        let document = default_document(text);
-        assert_eq!(document.format, DocumentFormatDto::Default);
+        let document = markdown_document(text);
+        assert_eq!(document.format, DocumentFormatDto::Markdown);
         assert_eq!(document.source, text);
         let wire = serde_json::to_string(&document).unwrap();
         let back: DocumentDto = serde_json::from_str(&wire).unwrap();
@@ -644,10 +566,13 @@ mod tests {
     }
 
     #[test]
-    fn the_desk_opens_default_and_markdown_without_carriage_returns() {
-        assert_eq!(desk_editable(&default_document("  Thơ\n\n\nKhổ\t")), Ok(()));
+    fn the_desk_requires_markdown_without_carriage_returns() {
         assert_eq!(
-            desk_editable(&default_document("Một\r\nHai")),
+            desk_editable(&default_document("  Thơ\n\n\nKhổ\t")),
+            Err(NotEditable::LegacyProvider)
+        );
+        assert_eq!(
+            desk_editable(&markdown_document("Một\r\nHai")),
             Err(NotEditable::CarriageReturn)
         );
         let markdown = markdown_document("# Mưa");
@@ -656,66 +581,6 @@ mod tests {
             desk_editable(&markdown_document("# Mưa\r\nThân")),
             Err(NotEditable::CarriageReturn)
         );
-    }
-
-    #[test]
-    fn conversion_preview_preserves_text_and_escapes_hashes() {
-        let to_md = preview_format_conversion(
-            DocumentFormatDto::Default,
-            DocumentFormatDto::Markdown,
-            "Tiếng mưa",
-            "# Không phải tiêu đề\nĐoạn thường.",
-        );
-        assert_eq!(to_md.target_format, DocumentFormatDto::Markdown);
-        assert_eq!(to_md.title, "Tiếng mưa");
-        assert_eq!(
-            to_md.source,
-            "# Tiếng mưa\n\n\\# Không phải tiêu đề\nĐoạn thường."
-        );
-
-        let to_default = preview_format_conversion(
-            DocumentFormatDto::Markdown,
-            DocumentFormatDto::Default,
-            "",
-            "# Tiếng mưa\n\n## Hiên nhà\nNội dung.",
-        );
-        assert_eq!(to_default.target_format, DocumentFormatDto::Default);
-        assert_eq!(to_default.title, "Tiếng mưa");
-        assert_eq!(to_default.source, "# Tiếng mưa\n\n## Hiên nhà\nNội dung.");
-    }
-
-    #[test]
-    fn conversion_uses_the_canonical_title_and_preserves_blank_source() {
-        use DocumentFormatDto::{Default, Markdown};
-        let title = "[mưa](url) &eacute; *gió* #";
-        let converted = preview_format_conversion(Default, Markdown, title, " \n\t");
-        assert_eq!(converted.title, title);
-        assert!(converted.source.ends_with("\n\n \n\t"));
-        assert_eq!(
-            preview_format_conversion(Default, Markdown, "", "Mưa\n===").title,
-            "Mưa"
-        );
-        assert_eq!(
-            preview_format_conversion(Markdown, Default, "", "# <https://x.vn> &eacute;").title,
-            "https://x.vn é"
-        );
-        for body in ["Lời mở.\n\n# Chương 1", "> # Trích dẫn"] {
-            let preview = preview_format_conversion(Markdown, Default, "", body);
-            assert!(preview.title.is_empty());
-            assert_eq!(preview.source, body);
-        }
-        for length in [200, 201] {
-            let title = "ế".repeat(length);
-            assert_eq!(
-                preview_format_conversion(Default, Markdown, &title, "body").title_too_long(),
-                length > 200
-            );
-            assert_eq!(
-                preview_format_conversion(Markdown, Default, "", &format!("# {title}"))
-                    .title_too_long(),
-                length > 200
-            );
-        }
     }
 
     #[test]

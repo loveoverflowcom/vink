@@ -75,9 +75,9 @@ Khi có cột phụ, nút nằm trên cột này để chừa chỗ cho thao tá
 nút nằm cùng nhóm với Quản lý. Thứ tự Tab đặt nút trước thanh lưu ở cả hai bố cục.
 
 ```text
-Screen /ban-viet/{id} — Mặc định hoặc Markdown
+Screen /ban-viet/{id} — Markdown
   Row thanh đầu — Bàn viết, tên màn dành cho trình đọc màn hình, Thoát tập trung, thanh lưu và Chi tiết lưu
-  Column mặt giấy — tiêu đề Mặc định nếu có, nội dung và lỗi nhập
+  Column mặt giấy — nội dung và lỗi nhập
 ```
 
 - Ẩn điều hướng chính và bỏ khoảng trống của nó. Giữ giấy ở giữa, rộng tối đa 48rem,
@@ -99,7 +99,7 @@ CHOICE-04 A của [Epic #1006](https://github.com/loveoverflowcom/vink/issues/10
 xuất” ngày 10/12/2026, chốt sau số đo): người viết thấy dòng chữ dài như người đọc thấy ở
 `/tac-pham/{id}`. Đây là lựa chọn bố cục, không phải signoff của `VDR-EDITOR-R4`.
 
-- Tiêu đề Mặc định, thanh công cụ Markdown và nội dung dùng chung một cột chữ, dài tối đa
+- Thanh công cụ Markdown và nội dung dùng chung một cột chữ, dài tối đa
   `--vk-measure` (42rem), cùng token giới hạn `#reader`. Giấy vẫn rộng tối đa 48rem và thẳng mép
   với thanh đầu trang. Padding ngang của giấy là `max(inset, (100% − measure) / 2)`: phần giấy
   measure không dùng thành lề, không bao giờ nhỏ hơn inset cũ (`clamp(space-4, 3vw, space-6)`;
@@ -140,7 +140,6 @@ Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
   Region #work-options — Tùy chọn bài viết
     Region #work-tags — Dạng bài nếu có dữ liệu hoặc cần phục hồi, Chủ đề n/3 và chip
       Overlay #work-tags-picker — nhãn Tìm chủ đề phía trên SearchVariant::Underline, trạng thái, một danh sách cuộn
-    Region #editor-format-region — Định dạng
     Region Công khai — công tắc và hành động theo phiên bản
   Dialog #delete-work-dialog — xác nhận xóa
 ```
@@ -159,12 +158,11 @@ Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
 
 ## Focus trên mặt viết (#526)
 
-Trong `/ban-viet/{id}`, mặt giấy có hai vùng tương tác ở định dạng Mặc định và một vùng ở Markdown.
+Trong `/ban-viet/{id}`, mặt giấy có một vùng nhập Markdown.
 
 | Vùng | Khi đặt con trỏ bằng chuột hoặc bàn phím |
 | --- | --- |
-| Mặc định · Tiêu đề | Ô trống hiện “Chưa đặt tên” bằng Literata và nhãn native “Tiêu đề” nằm trong cây trợ năng. Vạch lề bắt đầu tại line box đầu tiên của textarea và cao một dòng theo leading tiêu đề. Tiêu đề dài vẫn tự xuống dòng. |
-| Mặc định / Markdown · Nội dung | Một EditorView giữ selection và caret. Vạch lề bắt đầu tại điểm đặt dòng chữ của vùng nội dung và cao một dòng văn xuôi theo leading chữ đọc. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
+| Markdown · Nội dung | Một EditorView giữ selection và caret. Vạch lề bắt đầu tại điểm đặt dòng chữ của vùng nội dung và cao một dòng văn xuôi theo leading chữ đọc. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
 | Markdown · Nội dung trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) | Runtime EditorView hiện gợi ý “# Tên tác phẩm” và một dòng gợi ý viết, bằng chữ đọc màu `on-surface-variant`, bắt đầu tại line box đầu và tự xuống dòng trong khổ giấy. Gợi ý là lớp phủ `aria-hidden` nằm ngoài vùng contenteditable. Widget placeholder của CodeMirror bị Chrome tính vào value của textbox nên không dùng. Tên truy cập vẫn là “Nội dung”, value rỗng. Gợi ý không vào source, không được lưu, không thành tiêu đề và không vượt `MISSING_H1`. Ký tự đầu, kể cả lúc soạn IME, làm gợi ý ẩn mà caret và composition giữ nguyên; xóa hết chữ thì gợi ý trở lại. Bản Mặc định giữ “Chưa đặt tên” ở tiêu đề, nội dung không có gợi ý. Câu gợi ý là đề xuất, chủ sản phẩm chốt trong PR. |
 
 Vạch dùng token focus và chỉ báo vùng đang có focus. Khoảng đệm đầu vùng xác định điểm neo và
@@ -183,7 +181,7 @@ Cột trái là focus bằng chuột tại `52e8dbd5`, cột phải là focus b�
 ## Delta đối với nút con mắt trong r4
 
 Bỏ nút con mắt và hộp thoại Xem trước bản nháp. Markdown Live Preview vẫn nằm ngay trong
-EditorView. Dialog đổi định dạng vẫn xem trước kết quả chuyển. Reader và màn kiểm duyệt vẫn
+EditorView. Reader và màn kiểm duyệt vẫn
 render snapshot đúng quyền. Nháp riêng và snapshot kiểm duyệt giữ quy tắc không tính lượt xem
 ([PUB-01, VIEW-05](../../product/requirements.md)).
 
@@ -199,7 +197,7 @@ feature `browser`, Preview, bridge JS và oracle browser.
 | `.vk-editor-recovery .vk-ui-supporting-details*`, `.vk-editor-heading__title`, `.vk-editor-work-info`, `.vk-editor-format`, nút mẫu “Xem trước” của `screen.editor` | `REMOVE` (#482) | Không còn caller sau khi gom vào `#work-options`. |
 | Override `@layer legacy` đấu với `@layer utilities` (`vink.css`, `patterns.css`, `tags.rs`, `work_info.rs`) | `CONSOLIDATE` (#482) | Utility theo prop/owner; `.vk-tag-query` + `[hidden]` cùng `@layer legacy` trong `patterns.css`. |
 | `EditorToolbar`: prop `paper_first`, `compact_details`, `utilities`, `children`; nhánh mặc định (`SupportingDetails`, nền container) và summary “Thêm” | `REMOVE` | Ngoài test, chỉ Editor (`desk.rs`) và specimen `screen.editor` gọi pattern, cả hai đã dùng `paper_first=true compact_details=true`. Pattern còn một anatomy R4: readout, `save_action` và `<details id="editor-save-details">` “Chi tiết lưu”; `status_detail` bắt buộc. Xóa CSS nền/padding `.vk-editor-toolbar`, `--paper-first`, `__actions`, `__status > details`, `.vk-ui-supporting-details__content` và icon xoay của summary. `editor_tools.rs` đổi sang oracle R4. CMP `EditorToolbar` có chữ ký riêng, không đổi. |
-| `BodySource::set_format`, `EditorHandle::set_format`, extern và bridge `setFormat`, `setFormat` trong `editor.ts` (đều `#[allow(dead_code)]` hoặc không caller) | `REMOVE` | Từ #262, đổi định dạng chỉ đi qua `applyConvertedDocument` sau khi máy chủ xác nhận. |
+| `BodySource::set_format`, `EditorHandle::set_format`, extern và bridge `setFormat`, `setFormat` trong `editor.ts` (đều `#[allow(dead_code)]` hoặc không caller) | `REMOVE` | #1141 bỏ cả `applyConvertedDocument`. |
 | `document::has_text` | `REMOVE` | Caller duy nhất là `#draft-preview` (gỡ ở #482); Reader và kiểm duyệt không dùng. |
 | `DraftSession::needs_manual_save`, `TagSession::revert` | `RETAIN` dưới `#[cfg(test)]` | Không control nào gọi từ khi tạo (#217, #99). Test dùng chúng làm oracle cho `manual_save_parts` và để replay đổi lựa chọn khi đang lưu; editor gọi `begin_manual_save`. |
 | `stickyAboveId`, `TOOLBAR_ID`, `EditorView.scrollMargins` và khoảng tránh toolbar sticky (`editor.ts`, `editor.rs`) | `REMOVE` | Từ #218 thanh lưu nằm trong luồng tài liệu (`position: static`, browser smoke kiểm). Nhánh chỉ chạy khi toolbar `sticky` nên không còn reachable. `ensureCaretVisible` giữ kiểm theo mép viewport. |

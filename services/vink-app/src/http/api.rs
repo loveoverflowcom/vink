@@ -6,7 +6,6 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use prost::Message as _;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use super::conditional::{self, PUBLIC_ERROR_CACHE_CONTROL};
@@ -26,16 +25,15 @@ use super::contract::{
 use super::wire::{WireBody, WireBodyRejection, Wired};
 use super::{Actor, ApiError, AppState};
 use crate::analytics_search::SearchSample;
+use crate::application::SaveDraft;
 use crate::application::catalog::{ListTags, SearchTags};
 use crate::application::discovery::DiscoverWorks;
 use crate::application::discussion::{SetCommentsMode, SubmitComment};
 use crate::application::endorsement::{SetCommentEndorsement, SetWorkEndorsement};
 use crate::application::ports::AuthorPublicationStateFacts;
 use crate::application::taxonomy::SaveWorkTags;
-use crate::application::{InvalidInput, SaveDraft};
 use crate::domain::discovery::MAX_FILTER_REFS;
 use crate::domain::discussion::settings::CommentsMode;
-use crate::domain::document::DocumentFormat;
 use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
 
 pub fn routes(state: AppState) -> Router<AppState> {
@@ -465,38 +463,29 @@ async fn create_draft(
             field: "body",
             message: rejection.body_text(),
         })?;
-    let format = if protobuf {
-        // An empty Protobuf body is the message with no `format`: `default`, like an empty
-        // JSON body.
-        let req = super::proto::writing_pb::CreateDraftRequest::decode(bytes).map_err(|_| {
-            ApiError::Validation {
+    if protobuf {
+        // Prost would silently discard retired field 1. This command takes no input.
+        if !bytes.is_empty() {
+            return Err(ApiError::Validation {
                 field: "body",
-                message: "invalid protobuf body".into(),
-            }
-        })?;
-        match req.format.as_deref() {
-            None => DocumentFormat::Default,
-            Some(raw) => DocumentFormat::parse(raw)
-                .map_err(|err| crate::application::DraftError::from(InvalidInput::from(err)))?,
+                message: "expected empty draft request".into(),
+            });
         }
-    } else if bytes.iter().all(|b| b.is_ascii_whitespace()) {
-        DocumentFormat::Default
-    } else {
-        let req: CreateDraftRequest =
+    } else if !bytes.iter().all(u8::is_ascii_whitespace) {
+        // An empty Serde struct can also deserialize from []. Require the JSON object.
+        if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+            return Err(ApiError::Validation {
+                field: "body",
+                message: "expected empty JSON object".into(),
+            });
+        }
+        let _: CreateDraftRequest =
             serde_json::from_slice(&bytes).map_err(|err| ApiError::Validation {
                 field: "body",
                 message: err.to_string(),
             })?;
-        match req.format.as_deref() {
-            None => DocumentFormat::Default,
-            Some(raw) => DocumentFormat::parse(raw)
-                .map_err(|err| crate::application::DraftError::from(InvalidInput::from(err)))?,
-        }
-    };
-    let draft = state
-        .vink
-        .create_draft_with_format(Some(owner), format)
-        .await?;
+    }
+    let draft = state.vink.create_draft(Some(owner)).await?;
     Ok((StatusCode::CREATED, Wired(Draft::from(&draft))))
 }
 

@@ -988,7 +988,7 @@ a {
 /* Reading presentation shared by the Reader, the draft preview and review snapshots. */
 .vk-markdown {
   min-inline-size: 0;
-  white-space: pre-line;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -1136,14 +1136,14 @@ a {
 .vk-desk-loading__placeholder[hidden] { display: none; }
 /* Desk R5 uses the shared native Select and Button with a local pill recipe. */
 .vk-desk-create { --vk-ui-control-radius: var(--vk-radius-full); }
-:is(.vk-desk-create__format, .vk-draft-tools) > .vk-ui-field { position: relative; margin: 0; }
-:is(.vk-desk-create, .vk-draft-tools) .vk-ui-select {
+.vk-draft-tools > .vk-ui-field { position: relative; margin: 0; }
+.vk-draft-tools .vk-ui-select {
   min-block-size: 48px;
   border-radius: var(--vk-radius-full);
   background-color: var(--vk-action-tonal-container);
   color: var(--vk-action-tonal-content);
 }
-:is(.vk-desk-create, .vk-draft-tools) .vk-ui-select:disabled {
+.vk-draft-tools .vk-ui-select:disabled {
   background-color: var(--vk-disabled-container);
   color: var(--vk-disabled-content);
 }
@@ -1160,30 +1160,12 @@ a {
   .vk-draft-tools .vk-ui-select { padding-block: min(var(--vk-density-control-padding), 8px); }
   .vk-draft-rows:not(:empty) { margin-block-start: 0; }
 }
-.vk-desk-create > .vk-desk-create__format,
-.vk-desk-create__format > .vk-ui-field {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-/* #1010: the visible name of the format picker; the native label stays its accessible name. */
-.vk-desk-create__label {
-  font-family: var(--vk-type-label-font);
-  font-size: var(--vk-type-label-size);
-  font-weight: var(--vk-type-label-weight);
-  line-height: var(--vk-type-label-line-height);
-  color: var(--vk-on-surface-variant);
-  overflow-wrap: anywhere;
-}
 .vk-desk-create > .vk-ui-action {
   flex: 0 1 auto;
   max-inline-size: 100%;
 }
-/* The format has a preselected value. Keep the disabled placeholder out of the choice set. */
-.vk-desk-create .vk-ui-field__required { display: none; }
 .vk-desk-create .vk-ui-button { padding-inline: min(var(--vk-space-6), 24px); }
 .vk-desk-create #create-draft-note { display: none; }
-.vk-desk-create .vk-ui-field__label,
 .vk-draft-tools .vk-ui-field__label,
 .vk-draft-search #draft-search-help {
   position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
@@ -1532,42 +1514,19 @@ a {
   gap: var(--vk-space-4);
 }
 
-.vk-editor-paper__column > .vk-editor-title,
-.vk-editor-title > .vk-ui-field { min-inline-size: 0; margin: 0; }
-.vk-editor-title .vk-ui-field__control {
-  font-size: var(--vk-text-draft-title);
-  line-height: var(--vk-type-page-title-line-height);
-}
-.vk-editor-paper #draft-title {
-  font-family: var(--vk-font-reading);
-  font-size: inherit;
-  font-weight: var(--vk-type-page-title-weight);
-  line-height: inherit;
-  background: transparent;
-  padding-block: var(--vk-writing-inset) calc(var(--vk-writing-inset) + var(--vk-title-overflow, 0px));
-  padding-inline: 0;
-  caret-color: var(--vk-primary);
-  max-block-size: none;
-  overflow: hidden;
-  resize: none;
-}
 @media (forced-colors: none) {
-  .vk-editor-paper #draft-title:focus:not([aria-invalid="true"]) { outline: none; }
 
   /* Share the field's grid area so the cue never adds width or height to the text. */
-  .vk-editor-title .vk-ui-field__control,
   .vk-editor-paper .vk-editor-body[data-state="ready"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
-  .vk-editor-paper #draft-title,
   .vk-editor-paper .vk-editor-body > .cm-editor {
     grid-area: 1 / 1;
   }
 
   /* Start beside the padded writing line, then stay in the gutter while scrolling. */
-  :is(.vk-editor-title .vk-ui-field__control:has(> #draft-title:focus:not([aria-invalid="true"])),
-      .vk-editor-paper .vk-editor-body:focus-within)::before {
+  .vk-editor-paper .vk-editor-body:focus-within::before {
     content: "";
     grid-area: 1 / 1;
     place-self: start;
@@ -2281,26 +2240,6 @@ a {
   inline-size: var(--vk-size-draft-action-icon);
   block-size: var(--vk-size-draft-action-icon);
   flex: none;
-}
-
-/* Format conversion (#262): the app owns the confirmation dialog’s reading measure. */
-#format-convert-dialog {
-  inline-size: min(calc(var(--vk-measure) + 2 * var(--vk-overlay-gutter)), calc(100% - 2 * var(--vk-overlay-margin)));
-}
-
-/* Raw conversion source keeps its own scrolling and whitespace. */
-.vk-format-preview__source {
-  margin: 0;
-  max-block-size: 14rem;
-  overflow: auto;
-  padding: var(--vk-space-3);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-surface-container-low);
-  font-family: var(--vk-font-code);
-  font-size: var(--vk-type-code-size);
-  line-height: var(--vk-type-code-line-height);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* Dialogs: shared surface, gutter, scroll and action layout live in vink-ui.css. */

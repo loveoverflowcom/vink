@@ -21,7 +21,7 @@ class ReaderModelTest {
         authorDisplayName = "Nhật Ánh",
         author = AuthorProjection.Deleted("Tài khoản đã xóa"),
         publishedAtRfc3339 = "2026-12-11T08:00:00Z",
-        document = Document(DocumentFormat.Default, "Dòng một\n\nDòng hai"),
+        document = Document(DocumentFormat.Markdown, "Dòng một\n\nDòng hai"),
         tags = tags,
         childTags = emptyList(),
     )
@@ -43,9 +43,9 @@ class ReaderModelTest {
 
     @Test
     fun documentFormatIsAClosedWireSet() {
-        assertEquals(DocumentFormat.Default, DocumentFormat.fromWire("default"))
+        assertEquals(DocumentFormat.LegacyLiteral, DocumentFormat.fromWire("default"))
         assertEquals(DocumentFormat.Markdown, DocumentFormat.fromWire("markdown"))
-        assertNull(DocumentFormat.fromWire("asciidoc"), "asciidoc is deferred, never guessed")
+        assertNull(DocumentFormat.fromWire("asciidoc"), "unsupported format")
         assertNull(DocumentFormat.fromWire("Default"))
         assertNull(DocumentFormat.fromWire(""))
     }

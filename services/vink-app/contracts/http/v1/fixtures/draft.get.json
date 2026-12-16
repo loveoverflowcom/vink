@@ -1,11 +1,11 @@
 {
   "work_id": "33333333-3333-4333-8333-333333333333",
   "title": "[Mẫu] Mưa trên phố cũ",
-  "label": "Phố cũ mưa giăng sợi mỏng,",
+  "label": "[Mẫu] Mưa trên phố cũ",
   "version": 3,
   "updated_at": "2026-10-30T08:00:00Z",
   "document": {
-    "format": "default",
-    "source": "Phố cũ mưa giăng sợi mỏng,\nmái ngói rêu xanh lặng thầm.\n\n\n    đã theo mưa về rất lâu.\n"
+    "format": "markdown",
+    "source": "# \\[Mẫu\\] Mưa trên phố cũ\n\nPhố cũ mưa giăng sợi mỏng\\,\nmái ngói rêu xanh lặng thầm\\.\n\n\n&#32;&#32;&#32;&#32;đã theo mưa về rất lâu\\.\n"
   }
 }

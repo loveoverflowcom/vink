@@ -37,7 +37,7 @@ class ReaderDecoderTest {
             work, RevisionId("44444444-4444-4444-8444-444444444444"), "Mưa trên phố cũ", "Nhật Ánh",
             AuthorProjection.Linked(PublicAuthorRef("Nhật Ánh", "ngay-nang", "/@ngay-nang", null, null)),
             "2026-10-30T08:00:00Z",
-            Document(DocumentFormat.Default, "Phố cũ mưa giăng sợi mỏng,\n\n    mái ngói rêu xanh.\n"),
+            Document(DocumentFormat.Markdown, "# Mưa trên phố cũ\n\nPhố cũ mưa giăng sợi mỏng,\nmái ngói rêu xanh.\n\nThơ.\n"),
             listOf(PublicTag("a0000000-0000-4000-8000-000000000001", "form", "Thơ", "thơ")),
             emptyList(),
         )
@@ -76,6 +76,15 @@ class ReaderDecoderTest {
         )) {
             assertEquals(ReadFailure.Unreadable, decode(value))
         }
+    }
+
+    @Test
+    fun historicalLiteralKeepsItsOwnTitleAndNeverBecomesMarkup() {
+        val literal = "# Mưa\n**chữ**\n\n[x](javascript:alert)"
+        val legacy = article.copy(title = "Tên riêng", document = WireDocument("default", literal))
+        val published = assertIs<ReaderOutcome.Published>(decode(legacy)).publication
+        assertEquals("Tên riêng", published.title)
+        assertEquals(Document(DocumentFormat.LegacyLiteral, literal), published.document)
     }
 
     private fun publication(author: WireAuthor?) =

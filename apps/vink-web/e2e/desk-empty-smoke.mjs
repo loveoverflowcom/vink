@@ -1,6 +1,6 @@
 // #259: use the existing CDP runner and private-list transport gate. These fixtures
 // prove presentation/interaction, not database search or publication semantics.
-import { DESK_FORMAT_LABEL, wakeDesk } from './desk-lifecycle.mjs';
+import { DIRECT_WRITE, wakeDesk } from './desk-lifecycle.mjs';
 import { tap } from './work-view-navigation.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -217,13 +217,13 @@ const PLACEMENT = `(() => {
   return { region: [round(top), round(bottom)], group: [round(groupTop), round(groupBottom)], gapAbove: round(groupTop - top), gapBelow: round(bottom - groupBottom), centerDelta: round((groupTop + groupBottom - top - bottom) / 2) };
 })()`;
 
-async function tabFromDeskHeadingToDraftFormat(page, check, context) {
+async function tabFromDeskHeadingToWrite(page, check, context) {
   await page.key('Tab');
   check(await page.eval(`document.activeElement === document.querySelector('#heading a[href="/desk/collections"]')`),
     `#411 ${context}: Tab reaches Collections`);
   await page.key('Tab');
-  check(await page.eval(`document.activeElement?.id === 'create-draft-format'`),
-    `#411 ${context}: Tab reaches the format Select`);
+  check(await page.eval(`document.activeElement?.id === 'create-draft'`),
+    `#411 ${context}: Tab reaches Viết bài`);
 }
 
 export async function deskEmptyState(page, { args, check, DraftGate, textContrast }) {
@@ -295,7 +295,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
           document.querySelector(${selector === rail ? target : "'#desk-title'"})`,
           `#411 initial empty result settles focus from ${selector}`);
         if (selector !== rail) {
-          await tabFromDeskHeadingToDraftFormat(page, check, `from ${selector} after recovery`);
+          await tabFromDeskHeadingToWrite(page, check, `from ${selector} after recovery`);
         }
         check(await page.eval(`document.querySelector('#draft-search') === window.__heldSearch`),
           '#411 the initial empty response leaves the search node mounted');
@@ -369,7 +369,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
           const { nodes } = await page.send('Accessibility.getFullAXTree');
           check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Trạng thái', 'Sắp xếp'].includes(node.name?.value)),
             '#411 hidden tools are absent from the accessibility tree');
-          await tabFromDeskHeadingToDraftFormat(page, check, 'after closing the blank search dock');
+          await tabFromDeskHeadingToWrite(page, check, 'after closing the blank search dock');
           check(await page.eval(`document.querySelector('#draft-search') === window.__emptySearch &&
             window.__searchRemoved.length === 0`), '#411 Tab skips the hidden tools without remounting search');
         }
@@ -394,7 +394,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         })()`);
         geometry.push(measured);
         check(measured.scrollWidth <= width, `#259 ${state} ${width}/${theme}/${scale}: no horizontal overflow`);
-        if (state === 'first-draft') check(await page.eval(DESK_FORMAT_LABEL), `#1010 empty ${width}/${theme}/${scale}: visible “Định dạng” before the format Select`);
+        if (state === 'first-draft') check(await page.eval(DIRECT_WRITE), `#1010 empty ${width}/${theme}/${scale}: direct creation`);
         check(Math.abs(measured.placement.centerDelta) <= 2, `audit ${state} ${width}/${theme}/${scale}: cluster centred in the free region below the controls (delta ${measured.placement.centerDelta}px, gaps ${measured.placement.gapAbove}/${measured.placement.gapBelow})`);
         if (!baseline) check(Math.abs(measured.art.width - (width < 760 ? 192 : 240)) < 1 && Math.abs(measured.art.height / measured.art.width - 427 / 512) < .01 && measured.messageFont === (16 * scale / 100 + 'px'), `#259 ${state} ${width}/${theme}/${scale}: fixed artwork and scaled body type`);
         if (!baseline && scale===100) await textContrast(page,theme,'desk-empty');
@@ -562,9 +562,9 @@ async function sessionFence(page, {args,check,gate,settled}) {
     principal='99999999-9999-4999-8999-000000000260';
     await announce();
     await gate.fulfill(await gate.next('gets'),200,{drafts:[]}); await settled();
-    await gate.fulfill(post,201,{work_id:'99999999-9999-4999-8999-000000000258',title:'',version:1,document:{format:'default',source:''},updated_at:'2026-11-16T00:00:00Z'});
+    await gate.fulfill(post,201,{work_id:'99999999-9999-4999-8999-000000000258',title:'',version:1,document:{format:'markdown',source:''},updated_at:'2026-11-16T00:00:00Z'});
     await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
-    check(gate.postCount===count && await page.eval(`location.pathname==='/desk' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft').textContent==='Viết'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
+    check(gate.postCount===count && await page.eval(`location.pathname==='/desk' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft').textContent==='Viết bài'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
     if(error) throw error;
   } finally {
     await page.send('Fetch.disable');

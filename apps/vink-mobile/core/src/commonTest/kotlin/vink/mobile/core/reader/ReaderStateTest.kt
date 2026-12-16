@@ -19,7 +19,7 @@ class ReaderStateTest {
     private fun published(revision: String, work: WorkId = a) = ReaderOutcome.Published(
         Publication(
             work, RevisionId(revision), "Tên $revision", "Tên tác giả", null, "2026-12-11T08:00:00Z",
-            Document(DocumentFormat.Default, "Khổ thơ $revision"),
+            Document(DocumentFormat.Markdown, "Khổ thơ $revision"),
             listOf(PublicTag("t", "form", "Thơ", "tho")), emptyList(),
         ),
     )

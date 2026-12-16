@@ -47,13 +47,13 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
     '#575 opening a missing draft never mounts the editor');
   await page.goto(`${args.base}/desk/${workId}`);
   await page.waitFor(ready,'editor after load/no-JS probes');
-  await writingFocus(page, { check, setEditorScene, shift, format: 'default' });
-  await page.typeAtEnd('#draft-title', title); await page.typeInBody(poem);
+  await writingFocus(page, { check, setEditorScene, shift, format: 'markdown' });
+  await page.typeInBody('# ' + title + '\n\n' + poem);
   await page.click('#save'); await page.waitStatus('saved');
   check(await page.eval(context), '#894 save acknowledgment keeps the WorkId heading and browser title');
-  await page.eval(`window.__paperView=${view}; window.__paperTitle=document.querySelector('#draft-title')`);
-  await writingFocus(page, { check, setEditorScene, shift, format: 'default', filled: true });
-  const same = `__paperView===${view} && __paperTitle===document.querySelector('#draft-title') && document.querySelectorAll('.cm-editor').length===1`;
+  await page.eval(`window.__paperView=${view}`);
+  await writingFocus(page, { check, setEditorScene, shift, format: 'markdown', filled: true });
+  const same = `__paperView===${view} && document.querySelectorAll('.cm-editor').length===1`;
   let writes = 0;
   const listener = event => {
     if (event.sessionId===page.sessionId && event.method==='Network.requestWillBeSent' && ['PUT','POST'].includes(event.params.request.method)) writes++;
@@ -87,7 +87,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
             const measure=probe.getBoundingClientRect().width;
             probe.remove();
             return {toolbar:t.toJSON(),paper:p.toJSON(),paperWidth:paper.clientWidth,back:b.toJSON(),width:document.querySelector('.cm-content').getBoundingClientRect().width,
-              title:document.querySelector('#draft-title').getBoundingClientRect().width,measure,padInline:parseFloat(getComputedStyle(paper).paddingLeft),
+              title:document.querySelector('.cm-content').getBoundingClientRect().width,measure,padInline:parseFloat(getComputedStyle(paper).paddingLeft),
               transparent:s.backgroundColor==='rgba(0, 0, 0, 0)',inFlow:s.position==='static',
               paperSurface:getComputedStyle(paper).backgroundColor,canvas:getComputedStyle(document.querySelector('.vk-ui-scaffold')).backgroundColor,
               backQuiet:bs.backgroundColor!=='rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('${summary}')).backgroundColor===bs.backgroundColor && b.height>=48 && b.left>=t.left && b.right<=t.right && Boolean(back.querySelector('svg')),
@@ -188,22 +188,21 @@ export async function focusMarkerRect(page, selector) {
 
 // #526/#613/#842: measure focus and geometry on the same mounted editor.
 export async function writingFocus(page, { check, setEditorScene, shift, format, filled = false }) {
-  const fields = format === 'markdown' ? ['.cm-content'] : ['#draft-title', '.cm-content'];
+  const fields = ['.cm-content'];
   const tablet = [[834, 100, 'light'], [834, 100, 'dark']];
   const scenes = filled
     ? [[390, 150, 'light'], [390, 200, 'light'], [320, 200, 'dark'], ...tablet]
     : [[1440, 100, 'dark'], [1440, 100, 'light'], ...tablet];
   const previous = await page.eval("({theme: document.documentElement.dataset.theme, size: document.documentElement.style.fontSize})");
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  for (const label of format === 'markdown' ? ['Nội dung bài viết'] : ['Tiêu đề', 'Nội dung bài viết']) {
+  for (const label of ['Nội dung bài viết']) {
     check(nodes.some(n => n.role?.value === 'textbox' && n.name?.value === label), format + ': textbox named ' + label);
   }
   try {
     for (const [width, scale, theme] of scenes) {
       await setEditorScene(page, { width, height: width === 834 ? 1112 : 900, scale, theme });
       for (const selector of fields) {
-        const title = selector === '#draft-title';
-        const host = title ? '.vk-editor-title .vk-ui-field__control' : '.vk-editor-paper .vk-editor-body';
+        const host = '.vk-editor-paper .vk-editor-body';
         const measure = () => page.eval(`(() => {
           const field = document.querySelector('${selector}'), host = field.closest('${host}');
           const rect = el => {
@@ -214,7 +213,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           const nodes = [host, field, field.closest('.cm-editor')].filter(Boolean);
           const styles = nodes.map(n => getComputedStyle(n));
           const style = styles[1];
-          const label = document.querySelector('${title ? '#draft-title-label' : '#editor-body-label'}');
+          const label = document.querySelector('${'#editor-body-label'}');
           return {
             focused: document.activeElement === field,
             geometry: [field, label].map(rect),
@@ -234,21 +233,13 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
             ink: mark.backgroundColor,
             paper: getComputedStyle(host.closest('.vk-editor-paper')).backgroundColor,
             caret: style.caretColor,
-            metrics: ${title} && {
-              font: style.fontFamily,
-              size: parseFloat(style.fontSize),
-              weight: Number(style.fontWeight),
-              lineHeight: parseFloat(style.lineHeight),
-              contentHeight: field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-              nativeLabel: field.labels[0] === label && getComputedStyle(label).clipPath !== 'none',
-            },
           };
         })()`);
         await page.eval('document.activeElement.blur()');
         const idle = await measure();
         await page.click(selector);
         const active = await measure();
-        const name = `writing-${format}-${title ? 'title' : 'body'}-${filled ? 'filled' : 'empty'}-${width}-${scale}-${theme}`;
+        const name = `writing-${format}-body-${filled ? 'filled' : 'empty'}-${width}-${scale}-${theme}`;
         const alignFieldStart = async sight => {
           const mark = await focusMarkerRect(page, host);
           const { line, hostBottom, viewport } = sight;
@@ -263,13 +254,6 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
           JSON.stringify(active.fills) === JSON.stringify(idle.fills) &&
           active.geometry.flat().every((n, i) => Math.abs(n - idle.geometry.flat()[i]) <= 1),
         name + ': pointer cue matches the writing line box without moving the text ' + JSON.stringify({idle, active, pointer}));
-        if (title) {
-          const { metrics } = active;
-          check(metrics.nativeLabel && metrics.font.includes('Literata') && metrics.size === 28 * scale / 100 &&
-            metrics.weight === 600 && Math.abs(metrics.lineHeight / metrics.size - 1.3) < 0.01 &&
-            metrics.contentHeight + 1 >= metrics.lineHeight,
-          name + ': native title label and room for the heading line box ' + JSON.stringify(metrics));
-        }
         const luminance = css => css.match(/[\d.]+/g).slice(0, 3).map(Number)
           .map(n => n / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
           .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -282,22 +266,17 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         check(!blurred.focused && !blurred.mark, name + ': Tab leaves writing surface and removes its cue');
         // On mobile the body is the last tabbable item. A native Tab may
         // leave the document, so test re-entry from the preceding control.
-        if (!title && width < 768) {
-          await page.eval(`document.querySelector('${format === 'markdown' ? '#md-link' : '#draft-title'}').focus()`);
+        if (width < 768) {
+          await page.eval(`document.querySelector('#md-link').focus()`);
           await page.key('Tab');
         } else {
           await page.key('Tab', shift);
         }
-        if (!title) await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+        await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         const keyboard = await measure();
         const keyboardCue = await alignFieldStart(keyboard);
         check(keyboard.focused && keyboardCue.aligned && keyboard.borderless,
           name + ': keyboard re-entry restores an aligned focus cue ' + JSON.stringify(keyboardCue));
-        if (title && filled) {
-          await page.key('ArrowLeft');
-          check(await page.eval("document.activeElement.id === 'draft-title' && document.activeElement.selectionStart === document.activeElement.selectionEnd"),
-            name + ': ArrowLeft leaves a collapsed native caret');
-        }
         await page.capture(name, {scenario: 'Writing canvas keyboard focus', target: selector,
           textScaleLane:'dom-override-geometry-only', geometry: {...keyboard, markerRect: keyboardCue.mark}});
       }

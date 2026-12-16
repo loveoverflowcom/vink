@@ -9,7 +9,7 @@ import { holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 import { requestBytes } from './protobuf-request.mjs';
 import { EDITOR_READY, fill, HYDRATED, openSettings } from './auth-smoke.mjs';
-import { defaultDocument } from './document.mjs';
+import { replaceHeading } from './document.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import { enter, enterAdmin } from './publication-author-smoke.mjs';
 
@@ -54,7 +54,7 @@ async function accepted(page, path, init, expected = 200) {
 async function draft(page, title) {
   const created = await accepted(page, '/api/v1/drafts', { method: 'POST' }, 201);
   const saved = await accepted(page, '/api/v1/drafts/' + created.work_id, {
-    method: 'PUT', body: { expected_version: created.version, title, document:defaultDocument('Đây là nội dung mẫu đi qua quyền đọc thật.') },
+    method: 'PUT', body: { expected_version: created.version, document:{format:'markdown',source:'# '+title+'\n\nĐây là nội dung mẫu đi qua quyền đọc thật.'} },
   });
   return { id: created.work_id, version: saved.version };
 }
@@ -647,14 +647,14 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     await author.goto(base + '/desk/' + work.id);
     await author.waitFor(EDITOR_READY, 'real editor opens the collection member draft');
     const before = await accepted(author, '/api/v1/drafts/' + work.id);
-    await fill(author, '#draft-title', title);
+    await replaceHeading(author, title);
     const paragraph = '\n\nKhổ thử được giữ nguyên.';
     await author.typeInBody(paragraph);
     await author.click('#save');
     await author.waitStatus('saved');
     const saved = await accepted(author, '/api/v1/drafts/' + work.id);
     check(saved.version > before.version && saved.title === title.normalize('NFC') &&
-      saved.document.source === before.document.source + paragraph,
+      saved.document.source === before.document.source.replace(/^# .*/, '# '+title) + paragraph,
       'Editor saves the new Vietnamese title and exact paragraph to the real App');
     await author.click('#back-to-desk');
     await author.waitFor("location.pathname === '/desk'", 'saved Editor returns to Bàn viết');

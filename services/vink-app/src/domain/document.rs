@@ -1,4 +1,4 @@
-//! The one canonical literary document: an explicit format and the author's exact source text.
+//! All new drafts, saves and captures use the author's Markdown source (#1141).
 //!
 //! There is a single, unversioned representation (`VDR-DOCUMENT-SOURCE-FORMAT@r2`, product
 //! decision 17/11/2026 "Replace hoàn toàn"). `source` keeps every byte the author wrote: Unicode
@@ -7,7 +7,7 @@
 //! never rewrites `source`.
 //!
 //! The format decides who owns the title ([`TitledDocument`]):
-//! - [`DocumentFormat::Default`]: a separate, explicit title; the body is literal text and a
+//! - [`DocumentFormat::Default`] (legacy only): a separate, explicit title; the body is literal text and a
 //!   leading `#` is never read as Markdown.
 //! - [`DocumentFormat::Markdown`]: the title is the H1 that opens the document as its first
 //!   top-level block ([`markdown::leading_h1_projection`], #1106); there is no writable title field.
@@ -17,7 +17,7 @@
 //! While the title is empty, a [`Label`] inferred from the same format and source names the work
 //! in private lists and search. It is never a title.
 //!
-//! AsciiDoc is `DEFERRED`: the name is recognized only to refuse it explicitly.
+//! Only Markdown is writable. Default is a historical reading witness.
 
 pub mod excerpt;
 pub mod markdown;
@@ -57,7 +57,6 @@ impl DocumentFormat {
         match raw {
             "default" => Ok(Self::Default),
             "markdown" => Ok(Self::Markdown),
-            "asciidoc" => Err(DocumentError::DeferredFormat(raw.to_owned())),
             _ => Err(DocumentError::UnsupportedFormat(raw.to_owned())),
         }
     }
@@ -102,8 +101,8 @@ pub struct Document {
 pub enum DocumentError {
     #[error("unsupported document format `{0}`")]
     UnsupportedFormat(String),
-    #[error("document format `{0}` is deferred and cannot be written yet")]
-    DeferredFormat(String),
+    #[error("legacy title cannot be preserved in Markdown")]
+    InexactConversion,
     #[error("line {line} contains a control or Unicode line/paragraph separator character")]
     ForbiddenCharacter { line: usize },
     #[error("document exceeds {MAX_DOCUMENT_CHARS} characters")]
@@ -393,6 +392,48 @@ impl TitledDocument {
         })
     }
 
+    /// #1141: project a stored literal into an editable buffer, without changing a row or
+    /// reinterpreting a historical revision. The same projection is used for new captures.
+    pub fn into_markdown(self) -> Result<Self, DocumentError> {
+        if self.format() == DocumentFormat::Markdown {
+            return Ok(self);
+        }
+        let mut source = String::new();
+        if !self.title.is_empty() {
+            source.push_str("# ");
+            source.push_str(&vink_markdown_text::name::escape_title(self.title.as_str()));
+            source.push_str("\n\n");
+        }
+        // Prevent block syntax (including indentation, ordered lists and Setext), inline
+        // markup, entities, raw HTML, autolinks and a trailing backslash hard break.
+        for line in self.document.source().split_inclusive(['\r', '\n']) {
+            let text = line.trim_end_matches(['\r', '\n']);
+            let first = text.len() - text.trim_start_matches([' ', '\t']).len();
+            let end = text.trim_end_matches([' ', '\t']).len();
+            for (i, c) in line.char_indices() {
+                match c {
+                    ' ' if first != text.len() && (i < first || i >= end) => {
+                        source.push_str("&#32;")
+                    }
+                    '\t' if first != text.len() && (i < first || i >= end) => {
+                        source.push_str("&#9;")
+                    }
+                    c if c.is_ascii_punctuation() => {
+                        source.push('\\');
+                        source.push(c);
+                    }
+                    _ => source.push(c),
+                }
+            }
+        }
+        let document = Document::new(DocumentFormat::Markdown, source)?;
+        let result = Self::author(document, None).map_err(|_| DocumentError::InexactConversion)?;
+        if result.title != self.title {
+            return Err(DocumentError::InexactConversion);
+        }
+        Ok(result)
+    }
+
     /// The label this content shows while its title is empty.
     pub fn label(&self) -> Label {
         Label::of(&self.document)
@@ -435,13 +476,13 @@ mod tests {
     }
 
     #[test]
-    fn formats_are_explicit_and_unknown_or_deferred_names_are_refused() {
+    fn formats_are_explicit_and_unsupported_names_are_refused() {
         for format in [DocumentFormat::Default, DocumentFormat::Markdown] {
             assert_eq!(DocumentFormat::parse(format.as_str()), Ok(format));
         }
         assert_eq!(
             DocumentFormat::parse("asciidoc"),
-            Err(DocumentError::DeferredFormat("asciidoc".into()))
+            Err(DocumentError::UnsupportedFormat("asciidoc".into()))
         );
         for unknown in ["", "Default", "md", "html", "plain"] {
             assert_eq!(

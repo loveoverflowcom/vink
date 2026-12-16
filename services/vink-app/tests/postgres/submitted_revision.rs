@@ -134,8 +134,7 @@ async fn owner_reads_each_submitted_revision_exactly_and_nothing_else(pool: PgPo
         Some(ORIGIN),
         Some(json!({
             "expected_version": 1,
-            "title": "Bản nháp đã sửa sau khi gửi",
-            "document": {"format": "default", "source": "Một dòng mới hoàn toàn.\n"}
+            "document": {"format":"markdown","source":"# Bản nháp đã sửa sau khi gửi\n\nMột dòng mới hoàn toàn.\n"}
         })),
     )
     .await;

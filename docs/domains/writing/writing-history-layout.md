@@ -27,11 +27,11 @@ phiên bản kỹ thuật như `v17`.
 | CHOICE-01 | Điểm vào | Nút “Lịch sử sáng tác” trong nội dung **Chi tiết lưu** | Chi tiết lưu có mặt ở bố cục thường, Tập trung và màn hẹp chỉ còn icon. Nó vẫn là disclosure giải thích (#1007), không thành menu. Không thêm nút thường trực trên thanh đầu. |
 | CHOICE-02 | Bề mặt | Dialog lớn hai vùng khi rộng, toàn màn hình hai bước khi hẹp. Không route riêng | Giữ đủ chỗ đọc thơ và tìm mốc mà không rời bài. Modal làm Editor phía sau bất động. Vì vậy muốn chép một khổ, tác giả chép, đóng rồi dán. Đây là đánh đổi có chủ đích so với panel bên. Trang riêng bị loại vì làm gián đoạn mạch viết. |
 | CHOICE-03 | Hoàn tác | Bắt đầu lịch sử Undo mới sau khi App xác nhận khôi phục | Điều kiện khôi phục buộc mọi chữ đã lưu, còn bản trước khôi phục nằm trong mốc an toàn. Nếu chỉ mở rồi đóng lịch sử thì giữ nguyên Undo, IME, vùng chọn và vị trí con trỏ. |
-| CHOICE-04 | Xem trước | Mặc định là bản trình bày dễ đọc. Với Markdown có thêm **Nguyên văn** để chép đúng cú pháp | Mặc định không có cú pháp, nên chỉ có một cách hiện. Cả hai cách đều chọn và chép được bằng chuột lẫn bàn phím. |
+| CHOICE-04 | Xem trước | Mở bản trình bày dễ đọc. Có thêm **Nguyên văn** để chép đúng cú pháp | Cả hai cách đều chọn và chép được bằng chuột lẫn bàn phím. |
 | CHOICE-05 | Lưu được nhưng thiếu mốc | Cảnh báo nhẹ: chấm trên icon Chi tiết lưu, một dòng trong Chi tiết lưu, thông báo trợ năng một lần | Không biến kết quả thành lỗi lưu nháp, vẫn giữ chính sách thanh lưu yên lặng. |
 | CHOICE-06 | Xác nhận | Xác nhận **ngay trong dialog lịch sử** cho khôi phục và tắt lịch sử | `Dialog` chỉ cho mở một dialog mỗi lúc (UIS-04). Thanh cuối đổi thành vùng xác nhận thay vì mở dialog chồng. |
 | CHOICE-07 | Giờ của mốc | Dòng danh sách hiện **giờ lưu bản**. Phần chi tiết hiện cả giờ lưu và giờ giữ lại | Chữ trong mốc là bản đã lưu trước lần sửa. Nếu chỉ hiện giờ chụp mốc, tác giả dễ hiểu nhầm đó là chữ ở thời điểm ấy. |
-| CHOICE-08 | Nhãn lý do | Mốc thường không có nhãn. Chỉ ghi “Trước khi khôi phục” và “Trước khi đổi định dạng” | Mốc thường đến từ cả lưu thủ công lẫn tự lưu, nên “Tự động” sai nghĩa. |
+| CHOICE-08 | Nhãn lý do | Mốc thường không có nhãn. Chỉ ghi “Trước khi khôi phục” | Mốc thường đến từ cả lưu thủ công lẫn tự lưu, nên “Tự động” sai nghĩa. |
 | CHOICE-09 | Nút Back | Khi đang mở, Back đi ngược bước trong dialog rồi đóng, không rời trang | Rust giữ lịch sử điều hướng. Mục lịch sử trình duyệt của dialog được xử lý trước guard rời trang. |
 
 ## Cây vùng
@@ -51,11 +51,11 @@ Overlay #writing-history — Dialog lớn (rộng) / toàn màn hình (hẹp), t
   Grid #history-body — rộng: [#history-list | #history-reader]; hẹp: một vùng theo bước
     Region #history-list — danh sách mốc theo ngày lưu (giờ địa phương)
       Region #history-group-{ngày} — tiêu đề nhóm: Hôm nay / Hôm qua / 12/12/2026
-        Row #history-item-{CheckpointId} — giờ lưu · nhãn an toàn nếu có · chỉ báo định dạng khác
+        Row #history-item-{CheckpointId} — giờ lưu · nhãn an toàn nếu có
       Region #history-list-note — “Giữ tối đa 30 ngày” · mở để xem hạn mức
     Region #history-reader — bản đang xem, chỉ đọc
       Region #history-reader-meta — tiêu đề bài của mốc · “Lưu 20:10 hôm nay · Tạo mốc 20:40”
-        · “Giữ tối đa đến 12/01/2027” · cảnh báo khác định dạng
+        · “Giữ tối đa đến 12/01/2027”
       Row #history-reader-mode — chỉ Markdown: segmented “Bản trình bày | Nguyên văn”
       Region #history-reader-text — chữ Literata, giữ khổ thơ, cuộn riêng, chọn/chép được
   Region #history-footer — một trong các dạng:
@@ -73,8 +73,7 @@ bề mặt, không phải hai dialog.
 Ở bước chi tiết dưới 760 px, thanh đầu có mũi tên về danh sách, giờ lưu, ⋮ và nút đóng.
 Ngày lưu mở ra giờ tạo mốc và hạn lưu. Hai nút **Đọc / Gốc** nằm cùng hàng trong một nhóm bo tròn,
 không viền. Tên trợ năng cho biết đâu là bản trình bày và đâu là nguyên văn Markdown. Nếu dòng
-đầu của bản gốc đã là nhan đề, chỉ hiện nhan đề một lần. Cảnh báo đổi định dạng nằm cạnh nút
-**Khôi phục** khi có thể khôi phục. Khi xác nhận, câu hỏi nêu rõ định dạng mới.
+đầu của bản gốc đã là nhan đề, chỉ hiện nhan đề một lần. Mốc cũ được giữ nguyên. Khi khôi phục, chỉ ghi Markdown sau khi chuyển an toàn.
 
 ## Bố cục
 
@@ -105,7 +104,7 @@ và xóa lịch sử”, với Hủy là nút Text đứng trước.
 | Mốc đang chọn | `primary-fixed` / `on-primary-fixed`, `radius-full`, vạch đầu dòng `on-primary-fixed` và `aria-current`. Không dùng `secondary-container`: ở theme sáng nó chỉ đạt 1,02:1 so với nền dialog. `primary-fixed` đạt 1,21:1, nên vạch đầu dòng là chỉ báo chính |
 | Vùng xác nhận | Nền `primary-fixed`, chữ và nút Hủy `on-primary-fixed`. Chữ `primary` trên nền này chỉ đạt 4,48:1 |
 | Chữ phụ, nhóm ngày, hạn | `on-surface-variant` |
-| Cảnh báo khác định dạng, thiếu mốc | icon `Warning` cỡ nhỏ và chữ, không đổi nền |
+| Cảnh báo thiếu mốc | icon `Warning` cỡ nhỏ và chữ, không đổi nền |
 | Bo góc dialog | `radius-xl` khi rộng, 0 khi toàn màn hình |
 
 Font: Be Vietnam Pro cho giao diện, Literata cho chữ trong vùng đọc. Contrast phải đo lại vì đúng
@@ -124,13 +123,12 @@ nội dung, giữ vị trí cuộn của danh sách.
 | Lịch sử đang tắt | `#history-enable`: “Giữ lại những bản viết trước” · “Máy chủ giữ bản nháp cũ tối đa 30 ngày. Chỉ bạn xem được. Tắt sẽ xóa lịch sử bài này.” · nút Filled “Bật lịch sử sáng tác”. Không minh họa lớn, không có ⋮. |
 | Đã bật, chưa có mốc | “Chưa có bản lưu trước”. Vùng đọc trống, không có thanh cuối. |
 | Có mốc | Chọn mốc mới nhất khi mở trên màn rộng. Màn hẹp mở ở bước danh sách. |
-| Mốc khác định dạng | Dòng danh sách có chữ “Markdown” hoặc “Mặc định” đứng sau giờ. Vùng đọc có cảnh báo “Khôi phục sẽ đổi định dạng nháp sang Markdown.” Trên màn hẹp, cạnh nút khôi phục ghi “Đổi sang Markdown”. |
 | Mốc giống nháp hiện tại | Editor so tài liệu của mốc với nháp đã lưu. Hiện “Trùng với bản nháp hiện tại.” một lần cạnh nút Khôi phục bị vô hiệu hóa. Kết quả `unchanged` từ App hiện cùng câu này. |
 | Chưa thể khôi phục: IME đang soạn, chữ hoặc thẻ chưa lưu, đang lưu | Thanh cuối hiện “Cần lưu nháp trước.” · nút Filled “Lưu” gọi đúng owner lưu hiện có, kết quả hiện ngay trong dialog. Đang lưu thì nút ở trạng thái chờ. |
 | Chưa thể khôi phục: xung đột chữ hoặc thẻ | “Bản nháp đã thay đổi ở nơi khác.” · nút “Xử lý xung đột” đóng lịch sử rồi chuyển sang luồng xung đột hiện có. |
 | Xác nhận khôi phục | `#history-footer-confirm`: “Khôi phục bản này? Nháp cũ được giữ. Thẻ và bản đăng không đổi.” · Hủy · Khôi phục. |
 | Đang khôi phục | Chặn đóng dialog (`block_dismiss`), chặn đổi mốc và chặn ⋮. Editor vẫn bất động sau modal. |
-| Khôi phục xong | Đóng dialog và disclosure. Editor thay tài liệu bằng trạng thái CodeMirror mới (Undo mới), đặt con trỏ ở đầu nội dung hoặc ô tiêu đề Mặc định. Thông báo một lần “Đã khôi phục bản lưu lúc 20:10.” |
+| Khôi phục xong | Đóng dialog và disclosure. Editor thay tài liệu bằng trạng thái CodeMirror mới (Undo mới), đặt con trỏ ở đầu nội dung Mặc định. Thông báo một lần “Đã khôi phục bản lưu lúc 20:10.” |
 | Chưa rõ kết quả (mất phản hồi) | `#history-footer-pending`: “Đang kiểm tra lại bản nháp…”. Editor đọc lại nháp. Nếu đúng phiên bản dự kiến cộng một thì coi là xong. Nếu không thì báo xung đột hoặc lỗi. Phản hồi đến muộn không thay chữ mới hơn. |
 | Xung đột khi khôi phục | “Nháp đã thay đổi ở nơi khác. Chưa khôi phục.” · “Xử lý xung đột”. |
 | Mốc hết hạn, ra ngoài hạn mức hoặc không tìm thấy | “Bản viết này không còn trong lịch sử.” Tải lại danh sách và chọn mốc mới nhất còn lại. |
@@ -168,7 +166,7 @@ Tên dưới đây là tạm, chốt ở hợp đồng JSON/Protobuf theo [đặ
 
 | Ý định | Kết quả Web cần phân biệt |
 | --- | --- |
-| Xem danh sách | `disabled` · `enabled` kèm thế hệ và các mốc (ID, `source_saved_at`, `captured_at`, lý do `regular`/`before_restore`/`before_format_change`, định dạng, hạn tối đa) · `not_found` · `unavailable` |
+| Xem danh sách | `disabled` · `enabled` kèm thế hệ và các mốc (ID, `source_saved_at`, `captured_at`, lý do `regular`/`before_restore`, hạn tối đa) · `not_found` · `unavailable` |
 | Xem mốc | tài liệu (định dạng, tiêu đề, nguồn) · `not_found` (gồm hết hạn, ra ngoài hạn mức, đã tắt) · `unavailable` |
 | Bật / tắt | trạng thái và thế hệ sau ghi · `generation_conflict` · `not_found` · `unavailable` |
 | Khôi phục | `restored` kèm phiên bản mới · `unchanged` · `version_conflict` · `generation_conflict` · `not_found` · `unavailable`. Mất phản hồi là trạng thái phía Web, giải bằng đọc lại nháp |
