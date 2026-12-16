@@ -877,7 +877,7 @@
       {
         "owner": "apps/vink-web/src/account/forms.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#pen-name-form .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-reader-auth-lead"
+        "families": "#pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-code-context .vk-code-expiry .vk-reader-auth-lead"
       },
       {
         "owner": "apps/vink-web/src/account/forms/deletion.rs",
@@ -942,7 +942,7 @@
       {
         "owner": "apps/vink-web/src/pages/collections.rs",
         "reason": "Lưới, thứ tự và điều khiển theo trạng thái bộ sưu tập.",
-        "families": ".vk-collections .vk-collections--page .vk-collections--region .vk-collections__actions .vk-collections__context .vk-collections__description .vk-collections__items .vk-collections__listing .vk-collections__listing-body .vk-collections__public-heading .vk-collections__title-row .vk-collections__work-link"
+        "families": ".vk-collections .vk-collections--page .vk-collections--region .vk-collections__actions .vk-collections__context .vk-collections__description .vk-collections__items .vk-collections__listing .vk-collections__listing-body .vk-collections__public-heading .vk-collections__title-row .vk-collections__work-link .vk-profile-section"
       },
       {
         "owner": "apps/vink-web/src/pages/collections/owner.rs",
@@ -1022,7 +1022,7 @@
       {
         "owner": "apps/vink-web/src/pages/handle.rs",
         "reason": "Hồ sơ công khai, tên dài và thẻ tác phẩm ở cột hẹp.",
-        "families": "#profile-unavailable .vk-author-public .vk-author-seal .vk-author-works .vk-brand .vk-brand__lockup .vk-feed-date .vk-profile-empty .vk-profile-section .vk-profile-section__heading .vk-profile-work .vk-profile-work__excerpt .vk-profile-work__excerpt--lines .vk-profile-work__link .vk-profile-work__meta .vk-profile-work__title .vk-public-row__excerpt .vk-public-row__eyebrow .vk-public-row__tag .vk-public-row__title"
+        "families": "#profile-unavailable .vk-author-public .vk-author-seal .vk-author-works .vk-brand .vk-brand__lockup .vk-feed-date .vk-profile-empty .vk-profile-tabs .vk-profile-work .vk-profile-work__excerpt .vk-profile-work__excerpt--lines .vk-profile-work__link .vk-profile-work__meta .vk-profile-work__title .vk-public-row__excerpt .vk-public-row__eyebrow .vk-public-row__tag .vk-public-row__title"
       },
       {
         "owner": "apps/vink-web/src/pages/me.rs",
@@ -1077,7 +1077,7 @@
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-head .vk-library-list .vk-library-meta .vk-library-time"
+        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
@@ -1386,6 +1386,12 @@
     ]
   },
   "style_exceptions": [
+    {
+      "path": "apps/vink-web/style/vink.css",
+      "declaration": "font-variant-numeric: tabular-nums",
+      "owner": "apps/vink-web/src/account/forms.rs",
+      "reason": "Chữ số rộng bằng nhau giữ ổn định chiều rộng nút gửi lại mã khi đếm ngược."
+    },
     {
       "path": "packages/ui-system/patterns/leptos/patterns.css",
       "declaration": "font-variant-numeric: tabular-nums",

@@ -787,7 +787,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   await guest.capture('author-public-desktop', {scenario:'guest with Bio and works', textScale:100});
   check(await guest.eval("!document.querySelector('#profile-an') && !document.querySelector('.vk-author-social__facts a[href*=ranking]')"),
     'with Reputation reads disabled, the public profile has no empty score slot or ranking link');
-  await captureLayouts(guest, check, 'public', '#author-profile-heading, .vk-author-bio, #author-works-heading, .vk-author-works a, .vk-profile-work__excerpt');
+  await captureLayouts(guest, check, 'public', '#author-profile-heading, .vk-author-bio, #author-works-tab, #author-collections-tab, .vk-author-works a, .vk-profile-work__excerpt');
   await guest.eval(`window.addEventListener('pageshow', event => {
     if (event.persisted) sessionStorage.setItem('fixture-public-bfcache', 'restored');
   });`);

@@ -136,10 +136,10 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   await page.goto(base + publicPath);
   await page.waitFor(q('#own-profile-edit-link svg[data-icon=edit-outline]'), 'owner has the pencil on Profile');
   await page.waitFor(q('a[href="/me"][aria-current=page]'), 'own profile selects Tài khoản');
-  check(await page.eval(`!${q('#profile-modes,#saved-list')} && !!${q('#author-works-heading')}`),
+  check(await page.eval(`!${q('#profile-modes,#saved-list')} && !!${q('#author-works-tab')}`),
     'public profile keeps Works and has no private tabs');
   await page.capture('account-public-profile', {boundary:'real-reader-library',
-    requiredTargets:['#author-works-heading','#own-profile-edit-link']});
+    requiredTargets:['#author-works-tab','#own-profile-edit-link']});
   // After verification the app can replace the legacy URL before the
   // first complete-document sample. Wait for the owner's final address.
   await page.goto(base + legacy, base + path);
@@ -248,11 +248,11 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
   try {
     const outsiderCalls = captureRequest(outsider, 'GET', LIST);
     await outsider.goto(base + publicPath);
-    await outsider.waitFor(q('#author-works-heading'), '#389 guest public profile');
+    await outsider.waitFor(q('#author-works-tab'), '#389 guest public profile');
     check(await outsider.eval(`!${q('#profile-modes')}`), '#389 guest public profile has no saved navigation');
-    check(await outsider.eval(`${q('#author-works-heading')}.textContent.trim() === 'Tác phẩm'
-      && ${q('#author-works-heading')}.closest('section')?.getAttribute('aria-labelledby') === 'author-works-heading'`),
-      '#585 public works retain a named section with the shorter heading');
+    check(await outsider.eval(`${q('#author-works-tab')}.textContent.trim().startsWith('Tác phẩm')
+      && ${q('#author-works-tab')}.getAttribute('aria-controls') === 'author-works-panel'`),
+      '#585 the public works tab controls its own panel');
     await outsider.goto(base + legacy);
     await outsider.waitFor(q(NOT_FOUND), '#389 guest direct destination returns ordinary NotFound');
     check(await outsider.eval(`${q(NOT_FOUND)}.querySelector('a[href="/"].vk-ui-button--tonal')
@@ -270,7 +270,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
       '#389 the second session is a different verified profile');
     const prior = outsiderCalls.count();
     await outsider.goto(base + publicPath);
-    await outsider.waitFor(q('#author-works-heading'), '#389 another account can see the public works');
+    await outsider.waitFor(q('#author-works-tab'), '#389 another account can see the public works');
     await outsider.goto(base + legacy);
     await outsider.waitFor(q(NOT_FOUND), '#389 another account cannot open the private destination');
     check(outsiderCalls.count() === prior && await outsider.eval(`!${q('#saved-list')} && !${q('#profile-modes')}`),

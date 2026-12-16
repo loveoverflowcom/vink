@@ -168,16 +168,22 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   cả cụm Ấn vắng khỏi header. Loading và lỗi có thể thử lại giữ trạng thái riêng. Chỉ chủ thấy
   biểu tượng khóa hoặc quả địa cầu outlined cạnh số Đang theo dõi, với tên tiếp cận “Chỉ mình tôi”
   hoặc “Công khai”. Theo dõi lẫn nhau hiện ở dòng riêng.
-  **Tác phẩm** và **Bộ sưu tập** cùng kiểu tiêu đề và nhịp dọc dưới header. Trang đầu thực sự
+  Hai tab **Tác phẩm** và **Bộ sưu tập** nằm cách thẻ hồ sơ 24 px, cách nội dung 20 px.
+  Tab cao tối thiểu 48 px, chữ sans 15 px, căn trái trên desktop và chia đều dưới 760 px.
+  Gạch chân đánh dấu tab hiện tại. Phím trái/phải đổi tab, Home/End đến tab đầu/cuối.
+  Mặc định mở Tác phẩm, trừ đường dẫn có con trỏ bộ sưu tập. Giữ cả hai danh sách đã tải
+  khi đổi tab. Trang đầu ghi số mục công khai, kèm dấu + nếu còn trang sau. Bỏ số khi
+  chưa biết tổng ở trang tiếp theo hoặc khi tải lỗi. Tiêu đề tác phẩm dùng serif 18 px
+  (16 px trên mobile), ngày 12 px, trích đoạn serif 15 px với giãn dòng 1,5. Trang đầu thực sự
   rỗng dùng lời nhắc một dòng và minh họa sách hoặc biểu tượng bộ sưu tập ở bên trái. Các trạng
   thái tải, lỗi và trang tiếp tục rỗng vẫn có thông tin riêng. Danh sách tác phẩm giữ typography
   văn học và bố cục hàng phẳng. Các nhóm chỉ số và liên kết reflow ở 320/390/834/1440 CSS px,
   chữ 100/200%, với focus nhìn thấy rõ trên cả nền sáng và tối. Khách dùng CTA Theo dõi từ SSR,
   `needs_principal` dùng luồng hoàn tất bút danh.
   Chủ vào Chỉnh hồ sơ; thành viên khác dùng `#follow`. Tác giả không bài vẫn mở được
-  hồ sơ và nhận Follow nếu hợp lệ. Đặt loading/rỗng/lỗi của bài ngay dưới tiêu đề
-  danh sách, giữ danh tính công khai còn quyền. Reader Back về thẻ bài hoặc heading
-  danh sách nếu bài mất quyền. Focus tới H1 khi đến bằng điều hướng trong app.
+  hồ sơ và nhận Follow nếu hợp lệ. Đặt loading/rỗng/lỗi của bài ngay dưới tab
+  Tác phẩm, giữ danh tính công khai còn quyền. Reader Back về thẻ bài hoặc tab
+  Tác phẩm nếu bài mất quyền. Focus tới H1 khi đến bằng điều hướng trong app.
 - **Owner UI.** Dùng Heading, Avatar, Link, StatePanel, WorkCard. Cần trang hồ sơ và
   adapter author ref cho WorkByline, Reader và Discussion.
 

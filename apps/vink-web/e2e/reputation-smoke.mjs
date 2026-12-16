@@ -30,7 +30,7 @@ async function captureR7Profile(page, check, fixture, widths, scales) {
         await page.capture('r7-profile-' + scene, {
           scenario: 'Author Profile R7', fixture, role: 'guest',
           textScale: scale, textScaleLane: 'dom-override-geometry-only',
-          requiredTargets: ['#author-profile-heading', '#profile-an', '#author-works-heading', '#collections-title'],
+          requiredTargets: ['#author-profile-heading', '#profile-an', '#author-works-tab', '#author-collections-tab'],
         });
       }
     }
@@ -51,9 +51,9 @@ function measureR7Profile() {
   const follower = by('#profile-followers-link .vk-rel-num');
   const following = by('#profile-following-link .vk-rel-num');
   const rank = score.querySelector('a'), help = by('#profile-an-help');
-  const works = by('#author-works-heading'), collections = by('#collections-title');
-  const worksEmpty = works.closest('section').querySelector('.vk-profile-empty');
-  const collectionsEmpty = collections.closest('section').querySelector('.vk-profile-empty');
+  const works = by('#author-works-tab'), collections = by('#author-collections-tab');
+  const worksEmpty = by('#author-works-panel').querySelector('.vk-profile-empty');
+  const collectionsEmpty = by('#author-collections-panel').querySelector('.vk-profile-empty');
   const contentFits = el => {
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -75,8 +75,8 @@ function measureR7Profile() {
       getComputedStyle(rank).textDecorationLine === 'none' && rect(rank).height >= 44 &&
       !overlaps(rect(rank), rect(help)) && rect(rank).top - rect(help).bottom <= 2 &&
       (rect(rank).top >= rect(help).bottom - 1 || rect(rank).left - rect(help).right <= 32)),
-    sectionRhythm: Boolean(type(works) === type(collections) && Math.abs(rect(works).left - rect(collections).left) <= 1 &&
-      Math.abs(rect(worksEmpty.querySelector('p')).left - rect(collectionsEmpty.querySelector('p')).left) <= 1 &&
+    sectionRhythm: Boolean(type(works) === type(collections) && rect(works).right <= rect(collections).left + 1 &&
+      worksEmpty.getClientRects().length && !collectionsEmpty.getClientRects().length &&
       !worksEmpty.querySelector('img') && worksEmpty.querySelector('svg[data-icon=edit-outline][aria-hidden="true"]') && collectionsEmpty.querySelector('svg[aria-hidden="true"]')),
     noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 &&
       contentFits(amount) && contentFits(rank),
