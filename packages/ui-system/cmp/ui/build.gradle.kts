@@ -36,14 +36,14 @@ kotlin {
             api(compose.ui)
             // Material3 1.13.0 (aligned with Jetpack M3 1.5.0). VinkTheme uses its stable Expressive APIs
             // (MotionScheme, ButtonShapes) only; experimental ones stay out (#1055).
-            api("org.jetbrains.compose.material3:material3:1.13.0")
+            api(libs.compose.material3)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
         if (nativeTargets) {
             named("androidMain") {
-                dependencies { implementation("androidx.activity:activity-compose:1.10.1") }
+                dependencies { implementation(libs.androidx.activity.compose) }
             }
         }
         val desktopTest by getting {

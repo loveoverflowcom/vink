@@ -1,15 +1,33 @@
 # UI system — Compose Multiplatform renderer
 
-Gradle project riêng, không phụ thuộc backend hay app. Phiên bản pin (kiểm tương thích trên máy
-dev ngày 02/11/2026, khớp tổ hợp đang chạy ở Cantos — chỉ học, không chép build):
+Gradle project riêng (single root `packages/ui-system/cmp`), không phụ thuộc backend hay app. Ma trận pin đối chiếu tại [gradle/libs.versions.toml](gradle/libs.versions.toml) (kiểm tương thích lại ngày 16/12/2026 theo `#1053`):
 
-| Thành phần | Pin | Ghi chú |
+| Thành phần | Pin | Nguồn & ghi chú |
 | --- | --- | --- |
 | Gradle | 8.14.3 (wrapper + `distributionSha256Sum`) | `org.gradle.java.installations.auto-download=false` |
 | JDK | 17+ của máy | Không tự tải toolchain |
 | Kotlin | 2.4.21 | `kotlin("multiplatform")`, compose compiler plugin cùng phiên bản |
-| Compose Multiplatform | 1.13.0 | Material3 1.13.0 ổn định (đồng bộ Jetpack M3 1.5.0) |
-| AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36 (`37.1` cho native target mới nếu nâng SDK), `minSdk` 24 |
+| Compose Multiplatform | 1.13.0 | Stable mới nhất trên Maven Central (plugin, `runtime`, `foundation`, `ui`) |
+| Material 3 Multiplatform | 1.13.0 | Stable mới nhất trên Maven Central (đồng bộ Jetpack M3 1.5.0); dùng qua `libs.compose.material3` |
+| AndroidX Activity Compose | 1.13.0 | Nâng từ `1.10.1`; một pin `libs.androidx.activity.compose` dùng chung cho `:ui` (`androidMain`) và `:androidDiagnostic` (`minCompileSdk=36`, `minAndroidGradlePluginVersion=8.9.1`, `minSdk=23`) |
+| AndroidX Compose UI Test JUnit4 | 1.13.1 | Nâng từ `1.9.0` trong `:androidDiagnostic` qua `libs.androidx.compose.ui.test.junit4` |
+| AGP | 8.11.1 | Chỉ áp dụng khi `-Pvink.ui.nativeTargets=true`; `compileSdk` 36, `minSdk` 24 |
+
+**Ghi nhận tương thích Android AAR metadata (`AC-02` #1053, kiểm 16/12/2026):**
+- `androidx.activity:activity-compose:1.13.0` tương thích trực tiếp với AGP 8.11.1 + `compileSdk = 36`.
+- Tuy nhiên, toàn bộ nhóm Jetpack Compose Android mà CMP `1.13.0` kéo vào (`androidx.compose.ui:ui-android:1.13.0`, `foundation-layout-android:1.13.0`, `animation-android:1.13.0`, `material3-android:1.5.0`, `components-resources-android:1.13.0`), `androidx.core:core:1.19.0` và `androidx.compose.ui:ui-test-junit4-android:1.13.1` đều khai báo `minCompileSdk=37`, `minCompileMinorSdk=1` (`android-37.1`) và `minAndroidGradlePluginVersion=9.1.0`.
+- Vì vậy trên toolchain hiện hành (AGP 8.11.1 + Gradle 8.14.3 + `compileSdk = 36`), compile Kotlin Android cho các thư viện KMP (`:ui:compileDebugKotlinAndroid`, `:patterns:compileDebugKotlinAndroid`, `:diagnostics:compileDebugKotlinAndroid`, `:shared:compileDebugKotlinAndroid`, `:shared:compileDebugUnitTestKotlinAndroid`) chạy qua, còn build/test ứng dụng `:androidDiagnostic` (`assembleDebug`, `compileDebugKotlin`, `connectedDebugAndroidTest`) bị chặn ở `checkDebugAarMetadata` / `checkDebugAndroidTestAarMetadata` cho tới khi nâng AGP 9.1+ + Gradle 9.x + `com.android.kotlin.multiplatform.library` + `platforms;android-37.1` (theo dõi ở `#518`).
+
+### Cấu trúc một root, owner và lệnh từ checkout sạch
+
+- **Một Gradle root:** `packages/ui-system/cmp` (wrapper duy nhất tại `packages/ui-system/cmp/gradlew`).
+- **Owner và chiều phụ thuộc:**
+  - Thư viện giao diện & chẩn đoán (`packages/ui-system/cmp`): `:ui` (primitives, tokens, theme), `:patterns` (`:patterns → :ui`), `:diagnostics` (`:diagnostics → :patterns, :ui`), `:preview` (`apps/vink-preview/cmp` qua `projectDir`), `:androidDiagnostic` (`-Pvink.ui.nativeTargets=true`), `iosDiagnostic/` (XcodeGen).
+  - Sản phẩm mobile (`apps/vink-mobile` qua `projectDir` trong `settings.gradle.kts`, [hướng dẫn mobile](../../../apps/vink-mobile/AGENTS.md)): `:core` (pure Kotlin stdlib) và `:shared` (`app → :shared → :core`; `:shared` UI → `:patterns`/`:ui`). `:ui`, `:patterns`, `:diagnostics` và `:preview` không phụ thuộc ngược vào `:core`/`:shared`, và `:shared` không bao giờ kéo `:preview`/`:diagnostics`.
+- **Lệnh từ checkout sạch:**
+  - Máy JVM-only (không cần Android SDK/Xcode): `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :ui:desktopTest :patterns:desktopTest :diagnostics:desktopTest :preview:desktopTest :core:check :shared:check` hoặc `cargo xtask ui-preview cmp build` / `cargo xtask ui-preview cmp verify`.
+  - Máy Android (cần `ANDROID_HOME` + `-Pvink.ui.nativeTargets=true`): `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets=true :ui:compileDebugKotlinAndroid :patterns:compileDebugKotlinAndroid :diagnostics:compileDebugKotlinAndroid :shared:compileDebugKotlinAndroid :shared:compileDebugUnitTestKotlinAndroid`; host APK/instrumentation (`cargo xtask ui-preview android verify`) phụ thuộc nâng AGP 9.1+ / `android-37.1` nêu trên.
+  - Máy macOS (cần Xcode + simulator UDID): `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp -Pvink.ui.nativeTargets=true :core:iosSimulatorArm64Test :core:compileKotlinIosArm64 :shared:compileTestKotlinIosSimulatorArm64 :shared:compileKotlinIosArm64` và `VINK_UI_IOS_DEVICE=<UDID> cargo xtask ui-preview ios build`.
 
 | Module | Target | Nội dung |
 | --- | --- | --- |
