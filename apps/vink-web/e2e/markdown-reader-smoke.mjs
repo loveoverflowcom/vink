@@ -174,7 +174,11 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const work = draft.data.work_id;
     const draftApi = `/api/v1/drafts/${work}`;
     const workApi = `/api/v1/works/${work}`;
-    const readerPath = `/tac-pham/${work}`;
+    // Public Reader by ID (#1124). ASCII slugs of the r1 and r2 titles follow VDR-CANONICAL-URLS@r1 §C;
+    // a stale or missing slug answers 301, so each step opens the path of the title it expects.
+    const readerPath = `/w/${work}`;
+    const r1Reader = readerPath + '/mua-tren-bac-cua-nang-amp-viet';
+    const r2Reader = readerPath + '/nhip-mua-trong-nhap-moi';
     const readerAPI = workApi + '/reader';
     const save = await put(draftApi, { expected_version: draft.data.version, document: { format: 'markdown', source } });
     const stored = await request(author, draftApi);
@@ -249,9 +253,9 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const readTag = '"' + createHash('sha256').update(live.text).digest('hex').slice(0, 32) + '"';
     check(live.etag === readTag && live.cache === 'private, no-cache'
       && (await request(reviewer, readerAPI, { etag: live.etag })).status === 304, 'unchanged JSON validates the bytes with a strong ETag and 304');
-    const ssr = await request(reviewer, readerPath, { etag: live.etag });
+    const ssr = await request(reviewer, r1Reader, { etag: live.etag });
     check(ssr.status === 200 && !ssr.etag && !ssr.text.includes(privateMarker), 'HTML reads public r1 afresh and has no JSON ETag or private revision');
-    await page.goto(reviewer + readerPath);
+    await page.goto(reviewer + r1Reader);
     await page.waitFor(`${ready} && document.querySelector('#reader-paper .vk-markdown')`, 'hydrated real Markdown Reader');
     const beforeWasm = await view(page, '#reader-paper', ssr.text);
     const afterWasm = await view(page, '#reader-paper');
@@ -274,7 +278,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
       && document.title === ${expectedTitle}
       && document.querySelector('meta[property="og:title"]').content === ${JSON.stringify(poem.title)}
       && document.querySelector('meta[name="description"]').content === ${JSON.stringify(poem.description)}
-      && document.querySelector('link[rel="canonical"]').href === ${JSON.stringify(reviewer + readerPath)}
+      && document.querySelector('link[rel="canonical"]').href === ${JSON.stringify(reviewer + r1Reader)}
       && document.querySelector('#reader-paper').dataset.revision === ${JSON.stringify(r1.data.revision_id)}`),
     'SSR and hydration expose the title, plain description, canonical URL and the approved revision');
     geometry.reader = await matrix(page, check, textContrast, 'reader', '#reader-paper');
@@ -290,7 +294,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     check(!network.length, 'no external manuscript request across editor and published Reader');
 
     await page.goto(reviewer + '/?q=' + encodeURIComponent('mua tren bac cua'));
-    const exploreLink = `a.vk-public-row__link[href^="${readerPath}"]`;
+    const exploreLink = `a.vk-public-row__link[href^="${r1Reader}"]`;
     await page.waitFor(`${ready} && document.querySelector(${JSON.stringify(exploreLink)})`, 'public title search at the stable work URL');
     check(await page.eval(`document.querySelector(${JSON.stringify(exploreLink)}).textContent.includes(${JSON.stringify(poem.title)})`), 'Khám phá uses the captured title');
     const draftOnlySearch = await request(reviewer, '/api/v1/works?q=' + encodeURIComponent(privateTitle));
@@ -334,7 +338,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     check(r8.title[0] === '14px' && r8.title[1] === '600' && r8.titleMuted && r8.status[0] === '24px' && r8.status[1] === '600'
       && r8.label === 'Chờ duyệt' && r8.ordered && !r8.decided && !r8.tile && r8.heading === 'H3' && !r8.leaked,
       `#1003 AC-01 the dialog leads with the result; its title is a 14/600 muted label ${JSON.stringify(r8)}`);
-    check(r8.submitted === `/desk/${work}/revisions/${r2.data.revision_id}` && r8.publicPage === `/tac-pham/${work}`
+    check(r8.submitted === `/desk/${work}/revisions/${r2.data.revision_id}` && r8.publicPage === readerPath
       && r8.publication.startsWith('Một bản khác đang công khai') && !r8.publication.includes('bản này') && !r8.edit,
       `#1003 AC-02/03 Xem bản đã gửi names r2, the Reader link follows the r1 pointer, a pending result offers no Sửa bài ${JSON.stringify(r8)}`);
     const pointerFocus = await reviewTitleFocus(page);
@@ -493,7 +497,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.goto(`${author}/desk?review=${work}&revision=${r2.data.revision_id}&decision=${secondDecision.decision_version}`);
     await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.textContent.includes(${JSON.stringify(longReason)})`, '#706 exact long decision message');
     await reviewMessageMatrix(page, check, longReason, 'exact');
-    await page.goto(reviewer + readerPath);
+    await page.goto(reviewer + r2Reader);
     await page.waitFor(`${ready} && document.querySelector('#muc-2')?.textContent === 'Hết bản dài'`, 'the full 200k Markdown revision hydrates');
     const beforeHide = await request(author, workApi + '/publication/state');
     const hidden = await post(author, workApi + '/publication/set-private', {
