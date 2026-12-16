@@ -1983,6 +1983,7 @@ mod tests {
             "packages/ui-system/leptos/style/tokens.css",
             "packages/ui-system/leptos/style/vink-ui.css",
             "packages/ui-system/patterns/leptos/patterns.css",
+            crate::ui_tokens::MASKS_OUT,
             "apps/vink-web/style/vink.css",
         ] {
             let dst = fixture.0.join(css);

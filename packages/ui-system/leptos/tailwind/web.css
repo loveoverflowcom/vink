@@ -18,6 +18,7 @@
 @import "../style/tokens.css" layer(base);
 @import "../style/vink-ui.css" layer(legacy);
 @import "../../patterns/leptos/patterns.css" layer(legacy);
+@import "../../../../apps/vink-web/style/icon-masks.css" layer(legacy);
 @import "../../../../apps/vink-web/style/vink.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 

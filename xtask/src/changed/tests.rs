@@ -214,6 +214,17 @@ fn matrix() -> Vec<Case> {
             false,
         ),
         c(
+            &[crate::ui_tokens::MASKS_OUT],
+            &[
+                "verify static tokens",
+                "verify static repo",
+                FULL_WEB[0],
+                FULL_WEB[1],
+            ],
+            &["verify preview"],
+            false,
+        ),
+        c(
             &["apps/vink-preview/leptos/style/preview.css"],
             &["verify static repo", "verify preview"],
             &[
