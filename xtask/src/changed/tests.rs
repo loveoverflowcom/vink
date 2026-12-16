@@ -560,10 +560,7 @@ fn matrix() -> Vec<Case> {
         ),
         c(
             &["packages/ui-system/leptos/e2e/select-geometry.mjs"],
-            &[
-                "verify preview",
-                "verify web --scenario editor-first-draft --scenario desk --scenario editor-format",
-            ],
+            &["verify preview", "verify web --scenario desk"],
             &["verify web"],
             false,
         ),
