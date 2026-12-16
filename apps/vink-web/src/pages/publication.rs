@@ -25,7 +25,6 @@ use crate::publication_state::{
 use vink_markdown_text::submission::SubmissionIssues;
 
 pub(crate) const MISSING_BODY: &str = "Viết ít nhất một chữ hoặc số ngoài tiêu đề và đường dẫn.";
-pub(crate) const MISSING_TITLE: &str = "Thêm tiêu đề cho bài viết.";
 pub(crate) const MISSING_H1: &str = "Thêm chữ vào tiêu đề cấp 1 đầu tiên của bài Markdown.";
 
 const PUBLIC: &str = "public";

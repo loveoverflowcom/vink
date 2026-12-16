@@ -1,6 +1,6 @@
 // Shared CodeMirror 6 runtime. A mounted surface owns one view and its pending UI work.
 import { history, defaultKeymap, historyKeymap, insertNewline } from '@codemirror/commands';
-import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
+import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import {
   applyHeading as mdApplyHeading,
@@ -51,10 +51,8 @@ export interface EditorHandle {
   outline?: DocumentOutline;
   dispose: () => void;
   generation: number;
-  markdownCompartment: Compartment;
   syncPlaceholder: () => void;
   syncProgrammaticSelection: () => void;
-  suppressChange: boolean;
 }
 
 const MOUNTED = 'vinkEditor';
@@ -64,15 +62,12 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     throw new Error('A Vink editor is already mounted in this host');
   }
   const preset = options.preset ?? 'document';
-  const initialFormat: BodyFormat = options.format === 'markdown' ? 'markdown' : 'plain';
-  const markdownCompartment = new Compartment();
+  const initialFormat: BodyFormat = preset === 'document' || options.format === 'markdown' ? 'markdown' : 'plain';
   const handle = {
     destroyed: false,
     preset,
     format: initialFormat,
     generation: 1,
-    suppressChange: false,
-    markdownCompartment,
   } as EditorHandle;
 
   let focusSelection = EditorSelection.single(0);
@@ -182,7 +177,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           EditorState.changeFilter.of(() => false),
         ] : [],
         preset === 'comment' ? compactMarkdown.of(true) : [],
-        markdownCompartment.of(initialFormat === 'markdown' ? markdownExtension : []),
+        initialFormat === 'markdown' ? markdownExtension : [],
         // Enter breaks the line without copying indentation: alternating poem indents stay
         // the writer's choice, as in a plain text field. Tab is left to focus navigation.
         keymap.of([
@@ -308,9 +303,7 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           }
           if (update.docChanged) {
             handle.syncPlaceholder();
-            if (!handle.suppressChange) {
               onChange?.();
-            }
             if (handle.format === 'markdown') {
               handle.outline?.schedule();
             }
@@ -355,31 +348,6 @@ export function focusEditor(handle: EditorHandle): void {
 /** True while an input method is composing; a save shortcut then waits for the commit. */
 export function isComposing(handle: EditorHandle): boolean {
   return handle.view.composing || handle.view.compositionStarted;
-}
-
-/** Replaces the document and format after an explicit, server-acknowledged conversion. */
-export function applyConvertedDocument(
-  handle: EditorHandle,
-  format: BodyFormat,
-  text: string,
-): void {
-  if (handle.destroyed || handle.preset !== 'document' || handle.view.state.readOnly) return;
-  const next: BodyFormat = format === 'markdown' ? 'markdown' : 'plain';
-  handle.format = next;
-  handle.generation += 1;
-  handle.suppressChange = true;
-  try {
-    handle.view.dispatch({
-      changes: { from: 0, to: handle.view.state.doc.length, insert: text },
-      selection: EditorSelection.cursor(0),
-      effects: handle.markdownCompartment.reconfigure(next === 'markdown' ? markdownExtension : []),
-    });
-    handle.syncProgrammaticSelection();
-  } finally {
-    handle.suppressChange = false;
-  }
-  handle.syncPlaceholder();
-  handle.outline?.refresh();
 }
 
 export function applyHeading(handle: EditorHandle, level: number): boolean {

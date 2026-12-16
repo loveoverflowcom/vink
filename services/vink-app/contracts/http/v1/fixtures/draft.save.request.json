@@ -1,8 +1,7 @@
 {
   "expected_version": 3,
-  "title": "[Mẫu] Mưa trên phố cũ",
   "document": {
-    "format": "default",
-    "source": "Phố cũ mưa giăng sợi mỏng,\nmái ngói rêu xanh lặng thầm.\n\n\n    đã theo mưa về rất lâu.\n"
+    "format": "markdown",
+    "source": "# \\[Mẫu\\] Mưa trên phố cũ\n\nPhố cũ mưa giăng sợi mỏng\\,\nmái ngói rêu xanh lặng thầm\\.\n\n\n&#32;&#32;&#32;&#32;đã theo mưa về rất lâu\\.\n"
   }
 }

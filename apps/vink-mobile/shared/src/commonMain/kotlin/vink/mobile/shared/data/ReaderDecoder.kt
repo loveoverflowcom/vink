@@ -2,7 +2,6 @@ package vink.mobile.shared.data
 
 import okio.IOException
 import vink.mobile.core.Document
-import vink.mobile.core.DocumentFormat
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
 import vink.mobile.core.reader.AuthorProjection
@@ -43,7 +42,7 @@ internal fun decodeReader(expected: WorkId, bytes: ByteArray): ReaderResult {
 private fun WirePublication.toReader(work: WorkId): ReaderResult {
     val revision = RevisionId.parse(revision_id) ?: return ReadFailure.Unreadable
     val body = document ?: return ReadFailure.Unreadable
-    val format = DocumentFormat.fromWire(body.format) ?: return ReadFailure.Unreadable
+    val document = Document.fromPublication(body.format, body.source) ?: return ReadFailure.Unreadable
     return ReaderOutcome.Published(
         Publication(
             workId = work,
@@ -52,7 +51,7 @@ private fun WirePublication.toReader(work: WorkId): ReaderResult {
             authorDisplayName = author_display_name,
             author = author?.toCore(),
             publishedAtRfc3339 = published_at_rfc3339,
-            document = Document(format, body.source),
+            document = document,
             tags = tags.map { it.toCore() },
             childTags = child_tags.map { it.toCore() },
         ),

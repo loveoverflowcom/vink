@@ -67,24 +67,21 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
 ## Conventions
 
 - JSON, UTF-8. Identifiers are UUID strings; timestamps are RFC 3339 in UTC.
-- `document` is the one canonical, unversioned document (#255,
-  [architecture](../../../../../docs/domains/writing/document-source-format.md),
-  `VDR-DOCUMENT-SOURCE-FORMAT@r2` `ACCEPTED`): `{"format": "default" | "markdown", "source": "…"}`.
+- #1141 writes only `{"format":"markdown","source":"…"}`. The tag is fixed. Historical
+  revisions can still return `default`. Opening an old draft projects escaped Markdown without
+  writing. Only a successful versioned save replaces it. No AST is stored or synced.
   `source` is the author's exact text: Unicode form (NFD stays NFD), emoji sequences, tabs,
   indentation, blank and whitespace-only lines and line endings are stored and returned byte for
   byte. Refused: control characters other than tab/LF/CR, U+2028/U+2029, more than 200 000
-  characters (counted after NFC, line breaks excluded) or 2 097 152 bytes. `asciidoc` is deferred
-  and refused; unknown formats and any other key (including the retired `schema_version`/`blocks`)
-  are refused. There is no v1/v2 document and no legacy reader.
-- Title authority (#263): for `default`, the request's `title` is required (blank allowed in a
-  draft; trimmed, NFC, single line, at most 200 characters). For `markdown`, `title` must be absent
-  or `null`: the title is the first H1 of the CommonMark source (core dialect, no extensions),
-  flattened to text; no H1 or an empty first H1 gives an empty title (clients show “Chưa đặt
-  tên”). Subsequent headings remain body text. An invalid first H1 returns 422
+  characters (counted after NFC, line breaks excluded) or 2 097 152 bytes. Unknown tags, extra keys and ASTs are refused.
+- A separate `title` must be absent
+  or `null`: the title is the leading top-level H1 of the CommonMark source (core dialect, no extensions),
+  flattened to text; without a title clients use the derived label or “Bản nháp mới” for private lists.
+  Neither fallback is written into the manuscript. Subsequent headings remain body text. An invalid first H1 returns 422
   `validation_failed` at `title`. Its message points to the first H1 in `document.source`,
   where the author can correct it. Every `title` in responses is the effective title.
   Snapshots keep the title of the captured source.
-- Both canonical formats are eligible for `POST …/publication/request-public` (#264). The request
+- Existing immutable revisions remain eligible for `POST …/publication/request-public` (#264). The request
   still names an exact revision and generation. Moderation and current public intent determine which
   revision appears in the public read models.
 - A new public request validates the named immutable revision after owner/standing, receipt
@@ -123,7 +120,7 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
 | `GET /api/v1/works/{work_id}/reader` | `200` `{"status":"published", …publication}` (conditional like `/publication`) or, after a moderator/admin rejected the public revision (`O-17@r2`), `{"status":"review_withdrawn","work_id","author_name"}` with `no-store` and no validator; a public work made private returns `{"status":"hidden","work_id"}` (PUB-07), also `no-store`, with no author, title, body or tags ; author deletion with a replacement page returns `{"status":"author_deleted","work_id"}` with `no-store` and no validator | `404` (never public, private without a hidden page, author deletion without a replacement page, legacy Removed), `503` | — |
 | `POST /api/v1/works/{work_id}/views` | `204` (`no-store`; sets `__Host-vink_guest` if unauthenticated without a valid guest cookie; `Counted`/`Skipped`/`Replayed`/`Ignored` including `work_not_found`/`not_public` answer identically; speculative headers and over-limit bursts silently `204` without DB writes) | `403` (Origin), `404` (invalid `work_id`), `422` (`event_id`/body), `503` (`dependency_unavailable`) | — |
 | `GET /api/v1/drafts` | `200` trang nháp của actor; `q`, `sort`, `limit`, `cursor` | `401`, `422`, `503` | [legacy/end](fixtures/drafts.list.json), [còn trang](fixtures/drafts.page.json) |
-| `POST /api/v1/drafts` | `201` a new empty draft at version 1 (`{"format":"default"\|"markdown"}` optional; omitted/empty = `default`) | `401`, `403`, `422`, `503` | [draft.get.json](fixtures/draft.get.json) (same shape) |
+| `POST /api/v1/drafts` | `201` a new empty draft at version 1 (empty body or JSON `{}` only, no format option) | `401`, `403`, `422`, `503` | [draft.get.json](fixtures/draft.get.json) (same shape) |
 | `GET /api/v1/drafts/{work_id}` | `200` the actor's draft | `401`, `404`, `503` | [draft.get.json](fixtures/draft.get.json) |
 | `PUT /api/v1/drafts/{work_id}` | `200` new version | `401`, `403`, `404`, `409`, `422`, `503` | [request](fixtures/draft.save.request.json), [response](fixtures/draft.save.response.json) |
 | `GET /api/v1/works/{work_id}/publication/state` | `200` the author's own state, `no-store`: `audience`, `lifecycle`, `generation`, `intent`, `pointer`, `revisions` (oldest first, each with `moderation`, `decision_version`, `decision_reason`, `can_appeal`), `open_ticket` | `401`, `403`, `404`, `503` | [public r1 + pending r2](fixtures/publication.state.public_r1_pending_r2.json), [rejected](fixtures/publication.state.public_rejected.json), [private](fixtures/publication.state.private.json) |
@@ -263,12 +260,11 @@ the check and the write are one statement. Otherwise nothing is written. A draft
 exist and a draft owned by someone else both answer `404`. A malformed `work_id` is `404`.
 
 Draft-content `PUT` alone accepts bodies up to **8,388,608 bytes (8 MiB)**, including JSON
-framing, title and `expected_version`. An anonymous draft save returns `401` before the App reads
+framing and `expected_version`. An anonymous draft save returns `401` before the App reads
 its body. Draft tags retain Axum's default 2 MiB cap. Auth routes keep their own 32 KiB cap.
-The compact UTF-8 Web serializer needs at most 4,199,232 bytes for a canonical request,
-including the escaped 2 MiB source, an optional trimmed title of 200 NFC scalars and framing.
-Markdown omits the client title. Web trims the title as the domain already does, retaining the live input.
-Arbitrary extra whitespace, title padding or alternative escaping is accepted only within the
+The conservative compact UTF-8 JSON budget of 4,199,232 bytes still covers the escaped
+2 MiB source, fixed Markdown tag and framing. The old allowance for a separate title is
+unused. Web sends the source verbatim. Extra whitespace or alternative escaping must fit the
 cap. Oversize (declared length or chunked) and malformed bodies keep the existing error shape:
 `422 validation_failed`, `field: body`, `Cache-Control: no-store`, without changing durable
 content/version. This is not a smaller product-content limit or a global body-cap expansion.

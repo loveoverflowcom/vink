@@ -19,7 +19,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 use vink_app::application::{DraftError, SaveDraft, Vink};
 use vink_app::dev_seed;
-use vink_app::domain::document::{Document, DocumentData, DocumentFormat, Title, TitledDocument};
+use vink_app::domain::document::{Document, DocumentData, DocumentFormat, TitledDocument};
 use vink_app::domain::draft::DraftVersion;
 use vink_app::domain::ids::{PrincipalId, WorkId};
 use vink_app::domain::revision::RevisionContent;
@@ -270,19 +270,61 @@ fn source(format: &str, source: &str) -> DocumentData {
     }
 }
 
-/// A default document saved with its separate title.
+/// Author writes use a leading H1. Literal fixture constructors above remain useful for historical rows.
 fn save(work_id: WorkId, expected_version: i64, title: &str, document: DocumentData) -> SaveDraft {
     SaveDraft {
         work_id,
         expected_version,
-        title: Some(title.into()),
-        document,
+        title: None,
+        document: if title.trim().is_empty() {
+            source("markdown", &document.source)
+        } else {
+            source(
+                "markdown",
+                &format!(
+                    "# {}\n\n{}",
+                    vink_markdown_text::name::escape_title(title.trim()),
+                    document.source
+                ),
+            )
+        },
     }
 }
 
 /// A default document with its title, as a store would build it.
 fn titled(title: &str, document: DocumentData) -> TitledDocument {
     TitledDocument::author(Document::parse(document).unwrap(), Some(title)).unwrap()
+}
+
+/// Republish a sample revision with a new leading H1 and its corresponding canonical hash.
+async fn revised_sample(conn: &mut PgConnection) -> Uuid {
+    let id = Uuid::now_v7();
+    let raw: sqlx::types::Json<DocumentData> =
+        sqlx::query_scalar("SELECT document FROM revisions WHERE id = $1")
+            .bind(dev_seed::SAMPLE_REVISION)
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+    let (heading, body) = raw.source.split_once('\n').unwrap();
+    let document = Document::new(
+        DocumentFormat::Markdown,
+        format!("{heading} (bản sửa)\n{body}"),
+    )
+    .unwrap();
+    let content = RevisionContent::new(TitledDocument::author(document, None).unwrap()).unwrap();
+    sqlx::query(
+        "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
+         SELECT $1, work_id, $3, $4, $5, created_by FROM revisions WHERE id = $2",
+    )
+    .bind(id)
+    .bind(dev_seed::SAMPLE_REVISION)
+    .bind(content.title().as_str())
+    .bind(sqlx::types::Json(content.content().document().to_data()))
+    .bind(content.hash().as_str())
+    .execute(conn)
+    .await
+    .unwrap();
+    id
 }
 
 // Lock-wait helpers for race tests (shared by the taxonomy and discussion suites).
@@ -500,7 +542,7 @@ async fn confirmed_save_survives_a_new_connection_pool(pool: PgPool) {
     assert_eq!(loaded.content.title().as_str(), "Nháp");
     assert_eq!(
         loaded.content.document().to_data(),
-        doc(&[&["Dòng một,", "dòng hai."], &["Đoạn sau."]])
+        source("markdown", "# Nháp\n\nDòng một,\ndòng hai.\n\nĐoạn sau.")
     );
 }
 
@@ -509,7 +551,7 @@ async fn empty_untitled_working_draft_can_be_saved_and_loaded(pool: PgPool) {
     let vink = seeded(&pool).await;
     let draft = vink.create_draft(author()).await.unwrap();
     assert!(draft.content.title().is_empty());
-    assert_eq!(draft.content.document().to_data(), doc(&[]));
+    assert_eq!(draft.content.document().to_data(), source("markdown", ""));
     let saved = vink
         .save_draft(author(), save(draft.work_id, 1, "  ", doc(&[])))
         .await
@@ -518,7 +560,7 @@ async fn empty_untitled_working_draft_can_be_saved_and_loaded(pool: PgPool) {
     let loaded = vink.load_draft(author(), draft.work_id).await.unwrap();
     assert_eq!(loaded.version.get(), 2);
     assert_eq!(loaded.content.title().as_str(), "");
-    assert_eq!(loaded.content.document().to_data(), doc(&[]));
+    assert_eq!(loaded.content.document().to_data(), source("markdown", ""));
     assert_eq!(loaded.updated_at, saved.updated_at);
     assert_eq!(
         vink.publication(draft.work_id).await,
@@ -580,7 +622,7 @@ async fn stale_expected_version_conflicts_without_writing(pool: PgPool) {
     assert_eq!(stored.content.title().as_str(), "Tab A");
     assert_eq!(
         stored.content.document().to_data(),
-        doc(&[&["bản của tab A"]])
+        source("markdown", "# Tab A\n\nbản của tab A")
     );
 }
 
@@ -623,7 +665,10 @@ async fn concurrent_saves_of_one_version_have_exactly_one_winner(pool: PgPool) {
     let stored = vink.load_draft(author(), work).await.unwrap();
     assert_eq!(stored.version.get(), 2);
     assert_eq!(stored.content.title().as_str(), winners[0]);
-    assert_eq!(stored.content.document().to_data(), doc(&[&[&winners[0]]]));
+    assert_eq!(
+        stored.content.document().source(),
+        format!("# {0}\n\n{0}", winners[0])
+    );
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -638,7 +683,7 @@ async fn vietnamese_text_lines_and_stanzas_round_trip(pool: PgPool) {
         ],
         &["Khổ hai — một dòng."],
     ]);
-    let input_copy = input.clone();
+    let input_copy = source("markdown", &format!("# Thử dấu\n\n{}", input.source));
     vink.save_draft(author(), save(draft.work_id, 1, "Thử dấu", input))
         .await
         .unwrap();
@@ -646,7 +691,12 @@ async fn vietnamese_text_lines_and_stanzas_round_trip(pool: PgPool) {
     // The source is lossless: the combining marks stay decomposed (no NFC on save).
     assert_eq!(stored.content.document().to_data(), input_copy);
     assert_ne!(
-        stored.content.document().source(),
+        stored
+            .content
+            .document()
+            .source()
+            .strip_prefix("# Thử dấu\n\n")
+            .unwrap(),
         stanzas(&[
             &["Thuở ấy, trăng còn non,", "    gió đầu ngõ ỹ ỷ ữ ợ Đ."],
             &["Khổ hai — một dòng."],
@@ -1043,8 +1093,7 @@ async fn api_distinguishes_outcomes_and_keeps_drafts_private(pool: PgPool) {
 
     let request = json!({
         "expected_version": 1,
-        "title": "Sửa qua API",
-        "document": { "format": "default", "source": "Một dòng." }
+        "document": { "format": "markdown", "source": "# Sửa qua API\n\nMột dòng." }
     });
     let (status, _, body) = call(
         &app,
@@ -1101,18 +1150,17 @@ async fn invalid_http_save_input_never_changes_the_durable_draft(pool: PgPool) {
     let (_, _, before) = call(&app, "GET", &path, actor, None, None).await;
     let valid = json!({
         "expected_version": 1,
-        "title": "Đợi trăng",
-        "document": { "format": "default", "source": "đêm xuống" }
+        "document": { "format": "markdown", "source": "đêm xuống" }
     });
     let mut cases = Vec::new();
     for (key, value, field) in [
         ("expected_version", json!(0), "expected_version"),
         ("title", json!("Đợi\ntrăng"), "title"),
-        // A Markdown document never takes a client title.
+        ("title", json!("Đợi trăng"), "title"),
         (
             "document",
-            json!({ "format": "markdown", "source": "# Đợi trăng" }),
-            "title",
+            json!({"format":"default","source":"Đợi"}),
+            "document",
         ),
         (
             "document",
@@ -1126,17 +1174,17 @@ async fn invalid_http_save_input_never_changes_the_durable_draft(pool: PgPool) {
         ),
         (
             "document",
-            json!({ "format": "default", "source": "đêm\u{0}xuống" }),
+            json!({ "format": "markdown", "source": "đêm\u{0}xuống" }),
             "document",
         ),
         (
             "document",
-            json!({ "format": "default", "source": "đêm\u{2028}" }),
+            json!({ "format": "markdown", "source": "đêm\u{2028}" }),
             "document",
         ),
         (
             "document",
-            json!({ "format": "default", "source": "ư".repeat(200_001) }),
+            json!({ "format": "markdown", "source": "ư".repeat(200_001) }),
             "document",
         ),
         // The retired shape is not read anywhere, including here.
@@ -1151,7 +1199,6 @@ async fn invalid_http_save_input_never_changes_the_durable_draft(pool: PgPool) {
             json!({ "format": "default", "source": "", "html": "<b>x</b>" }),
             "body",
         ),
-        ("title", json!(null), "title"),
     ] {
         let mut input = valid.clone();
         input[key] = value;
@@ -1278,8 +1325,10 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     );
     assert!(html.contains(r#"rel="canonical""#));
     assert!(html.contains(&format!("{ORIGIN}/w/{work}/mau-mua-tren-pho-cu")));
+    // Hydration separators between Markdown text nodes are invisible in the Reader.
+    let rendered = html.replace("<!>", "");
     for line in dev_seed::PUBLISHED_STANZAS.iter().flat_map(|s| s.iter()) {
-        assert!(html.contains(line), "missing published line {line}");
+        assert!(rendered.contains(line), "missing published line {line}");
     }
     assert!(
         !html.contains(dev_seed::DRAFT_ONLY_LINE),

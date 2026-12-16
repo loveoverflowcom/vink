@@ -14,14 +14,14 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Bàn viết gọn và Thấm — #213](desk-endorsement-count.md)
 - [Bàn viết — phân trang server (#201), LayoutSpec r1](desk-pagination-design.md)
 - [Bàn viết: tìm toàn bộ nháp và phân trang (#201)](desk-pagination-implementation.md)
-- [Registry triển khai — Document canonical (#255) và title theo định dạng (#263)](document-format-implementation.md)
-- [Một document canonical: định dạng và nguồn nguyên văn — #255](document-source-format.md)
+- [Nguồn tác phẩm · #1141](document-format-implementation.md)
+- [Nguồn Markdown duy nhất · #1141](document-source-format.md)
 - [Ngân sách HTTP lưu nháp — #273](draft-http-budget.md)
 - [Editor R4 · delta triển khai Web ngày 24/11/2026](editor-layout.md)
 - [Mặt viết mobile và tiêu đề dài — #193](editor-reflow.md)
-- [Selector định dạng bản thảo — #262](format-picker-design.md)
+- [Viết bài trực tiếp · #1141](format-picker-design.md)
 - [Ranh giới nội dung văn học và lưu nháp — RUST-CORE-01](literary-domain-core.md)
-- [Bàn viết Markdown Live Preview (#256), Mục lục Cách 1 (#257), Chọn/Đổi định dạng (#262) & Nút Gửi/Lưu](live-preview-design.md)
+- [Markdown Live Preview và mục lục](live-preview-design.md)
 - [Tên tác phẩm theo định dạng — #263, #1106](title-authority.md)
 - [Hợp nhất trạng thái–hành động lưu trong Bàn viết — #217 (PR 1/2)](unified-save-design.md)
 - [HOW · Bàn viết tìm, đọc và khôi phục danh sách](writing-desk-design.md)
@@ -37,7 +37,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 | [Giữ JSONB nguyên khối cho document v1 sau thử nghiệm #231](../../../docs/decisions/proposals/content/VDR-CONTENT-STORAGE.r1.toml) · `VDR-CONTENT-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Hợp đồng nguồn văn bản v2 theo định dạng và tương thích ngược v1](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r1.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Một document canonical không version, title theo định dạng](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | Hiệu lực |
-| [Một document canonical không version, tên Markdown là H1 mở đầu và nhãn tự suy](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Một document canonical không version, tên Markdown là H1 mở đầu và nhãn tự suy](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r3` | Kiến trúc | PENDING | Lịch sử |
+| [Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r4` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [Editor R4: bỏ hộp thoại xem trước bản nháp](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) · `VDR-EDITOR-R4@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Editor R4: mặt viết liền mạch và xem trước trong Markdown](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) · `VDR-EDITOR-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |
@@ -54,14 +55,14 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 ### WR-01 · Nháp riêng có autosave và trạng thái lưu rõ
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Refresh giữ nguyên dữ liệu đã được server xác nhận; mất mạng hiển thị phần chưa lưu, giữ buffer đang viết và cho `Thử lại`/`Lưu đè` cùng guard rời trang hai bước; không tuyên bố đã lưu khi chưa thành công; tài khoản khác/khách không đọc được nháp qua UI, API, SSR hoặc URL đoán. **16/11/2026 (#254):** bỏ toàn bộ nút tải bản thảo (`.txt`) và hướng dẫn ngắt dòng khỏi giao diện viết để giữ mặt viết yên tĩnh, vẫn giữ đầy đủ chống mất nội dung. **24/11/2026 (#475):** bỏ hộp thoại Xem trước bản nháp độc lập; lưu nháp vẫn riêng tư và không gửi duyệt. **30/11/2026 (#593):** “trạng thái lưu rõ” nghĩa là thấy khi cần tác giả: lưu thành công (chữ và thẻ đã xác nhận) không hiện nhãn, dấu tích hay thông báo; autosave chữ bình thường không nhấp nháy; chưa lưu kéo dài, gửi lần đầu, Lưu chủ động, lỗi, mất mạng, chưa xác nhận, từ chối và xung đột vẫn hiện kèm hành động
+- **Nghiệm thu** — Tạo nháp và mọi lần lưu chỉ ghi nguồn Markdown UTF-8 (.md). Chỉ chuyển nháp cũ khi lưu đúng phiên bản, giữ nghĩa chữ nguyên văn và tên riêng. Không sửa lịch sử. Refresh giữ nguyên dữ liệu đã được server xác nhận; mất mạng hiển thị phần chưa lưu, giữ buffer đang viết và cho `Thử lại`/`Lưu đè` cùng guard rời trang hai bước; không tuyên bố đã lưu khi chưa thành công; tài khoản khác/khách không đọc được nháp qua UI, API, SSR hoặc URL đoán. **16/11/2026 (#254):** bỏ toàn bộ nút tải bản thảo (`.txt`) và hướng dẫn ngắt dòng khỏi giao diện viết để giữ mặt viết yên tĩnh, vẫn giữ đầy đủ chống mất nội dung. **24/11/2026 (#475):** bỏ hộp thoại Xem trước bản nháp độc lập; lưu nháp vẫn riêng tư và không gửi duyệt. **30/11/2026 (#593):** “trạng thái lưu rõ” nghĩa là thấy khi cần tác giả: lưu thành công (chữ và thẻ đã xác nhận) không hiện nhãn, dấu tích hay thông báo; autosave chữ bình thường không nhấp nháy; chưa lưu kéo dài, gửi lần đầu, Lưu chủ động, lỗi, mất mạng, chưa xác nhận, từ chối và xung đột vẫn hiện kèm hành động
 
 <a name="wr-02"></a>
 
 ### WR-02 · Soạn và render đúng tiếng Việt, thơ, đoạn văn
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Bộ mẫu dấu tiếng Việt, IME, khổ thơ, xuống dòng và paste từ Word/Docs đi qua save → render → edit không mất cấu trúc; kiểm trên desktop và mobile mục tiêu. **24/11/2026 (#475):** giữ Markdown Live Preview trong mặt viết và xem trước kết quả đổi định dạng
+- **Nghiệm thu** — Bộ mẫu dấu tiếng Việt, IME, khổ thơ, xuống dòng và paste từ Word/Docs đi qua save → render → edit không mất cấu trúc; kiểm trên desktop và mobile mục tiêu. **16/12/2026 (#1141):** Viết bài mở thẳng mặt viết. Giữ thanh định dạng chữ, Live Preview và mục lục. Không có bộ chọn, tùy chọn mặc định hay hộp thoại chuyển đổi. Enter một lần xuống dòng trong đoạn. H1 mở đầu là tên, nhãn tự suy chỉ để hiển thị và tìm kiếm.
 
 <a name="wr-03"></a>
 

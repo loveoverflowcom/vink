@@ -1026,9 +1026,8 @@ fn field_select(scenario: &str) -> AnyView {
         value.set(v);
     };
     let disabled = scenario == "disabled";
-    let format_error =
-        (scenario == "invalid").then(|| "[Mẫu] Không thể đổi định dạng.".to_string());
-    let format = RwSignal::new(Some("default".to_string()));
+    let order_error = (scenario == "invalid").then(|| "[Mẫu] Không thể sắp xếp.".to_string());
+    let order = RwSignal::new(Some("recent".to_string()));
     let audience = RwSignal::new(Some("everyone".to_string()));
     view! {
       <Stack gap=Space::S4>
@@ -1055,19 +1054,19 @@ fn field_select(scenario: &str) -> AnyView {
             disabled=disabled
         />
         <Select
-            id="format-select"
-            label="Định dạng bản thảo"
+            id="order-select"
+            label="Sắp xếp"
             variant=SelectVariant::Inset16
-            options=vec![ChoiceOption::new("default", "Mặc định"), ChoiceOption::new("markdown", "Markdown")]
-            value=format
+            options=vec![ChoiceOption::new("recent", "Gần đây"), ChoiceOption::new("title", "Tên bài")]
+            value=order
             on_change={move |v: Option<String>| {
-                log(format!("[Mẫu] select format = {v:?}"));
-                format.set(v);
+                log(format!("[Mẫu] select order = {v:?}"));
+                order.set(v);
             }}
             required=true
             disabled=disabled
-            error=Signal::stored(format_error.clone())
-            help="[Mẫu] Chỉ thử control; không tạo, lưu hay chuyển đổi bản thảo."
+            error=Signal::stored(order_error.clone())
+            help="[Mẫu] Thử sắp xếp danh sách."
         />
       </Stack>
     }

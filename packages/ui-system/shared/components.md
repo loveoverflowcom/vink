@@ -476,7 +476,6 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 | --- | --- | --- | --- |
 | Sidebar Editor — Dạng bài (`compact=true`) | [tags.rs](../patterns/leptos/src/tags.rs) (`#work-tags-form-select`) | **Migrate** → `SelectVariant::Underline` + bỏ pill `.vk-work-options .vk-ui-select` | Bỏ bo pill/nền tonal trong cột bên 17–19rem; giữ nhãn ngoài, native `<select>`, chevron 18px |
 | Sidebar Editor — Tìm chủ đề (compact) và `TagSelector` inline trong Preview | [tags.rs](../patterns/leptos/src/tags.rs) (`#work-tags-query`, id theo caller inline) | **Migrate** → `SearchVariant::Underline` | Ô tìm có nhãn “Tìm chủ đề” cố định, nền trong suốt, giữ icon tìm/xóa, mũi tên, Escape và IME. Popover rộng tối đa 336 px |
-| Sidebar Editor — Định dạng bản thảo | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#editor-format-select`) | **Migrate** → `SelectVariant::Underline` | Đồng bộ với `#work-tags-form-select` trong `.vk-work-options`; giữ hộp thoại chuyển đổi, disabled và dirty/version |
 | Thẻ đã chọn & nút chọn dạng inline | [tags.rs](../patterns/leptos/src/tags.rs) (`TagChip`, `FilterChip`) | **Keep** | Giữ vai trò chip wrap nhiều dòng, trạng thái ngừng dùng/lỗi và nút xóa từng thẻ |
 | Sidebar Editor — Công khai | [publication.rs](../../../apps/vink-web/src/pages/publication.rs) (`#audience-public`) | **Keep** | `Switch` + nút hành động, không đổi ngữ nghĩa xuất bản |
 | Phản đối kiểm duyệt (dialog & trang chi tiết) | [desk_review.rs](../../../apps/vink-web/src/pages/desk_review.rs) (`#appeal-reason-*`) | **Migrate** → `FieldVariant::Underline` | Đồng nhất ô lý do tùy chọn trong dialog/vùng verdict với Admin dialogs; giữ `ReadOnly` khi đang gửi |
@@ -486,7 +485,7 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 | Bộ sưu tập — Tạo & Sửa metadata | [collections/owner/browser.rs](../../../apps/vink-web/src/pages/collections/owner/browser.rs) (`#new-collection-*`, `#edit-collection-*`) | **Migrate** → `FieldVariant::Underline` | Giữ IME guard, `ReadOnly`, giới hạn byte, `dirty` và leave guard |
 | Bộ sưu tập — Thêm tác phẩm | [collections/owner/browser.rs](../../../apps/vink-web/src/pages/collections/owner/browser.rs) (`#collection-picker-title`) | **Keep** | Danh sách chọn tác phẩm của tác giả, không có ô tìm riêng |
 | Bàn viết — Tìm tác phẩm dock | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#draft-search`), [vink.css](../../../apps/vink-web/style/vink.css) | **Restyle shell** (giữ `SearchVariant::Bar`, shell nền trong suốt + vạch đáy) | Giữ form submit, clear và `searchBarGeometry` (`box-shadow: none` trên shell), bỏ hộp pill lavender |
-| Bàn viết — Định dạng tạo mới & Sắp xếp | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#create-draft-format`, `#draft-sort`) | **Keep** `SelectVariant::Inset16` | Pill cạnh CTA `#create-draft`; nhãn native `sr-only`, `#create-draft-format` có thêm nhãn nhìn thấy “Định dạng” (#1010) và hợp đồng hình học `#135`/`#262`/`#522`/`#614` |
+| Bàn viết — Sắp xếp | [works.rs](../../../apps/vink-web/src/pages/desk/works.rs) (`#draft-sort`) | **Keep** `SelectVariant::Inset16` | #1141 giữ duy nhất nút Viết bài trong nhóm tạo mới. |
 | Khám phá — Tìm kiếm toàn trang & Lọc thẻ | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs) (`#public-query`, `#tag-picker`, `vk-applied-tag`) | **Keep** `SearchVariant::Bar` & chip lọc | Giữ dock 56px, 3 phạm vi, GET/no-JS, link xóa, inset `#851` và chip lọc |
 | Khám phá — Tìm tác giả | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs), [author_discovery.rs](../../../apps/vink-web/src/pages/author_discovery.rs) | **Keep** | Phạm vi tác giả dùng chung `#public-query`. Giữ Back, focus, phân trang và kết quả theo phiên |
 | Editor chính & Comment composer | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#draft-title`), [editor.rs](../../../apps/vink-web/src/editor.rs), [compact.rs](../../../apps/vink-web/src/pages/discussion/compact.rs) | **Excluded** | Ngoại lệ bắt buộc bảo vệ mặt viết, CodeMirror 6 và ô soạn nhận xét |
@@ -501,7 +500,6 @@ Sources: #921, #922 đã tích hợp vào develop @452de096; NO_APPROVED_REFEREN
 
 Region #work-options (.vk-work-options) — sidebar Tùy chọn bài viết (17–19rem hoặc gập dưới giấy)
   Region #work-info → #work-tags — Dạng bài SelectVariant::Underline, Chủ đề TagChip wrap + nút Chọn chủ đề → Overlay #work-tags-picker (SearchVariant::Underline)
-  Region #editor-format-region — Định dạng SelectVariant::Underline
   Region #publication — Switch Công khai + Button chính
 Region #desk-search-form (.vk-draft-search) — shell nền trong suốt, vạch đáy 1 px ở trạng thái thường và 2 px tại query khi focus, cùng keyline
 Region #profile-fields / #author-handle-dialog / .vk-collections__form / .vk-review-field — TextField/TextArea FieldVariant::Underline, label trên, không nền tonal

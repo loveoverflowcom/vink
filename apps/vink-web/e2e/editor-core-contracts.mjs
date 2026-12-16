@@ -7,7 +7,7 @@ async function checkPresets() {
   const results = [];
   try {
     for (const preset of ['document', 'comment']) {
-      for (const format of ['plain', 'markdown']) {
+      for (const format of preset === 'document' ? ['markdown'] : ['plain', 'markdown']) {
         const composition = [];
         let changes = 0;
         let outlines = 0;
@@ -28,12 +28,9 @@ async function checkPresets() {
           const formatted = core.applyInlineFormat(handle, 'italic');
           const changed = changes;
           const headingAllowed = core.applyHeading(handle, 2);
-          const before = core.getText(handle);
-          core.applyConvertedDocument(handle, 'plain', 'Văn xuôi');
           results.push({ preset, format, heading, bold, noEdit, composition,
             formatted, changed, headingAllowed, outlines,
-            converted: preset === 'document' ? core.getText(handle) === 'Văn xuôi' : core.getText(handle) === before,
-            formatChangedInPlace: view === handle.view && view.dom.isConnected });
+            sameEditor: view === handle.view && view.dom.isConnected });
         } finally {
           core.destroyEditor(handle);
         }
@@ -69,7 +66,7 @@ export async function editorCoreContracts(page, { args, check, sampleWork }) {
     const documentMarkdown = row.preset === 'document' && markdown;
     check(row.heading === documentMarkdown && row.bold === markdown &&
       row.headingAllowed === documentMarkdown && row.formatted === markdown &&
-      row.changed === Number(markdown) && row.noEdit && row.converted && row.formatChangedInPlace &&
+      row.changed === Number(markdown) && row.noEdit && row.sameEditor &&
       JSON.stringify(row.composition) === '[true,false]' && (row.outlines > 0) === (row.preset === 'document'),
     'shared editor ' + row.preset + '/' + row.format + ': decorations, composition-only notification and command fences');
   }

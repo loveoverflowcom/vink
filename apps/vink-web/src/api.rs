@@ -1116,17 +1116,7 @@ mod private_draft_paths {
 
 #[cfg(feature = "browser")]
 pub async fn create_draft() -> Result<Draft, ApiError> {
-    create_draft_with_format(crate::contract::DocumentFormatDto::Default).await
-}
-
-#[cfg(feature = "browser")]
-pub async fn create_draft_with_format(
-    format: crate::contract::DocumentFormatDto,
-) -> Result<Draft, ApiError> {
-    // `default` is the empty message (an empty Protobuf body, `{}` in JSON).
-    let body = crate::contract::CreateDraftRequest {
-        format: (format != crate::contract::DocumentFormatDto::Default).then_some(format),
-    };
+    let body = crate::contract::CreateDraftRequest {};
     product_send(
         &crate::contract::proto::operations::PRODUCT_DRAFTS_CREATE_DRAFT,
         "/api/v1/drafts",

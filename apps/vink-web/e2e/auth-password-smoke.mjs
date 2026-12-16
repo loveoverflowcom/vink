@@ -148,14 +148,13 @@ async function createDraft(page, title) {
   await page.waitFor(`location.pathname === '/desk' && ${q('#create-draft')}`, 'own writing desk');
   await page.click('#create-draft');
   await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft');
-  await fill(page, '#draft-title', title);
-  await page.typeInBody(DRAFT_TEXT);
+  await page.typeInBody('# '+title+'\n\n'+DRAFT_TEXT);
   await page.click('#save');
   await page.waitStatus('saved');
   const id = await page.eval("location.pathname.split('/').pop()");
   await page.reload();
-  await page.waitFor(`${EDITOR_READY} && ${q('#draft-title')}.value === ${JSON.stringify(title)}`, 'saved title after reload');
-  if (await page.body() !== DRAFT_TEXT) throw new Error('saved draft body changed on reload');
+  await page.waitFor(`${EDITOR_READY}`, 'saved title after reload');
+  if (await page.body() !== '# '+title+'\n\n'+DRAFT_TEXT) throw new Error('saved draft body changed on reload');
   return id;
 }
 
@@ -1450,7 +1449,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     [200, 503].includes(replaced.current.status) && replaced.earlier.status === 401 && replaced.earlier.noStore,
     '#608 the real Gateway rejects the earlier scope even after re-login to the same principal');
   check(returnedA.principal_id === A.principal_id && returnedA.display_name === penA &&
-    bodyText(await page.draft(draftA)) === DRAFT_TEXT, 'password returns to the same principal, pen name and stored draft');
+    (bodyText(await page.draft(draftA))).endsWith(DRAFT_TEXT), 'password returns to the same principal, pen name and stored draft');
 
   console.log('Auth password: read-only verified email and OTP continuity:');
   await accountManagement(page, base, check, registrationEmail);
@@ -1460,7 +1459,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     binding.data.principal_id === A.principal_id, 'private email is bound to the signed-in principal');
   await signOut(page, base);
   await signIn(page, ctx, registrationEmail);
-  check((await account(page)).body.principal_id === A.principal_id && bodyText(await page.draft(draftA)) === DRAFT_TEXT &&
+  check((await account(page)).body.principal_id === A.principal_id && (bodyText(await page.draft(draftA))).endsWith(DRAFT_TEXT) &&
     await page.eval(`!${q('#pen-name-form')}`), '#327/#329 sign-in with the registration mailbox returns to the same writer and saved draft, without onboarding');
 
   console.log('Auth password: account B retains its verified mailbox and drafts:');
@@ -1488,7 +1487,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await signIn(other, ctx, email);
   const returnedB = (await account(other)).body;
   check(returnedB.principal_id === B.principal_id && returnedB.display_name === penB &&
-    bodyText(await other.draft(draftB)) === DRAFT_TEXT &&
+    (bodyText(await other.draft(draftB))).endsWith(DRAFT_TEXT) &&
     (await read(other, `/api/v1/drafts/${draftA}`)).status === 404,
     'email sign-in reads the prior draft of the email account; another principal’s draft remains inaccessible');
 
@@ -2236,7 +2235,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.eval('history.back()');
   await page.waitFor(`location.search === '?mode=following' && ${discoveryLink}`, 'CSR Back returns to the no-follows state');
   const id = await createDraft(page, 'Bản thảo trên Vink');
-  check(await page.body() === DRAFT_TEXT, 'saved Vietnamese draft reopens after a full document reload');
+  check((await page.body()).endsWith(DRAFT_TEXT), 'saved Vietnamese draft reopens after a full document reload');
   await (await splitJourney(page)).expect('author Editor direct reload', 'editor');
   await page.typeInBody(' Chưa lưu.');
   await page.click('.vk-editor-heading__back');

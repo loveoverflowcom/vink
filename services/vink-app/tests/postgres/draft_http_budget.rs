@@ -115,7 +115,6 @@ async fn draft_http_budget_accepts_client_corpus_and_preserves_authority(pool: P
     let path = format!("/api/v1/drafts/{}", dev_seed::SAMPLE_WORK);
     let owner = Some(dev_seed::SAMPLE_AUTHOR);
     let mut version = 1;
-    let title = "\u{1f82}".repeat(200).nfd().collect::<String>();
     let mut cases: Vec<_> = super::document_corpus::SHAPES
         .iter()
         .map(|shape| {
@@ -133,20 +132,21 @@ async fn draft_http_budget_accepts_client_corpus_and_preserves_authority(pool: P
     ] {
         cases.push((
             name.into(),
-            source("default", &character.repeat(MAX_DOCUMENT_CHARS)),
+            source("markdown", &character.repeat(MAX_DOCUMENT_CHARS)),
         ));
     }
     cases.push((
         "crlf-byte-limit".into(),
-        source("default", &"\r\n".repeat(MAX_SOURCE_BYTES / 2)),
+        source("markdown", &"\r\n".repeat(MAX_SOURCE_BYTES / 2)),
     ));
     cases.push((
         "markdown-derived-title".into(),
         source("markdown", "# Tiếng Việt\r\n\t  \r\n"),
     ));
-    for (index, (name, input)) in cases.into_iter().enumerate() {
+    for (index, (name, mut input)) in cases.into_iter().enumerate() {
+        input.format = "markdown".into();
         let document = Document::parse(input.clone()).unwrap();
-        let title = (input.format == "default").then_some(title.as_str());
+        let title = None;
         let content = TitledDocument::author(document.clone(), title).unwrap();
         let raw = wire(version, title, &input);
         assert!(raw.len() <= MAX_SAVE_DRAFT_BODY_BYTES);
@@ -209,7 +209,7 @@ async fn draft_http_budget_limits_streamed_and_declared_bodies_without_writes(po
     let (address, server) = server(&pool).await;
     let path = format!("/api/v1/drafts/{}", dev_seed::SAMPLE_WORK);
     let owner = Some(dev_seed::SAMPLE_AUTHOR);
-    let document = doc(&[&["Nội dung chính xác \\\" 🧑\t"]]);
+    let document = source("markdown", "Nội dung chính xác \\\" 🧑\t");
     let mut version = 1;
     for chunked in [false, true] {
         for size in [
@@ -218,7 +218,7 @@ async fn draft_http_budget_limits_streamed_and_declared_bodies_without_writes(po
             MAX_SAVE_DRAFT_BODY_BYTES + 1,
         ] {
             let (_, before) = send(address, "GET", &path, owner, ORIGIN, vec![], false).await;
-            let mut raw = wire(version, Some("Tên"), &document);
+            let mut raw = wire(version, None, &document);
             raw.resize(size, b' '); // legal JSON whitespace pins the actual byte boundary
             let (status, body) = send(address, "PUT", &path, owner, ORIGIN, raw, chunked).await;
             let (_, after) = send(address, "GET", &path, owner, ORIGIN, vec![], false).await;
@@ -240,7 +240,7 @@ async fn draft_http_budget_limits_streamed_and_declared_bodies_without_writes(po
     let over_source = wire(
         version,
         Some("T"),
-        &source("default", &"\n".repeat(MAX_SOURCE_BYTES + 1)),
+        &source("markdown", &"\n".repeat(MAX_SOURCE_BYTES + 1)),
     );
     assert!(over_source.len() < MAX_SAVE_DRAFT_BODY_BYTES);
     let mut malformed = wire(version, Some("T"), &document);

@@ -38,16 +38,19 @@ pub const PUBLISHED_STANZAS: [&[&str]; 2] = [
 /// Exists only in the working draft; public surfaces must never show it.
 pub const DRAFT_ONLY_LINE: &str = "Khổ đang viết dở — chưa công khai.";
 
-/// A default-format poem: lines joined by `\n`, stanzas separated by one blank line.
+/// A Markdown poem: lines joined by `\n`, stanzas separated by one blank line.
 fn poem(stanzas: &[&[&str]]) -> TitledDocument {
     let source = stanzas
         .iter()
-        .map(|lines| lines.join("\n"))
+        .map(|lines| lines.join("\n").replace("\n    ", "\n&#32;&#32;&#32;&#32;"))
         .collect::<Vec<_>>()
         .join("\n\n");
-    let document =
-        Document::new(DocumentFormat::Default, source).expect("fixture document is valid");
-    TitledDocument::author(document, Some(SAMPLE_TITLE)).expect("fixture title is valid")
+    let document = Document::new(
+        DocumentFormat::Markdown,
+        format!("# {SAMPLE_TITLE}\n\n{source}"),
+    )
+    .expect("fixture document is valid");
+    TitledDocument::author(document, None).expect("fixture title is valid")
 }
 
 /// Idempotent: existing fixture rows are left untouched.

@@ -160,32 +160,6 @@ async fn public_comment(
     id
 }
 
-/// A new immutable revision of the sample work (not yet published).
-async fn new_revision(pool: &PgPool) -> Uuid {
-    let id = Uuid::now_v7();
-    // A republished fixture must carry the canonical hash of its changed title/body.
-    let (raw_title, raw_document): (String, sqlx::types::Json<DocumentData>) =
-        sqlx::query_as("SELECT title,document FROM revisions WHERE id=$1")
-            .bind(R1)
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let content =
-        RevisionContent::new(titled(&format!("{raw_title} (bản sửa)"), raw_document.0)).unwrap();
-    sqlx::query(
-        "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
-         SELECT $1, work_id, title || ' (bản sửa)', document, $3, created_by
-           FROM revisions WHERE id = $2",
-    )
-    .bind(id)
-    .bind(R1)
-    .bind(content.hash().as_str())
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
 /// What a republish will do: move the pointer to another revision of the same work.
 const POINT: &str = "UPDATE publications SET revision_id = $2, generation = generation + 1,
                             published_at = now() WHERE work_id = $1";
@@ -586,7 +560,7 @@ async fn each_revision_is_its_own_target_and_own_removal_survives_hiding(pool: P
         EndorsementCount::new(2).ok_or(EndorsementError::Internal)
     );
 
-    let r2 = new_revision(&pool).await;
+    let r2 = revised_sample(&mut pool.acquire().await.unwrap()).await;
     point(&pool, r2).await;
     // The new text starts its own count; earlier selections stay stored and are not transferred.
     let summaries = vink
@@ -1148,7 +1122,7 @@ async fn endorsing_and_moderation_serialize_on_the_comment(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn endorsing_and_publication_changes_serialize_on_the_pointer(pool: PgPool) {
     let vink = setup(&pool).await;
-    let r2 = new_revision(&pool).await;
+    let r2 = revised_sample(&mut pool.acquire().await.unwrap()).await;
 
     // An uncommitted republish holds the pointer; a select of the old page waits and then learns
     // that the text changed, writing nothing.
@@ -1390,7 +1364,7 @@ async fn summaries_equal_an_independent_recount_of_canonical_rows(pool: PgPool) 
         public_comment(&vink, other(), None, "Gốc một").await,
         public_comment(&vink, other(), None, "Gốc hai").await,
     ];
-    let r2 = new_revision(&pool).await;
+    let r2 = revised_sample(&mut pool.acquire().await.unwrap()).await;
     // Readers 1–4 select revision 1; revision 2 is published; readers 3–6 select it; reader 5
     // removes it again. Comments: readers 1–6 select root one, readers 1, 3, 5 remove it,
     // reader 2 reaffirms (same state, new order, no second vote).
@@ -1647,7 +1621,7 @@ async fn the_http_api_keeps_every_endorsement_outcome_distinct(pool: PgPool) {
     assert!(!body.contains("endorse"), "{body}");
 
     // A republished work: selecting the old page's revision is 409 revision_changed.
-    let r2 = new_revision(&pool).await;
+    let r2 = revised_sample(&mut pool.acquire().await.unwrap()).await;
     point(&pool, r2).await;
     let (status, _, body) = call(
         &app,

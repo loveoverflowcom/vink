@@ -87,7 +87,7 @@ pub(super) fn CompactField(
     #[cfg(feature = "browser")]
     let (activate, command, selected, refresh, reveal) = {
         use crate::editor::{
-            BodyFormat, EditorPreset,
+            EditorPreset,
             bridge::{EditorHandle, MountOptions},
         };
         use wasm_bindgen::JsCast;
@@ -387,12 +387,10 @@ pub(super) fn CompactField(
                         &node,
                         MountOptions {
                             preset: EditorPreset::Comment,
-                            format: BodyFormat::Markdown,
                             text: "",
                             labelled_by: &label_id.get_value(),
                             described_by: &description.get_value(),
                             read_only: false,
-                            plain_placeholder: None,
                             markdown_placeholder: None,
                             on_change: Box::new({
                                 let emit_change = emit;

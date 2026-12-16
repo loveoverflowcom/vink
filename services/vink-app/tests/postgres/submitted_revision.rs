@@ -134,8 +134,7 @@ async fn owner_reads_each_submitted_revision_exactly_and_nothing_else(pool: PgPo
         Some(ORIGIN),
         Some(json!({
             "expected_version": 1,
-            "title": "Bản nháp đã sửa sau khi gửi",
-            "document": {"format": "default", "source": "Một dòng mới hoàn toàn.\n"}
+            "document": {"format":"markdown","source":"# Bản nháp đã sửa sau khi gửi\n\nMột dòng mới hoàn toàn.\n"}
         })),
     )
     .await;
@@ -259,7 +258,7 @@ async fn a_markdown_revision_reads_through_the_stored_content_reader(pool: PgPoo
     // its first H1, kept as submitted while the draft moves on.
     let vink = seeded(&pool).await;
     let app = app_router(&pool);
-    let (status, body) = author_post(&app, "/api/v1/drafts", json!({"format": "markdown"})).await;
+    let (status, body) = author_post(&app, "/api/v1/drafts", json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let work = WorkId::parse(json(&body)["work_id"].as_str().unwrap()).unwrap();
     let text = "# Mưa trên *Việt* phố\n\nKhổ một,\ndòng hai.\n\n\nKhổ hai.\n";

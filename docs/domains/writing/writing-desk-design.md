@@ -14,7 +14,7 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
 2. [DeskWorks](../../../apps/vink-web/src/pages/desk/works.rs#L29) giữ `query` của ô nhập, `applied`
    của danh sách, trạng thái và `sort` trong scope phiên. Adapter này giữ transport, focus, IME và dock; trạng
    thái đọc thuộc [`author_works`](../../../apps/vink-web/src/author_works.rs). Theo [delta #531](../../design-system/application-layout.md#51-header-tìm-và-phục-hồi),
-   mở dock đưa focus vào `#draft-search` ở hàng riêng. Nút mở/đóng, chọn định dạng, tạo và sort
+   mở dock đưa focus vào `#draft-search` ở hàng riêng. Nút mở/đóng, tạo và sort
    vẫn ở vị trí cũ. Form đóng thu về hàng cao 0 và dùng `inert` để giữ node, buffer và thứ tự Tab. Submit sau composition
    mới đổi scope đọc hoặc refresh cùng scope. Nút đóng, Escape và Back giữ nguyên hai chuỗi.
    `#draft-filter` hiện cụm đã áp dụng dù người dùng đang sửa ô nhập hoặc đã thu gọn.
@@ -43,7 +43,7 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    và [registry Lượt xem](../work-views/implementation.md). [Registry tác giả](author-feedback-implementation.md)
    sở hữu quy tắc Thấm/Nhận xét và quyền.
 5. [Desk R5](../../design-system/application-layout.md#54-desk-r5-614) tái dùng Button và Select. Hai trạng thái dùng
-   chung nút “Viết” và chọn định dạng. Nút Viết, định dạng và sắp xếp dùng pill tại Desk.
+   chung nút “Viết bài”. Nút Viết bài và sắp xếp dùng pill tại Desk.
    Khi mất ACK, “Tải lại danh sách” và “Viết thêm” giữ thứ tự đối soát của luồng tạo.
 
 ## Mở chi tiết kiểm duyệt (#477)

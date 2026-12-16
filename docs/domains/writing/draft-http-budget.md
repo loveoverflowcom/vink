@@ -3,13 +3,14 @@
 Owner: `PUT /api/v1/drafts/{work_id}`, `http/api.rs`, `http/contract.rs` và Web
 `pages/desk.rs` → `api.rs`. Base: `develop@9640bdef4b570fe0fc76e90e538de947c2428614`.
 
-## Contract tích hợp #285
+## Hợp đồng hiện hành #1141
 
-Riêng PUT nội dung nháp có cap 8.388.608 byte ở `DefaultBodyLimit`. GET, PUT tags (2 MiB)
-và Auth (32 KiB) giữ guard hiện hành. Handler kiểm principal trước khi đọc body. Client dùng
-`SaveDraftRequest` → `gloo-net RequestBuilder::json` → `serde_json` compact UTF-8.
-Title riêng của `default` được trim trước khi gửi và input giữ nguyên. Markdown bỏ trường
-title. App dùng H1 đầu tiên của source. Source được lưu nguyên byte, kể cả CR/LF và NFD.
+PUT nội dung nháp giới hạn 8.388.608 byte. App kiểm người dùng trước khi đọc body.
+Web gửi phiên bản và nguồn Markdown, bỏ trường tiêu đề. App lấy tên từ H1 mở đầu.
+Nguồn giữ nguyên từng byte, kể cả CR/LF và NFD. Phần dự phòng 4.800 byte cho tiêu đề
+riêng trong phép tính cũ dưới đây không còn dùng. Trần HTTP giữ nguyên.
+
+## Phép tính cho hợp đồng cũ #285
 
 | Thành phần | Cận trên cho request hợp lệ |
 | --- | ---: |
@@ -48,7 +49,7 @@ VINK_CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
 cargo xtask verify web --scenario main
 ```
 
-Loopback kiểm exact source, title và content hash sau GET/đọc store, cả Markdown,
+Ở #285, loopback kiểm exact source, title và content hash sau GET/đọc store, cả Markdown,
 NFD, CRLF ở đúng trần source, JSON escape và supplementary Unicode. Kiểm stale, foreign,
 anonymous, bad Origin và refusal quá cap qua HTTP thật trên PostgreSQL scratch. Browser
 so sánh source trong buffer, PUT và GET, title trong PUT với live title input và kiểm

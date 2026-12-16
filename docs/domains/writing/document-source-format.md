@@ -1,4 +1,11 @@
-# Một document canonical: định dạng và nguồn nguyên văn — #255
+# Nguồn Markdown duy nhất · #1141
+
+[Đề xuất r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) đang `PENDING`. r2 vẫn là revision đã ký.
+Mọi lần ghi dùng Markdown UTF-8. JSONB và Protobuf chỉ bọc chuỗi nguồn và mã cố định `markdown`.
+Không lưu cây cú pháp. Giữ cách đặt tên của #1106 và [đọc tương thích](document-format-implementation.md).
+Phần dưới ghi hợp đồng lịch sử r2, gồm cả lựa chọn đã được #1141 thay thế.
+
+## Lịch sử r2 · định dạng và nguồn nguyên văn — #255
 
 Owner: [issue #255](https://github.com/loveoverflowcom/vink/issues/255) (hợp đồng document, format,
 hash, migration). Title authority thuộc [#263](title-authority.md). Base thay đổi:

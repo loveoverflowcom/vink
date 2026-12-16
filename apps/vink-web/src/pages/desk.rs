@@ -8,17 +8,16 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 
 use vink_ui::{
-    ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, ChoiceOption, Heading,
-    HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind,
-    PlainTooltip, ProblemKind, RadioGroup, RadioVariant, Select, SelectVariant, StatePanel,
-    TextArea, Tone, TypeRole,
+    ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, Heading, HeadingLevel,
+    Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind, PlainTooltip,
+    ProblemKind, StatePanel, Tone, TypeRole,
 };
 
-use crate::contract::{ApiError, DocumentFormatDto, Draft};
+use crate::contract::{ApiError, Draft};
 use crate::desk_state::{
     DraftSession, DraftTicket, Failure, LeaveGuard, LeaveNotice, LeaveStage, SaveStatus, SaveTicket,
 };
-use crate::document::{ConversionPreview, NotEditable};
+use crate::document::NotEditable;
 use crate::draft_list::{CreateState, display_title as untitled};
 use crate::editor::{
     BODY_HINT_ID, BODY_LABEL_ID, BODY_TITLE_ERROR_ID, BodyEditor, BodySource, BodyState,
@@ -26,7 +25,7 @@ use crate::editor::{
 };
 use crate::navigation::NavigationGuard;
 use crate::pages::desk_review;
-use crate::pages::publication::{MISSING_BODY, MISSING_H1, MISSING_TITLE};
+use crate::pages::publication::{MISSING_BODY, MISSING_H1};
 use crate::pages::work_deletion::{DeleteWorkDialog, WorkDeletion};
 use crate::pages::work_info::TagLoad;
 use crate::tag_state::{TagStatus, TagTicket};
@@ -182,27 +181,9 @@ fn CreateDraftControls(
     creation: Signal<CreateState>,
     can_create: Signal<bool>,
     create: Callback<()>,
-    create_format: Signal<DocumentFormatDto>,
-    on_format: Callback<DocumentFormatDto>,
 ) -> impl IntoView {
-    // CHOICE-02 A (#1010): a short visible label names the picker. The native label stays the
-    // accessible name, so the visible copy is hidden from the tree to avoid a doubled name.
     view! {
         <div class="vk-desk-create flex flex-wrap items-center [gap:min(var(--vk-space-2),8px)_min(var(--vk-space-3),12px)] [min-inline-size:0] [max-inline-size:100%]">
-            <div class="vk-desk-create__format flex flex-wrap items-center [gap:min(var(--vk-space-1),4px)_min(var(--vk-space-2),8px)] [min-inline-size:0] [max-inline-size:100%]">
-                <span class="vk-desk-create__label" aria-hidden="true" data-testid="create-draft-format-label">"Định dạng"</span>
-                <Select id="create-draft-format" label="Định dạng bản thảo"
-                    variant=SelectVariant::Inset16 required=true
-                    options=vec![ChoiceOption::new("default", "Mặc định"), ChoiceOption::new("markdown", "Markdown")]
-                    value=Signal::derive(move || Some(create_format.get().as_str().to_string()))
-                    disabled=Signal::derive(move || !can_create.get())
-                    on_change=Callback::new(move |picked: Option<String>| {
-                        if let Some(next) = picked.as_deref().and_then(DocumentFormatDto::parse) {
-                            on_format.run(next);
-                        }
-                    })
-                />
-            </div>
             <Button variant=ButtonVariant::Filled
                 leading=IconName::Edit id="create-draft" on_press=move |_| create.run(())
                 state=Signal::derive(move || if creation.get() == CreateState::Pending { ActionState::pending("Đang tạo…") } else { blocked(!can_create.get()) })
@@ -210,7 +191,7 @@ fn CreateDraftControls(
                 {move || match creation.get() {
                     CreateState::Pending => "Đang tạo…",
                     CreateState::Reconciled => "Viết thêm",
-                    _ => "Viết",
+                    _ => "Viết bài",
                 }}
             </Button>
         </div>
@@ -315,6 +296,10 @@ fn DeskError(error: ApiError) -> impl IntoView {
 #[component]
 fn FormatNotEditable(reason: NotEditable) -> impl IntoView {
     let (title, message) = match reason {
+        NotEditable::LegacyProvider => (
+            "Chưa mở được bản nháp cũ.",
+            "Máy chủ chưa chuyển được nội dung. Bản gốc vẫn được giữ nguyên. Hãy thử lại sau.",
+        ),
         NotEditable::CarriageReturn => (
             "Bàn viết chưa mở được bản nháp này.",
             "Bản nháp có dấu xuống dòng CR hoặc CRLF. Bàn viết chưa giữ nguyên được kiểu này khi lưu; nội dung vẫn được giữ nguyên.",
@@ -605,7 +590,6 @@ pub(super) fn close_editor_popover(id: &str) -> bool {
 /// The field that last held focus, so "Ở lại" returns the author to where they were writing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
-    Title,
     Body,
     Tags,
 }
@@ -613,9 +597,7 @@ enum Field {
 #[component]
 fn Editor(draft: Draft) -> impl IntoView {
     let work_id = StoredValue::new(draft.work_id.clone());
-    let format = RwSignal::new(draft.document.format);
-    let title = RwSignal::new(draft.title.clone());
-    let body = BodySource::new(draft.document.format, draft.document.source.clone());
+    let body = BodySource::new(draft.document.source);
     let session = RwSignal::new(DraftSession::loaded(draft.version));
     let tag_load = RwSignal::new(TagLoad::Loading);
     let leave = RwSignal::new(LeaveGuard::<DraftTicket>::default());
@@ -630,10 +612,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             super::focus_recovery("desk-title");
         }
     });
-    let title_input = NodeRef::<html::Textarea>::new();
-    #[cfg(feature = "browser")]
-    observe_title_overflow(title_input);
-    let title_composing = StoredValue::new(false);
     let composing = RwSignal::new(false);
     #[cfg(feature = "browser")]
     let tab = crate::account::Session::current();
@@ -690,16 +668,10 @@ fn Editor(draft: Draft) -> impl IntoView {
     let issues = RwSignal::new(SubmissionIssues::default());
     let validate = Callback::new(move |()| {
         let source = body.snapshot();
-        match format.get_untracked() {
-            DocumentFormatDto::Default => {
-                title.with_untracked(|t| check_submission(t, SubmissionBody::Literal(&source)))
-            }
-            // The App's rule (#1106): only a leading H1 names the work.
-            DocumentFormatDto::Markdown => check_submission(
-                &vink_markdown_text::leading_h1_projection(&source),
-                SubmissionBody::Markdown(&source),
-            ),
-        }
+        check_submission(
+            &vink_markdown_text::leading_h1_projection(&source),
+            SubmissionBody::Markdown(&source),
+        )
     });
     let show_issues = Callback::new(move |missing: SubmissionIssues| {
         issues.set(missing);
@@ -711,15 +683,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                 panel.close();
                 layout.update(|l| l.panel_expanded = false);
             }
-            if missing.title_missing && format.get_untracked() == DocumentFormatDto::Default {
-                if let Some(input) = title_input.get_untracked() {
-                    let _ = input.focus();
-                }
-            } else {
-                body.focus();
-                if let Some(label) = document().get_element_by_id(BODY_LABEL_ID) {
-                    label.scroll_into_view_with_bool(true);
-                }
+            body.focus();
+            if let Some(label) = document().get_element_by_id(BODY_LABEL_ID) {
+                label.scroll_into_view_with_bool(true);
             }
         }
     });
@@ -732,10 +698,9 @@ fn Editor(draft: Draft) -> impl IntoView {
             return;
         }
         let _edit = session.with(|s| s.text.edits());
-        let _format = format.get();
         let timer = set_timeout_with_handle(
             move || {
-                if title_composing.get_value() || body.is_composing() {
+                if body.is_composing() {
                     return;
                 }
                 let current = validate.run(());
@@ -849,10 +814,6 @@ fn Editor(draft: Draft) -> impl IntoView {
         on_cleanup(move || resize_listener.remove());
     }
     let heading_menu_open = RwSignal::new(false);
-    let convert_preview = RwSignal::new(None::<ConversionPreview>);
-    let converting = RwSignal::new(false);
-    let conversion_notice = RwSignal::new(None::<String>);
-    let format_sync = RwSignal::new(0_u32);
     // Normal text autosave stays quiet (#593 AC-12). An edit the timer will send hides the
     // readout for a grace period; a send the timer started shows progress only once slow.
     let quiet_autosave = RwSignal::new(false);
@@ -868,10 +829,6 @@ fn Editor(draft: Draft) -> impl IntoView {
     };
     #[cfg(feature = "browser")]
     on_cleanup(end_quiet_autosave);
-
-    let reset_format_group = move || {
-        format_sync.update(|n| *n = n.wrapping_add(1));
-    };
 
     // Leaves once every save the pending intent waits for has settled with nothing unconfirmed.
     let settle_leave = move || {
@@ -896,12 +853,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     // Sends the text as it is now. The ticket was taken in the same turn, so it covers exactly
     // this text. The outcome settles the session first; only then may the leave intent go.
     let send_text = move |ticket: SaveTicket, reconcile: bool| {
-        let request = save_request(
-            format.get_untracked(),
-            ticket.expected_version,
-            &title.get_untracked(),
-            &body.snapshot(),
-        );
+        let request = save_request(ticket.expected_version, &body.snapshot());
         #[cfg(feature = "browser")]
         {
             let id = work_id.get_value();
@@ -1042,7 +994,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
     };
     let save_manual = move || {
-        if title_composing.get_value() || body.is_composing() {
+        if body.is_composing() {
             return;
         }
         end_quiet_autosave();
@@ -1084,7 +1036,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                 && (needs_readback || typed_as.as_ref() == Some(&scope))
                 && !composing.get()
                 && !leave_open.get()
-                && convert_preview.with(Option::is_none)
                 && body.state.get() == BodyState::Ready)
                 .then_some((edit, scope, needs_readback))
         });
@@ -1093,7 +1044,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             let timer = set_timeout_with_handle(
                 move || {
                     if candidate.try_get_untracked().flatten().as_ref() != Some(&key)
-                        || title_composing.get_value()
                         || body.is_composing()
                         || leave.with_untracked(LeaveGuard::released)
                     {
@@ -1130,11 +1080,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         });
     }
     let focus_last_field = move || match last_field.get_value() {
-        Field::Title if format.get_untracked() == DocumentFormatDto::Default => {
-            #[cfg(feature = "browser")]
-            crate::shell::focus_without_scroll(title_input.get_untracked().map(Into::into));
-        }
-        Field::Title | Field::Body => body.focus(),
+        Field::Body => body.focus(),
         Field::Tags if writing_focus.get_untracked() => body.focus(),
         Field::Tags => {
             #[cfg(feature = "browser")]
@@ -1173,7 +1119,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         });
     };
     let save_and_leave = move || {
-        if composing.get_untracked() || body.is_composing() || title_composing.get_value() {
+        if composing.get_untracked() || body.is_composing() {
             return;
         }
         let reconcile = reconcile_after_failure();
@@ -1269,189 +1215,10 @@ fn Editor(draft: Draft) -> impl IntoView {
     }
 
     let on_body_ready = Callback::new(move |()| {
-        // A new, empty default draft starts at its title; existing drafts or Markdown start at body.
-        if format.get_untracked() == DocumentFormatDto::Default
-            && title.get_untracked().is_empty()
-            && body.snapshot().is_empty()
-        {
-            last_field.set_value(Field::Title);
-        } else {
-            last_field.set_value(Field::Body);
-        }
+        last_field.set_value(Field::Body);
         focus_last_field();
     });
     let on_body_change = Callback::new(move |()| edited());
-
-    let restore_format_focus = move || {
-        #[cfg(feature = "browser")]
-        if !panel_expanded.get_untracked() {
-            request_animation_frame(move || {
-                let lost = document()
-                    .active_element()
-                    .is_none_or(|active| active.tag_name() == "BODY");
-                if lost {
-                    let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
-                        "editor-mobile-panel-toggle"
-                    } else {
-                        "editor-rail-options"
-                    };
-                    focus_element_by_id(target);
-                }
-            });
-        }
-    };
-    let cancel_conversion = move || {
-        if converting.get_untracked() {
-            return;
-        }
-        convert_preview.set(None);
-        reset_format_group();
-        restore_scroll(page_scroll);
-        restore_format_focus();
-    };
-    let on_format_change = Callback::new(move |selected: Option<String>| {
-        if converting.get_untracked() {
-            reset_format_group();
-            return;
-        }
-        let Some(target) = selected.as_deref().and_then(DocumentFormatDto::parse) else {
-            reset_format_group();
-            return;
-        };
-        let current = format.get_untracked();
-        if target == current {
-            return;
-        }
-        if body.is_composing() || title_composing.get_value() {
-            reset_format_group();
-            return;
-        }
-        let blocked_by_session = session.with_untracked(|s| !s.can_convert());
-        if blocked_by_session {
-            reset_format_group();
-            return;
-        }
-        let source = body.snapshot();
-        let current_title = title.get_untracked();
-        let conversion =
-            crate::document::preview_format_conversion(current, target, &current_title, &source);
-        convert_preview.set(Some(conversion));
-        remember_scroll(page_scroll);
-    });
-    let apply_conversion = move || {
-        let Some(conversion) = convert_preview.get_untracked() else {
-            return;
-        };
-        if conversion.title_too_long()
-            || converting.get_untracked()
-            || body.is_composing()
-            || title_composing.get_value()
-        {
-            return;
-        }
-        let Some(ticket) = session
-            .try_update(|s| {
-                if s.can_convert() {
-                    s.text.begin_format_conversion()
-                } else {
-                    None
-                }
-            })
-            .flatten()
-        else {
-            return;
-        };
-        conversion_notice.set(None);
-        converting.set(true);
-        end_quiet_autosave();
-        let request = save_request(
-            conversion.target_format,
-            ticket.expected_version,
-            &conversion.title,
-            &conversion.source,
-        );
-        #[cfg(feature = "browser")]
-        {
-            let id = work_id.get_value();
-            leptos::task::spawn_local(async move {
-                use crate::desk_state::SaveRejection;
-                let mut outcome = crate::api::save_draft(id.clone(), request)
-                    .await
-                    .map(|ack| ack.version);
-                // A dropped reply can hide a committed PUT. Read back the exact proposed
-                // version, format, title and bytes. Reconciliation never issues another write.
-                if matches!(
-                    outcome,
-                    Err(ApiError::Network
-                        | ApiError::Unavailable
-                        | ApiError::Unexpected { .. }
-                        | ApiError::VersionConflict { .. })
-                ) && session.try_with_untracked(|s| s.text.in_flight() == Some(ticket))
-                    == Some(true)
-                    && let Ok(current) = crate::api::load_draft(id.clone()).await
-                    && current.work_id == id
-                {
-                    if ticket.expected_version.checked_add(1) == Some(current.version)
-                        && current.document.format == conversion.target_format
-                        && current.document.source == conversion.source
-                        && current.title == conversion.title
-                    {
-                        outcome = Ok(current.version);
-                    } else if current.version != ticket.expected_version {
-                        outcome = Err(ApiError::VersionConflict {
-                            current_version: current.version,
-                        });
-                    }
-                }
-                converting.try_set(false);
-                let applied = session.try_update(|s| {
-                    if s.text.in_flight() != Some(ticket) {
-                        return false;
-                    }
-                    match &outcome {
-                        Ok(version) => s.text.save_succeeded(ticket, *version),
-                        Err(ApiError::VersionConflict { current_version }) => s.text.save_rejected(
-                            ticket,
-                            SaveRejection::Conflict {
-                                current_version: *current_version,
-                            },
-                        ),
-                        Err(error) => s
-                            .text
-                            .save_rejected(ticket, SaveRejection::Failed(failure(error))),
-                    }
-                    true
-                });
-                if applied != Some(true) {
-                    return;
-                }
-                if outcome.is_ok() {
-                    let next_title = conversion.title.trim().to_owned();
-                    format.set(conversion.target_format);
-                    title.set(next_title);
-                    heading_menu_open.set(false);
-                    body.apply_converted_document(conversion.target_format, &conversion.source);
-                } else if let Err(error) = &outcome {
-                    let why = match error {
-                        ApiError::VersionConflict { .. } => {
-                            "Bản trên máy chủ đã thay đổi. Hãy xử lý xung đột trước khi đổi lại định dạng."
-                        }
-                        _ => failure_reason(failure(error)),
-                    };
-                    conversion_notice.set(Some(format!(
-                        "Chưa xác nhận đổi định dạng. {why} Nội dung gốc vẫn còn trên trang này."
-                    )));
-                }
-                convert_preview.set(None);
-                reset_format_group();
-                restore_scroll(page_scroll);
-                restore_format_focus();
-                settle_leave();
-            });
-        }
-        #[cfg(not(feature = "browser"))]
-        let _ = (request, work_id);
-    };
 
     let jump_to_recovery = move |target: RecoveryTarget| {
         #[cfg(feature = "browser")]
@@ -1460,9 +1227,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             let doc = document();
             // The jump must not put a destructive choice under a still-held Enter key.
             let selector = match target {
-                RecoveryTarget::Title if format.get_untracked() == DocumentFormatDto::Default => {
-                    "#draft-title"
-                }
                 RecoveryTarget::Title => {
                     let heading = body.outline.with_untracked(|outline| {
                         outline
@@ -1523,8 +1287,6 @@ fn Editor(draft: Draft) -> impl IntoView {
     let slot_view = Memo::new(move |_| project_save_slot(&slot_facts.get()));
     let status = move || slot_facts.with(|f| f.text);
     let title_invalid = move || status() == SaveStatus::Failed(Failure::InvalidTitle);
-    let markdown_title_invalid =
-        move || title_invalid() && format.get() == DocumentFormatDto::Markdown;
     let tag_status = Memo::new(move |_| slot_facts.with(|f| f.tags.clone()));
     let status_label = Memo::new(move |_| slot_view.with(|v| v.status_text.clone()));
     let status_token = Memo::new(move |_| slot_view.with(|v| v.status_token.to_string()));
@@ -1561,17 +1323,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         )
     };
     let action_is_recover = move || matches!(slot_action.get(), SaveSlotAction::Recover { .. });
-    let format_options = vec![
-        ChoiceOption::new("default", "Mặc định"),
-        ChoiceOption::new("markdown", "Markdown"),
-    ];
-    let selected_format = Signal::derive(move || {
-        let _ = format_sync.get();
-        Some(format.get().as_str().to_string())
-    });
-    let md_tools_disabled = move || body.state.get() != BodyState::Ready || converting.get();
-    let format_select_disabled =
-        Signal::derive(move || converting.get() || session.with(|s| !s.can_convert()));
+    let md_tools_disabled = move || body.state.get() != BodyState::Ready;
     let can_delete_work = Signal::derive(move || {
         !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()
     });
@@ -1620,7 +1372,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         <form
             class="vk-editor flex flex-col"
             aria-labelledby="editor-heading"
-            data-format=move || format.get().as_str()
+            data-format="markdown"
             data-writing-focus=move || writing_focus.get().then_some("true")
             data-panel-state=move || layout.with(|l| l.effective_panel_state(viewport_tier.get()))
             data-viewport=move || viewport_tier.get().as_str()
@@ -1628,9 +1380,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             on:compositionend=move |_| composing.set(false)
             on:submit=move |event| {
                 event.prevent_default();
-                if convert_preview.with_untracked(Option::is_some) {
-                    return;
-                }
                 save_manual();
             }
             on:keydown=move |event| {
@@ -1638,9 +1387,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                     && event.key().eq_ignore_ascii_case("s");
                 if save_shortcut {
                     event.prevent_default();
-                    if convert_preview.with_untracked(Option::is_some) {
-                        return;
-                    }
                     // An IME still composing commits first; saving half a syllable helps no one.
                     if !event.is_composing() {
                         save_manual();
@@ -1653,7 +1399,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     && event.key() == "\\";
                 if panel_shortcut {
                     if event.is_composing() || composing.get_untracked() || body.is_composing()
-                        || convert_preview.with_untracked(Option::is_some) {
+                        {
                         return;
                     }
                     event.prevent_default();
@@ -1856,7 +1602,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 }
                             })
                             on_press=move |_| {
-                                if composing.get_untracked() || body.is_composing() || title_composing.get_value() {
+                                if composing.get_untracked() || body.is_composing() {
                                     return;
                                 }
                                 heading_menu_open.set(false);
@@ -1879,15 +1625,14 @@ fn Editor(draft: Draft) -> impl IntoView {
                         status_detail=Signal::derive(move || slot_detail.get())
                         can_delete=can_delete_work
                         on_delete=move |_| {
-                            deletion.show(work_id.get_value(), untitled(&title.get_untracked()), WORK_ACTIONS_TRIGGER.into());
+                            deletion.show(work_id.get_value(), untitled(&vink_markdown_text::leading_h1_projection(&body.snapshot())), WORK_ACTIONS_TRIGGER.into());
                         }
                     />
                 </div>
             </header>
             <div class="vk-editor-workspace">
-                <article id="editor-paper" class="vk-editor-paper [&_#draft-title-label]:sr-only">
+                <article id="editor-paper" class="vk-editor-paper">
                     <div class="vk-editor-paper__column">
-                        <Show when=move || format.get() == DocumentFormatDto::Markdown>
                             <div
                                 id="editor-markdown-toolbar"
                                 class="vk-md-toolbar"
@@ -2013,50 +1758,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     </Button>
                                 </PlainTooltip>
                             </div>
-                        </Show>
-                        <Show when=move || format.get() == DocumentFormatDto::Default>
-                            <div class="vk-editor-title" on:keydown=move |event| {
-                                if event.key() == "Enter" {
-                                    event.prevent_default();
-                                    if !event.is_composing() && event.key_code() != 229 && !title_composing.get_value() {
-                                        save_manual();
-                                    }
-                                }
-                            } on:beforeinput=move |event: leptos::ev::InputEvent| {
-                                #[cfg(feature = "browser")]
-                                if !event.is_composing()
-                                    && let Some(text) = event.data()
-                                    && (text.contains('\r') || text.contains('\n'))
-                                    && insert_single_line(&text)
-                                {
-                                    event.prevent_default();
-                                }
-                                #[cfg(not(feature = "browser"))]
-                                let _ = event;
-                            } on:paste=move |event: leptos::ev::ClipboardEvent| {
-                                #[cfg(feature = "browser")]
-                                if let Some(data) = event.clipboard_data()
-                                    && let Ok(text) = data.get_data("text/plain")
-                                    && (text.contains('\r') || text.contains('\n'))
-                                    && insert_single_line(&text) { event.prevent_default(); }
-                                #[cfg(not(feature = "browser"))]
-                                let _ = event;
-                            }>
-                            <TextArea id="draft-title" label="Tiêu đề" name="title" max_length=200 textarea_ref=title_input rows=1 grow=true grow_unbounded=true
-                                placeholder="Chưa đặt tên" autocomplete="off" value=title
-                                error=Signal::derive(move || if title_invalid() {
-                                    Some("Tiêu đề cần tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển.".to_owned())
-                                } else { issues.get().title_missing.then(|| MISSING_TITLE.to_owned()) })
-                                on_focus=move |_| last_field.set_value(Field::Title)
-                                on_input=move |input: vink_ui::TextInput| {
-                                    title_composing.set_value(input.composing);
-                                    if title.get_untracked() != input.value {
-                                        title.set(input.value);
-                                        edited();
-                                    }
-                                } />
-                            </div>
-                        </Show>
                         <div class="vk-field" on:focusin=move |_| last_field.set_value(Field::Body)>
                             <span
                                 id=BODY_LABEL_ID
@@ -2067,16 +1768,16 @@ fn Editor(draft: Draft) -> impl IntoView {
                             <span id=BODY_HINT_ID class="vk-ui-visually-hidden">
                                 {move || shortcut.get()}
                             </span>
-                            <p id=BODY_TITLE_ERROR_ID class="vk-ui-field__error" hidden=move || !markdown_title_invalid()>
-                                {move || markdown_title_invalid().then_some(
+                            <p id=BODY_TITLE_ERROR_ID class="vk-ui-field__error" hidden=move || !title_invalid()>
+                                {move || title_invalid().then_some(
                                     "Sửa tiêu đề cấp 1 đầu tiên để có tối đa 200 ký tự trên một dòng. Hãy bỏ ký tự điều khiển."
                                 )}
                             </p>
                             <div id="submission-body-errors" class="vk-ui-field__error" hidden=move || {
                                 let missing = issues.get();
-                                !missing.body_missing && !(missing.title_missing && format.get() == DocumentFormatDto::Markdown)
+                                !missing.body_missing && !missing.title_missing
                             }>
-                                <Show when=move || format.get() == DocumentFormatDto::Markdown && issues.get().title_missing><p>{MISSING_H1}</p></Show>
+                                <Show when=move || issues.get().title_missing><p>{MISSING_H1}</p></Show>
                                 <Show when=move || issues.get().body_missing><p>{MISSING_BODY}</p></Show>
                             </div>
                             <BodyEditor source=body on_change=on_body_change on_ready=on_body_ready />
@@ -2263,29 +1964,10 @@ fn Editor(draft: Draft) -> impl IntoView {
                                             on_save=Callback::new(move |()| save()) tag_load=tag_load />
                                     }.into_any()}
                                 </div>
-                                <section
-                                    id="editor-format-region"
-                                    class="grid gap-vk-2 min-w-0"
-                                    data-testid="editor-format-region"
-                                    aria-label="Định dạng"
-                                >
-                                    <RadioGroup
-                                        id="editor-format-group"
-                                        legend="Định dạng"
-                                        variant=RadioVariant::Segmented
-                                        options=format_options.clone()
-                                        value=selected_format
-                                        disabled=format_select_disabled
-                                        on_change=Callback::new(move |picked: String| on_format_change.run(Some(picked)))
-                                    />
-                                    {move || conversion_notice.get().map(|text| view! {
-                                        <p data-testid="conversion-notice" role="alert">{text}</p>
-                                    })}
-                                </section>
                                 {view! {
                                     <crate::pages::publication::PublicationPanel work_id=work_id.get_value() session review_pending issues validate show_issues
                                         on_save=Callback::new(move |()| save())
-                                        is_composing=Callback::new(move |()| title_composing.get_value() || body.is_composing()) />
+                                        is_composing=Callback::new(move |()| body.is_composing()) />
                                 }.into_any()}
                             </div>
                             <div
@@ -2296,14 +1978,6 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 hidden=move || panel_tab.get() != EditorPanelTab::Outline
                             >
                                 {move || {
-                                    if format.get() != DocumentFormatDto::Markdown {
-                                        return view! {
-                                            <p class="vk-editor-outline__empty">
-                                                "Thêm tiêu đề bằng H hoặc # để tạo mục lục"
-                                            </p>
-                                        }
-                                        .into_any();
-                                    }
                                     let snapshot = body.outline.get();
                                     if body.state.get() == BodyState::Failed {
                                         view! { <p class="vk-editor-outline__empty">"Không mở được mục lục. Hãy tải lại trang."</p> }.into_any()
@@ -2455,97 +2129,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             attr:data-testid="conflict">
             <p>{move || text_detail(status(), false)}</p>
         </vink_ui::Dialog>
-        <vink_ui::Dialog
-            id="format-convert-dialog"
-            open=Signal::derive(move || convert_preview.with(Option::is_some))
-            title=Signal::derive(move || {
-                match convert_preview.get().map(|p| p.target_format) {
-                    Some(DocumentFormatDto::Markdown) => "Đổi định dạng bản thảo sang Markdown?",
-                    Some(DocumentFormatDto::Default) => "Đổi định dạng bản thảo sang Mặc định?",
-                    None => "Đổi định dạng bản thảo?",
-                }
-                .to_string()
-            })
-            context=Signal::derive(move || {
-                match convert_preview.get().map(|p| p.target_format) {
-                    Some(DocumentFormatDto::Markdown) => {
-                        "Tiêu đề hiện tại sẽ được đưa vào đầu bài bằng dòng # nếu chưa có H1. Thao tác này lưu thẳng bản nháp và bật Live Preview."
-                    }
-                    Some(DocumentFormatDto::Default) => {
-                        "Nếu bài bắt đầu bằng H1, Vink dùng H1 đó cho ô Tiêu đề riêng. Toàn bộ nội dung văn bản giữ nguyên; thao tác này lưu thẳng bản nháp."
-                    }
-                    None => "",
-                }
-                .to_string()
-            })
-            focus_title=true
-            dismiss=vink_ui::DismissPolicy::EscapeOnly
-            on_dismiss=move |_| cancel_conversion()
-            actions=move || view! {
-                <Button
-                    variant=ButtonVariant::Text
-                    id="format-convert-cancel"
-                    state=Signal::derive(move || blocked(converting.get()))
-                    on_press=move |_| cancel_conversion()
-                >
-                    "Hủy"
-                </Button>
-                <Button
-                    variant=ButtonVariant::Filled
-                    id="format-convert-apply"
-                    state=Signal::derive(move || if converting.get() { ActionState::pending("") } else { blocked(convert_preview.with(|p| p.as_ref().is_none_or(ConversionPreview::title_too_long))) })
-                    on_press=move |_| apply_conversion()
-                >
-                    {move || if converting.get() { "Đang đổi…" } else { "Áp dụng" }}
-                </Button>
-            }
-            attr:data-testid="format-convert-dialog"
-        >
-            {move || {
-                convert_preview.get().map(|p| {
-                    let target_name = if p.target_format == DocumentFormatDto::Markdown {
-                        "Markdown (Live Preview)"
-                    } else {
-                        "Mặc định"
-                    };
-                    let title_label = untitled(&p.title);
-                    view! {
-                        <div class="vk-format-preview grid gap-vk-3 [min-inline-size:0]">
-                            <p class="vk-format-preview__target m-0 wrap-anywhere">
-                                <strong>"Đích: "</strong>{target_name}
-                            </p>
-                            <p class="vk-format-preview__title m-0 wrap-anywhere">
-                                <strong>"Tiêu đề sau chuyển đổi: "</strong>{title_label}
-                            </p>
-                            {p.title_too_long().then(|| view! {
-                                <p role="alert">"Tiêu đề sau chuyển đổi dài quá 200 ký tự. Hãy hủy và rút ngắn tiêu đề hoặc H1 mở đầu trước khi đổi định dạng."</p>
-                            })}
-                            <p class="vk-muted">{p.note}</p>
-                            <pre class="vk-format-preview__source">{p.source}</pre>
-                        </div>
-                    }
-                })
-            }}
-        </vink_ui::Dialog>
     }
-}
-
-// Use the browser editing command so replacement remains in native undo history.
-#[cfg(feature = "browser")]
-fn insert_single_line(text: &str) -> bool {
-    use wasm_bindgen::JsCast;
-    let text = text.replace("\r\n", " ").replace(['\r', '\n'], " ");
-    let doc = document();
-    js_sys::Reflect::get(&doc, &"execCommand".into())
-        .ok()
-        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
-        .and_then(|method| {
-            method
-                .call3(&doc, &"insertText".into(), &false.into(), &text.into())
-                .ok()
-        })
-        .and_then(|result| result.as_bool())
-        .unwrap_or(false)
 }
 
 fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {
@@ -2559,85 +2143,6 @@ fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {
             _ => ("vk-editor-outline__item vk-editor-outline__item--sub", 3),
         }
     }
-}
-
-// The observer only adds a measured correction. It never clears and reapplies a
-// style in its own callback, which would repeatedly invalidate its observed box.
-#[cfg(feature = "browser")]
-fn observe_title_overflow(node: NodeRef<html::Textarea>) {
-    use std::{cell::Cell, rc::Rc};
-    use wasm_bindgen::{JsCast, closure::Closure};
-    Effect::new(move |_| {
-        let Some(area) = node.get() else { return };
-        let extra = Rc::new(Cell::new(0));
-        let measure: Rc<dyn Fn()> = Rc::new({
-            let area = area.clone();
-            let extra = extra.clone();
-            move || {
-                let overflow = area.scroll_height() - area.client_height();
-                if overflow > 0 {
-                    let amount = extra.get() + overflow;
-                    extra.set(amount);
-                    let _ = web_sys::HtmlElement::style(&area)
-                        .set_property("--vk-title-overflow", &format!("{amount}px"));
-                }
-            }
-        });
-        let reset: Rc<dyn Fn()> = Rc::new({
-            let area = area.clone();
-            let extra = extra.clone();
-            let measure = measure.clone();
-            move || {
-                if extra.replace(0) != 0 {
-                    let _ =
-                        web_sys::HtmlElement::style(&area).remove_property("--vk-title-overflow");
-                }
-                measure();
-            }
-        });
-        measure();
-        let resize = Closure::<dyn FnMut()>::new({
-            let measure = measure.clone();
-            move || measure()
-        });
-        let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()) else {
-            return;
-        };
-        observer.observe(&area);
-        let input = Closure::<dyn FnMut(web_sys::Event)>::new({
-            let reset = reset.clone();
-            move |_| reset()
-        });
-        let _ = area.add_event_listener_with_callback("input", input.as_ref().unchecked_ref());
-        let fonts = document().fonts();
-        let loaded = Closure::<dyn FnMut(web_sys::Event)>::new({
-            let reset = reset.clone();
-            move |_| reset()
-        });
-        let _ =
-            fonts.add_event_listener_with_callback("loadingdone", loaded.as_ref().unchecked_ref());
-        let window_resize = window_event_listener(leptos::ev::resize, move |_| reset());
-        let cleanup = send_wrapper::SendWrapper::new((
-            area,
-            observer,
-            resize,
-            input,
-            fonts,
-            loaded,
-            window_resize,
-        ));
-        on_cleanup(move || {
-            let (area, observer, _resize, input, fonts, loaded, window_resize) = cleanup.take();
-            observer.disconnect();
-            let _ =
-                area.remove_event_listener_with_callback("input", input.as_ref().unchecked_ref());
-            let _ = fonts.remove_event_listener_with_callback(
-                "loadingdone",
-                loaded.as_ref().unchecked_ref(),
-            );
-            window_resize.remove();
-        });
-    });
 }
 
 fn focus_element_by_id(id: &str) {
@@ -2821,26 +2326,11 @@ fn render_draft_action_icon(icon: DraftActionIcon) -> AnyView {
     .into_any()
 }
 
-/// The draft PUT for exactly this text. A default document sends its separate title trimmed (the
-/// live input keeps what was typed) and the source bytes unchanged; Markdown carries its title in
-/// the leading H1 of the source (#1106).
-fn save_request(
-    format: DocumentFormatDto,
-    expected_version: i64,
-    title: &str,
-    source: &str,
-) -> crate::contract::SaveDraftRequest {
-    let (title, document) = match format {
-        DocumentFormatDto::Default => (
-            Some(title.trim().to_owned()),
-            crate::document::default_document(source),
-        ),
-        DocumentFormatDto::Markdown => (None, crate::document::markdown_document(source)),
-    };
+fn save_request(expected_version: i64, source: &str) -> crate::contract::SaveDraftRequest {
     crate::contract::SaveDraftRequest {
         expected_version,
-        title,
-        document,
+        title: None,
+        document: crate::document::markdown_document(source),
     }
 }
 

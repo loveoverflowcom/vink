@@ -1279,10 +1279,13 @@ async fn discovery_excerpts_stay_bound_to_published_revisions_and_ignore_body_se
         SaveDraft {
             work_id: WorkId::from_uuid(w_poem),
             expected_version: 1,
-            title: Some("Bản nháp riêng tư".into()),
-            document: Document::new(DocumentFormat::Default, "Nội dung nháp chưa công khai")
-                .unwrap()
-                .to_data(),
+            title: None,
+            document: Document::new(
+                DocumentFormat::Markdown,
+                "# Bản nháp riêng tư\n\nNội dung nháp chưa công khai",
+            )
+            .unwrap()
+            .to_data(),
         },
     )
     .await

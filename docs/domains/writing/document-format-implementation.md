@@ -1,27 +1,15 @@
-# Registry triển khai — Document canonical (#255) và title theo định dạng (#263)
-
-Kiến trúc và kế hoạch lịch sử bất biến: [document-source-format.md](document-source-format.md).
-Title authority: [editor-title-authority.md](title-authority.md).
+# Nguồn tác phẩm · #1141
 
 ## 1. Mức triển khai
 
-| Thành phần | Vị trí | Mức | Ghi chú |
-| --- | --- | --- | --- |
-| Document `{format, source}`, `Title`, `TitledDocument` | `services/vink-app/src/domain/document.rs` | `core` | Một shape, không version; `asciidoc` = `DeferredFormat`. |
-| Tên Markdown, nhãn tự suy và đổi tên (CommonMark lõi, `pulldown-cmark` không extension) | `packages/markdown-text` (`leading_h1_projection`, nhân chứng r2 `first_h1_projection`, `name`), kiểm corpus tại `services/vink-app/src/domain/document/markdown.rs` | `core` | Corpus `tests/fixtures/title-authority/{markdown,names,rename}.json` (30/29/16 ca) chạy thật. Quy tắc #1106 là đề xuất `@r3` `PENDING`. |
-| Nhãn đã lưu | `working_drafts.label`, migration `20270103110600_draft_label` | `persistence-api` | Ghi cùng CAS với title/document; `NULL` = hàng trước #1106. Khóa `desk_title_key` = tên → nhãn → “Bản nháp mới”. |
-| Một content hash | `services/vink-app/src/domain/revision.rs` | `core` | `vink-document-content`; golden vector Python. |
-| Save/CAS, capture snapshot, đọc public và gửi duyệt | `application/`, `persistence/{postgres,publication,discovery}.rs` | `persistence-api` | Title vật chất hóa trong cùng UPDATE với `document`. Cả hai format đi qua luồng kiểm duyệt revision. |
-| Migration cutover + backout chính xác | `migrations/20261122000000_canonical_document.sql`, `migrations-rollback/…down.sql` | `persistence-api` | Fail-closed khi còn revision cũ (lịch sử bất biến). |
-| HTTP API v1 | `http/contract.rs`, `contracts/http/v1/` | `persistence-api` | `POST /api/v1/drafts` nhận body JSON tùy chọn `{format}` (`default` \| `markdown`, vắng/rỗng = `default`); `title` bắt buộc cho `default`; Markdown bỏ trường hoặc gửi `null`, từ chối chuỗi client. |
-| Web Bàn viết/Reader/kiểm duyệt/IDB | `apps/vink-web/src/{contract,document}.rs`, `pages/{desk,mod,moderation}.rs`, `public_persistence.rs`, `public-cache/indexeddb.js` | `web` | Cùng pipeline đọc Mặc định/Markdown trên Reader và snapshot kiểm duyệt. [#475](editor-layout.md) bỏ hộp thoại xem trước bản nháp, giữ xem trước khi đổi định dạng. Bàn viết gửi buffer nguyên văn và từ chối mở nháp chứa CR vì CodeMirror đổi line ending. Validator envelope nhận cả hai format, gate IndexedDB tắt. |
-| Markdown Live Preview / Outline / Picker | #256/#257/#262 (`apps/vink-web/editor/src/{editor,markdown}.ts`, `apps/vink-web/src/{editor,pages/desk}.rs`) | `web` | Live Preview dùng Lezer cho CommonMark lõi, đối chiếu 30 ca `markdown.json` với parser Rust. [Phạm vi kiểm chứng Editor](#4-kiểm-chứng-editor-markdown). CMP: `NOT_IMPLEMENTED`. |
+Hướng sản phẩm `PRODUCT_DIRECTION_CONFIRMED`. [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) và r3 `PENDING`, r2 `ACCEPTED`.
+[Quy tắc tên](title-authority.md) và [LayoutSpec](format-picker-design.md).
 
-Đã xóa: `domain/source.rs` (`DocumentSource`, `StoredDocument`, `EffectiveFormat::LegacyDefault`,
-`LineEnding`, `LegacyLossSummary`, `FormatCapability`), `ContentHash::of_source_v2`,
-`RevisionContentV2`, `SCHEMA_VERSION`, `BlockData`, Web `DocumentSourceDto`/`StoredDocumentDto`/
-`read_document_envelope`/`format_capabilities`/`text_to_document`/`document_to_text`,
-`tests/postgres/document_source_compat.rs`, fixture `legacy-v1.json` (thay bằng `default.json`).
+- App (`core`, `persistence-api`) tạo nháp rỗng, chỉ lưu Markdown qua CAS. H1 mở đầu, nhãn và phiên bản cập nhật cùng nguồn. Không đổi hàm băm.
+- CHOICE-01 B giữ dữ liệu tại chỗ vì chưa kiểm kê DB thật. Mở nháp literal chỉ tạo bản Markdown trong bộ nhớ, escape tên và thân. Chỉ PUT thành công mới thay nháp. Chụp mới dùng cùng phép chiếu. Không chuyển lại Markdown. Không cập nhật revision, kiểm duyệt, URL hoặc cache lịch sử.
+- Khi chuyển không an toàn, giữ hàng gốc, kiểm tra giới hạn sau escape và tên đối chiếu trước khi cho ghi. Khôi phục từ nguồn gốc bằng bản sửa bộ chuyển rồi mở lại. Khi mất ACK, giữ buffer và đối chiếu version trước khi thử lại. Xung đột cần quyết định của tác giả.
+- Web (`web`) mở trực tiếp EditorView, giữ thanh định dạng, Live Preview và mục lục. CMP (`cmp`) đọc nguồn công khai trong RAM qua ReaderDecoder, chưa có trình soạn. Chỉ giữ cách đọc Default cho dữ liệu cũ.
+- Bằng chứng hiện hành và giới hạn theo SHA trong PR liên kết với [#1141](https://github.com/loveoverflowcom/vink/issues/1141). Các phép đo dưới đây thuộc phạm vi lịch sử của từng PR.
 
 ## 2. Pipeline đọc Web
 

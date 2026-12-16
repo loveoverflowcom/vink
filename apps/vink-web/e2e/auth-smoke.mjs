@@ -31,7 +31,7 @@ const PANEL_TEXT = `(document.querySelector('.vk-account')?.textContent ?? '')`;
 const PEN_NAME_A = 'Nguyễn Thị Ánh';
 const PEN_NAME_B = 'Bút danh thứ hai';
 const TITLE_A = 'Auth Web — bản nháp của người thứ nhất';
-const BODY_A = 'Dòng đầu viết sau khi đăng nhập,\n  dòng thụt vào còn nguyên dấu: ỹ ỷ ữ ợ Đ đ.';
+const BODY_A = '# ' + TITLE_A + '\n\nDòng đầu viết sau khi đăng nhập,\n  dòng thụt vào còn nguyên dấu: ỹ ỷ ữ ợ Đ đ.';
 const UNSAVED = '\n\nKhổ chưa lưu khi phiên kết thúc.';
 const UNSAVED_LINE = 'Khổ chưa lưu khi phiên kết thúc.';
 
@@ -539,12 +539,11 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.click('#create-draft');
   await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft editor');
   const workA = await page.eval(`location.pathname.split('/').pop()`);
-  await fill(page, '#draft-title', TITLE_A);
   await page.typeInBody(BODY_A);
   await page.click('#save');
   await page.waitStatus('saved', 'first save');
   await page.reload();
-  await page.waitFor(`${EDITOR_READY} && ${q('#draft-title')}.value === ${JSON.stringify(TITLE_A)}`, 'draft read again');
+  await page.waitFor(`${EDITOR_READY}`, 'draft read again');
   check((await page.body()) === BODY_A, 'the draft is created, saved and read again with lines and marks intact');
   const stored = await page.draft(workA);
   check(storedText(stored) === BODY_A && stored.title === TITLE_A, `the App stored it for this principal${storedText(stored) === BODY_A ? '' : `: ${JSON.stringify(stored)}`}`);
@@ -617,7 +616,7 @@ export async function authWeb(page, { args, check, openPage }) {
   check(await desk.eval('(async () => (await indexedDB.databases()).length === 0)()'),
     "switching A to B and releasing A's late reply creates no IndexedDB database on this origin");
   await gate.disable();
-  await page.waitFor(`!document.body.textContent.includes(${JSON.stringify(UNSAVED_LINE)}) && !${q('#draft-title')}?.value`, "A's editor let go of A's text");
+  await page.waitFor(`!document.body.textContent.includes(${JSON.stringify(UNSAVED_LINE)}) && !document.body.textContent.includes(${JSON.stringify(TITLE_A)})`, "A's editor let go of A's text");
   check(await page.eval(`!document.body.textContent.includes('Dòng đầu viết sau khi đăng nhập') && !document.body.textContent.includes(${JSON.stringify(TITLE_A)})`), "the editor tab holds none of A's title or text once B is confirmed");
   const foreign = await page.eval(`fetch('/api/v1/drafts/${workA}').then((r) => r.status)`);
   check(foreign === 404, "the App answers 404 for A's draft to B");

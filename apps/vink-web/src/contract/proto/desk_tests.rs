@@ -71,33 +71,21 @@ fn draft_reads_and_writes_match_the_provider() {
     };
     let draft: Draft = twin("draft.get");
     // Blank lines and stanza indentation are the exact source text (AC-02).
-    assert!(draft.document.source.contains("\n\n\n    "));
+    assert!(draft.document.source.contains("\n\n\n&#32;"));
     let _: DraftList = twin("drafts.page");
     let _: SavedDraft = twin("draft.save.response");
     let request: SaveDraftRequest = json("draft.save.request.json");
     encodes("draft.save.request.pb", &request);
-    encodes(
-        "draft.create.request.pb",
-        &CreateDraftRequest {
-            format: Some(DocumentFormatDto::Markdown),
-        },
-    );
-    // The default format is the empty message, which an empty JSON body also means.
-    assert!(
-        CreateDraftRequest { format: None }
-            .to_proto()
-            .encode_to_vec()
-            .is_empty()
-    );
+    encodes("draft.create.request.pb", &CreateDraftRequest {});
     // NFC and NFD Vietnamese, blank lines and indentation survive byte for byte.
     let source = "Phố cũ mưa giăng,\n\n\n    Mưa\u{0300} rơi \u{1EF9} — e\u{0301}m.\n";
     encodes(
         "draft.save.unicode.request.pb",
         &SaveDraftRequest {
             expected_version: 7,
-            title: Some("Khổ thơ — Mưa".into()),
+            title: None,
             document: crate::contract::DocumentDto {
-                format: DocumentFormatDto::Default,
+                format: DocumentFormatDto::Markdown,
                 source: source.into(),
             },
         },
@@ -400,7 +388,7 @@ fn publication_reads_match_the_provider() {
     };
     assert_eq!(
         work.document.source,
-        "Phố cũ mưa giăng sợi mỏng,\n\n    mái ngói rêu xanh.\n"
+        "# Mưa trên phố cũ\n\nPhố cũ mưa giăng sợi mỏng,\nmái ngói rêu xanh.\n\nThơ.\n"
     );
     assert!(work.author.as_ref().is_some_and(|a| a.is_linked()));
     assert!(matches!(

@@ -110,14 +110,6 @@ impl EditorSession {
         Some(ticket)
     }
 
-    /// An explicit conversion submits a different document after the author reviews it.
-    pub fn begin_format_conversion(&mut self) -> Option<SaveTicket> {
-        if self.failure == Some(Failure::InvalidTitle) {
-            self.failure = None;
-        }
-        self.begin_save()
-    }
-
     pub fn save_succeeded(&mut self, ticket: SaveTicket, new_version: i64) {
         if self.in_flight != Some(ticket) {
             return;
@@ -270,12 +262,6 @@ impl DraftSession {
             text: EditorSession::loaded(version),
             tags: None,
         }
-    }
-
-    pub fn can_convert(&self) -> bool {
-        self.in_flight().is_empty()
-            && !matches!(self.text.status(), SaveStatus::Conflict { .. })
-            && !matches!(self.tag_status(), Some(TagStatus::Conflict { .. }))
     }
 
     fn tags_unsaved(&self) -> bool {
@@ -1058,10 +1044,6 @@ mod tests {
             SaveStatus::Failed(Failure::InvalidTitle)
         );
         assert!(draft.begin_leave_save().is_none());
-        let mut converting = draft.text.clone();
-        let conversion = converting.begin_format_conversion().unwrap();
-        assert_eq!(conversion.expected_version, sent.expected_version);
-        assert!(converting.begin_format_conversion().is_none());
         draft.text.edited();
         let corrected = draft.begin_manual_save().unwrap().text.unwrap();
         assert_eq!(corrected.expected_version, sent.expected_version);

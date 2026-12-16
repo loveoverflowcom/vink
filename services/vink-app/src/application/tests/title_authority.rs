@@ -58,7 +58,7 @@ fn assert_revision(
 }
 
 #[tokio::test]
-async fn default_title_authority_corpus() {
+async fn legacy_default_read_and_refusal_corpus() {
     let cases: Vec<DefaultCase> = serde_json::from_str(include_str!(
         "../../../tests/fixtures/title-authority/default.json"
     ))
@@ -83,27 +83,29 @@ async fn default_title_authority_corpus() {
             .save_draft(
                 Some(actor()),
                 SaveDraft {
-                    title: Some(case.title),
+                    title: Some(case.title.clone()),
                     document: document.clone(),
                     ..command()
                 },
             )
             .await;
-        let saves = vink.store().saves.lock().unwrap();
+        assert!(matches!(
+            result,
+            Err(DraftError::Invalid(InvalidInput::Document(_)))
+        ));
+        assert!(vink.store().saves.lock().unwrap().is_empty());
+        let title = crate::domain::document::Title::parse(&case.title);
         if let Some(error) = case.expected_error {
-            assert_eq!(
-                result,
-                Err(DraftError::Invalid(InvalidInput::Title(title_error(
-                    &error
-                )))),
-                "{}",
-                case.id
-            );
-            assert!(saves.is_empty(), "{} must not write", case.id);
+            assert_eq!(title.unwrap_err(), title_error(&error));
             continue;
         }
-        assert!(result.is_ok(), "{}: {result:?}", case.id);
-        let saved = &saves[0];
+        let saved = &ObservedSave {
+            owner: actor(),
+            work_id: work(),
+            expected_version: 1,
+            title: title.unwrap().as_str().into(),
+            document: document.clone(),
+        };
         let expected_title = case.expected_title.expect("successful case needs a title");
         assert_eq!(saved.title, expected_title, "{}", case.id);
         // The body is literal and byte-identical: no Markdown sniffing, no NFC, no CRLF folding.

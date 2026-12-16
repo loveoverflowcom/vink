@@ -1,5 +1,7 @@
 # Tên tác phẩm theo định dạng — #263, #1106
 
+**#1141** chỉ ghi Markdown theo [r4 đang chờ ký](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml). Tên riêng của nháp cũ trở thành H1 đã escape. Default chỉ còn là nhân chứng lịch sử.
+
 [Issue #263](https://github.com/loveoverflowcom/vink/issues/263) sở hữu extraction/metadata của
 title; [#255](https://github.com/loveoverflowcom/vink/issues/255) sở hữu document canonical
 `{format, source}` và hash ([kiến trúc](document-source-format.md)). Title authority nối domain → application → PostgreSQL → HTTP API v1. Web Bàn viết soạn cả
@@ -57,7 +59,7 @@ bằng chứng đã đặt tên.
   consumer đọc được snapshot không tên.
 - **AsciiDoc:** vẫn `DEFERRED`. Không có quy tắc suy tên thay thế.
 
-## Quyết định sản phẩm và hiện trạng
+## Lịch sử #263 trước khi áp dụng #1141
 
 Nguồn chốt: issue #263, lời chủ sản phẩm ngày 16/11/2026:
 “Default thì cần có tên riêng và body. .md thì không”. Các quy tắc sau là
@@ -110,7 +112,7 @@ cũng chỉ là lớp phủ UI với cùng ràng buộc; PR 2 của #1106 thay c
   và [`rename.json`](../../../services/vink-app/tests/fixtures/title-authority/rename.json)
   (16 ca đặt và bỏ tên, oracle chung cho Editor ở PR 2).
 
-## Hiện trạng tích hợp
+## Tích hợp lịch sử #263
 
 | Owner/caller | Hiện trạng sau #255/#263 | Bằng chứng |
 | --- | --- | --- |

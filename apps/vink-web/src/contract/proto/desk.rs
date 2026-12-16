@@ -124,9 +124,7 @@ impl WireDecode for SavedDraft {
 impl WireEncode for CreateDraftRequest {
     type Proto = writing_pb::CreateDraftRequest;
     fn to_proto(&self) -> Self::Proto {
-        writing_pb::CreateDraftRequest {
-            format: self.format.map(|format| format.as_str().to_owned()),
-        }
+        writing_pb::CreateDraftRequest {}
     }
 }
 

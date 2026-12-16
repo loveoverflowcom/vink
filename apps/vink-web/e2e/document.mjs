@@ -17,3 +17,18 @@ export function paragraphs(document) {
   if (lines.length) blocks.push({ lines });
   return blocks;
 }
+
+export function withHeading(document, title) {
+  if (document.format !== 'markdown' || !document.source.startsWith('# ')) throw new Error('Expected an opening ATX heading');
+  return { ...document, source: document.source.replace(/^# [^\n]*/, () => '# ' + title) };
+}
+
+// These fixtures use a single opening ATX title. Edit the real buffer as one undoable change.
+export async function replaceHeading(page, title) {
+  await page.eval(`(() => {
+    const view = document.querySelector('.cm-content').cmTile.root.view;
+    const line = view.state.doc.line(1);
+    view.dispatch({changes: {from: 0, to: line.text.startsWith('# ') ? line.to : 0,
+      insert: '# ' + ${JSON.stringify(title)} + (line.text.startsWith('# ') ? '' : '\\n\\n')}});
+  })()`);
+}

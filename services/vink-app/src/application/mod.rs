@@ -88,7 +88,7 @@ pub struct PublicWorkSummary {
 }
 
 /// Untrusted save input. Only `save_draft` turns its raw fields into a [`DraftChange`].
-/// `title` is required for `default` documents and refused for `markdown` ones (#263).
+/// Only Markdown is writable. Any separate title is rejected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveDraft {
     pub work_id: WorkId,
@@ -228,20 +228,8 @@ where
         &self,
         actor: Option<PrincipalId>,
     ) -> Result<WorkingDraft, DraftError> {
-        self.create_draft_with_format(actor, DocumentFormat::Default)
-            .await
-    }
-
-    pub async fn create_draft_with_format(
-        &self,
-        actor: Option<PrincipalId>,
-        format: DocumentFormat,
-    ) -> Result<WorkingDraft, DraftError> {
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
-        Ok(self
-            .store
-            .create_draft(owner, WorkId::generate(), format)
-            .await?)
+        Ok(self.store.create_draft(owner, WorkId::generate()).await?)
     }
 
     pub async fn load_draft(
@@ -266,6 +254,12 @@ where
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
         let expected =
             DraftVersion::new(command.expected_version).ok_or(InvalidInput::ExpectedVersion)?;
+        if command.document.format != DocumentFormat::Markdown.as_str() {
+            return Err(InvalidInput::Document(DocumentError::UnsupportedFormat(
+                command.document.format,
+            ))
+            .into());
+        }
         let document = Document::parse(command.document).map_err(InvalidInput::from)?;
         let content = TitledDocument::author(document, command.title.as_deref())
             .map_err(InvalidInput::from)?;

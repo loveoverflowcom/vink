@@ -41,12 +41,7 @@ impl DraftStore for RecordingStore {
         panic!("save must not list drafts")
     }
 
-    async fn create_draft(
-        &self,
-        _: PrincipalId,
-        _: WorkId,
-        _: crate::domain::document::DocumentFormat,
-    ) -> Result<WorkingDraft, StoreError> {
+    async fn create_draft(&self, _: PrincipalId, _: WorkId) -> Result<WorkingDraft, StoreError> {
         panic!("save must not create a draft or revision")
     }
 
@@ -97,8 +92,8 @@ fn command() -> SaveDraft {
     SaveDraft {
         work_id: work(),
         expected_version: 1,
-        title: Some("  Vie\u{0323}\u{0302}t Đ/đ  ".into()),
-        document: data("default", BODY),
+        title: None,
+        document: data("markdown", &format!("# Vie\u{0323}\u{0302}t Đ/đ\n\n{BODY}")),
     }
 }
 
@@ -127,7 +122,7 @@ async fn save_passes_one_validated_change_to_the_store() {
             work_id: work(),
             expected_version: 1,
             title: "Việt Đ/đ".into(),
-            document: data("default", BODY),
+            document: data("markdown", &format!("# Vie\u{0323}\u{0302}t Đ/đ\n\n{BODY}")),
         }]
     );
 }
@@ -182,19 +177,6 @@ async fn markdown_title_is_derived_by_the_server_and_never_written_by_the_client
             )))
         );
     }
-    assert_eq!(
-        vink.save_draft(
-            Some(actor()),
-            SaveDraft {
-                title: None,
-                ..command()
-            }
-        )
-        .await,
-        Err(DraftError::Invalid(InvalidInput::TitleAuthority(
-            TitleAuthorityError::MissingTitle
-        )))
-    );
     // An overlong first H1 is refused, not truncated; the editor keeps the source.
     assert_eq!(
         vink.save_draft(
@@ -225,29 +207,25 @@ async fn invalid_raw_input_never_reaches_the_store() {
         cases.push((input, InvalidInput::ExpectedVersion));
     }
     for (raw, error) in [
-        ("a\nb".into(), TitleError::ForbiddenCharacter),
-        ("ư".repeat(MAX_TITLE_CHARS + 1), TitleError::TooLong),
-    ] {
-        let mut input = command();
-        input.title = Some(raw);
-        cases.push((input, InvalidInput::Title(error)));
-    }
-    for (raw, error) in [
         (
-            data("default", "Đêm\nxuống\u{0}"),
+            data("markdown", "Đêm\nxuống\u{0}"),
             DocumentError::ForbiddenCharacter { line: 1 },
         ),
         (
-            data("default", &"ư".repeat(MAX_DOCUMENT_CHARS + 1)),
+            data("markdown", &"ư".repeat(MAX_DOCUMENT_CHARS + 1)),
             DocumentError::TooLong,
         ),
         (
-            data("default", &" ".repeat(MAX_SOURCE_BYTES + 1)),
+            data("markdown", &" ".repeat(MAX_SOURCE_BYTES + 1)),
             DocumentError::TooManyBytes,
         ),
         (
+            data("default", "# Mưa"),
+            DocumentError::UnsupportedFormat("default".into()),
+        ),
+        (
             data("asciidoc", "= Tên"),
-            DocumentError::DeferredFormat("asciidoc".into()),
+            DocumentError::UnsupportedFormat("asciidoc".into()),
         ),
         (
             // The untrusted wire shape deserializes successfully; that does not validate it.
@@ -295,8 +273,8 @@ async fn authentication_and_validation_precedence_are_unchanged() {
     input.document.format = "default".into();
     assert_eq!(
         vink.save_draft(Some(actor()), input).await,
-        Err(DraftError::Invalid(InvalidInput::Title(
-            TitleError::ForbiddenCharacter
+        Err(DraftError::Invalid(InvalidInput::Document(
+            DocumentError::UnsupportedFormat("default".into())
         )))
     );
     assert!(vink.store().saves.lock().unwrap().is_empty());

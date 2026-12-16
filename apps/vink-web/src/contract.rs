@@ -213,15 +213,12 @@ pub struct Draft {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CreateDraftRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub format: Option<DocumentFormatDto>,
-}
+pub struct CreateDraftRequest {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveDraftRequest {
     pub expected_version: i64,
-    /// The separate title of a `default` document; absent for `markdown` (#263).
+    /// Always absent for Markdown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub document: DocumentDto,

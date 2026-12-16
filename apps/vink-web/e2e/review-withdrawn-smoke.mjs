@@ -10,6 +10,7 @@ import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 
 const TITLE = 'O-17 [Mẫu] Bài thơ sẽ bị gỡ';
 const LINE = 'Dòng thơ chỉ có trong bản sẽ bị gỡ.';
+const SOURCE = '# ' + TITLE + '\n\n' + LINE;
 const COMMENT = 'O-17 [Mẫu] Nhận xét đã duyệt vẫn ở lại sau khi bản bị gỡ.';
 const NOTICE = 'Bản này đã bị gỡ sau khi kiểm duyệt.';
 const publicationMetadata = /<meta[^>]+(?:property|name)="(?:og:[^"]+|twitter:[^"]+|description)"|<script[^>]+type="application\/ld\+json"|<link[^>]+rel="canonical"/;
@@ -52,7 +53,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const draft = await post(author, '/api/v1/drafts');
   check(draft.status === 201, 'the author creates a draft');
   const work = draft.body.work_id;
-  const saved = await api(author, `/api/v1/drafts/${work}`, { method: 'PUT', body: JSON.stringify({ expected_version: draft.body.version, title: TITLE, document: { format: draft.body.document.format, source: LINE } }) });
+  const saved = await api(author, `/api/v1/drafts/${work}`, { method: 'PUT', body: JSON.stringify({ expected_version: draft.body.version, document: { format: 'markdown', source: SOURCE } }) });
   check(saved.status === 200, 'the author saves the draft');
   const tags = await api(author, `/api/v1/drafts/${work}/tags`);
   const snapshot = await post(author, `/api/v1/works/${work}/snapshots`, { command_key: `o17-snapshot-${work}`, expected_draft_version: saved.body.version, expected_metadata_version: tags.body.version });
@@ -67,7 +68,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const queued = queue.body.find((c) => c.work_id === work && c.revision_id === revision);
   check(queued?.origin === 'automation_paused', 'a paused submission waits in the human queue');
   const detail = await api(staff, `/api/v1/staff/moderation/works/cases/${queued.id}`);
-  check(detail.status === 200 && detail.body.document.source === LINE, 'the reviewer reads the exact submitted snapshot');
+  check(detail.status === 200 && detail.body.document.source === SOURCE, 'the reviewer reads the exact submitted snapshot');
   const casePath = `/api/v1/moderation/works/cases/${queued.id}`;
   const denied = await post(author, casePath + '/claim', { expected_version: detail.body.version });
   check([403, 404].includes(denied.status), 'the author cannot claim their own review case');

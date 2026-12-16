@@ -9,9 +9,9 @@
 // Input.dispatchKeyEvent, which is programmatic input, not a real OS IME or keyboard layout. One
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
-import { openPanel, previewFormat } from './editor-panel.mjs';
+import { openPanel } from './editor-panel.mjs';
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
-import { DESK_FORMAT_LABEL, draftCreateFormat, wakeDesk } from './desk-lifecycle.mjs';
+import { DIRECT_WRITE, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -102,13 +102,12 @@ const INDENTED_LINE = '    đã theo mưa về rất lâu.';
 const DRAFT_ONLY_LINE = 'Khổ đang viết dở — chưa công khai.';
 
 const TITLE = 'Thử nghiệm Bàn viết — Những ngày mưa ở khuỷu đường cũ, nơi người trở về vẫn nhớ tiếng Việt và những khổ thơ còn đang viết dở';
-const BODY = 'Sáng nay trời đổ mưa rào,\n  ngõ nhỏ ướt mềm từng viên gạch cũ.\n\nNgười về có nhớ hay sao —\nỹ ỷ ữ ợ Đ đ.';
+const BODY = '# ' + TITLE + '\n\nSáng nay trời đổ mưa rào,\n  ngõ nhỏ ướt mềm từng viên gạch cũ.\n\nNgười về có nhớ hay sao —\nỹ ỷ ữ ợ Đ đ.';
 const TAIL = ' (sửa tiếp)';
 const STANZA = '\n\nKhổ mới chưa lưu,\n  dòng thụt vào,\nlời cuối ở đây.';
 const LAST_LINE = 'lời cuối ở đây.';
 
 // CodeMirror renders one `.cm-line` per line of the document (all of it, for texts this short).
-const BODY_TEXT = `[...document.querySelectorAll('[data-testid=editor-body] .cm-line')].map((l) => l.textContent).join('\\n')`;
 const EDITOR_READY = `document.querySelector('[data-testid=editor-body] .cm-content[contenteditable=true]')`;
 const LIGHT_SYSTEM = { name: 'prefers-color-scheme', value: 'light' };
 const CTRL = 2;
@@ -946,7 +945,7 @@ class Page {
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
-          paper: geometry('.vk-editor-paper'), title: geometry('#draft-title'), body: geometry('[data-testid=editor-body]'), firstLine: geometry('.cm-line'),
+          paper: geometry('.vk-editor-paper'), body: geometry('[data-testid=editor-body]'), firstLine: geometry('.cm-line'),
           fonts: { ui: document.fonts.check('16px "Be Vietnam Pro"'), reading: document.fonts.check('16px Literata') },
           colors: Object.fromEntries(['.vk-ui-scaffold','.vk-editor-paper','#editor-toolbar','[data-testid=save-status]','#editor-work-actions-toggle'].flatMap(selector => {
             const el=document.querySelector(selector); if (!el) return []; const s=getComputedStyle(el); return [[selector,{color:s.color,background:s.backgroundColor}]];
@@ -1087,7 +1086,7 @@ class Page {
     // Direct DOM focus can leave Chrome's transient caret at zero while CodeMirror is
     // restoring its selection, racing the next synthetic key only a millisecond later.
     if (!await this.eval(`document.activeElement?.classList.contains('cm-content')`)) {
-      await this.eval(`(document.querySelector('#draft-title') ?? document.querySelector('#editor-work-actions-toggle'))?.focus()`);
+      await this.eval(`(document.querySelector('#md-link'))?.focus()`);
       await this.tabToBody();
     }
     await this.key(this.mac ? 'ArrowDown' : 'End', this.mod);
@@ -1105,7 +1104,7 @@ class Page {
   }
 
   body() {
-    return this.eval(BODY_TEXT);
+    return this.eval("document.querySelector('.cm-content').cmTile.root.view.state.doc.toString()");
   }
 
   status() {
@@ -1188,7 +1187,6 @@ class DraftGate {
     this.getURLs = new Map();
     this.requests = [];
     this.posts = [];
-    this.lastPostFormat = null;
     this.postCount = 0;
     this.dropAck = false;
     this.droppedStatus = null;
@@ -1217,7 +1215,6 @@ class DraftGate {
     } else if (request.method === 'POST') {
       this.postCount++;
       this.posts.push(requestId);
-      this.lastPostFormat = draftCreateFormat(request);
     } else {
       this.getURLs.set(requestId, request.url);
       this.requests.push(request.url);
@@ -1877,7 +1874,7 @@ async function serverHtml() {
   const reader = await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
   const html = await reader.text();
   check(reader.status === 200, 'reader responds 200');
-  check(html.includes(PUBLISHED_LINE) && html.includes(INDENTED_LINE), 'reader HTML contains the published text');
+  check(html.includes(PUBLISHED_LINE) && html.replaceAll('<!>', '').includes(INDENTED_LINE), 'reader HTML contains the published text');
   const canonicalTag = html.match(/<link\b(?=[^>]*\brel="canonical")[^>]*>/)?.[0];
   check(canonicalTag?.includes(`href="${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && html.includes('<title>[Mẫu] Mưa trên phố cũ — Vink</title>') && html.includes('name="description" content="Phố cũ mưa giăng sợi mỏng,"'), 'reader HTML has exact title, description and canonical link');
   check(!html.includes(DRAFT_ONLY_LINE), 'reader HTML and hydration payload exclude the private draft');
@@ -1905,7 +1902,7 @@ async function serverHtml() {
   const privateTitle = 'Tiêu đề riêng sau khi sửa nháp — kiểm tra privacy';
   const updated = await fetch(`${args.base}/api/v1/drafts/${SAMPLE_WORK}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: args.base },
-    body: JSON.stringify({ expected_version: draft.version, title: privateTitle, document: defaultDocument(DRAFT_ONLY_LINE) }),
+    body: JSON.stringify({ expected_version: draft.version, document: {format:'markdown', source:'# '+privateTitle+'\n\n'+DRAFT_ONLY_LINE} }),
   });
   check(updated.status === 200, 'a private sample draft is really saved in the scratch PostgreSQL database');
   const publicAfter = await (await fetch(`${args.base}/api/v1/works/${SAMPLE_WORK}/publication`)).json();
@@ -2210,7 +2207,7 @@ async function brandAssets(page) {
 
 async function textContrast(page, theme, surface = 'shell', targets) {
   const selectors = targets ?? (surface.startsWith('editor-') ? (() => {
-    const list = ['.vk-editor-heading__back', '[data-testid=save-status]', '#editor-work-actions-toggle', '#work-options-toggle', '#draft-title', '#editor-body-label', '#editor-body-hint', '[data-testid=editor-body]'];
+    const list = ['.vk-editor-heading__back', '[data-testid=save-status]', '#editor-work-actions-toggle', '#work-options-toggle', '#editor-body-label', '#editor-body-hint', '[data-testid=editor-body]'];
     if (surface === 'editor-dirty' || surface === 'editor-saving' || surface === 'editor-failed') list.push('#save');
     if (surface === 'editor-conflict') list.push('#save-recovery-jump');
     return list;
@@ -2221,7 +2218,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
     'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
-    reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-work-byline', '#reader-header .vk-ui-type-caption', '.vk-reader .vk-document[data-format="default"] p'],
+    reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-work-byline', '#reader-header .vk-ui-type-caption', '.vk-reader .vk-document[data-format="markdown"] p'],
     me: ['#account-settings-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
   const pairs = await page.eval(`(() => {
@@ -3324,7 +3321,7 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   await page.waitFor(`${selected} === ${JSON.stringify(LAST_LINE)}`, 'selection after modal rail traversal');
   await page.eval(`(() => { const content = document.querySelector('.cm-content'); content.blur(); content.focus(); })()`);
   check((await page.eval(selected)) === LAST_LINE, 'native content focus immediately restores the CodeMirror selection');
-  check(await page.eval(view) && (await page.eval(selected)) === LAST_LINE && (await page.body()) === written && (await page.status()) === 'unsaved' && (await page.eval(`document.querySelector('textarea[name=title]').value`)) === TITLE, 'rail changes preserve EditorView, selection, text and dirty state');
+  check(await page.eval(view) && (await page.eval(selected)) === LAST_LINE && (await page.body()) === written && (await page.status()) === 'unsaved' && written.startsWith('# ' + TITLE + '\n'), 'rail changes preserve EditorView, selection, text and dirty state');
 
   const focusedSelection = `document.activeElement?.matches('.cm-content') && ${selected} === ${JSON.stringify(LAST_LINE)}`;
   const selectionAfterEscape = `!document.querySelector('[data-testid=leave-editor]').open && ${focusedSelection}`;
@@ -3761,9 +3758,9 @@ async function draftDashboard(page) {
   await page.key('Enter');
   await page.waitFor(`document.activeElement.id==='draft-search'`, 'keyboard opens the search dock');
   check(await page.eval(`document.querySelector('#draft-search').placeholder==='Tìm theo tên' &&
-    ['#draft-sort','#create-draft-format','#create-draft'].every(s => document.querySelector(s).checkVisibility()) &&
+    ['#draft-sort','#create-draft'].every(s => document.querySelector(s).checkVisibility()) &&
     document.querySelector('#close-draft-search').getAttribute('aria-controls') === 'desk-search-form'`),
-    '#531 open dock retains sort, format and create');
+    '#531 open dock retains sort and create');
   await page.viewport(390);
   const { nodes: deskAX } = await page.send('Accessibility.getFullAXTree');
   check(deskAX.some(node=>node.role?.value==='searchbox' && node.name?.value==='Tìm tác phẩm'), 'searchbox retains its native label');
@@ -3819,40 +3816,32 @@ async function draftDashboard(page) {
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
     await page.capture(`desk-long-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
-      const ids = ['open-draft-search', 'create-draft-format', 'create-draft', 'draft-sort', 'draft-status'];
-      const [search, format, create, sort, statusFilter] = ids.map(id => document.getElementById(id));
-      const rects = [search, format, create, sort, statusFilter].map(control => control.getBoundingClientRect());
-      const label = format.labels[0];
-      const labelBox = label.getBoundingClientRect();
-      const [searchBox, formatBox, createBox] = rects;
+      const ids = ['open-draft-search', 'create-draft', 'draft-sort', 'draft-status'];
+      const [search, create, sort, statusFilter] = ids.map(id => document.getElementById(id));
+      const rects = [search, create, sort, statusFilter].map(control => control.getBoundingClientRect());
+      const [searchBox, createBox] = rects;
       const centerY = box => (box.top + box.bottom) / 2;
       const aligned = box => Math.abs(centerY(box) - centerY(searchBox)) <= 1;
-      const createAligned = Math.abs(centerY(formatBox) - centerY(createBox)) <= 1;
       const heading = document.querySelector('#heading').getBoundingClientRect();
       const standard = ${scale} === 100;
       const searchStyle = getComputedStyle(search);
       const title = document.querySelector('#desk-title').getBoundingClientRect();
       const lock = document.querySelector('.vk-desk-heading__privacy').getBoundingClientRect();
       return rects.every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
-        label.textContent.trim().startsWith('Định dạng bản thảo') && labelBox.width <= 1 && labelBox.height <= 1 &&
-        getComputedStyle(label).display !== 'none' && format.tagName === 'SELECT' &&
-        Array.from(format.options).filter(option => !option.disabled).map(option => option.value).join() === 'default,markdown' &&
         searchStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && searchStyle.borderTopColor === 'rgba(0, 0, 0, 0)' &&
         searchStyle.boxShadow === 'none' && search.getAttribute('aria-expanded') === 'false' &&
-        create.textContent === 'Viết' && !!create.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
-        [format, create, sort, statusFilter].every(control => {
+        create.textContent === 'Viết bài' && !!create.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
+        [create, sort, statusFilter].every(control => {
           const style = getComputedStyle(control);
           return parseFloat(style.borderTopLeftRadius) >= control.getBoundingClientRect().height / 2 &&
             style.borderTopWidth === '0px' && style.boxShadow === 'none';
-        }) && getComputedStyle(format).backgroundColor === getComputedStyle(sort).backgroundColor &&
-        getComputedStyle(format).backgroundColor !== getComputedStyle(create).backgroundColor &&
+        }) &&
         (!standard || searchBox.width === 48 && rects.every(box => Math.abs(box.height - 48) <= 1) &&
           searchStyle.borderTopLeftRadius === '14px' &&
-          (${width} < 834 || createAligned && aligned(title) && aligned(lock)) &&
-          formatBox.top >= heading.bottom - 1 && createBox.top >= heading.bottom - 1 &&
-          (!createAligned || Math.abs(createBox.left - formatBox.right - 12) <= 1));
-    })()`), `#522 Desk ${theme} ${width}/${scale}: native format label, flat Search and four 48px-minimum pills below the heading (#614)`);
-    check(await page.eval(DESK_FORMAT_LABEL), `#1010 Desk ${theme} ${width}/${scale}: visible “Định dạng” before the create format Select, apart from sort`);
+          (${width} < 834 || aligned(title) && aligned(lock)) &&
+          createBox.top >= heading.bottom - 1);
+    })()`), `#522 Desk ${theme} ${width}/${scale}: flat Search and three 48px-minimum pills below the heading (#614)`);
+    check(await page.eval(DIRECT_WRITE), `#1010 Desk ${theme} ${width}/${scale}: direct write action`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
       const t=title.getBoundingClientRect(), m=meta.getBoundingClientRect(), r=work.getBoundingClientRect(), h=document.querySelector('#heading').getBoundingClientRect();
@@ -3887,7 +3876,7 @@ async function draftDashboard(page) {
     if (([390,1440].includes(width) && scale === 100) || (width === 320 && scale === 200)) {
       await page.eval('scrollTo(0,0)');
       await page.capture(`desk-search-open-${width}-${scale}-${theme}`, {
-        scenario: '#531-open', requiredTargets: ['#draft-search', '#close-draft-search', '#create-draft-format', '#create-draft'],
+        scenario: '#531-open', requiredTargets: ['#draft-search', '#close-draft-search',  '#create-draft'],
       });
     }
     await page.click('#close-draft-search');
@@ -3903,12 +3892,11 @@ async function draftDashboard(page) {
       const create=document.querySelector('#create-draft');
       const r=create.getBoundingClientRect(), label=create.querySelector('.vk-ui-button__label');
       const range=document.createRange(); range.selectNodeContents(label);
-      const picks=['#create-draft-format','#draft-status','#draft-sort'].map(s=>document.querySelector(s));
+      const picks=['#draft-status','#draft-sort'].map(s=>document.querySelector(s));
       return document.querySelectorAll('#create-draft').length===1 && create.type==='button' && create.closest('.vk-draft-controls') &&
         document.querySelectorAll('#desk h1').length===1 && document.querySelector('#drafts h2#draft-list-title')?.textContent==='Tác phẩm của bạn' &&
         picks.every(p=>getComputedStyle(p).appearance==='none' && getComputedStyle(p).backgroundImage==='none' && p.parentElement.dataset.selectVariant==='inset-16' && p.parentElement.querySelectorAll('svg[data-icon=expand-more]').length===1) &&
-        getComputedStyle(picks[0].closest('.vk-ui-field').querySelector('.vk-ui-field__required')).display==='none' &&
-        create.textContent==='Viết' && create.classList.contains('vk-ui-button--filled') &&
+        create.textContent==='Viết bài' && create.classList.contains('vk-ui-button--filled') &&
         getComputedStyle(create).backgroundColor!=='rgba(0, 0, 0, 0)' &&
         create.querySelectorAll('svg[data-icon=edit][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
         r.width>=48 && r.height>=48 && r.left>=0 && r.right<=innerWidth &&
@@ -4050,7 +4038,7 @@ async function draftDashboard(page) {
   check(Math.abs(await page.eval(rowTop) - beforeRefresh) <= 1 && await page.eval(`
     document.querySelector('#draft-scope [data-testid=author-work-stale]').textContent==='Đang tải lại…' &&
     document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' &&
-    !document.querySelector('#create-draft-format').disabled`), 'F-17 refresh keeps list geometry, marks the action busy and permits independent creation');
+    !document.querySelector('#create-draft').disabled`), 'F-17 refresh keeps list geometry, marks the action busy and permits independent creation');
   gate.holdGets = false;
   await gate.answerGet(pendingRefresh);
   await page.waitFor(`document.querySelector('[data-testid=desk-error]')`, 'dependency failure');
@@ -4105,15 +4093,9 @@ async function draftDashboard(page) {
   const expiredRefresh = await gate.next('gets');
   await page.click('#open-draft-search');
   await page.waitFor(`document.activeElement.id === 'draft-search'`, 'private search is open during refresh');
-  await page.eval(`const select = document.querySelector('#create-draft-format');
-    select.focus(); select.value = 'markdown'; select.dispatchEvent(new Event('change', {bubbles:true}))`);
-  check(await page.eval(`document.activeElement.id === 'create-draft-format' &&
-    !document.querySelector('#desk-search-form').inert`), '#531 choosing a format leaves the search open');
   await page.click('#create-draft');
   const lateCreate = await gate.next('posts');
   const latePosts = gate.postCount;
-  check(gate.lastPostFormat === 'markdown',
-    '#531 create submits the selected Markdown format while search is open');
   await gate.fulfill(expiredRefresh, 401, { error: { code: 'unauthenticated' } });
   await page.waitFor(`document.querySelector('[data-testid=desk-access]') && !document.querySelector('#draft-list-title, #draft-results, #create-draft')`, 'F-17 session loss during refresh immediately clears the private list and create');
   await gate.fulfill(lateCreate, 201, { ...cards[0], document: { format: 'markdown', source: '' } });
@@ -4132,7 +4114,7 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'empty filtered result is still a search miss');
   await page.click('#clear-draft-search');
   await page.waitFor(`document.querySelector('[data-testid=draft-empty]')`, 'unfiltered empty dashboard');
-  check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft').textContent === 'Viết' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
+  check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft').textContent === 'Viết bài' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
   check(await page.eval(`!!document.querySelector('[data-testid=draft-empty] .vk-empty-state__actions #create-draft')`), 'first create belongs to the shared empty composition');
   await page.waitFor(`document.querySelector('#desk-search-form').inert && document.activeElement.id === 'desk-title' &&
     !document.querySelector('#open-draft-search').checkVisibility()`, '#1014 clearing an empty library closes search and returns focus to Bàn viết');
@@ -4206,9 +4188,9 @@ async function draftDashboard(page) {
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'row opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
-  await page.typeAtEnd('textarea[name=title]', renamed);
-  await page.key('Enter');
-  await page.waitStatus('saved', 'title Enter submits the dirty editor and the server confirms it');
+  await page.typeInBody('# '+renamed);
+  await page.click('#save');
+  await page.waitStatus('saved', 'Save submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('.vk-draft-row__link')`, 'return to dashboard');
   check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
@@ -4640,23 +4622,7 @@ async function editorChrome(page) {
   const workId = await page.eval(`location.pathname.split('/').pop()`);
   const title = 'Những ngày mưa ở khuỷu đường cũ — '.repeat(6).slice(0, 200);
   const poem = Array.from({ length: 8 }, (_, i) => `Khổ ${i + 1} — Sáng nay trời đổ mưa rào,\n  ngõ nhỏ ướt mềm từng viên gạch cũ.\nNgười về còn nhớ tiếng Việt không?`).join('\n\n');
-  await page.eval(`window.__titleInput = document.querySelector('#draft-title'); window.__titleInput.focus()`);
-  check(await page.eval(`window.__titleInput.name === 'title' && window.__titleInput.maxLength === 200 && window.__titleInput.labels[0].textContent === 'Tiêu đề'`), 'editor title consumes the shared TextArea contract with the same native name, limit and label');
-  await page.send('Input.imeSetComposition', { text: 'd', selectionStart: 1, selectionEnd: 1 });
-  await page.send('Input.imeSetComposition', { text: 'đ', selectionStart: 1, selectionEnd: 1 });
-  await page.send('Input.insertText', { text: 'đ' });
-  check(await page.eval(`window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value === 'đ' && window.__titleInput.selectionStart === 1 && window.__titleInput.selectionEnd === 1`), 'title composition commits once with a stable input and caret (CDP simulation)');
-  // CDP renderer key events do not invoke macOS browser-menu accelerators for native inputs.
-  // Exercise the browser's real editing history through its undo/redo editing commands.
-  for (const [command, modifiers, expected] of [['undo', page.mod, ''], ['redo', page.mod | SHIFT, 'đ']]) {
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', modifiers, commands: [command] });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', modifiers });
-    check(await page.eval(`window.__titleInput.value === ${JSON.stringify(expected)}`), `native title ${command} restores the correct composition history (CDP editing command)`);
-  }
-  await page.eval(`window.__titleInput.select()`);
-  await page.send('Input.insertText', { text: title });
-  check(await page.eval(`window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value.length === 200 && document.activeElement === window.__titleInput && window.__titleInput.selectionStart === 200`), 'filled 200-character title keeps native input identity, focus and caret position');
-  await page.typeInBody(poem);
+  await page.typeInBody('# ' + title + '\n\n' + poem);
   await page.waitFor(`(() => {
     const paper = document.querySelector('#editor-paper'), box = paper.getBoundingClientRect();
     const view = document.querySelector('.cm-content').cmTile.root.view;
@@ -4666,7 +4632,7 @@ async function editorChrome(page) {
   })()`, 'desktop scrolls the paper alone and keeps the last verse visible');
   await page.click('#save');
   await page.waitStatus('saved');
-  const live = `window.__chromeEditor === document.querySelector('.cm-editor') && document.querySelectorAll('.cm-editor').length === 1 && window.__titleInput === document.querySelector('#draft-title') && window.__titleInput.value === ${JSON.stringify(title)}`;
+  const live = `window.__chromeEditor === document.querySelector('.cm-editor') && document.querySelectorAll('.cm-editor').length === 1`;
   await page.eval(`window.__chromeEditor = document.querySelector('.cm-editor')`);
   const cleanPositions = new Map();
   const geometry = async state => {
@@ -4697,7 +4663,7 @@ async function editorChrome(page) {
           })()`), `${scenario}: status text (silent only when clean) and all toolbar targets fit`);
           if (width <= 834 || scale === 200) check(await page.eval(`getComputedStyle(document.querySelector('#editor-toolbar')).position === 'static'`), `${scenario}: toolbar stays in document flow`);
           check(await page.eval(`(() => {
-            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '#draft-title', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
+            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
             const flat = nodes.every(el => {
               const s = getComputedStyle(el);
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
@@ -4751,7 +4717,7 @@ async function editorChrome(page) {
             state,
             requestedScene: { width, height, scale, theme },
             textScaleLane: 'dom-override-geometry-only',
-            requiredTargets: ['#draft-title', '[data-testid=editor-body]', '#editor-toolbar'],
+            requiredTargets: ['[data-testid=editor-body]', '#editor-toolbar'],
             overflow,
           });
           if (state === 'clean') {
@@ -4776,7 +4742,7 @@ async function editorChrome(page) {
               `${scenario}: options restore their initial state with focus`);
           }
           if (width <= 390 && scale === 200) {
-            await page.eval(`document.querySelector('#draft-title').scrollIntoView({block:'start'})`);
+            await page.eval(`document.querySelector('.cm-content').scrollIntoView({block:'start'})`);
             await page.capture(`${scenario}-title`);
             await page.eval(`document.querySelector('[data-testid=editor-body]').scrollIntoView({block:'start'})`);
             await page.capture(`${scenario}-writing`);
@@ -4800,7 +4766,7 @@ async function editorChrome(page) {
   await page.key('Enter');
   check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.querySelector('#editor-save-details').textContent.includes('phiên bản 2') && document.querySelector('#editor-save-details').textContent.includes('trên máy chủ') && !document.querySelector('#editor-save-details').textContent.includes('Đã lưu trên máy') && !document.querySelector('#editor-save-details').textContent.includes('tự động') && getComputedStyle(document.querySelector('#editor-toolbar')).position==='static' && ${live}`), 'work menu gives server version without device or autosave claims');
   await page.key('Enter');
-  // Clean activation, clean Ctrl/Cmd+S and clean title Enter must never issue a redundant PUT.
+  // Clean activation, clean Ctrl/Cmd+S and clean editor focus must never issue a redundant PUT.
   let cleanWrites = 0;
   const cleanPutListener = (message) => {
     if (message.sessionId === page.sessionId && message.method === 'Network.requestWillBeSent' && message.params.request.method === 'PUT') cleanWrites++;
@@ -4808,24 +4774,23 @@ async function editorChrome(page) {
   page.cdp.listeners.push(cleanPutListener);
   await page.click('#editor-work-actions-toggle');
   await page.key('Escape');
-  await page.eval(`document.querySelector('#draft-title').focus()`);
-  await page.key('Enter');
+  await page.eval(`document.querySelector('.cm-content').focus()`);
   await page.key('s', page.mod);
   await sleep(200);
   page.cdp.listeners = page.cdp.listeners.filter((item) => item !== cleanPutListener);
-  check(cleanWrites === 0 && (await page.status()) === 'saved', 'clean save slot, clean Ctrl/Cmd+S and clean title Enter issue zero PUT writes');
+  check(cleanWrites === 0 && (await page.status()) === 'saved', 'clean save slot, clean Ctrl/Cmd+S and clean editor focus issue zero PUT writes');
   await page.eval("document.querySelector('#editor-work-actions-toggle').focus()");
   await page.key('Tab');
-  check(await page.eval("document.activeElement.id === 'draft-title' && !document.querySelector('#preview, #draft-preview')"),
-    'Tab moves from the closed save details to the title without a standalone preview');
+  check(await page.eval("document.activeElement.closest('#editor-markdown-toolbar') && !document.querySelector('#preview, #draft-preview')"),
+    'Tab moves from the closed save details to the format tools without a standalone preview');
   await page.send('Emulation.setEmulatedMedia', {features:[LIGHT_SYSTEM,{name:'forced-colors',value:'active'}]});
-  for (const [field, ring] of [['#draft-title', '#draft-title'], ['.cm-content', '.vk-editor-body']]) {
+  for (const [field, ring] of [['.cm-content', '.vk-editor-body']]) {
     await page.eval(`document.querySelector('${field}').focus()`);
     check(await page.eval(`(() => {
       const s = getComputedStyle(document.querySelector('${ring}'));
       return s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2;
     })()`), field + ': system focus outline in forced colors');
-    await page.capture('writing-forced-' + (field === '#draft-title' ? 'title' : 'body'), {target:field});
+    await page.capture('writing-forced-body', {target:field});
   }
   await page.send('Emulation.setEmulatedMedia', {features:[LIGHT_SYSTEM,{name:'forced-colors',value:'none'}]});
   await holdEditorDebounce(page);
@@ -4866,9 +4831,7 @@ async function editorChrome(page) {
     document.activeElement.matches('#editor-work-actions-toggle') && document.activeElement.checkVisibility()`),
     'dirty editor Tab reaches visible tools with no standalone preview');
   await page.key('Tab');
-  check(await page.eval(`document.activeElement.id==='draft-title'`), 'dirty closed Thêm reaches the native title directly');
-  await page.key('Tab');
-  check(await page.eval("document.activeElement.matches('.cm-content')"), 'Tab reaches the body directly after the title');
+  check(await page.eval(`!!document.activeElement.closest('#editor-markdown-toolbar')`), 'dirty closed Thêm reaches Markdown tools');
   const gate = new SaveGate(page);
   await gate.enable();
   await page.eval(`document.querySelector('#save').focus()`);
@@ -5153,15 +5116,15 @@ async function editorChrome(page) {
   check(await page.eval(mobileCaretReady), 'reduced mobile viewport keeps the active caret visible without fixed controls');
   await page.capture('editor-short-mobile-390');
   await page.viewport(1440);
-  await page.eval(`document.documentElement.dataset.theme = 'light'; document.querySelector('#draft-title').focus(); document.querySelector('#draft-title').scrollIntoView({block:'start'})`);
-  check(await page.eval(`document.querySelector('#draft-title').getBoundingClientRect().top >= document.querySelector('#editor-toolbar').getBoundingClientRect().bottom`), 'document-flow tools do not cover the focused title');
+  await page.eval(`document.documentElement.dataset.theme = 'light'; document.querySelector('.cm-content').focus(); document.querySelector('.cm-content').scrollIntoView({block:'start'})`);
+  check(await page.eval(`document.querySelector('.cm-content').getBoundingClientRect().top >= document.querySelector('#editor-toolbar').getBoundingClientRect().bottom`), 'document-flow tools do not cover the focused title');
   await page.capture('editor-sticky-title-1440');
   await openTextConflict(page);
   await page.click('#keep-mine');
   await page.waitStatus('saved');
   await page.reload();
   await page.waitFor(EDITOR_READY, 'chrome editor reloaded');
-  check((await page.draft(workId)).title === title && paragraphs((await page.draft(workId)).document).length === 9, 'long title and poetry survive explicit recovery and reload');
+  check((await page.draft(workId)).title === title && paragraphs((await page.draft(workId)).document).length === 10, 'long title and poetry survive explicit recovery and reload');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'clean editor leaves before Forward scenario');
   await page.eval(`history.back()`);
@@ -5311,10 +5274,10 @@ async function editorChrome(page) {
   await page.waitFor(`location.pathname==='/desk' && document.querySelector('#create-draft')`, 'disposed old editor');
   await page.click('#create-draft'); await page.waitFor(EDITOR_READY, 'new draft before old ACK');
   const nextWork = await page.eval(`location.pathname.split('/').pop()`);
-  await page.eval(`document.querySelector('#draft-title').focus(); window.__newDraftTitle=document.activeElement`);
+  await page.eval(`document.querySelector('.cm-content').focus(); window.__newDraftBody=document.activeElement`);
   await disposedGate.release(disposedAck);
   await sleep(700);
-  check(nextWork!==disposedWork && await page.eval(`location.pathname==='/desk/${nextWork}' && document.activeElement===__newDraftTitle && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal title focus or open tools in a new draft');
+  check(nextWork!==disposedWork && await page.eval(`location.pathname==='/desk/${nextWork}' && document.activeElement===__newDraftBody && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal editor focus or open tools in a new draft');
   await disposedGate.disable();
   // The rest of mainPhase uses the desktop rail after opening a fresh reader document.
   await page.viewport(1440);
@@ -5382,7 +5345,7 @@ async function readerRendering(page) {
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'hydration');
   check(true, 'page hydrated');
   check(await page.eval(`document.querySelector('#navigation-primary a[href="/"]').getAttribute('aria-current') === 'page'`), 'reader belongs to the Khám phá destination');
-  const blocks = await page.eval(`[...document.querySelectorAll('.vk-reader .vk-document[data-format="default"] p')].map((b) => b.textContent)`);
+  const blocks = await page.eval(`[...document.querySelectorAll('.vk-reader .vk-document[data-format="markdown"] p')].map((b) => b.textContent)`);
   check(blocks.length === 2, 'two stanzas render as two blocks');
   check(blocks[1].split('\n').length === 4 && blocks[1].includes(INDENTED_LINE), 'line breaks and indentation survive rendering');
   check(await page.eval(`[...document.querySelectorAll('.vk-discussion [role="status"]:empty')].every((el) => getComputedStyle(el).display === 'none')`), 'empty discussion status nodes collapse without adding dead grid gaps');
@@ -5439,7 +5402,7 @@ async function deskPhase(page) {
 }
 
 // #1077: a layout change on the actual draft, including non-collapsed selection.
-async function writingFocusLayout(page, markdown) {
+async function writingFocusLayout(page) {
   const toggle = '#editor-focus-toggle';
   const view = "document.querySelector('.cm-content').cmTile.root.view";
   // Live Preview changes rendered punctuation as the selection moves between lines.
@@ -5470,16 +5433,14 @@ async function writingFocusLayout(page, markdown) {
       paper: document.querySelector('#editor-paper').getBoundingClientRect().toJSON(), width: innerWidth,
       focus: document.querySelector('#editor-focus-toggle').getAttribute('aria-pressed'),
       chrome: ['#navigation', '#editor-markdown-toolbar', '#work-options'].map(s => document.querySelector(s)?.checkVisibility())})`)));
-  if (markdown) {
-    await page.click('#back-to-desk');
-    await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
-    await page.key('Escape');
-    await page.waitFor("!document.querySelector('#leave-editor').open", 'stay on the same paper');
-  }
+  await page.click('#back-to-desk');
+  await page.waitFor("document.querySelector('#leave-editor').open", 'focus mode guards dirty Markdown');
+  await page.key('Escape');
+  await page.waitFor("!document.querySelector('#leave-editor').open", 'stay on the same paper');
   await page.click(toggle);
   check(await page.eval(`${intact} && document.querySelector('#navigation').checkVisibility() &&
     __focusOptions.checkVisibility() && document.querySelector('${toggle}').getAttribute('aria-label') === 'Tập trung' &&
-    Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility()) === ${markdown}`) &&
+    Boolean(document.querySelector('#editor-markdown-toolbar')?.checkVisibility())`) &&
     await source() === raw, '#1077 exit restores tools without replacing the view, selection or options');
   await page.eval('delete window.__focusView; delete window.__focusOptions');
 }
@@ -5502,16 +5463,14 @@ async function editorPhase(page) {
   check((await page.status()) === 'saved', 'new draft starts saved at version 1');
 
   console.log('CodeMirror 6 body editor:');
-  check(await page.eval(`document.querySelectorAll('textarea').length === 1 && document.querySelectorAll('textarea#draft-title').length === 1 && document.querySelectorAll('.cm-editor').length === 1`), 'one CodeMirror body and one native title textarea');
+  check(await page.eval(`!document.querySelector('#draft-title,#editor-format-group') && document.querySelectorAll('.cm-editor').length === 1`), 'one Markdown editor with no separate title or format control');
   const runtime = await page.eval(`performance.getEntriesByType('resource').find((e) => e.name.endsWith('/pkg/vink-editor.js'))?.responseStatus ?? null`);
   const runtimeType = await page.eval(`fetch('/pkg/vink-editor.js').then((r) => r.headers.get('content-type'))`);
   check(runtime === 200 && /javascript/.test(runtimeType), `editor runtime loaded from /pkg/vink-editor.js (${runtimeType})`);
   check(await page.eval(`document.getElementById(document.querySelector('.cm-content').getAttribute('aria-labelledby'))?.textContent === 'Nội dung bài viết'`), 'text box is named by “Nội dung bài viết”');
-  check(await page.eval(`document.activeElement?.name === 'title'`), 'a new, empty draft starts with focus on its title');
-  check(await page.eval(`document.querySelector('textarea[name=title]').maxLength === 200`), 'title input keeps the API limit of 200');
+  await page.waitFor(`document.activeElement?.matches('.cm-content')`, 'a new, empty draft starts with focus in CodeMirror');
 
   console.log('typing and saving Vietnamese text:');
-  await page.typeAtEnd('textarea[name=title]', TITLE);
   await page.typeInBody(BODY.slice(0, -2));
   let composed = 'not supported';
   try {
@@ -5526,14 +5485,15 @@ async function editorPhase(page) {
   console.log(`  ..  IME composition events: ${composed} (not a real OS IME)`);
   check((await page.body()) === BODY, 'CodeMirror holds exactly the typed text, lines and stanza');
   check((await page.status()) === 'unsaved', 'status shows unsaved after typing');
-  await writingFocusLayout(page, false);
+  await writingFocusLayout(page);
   await page.click('#save');
   await page.waitStatus('saved', 'save confirmation');
   check((await page.eval(`document.querySelector('#editor-save-details').textContent`)).includes('phiên bản 2'), 'saved only after server confirmed version 2');
 
   const stored = await page.draft(workId);
   check(stored.title === TITLE, 'server stored the title');
-  check(stored.document.format === 'default' && stored.document.source === BODY && JSON.stringify(paragraphs(stored.document)) === JSON.stringify([
+  check(stored.document.format === 'markdown' && stored.document.source === BODY && JSON.stringify(paragraphs(stored.document)) === JSON.stringify([
+    { lines: ['# ' + TITLE] },
     { lines: ['Sáng nay trời đổ mưa rào,', '  ngõ nhỏ ướt mềm từng viên gạch cũ.'] },
     { lines: ['Người về có nhớ hay sao —', 'ỹ ỷ ữ ợ Đ đ.'] },
   ]), 'server stored the exact typed source: stanzas, lines, indentation and diacritics');
@@ -5544,17 +5504,16 @@ async function editorPhase(page) {
   await page.eval(`window.__vinkBeforeReload = true`);
   await page.send('Page.reload');
   await page.waitFor(
-    `window.__vinkBeforeReload === undefined && document.readyState === 'complete' && ${EDITOR_READY} && document.querySelector('textarea[name=title]') && document.documentElement.dataset.hydrated === 'true'`,
+    `window.__vinkBeforeReload === undefined && document.readyState === 'complete' && ${EDITOR_READY} && !document.querySelector('textarea[name=title]') && document.documentElement.dataset.hydrated === 'true'`,
     'new editor after reload',
   );
   check((await page.body()) === BODY, 'text restored after reload');
-  check((await page.eval(`document.querySelector('textarea[name=title]').value`)) === TITLE, 'title restored after reload');
 
   console.log('version conflict with another tab:');
   const other = await page.eval(`fetch('/api/v1/drafts/${workId}', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ expected_version: 2, title: 'Tab khác', document: { format: 'default', source: 'Bản của tab khác.' } }),
+    body: JSON.stringify({ expected_version: 2, document: { format: 'markdown', source: '# Tab khác\\n\\nBản của tab khác.' } }),
   }).then((r) => r.status)`);
   check(other === 200, 'another tab saved version 3 first');
   await page.typeInBody(TAIL);
@@ -5757,7 +5716,7 @@ async function editorFormatPhase(page) {
   }
   await deskBudget(page, { args, check });
   await deskRefusesLossyOpen(page);
-  await markdownLivePreviewAndFormatPicker(page);
+  await markdownLivePreview(page);
   await editorDeskRegressions(page, { args, check });
   await markdownBudget(page, { args, check });
   await editorCoreContracts(page, { args, check, sampleWork: SAMPLE_WORK });
@@ -5816,13 +5775,13 @@ async function deskRefusesLossyOpen(page) {
   }
 
   {
-    const doc = defaultDocument('Dòng một\r\nDòng hai');
+    const doc = {format:'markdown',source:'Dòng một\r\nDòng hai'};
     const created = await page.eval(`(async () => {
       const post = await fetch('/api/v1/drafts', { method: 'POST' });
       const draft = await post.json();
       const put = await fetch('/api/v1/drafts/' + draft.work_id, { method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ expected_version: draft.version, title: 'CR', document: ${JSON.stringify(doc)} }) });
+        body: JSON.stringify({ expected_version: draft.version, document: ${JSON.stringify(doc)} }) });
       return { id: draft.work_id, status: put.status };
     })()`);
     check(created.status === 200, 'CRLF draft saved through the API');
@@ -5834,21 +5793,19 @@ async function deskRefusesLossyOpen(page) {
   }
 }
 
-// #256/#257/#262 + nut-gui-luu: Markdown format choice, single-editor Live Preview,
-// AST Mục lục (Cách 1), Send/Save state icon transitions and conversion dialog.
+// #256/#257/#262 + nut-gui-luu: Markdown, single-editor Live Preview,
+// AST Mục lục (Cách 1), Send/Save state icon transitions.
 // The R5 drawer docks only in the desktop viewport tier.
 async function outlineNeedsSheet(page) {
   return page.eval('innerWidth < 1024');
 }
 
-async function markdownLivePreviewAndFormatPicker(page) {
-  console.log('editor live preview (#256), outline (#257), format picker (#262) & send/save button:');
+async function markdownLivePreview(page) {
+  console.log('editor live preview (#256), outline (#257), direct writing (#1141) & send/save button:');
   const cmView = `document.querySelector('.cm-content').cmTile.root.view`;
   await page.viewport(1440, 900);
   await page.goto(`${args.base}/desk`);
-  await page.waitFor(`document.querySelector('#create-draft') && document.querySelector('#create-draft-format') && document.documentElement.dataset.hydrated === 'true'`, 'desk index with format selector');
-  check(await page.eval(`Boolean(document.querySelector('#create-draft-format').closest('[data-select-variant="inset-16"]'))`), '#create-draft-format uses SelectVariant::Inset16');
-  await page.eval(`const sel = document.querySelector('#create-draft-format'); sel.value = 'markdown'; sel.dispatchEvent(new Event('change', { bubbles: true }))`);
+  await page.waitFor(`document.querySelector('#create-draft') && !document.querySelector('#create-draft-format') && document.documentElement.dataset.hydrated === 'true'`, 'direct write on Desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'created markdown draft editor');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
@@ -5860,7 +5817,7 @@ async function markdownLivePreviewAndFormatPicker(page) {
   await page.typeInBody(sample);
   await page.waitStatus('unsaved');
 
-  await writingFocusLayout(page, true);
+  await writingFocusLayout(page);
 
   // Verify v1 Gửi button (nut-gui-luu): 18px Lucide send icon + 8px gap + label "Gửi".
   const v1Metrics = await page.eval(`(() => {
@@ -6120,103 +6077,12 @@ async function markdownLivePreviewAndFormatPicker(page) {
     await page.eval(`delete document.documentElement.dataset.text; document.documentElement.dataset.theme = 'light'; scrollTo(0, 0)`);
   }
 
-  const beforeLongTitle = await page.draft(workId);
-  await page.eval(`(() => { const v = ${cmView}; window.__sourceBeforeLong = v.state.doc.toString(); v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'# ' + 'ế'.repeat(201)}}); })()`);
-  await previewFormat(page, 'Mặc định');
-  await page.waitFor(`document.querySelector('#format-convert-dialog[open] [role=alert]')?.textContent.includes('200') && document.querySelector('#format-convert-apply')?.getAttribute('aria-disabled') === 'true'`,
-    '201-scalar first H1 blocks conversion with a visible repair instruction');
-  await page.key('Escape');
-  await page.waitFor(`!document.querySelector('#format-convert-dialog')?.open`, 'cancel overlong H1 conversion');
-  check((await page.draft(workId)).version === beforeLongTitle.version &&
-    await page.eval(`${cmView}.state.doc.toString() === '# ' + 'ế'.repeat(201)`), 'blocked conversion preserves unsaved source and stored version');
-  const longConvertedTitle = 'ế'.repeat(200);
-  await page.eval(`(() => { const v = ${cmView}; v.dispatch({changes:{from:0,to:v.state.doc.length,insert:'# ' + ${JSON.stringify(longConvertedTitle)} + '\\n\\n' + window.__sourceBeforeLong}}); })()`);
 
-  // #262 Format switcher: preview dialog Cancel resets select cleanly; Apply persists Default cleanly on same EditorView.
-  await previewFormat(page, 'Mặc định');
-  await page.waitFor(`document.querySelector('#format-convert-dialog')?.open === true`, 'format conversion preview opens');
-  check(await page.eval(`document.querySelector('#format-convert-dialog').textContent.includes(${JSON.stringify(longConvertedTitle)})`),
-    'format conversion preview shows converted title');
-  await page.key('Escape');
-  await page.waitFor(`!document.querySelector('#format-convert-dialog')?.open`, 'cancel closes format conversion dialog');
-  check(await page.eval(`document.activeElement?.matches('#editor-format-group input[type=radio]') && document.querySelector('#editor-format-group :checked').value === 'markdown' && document.querySelector('.vk-editor')?.dataset.format === 'markdown' && window.__mdView === ${cmView}`),
-    'canceling conversion resets select and keeps Markdown EditorView untouched');
-
-  await previewFormat(page, 'Mặc định');
-  await page.waitFor(`document.querySelector('#format-convert-dialog')?.open === true`, 'reopen format conversion dialog');
-  const ack = new SaveGate(page, 'Response');
-  try {
-    await ack.enable();
-    await page.click('#format-convert-apply');
-    await ack.fail(await ack.next());
-  } finally {
-    await ack.disable();
-  }
-  await page.waitFor(`!document.querySelector('#format-convert-dialog')?.open && document.querySelector('#draft-title')`, 'apply converts to Default and shows #draft-title');
-  await page.waitStatus('saved');
-  const converted = await page.draft(workId);
-  check(converted.document.format === 'default'
-    && converted.title === longConvertedTitle
-    && await page.eval(`document.querySelector('#draft-title')?.value === ${JSON.stringify(longConvertedTitle)} && !document.querySelector('#editor-markdown-toolbar') && window.__mdView === ${cmView}`),
-    'applying format conversion persists Default, populates #draft-title and preserves the single EditorView');
-  await page.reload();
-  await page.waitFor(`${EDITOR_READY} && document.querySelector('#draft-title') && document.documentElement.dataset.hydrated === 'true'`, 'converted Default editor reloads');
-  check(await page.eval(`document.querySelector('#draft-title').value === ${JSON.stringify(longConvertedTitle)} && document.querySelector('.vk-editor').dataset.format === 'default'`), 'long converted title survives reload');
-  await page.eval(`window.__mdView = ${cmView}; true`);
-  const chooseMarkdown = () => previewFormat(page, 'Markdown');
-  // Establish a newer server version after preview, without changing the open editor.
-  await chooseMarkdown();
-  await page.waitFor(`document.querySelector('#format-convert-dialog')?.open`, 'conversion pending author confirmation');
-  const advanced = await page.eval(`fetch('/api/v1/drafts/${workId}', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({expected_version:${converted.version},title:'Tên khác',document:{format:'default',source:'Sửa ở thẻ khác.'}})}).then(r=>r.status)`);
-  check(advanced === 200, 'another tab saved a newer version');
-  await page.click('#format-convert-apply');
-  await page.waitStatus('conflict');
-  check(await page.eval(`document.querySelector('.vk-editor').dataset.format === 'default' && document.querySelector('#draft-title').value === ${JSON.stringify(longConvertedTitle)} && Boolean(document.querySelector('[data-testid="conversion-notice"]')) && window.__mdView === ${cmView}`),
-    'conversion 409 keeps the original title, format and editor with explicit recovery');
-  const afterConflict = await page.draft(workId);
-  check(afterConflict.version === converted.version + 1 && afterConflict.document.source === 'Sửa ở thẻ khác.',
-    'conflicting conversion preserves the concurrent server save without replay');
-
-  // Leave the conflicting fixture through the same explicit discard path as an author.
-  await page.click('.vk-editor-heading__back');
-  await page.waitFor("document.querySelector('#leave-editor')?.open", 'leaving a conflict is guarded');
-  await page.click('#leave-discard');
-  await page.waitFor("document.activeElement?.id === 'discard-back'", 'discard confirmation ready');
-  await page.click('#discard-confirm');
-  await page.waitFor("location.pathname === '/desk'", 'discard kept the newer server version');
-  // A browser Back can dispose a clean editor even while a conversion's reply is in transit.
-  const newDraft = async () => {
-    await page.waitFor("document.querySelector('#create-draft') && document.querySelector('#create-draft-format')", 'draft creation ready');
-    await page.click('#create-draft');
-    await page.waitFor(EDITOR_READY, 'new Default editor ready');
-    return page.eval("location.pathname.split('/').pop()");
-  };
-  const closingWork = await newDraft();
-  await chooseMarkdown();
-  await page.waitFor("document.querySelector('#format-convert-dialog')?.open", 'clean conversion open');
-  const lateReply = new SaveGate(page, 'Response');
-  try {
-    await lateReply.enable();
-    await page.click('#format-convert-apply');
-    const held = await lateReply.next();
-    await page.eval('window.__conversionPage = true; history.back()');
-    await page.waitFor("location.pathname === '/desk' && !document.querySelector('.cm-editor')", 'conversion owner disposed');
-    const nextWork = await newDraft();
-    await page.typeInBody('Văn bản đang viết.');
-    await page.waitStatus('unsaved');
-    await lateReply.release(held);
-    await page.eval('new Promise(r => setTimeout(r, 250))');
-    check(await page.eval("window.__conversionPage && document.querySelector('.vk-editor').dataset.format === 'default'") &&
-      await page.status() === 'unsaved' && await page.body() === 'Văn bản đang viết.' && nextWork !== closingWork,
-      'a late conversion ACK leaves the next draft, format, buffer and save ticket intact in the same SPA');
-    check((await page.draft(closingWork)).document.format === 'markdown' && (await page.draft(nextWork)).version === 1,
-      'only the original draft committed a new version');
-  } finally {
-    await lateReply.disable();
-  }
-  await page.click('#save');
-  await page.waitStatus('saved');
-
+  const closingWork = workId;
+  const { nodes } = await page.send('Accessibility.getFullAXTree');
+  check(!nodes.some(n => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(n.name?.value ?? '')) &&
+    await page.eval("!document.querySelector('#editor-format-group,#format-convert-dialog')"),
+    '#1141 no format switch in DOM or accessibility tree');
   // The earlier matrix forces DOM sizes to test CSS. Reopen the saved Markdown draft
   // under both actual preferences set on Tôi, without an inline font-size override.
   await page.viewport(1440);
@@ -6510,7 +6376,7 @@ async function draftTags(page, workId) {
   await page.key('Tab');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement?.tagName !== 'BODY'`, 'Tab leaves the picker and keeps focus on the next control');
   await openTopicPicker(page);
-  await page.click('#draft-title');
+  await page.click('.cm-content');
   await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'outside click dismisses the picker');
   await page.eval("location.hash = '869-topic-picker'");
   await page.waitFor("location.hash === '#869-topic-picker'", 'fragment for Back while choosing a topic');
@@ -7998,7 +7864,6 @@ async function prepareRestartPhase(page) {
   await page.click('#create-draft');
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY}`, 'new restart fixture draft');
   const workId = await page.eval("location.pathname.split('/').pop()");
-  await page.typeAtEnd('#draft-title', TITLE);
   await page.typeInBody(BODY);
   await page.waitFor("document.querySelector('#editor-panel-content').open", 'restart fixture options');
   await openTopicPicker(page);
@@ -8026,7 +7891,7 @@ async function afterRestartPhase(page) {
   await page.goto(`${args.base}/desk/${state.workId}`);
   await page.waitFor(`${EDITOR_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor');
   check((await page.body()) === state.text, 'confirmed text survived the restart');
-  check((await page.eval(`document.querySelector('textarea[name=title]').value`)) === state.title, 'title survived the restart');
+  check((await page.body()).startsWith('# ' + state.title + '\n'), 'title survived the restart');
   check((await page.eval(`document.querySelector('#editor-save-details').textContent`)).includes(`phiên bản ${state.version}`), 'version survived the restart');
   await retiredTagAfterRestart(page, state.workId);
 

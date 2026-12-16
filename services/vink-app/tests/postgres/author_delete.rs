@@ -508,7 +508,7 @@ async fn author_delete_commits_before_concurrent_draft_edit_and_saved_add(pool: 
         let app = app.clone();
         tokio::spawn(async move {
             call(&app, "PUT", &format!("/api/v1/drafts/{WORK}"), Some(AUTHOR), Some(ORIGIN),
-                Some(json!({"expected_version":1,"title":"Bản chỉnh đến muộn","document":{"format":"default","source":"Fixture"}}))).await
+                Some(json!({"expected_version":1,"document": {"format":"markdown","source":"# Bản chỉnh đến muộn\n\nFixture"}}))).await
         })
     };
     let saved = {

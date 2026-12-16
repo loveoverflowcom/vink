@@ -106,6 +106,15 @@ pub(super) fn content(
     TitledDocument::from_stored(document, stored_title).map_err(|e| integrity("stored title", e))
 }
 
+pub(super) fn editable_content(
+    raw: Json<DocumentData>,
+    title: &str,
+) -> Result<TitledDocument, StoreError> {
+    content(raw, title)?
+        .into_markdown()
+        .map_err(|e| integrity("legacy draft conversion", e))
+}
+
 fn version(raw: i64) -> Result<DraftVersion, StoreError> {
     DraftVersion::new(raw).ok_or_else(|| integrity("stored draft version", raw))
 }
@@ -126,7 +135,7 @@ impl TryFrom<DraftRow> for WorkingDraft {
         Ok(Self {
             work_id: WorkId::from_uuid(row.work_id),
             version: version(row.version)?,
-            content: content(row.document, &row.title)?,
+            content: editable_content(row.document, &row.title)?,
             updated_at: row.updated_at,
         })
     }
@@ -145,9 +154,8 @@ impl DraftStore for PgStore {
         &self,
         owner: PrincipalId,
         work_id: WorkId,
-        format: DocumentFormat,
     ) -> Result<WorkingDraft, StoreError> {
-        let empty = Document::empty(format);
+        let empty = Document::empty(DocumentFormat::Markdown);
         let mut tx = self.pool.begin().await.map_err(classify)?;
         // Standing fence first: nothing else is locked and `works.owner_id` references the actor.
         require_active(&mut tx, owner).await?;
@@ -203,9 +211,29 @@ impl DraftStore for PgStore {
         // Standing fence, then owner and version in the UPDATE predicate, so the check and the
         // write are one atomic statement; a concurrent save that commits first makes this one
         // match no row. Title, label and document of one version are written together (#1106).
+        if change.content().format() != DocumentFormat::Markdown {
+            return Err(integrity("draft write", "Markdown required"));
+        }
         let label = change.content().label();
         let mut tx = self.pool.begin().await.map_err(classify)?;
         require_active(&mut tx, owner).await?;
+        // A direct PUT must not bypass a failed legacy projection. Lock only a matching
+        // legacy version. The UPDATE below still fences version, owner and lifecycle.
+        let legacy: Option<(String, Json<DocumentData>)> = sqlx::query_as(
+            "SELECT d.title, d.document FROM working_drafts d
+              JOIN works w ON w.id = d.work_id
+             WHERE d.work_id = $1 AND w.owner_id = $2 AND d.version = $3
+               AND d.document->>'format' = 'default' FOR UPDATE OF d",
+        )
+        .bind(work_id.as_uuid())
+        .bind(owner.as_uuid())
+        .bind(change.expected_version().get())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        if let Some((title, document)) = legacy {
+            editable_content(document, &title)?;
+        }
         let saved: Option<(i64, OffsetDateTime)> = sqlx::query_as(
             "UPDATE working_drafts d
                 SET title = $4, label = $6, document = $5, version = d.version + 1,

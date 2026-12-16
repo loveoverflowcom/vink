@@ -136,8 +136,8 @@ export async function writingHistory(page, check, lowestContrast) {
       const title = document.querySelector('#history-reader-title').getBoundingClientRect();
       const action = document.querySelector('#history-restore');
       return title.height <= 1 && action.innerText.trim() === 'Khôi phục' &&
-        document.querySelector('.vk-history-format').innerText.includes('Markdown');
-    })()`), 'R9 source avoids duplicate title and shows the format change ' + width);
+        !document.querySelector('.vk-history-format');
+    })()`), 'R9 source avoids duplicate title and restores without changing format ' + width);
     await capture('detail-' + width);
     await page.click('#history-restore');
     await focus('history-cancel');

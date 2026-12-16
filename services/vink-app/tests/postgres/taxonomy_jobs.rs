@@ -473,7 +473,7 @@ async fn taxonomy_scratch_measurement(pool: PgPool) {
 async fn only_committed_author_publication_dispatches_a_revision(pool: PgPool) {
     let app = app(&pool).await;
     let (status, _, body) = call(&app, "PUT", &format!("/api/v1/drafts/{WORK}"), Some(ACTOR), Some(ORIGIN),
-        Some(json!({"expected_version":1,"title":"Bản thử","document":{"format":"default","source":"Khổ thơ vừa lưu."}}))).await;
+        Some(json!({"expected_version":1,"document": {"format":"markdown","source":"# Bản thử\n\nKhổ thơ vừa lưu."}}))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
         !vink_worker::taxonomy_worker::process_one(&pool)

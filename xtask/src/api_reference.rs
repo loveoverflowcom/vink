@@ -270,7 +270,12 @@ fn validate(root: &Path, catalog: &Catalog) -> Result<(), String> {
                     if proto_fixtures.insert((dir, name.as_str())) {
                         let path = root.join(dir).join("fixtures").join(name);
                         let data = fs::read(&path).map_err(|e| format!("{id}: {name}: {e}"))?;
-                        if data.is_empty() {
+                        // The parameterless draft command has exactly one valid encoding:
+                        // zero bytes. Its provider and consumer tests also assert those bytes.
+                        let empty_command = name == "draft.create.request.pb"
+                            && op.proto_request.as_deref()
+                                == Some("vink.product.writing.v1.CreateDraftRequest");
+                        if data.is_empty() && !empty_command {
                             return Err(format!("{id}: {name}: empty protobuf fixture"));
                         }
                     }

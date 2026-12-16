@@ -49,11 +49,3 @@ export async function chooseAudience(page, value) {
   const id = await chooseRadio(page, '#audience-visibility', 'Quyền hiển thị', value === 'public' ? 'Công khai' : 'Chỉ mình tôi');
   await page.waitFor(`document.querySelector('${id}').checked`, 'audience intent selected');
 }
-
-export async function previewFormat(page, name) {
-  const id = await chooseRadio(page, '#editor-format-group', 'Định dạng', name);
-  await page.waitFor(`document.querySelector('#format-convert-dialog:modal') &&
-    !document.querySelector('${id}').checked &&
-    document.querySelector('#editor-format-group :checked')?.value === document.querySelector('.vk-editor').dataset.format`,
-    'confirmation precedes any format change');
-}

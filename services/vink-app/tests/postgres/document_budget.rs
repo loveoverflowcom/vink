@@ -22,17 +22,28 @@ fn write_json(dir: &Path, name: &str, value: &Value) {
     std::fs::write(dir.join(name), serde_json::to_vec_pretty(value).unwrap()).unwrap();
 }
 
-fn pure_measurements(data: &DocumentData, title: &str) -> Value {
+fn markdown_corpus(shape: &str, size: usize) -> DocumentData {
+    DocumentData {
+        format: "markdown".into(),
+        ..corpus::corpus(shape, size)
+    }
+}
+
+fn authored(data: &DocumentData) -> TitledDocument {
+    TitledDocument::author(Document::parse(data.clone()).unwrap(), None).unwrap()
+}
+
+fn pure_measurements(data: &DocumentData) -> Value {
     let parsed = Document::parse(data.clone()).unwrap();
     let canonical = parsed.to_data();
     assert_eq!(
         &canonical, data,
         "the canonical document stores the authored source"
     );
-    let content = titled(title, data.clone());
+    let content = authored(data);
     let raw_json = serde_json::to_vec(data).unwrap();
     let encoded = serde_json::to_vec(&canonical).unwrap();
-    let request = json!({"expected_version":1,"title":title,"document":data});
+    let request = json!({"expected_version":1,"document":data});
     let wire = serde_json::to_vec(&request).unwrap();
     let _: vink_app::http::contract::SaveDraftRequest = serde_json::from_slice(&wire).unwrap();
     let mut times = Vec::new();
@@ -93,12 +104,10 @@ async fn app_save_samples(
     vink: &Vink<PgStore>,
     work: WorkId,
     mut version: i64,
-    title: &str,
     baseline: &DocumentData,
 ) -> (Vec<f64>, Vec<Value>, i64) {
     let size = baseline.source.nfc().filter(|c| *c != '\n').count();
-    let title_value = Title::parse(title).unwrap();
-    let before_hash = ContentHash::of(&titled(title, baseline.clone()));
+    let before_hash = ContentHash::of(&authored(baseline));
     let mut reads = Vec::new();
     let mut saves = Vec::new();
     for (kind, at) in [
@@ -111,10 +120,10 @@ async fn app_save_samples(
         if let Some(at) = at {
             corpus::edit(&mut edited, at);
         }
-        let after_hash = ContentHash::of(&titled(title, edited.clone()));
+        let after_hash = ContentHash::of(&authored(&edited));
         for sample in 0..5 {
             let restored = vink
-                .save_draft(author(), save(work, version, title, baseline.clone()))
+                .save_draft(author(), save(work, version, "", baseline.clone()))
                 .await
                 .unwrap();
             version = restored.version.get();
@@ -125,7 +134,7 @@ async fn app_save_samples(
             assert_eq!(loaded.content.document().to_data(), *baseline);
             assert_sample_transition(&loaded.content.document().to_data(), &edited, at.is_some());
             // Client-side input cloning, reset and verification are outside app/commit timing.
-            let input = save(work, version, title, edited.clone());
+            let input = save(work, version, "", edited.clone());
             let wal = wal_position(pool).await;
             let start = Instant::now();
             let saved = vink.save_draft(author(), input).await.unwrap();
@@ -135,7 +144,7 @@ async fn app_save_samples(
             version = saved.version.get();
             let durable = vink.load_draft(author(), work).await.unwrap();
             assert_eq!(durable.version.get(), version);
-            assert_eq!(durable.content.title(), &title_value);
+            assert_eq!(durable.content.title(), authored(&edited).title());
             assert_eq!(durable.content.document().to_data(), edited);
             saves.push(
                 json!({"kind":kind,"sample":sample,"ms":elapsed,"wal_bytes":wal_bytes,
@@ -150,7 +159,7 @@ async fn app_save_samples(
 #[test]
 #[should_panic(expected = "mislabeled content transition")]
 fn long_document_sample_rejects_repeated_edit_labeled_as_change() {
-    let mut edited = corpus::corpus("poem_tabs", 30_000);
+    let mut edited = markdown_corpus("poem_tabs", 30_000);
     corpus::edit(&mut edited, 15_000);
     assert_sample_transition(&edited, &edited, true);
 }
@@ -158,7 +167,7 @@ fn long_document_sample_rejects_repeated_edit_labeled_as_change() {
 #[test]
 #[should_panic(expected = "mislabeled content transition")]
 fn long_document_sample_rejects_change_labeled_as_noop() {
-    let baseline = corpus::corpus("poem_tabs", 30_000);
+    let baseline = markdown_corpus("poem_tabs", 30_000);
     let mut edited = baseline.clone();
     corpus::edit(&mut edited, 15_000);
     assert_sample_transition(&baseline, &edited, false);
@@ -169,11 +178,11 @@ async fn long_document_samples_are_independent_durable_transitions(pool: PgPool)
     let vink = seeded(&pool).await;
     for shape in ["poem_tabs", "tiny_blocks"] {
         let draft = vink.create_draft(author()).await.unwrap();
-        let baseline = Document::parse(corpus::corpus(shape, 30_000))
+        let baseline = Document::parse(markdown_corpus(shape, 30_000))
             .unwrap()
             .to_data();
         let (reads, saves, version) =
-            app_save_samples(&pool, &vink, draft.work_id, 1, "[Mẫu #229]", &baseline).await;
+            app_save_samples(&pool, &vink, draft.work_id, 1, &baseline).await;
         assert_eq!(reads.len(), 20);
         assert_eq!(saves.len(), 20);
         assert_eq!(version, 41); // one unmeasured reset + one measured save per sample
@@ -348,7 +357,7 @@ async fn compression_probe(pool: &PgPool, fixtures: &[(String, DocumentData)]) -
     .execute(pool)
     .await
     .unwrap();
-    let data = corpus::corpus("ascii_repeat", 200_000);
+    let data = markdown_corpus("ascii_repeat", 200_000);
     sqlx::query("INSERT INTO budget_toast_probe VALUES (1,$1)")
         .bind(Json(&data))
         .execute(pool)
@@ -389,7 +398,7 @@ async fn long_document_http_boundaries_preserve_durable_text_and_conflicts(pool:
         MAX_DOCUMENT_CHARS,
         MAX_DOCUMENT_CHARS + 1,
     ] {
-        let input = json!({"expected_version":version,"title":"[Mẫu #229]","document":corpus::corpus("vi_nfd",size)});
+        let input = json!({"expected_version":version,"document":markdown_corpus("vi_nfd",size)});
         let (status, _, body) = call(&app, "PUT", &path, actor, Some(ORIGIN), Some(input)).await;
         if size > MAX_DOCUMENT_CHARS {
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -404,7 +413,7 @@ async fn long_document_http_boundaries_preserve_durable_text_and_conflicts(pool:
         let scalars = doc.source.nfc().filter(|c| *c != '\n').count();
         assert_eq!(scalars, size.min(MAX_DOCUMENT_CHARS));
     }
-    let tiny = corpus::corpus("tiny_blocks", MAX_DOCUMENT_CHARS);
+    let tiny = markdown_corpus("tiny_blocks", MAX_DOCUMENT_CHARS);
     let (status, _, _) = call(
         &app,
         "PUT",
@@ -412,7 +421,7 @@ async fn long_document_http_boundaries_preserve_durable_text_and_conflicts(pool:
         actor,
         Some(ORIGIN),
         Some(json!({
-            "expected_version":version,"title":"[Mẫu #229]","document":tiny
+            "expected_version":version,"document":tiny
         })),
     )
     .await;
@@ -425,10 +434,10 @@ async fn long_document_http_boundaries_preserve_durable_text_and_conflicts(pool:
         serde_json::to_value(tiny).unwrap()
     );
     for (expected, document, status) in [
-        (1, corpus::corpus("emoji", 200_000), StatusCode::CONFLICT),
+        (1, markdown_corpus("emoji", 200_000), StatusCode::CONFLICT),
         (
             1,
-            corpus::corpus("tiny_blocks", 200_000),
+            markdown_corpus("tiny_blocks", 200_000),
             StatusCode::CONFLICT,
         ),
         (
@@ -436,7 +445,7 @@ async fn long_document_http_boundaries_preserve_durable_text_and_conflicts(pool:
             // the domain refuses the save inside the 8 MiB transport budget.
             version,
             DocumentData {
-                format: "default".into(),
+                format: "markdown".into(),
                 source: format!(
                     "a{}",
                     "\n".repeat(vink_app::domain::document::MAX_SOURCE_BYTES)
@@ -452,7 +461,7 @@ async fn long_document_http_boundaries_preserve_durable_text_and_conflicts(pool:
             actor,
             Some(ORIGIN),
             Some(json!({
-            "expected_version":expected,"title":"[Mẫu #229]","document":document})),
+            "expected_version":expected,"document":document})),
         )
         .await;
         assert_eq!(actual, status);
@@ -493,25 +502,26 @@ async fn long_document_budget(pool: PgPool) {
         for shape in corpus::SHAPES {
             let name = format!("{shape}-{size}");
             println!("budget {name}");
-            let raw = corpus::corpus(shape, size);
+            let raw = markdown_corpus(shape, size);
             let doc = Document::parse(raw.clone()).unwrap().to_data();
             let title = format!("[Mẫu #229] {name}");
-            let pure = pure_measurements(&raw, &title);
+            let pure = pure_measurements(&raw);
             let draft = vink.create_draft(author()).await.unwrap();
             let work = draft.work_id;
             let wal = wal_position(&pool).await;
             let start = Instant::now();
-            vink.save_draft(author(), save(work, 1, &title, raw.clone()))
+            vink.save_draft(author(), save(work, 1, "", raw.clone()))
                 .await
                 .unwrap();
             let initial_save_ms = start.elapsed().as_secs_f64() * 1000.;
             let initial_wal = wal_since(&pool, &wal).await;
             let plans = plan(&pool, work, &doc).await;
-            let (reads, saves, mut version) =
-                app_save_samples(&pool, &vink, work, 2, &title, &doc).await;
+            let (reads, saves, mut version) = app_save_samples(&pool, &vink, work, 2, &doc).await;
             // Restore original corpus, then measure immutable snapshot history using the actual
             // capture use case (including metadata binding and receipts), not a fake INSERT loop.
-            vink.save_draft(author(), save(work, version, &title, doc.clone()))
+            // Include the H1 in the same source budget as the body.
+            let publish = markdown_corpus(shape, size - 64);
+            vink.save_draft(author(), save(work, version, &title, publish.clone()))
                 .await
                 .unwrap();
             version += 1;
@@ -526,7 +536,12 @@ async fn long_document_budget(pool: PgPool) {
                 if n > 1 {
                     vink.save_draft(
                         author(),
-                        save(work, version, &format!("{title} revision {n}"), doc.clone()),
+                        save(
+                            work,
+                            version,
+                            &format!("{title} revision {n}"),
+                            publish.clone(),
+                        ),
                     )
                     .await
                     .unwrap();
@@ -603,7 +618,7 @@ async fn long_document_budget(pool: PgPool) {
                 &format!("/api/v1/drafts/{work}"),
                 Some(dev_seed::SAMPLE_AUTHOR),
                 Some(ORIGIN),
-                Some(json!({"expected_version":1,"title":title,"document":raw})),
+                Some(json!({"expected_version":1,"document":raw})),
             )
             .await;
             cases.push(json!({"case":name,"pure":pure,"initial_app_save_ms":initial_save_ms,"initial_wal_bytes":initial_wal,
@@ -728,14 +743,14 @@ async fn draft_http_budget_browser(pool: PgPool) {
         ("poem_tabs", 200_000),
         ("tiny_blocks", 200_000),
     ] {
-        let document = Document::parse(corpus::corpus(shape, size))
+        let document = Document::parse(markdown_corpus(shape, size - 64))
             .unwrap()
             .to_data();
         let draft = vink.create_draft(author()).await.unwrap();
         let title = format!("[Mẫu #273] {shape}");
-        vink.save_draft(author(), save(draft.work_id, 1, &title, document.clone()))
-            .await
-            .unwrap();
+        let input = save(draft.work_id, 1, &title, document);
+        let document = input.document.clone();
+        vink.save_draft(author(), input).await.unwrap();
         let captured = vink
             .capture_snapshot(author(), draft.work_id, "budget-browser", 2, 1)
             .await
@@ -804,28 +819,16 @@ async fn reader_long_document_budget(pool: PgPool) {
     ] {
         let name = format!("{shape}-{size}");
         let title = format!("[Mẫu #274] {name}");
-        let doc = corpus::corpus(shape, size);
+        let doc = corpus::corpus(shape, size - 64);
         specs.push(("stress".into(), name, title, doc));
     }
 
     let mut fixtures = Vec::new();
     for (idx, (category, name, title, raw)) in specs.into_iter().enumerate() {
-        let parsed = Document::parse(raw.clone()).unwrap();
-        let doc = parsed.to_data();
-        let draft = if doc.format == "markdown" {
-            vink.create_draft_with_format(author(), DocumentFormat::Markdown)
-                .await
-                .unwrap()
-        } else {
-            vink.create_draft(author()).await.unwrap()
-        };
-        let work = draft.work_id;
-        let save_input = SaveDraft {
-            work_id: work,
-            expected_version: 1,
-            title: (doc.format != "markdown").then(|| title.clone()),
-            document: doc.clone(),
-        };
+        let work = vink.create_draft(author()).await.unwrap().work_id;
+        let header = if raw.format == "markdown" { "" } else { &title };
+        let save_input = save(work, 1, header, raw);
+        let doc = save_input.document.clone();
         vink.save_draft(author(), save_input).await.unwrap();
         let captured = vink
             .capture_snapshot(author(), work, &format!("reader-274-{idx:02}"), 2, 1)
