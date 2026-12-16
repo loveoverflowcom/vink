@@ -742,7 +742,7 @@ export async function authorProfiles(page, other, {base, openPage, check, holdAn
   const aPath = '/@' + a.handle;
   const bPath = '/@' + b.handle;
   const profileApi = '/api/v1/authors/' + a.handle;
-  const readerPath = '/tac-pham/' + ids.a;
+  const readerPath = '/w/' + ids.a + '/tac-pham-thu-nhat-cua-rieng-nguoi-viet-a';
   const context = await page.cdp.send('Target.createBrowserContext', {disposeOnDetach:false});
   const guest = await openPage(context.browserContextId);
   await avatarPicker(page, {base, mode:'hydrate', check, openPage, guest, work:ids.a, comment:ids.root});

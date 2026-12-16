@@ -30,32 +30,32 @@ Target `api` của [Containerfile](../../infra/Containerfile) build `vink-app` v
 
 ## Metadata của URL công khai
 
-Host App với `legacy-ssr` ghi head theo projection công khai vào HTML trả về. Khi hydrate hoặc điều hướng, cùng component cập nhật head theo trang đang mở. Host standalone trả index chung và favicon trước JavaScript. Sau khi mount và đọc API thành công, standalone dùng cùng metadata. Khi API gián đoạn, shell vẫn mở được. [Router Web](../../apps/vink-web/src/lib.rs) · [Metadata](../../apps/vink-web/src/pages/metadata.rs)
+Host App với `legacy-ssr` và Worker dùng cùng quyết định trên metadata công khai của App. Worker standalone hỏi HEAD trên chính đường dẫn tài liệu, với `X-Vink-Document: 1`, không gửi cookie hay quyền người xem. App trả đích 301 hoặc đường dẫn đã xác minh qua `X-Vink-Public-Path`. Đường dẫn chuẩn có canonical và og:url ngay trước JavaScript. Khi mount, Rust gỡ hai thẻ tạm trước khi Leptos quản lý head. Lỗi origin trả 503, mọi phản hồi động dùng no-store. Shell tĩnh của trang riêng không cần lượt hỏi này.
 
 | URL | Canonical và nội dung chia sẻ |
 | --- | --- |
 | `/` | Trang Khám phá có dữ liệu WebSite. Tìm kiếm giữ phạm vi, từ khóa, bộ lọc và cursor của kết quả. Xếp hạng giữ bảng và kỳ đang chọn. Feed cá nhân dùng noindex. |
-| `/the/:slug` | Dùng slug chuẩn từ kết quả phân giải thẻ cùng bộ lọc và cursor. Thẻ đang dùng lấy tên và mô tả công khai. |
-| `/tac-pham/:id` | URL tác phẩm độc lập với ngữ cảnh quay lại. Bản Published cung cấp tiêu đề, trích đoạn và CreativeWork. Trang thay thế chỉ hiển thị dữ kiện theo chính sách thu hồi. |
-| `/@handle` | Dùng địa chỉ hiện hành, giữ cursor của danh sách tác phẩm và bộ sưu tập. Preview dùng bút danh và bio công khai. |
-| `/bo-suu-tap/:id` | Dùng ID và cursor của trang thành viên. Tên và mô tả lấy từ bộ sưu tập công khai đã duyệt. |
+| `/tags/:tagId/:slug` | Dùng ID và slug ASCII. Khóa lọc Unicode truyền riêng qua `X-Vink-Tag-Key`. Thẻ đang dùng lấy tên và mô tả công khai. |
+| `/w/:id/:slug` | URL tác phẩm độc lập với ngữ cảnh quay lại. Bản Published cung cấp tiêu đề, trích đoạn và CreativeWork. Trang thay thế chỉ hiển thị dữ kiện theo chính sách thu hồi. |
+| `/@handle` | Dùng địa chỉ hiện hành, bỏ cursor khỏi canonical. Preview dùng bút danh và bio công khai. |
+| `/collections/:id/:slug` | Dùng ID và slug ASCII. Tên và mô tả lấy từ bộ sưu tập công khai đã duyệt. |
 
 Hai host công bố PNG 96 px tại `/pkg/brand/vpen-r1-mark-light-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Thẻ SVG thích ứng tiếp tục theo theme trình duyệt. Ảnh chia sẻ vuông dùng mark R1 512 px. [Nguồn V-pen R1](../../apps/vink-web/assets/brand/README.md)
 
 ### Khám phá URL và quyền lập chỉ mục
 
-Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitemap.xml` và bốn tệp sitemap con tới App ở cả hai chế độ. App dựng URL bằng `VINK_PUBLIC_ORIGIN`. Sitemap tác phẩm gồm cả trang chủ. Ba tệp còn lại lấy handle hiện hành, slug của thẻ đang hoạt động và ID bộ sưu tập từ projection công khai đã duyệt. Các tệp dùng `no-store`, bỏ `lastmod` và chỉ chứa URL gốc của từng thực thể. [Handler](../../services/vink-app/src/http/sitemap.rs) · [Truy vấn](../../services/vink-app/src/persistence/sitemap.rs)
+Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitemap.xml` và bốn tệp sitemap con tới App ở cả hai chế độ. App dựng URL bằng `VINK_PUBLIC_ORIGIN`. Sitemap tác phẩm gồm cả trang chủ. Ba tệp còn lại lấy handle hiện hành, ID và tên của thẻ đang hoạt động và bộ sưu tập từ projection công khai đã duyệt. Các tệp dùng `no-store`, bỏ `lastmod` và chỉ chứa URL gốc của từng thực thể. [Handler](../../services/vink-app/src/http/sitemap.rs) · [Truy vấn](../../services/vink-app/src/persistence/sitemap.rs)
 
 | Document trên host công khai | Sitemap | Kết quả crawler |
 | --- | --- | --- |
-| Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, bộ sưu tập công khai đã duyệt | Có | SSR xuất metadata của projection. Standalone trả shell trung tính rồi đọc projection sau khi mount. |
+| Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, bộ sưu tập công khai đã duyệt | Có | SSR xuất metadata của projection. Standalone gắn URL đã xác minh cho trang động và lấy projection khi mount. |
 | Reader Hidden, ReviewWithdrawn, AuthorDeleted có trang thay thế | Loại | SSR 200, noindex, no-store. Reader giữ thông tin thay thế và nhận xét theo quyền hiện hành. |
 | Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Standalone phân giải trạng thái sau khi tải shell. |
 | Bàn viết, tài khoản, thông báo, danh sách đã lưu, người Thấm và feed đang theo dõi | Loại | Worker gắn `X-Robots-Tag: noindex` trên document. Đăng nhập Vink Web mở trong giao diện, API kiểm tra phiên tại từng thao tác. |
 | API, asset và biến thể query | Loại | API Reader có hợp đồng conditional read riêng. Robots cho phép tải asset để render. |
 | Host Admin, preview và test | Loại | Host Admin có meta tĩnh và header riêng. Preview của Worker từ chối document, host test đã ngừng phục vụ. |
 
-Mỗi tệp con có tối đa 50.000 URL, truy vấn chỉ lấy khóa URL và tối đa một hàng bổ sung để phát hiện tràn. Khi một nhóm vượt giới hạn hoặc câu lệnh PostgreSQL quá ba giây, App trả 503 để crawler thử lại. Khi gần giới hạn, cần chia nhỏ nhóm đó trước khi tăng quy mô. [Quyền Reader](../domains/publication/author-authority.md) · [Host Admin](../../infra/production/admin-edge.md)
+Mỗi tệp con có tối đa 50.000 URL, truy vấn chỉ lấy ID và nhãn công khai hoặc handle cùng tối đa một hàng bổ sung để phát hiện tràn. Khi một nhóm vượt giới hạn hoặc câu lệnh PostgreSQL quá ba giây, App trả 503 để crawler thử lại. Khi gần giới hạn, cần chia nhỏ nhóm đó trước khi tăng quy mô. [Quyền Reader](../domains/publication/author-authority.md) · [Host Admin](../../infra/production/admin-edge.md)
 
 ## Đóng gói, phát hành và rollback FE
 

@@ -47,7 +47,7 @@ const count = (id) => `(document.querySelector(${JSON.stringify(`#${id}-count`)}
 /** Main phase, fixture = the author of the sample work. */
 export async function endorsementAsAuthor(page, { args, check }) {
   console.log('LVE #73 (author fixture): SSR + hydration of the work action, own-content reason:');
-  const reader = `${args.base}/tac-pham/${SAMPLE_WORK}`;
+  const reader = `${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`;
   const html = await (await fetch(reader)).text();
   const at = html.indexOf('id="endorse-work"');
   check(at > html.indexOf(LAST_LINE) && at < html.indexOf('id="feedback-region"'), 'SSR renders “Thấm” after the published text and before the discussion');
@@ -158,7 +158,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
   await approve(root, 'the root');
   const reply = await submit(root, REPLY_BODY, 'a flat reply to it');
   await approve(reply, 'the reply');
-  const reader = `${args.base}/tac-pham/${SAMPLE_WORK}`;
+  const reader = `${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`;
   const html = await (await fetch(reader)).text();
   check([root, reply].every((id) => ssrCount(html, `endorse-comment-${id}`)?.text === '0'), 'SSR renders “Ưng” with a public count on the root and on the flat reply');
   // #558: before any Thấm the public list is one settled Empty State centred in the page slot,
@@ -202,7 +202,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
       '; document.documentElement.style.fontSize = ' + JSON.stringify(scale === 100 ? '' : scale + '%'));
     await observeLayoutShifts(page);
     const heldSummary = await holdAnswer(page, 'GET', '/api/v1/works/' + SAMPLE_WORK + '/endorsements', url => !url.search);
-    const readerLink = '.vk-public-row__link[href^="/tac-pham/' + SAMPLE_WORK + '?"]';
+    const readerLink = '.vk-public-row__link[href^="/w/' + SAMPLE_WORK + '/mau-mua-tren-pho-cu?"]';
     const shellAnchors = { pair: '#work-endorsement .vk-action-pair', group: '#work-endorsement', heading: '#feedback-heading', composer: '#root-composer' };
     await page.waitFor('!!document.querySelector(' + JSON.stringify(readerLink) + ')', 'sample Reader link');
     await page.click(readerLink);

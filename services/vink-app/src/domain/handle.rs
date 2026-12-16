@@ -16,6 +16,22 @@ const RESERVED: &[&str] = &[
     "kiem-duyet",
 ];
 
+/// Apply only to a new allocation. Existing handles, aliases and receipts keep resolving.
+pub fn available_for_assignment(name: &str) -> bool {
+    valid(name)
+        && !matches!(
+            name,
+            "me" | "settings"
+                | "login"
+                | "desk"
+                | "notifications"
+                | "w"
+                | "collections"
+                | "tags"
+                | "explore"
+        )
+}
+
 pub fn valid(name: &str) -> bool {
     (1..=MAX_HANDLE_BYTES).contains(&name.len())
         && !RESERVED.contains(&name)

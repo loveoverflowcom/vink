@@ -384,7 +384,7 @@ async fn unchanged_public_reads_revalidate_with_not_modified(pool: PgPool) {
     // The SSR reader is not an API representation and does not carry the API validator.
     let html = get(
         &app,
-        &format!("/tac-pham/{}", dev_seed::SAMPLE_WORK),
+        &format!("/w/{}/mau-mua-tren-pho-cu", dev_seed::SAMPLE_WORK),
         &["*"],
     )
     .await;
@@ -403,7 +403,7 @@ async fn markdown_visibility_precedes_validation_for_json_and_html(pool: PgPool)
     let at = datetime!(2026-11-01 08:00:00 UTC);
     let reader = format!("/api/v1/works/{work}/reader");
     let publication = publication_path(work);
-    let html = format!("/tac-pham/{work}");
+    let html = format!("/w/{work}/ten-markdown-cua-fixture");
     let unpublished = get(&app, &reader, &["*"]).await;
     assert_eq!(unpublished.status, StatusCode::NOT_FOUND);
     assert!(unpublished.header(header::ETAG).is_none());

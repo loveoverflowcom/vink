@@ -89,12 +89,18 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 | `/notifications/comments/:id/:version` | `/thong-bao/nhan-xet/:id/:version` | Notifications (`notifications/destinations.rs`) · PR 1 | `notifications` (không tự tải Inbox) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD → 301 `/notifications/comments/:id/:version` |
 | `/notifications/works/:id/endorsers/:revision` | `/tac-pham/:id/tham/:revision` | Notifications (`notifications/destinations.rs`) · PR 1 | `notifications` (không tự tải Inbox) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD → 301 `/notifications/works/:id/endorsers/:revision` (tách khỏi Reader) |
 | `/@:handle/da-luu` *(ngoại lệ cũ → `/me/saved`)* | `/@:handle/da-luu` | Saved Works (`pages/saved_profile.rs`) · PR 1 | Không sáng tab trước xác minh | HTTP 404, `noindex, nofollow, no-store`, ngoài sitemap | **Không 301 HTTP.** Chỉ sau khi trình duyệt xác minh đúng chủ và handle hiện hành mới replace sang `/me/saved`. Khách, khác chủ, đổi phiên và lỗi giữ giao diện 404. |
-| `/w/:id/:slug` | `/tac-pham/:id` | Reader (`pages/mod.rs`) · PR 2 | `explore` | Công khai khi `Published`; replacement/lỗi `noindex` | PR 1 giữ `/tac-pham/:id`; PR 2 bật resolver động 301 từ tiêu đề công khai |
-| `/collections/:id/:slug` | `/bo-suu-tap/:id` | Collections (`pages/collections.rs`) · PR 2 | `explore` | Công khai khi hiển thị | PR 1 giữ `/bo-suu-tap/:id` (đã sáng mục `explore`); PR 2 bật slug động |
-| `/tags/:tagId/:slug` | `/the/:slug` | Taxonomy (`pages/discovery.rs`) · PR 2 | `explore` | Công khai khi thẻ hợp lệ | PR 1 giữ `/the/:slug`; PR 2 tra slug Unicode cũ trước rồi 301 sang `/tags/:tagId/:slug` |
+| `/w/:id/:slug` | `/tac-pham/:id` | Reader (`pages/mod.rs`) · PR 2 | `explore` | Công khai khi `Published`; replacement/lỗi `noindex` | 301 theo tiêu đề của revision đang công khai |
+| `/collections/:id/:slug` | `/bo-suu-tap/:id` | Collections (`pages/collections.rs`) · PR 2 | `explore` | Công khai khi hiển thị | 301 theo tên của bộ công khai đã duyệt |
+| `/tags/:tagId/:slug` | `/the/:slug` | Taxonomy (`pages/discovery.rs`) · PR 2 | `explore` | Công khai khi thẻ hợp lệ | Tra slug Unicode cũ trước rồi 301 sang `/tags/:tagId/:slug` |
 | `/@:handle` | `/@:handle` | Author (`pages/handle.rs`) · giữ nguyên | `explore` (hoặc `me` khi xác nhận chính chủ) | Công khai theo quyền; alias 301 tới handle hiện hành | Chỉ nhận `@` hợp lệ |
-| `/@:handle/followers` | `/@:handle/nguoi-theo-doi` | Social (`pages/follow.rs`) · PR 2 | `explore` | Công khai/riêng tư theo quyền danh sách | PR 1 giữ đường cũ; PR 2 chuyển đồng bộ với Follow href |
-| `/@:handle/following` | `/@:handle/dang-theo-doi` | Social (`pages/follow.rs`) · PR 2 | `explore` | Công khai/riêng tư theo quyền danh sách | PR 1 giữ đường cũ; PR 2 chuyển đồng bộ với Follow href |
+| `/@:handle/followers` | `/@:handle/nguoi-theo-doi` | Social (`pages/follow.rs`) · PR 2 | `explore` | Công khai/riêng tư theo quyền danh sách | Web xác thực và chuẩn hóa href cũ/mới đúng hướng |
+| `/@:handle/following` | `/@:handle/dang-theo-doi` | Social (`pages/follow.rs`) · PR 2 | `explore` | Công khai/riêng tư theo quyền danh sách | Web xác thực và chuẩn hóa href cũ/mới đúng hướng |
+
+### Tương thích trang công khai (#1124)
+
+- App HTTP v1 giữ hậu tố cũ trong cả projection công khai, danh sách riêng và alias để Web N−1 tiếp tục đọc được. Web N đọc hai hậu tố theo đúng hướng và tạo đường dẫn mới sau xác thực. API vẫn dùng `followers` và `following`.
+- Worker standalone lấy metadata bằng HEAD trên chính tài liệu (phương án A). Xem [ranh giới Edge](../engineering/edge-frontend-implementation.md). Khi mất origin trả 503. Khi rollback, giữ App nhận hai họ đường dẫn cho tới khi mọi bản Web còn lưu đã hết hiệu lực.
+- CMP dùng `reader_documents` trong [fixture dùng chung](canonical-urls-fixtures.json). Cả đường cũ, đường chỉ có ID và đường có slug đều trả về cùng WorkId. Đích không chứa query riêng và không phụ thuộc việc trình duyệt có thực hiện 301.
 
 ### Quy ước query và fragment
 

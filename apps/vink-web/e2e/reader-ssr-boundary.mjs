@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { assertNoHydrationRead, recordTransport } from './web-request-ledger.mjs';
 
 const WORK = '33333333-3333-4333-8333-333333333333';
-const PATH = '/tac-pham/' + WORK;
+const PATH = '/w/' + WORK + '/mau-mua-tren-pho-cu';
 const TEXT = 'Phố cũ mưa giăng sợi mỏng,';
 const READY = "document.documentElement.dataset.hydrated==='true'";
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -211,7 +211,7 @@ export async function readerBeforeHydration(page, { args, check }) {
 // Companion guest run on the same canonical hot work as #234.
 export async function readerGuestHistory(page, {args,check}) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(args.base)) throw new Error('loopback scratch only');
-  const reader='/tac-pham/e4202094-9563-02e5-519d-6f8fa6a1af4c';
+  const reader='/w/e4202094-9563-02e5-519d-6f8fa6a1af4c/mau-100-kiem-thu-1';
   const article="document.querySelector('.vk-document')?.textContent.includes('Một dòng công khai dùng riêng')";
   let phase='javascript-disabled';
   const ledger=recordTransport(page,args.base,()=>phase);

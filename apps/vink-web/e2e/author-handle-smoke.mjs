@@ -273,11 +273,11 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     '#521 View profile opens the canonical author route');
   await visit(initial, 'mua-ngo');
   await visit('dem-mua', 'mua-ngo');
-  for (const segment of ['nguoi-theo-doi', 'dang-theo-doi']) {
+  for (const [segment, current] of [['nguoi-theo-doi','followers'], ['dang-theo-doi','following']]) {
     const aliasList = await fetch(`${base}/@${initial}/${segment}?cursor=tiep`, {redirect: 'manual'});
-    check(aliasList.status === 301 && aliasList.headers.get('location') === '/@mua-ngo/' + segment &&
+    check(aliasList.status === 301 && aliasList.headers.get('location') === '/@mua-ngo/' + current + '?cursor=tiep' &&
       aliasList.headers.get('cache-control') === 'no-store',
-      segment + ' alias keeps its direction and resolves to the canonical handle without the old cursor');
+      segment + ' alias keeps its direction and resolves to the canonical handle with the same cursor');
   }
   for (const method of ['GET', 'HEAD']) {
     for (const alias of [initial, 'dem-mua']) {

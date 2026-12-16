@@ -287,9 +287,13 @@ fn ProfileRelationships(
         {
             Ok((
                 Some(own_rel.followers_count),
-                own_rel.valid_followers_href().map(str::to_owned),
+                own_rel
+                    .valid_followers_href()
+                    .and_then(|href| FollowDirection::Followers.canonical_href(href)),
                 Some(own_rel.following_count),
-                own_rel.valid_following_href().map(str::to_owned),
+                own_rel
+                    .valid_following_href()
+                    .and_then(|href| FollowDirection::Following.canonical_href(href)),
                 own_rel.following_visibility,
             ))
         } else {
@@ -301,10 +305,14 @@ fn ProfileRelationships(
                 RelationshipSummary::Reading => return Err(false),
                 RelationshipSummary::Unavailable => return Err(true),
             };
-            let following_href = pub_rel.valid_following_href().map(str::to_owned);
+            let following_href = pub_rel
+                .valid_following_href()
+                .and_then(|href| FollowDirection::Following.canonical_href(href));
             Ok((
                 pub_rel.followers_count,
-                pub_rel.valid_followers_href().map(str::to_owned),
+                pub_rel
+                    .valid_followers_href()
+                    .and_then(|href| FollowDirection::Followers.canonical_href(href)),
                 following_href.as_ref().and(pub_rel.following_count),
                 following_href,
                 None,
@@ -665,7 +673,7 @@ fn RelationshipResults(
         {if is_own {
             view! { <Meta name="robots" content="noindex" /> }.into_any()
         } else {
-            view! { <Link rel="canonical" href=canonical /> }.into_any()
+            view! { <Link rel="canonical" href=canonical.clone() /><Meta property="og:url" content=canonical /> }.into_any()
         }}
         <section id="relationship-list"
             class="vk-rel-page vk-rel-page--results vk-state-page mx-auto flex w-full box-border flex-col gap-vk-3 py-vk-3"
@@ -848,7 +856,7 @@ fn RelationshipDirections(
                                     FollowDirection::Followers => relationships.valid_followers_href(),
                                     FollowDirection::Following => relationships.valid_following_href(),
                                 };
-                                Ok(href == Some(expected.as_str()))
+                                Ok(href.and_then(|h|opposite.canonical_href(h)).as_deref() == Some(expected.as_str()))
                             }
                             Ok(_) => Ok(false),
                             Err(_) => Err(()),
@@ -931,6 +939,10 @@ fn render_list_status(
         }
         LiveListState::Page { .. } => ().into_any(),
         LiveListState::Alias { href } => {
+            let Some(href)=direction.canonical_href(&href) else {
+                status.set(404);
+                return view!{<Meta name="robots" content="noindex"/><NotFoundContent />}.into_any();
+            };
             super::handle::redirect_alias(
                 status,
                 &format!("/@{name}/{}", direction.web_segment()),

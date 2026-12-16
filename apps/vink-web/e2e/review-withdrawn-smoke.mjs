@@ -92,9 +92,9 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   check(endorsed.status === 200 && endorsed.body.summary?.count === 1, 'the approved comment has one confirmed endorsement before withdrawal');
 
   // 3. The reader page and Explore show the public work; the tab caches both.
-  const readerPath = `/tac-pham/${work}`;
+  const readerPath = `/w/${work}/o-17-mau-bai-tho-se-bi-go`;
   await page.goto(`${admin.base}/`);
-  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('a[href^="/tac-pham/${work}"]')`, 'Explore lists the published work');
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('a[href^="/w/${work}"]')`, 'Explore lists the published work');
   await page.goto(`${admin.base}${readerPath}`);
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('#reader-paper')?.textContent.includes(${JSON.stringify(LINE)})`, 'the reader shows the body');
 
@@ -163,7 +163,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('#reader-return')`, 'reader revisits the withdrawn work');
   await page.click('#reader-return');
   await page.waitFor(`location.pathname === '/' && document.documentElement.dataset.hydrated === 'true'`, 'back to Explore');
-  check(await page.eval(`!document.querySelector('a[href^="/tac-pham/${work}"]')`), 'Explore no longer lists the removed work');
+  check(await page.eval(`!document.querySelector('a[href^="/w/${work}"]')`), 'Explore no longer lists the removed work');
 
   // 8. A new comment is refused by the server.
   const refused = await post(author, `/api/v1/works/${work}/discussion/comments`, { target_id: null, body: 'Bình luận mới.', command_key: crypto.randomUUID() });

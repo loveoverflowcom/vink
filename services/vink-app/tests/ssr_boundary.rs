@@ -185,7 +185,9 @@ async fn reader_async_waits_for_secondary_before_committing_headers() {
         }
         assert_eq!(head.matches("name=\"description\"").count(), 1);
         assert_eq!(head.matches("rel=\"canonical\"").count(), 1);
-        assert!(body.contains("http://vink.test/tac-pham/33333333-3333-4333-8333-333333333333"));
+        assert!(body.contains(
+            "http://vink.test/w/33333333-3333-4333-8333-333333333333/mua-script-img-src-x-amp-gio"
+        ));
         assert!(body.contains("name=\"description\""));
         assert!(body.contains("Không tải được nhận xét."));
         assert!(!body.contains("Chưa có nhận xét nào được hiển thị."));

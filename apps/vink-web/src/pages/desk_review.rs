@@ -1281,7 +1281,7 @@ fn revision_review(
         publication,
         ReviewPublication::Current | ReviewPublication::Other
     )
-    .then(|| format!("/tac-pham/{work_id}"));
+    .then(|| crate::routes::Page::Work.href(&work_id, None));
     let card = view! {
         <section id="review-work" class="vk-review-work" aria-labelledby="review-work-title"
             data-review-revision=revision.revision_id.clone()>
@@ -1630,8 +1630,7 @@ mod tests {
         assert!(html.contains(&format!("data-review-revision=\"{revision}\"")));
         assert!(text.contains("Xem bản đã gửi") && text.contains("Đang công khai bản này"));
         assert!(
-            html.contains(&format!("href=\"/tac-pham/{work}\""))
-                && text.contains("Xem trang công khai")
+            html.contains(&format!("href=\"/w/{work}\"")) && text.contains("Xem trang công khai")
         );
         // A reversed review names its conclusion in place of the original message.
         assert!(

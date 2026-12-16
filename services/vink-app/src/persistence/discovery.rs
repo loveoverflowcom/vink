@@ -572,6 +572,13 @@ impl PgStore {
             return Ok(Some(ReaderWorkFacts::Published(pub_facts)));
         }
 
+        self.reader_replacement(work_id).await
+    }
+
+    pub async fn reader_replacement(
+        &self,
+        work_id: WorkId,
+    ) -> Result<Option<ReaderWorkFacts>, StoreError> {
         #[derive(sqlx::FromRow)]
         struct WithdrawnRow {
             display_name: String,

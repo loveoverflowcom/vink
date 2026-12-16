@@ -2514,8 +2514,8 @@ async fn author_attribution_tracks_principal_and_retirement_in_all_public_reads(
         discussion.as_str(),
         replies.as_str(),
         "/api/v1/works",
-        &format!("/tac-pham/{first}"),
-        &format!("/tac-pham/{work}"),
+        &format!("/w/{first}/dong-thu-nhat"),
+        &format!("/w/{work}/mau-mua-tren-pho-cu"),
         "/",
     ] {
         let (status, cache, body) = call(&app, "GET", path, None, None, None).await;

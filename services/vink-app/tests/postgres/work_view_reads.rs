@@ -438,7 +438,7 @@ async fn only_the_owner_reads_views_and_no_public_surface_depends_on_them(pool: 
         "the reader bytes are the same for the owner, after a view"
     );
     for actor in [None, Some(dev_seed::SAMPLE_AUTHOR)] {
-        let (status, _, html) = get(&app, &format!("/tac-pham/{w}"), actor, &[]).await;
+        let (status, _, html) = get(&app, &format!("/w/{w}/mau-mua-tren-pho-cu"), actor, &[]).await;
         assert_eq!(status, StatusCode::OK);
         assert!(!html.contains("counted_since") && !html.contains("Lượt xem"));
     }

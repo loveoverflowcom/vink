@@ -38,7 +38,12 @@ impl Destination {
     /// routes in `lib.rs`; anything the router renders as NotFound marks none.
     pub fn for_path(path: &str) -> Option<Self> {
         match segments(path)[..] {
-            [] | ["tac-pham", _] | ["bo-suu-tap", _] | ["the", _] => Some(Self::Explore),
+            []
+            | ["w" | "collections", _]
+            | ["w" | "collections" | "tags", _, _]
+            | ["tac-pham", _]
+            | ["bo-suu-tap", _]
+            | ["the", _] => Some(Self::Explore),
             ["desk"] | ["desk", _] | ["desk", _, "revisions", _] => Some(Self::Desk),
             ["notifications"]
             | ["notifications", "comments", _, _]
@@ -49,9 +54,10 @@ impl Destination {
             | ["settings", "account" | "privacy"]
             | ["settings", "account", "delete"] => Some(Self::Me),
             [name] if name.starts_with('@') => Some(Self::Explore),
-            [name, "nguoi-theo-doi" | "dang-theo-doi"] if name.starts_with('@') => {
-                Some(Self::Explore)
-            }
+            [
+                name,
+                "followers" | "following" | "nguoi-theo-doi" | "dang-theo-doi",
+            ] if name.starts_with('@') => Some(Self::Explore),
             _ => None,
         }
     }

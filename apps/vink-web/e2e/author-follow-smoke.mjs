@@ -47,7 +47,7 @@ async function privateRelationshipLayouts(guest, nonOwner, base, handle, { check
   ];
   await guest.send('Page.bringToFront');
   try {
-    for (const segment of ['nguoi-theo-doi', 'dang-theo-doi']) {
+    for (const segment of ['followers', 'following']) {
       const route = profile + '/' + segment, url = base + route;
       for (const method of ['GET', 'HEAD']) {
         const response = await fetch(url, {method, redirect: 'manual'});
@@ -410,8 +410,8 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
   };
   try {
     const states = [
-      ['populated', 'nguoi-theo-doi', '.vk-rel-item a'],
-      ['empty', 'dang-theo-doi', '#relationship-empty img'],
+      ['populated', 'followers', '.vk-rel-item a'],
+      ['empty', 'following', '#relationship-empty img'],
     ];
     for (const theme of ['light', 'dark']) {
       await chooseAppearance(page, 'theme', theme);
@@ -520,7 +520,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
     const missingPage = await response(missing, method);
     check(missingPage.status === 404 && missingPage.headers.get('cache-control') === 'no-store',
       `${method} to unknown profile returns 404 and no-store`);
-    for (const path of ['nguoi-theo-doi', 'dang-theo-doi']) {
+    for (const path of ['followers', 'following']) {
       const missingList = await response(`${missing}/${path}`, method);
       check(missingList.status === 404, `${method} to unknown profile ${path} returns 404`);
       if (method === 'GET') check((await missingList.text()).includes('data-panel="error:not-found"'),
@@ -558,7 +558,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
         check(html.includes('name="robots" content="noindex"'), '503 SSR keeps robots noindex');
       }
     }
-    for (const [segment, apiDirection] of [['nguoi-theo-doi', 'followers'], ['dang-theo-doi', 'following']]) {
+    for (const [segment, apiDirection] of [['followers', 'followers'], ['following', 'following']]) {
       const route = `${base}/@${handle}/${segment}?cursor=tiep`;
       check((await response(route, 'GET')).status === 503, `${apiDirection} list read error is 503`);
       await guest.goto(route);
@@ -570,7 +570,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
       });
     }
 
-    const firstPage = '/@' + handle + '/nguoi-theo-doi';
+    const firstPage = '/@' + handle + '/followers';
     const continuedList = base + firstPage + '?cursor=tiep';
     await guest.send('Emulation.setScriptExecutionDisabled', {value: true});
     try {
@@ -688,7 +688,7 @@ async function graphReadUnavailable(page, url, writeUrl) {
 async function followingVisibility(page, other, guest, guestSibling, handle, {base, check, holdAnswer, openPage}) {
   const api = '/api/v1/me/profile';
   const profile = '/@' + handle;
-  const list = profile + '/dang-theo-doi';
+  const list = profile + '/following';
   const select = '#profile-following-visibility';
   const control = q(select);
   const indicator = '#profile-following-visibility-indicator';
@@ -882,7 +882,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await page.waitFor(q('#me-title'), 'Me loads with rejected external next');
   check(await page.eval(`!${q('#me-return-link')}`), 'open redirect next URL is rejected');
 
-  // 2. Owner profile: no self-follow button; own Following link/count & /dang-theo-doi accessible even with following_list=self.
+  // 2. Owner profile: no self-follow button; own Following link/count & /following accessible even with following_list=self.
   const ownerGraphUrl = `${base}/api/v1/authors/${handleA}/relationship/me`;
   const ownerGraphDown = await graphReadUnavailable(page, ownerGraphUrl);
   try {
@@ -919,7 +919,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   authorFixtureSql(`INSERT INTO principal_suspensions (id, principal_id, reason)
     VALUES (${suspensionId}, ${literal(profA.principal_id)}, 'Kiểm thử quyền đọc quan hệ')`);
   try {
-    await page.goto(`${base}/@${handleA}/dang-theo-doi`);
+    await page.goto(`${base}/@${handleA}/following`);
     await page.waitFor(q('#relationship-private'), 'suspended owner sees the public denial of a private list');
     const authority = await page.eval(`(async () => {
       const standing = await fetch('/api/v1/auth/session').then(r => r.json());
@@ -1002,9 +1002,9 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await guest.goto(`${base}/@${handleB}`);
   await guest.waitFor(q('#follow-sign-in'), 'guest profile settles');
   check(await guest.eval(`!${q('#follow-mutual')}`), 'guest never sees Mutual badge');
-  await other.goto(`${base}/@${handleB}/nguoi-theo-doi`);
+  await other.goto(`${base}/@${handleB}/followers`);
   await other.waitFor(q('.vk-rel-item .vk-follow-mutual'), 'owner sees Mutual in their private list overlay');
-  await guest.goto(`${base}/@${handleB}/nguoi-theo-doi`);
+  await guest.goto(`${base}/@${handleB}/followers`);
   check(await guest.eval(`Boolean(${q('.vk-rel-item')}) && !${q('.vk-rel-item .vk-follow-mutual')}`),
     'the same public list has no Mutual badge');
   await other.goto(`${base}/@${handleA}`);
@@ -1283,7 +1283,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
 
   const appendedId = await guest.eval("document.activeElement.id");
   const appendedLink = q('#' + appendedId);
-  const listPath = `/@${handleB}/nguoi-theo-doi`;
+  const listPath = `/@${handleB}/followers`;
   await pagedWake(guest, check, 'relationship', '#' + appendedId, "document.querySelectorAll('.vk-rel-item').length", 15);
   await guest.key('Enter');
   await guest.waitFor("document.activeElement?.id === 'author-profile-heading'", 'open a profile from appended page 2');
@@ -1358,7 +1358,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   setPolicies({following_list: 'self', following_count: 'self'});
 
 
-  await guest.goto(`${base}/@${handleB}/nguoi-theo-doi`);
+  await guest.goto(`${base}/@${handleB}/followers`);
   await guest.waitFor(q('#rel-load-more'), 'first page offers an append cursor');
   const expiredAnchor = await guest.eval("document.querySelector('.vk-rel-item:last-child a').getAttribute('href').slice(2)");
   const edge = `followee_id = ${literal(profB.principal_id)} AND follower_id =
@@ -1378,7 +1378,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
 
   // Mid-list permission revocation: reload page 1 (12 rows), flip policy to followers_list=self, followers_count=everyone,
   // then click Load More -> MUST immediately clear ALL rows and render private notice!
-  await guest.goto(`${base}/@${handleB}/nguoi-theo-doi`);
+  await guest.goto(`${base}/@${handleB}/followers`);
   await guest.waitFor(`document.querySelectorAll('.vk-rel-item').length === 12 && ${q('#rel-load-more')}`, 'fresh page 1 before permission revocation');
 
   authorFixtureSql(`UPDATE author_profiles SET policies = '{
@@ -1395,9 +1395,9 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
   await guest.viewport(390);
   await guest.capture('r5-relationship-denied', {textScale: 100, requiredTargets: ['#relationship-title', '#relationship-private']});
   await privateRelationshipLayouts(guest, page, base, handleB, {check, textContrast});
-  await other.goto(base + '/@' + handleB + '/nguoi-theo-doi');
+  await other.goto(base + '/@' + handleB + '/followers');
   await other.waitFor(q('.vk-rel-item'), 'owner opens own private Followers');
-  await other.goto(base + '/@' + handleB + '/dang-theo-doi');
+  await other.goto(base + '/@' + handleB + '/following');
   await other.waitFor(q('#relationship-empty'), 'owner opens own private Following and gets the true empty state');
   await guest.send('Page.bringToFront');
 
@@ -1432,7 +1432,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
       await guest.waitFor(q('#rel-other-direction'), 'permitted Following direction is available from the list');
       await guest.eval(`${q('#rel-other-direction')}.focus()`);
       await guest.key('Enter');
-      await guest.waitFor(`document.activeElement?.id === 'relationship-title' && location.pathname.endsWith('/dang-theo-doi')`,
+      await guest.waitFor(`document.activeElement?.id === 'relationship-title' && location.pathname.endsWith('/following')`,
         'direction link moves keyboard focus to Following H1');
       check(await guest.eval(`${q('#relationship-count')}?.textContent === '0' &&
         ${q('#relationship-empty h2')}?.textContent === 'Chưa theo dõi tác giả nào.'`),
@@ -1459,7 +1459,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
       node.name?.value === `${profB.pen_name} · Người theo dõi`), 'SSR heading exposes the author and direction to accessibility APIs');
     check(await guest.eval(`!document.documentElement.dataset.hydrated &&
       ${q('#rel-back-profile')}.getAttribute('href') === '/@${handleB}' &&
-      ${q('#rel-other-direction')}.getAttribute('href') === '/@${handleB}/dang-theo-doi' &&
+      ${q('#rel-other-direction')}.getAttribute('href') === '/@${handleB}/following' &&
       ${q('[aria-current=page] #relationship-count')}?.textContent === '15' &&
       document.querySelectorAll('.vk-rel-item').length === 12`),
       'SSR emits canonical links and the authorized total independently of rendered rows');
@@ -1535,7 +1535,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     "following_list":"self","following_count":"self"
   }'::jsonb WHERE principal_id = ${literal(profB.principal_id)}`);
   await checkLayoutAndA11y(page, check, textContrast, `${base}/@${handleB}`, ['#follow-action', '#profile-followers-link'], 'follow-profile');
-  await checkLayoutAndA11y(guest, check, textContrast, `${base}/@${handleB}/nguoi-theo-doi`, ['#rel-back-profile', '#rel-load-more', '.vk-rel-item a'], 'follow-list');
+  await checkLayoutAndA11y(guest, check, textContrast, `${base}/@${handleB}/followers`, ['#rel-back-profile', '#rel-load-more', '.vk-rel-item a'], 'follow-list');
 
   // Create 15 edges for A so its real own cursor can be sent with B's cookie.
   const fixtureMembers = `SELECT follower_id FROM author_follows
@@ -1546,7 +1546,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     SELECT ${literal(profA.principal_id)}, follower_id, true, 1, 1, active_since
     FROM author_follows WHERE followee_id=${literal(profB.principal_id)} AND follower_id IN (${fixtureMembers})`);
   const raceTab = await openPage();
-  const ownListUrl = `${base}/@${handleA}/dang-theo-doi`;
+  const ownListUrl = `${base}/@${handleA}/following`;
   const cookieA = (await cookies(page, base))[sessionCookie];
   const cookieB = (await cookies(other, base))[sessionCookie];
   check(cookieA && cookieB && cookieA.value !== cookieB.value, 'race fixture has two real browser sessions');
@@ -1605,7 +1605,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     accepted_order=accepted_order+1, active_since=clock_timestamp()
     WHERE follower_id=${literal(profA.principal_id)} AND followee_id=${literal(profB.principal_id)};`);
   const tab = await openPage();
-  await tab.goto(`${base}/@${handleA}/dang-theo-doi`);
+  await tab.goto(`${base}/@${handleA}/following`);
   const staleRow = `.vk-rel-item a[href="/@${handleB}"]`;
   await tab.waitFor(q(staleRow), 'A own following initially contains B');
   const heldOwn = await holdAnswer(tab, 'GET', '/api/v1/me/relationships/following');

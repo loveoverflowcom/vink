@@ -299,8 +299,8 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
     use ExpressiveShape::{Burst, Cookie};
     let link = |work: &str, comment: &str| {
         format!(
-            "/tac-pham/{}?comment={}#comment-{}",
-            segment(work),
+            "{}?comment={}#comment-{}",
+            crate::routes::Page::Work.href(work, None),
             segment(comment),
             segment(comment)
         )
@@ -339,8 +339,8 @@ fn row_facts(item: &Item) -> Option<NotificationRowFacts> {
             work_title,
         } => (
             format!(
-                "/tac-pham/{}?endorsement-revision={}#work-endorsement",
-                segment(work_id),
+                "{}?endorsement-revision={}#work-endorsement",
+                crate::routes::Page::Work.href(work_id, None),
                 segment(revision_id)
             ),
             work_title.as_str(),

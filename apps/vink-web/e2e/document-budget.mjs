@@ -60,7 +60,7 @@ export async function documentBudget(page, { args, check }) {
         ` }).then(async injection => {
           transfer.length = 0;
           const start = performance.now();
-          await page.goto(`${args.base}/tac-pham/${fixture.work_id}`);
+          await page.goto(`${args.base}${fixture.reader_path}`);
           await page.waitFor(`${ready} && document.querySelector('.vk-reader .vk-document')`, 'budget reader', 120000);
           await page.eval('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
           const readyWallMs = performance.now() - start;
@@ -459,7 +459,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     inflight.clear();
     const beforePerf = await perfMetricsMs(page);
     const start = performance.now();
-    await page.goto(`${args.base}/tac-pham/${fixture.work_id}`);
+    await page.goto(`${args.base}${fixture.reader_path}`);
     await page.waitFor(`${ready} && !!document.querySelector('.vk-reader .vk-document')`, `${fixture.case} reader ready`, 180000);
     await page.eval(`document.fonts.ready.then(() => ${frames})`);
     const readyWallMs = performance.now() - start;
@@ -530,7 +530,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
       let htmlBuf = null;
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now();
-        const res = await fetch(`${args.base}/tac-pham/${fixture.work_id}`, { headers: { Accept: 'text/html' } });
+        const res = await fetch(`${args.base}${fixture.reader_path}`, { headers: { Accept: 'text/html' } });
         htmlBuf = Buffer.from(await res.arrayBuffer());
         const dt = performance.now() - t0;
         check(res.status === 200 && res.headers.get('cache-control') === 'no-store', `${fixture.case}: HTTP SSR 200 no-store`);
@@ -626,7 +626,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
         const beforePerf = await perfMetricsMs(page);
         const navStart = performance.now();
         await page.click(`#work-${fixture.work_id} .vk-public-row__link`);
-        await page.waitFor(`location.pathname === '/tac-pham/${fixture.work_id}' && !!document.querySelector('.vk-reader .vk-document')`, `SPA open ${fixture.case} #${c}`, 180000);
+        await page.waitFor(`location.pathname.startsWith('/w/${fixture.work_id}/') && !!document.querySelector('.vk-reader .vk-document')`, `SPA open ${fixture.case} #${c}`, 180000);
         await page.eval(frames);
         const settleMs = performance.now() - navStart;
         const afterPerf = await perfMetricsMs(page);
@@ -698,7 +698,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
       const fixture = fixtures.find(f => f.case === caseName);
       await page.viewport(1440, 900);
       await page.goto('about:blank');
-      await page.goto(`${args.base}/tac-pham/${fixture.work_id}`);
+      await page.goto(`${args.base}${fixture.reader_path}`);
       await page.waitFor(`${ready} && !!document.querySelector('.vk-reader .vk-document')`, `layout probe ${caseName}`, 180000);
       await page.eval(frames);
 
@@ -754,7 +754,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     // 6a. Exact text / poetry / Unicode / emoji SHA-256 parity on boundary_probe, poem_tabs-200000, tiny_blocks-200000
     for (const fix of [probeFix, poemFix, tinyFix]) {
       await page.viewport(1440, 900);
-      await page.goto(`${args.base}/tac-pham/${fix.work_id}`);
+      await page.goto(`${args.base}${fix.reader_path}`);
       await page.waitFor(`${ready} && !!document.querySelector('.vk-reader .vk-document')`, `parity ${fix.case}`, 180000);
       const expectedText = paragraphs(fix.document).map(b => b.lines.join('\n')).join('\n\n');
       const expectedSha = createHash('sha256').update(expectedText, 'utf8').digest('hex');
@@ -771,7 +771,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     await page.goto(`${args.base}/`);
     await page.waitFor(`${ready} && !!document.querySelector('#work-${probeFix.work_id} .vk-public-row__link')`, 'explore before probe');
     await page.click(`#work-${probeFix.work_id} .vk-public-row__link`);
-    await page.waitFor(`location.pathname === '/tac-pham/${probeFix.work_id}' && document.querySelectorAll('.vk-document p').length === 320`, 'probe mounted via SPA');
+    await page.waitFor(`location.pathname.startsWith('/w/${probeFix.work_id}/') && document.querySelectorAll('.vk-document p').length === 320`, 'probe mounted via SPA');
     await page.eval(frames);
 
     // Compare both browser outputs with the fixture, including interior tabs and indentation.
@@ -882,7 +882,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     recordCheck('boundary_probe: history.back() returns to Explore cleanly', true);
 
     // 6c. Markdown regression: headings, fragment #muc-2, inert raw HTML, Print PDF
-    await page.goto(`${args.base}/tac-pham/${mdFix.work_id}#muc-2`);
+    await page.goto(`${args.base}${mdFix.reader_path}#muc-2`);
     await page.waitFor(`${ready} && !!document.querySelector('.vk-document.vk-markdown #muc-2')`, 'markdown loaded with fragment');
     await page.eval(frames);
     const mdOk = await page.eval(`(() => {
@@ -897,7 +897,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
 
     // 6d. Native Find on 200k-char poem_tabs-200000 (end stanza) + cross-boundary selection/copy & print on 200k-paragraph tiny_blocks-200000
     await page.viewport(1440, 900);
-    await page.goto(`${args.base}/tac-pham/${poemFix.work_id}`);
+    await page.goto(`${args.base}${poemFix.reader_path}`);
     await page.waitFor(`${ready} && document.querySelectorAll('.vk-document p').length === ${poemFix.expected_blocks}`, 'poem_tabs-200000 for find check', 180000);
     await page.eval('getSelection().removeAllRanges(); window.scrollTo(0, 0);');
     await page.eval(frames);
@@ -905,7 +905,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     const foundPoemEnd = await page.eval(`window.find(${JSON.stringify(lastPoemLine)}, false, false, true)`);
     recordCheck('poem_tabs-200000: native window.find reaches final stanza (~200k chars)', foundPoemEnd);
 
-    await page.goto(`${args.base}/tac-pham/${tinyFix.work_id}`);
+    await page.goto(`${args.base}${tinyFix.reader_path}`);
     await page.waitFor(`${ready} && document.querySelectorAll('.vk-document p').length === 200000`, 'tiny_blocks-200000 for native checks', 180000);
     await page.eval(frames);
     for (const [label, sIdx, eIdx] of [['para_199_203', 198, 202], ['para_99999_100003', 99998, 100002]]) {
@@ -937,7 +937,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
 
     // 6e. Responsive & font scale matrix (320, 390, 834, 1024, 1440 x light/dark x 100%/200%) on boundary_probe & poem_tabs-200000
     for (const fix of [probeFix, poemFix]) {
-      await page.goto(`${args.base}/tac-pham/${fix.work_id}`);
+      await page.goto(`${args.base}${fix.reader_path}`);
       await page.waitFor(`${ready} && !!document.querySelector('.vk-reader .vk-document')`, `matrix ${fix.case}`, 180000);
       for (const width of [320, 390, 834, 1024, 1440]) {
         await page.viewport(width, 900);
@@ -970,7 +970,7 @@ export async function readerLongDocumentBudget(page, { args, check, chromePid })
     await page.send('Emulation.setScriptExecutionDisabled', { value: true });
     try {
       for (const fix of [probeFix, tinyFix]) {
-        await page.goto(`${args.base}/tac-pham/${fix.work_id}`);
+        await page.goto(`${args.base}${fix.reader_path}`);
         const noJs = await page.eval(`(() => {
           const doc = document.querySelector('.vk-reader .vk-document');
           const ps = doc ? doc.querySelectorAll('p') : [];

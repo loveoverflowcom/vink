@@ -566,8 +566,10 @@ pub(crate) fn safe_profile_return_for_owner(
             if segment.contains('/') {
                 return None;
             }
-            let valid_seg = matches!(segment, "nguoi-theo-doi" | "dang-theo-doi")
-                || (segment == "da-luu" && owner_handle == Some(handle));
+            let valid_seg = matches!(
+                segment,
+                "followers" | "following" | "nguoi-theo-doi" | "dang-theo-doi"
+            ) || (segment == "da-luu" && owner_handle == Some(handle));
             (valid_seg && valid_canonical_handle(handle)).then(|| format!("/@{handle}/{segment}"))
         }
     }

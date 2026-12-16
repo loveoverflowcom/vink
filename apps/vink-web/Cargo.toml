@@ -14,6 +14,7 @@ workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+vink-public-url = { path = "../../packages/public-url" }
 vink-markdown-text = { path = "../../packages/markdown-text" }
 vink-work-view-policy = { path = "../../packages/work-view-policy" }
 # Read ticket owner shared with Vink Admin (#933); the page chain stays in this crate.

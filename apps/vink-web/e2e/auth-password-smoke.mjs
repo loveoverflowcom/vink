@@ -1701,7 +1701,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
       FOR EACH ROW EXECUTE FUNCTION inject_account_deletion_failure();
     COMMIT`);
   try {
-    await page.goto(`${base}/tac-pham/${work}`);
+    await page.goto(`${base}/w/${work}/mau-mua-tren-pho-cu`);
     await page.waitFor(q('.vk-document'), 'Reader before deletion');
     await openAccount(page, base, 'active');
     await ordinary('Active settings shows a link, without mounting proof controls');
@@ -1851,13 +1851,31 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('.vk-public-row__link'), 'guest Explore first work');
   await publicCore('guest Explore');
   const line = 'Phố cũ mưa giăng sợi mỏng,';
+  const expectedPath = '/w/' + work + '/mau-mua-tren-pho-cu';
+  for (const method of ['GET', 'HEAD']) {
+    for (const url of [reader, base + '/w/' + work, base + '/w/' + work + '/ten-cu/']) {
+      const redirect = await fetch(url, {method, redirect: 'manual', headers: {accept: 'text/html'}});
+      check(redirect.status === 301 && redirect.headers.get('location') === expectedPath &&
+        redirect.headers.get('cache-control') === 'no-store', method + ' standalone resolves to current public slug once');
+    }
+  }
   const documentResponse = await fetch(reader, {headers: {accept:'text/html'}});
   const html = await documentResponse.text();
+  const canonical = base + expectedPath;
+  check(documentResponse.url === canonical && html.split('rel="canonical"').length === 2 &&
+    html.includes('rel="canonical" href="' + canonical + '"') &&
+    html.includes('property="og:url" content="' + canonical + '"'), 'standalone metadata before JavaScript');
+  const verifyReaderHead = async () => check(await page.eval(`
+    document.querySelectorAll('link[rel=canonical]').length === 1 &&
+    document.querySelector('link[rel=canonical]').href === ${JSON.stringify(canonical)} &&
+    document.querySelectorAll('meta[property="og:url"]').length === 1 &&
+    document.querySelector('meta[property="og:url"]').content === ${JSON.stringify(canonical)}
+  `), 'one verified Reader URL after CSR navigation');
   check(documentResponse.ok && html.includes('<noscript>') && !html.includes(line),
     'direct Reader response is the static shell with the no-JS notice');
   await page.send('Emulation.setTimezoneOverride',{timezoneId:'Pacific/Kiritimati'});
   const pinned = await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"Date.now = () => Date.parse('2099-01-01T00:00:00Z')"});
-  await page.goto(reader);
+  await page.goto(reader, canonical);
   await page.waitFor(`document.querySelector('.vk-work-byline__date time')?.title.includes('GMT+14:00')`, 'standalone viewer-local time');
   check(await page.eval(`(() => {
     const t=document.querySelector('.vk-work-byline__date time');
@@ -1869,6 +1887,7 @@ export async function standalone(page, {args, check, openPage}) {
     'Reader text from the scratch publication API');
   check(await page.eval(`performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/api/v1/works/${work}/reader')`),
     'Reader loaded the authorized HTTP projection');
+  await verifyReaderHead();
   await publicCore('guest Reader deep link');
   const authorSplit = await splitJourney(page);
   const sampleAuthor = '.vk-work-byline a[href^="/@"]';
@@ -1889,6 +1908,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('.vk-public-row__link'), 'Back to search');
   await page.eval('history.forward()');
   await page.waitFor(q('.vk-document'), 'Forward to Reader');
+  await verifyReaderHead();
 
   // A revisited work must wait for the current authority even if its earlier body was cached.
   await page.eval('history.back()');
@@ -1906,7 +1926,9 @@ export async function standalone(page, {args, check, openPage}) {
   check(await page.eval('performance.timeOrigin') === readerDocument, 'Reader recovery refetches without replacing the document');
 
   await taxonomyRequestLedger(page, { args, check, ssr: false });
-  await page.goto(base + '/the/' + encodeURIComponent('ký-ức'));
+  const catalogTags = await (await fetch(base + '/api/v1/tags')).json();
+  const memoryTag = catalogTags.tags.find(t => t.slug === 'ký-ức');
+  await page.goto(base + '/the/' + encodeURIComponent('ký-ức'), base + '/tags/' + memoryTag.tag_id + '/ky-uc');
   await page.waitFor(`document.querySelector('main h1')?.textContent.includes('Ký ức')`, 'public tag deep link');
   await page.goto(base + '/@nguoi-chua-co');
   await page.waitFor(q('main [data-panel="error:not-found"]'), 'unknown author uses shared NotFound in CSR');
@@ -2147,12 +2169,12 @@ export async function standalone(page, {args, check, openPage}) {
   await page.click('#profile-back');
   await page.waitFor("document.activeElement?.id === 'edit-profile-link'", 'CSR Back restores the account entry');
   const authorPath = '/@' + author.data.handle;
-  const followingPath = authorPath + '/dang-theo-doi';
+  const followingPath = authorPath + '/following';
   await page.goto(base + followingPath);
   await page.waitFor(`${q('#relationship-empty img')} && ${q('#relationship-count')}?.textContent === '0'`,
     'CSR deep link loads the confirmed owner empty list from the App');
   check(await page.eval(`${q('#rel-back-profile')}?.getAttribute('href') === ${JSON.stringify(authorPath)} &&
-    ${q('#rel-other-direction')}?.getAttribute('href') === ${JSON.stringify(authorPath + '/nguoi-theo-doi')}`),
+    ${q('#rel-other-direction')}?.getAttribute('href') === ${JSON.stringify(authorPath + '/followers')}`),
     'CSR owner projection shows the two canonical destinations');
   await page.click('#rel-back-profile');
   await page.waitFor(`location.pathname === ${JSON.stringify(authorPath)} &&
@@ -2186,7 +2208,7 @@ export async function standalone(page, {args, check, openPage}) {
   const publication = await read(page, '/api/v1/works/' + id + '/publication/state');
   check(publication.data?.revisions.length === 1 && publication.data.revisions[0].moderation === 'pending' && publication.data.intent?.revision_id === publication.data.revisions[0].revision_id && !publication.data.pointer,
     'author submission records one pending revision without publishing it');
-  await page.goto(reader);
+  await page.goto(reader, canonical);
   await page.waitFor(q('#root-composer'), 'signed-in discussion composer');
   const comment = 'Lời nhận xét đang chờ duyệt.';
   await page.typeAtEnd('#root-composer', comment);
@@ -2220,7 +2242,7 @@ export async function standalone(page, {args, check, openPage}) {
     'the second account can open the public author profile');
   check(!await page.eval("document.body.textContent.includes('Bản thảo trên Vink')"),
     'a pending work stays off the public author profile');
-  const followersPath = authorPath + '/nguoi-theo-doi';
+  const followersPath = authorPath + '/followers';
   const ownerId = author.data.principal_id;
   // Scope the second private direction to the disposable standalone fixture.
   standaloneFixtureSql(`UPDATE author_profiles SET policies = policies ||

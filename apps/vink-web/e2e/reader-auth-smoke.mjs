@@ -14,7 +14,7 @@ import { recordTransport } from './web-request-ledger.mjs';
 const WORK = '33333333-3333-4333-8333-333333333333';
 const ROOT = '3ac70000-0000-4000-8000-000000000002';
 const CLOSED = '3ac70000-0000-4000-8000-000000000003';
-const HERE = `/tac-pham/${WORK}`;
+const HERE = `/w/${WORK}/mau-mua-tren-pho-cu`;
 const DISCUSSION = `/api/v1/works/${WORK}/discussion`;
 const DIALOG = '#reader-auth';
 const ROOT_EDITOR = '#root-composer';
@@ -147,7 +147,7 @@ async function endorsementAuthSuccess(owner, { args, check, openPage, seen }) {
 
 
 const SAMPLE = '33333333-3333-4333-8333-333333333333';
-const URL = '/tac-pham/' + SAMPLE;
+const URL = '/w/' + SAMPLE + '/mau-mua-tren-pho-cu';
 const HEAD = '/api/v1/works/' + SAMPLE + '/discussion/public';
 const PAGED_ROOT = '86000000-0000-4000-8000-000000000001';
 const TAIL = '86000000-0000-4000-8000-000000000104';
@@ -253,11 +253,11 @@ async function collections(page, base, check) {
   await page.goto(url);
   await page.waitFor(contextReady, 'real SSR Reader hydrates the populated Collection');
   await page.goto(base + URL);
-  const detailLink = 'a[href="/bo-suu-tap/' + COLLECTION + '"]';
+  const detailLink = 'a[href="/collections/' + COLLECTION + '/mau-860-hai-tac-pham"]';
   await page.waitFor(READY + ' && document.querySelector(' + JSON.stringify(detailLink) + ')', 'Reader links to its eligible Collection');
   const documentStart = await page.eval('performance.timeOrigin');
   await page.click(detailLink);
-  const memberLink = 'a[href="' + URL + '?bo-suu-tap=' + COLLECTION + '"]';
+  const memberLink = 'a[href="' + URL + '?collection=' + COLLECTION + '"]';
   await page.waitFor('document.querySelector(' + JSON.stringify(memberLink) + ')', 'Collection links to the contextual Reader');
   await page.click(memberLink);
   await page.waitFor(contextReady, 'real client navigation renders the same Collection context');
@@ -574,7 +574,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.waitFor('!location.search && location.hash === "#feedback-heading" && ' + q(ROOT_EDITOR),
       'linked discussion returns to the full discussion at its heading');
 
-    await page.goto(args.base + '/tac-pham/' + CLOSED);
+    await page.goto(args.base + '/w/' + CLOSED + '/mau-mua-tren-pho-cu');
     await page.waitFor(`${HYDRATED} && ${standing('anonymous')} && ${q('#comments-mode[data-mode-kind=author-closed]')}`, 'closed Reader, guest confirmed');
     const closed = await page.eval(`fetch('/api/v1/works/${CLOSED}/discussion/public').then(r => r.json())`);
     check(closed.settings.comments_open === false && await page.eval(`!${q(ROOT_EDITOR+'-auth')} && !${q(ROOT_SEND)}

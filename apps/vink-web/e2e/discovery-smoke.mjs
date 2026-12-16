@@ -703,7 +703,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
 
   const catalog = await (await fetch(args.base + '/api/v1/tags')).json();
   const tag = catalog.tags.find(t => t.label === 'Ký ức');
-  const route = '/the/' + encodeURIComponent(tag.slug);
+  const route = '/tags/' + tag.tag_id + '/ky-uc';
   const response = await fetch(args.base + route);
   const html = await response.text();
   check(response.status === 200 && html.includes(tag.label) && html.includes(tag.description), 'tag detail SSR uses canonical catalog name and description');
@@ -717,10 +717,10 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   await page.eval("document.documentElement.style.fontSize='100%'");
 
   const alias = await fetch(args.base + '/the/' + encodeURIComponent('hồi-ức'), { redirect:'manual' });
-  check(alias.status === 308 && alias.headers.get('location')?.startsWith('/the/'), 'alias tag route redirects using server canonical identity');
+  check(alias.status === 301 && alias.headers.get('location')===route, 'alias tag route redirects using server canonical identity');
   for (const spelling of [tag.slug.toUpperCase(), tag.slug.normalize('NFD')]) {
     const normalized = await fetch(args.base+'/the/'+encodeURIComponent(spelling), {redirect:'manual'});
-    check(normalized.status===308 && normalized.headers.get('location')==='/the/'+encodeURIComponent(tag.slug), 'uppercase/NFD uses the provider canonical tag URL');
+    check(normalized.status===301 && normalized.headers.get('location')===route, 'uppercase/NFD uses the provider canonical tag URL');
   }
   const unknown = await fetch(args.base + '/the/khong-ton-tai-100');
   const unknownHtml = await unknown.text();
@@ -822,7 +822,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
 
 // Both loopback servers read the same seeded catalog. The guest server has no dev principal.
 export async function tagRecovery(page, { args, check }, standing) {
-  const poetry = '/the/' + encodeURIComponent('thơ');
+  const catalog = await (await fetch(args.base+'/api/v1/tags')).json();
+  const poetry = '/tags/' + catalog.tags.find(t=>t.slug==='thơ').tag_id + '/tho';
   const goto = async path => {
     await page.goto(args.base + path);
     await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#public-query, #open-public-search')", 'tag discovery hydration');
@@ -1580,7 +1581,8 @@ export async function discoveryCorpus(page, { args, check, textContrast }) {
   await page.waitFor("document.querySelector('#explore').dataset.search==='closed' && Math.abs(scrollY - 360) <= 2 && document.activeElement?.id==='open-public-search'", '#308 r1 closing mobile search restores browse scrollY and trigger focus');
 
   const tagContext='/the/'+encodeURIComponent(form.slug)+'?q=kiem%20thu&tag='+encodeURIComponent(theme.slug);
-  await page.goto(args.base+tagContext);
+  const tagDocument = '/tags/' + form.tag_id + '/tho?q=kiem+thu&tag=' + encodeURIComponent(theme.slug);
+  await page.goto(args.base + tagContext, args.base + tagDocument);
   await page.waitFor("document.documentElement.dataset.hydrated==='true' && document.querySelector('.vk-public-row__link')", 'real tag page');
   await page.viewport(1440);
   await page.click('#public-next');

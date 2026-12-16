@@ -1211,7 +1211,7 @@ async fn reader_pages_render_while_other_routers_are_built(pool: PgPool) {
             built
         }
     });
-    let path = format!("/tac-pham/{}", dev_seed::SAMPLE_WORK);
+    let path = format!("/w/{}/mau-mua-tren-pho-cu", dev_seed::SAMPLE_WORK);
     for _ in 0..20 {
         let request = Request::get(&path).body(Body::empty()).unwrap();
         let response = exchange_within(Duration::from_secs(10), &app, request).await;
@@ -1262,14 +1262,22 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     .await
     .unwrap();
 
-    let (status, _, html) = call(&app, "GET", &format!("/tac-pham/{work}"), None, None, None).await;
+    let (status, _, html) = call(
+        &app,
+        "GET",
+        &format!("/w/{work}/mau-mua-tren-pho-cu"),
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         html.contains("<title>[Mẫu] Mưa trên phố cũ — Vink</title>"),
         "{html}"
     );
     assert!(html.contains(r#"rel="canonical""#));
-    assert!(html.contains(&format!("{ORIGIN}/tac-pham/{work}")));
+    assert!(html.contains(&format!("{ORIGIN}/w/{work}/mau-mua-tren-pho-cu")));
     for line in dev_seed::PUBLISHED_STANZAS.iter().flat_map(|s| s.iter()) {
         assert!(html.contains(line), "missing published line {line}");
     }
@@ -1365,7 +1373,7 @@ async fn no_publications_is_an_empty_collection_and_not_an_outage(pool: PgPool) 
     let (status, _, _) = call(
         &app,
         "GET",
-        &format!("/tac-pham/{}", dev_seed::SAMPLE_WORK),
+        &format!("/w/{}/mau-mua-tren-pho-cu", dev_seed::SAMPLE_WORK),
         None,
         None,
         None,

@@ -240,13 +240,13 @@ export async function savedProfileLifecycle(page, { args, check, paths }) {
       ${q('#saved-tail')}.textContent.trim() === ''`, '#612 the exhausted list keeps the keyboard focus target without footer copy');
 
     await page.click(open(secondPage.id));
-    await page.waitFor(`location.pathname === '/tac-pham/${secondPage.id}' && ${q('#reader-paper')}`, '#389 opens a second-page work');
+    await page.waitFor(`location.pathname.startsWith('/w/${secondPage.id}/') && ${q('#reader-paper')}`, '#389 opens a second-page work');
     await page.eval('history.back()');
     await page.waitFor(`${count(records.length - 1)} && document.activeElement?.id === 'saved-open-${secondPage.id}'`,
       '#389 revalidates both pages and restores a second-page anchor');
 
     await page.click(open(withdrawn.id));
-    await page.waitFor(`location.pathname === '/tac-pham/${withdrawn.id}' && ${q('#reader-paper')}`, '#389 prepares Back to a withdrawn work');
+    await page.waitFor(`location.pathname.startsWith('/w/${withdrawn.id}/') && ${q('#reader-paper')}`, '#389 prepares Back to a withdrawn work');
     hide(withdrawn.id);
     deleteByAuthor(deleted.id);
     await page.eval('history.back()');

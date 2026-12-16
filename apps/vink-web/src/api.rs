@@ -859,6 +859,59 @@ pub fn reader_resource(
     }
 }
 
+/// The descriptive ASCII segment is never a taxonomy key (e.g. ma and má).
+/// SSR passes the resolved key in request context. SPA navigation asks the document host
+/// by ID using HEAD, without adding an API operation or fetching the complete catalog.
+pub(crate) fn tag_document_key(id: Memo<String>) -> Resource<Result<String, LoadError>> {
+    #[cfg(feature = "ssr")]
+    let resolved = use_context::<http::request::Parts>().and_then(|p| {
+        p.headers
+            .get("x-vink-tag-key")?
+            .to_str()
+            .ok()
+            .map(str::to_owned)
+    });
+    Resource::new(
+        move || id.get(),
+        move |id| {
+            #[cfg(feature = "ssr")]
+            let resolved = resolved.clone();
+            either_side(async move {
+                let id = crate::routes::canonical_uuid(&id).ok_or(LoadError::NotFound)?;
+                #[cfg(feature = "ssr")]
+                let _ = id;
+                #[cfg(all(not(feature = "ssr"), feature = "browser"))]
+                let resolved = {
+                    use gloo_net::http::{Method, Request};
+                    let response = Request::get(&crate::routes::Page::Tag.href(&id, None))
+                        .method(Method::HEAD)
+                        .header("accept", "text/html")
+                        .send()
+                        .await
+                        .map_err(|_| LoadError::Unavailable)?;
+                    if response.status() == 404 {
+                        return Err(LoadError::NotFound);
+                    }
+                    if response.status() != 200 {
+                        return Err(LoadError::Unavailable);
+                    }
+                    response.headers().get("x-vink-tag-key")
+                };
+                #[cfg(not(any(feature = "ssr", feature = "browser")))]
+                let resolved = {
+                    let _ = id;
+                    None::<String>
+                };
+                let encoded = resolved.ok_or(LoadError::Unavailable)?;
+                percent_encoding::percent_decode_str(&encoded)
+                    .decode_utf8()
+                    .map(|s| s.into_owned())
+                    .map_err(|_| LoadError::Unavailable)
+            })
+        },
+    )
+}
+
 /// Wraps a browser-only (`!Send`) future for `Resource`, which requires `Send` futures.
 #[cfg(not(feature = "ssr"))]
 fn browser<F: std::future::Future + 'static>(

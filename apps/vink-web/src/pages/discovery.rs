@@ -10,7 +10,7 @@ use crate::contract::{PublicTagDto, TagDto, TagList, TagRefDto, WorkCard, WorkLi
 use crate::discovery::branch::{Branch, Limit, RootState, Selection};
 use crate::discovery::{
     ExploreContext, ExploreMode, ExploreQuery, FollowingAccess, SEARCH_GROUP_LIMIT, SearchScope,
-    requested_slug, tag_href,
+    requested_slug,
 };
 use crate::public_reads;
 use crate::ui::search_dock::SearchDockBack;
@@ -136,6 +136,7 @@ pub(super) fn reader_context() -> Memo<ExploreContext> {
             } else {
                 ExploreQuery::default()
             },
+            tag_document: None,
             tag_page: params.get("from_tag").filter(|s| !s.is_empty()),
         }
     })
@@ -227,6 +228,26 @@ pub fn Home() -> impl IntoView {
 }
 
 #[component]
+pub fn PublicTagDetail() -> impl IntoView {
+    let params = use_params_map();
+    let id = Memo::new(move |_| params.read().get("tagId").unwrap_or_default());
+    let key = api::tag_document_key(id);
+    let status = ResponseStatus::capture();
+    view! {<Suspense fallback=||view!{<Meta name="robots" content="noindex"/>}>
+        {move||{
+            let status=status.clone();
+            Suspend::new(async move{match key.await{
+                Ok(key)=>{let slug=Memo::new(move |_|key.clone()); view!{<DiscoveryPage tag_page=slug/>}.into_any()},
+                Err(error)=>{
+                    status.set(if matches!(error,LoadError::NotFound){404}else{503});
+                    view!{<Meta name="robots" content="noindex"/><h1>"Không mở được thẻ"</h1>}.into_any()
+                }
+            }})
+        }}
+    </Suspense>}
+}
+
+#[component]
 pub fn TagDetail() -> impl IntoView {
     let params = use_params_map();
     let slug = Memo::new(move |_| params.read().get("slug").unwrap_or_default());
@@ -236,6 +257,7 @@ pub fn TagDetail() -> impl IntoView {
 #[component]
 fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
     ResponseStatus::capture().set_no_store();
+    let document_params = use_params_map();
     let params = use_query_map();
     let ranking_enabled = api::reputation_reads_enabled();
     let access = following_access();
@@ -279,6 +301,10 @@ fn DiscoveryPage(#[prop(optional)] tag_page: Option<Memo<String>>) -> AnyView {
             mode,
             scope,
             query,
+            tag_document: document_params
+                .read()
+                .get("tagId")
+                .zip(document_params.read().get("slug")),
             tag_page,
         }
     });
@@ -883,7 +909,7 @@ fn DiscoverySearch(
         context
             .tag_page
             .as_deref()
-            .map(tag_href)
+            .map(|slug| context.tag_path(slug))
             .unwrap_or_else(|| "/".into())
     });
     let mode = Memo::new(move |_| {
@@ -1493,6 +1519,7 @@ fn DiscoveryHeader(
             if is_tag && !tag.as_ref().is_some_and(|t| t.status == "active") {
                 return view! { <Meta name="robots" content="noindex" /> }.into_any();
             }
+            let url=tag.as_ref().map(|t|crate::canonical_url(&crate::routes::Page::Tag.href(&t.tag_id,Some(&t.label)))).unwrap_or_else(||url.clone());
             let description = tag.map(|t| t.description.filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| format!("Đọc tác phẩm mang thẻ {} trên Vink.", t.label)))
                 .unwrap_or_else(|| "Tìm tác phẩm công khai theo tên, tác giả và thẻ trên Vink.".into());
@@ -1510,7 +1537,7 @@ fn DiscoveryHeader(
                         view! {
                             {tag.as_ref().and_then(|t| t.description.clone()).map(|text| view! { <p>{text}</p> })}
                             {retired.then(|| view! { <p>"Thẻ đã ngừng dùng; không còn dùng để tìm tác phẩm công khai."</p> })}
-                            {tag.and_then(|t| t.successor).map(|next| view! { <a class="vk-ui-link" href=tag_href(&next.slug)>{format!("Xem thẻ {}", next.label)}</a> })}
+                            {tag.and_then(|t| t.successor).map(|next| view! { <a class="vk-ui-link" href=crate::routes::Page::Tag.href(&next.tag_id,Some(&next.label))>{format!("Xem thẻ {}", next.label)}</a> })}
                         }.into_any()
                     }
                     None => ().into_any(),
@@ -2670,7 +2697,7 @@ fn WorkCardRow(
     view! {
         <li id=crate::public_list::work_anchor(&work_id) class="vk-public-row wrap-anywhere" data-work-id=work_id>
             {move || work.get().map(|work| {
-                let href = context.reader_href(&work.work_id);
+                let href = context.reader_href(&work.work_id,(!cached_unverified.get()).then_some(&work.title));
                 let title_id = format!("work-title-{}", work.work_id);
                 let title_label = title_id.clone();
                 #[cfg(feature = "browser")]
@@ -2766,7 +2793,7 @@ pub(super) fn PublicTags(
     let tags = reader_tags(tags, child_tags);
     // A work without tags renders nothing, so the footer keeps no empty gap (#711).
     (!tags.is_empty()).then(|| view! { <ul class="vk-reader-tags flex flex-wrap [list-style:none] m-0 p-0 gap-vk-2" aria-label="Thẻ tác phẩm">
-        {tags.into_iter().map(|tag| view! { <li class="flex min-w-0"><a class="vk-reader-tag" href=tag_href(&tag.slug)>{tag.label}</a></li> }).collect_view()}
+        {tags.into_iter().map(|tag| view! { <li class="flex min-w-0"><a class="vk-reader-tag" href=crate::routes::Page::Tag.href(&tag.tag_id,Some(&tag.label))>{tag.label.clone()}</a></li> }).collect_view()}
     </ul> })
 }
 
@@ -2913,6 +2940,7 @@ mod tests {
             mode: ExploreMode::Works,
             scope: None,
             query: ExploreQuery::new(q.into(), vec![], cursor.map(str::to_owned)),
+            tag_document: None,
             tag_page: None,
         }
     }
@@ -3518,7 +3546,7 @@ mod tests {
         });
         assert_eq!(html.matches("<li").count(), 4, "{html}");
         assert!(
-            html.contains(r#"href="/the/a""#) && !html.contains(r#"href="/the/d""#),
+            html.contains(r#"href="/tags/a/a""#) && !html.contains(r#"href="/tags/d/d""#),
             "{html}"
         );
     }

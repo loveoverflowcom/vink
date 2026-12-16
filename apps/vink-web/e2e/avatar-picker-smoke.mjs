@@ -344,7 +344,7 @@ export async function avatarPicker(page, { base, mode, check, openPage, guest, w
   let reader = null;
   if (guest && work) {
     await guest.send('Network.setBlockedURLs', { urls: ['https://*'] });
-    const path = '/tac-pham/' + work;
+    const path = '/w/' + work + '/tac-pham-thu-nhat-cua-rieng-nguoi-viet-a';
     const profile = await own(page);
     const avatar = profile.avatar_picker.current;
     const html = await fetch(base + path).then(r => r.text());

@@ -1,7 +1,7 @@
 // Local #473 comparison. Measure the first frame after the sample text enters the DOM.
 // A warm new tab reuses the browser profile. It has its own document and WASM instance.
 export async function readerStartup(page, {args, check, newPage}) {
-  const url = args.base + '/tac-pham/33333333-3333-4333-8333-333333333333';
+  const url = args.base + '/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu';
   const setup = `(() => {
     const timing = window.readerStartup = {text:0, ready:0, lcp:0};
     new PerformanceObserver(list => {

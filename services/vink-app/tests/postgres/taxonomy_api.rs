@@ -1051,3 +1051,41 @@ async fn the_operator_command_changes_and_reports_the_catalog(pool: PgPool) {
     );
     assert_eq!(audit(&pool).await.len(), 2);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn sitemap_tag_ids_follow_merges_but_never_fold_unicode_keys(pool: PgPool) {
+    let (vink, tags) = catalog(&pool).await;
+    let app = app_router(&pool);
+    let redirect = async |path: String, expected: String| {
+        let response = exchange(&app, Request::get(path).body(Body::empty()).unwrap()).await;
+        assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+        assert_eq!(response.headers()[header::LOCATION], expected);
+    };
+    redirect("/the/ma".into(), format!("/tags/{}/ma", tags.ma)).await;
+    redirect("/the/m%C3%A1".into(), format!("/tags/{}/ma", tags.ma_sac)).await;
+    redirect(
+        "/the/h%E1%BB%93i-%E1%BB%A9c".into(),
+        format!("/tags/{}/ky-uc", tags.ky_uc),
+    )
+    .await;
+    let retired = format!("/tags/{}/do-thi", tags.do_thi);
+    let response = exchange(&app, Request::get(retired).body(Body::empty()).unwrap()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!response.headers().contains_key("x-vink-public-path"));
+    curate(
+        &vink,
+        CatalogRequest::Merge {
+            source: tags.ma.to_string(),
+            target: tags.mua.to_string(),
+        },
+    )
+    .await
+    .unwrap();
+    redirect(
+        format!("/tags/{}/ma", tags.ma),
+        format!("/tags/{}/mua", tags.mua),
+    )
+    .await;
+    redirect("/the/ma".into(), format!("/tags/{}/mua", tags.mua)).await;
+    redirect("/the/m%C3%A1".into(), format!("/tags/{}/ma", tags.ma_sac)).await;
+}

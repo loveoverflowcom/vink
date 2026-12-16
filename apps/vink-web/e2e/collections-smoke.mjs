@@ -23,8 +23,9 @@ const NAME = 'Những ngã rẽ có mưa';
 const CANDIDATE = 'Chữ mới đang đợi xét — ỹ ỷ ữ ợ';
 const UI_CONTEXT = '[data-testid="collection-reader-context"]';
 const MEMBER = '.vk-collections__member-title';
-const contextHref = (work, id) => `/tac-pham/${work}?bo-suu-tap=${id}`;
-const detailHref = (id) => `/bo-suu-tap/${id}`;
+const contextHref = (work, id) => `/w/${work}?collection=${id}`;
+const firstHref = (work, id) => '/w/' + work + '/anh-den-dau-ngo' + (id ? '?collection=' + id : '');
+const detailHref = (id) => `/collections/${id}/nhung-nga-re-co-mua`;
 
 async function request(page, path, { method = 'GET', body, principal, key } = {}) {
   const init = { method, cache: 'no-store', headers: {} };
@@ -1353,8 +1354,8 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Công khai'", '#990 Tải lại trạng thái reads the approval');
   await verifyOptions(author, ['Kiểm tra lại yêu cầu công khai', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE], 'once approved', check);
   await publicHeadMatrix(guest, base, {
-    work: '/tac-pham/' + first.id, profile: '/@' + handle,
-    collection: detailHref(id), tag: '/the/' + encodeURIComponent(formTag.slug),
+    work: '/w/' + first.id + '/anh-den-dau-ngo', profile: '/@' + handle,
+    collection: detailHref(id), tag: '/tags/' + formTag.tag_id + '/tan-van',
   }, check);
   await guest.waitFor(`${HYDRATED} && document.querySelector('#collection-title')?.innerText === ${JSON.stringify(NAME)}`, 'approved public collection');
   await guest.viewport(1280, 900);
@@ -1389,13 +1390,13 @@ export async function collections(author, { args, check, openPage }) {
   const invalidHtml = await documentAt(base, contextHref(first.id, unknownContext));
   check(invalidHtml.status === 200 && !invalidHtml.html.includes(unknownContext) &&
     !invalidHtml.html.includes('data-testid="collection-reader-context"'), 'invalid SSR context publishes no requested ID or navigation');
-  await guest.click(`a[href="${contextHref(first.id, id)}"]`);
+  await guest.click(`a[href="${firstHref(first.id, id)}"]`);
   await guest.waitFor(`location.search.includes(${JSON.stringify(id)}) && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 1 / 2')`, 'hydrated Reader selected context');
   await captureCollectionRegion(guest, 'reader', UI_CONTEXT);
   await guest.click(`${UI_CONTEXT} a[rel=next]`);
   await guest.waitFor(`location.pathname.endsWith(${JSON.stringify(last.id)}) && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 2 / 2')`, 'next skips the private draft');
   check(await guest.eval(`document.querySelector('${UI_CONTEXT} a[rel=prev]')?.getAttribute('href') === ${JSON.stringify(contextHref(first.id,id))}`), 'previous remains in that same context');
-  await assertReader(guest, base + '/tac-pham/' + first.id, `document.querySelector('#collections-title')?.innerText === 'Bộ sưu tập liên quan'`);
+  await assertReader(guest, base + firstHref(first.id), `document.querySelector('#collections-title')?.innerText === 'Bộ sưu tập liên quan'`);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'standalone Reader does not choose a collection');
 
   await standalone.goto(csr + detailHref(id));
@@ -1424,7 +1425,7 @@ export async function collections(author, { args, check, openPage }) {
 
   await standalone.send('Emulation.setEmulatedMedia', { features:[{ name:'prefers-color-scheme', value:'dark' }, { name:'prefers-reduced-motion', value:'reduce' }] });
   await standalone.viewport(320, 850);
-  await assertReader(standalone, csr + contextHref(first.id,id), `document.documentElement.dataset.renderMode === 'csr' && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 1 / 2')`, HIDDEN);
+  await assertReader(standalone, csr + firstHref(first.id,id), `document.documentElement.dataset.renderMode === 'csr' && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 1 / 2')`, HIDDEN);
   await standalone.eval("document.documentElement.style.fontSize = '150%'; document.querySelector('[data-testid=collection-reader-context]').scrollIntoView({block:'center'})");
   check(await standalone.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'dark narrow Reader reflows at 150% root font override');
   await standalone.capture('collections-reader-csr-mobile-dark', { scenario:'collections-reader', boundary:'standalone CSR, real App, PostgreSQL; CDP media and root-font override' });
@@ -1502,7 +1503,7 @@ export async function collections(author, { args, check, openPage }) {
   const withdrawn = await documentAt(base, detailHref(id));
   check(withdrawn.status === 404 && !withdrawn.html.includes(NAME) && !withdrawn.html.includes(CANDIDATE), 'edited metadata withdraws the whole public projection');
   check((await request(admin, QUEUE + '/decisions', { method:'POST', principal:reviewer, body:{ binding:originalBinding, verdict:'approve' } })).status === 409, 'stale approval cannot restore the collection');
-  await assertReader(guest, base + contextHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
+  await assertReader(guest, base + firstHref(first.id,id), "document.querySelector('#reader-paper')", NAME);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'closed context falls back to independent Reader');
 
   await verifyOptions(author, ['Gửi duyệt để công khai', 'Chuyển về Chỉ mình tôi', '—', OPTION_DELETE],
@@ -1575,7 +1576,7 @@ export async function collections(author, { args, check, openPage }) {
   await guest.goto(base + '/@' + handle);
   await guest.waitFor(`${HYDRATED} && document.querySelectorAll('#collections-title + ul > li').length === 20`, 'profile first page SSR and hydration');
   await captureCollectionRegion(guest, 'profile', '#collections-title');
-  const nextPage = '#collections-title ~ nav a[href*="trang-bo-suu-tap="]';
+  const nextPage = '#collections-title ~ nav a[href*="collection-cursor="]';
   const nextHref = await guest.eval(`document.querySelector('${nextPage}')?.getAttribute('href')`);
   check((await documentAt(base, nextHref)).status === 200, 'the continuation works as a server document without JavaScript');
   await guest.click(nextPage);
@@ -1583,7 +1584,7 @@ export async function collections(author, { args, check, openPage }) {
   await guest.click(`#collections-title ~ nav a[href="/@${handle}"]`);
   await guest.waitFor("document.querySelectorAll('#collections-title + ul > li').length === 20", 'browser returns to the first page');
   // The canonical cursor and the legacy link must select the same authorized page.
-  const canonicalPage = nextHref.replace('trang-bo-suu-tap=', 'collection-cursor=');
+  const canonicalPage = nextHref.replace('collection-cursor=', 'trang-bo-suu-tap=');
   await guest.goto(base + canonicalPage);
   await guest.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelectorAll('#collections-title + ul > li').length === 1",
     'canonical cursor opens the authorized continuation');

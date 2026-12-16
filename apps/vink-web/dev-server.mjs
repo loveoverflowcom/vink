@@ -1,9 +1,9 @@
 // Loopback host for the standalone artifact. App serves API, probes and public crawler documents.
 import {createServer, request as proxy} from 'node:http';
 import {createReadStream} from 'node:fs';
-import {stat} from 'node:fs/promises';
+import {stat, readFile} from 'node:fs/promises';
 import {resolve, extname} from 'node:path';
-import {privateDocument, spaRoute, staticRedirect} from '../../infra/cloudflare/production/worker.mjs';
+import {dynamicDocument, publicDocument, privateDocument, spaRoute, staticRedirect} from '../../infra/cloudflare/production/worker.mjs';
 
 const [site = 'target/spa', portArg = '8080', apiPortArg = '3000'] = process.argv.slice(2);
 function port(value) {
@@ -50,6 +50,15 @@ createServer(async (req, res) => {
       'x-content-type-options': 'nosniff',
     });
     res.end();
+    return;
+  }
+  if (dynamicDocument(url.pathname)) {
+    const probe = () => fetch('http://' + host + ':' + apiPort + url.pathname + url.search,
+      {method:'HEAD',redirect:'manual',headers:{'x-vink-document':'1'}});
+    const response = await publicDocument(new Request(url,{method:req.method}),probe,
+      () => readFile(resolve(site,'index.html'),'utf8'),url.origin);
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(await response.text());
     return;
   }
   const favicon = url.pathname === "/pkg/brand/vpen-r1-mark-light-96.png";
