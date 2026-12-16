@@ -182,6 +182,23 @@ export async function checkEmailSignInIme(page, check, address, { submitWith = '
     const postCountAfterSubmit = challengePosts.count();
     check(postCountAfterSubmit === 1, `#1092 ${submitWith} submit after recovery requests one code`);
 
+    check(await page.eval(`(() => {
+      const submit = ${q('#sign-in-complete')};
+      const resend = ${q('#sign-in-resend')};
+      const change = ${q('#sign-in-change')};
+      const field = ${q('#sign-in-digits')}.getBoundingClientRect();
+      const method = ${q('#use-password')};
+      return submit.classList.contains('vk-ui-button--filled') &&
+        [resend, change, method].every(button => button.type === 'button' &&
+          button.classList.contains('vk-ui-button--tonal') &&
+          parseFloat(getComputedStyle(button, '::before').height) >= 44) &&
+        change.getBoundingClientRect().bottom <= field.top && field.bottom <= resend.getBoundingClientRect().top &&
+        resend.getBoundingClientRect().bottom < submit.getBoundingClientRect().top &&
+        method.offsetWidth < submit.offsetWidth && !method.querySelector('svg') &&
+        /^Gửi lại [(][0-9]+s[)]$/.test(resend.textContent.trim()) &&
+        change.getAttribute('aria-label') === 'Đổi email';
+    })()`), 'OTP pairs the change and resend actions with their context and keeps the method compact');
+
     const events = await page.eval('window.__emailImeTrace');
     console.log('#1092 sign-in-email IME trace:', JSON.stringify({
       submitWith,

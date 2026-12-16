@@ -53,6 +53,9 @@ function inspectAuth(mode, contrast) {
   const fields = inputs.map(input => input.closest('.vk-ui-field__control'));
   const labels = inputs.map(input => input.labels[0]);
   const buttons = [mode.primary, mode.method].filter(Boolean).map(([selector]) => find(selector));
+  const verify = mode.form === '#registration-verify';
+  const change = verify && find('#registration-back');
+  const resend = verify && find('#registration-resend');
   const account = mode.account && find(mode.account[0]);
   const accountRow = find('.vk-auth-account-switch');
   const logo = (dialog ?? entry).querySelector('.vk-brand__lockup');
@@ -99,9 +102,13 @@ function inspectAuth(mode, contrast) {
     noDeletion: !(dialog ?? document.querySelector('#account-session'))
       .querySelector('#open-account-deletion, #account-deletion-settings-link, #account-deletion-link, #delete-account-form'),
     fits: entry.scrollWidth <= entry.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
-    submitGap: mode.form === '#registration-verify'
-      ? box(inputs[0]).bottom <= box(find('#registration-resend')).top &&
-        box(find('#registration-resend')).bottom <= box(buttons[0]).top
+    submitGap: verify
+      ? box(change).bottom <= box(inputs[0]).top && change.getAttribute('aria-label') === 'Đổi email' &&
+        box(inputs[0]).bottom <= box(resend).top && box(resend).bottom < box(buttons[0]).top &&
+        [change, resend].every(el => el.type === 'button' && el.classList.contains('vk-ui-button--tonal') &&
+          box(el).height >= 28 && parseFloat(getComputedStyle(el, '::before').height) >= 44 &&
+          (bounds.width < 20 * unit || Math.abs(box(el).top + box(el).bottom -
+            box(el.closest('.vk-code-context')).top - box(el.closest('.vk-code-context')).bottom) <= 2))
       : Math.abs(gap(inputs.at(-1).closest('.vk-ui-field'), buttons[0]) - unit * fieldSpace) <= 1,
     actionGap: !mode.method || Math.abs(gap(buttons[0], buttons[1]) - unit / 2) <= 1,
     // The underline above a label stays farther away than the label's own line (#952).
@@ -110,12 +117,12 @@ function inspectAuth(mode, contrast) {
     account: account && accountRow ? {
       text: account.textContent.trim(), prompt: accountRow.firstElementChild.textContent.trim(),
       leading: leading(account),
-      variant: account.classList.contains('vk-ui-button--text'),
+      variant: account.classList.contains(verify ? 'vk-ui-button--tonal' : 'vk-ui-button--text'),
       type: account.type, height: box(account).height, width: box(account).width,
-      contrast: contrast(getComputedStyle(account).color, host),
+      contrast: contrast(getComputedStyle(account).color, background(account)),
       promptContrast: contrast(getComputedStyle(accountRow.firstElementChild).color, host),
       fits: accountRow.scrollWidth <= accountRow.clientWidth + 1 && account.scrollWidth <= account.clientWidth + 1,
-      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - 1.5 * unit) <= 1,
+      spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - (verify ? .75 : 1.5) * unit) <= 1,
     } : null,
     heading: Math.abs(gap(lead ?? heading, form) - 2 * unit) <= 1 &&
       getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
@@ -203,6 +210,7 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
     `(${inspectAuth})(${JSON.stringify(spec)}, (${createContrastMeasure})())`,
   );
   const { account, buttons } = result;
+  const verify = mode === 'registration-verify';
   check(result.order && result.noBackOrDivider && result.noRegistrationEmailShortcut && result.noDeletion &&
     result.submitGap && result.actionGap && result.fieldGap && result.fits && result.heading && result.pageCentered && result.modalGeometry && result.sharedIdentity &&
     result.fields.every((f, i) => f.height >= 56 && f.underline && f.targetsFit &&
@@ -211,14 +219,14 @@ export async function checkAuthR31(page, check, scene, mode = 'login') {
       (f.placeholderContrast === null || f.placeholderContrast >= 4.5) &&
       (f.revealContrast === null || f.revealContrast >= 3) &&
       (f.icon ?? null) === spec.icons[i] && (f.iconContrast === null || f.iconContrast >= 3) && f.native && f.labelFits) &&
-    buttons.every(b => b.height >= 48 && b.radius >= b.height / 2 &&
+    buttons.every(b => b.height >= (verify ? 44 : 48) && b.radius >= b.height / 2 &&
       b.border === '0px' && b.contrast >= 4.5 && !b.clip) &&
     buttons[0].filled && buttons[0].text === spec.primary[1] &&
     buttons[0].icon === spec.primary[2] && buttons[0].iconContrast >= 3 && buttons[0].type === 'submit' &&
     (!spec.method || buttons[1].tonal && buttons[1].text === spec.method[1] &&
       buttons[1].icon === spec.method[2] && buttons[1].iconContrast >= 3 && buttons[1].type === 'button') &&
     (spec.account ? account?.variant && account.type === 'button' && account.prompt === spec.account[2] &&
-      account.text === spec.account[1] && account.leading === spec.account[3] && account.height >= 48 && account.width < buttons[0].width &&
+      account.text === spec.account[1] && account.leading === spec.account[3] && account.height >= (verify ? 36 : 48) && account.width < buttons[0].width &&
       account.contrast >= 4.5 && account.promptContrast >= 4.5 && account.fits && account.spacing : !account),
     '#559 ' + scene + ': ' + mode + ' geometry, hierarchy and contrast ' + JSON.stringify(result));
   return result;

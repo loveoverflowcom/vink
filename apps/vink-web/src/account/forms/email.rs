@@ -386,9 +386,10 @@ fn RegistrationVerifyStage(
                     }
                 });
             }>
-            <div class="vk-code-row">
+            <div class="vk-code-context">
                 <span role="status" class="wrap-anywhere"><strong>{address}</strong></span>
-                <Button id="registration-back" variant=ButtonVariant::Text
+                <Button id="registration-back" variant=ButtonVariant::Tonal
+                    leading=IconName::EditOutline accessible_label="Đổi email".to_owned()
                     state=Signal::derive(move || {
                         // Verification can still install a session cookie. Wait for its outcome
                         // so a successful proof goes through the Stage 3 revocation path.
@@ -398,7 +399,7 @@ fn RegistrationVerifyStage(
                             ActionState::Enabled
                         }
                     })
-                    on_press=move |_| on_change_email.run(())>"Đổi email"</Button>
+                    on_press=move |_| on_change_email.run(())>"Đổi"</Button>
             </div>
             {move || if already_registered.get() {
                 view! { <ExistingAccountActions switch /> }.into_any()
@@ -414,9 +415,9 @@ fn RegistrationVerifyStage(
                                 code_problem.get()
                             }
                         }) />
-                    <div class="vk-code-row">
-                        <span>{move || challenge.get().expires.map(instant)}</span>
-                        <Button id="registration-resend" variant=ButtonVariant::Text
+                    <div class="vk-code-context">
+                        <span class="vk-code-expiry">{move || challenge.get().expires.map(instant)}</span>
+                        <Button id="registration-resend" variant=ButtonVariant::Tonal
                             leading=IconName::Mail pending_in_leading=true
                             state=Signal::derive(move || match (resend_state.get(), waiting.get()) {
                                 (ActionState::Disabled { .. }, Some(_)) => ActionState::Disabled { reason: None },
@@ -444,7 +445,7 @@ fn RegistrationVerifyStage(
                                 ActionState::Disabled { reason: None }
                             })>"Xác minh"</Button>
                     </div>
-                    <AuthAccountSwitch to_login=true switch />
+                    <AuthAccountSwitch to_login=true switch tonal=true />
                 }.into_any()
             }}
         </form>

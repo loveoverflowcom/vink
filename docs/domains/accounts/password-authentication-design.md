@@ -21,17 +21,17 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
                              Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text)
     #registration-email      (Bước 1/3) Email → Gửi mã xác minh (Filled)
                              Đã có tài khoản? Đăng nhập (Text)
-    #registration-verify     (Bước 2/3) Email / Đổi email → Mã xác minh (OtpField 6 số) →
-                             Hạn mã / Gửi lại mã → Xác minh (Filled)
+    #registration-verify     (Bước 2/3) Email / Đổi → Mã xác minh (OtpField 6 số) →
+                             Hạn mã / Gửi lại (Tonal) → Xác minh (Filled)
                              (Nếu email đã có tài khoản sau khi chứng minh hộp thư: dẫn sang Đăng nhập / Dùng mã email)
-                             Đã có tài khoản? Đăng nhập (Text)
+                             Đã có tài khoản? Đăng nhập (Tonal)
     #password-register       (Bước 3/3) Email / Đổi email → Tên đăng nhập → Mật khẩu (15–128 ký tự) →
                              [Khối #registration-reverify khi phiên đăng ký 30 phút hết hạn:
                               Xác minh lại email → email đã che → Gửi mã mới → OtpField → Xác minh] →
                              Tạo tài khoản (Filled)
                              Đã có tài khoản? Đăng nhập (Text)
     #sign-in-email           Email → Gửi mã đăng nhập (Filled) → Dùng mật khẩu (Tonal, khóa)
-    #sign-in-code            Mã → Đăng nhập → Gửi lại mã / Dùng email khác → Dùng mật khẩu
+    #sign-in-code            Email / Đổi → Mã → Hạn mã / Gửi lại → Đăng nhập (Filled) → Dùng mật khẩu (Tonal)
                              (Với email mới trên deployment bật mật khẩu: chuyển sang #password-register Bước 3/3)
     #pen-name-form           chỉ khi máy chủ yêu cầu (`needs_principal`), KHÔNG hiện stepper đăng ký:
                              Họ tên hoặc bút danh + trợ giúp → Tiếp tục
@@ -50,8 +50,16 @@ Từ [#576](https://github.com/loveoverflowcom/vink/issues/576), vùng Auth ch�
 đăng nhập, tạo tài khoản và bút danh hiện có. Khi chọn bút danh, mở mục Tài khoản ngoài form để đăng xuất.
 Cuộn theo trang; ở 200% ưu tiên reflow, lỗi và hành động tới được bằng bàn phím.
 
+**Hai bước nhập mã có bố cục riêng.** Nút *Đổi* (tên truy cập *Đổi email*, biểu tượng bút)
+đặt cạnh địa chỉ. Dưới ô mã và lỗi, nút *Gửi lại* kèm số giây chờ đặt cạnh thời hạn.
+Hai nút Tonal không viền có nền cao tối thiểu 28 px và vùng bấm cao tối thiểu 44 px.
+Khi thiếu chỗ, nút xuống dòng sau thông tin tương ứng. Thứ tự Tab theo thứ tự đọc.
+Nút chính chiếm cả cột, cao tối thiểu 44 px. Bên dưới là nút Tonal cao tối thiểu 36 px,
+rộng theo nhãn và căn giữa. Ở bước đăng nhập bằng mã, *Dùng mật khẩu* không lặp biểu tượng
+chìa khóa của nút chính. Ở bước xác minh đăng ký, *Đăng nhập* đi cùng câu *Đã có tài khoản?*.
+
 **Biểu tượng hành động · R5 (#625, #699).** Key (chìa khóa) đứng trước Đăng nhập, bao gồm gửi mật khẩu/mã,
-chuyển từ đăng ký về đăng nhập, thử đăng nhập lại, Dùng mật khẩu, Quay về đăng nhập và các liên kết
+chuyển từ đăng ký về đăng nhập, thử đăng nhập lại, Dùng mật khẩu ở bước nhập địa chỉ, Quay về đăng nhập và các liên kết
 thực sự yêu cầu đăng nhập. PersonAdd đứng trước Tạo tài khoản ở cả nút chuyển mode Text và nút submit
 Filled sau xác minh. Mail dành cho dùng mã email, gửi và gửi lại mã. Đăng xuất dùng Logout
 trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa. NavItem dùng Key

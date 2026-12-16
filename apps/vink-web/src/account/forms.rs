@@ -626,7 +626,11 @@ fn GuestLogin(
 }
 
 #[component]
-fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
+fn AuthAccountSwitch(
+    to_login: bool,
+    switch: Callback<Mode>,
+    #[prop(optional)] tonal: bool,
+) -> impl IntoView {
     let (prompt, id, label, leading) = if to_login {
         (
             "Đã có tài khoản?",
@@ -643,10 +647,10 @@ fn AuthAccountSwitch(to_login: bool, switch: Callback<Mode>) -> impl IntoView {
         )
     };
     view! {
-        <div class="vk-auth-account-switch mt-vk-3 flex min-w-0 flex-wrap items-center justify-center gap-x-vk-1 gap-y-0 text-center text-vk-label text-vk-on-surface-variant">
+        <div class="vk-auth-account-switch flex min-w-0 flex-wrap items-center justify-center gap-x-vk-1 gap-y-0 text-center text-vk-label text-vk-on-surface-variant" class=("mt-vk-3", !tonal)>
             <span>{prompt}</span>
-            <Button id variant=ButtonVariant::Text leading
-                attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"
+            <Button id variant=if tonal { ButtonVariant::Tonal } else { ButtonVariant::Text } leading
+                attr:class=if tonal { "[&>button]:px-vk-3" } else { "[&>button]:min-h-[48px] [&>button]:px-vk-2" }
                 on_press=move |_| switch.run(if to_login { Mode::Login } else { Mode::Register(None) })>{label}</Button>
         </div>
     }
@@ -782,6 +786,7 @@ fn EmailSignIn(
         );
     };
     let send_state = session.action(Operation::EmailChallenge, now);
+    let resend_wait = session.retry_wait(Operation::EmailChallenge, now);
     let complete_state = session.action(Operation::EmailCode, now);
     let email_form = move || {
         if entered_code.get() {
@@ -839,13 +844,35 @@ fn EmailSignIn(
                             }
                         });
                     }>
-                    <p id="sign-in-sent" role="status">
-                        <strong class="wrap-anywhere">{address}</strong>
-                        {move || challenge.with(|c| c.map(|value| instant(value.expires)))}
-                    </p>
+                    <div class="vk-code-context">
+                        <span id="sign-in-sent" role="status" class="wrap-anywhere"><strong>{address}</strong></span>
+                        <Button id="sign-in-change" variant=ButtonVariant::Tonal leading=IconName::EditOutline
+                            accessible_label="Đổi email".to_owned()
+                            state=Signal::derive(move || if session.auth.with(|g| g.active().is_some()) {
+                                ActionState::Disabled { reason: None }
+                            } else { ActionState::Enabled })
+                            on_press=move |_| {
+                                email.reset();
+                                code.clear();
+                                address.set(String::new());
+                                session.auth.update(|gate| gate.forget_hint(Operation::EmailChallenge));
+                                challenge.set(None);
+                                edited.set(false);
+                                error.set(None);
+                                result.set(GuestResult::Ready);
+                            }>"Đổi"</Button>
+                    </div>
                     <OtpField id="sign-in-digits" label="Mã 6 chữ số"
                         input_ref=code.node on_input=code.otp(error)
                         error=field_error(code, error, code_error) />
+                    <div class="vk-code-context" data-countdown=move || resend_wait.get().map(|_| "true")>
+                        <span class="vk-code-expiry">{move || challenge.with(|c| c.map(|value| instant(value.expires)))}</span>
+                        <Button id="sign-in-resend" variant=ButtonVariant::Tonal
+                            leading=IconName::Mail pending_in_leading=true state=send_state
+                            on_press=move |_| request(address.get_untracked())>
+                            {move || resend_wait.get().map_or_else(|| "Gửi lại mã".to_owned(), |seconds| format!("Gửi lại ({seconds}s)"))}
+                        </Button>
+                    </div>
                     <EditedNotice edited />
                     <FormError error operation=Operation::EmailCode password_fields=true
                         waiting=session.retry_wait(Operation::EmailCode, now) />
@@ -870,23 +897,6 @@ fn EmailSignIn(
                                 state=Signal::derive(move || session.check_action())
                                 on_press=move |_| session.refresh()>"Kiểm tra phiên"</Button>
                         })}
-                        <Button id="sign-in-resend" variant=ButtonVariant::Text
-                            leading=IconName::Mail pending_in_leading=true state=send_state
-                            on_press=move |_| request(address.get_untracked())>"Gửi lại mã"</Button>
-                        <Button id="sign-in-change" variant=ButtonVariant::Text
-                            state=Signal::derive(move || if session.auth.with(|g| g.active().is_some()) {
-                                ActionState::Disabled { reason: None }
-                            } else { ActionState::Enabled })
-                            on_press=move |_| {
-                                email.reset();
-                                code.clear();
-                                address.set(String::new());
-                                session.auth.update(|gate| gate.forget_hint(Operation::EmailChallenge));
-                                challenge.set(None);
-                                edited.set(false);
-                                error.set(None);
-                                result.set(GuestResult::Ready);
-                            }>"Dùng email khác"</Button>
                     </div>
                 </form>
             }.into_any()
@@ -919,11 +929,20 @@ fn EmailSignIn(
     };
     view! {
         <AuthHeading title="Đăng nhập bằng email" />
-        <div class="grid min-w-0 gap-vk-2 has-[#sign-in-code]:gap-vk-6">
+        <div class="grid min-w-0 gap-vk-2">
             {email_form}
             <div class="vk-account-actions mt-0">
-                <Button id="use-password" variant=ButtonVariant::Tonal leading=IconName::Key
-                    on_press=move |_| switch.run(Mode::Login)>"Dùng mật khẩu"</Button>
+                {move || if entered_code.get() {
+                    view! {
+                        <Button id="use-password" variant=ButtonVariant::Tonal
+                            on_press=move |_| switch.run(Mode::Login)>"Dùng mật khẩu"</Button>
+                    }
+                } else {
+                    view! {
+                        <Button id="use-password" variant=ButtonVariant::Tonal leading=IconName::Key
+                            on_press=move |_| switch.run(Mode::Login)>"Dùng mật khẩu"</Button>
+                    }
+                }}
             </div>
         </div>
     }

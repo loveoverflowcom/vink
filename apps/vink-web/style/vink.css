@@ -422,6 +422,8 @@ a {
 /* The button's reserved spinner and aria-describedby carry progress without moving the form. */
 /* A concurrent submit also disables resend. Keep its explanation accessible
    without adding a line above the pending submit button. */
+#sign-in-code [data-countdown] #sign-in-resend-note,
+#sign-in-code:has(#sign-in-complete[aria-busy="true"]) #sign-in-resend-note,
 #registration-verify:has(#registration-verify-submit[aria-busy="true"]) #registration-resend-note,
 #password-register:has(#password-register-submit[aria-busy="true"]) #registration-resend-note,
 :is(.vk-account, .vk-auth-entry) .vk-ui-action:has(> [aria-busy="true"]) > .vk-ui-action__note {
@@ -518,7 +520,7 @@ a {
 }
 .vk-auth-entry .vk-account-actions .vk-ui-button { min-block-size: 48px; }
 @media (forced-colors: none) {
-  .vk-auth-entry :is(.vk-account-actions, .vk-auth-account-switch) .vk-ui-button { border-width: 0; }
+  .vk-auth-entry :is(.vk-account-actions, .vk-auth-account-switch, .vk-code-context) .vk-ui-button { border-width: 0; }
 }
 @media (forced-colors: active) {
   :is(.vk-auth-entry, .vk-reader-auth) .vk-ui-icon-button:focus-visible,
@@ -550,6 +552,50 @@ a {
 .vk-auth-entry .vk-ui-field[data-otp] .vk-ui-input {
   min-block-size: max(56px, 1.5lh);
   font-size: var(--vk-type-body-size);
+}
+.vk-code-expiry {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+}
+.vk-code-expiry:empty { display: none; }
+.vk-code-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+}
+.vk-code-context > span:first-child { min-inline-size: 0; }
+.vk-code-context .vk-ui-button {
+  min-block-size: 28px;
+  padding: var(--vk-space-1) var(--vk-space-2);
+  font-size: var(--vk-type-caption-size);
+  font-variant-numeric: tabular-nums;
+}
+.vk-code-context .vk-ui-icon { inline-size: 1rem; block-size: 1rem; }
+:is(#sign-in-code, #registration-verify) .vk-account-actions .vk-ui-button--filled {
+  min-block-size: 44px;
+}
+#sign-in-code + .vk-account-actions {
+  justify-items: center;
+  margin-block-start: 0;
+}
+#sign-in-code + .vk-account-actions .vk-ui-button,
+#registration-verify .vk-auth-account-switch .vk-ui-button {
+  min-block-size: 36px;
+  padding-block: var(--vk-space-1);
+  font-size: var(--vk-type-label-size);
+}
+/* Keep the hit area larger than the tonal surface without moving the adjacent lines. */
+.vk-code-context .vk-ui-button::before,
+#sign-in-code + .vk-account-actions .vk-ui-button::before,
+#registration-verify .vk-auth-account-switch .vk-ui-button::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  block-size: max(100%, 44px);
 }
 .vk-code-row {
   display: flex;
