@@ -18,6 +18,11 @@ export function paragraphs(document) {
   return blocks;
 }
 
+export function withHeading(document, title) {
+  if (document.format !== 'markdown' || !document.source.startsWith('# ')) throw new Error('Expected an opening ATX heading');
+  return { ...document, source: document.source.replace(/^# [^\n]*/, () => '# ' + title) };
+}
+
 // These fixtures use a single opening ATX title. Edit the real buffer as one undoable change.
 export async function replaceHeading(page, title) {
   await page.eval(`(() => {

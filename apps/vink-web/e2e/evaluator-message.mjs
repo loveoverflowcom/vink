@@ -1,4 +1,4 @@
-import { replaceHeading } from './document.mjs';
+import { replaceHeading, withHeading } from './document.mjs';
 // Real author session, provider-only mock. The browser, App, Identity, worker, relay
 // and receiver use the same scratch deployment throughout this journey.
 import { chooseAudience } from './editor-panel.mjs';
@@ -572,7 +572,7 @@ async function deleteAndCheck(page, other, base, work, {
   await page.capture(`author-deleted-${label ?? (wasPublic ? 'public' : 'private')}-desk`);
   const staleWrite = await page.eval(`fetch(${JSON.stringify(`/api/v1/drafts/${work}`)}, {method:'PUT',
     headers:{'Content-Type':'application/json'}, body:JSON.stringify(${JSON.stringify({
-      expected_version: stale.version, title: stale.title, document: stale.document
+      expected_version: stale.version, document: stale.document
     })})}).then(r=>r.status)`);
   assert.equal(staleWrite, 404, 'another editor holding the old draft cannot resurrect it');
   const old = await fetch(publicUrl, etag ? {headers:{'If-None-Match':etag}} : {});
@@ -950,7 +950,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       const tags = await get(page, `${draftPath}/tags`);
       assert.equal(draft.status, 200);
       assert.equal(tags.status, 200);
-      const saved = await page.eval(`fetch(${JSON.stringify(draftPath)}, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify({expected_version: draft.body.version, title: title + ' — bản chưa gửi', document: draft.body.document})})}).then(async r => ({status:r.status, body:await r.json()}))`);
+      const saved = await page.eval(`fetch(${JSON.stringify(draftPath)}, {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify({expected_version: draft.body.version, document: withHeading(draft.body.document, title + ' — bản chưa gửi')})})}).then(async r => ({status:r.status, body:await r.json()}))`);
       assert.equal(saved.status, 200, 'the author saves a distinct later draft');
       const snapshot = await page.eval(`fetch(${JSON.stringify(`/api/v1/works/${work}/snapshots`)}, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command_key:crypto.randomUUID(),expected_draft_version:${saved.body.version},expected_metadata_version:${tags.body.version}})}).then(async r => ({status:r.status, body:await r.json()}))`);
       assert.equal(snapshot.status, 201, 'the author captures a later snapshot without submitting it');
@@ -1160,7 +1160,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         await stop(worker); worker = undefined;
         const r3Draft = await page.eval(`fetch(${JSON.stringify(draftPath)}, {method:'PUT',
           headers:{'Content-Type':'application/json'}, body:JSON.stringify(${JSON.stringify({
-            expected_version: saved.body.version, title: title + ' — bản gửi sau', document: draft.body.document,
+            expected_version: saved.body.version, document: withHeading(draft.body.document, title + ' — bản gửi sau'),
           })})}).then(async r => ({status:r.status, body:await r.json()}))`);
         assert.equal(r3Draft.status, 200);
         const r3Snapshot = await post(page, `/api/v1/works/${work}/snapshots`, {

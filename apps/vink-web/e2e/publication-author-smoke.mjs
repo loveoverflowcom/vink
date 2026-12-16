@@ -1,4 +1,4 @@
-import { replaceHeading } from './document.mjs';
+import { replaceHeading, withHeading } from './document.mjs';
 // PUB-AUTHOR-WEB-01 browser scenario: the author's whole path through the real Web, against the
 // real App, the real Identity process and scratch PostgreSQL (docs/domains/publication/author-publication-design.md).
 //
@@ -253,7 +253,7 @@ async function submissionStructure(author, base, check) {
     check(await author.eval(`document.activeElement.matches(${JSON.stringify(field)})`), format + ' first field focused');
     check(await author.eval("document.querySelector('.cm-content').getAttribute('aria-describedby').includes('submission-body-errors')"), 'body description linked');
     check(await author.eval(`document.querySelector('#publication-live').getAttribute('role') === 'status' && document.querySelector('#publication-live').textContent.trim().length > 0`), 'one polite announcement for the failed attempt');
-      {
+    {
       await matrix(author, 'missing-submission', check);
       check(await author.eval(`(() => {
         const body = document.querySelector('.vk-editor-body');
@@ -929,7 +929,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
       `browser sends Protobuf for ${suffix}`);
   }
   check(submitted.revisions.length === 1 && submitted.revisions[0].title === TITLE_1 && submitted.revisions[0].moderation === 'pending' && submitted.intent?.revision_id === submitted.revisions[0].revision_id && !submitted.pointer, 'the server holds exactly one revision with the typed title, pending, and it is the intent; nothing is public yet');
-  check(draft.title === TITLE_1 && storedText(draft) === BODY_1 && Boolean(submitted.revisions[0].metadata_snapshot_id) && tagsNow.form, 'the revision froze the saved text and is bound to the saved tags');
+  check(draft.title === TITLE_1 && storedText(draft) === '# ' + TITLE_1 + '\n\n' + BODY_1 && Boolean(submitted.revisions[0].metadata_snapshot_id) && tagsNow.form, 'the revision froze the saved text and is bound to the saved tags');
   const r1 = submitted.revisions[0].revision_id;
   check(!(await panelText(author)).includes('Đang công khai'), 'while pending the region does not say the work is public');
   await wire.close();
@@ -948,7 +948,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   const approved = await stateOf(author, work);
   check(approved.pointer?.revision_id === r1 && approved.revisions[0].moderation === 'approved', 'the server pointer is the captured revision and it is approved');
   const publication = await publicRead(base, work);
-  check(publication.body.title === TITLE_1 && JSON.stringify(paragraphs(publication.body.document).map((b) => b.lines)) === JSON.stringify([[LINE_1A], [LINE_1B]]) && publication.body.revision_id === r1, 'the public read is the captured revision, text for text');
+  check(publication.body.title === TITLE_1 && JSON.stringify(paragraphs(publication.body.document).map((b) => b.lines)) === JSON.stringify([['# ' + TITLE_1], [LINE_1A], [LINE_1B]]) && publication.body.revision_id === r1, 'the public read is the captured revision, text for text');
   check(publication.body.tags.some((t) => t.label === FORM_TAG), `the public metadata carries the chosen tag (${FORM_TAG})`);
   const list = await (await fetch(`${base}/api/v1/works`)).json();
   const card = list.works.find((w) => w.work_id === work);
@@ -960,7 +960,7 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   await literaryPopulated(author, { base, call, check, fixtures, published: work, pending, principal: principalA });
   await author.goto(`${base}/desk/${work}`);
   await author.waitFor(EDITOR_READY, 'the approved work reopens after the literary review');
-  check(await author.body() === BODY_1, 'reopening restores the exact Vietnamese combining marks and blank line');
+  check(await author.body() === '# ' + TITLE_1 + '\n\n' + BODY_1, 'reopening restores the exact Vietnamese combining marks and blank line');
   check(await author.eval(`document.querySelector('#editor-heading')?.textContent === 'Chỉnh sửa bài viết'
     && document.title === 'Chỉnh sửa bài viết — Bàn viết — Vink'`),
     '#894 reopening a public work shows the functional editor heading');
@@ -1217,7 +1217,7 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   await press(author);
   await wire.heldRequest();
   const d = await other.draft(work);
-  const saved = await put(other, `/api/v1/drafts/${work}`, { expected_version: d.version, title: `${d.title} (thẻ khác)`, document: d.document });
+  const saved = await put(other, `/api/v1/drafts/${work}`, { expected_version: d.version, document: withHeading(d.document, `${d.title} (thẻ khác)`) });
   check(saved.status === 200, 'another tab saved the text meanwhile');
   await wire.release();
   await waitPhase(author, 'conflict', 'a draft conflict');
