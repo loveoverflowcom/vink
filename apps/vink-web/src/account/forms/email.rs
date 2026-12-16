@@ -103,6 +103,7 @@ pub(super) fn RegistrationForm(
                 }
                 match result {
                     Ok(Reply::Challenge(expires)) => {
+                        email_input.reset();
                         stage1_error.set(None);
                         current_address.set(address);
                         challenge.update(|state| {
@@ -131,6 +132,7 @@ pub(super) fn RegistrationForm(
     let back_to_email = Callback::new(move |()| {
         generation.update_value(|value| *value += 1);
         from_sign_in.set_value(false);
+        email_input.clear();
         current_address.set(String::new());
         masked_address.set(String::new());
         challenge.set(ChallengeState::default());
@@ -787,7 +789,12 @@ fn RegistrationAccountStage(
                                     let closed = expires.is_none();
                                     view! {
                                         <div on:keydown=move |ev: leptos::ev::KeyboardEvent| {
-                                            if ev.key() == "Enter" && !ev.is_composing() && !reverify_code.composing.get_untracked() {
+                                            if ev.key() == "Enter"
+                                                && !ev.default_prevented()
+                                                && !ev.is_composing()
+                                                && ev.key_code() != 229
+                                                && !reverify_code.composing.get_untracked()
+                                            {
                                                 ev.prevent_default();
                                                 submit_reverify();
                                             }

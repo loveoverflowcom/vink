@@ -13,7 +13,7 @@ import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.m
 import { authorHandles } from './author-handle-smoke.mjs';
 import { authorProfiles } from './author-profile-smoke.mjs';
 import { avatarPicker } from './avatar-picker-smoke.mjs';
-import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationChallenge, registrationProof, signIn, signOut } from './auth-smoke.mjs';
+import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkEmailSignInIme, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationChallenge, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
@@ -60,6 +60,22 @@ async function notificationGateway(page, validScope, earlierScope = null) {
 async function credentials(page, form, username, password) {
   await fill(page, `${form}-username`, username);
   await fill(page, `${form}-password`, password);
+}
+
+async function checkOtpUnderline(page, check, selector) {
+  check(await page.eval(`(() => {
+    const input = ${q(selector)};
+    const field = input.closest('[data-otp]');
+    const lines = [...(field?.querySelectorAll('.vk-ui-otp__indicators[aria-hidden="true"] > span') ?? [])];
+    return field?.querySelectorAll('input').length === 1 && input.inputMode === 'numeric'
+      && input.autocomplete === 'one-time-code' && lines.length === 6 && lines.every((line, i) => {
+        const style = getComputedStyle(line);
+        const box = line.getBoundingClientRect();
+        return box.width > 0 && (!i || box.left > lines[i - 1].getBoundingClientRect().right)
+          && style.borderTopWidth === '0px' && style.borderInlineStartWidth === '0px'
+          && style.borderBottomWidth === (document.activeElement === input ? '2px' : '1px');
+      });
+  })()`), selector + ' keeps one native OTP input and six separate underlines');
 }
 
 // Exercise a missing compositionend on pointer submit, then a real delayed refusal.
@@ -1568,6 +1584,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     'Stage 3 inline re-verification preserves typed credentials in memory and masks the email');
   await page.click('#registration-reverify-send');
   await page.waitFor(q('#registration-reverify-code'), 'inline re-verification opens OTP field');
+  await checkOtpUnderline(page, check, '#registration-reverify-code');
   const freshCode = await mailedCode(args.outbox, reverifyEmail, ctx.seen);
   await fill(page, '#registration-reverify-code', freshCode);
   const autoRegister = captureRequest(page, 'POST', `${API}/register`);
@@ -1770,9 +1787,28 @@ export async function accountDeletion(page, { args, check, openPage }) {
   // instead of auto-creating a passwordless account.
   await page.click('#use-email-code');
   await page.waitFor(q('#sign-in-address'), 'email sign-in entry for new email');
+  await checkEmailSignInIme(page, check, email, { submitWith: 'enter' });
+  await mailedCode(args.outbox, email, seen);
+  // Step-switch reset check: an interrupted composition on #sign-in-digits must not survive
+  // switching back to #sign-in-email or re-entering #sign-in-digits.
+  await page.eval(`(() => {
+    const code = ${q('#sign-in-digits')};
+    code.focus();
+    code.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  })()`);
+  await page.click('#sign-in-complete');
+  await page.waitFor(`${contains('Bộ gõ chưa xác nhận')}`, 'code field blocks submit while composing');
+  await checkOtpUnderline(page, check, '#sign-in-digits');
+  await page.click('#sign-in-change');
+  await page.waitFor(q('#sign-in-address'), 'changing email returns to address step');
+  check(await page.eval(`!${contains('Bộ gõ chưa xác nhận')} && ${q('#sign-in-address')}.getAttribute('aria-invalid') !== 'true'`),
+    '#1092 changing email clears prior IME warning');
   await fill(page, '#sign-in-address', email);
   await page.click('#sign-in-send');
-  await page.waitFor(q('#sign-in-digits'), 'email sign-in code step for new email');
+  await page.waitFor(q('#sign-in-digits'), 're-entered code step');
+  await checkOtpUnderline(page, check, '#sign-in-digits');
+  check(await page.eval(`!${contains('Bộ gõ chưa xác nhận')} && ${q('#sign-in-digits')}.getAttribute('aria-invalid') !== 'true' && ${q('#sign-in-digits')}.value === ''`),
+    '#1092 InputValue::clear resets composing/blocked across step transitions');
   await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
   await page.click('#sign-in-complete');
   await page.waitFor(q(REGISTER), 'new email OTP sign-in transitions to Stage 3 account setup');
@@ -1794,6 +1830,14 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await goToDeletion('#account-management-help');
   await page.click('#open-account-deletion');
   await page.click('#account-delete-with-email');
+  await fill(page, '#account-delete-email', email);
+  await page.eval(`${q('#account-delete-email')}.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))`);
+  await page.click('#send-account-deletion-code');
+  await page.waitFor(contains('Bộ gõ chưa xác nhận'), 'deletion email blocks an interrupted composition');
+  await page.click('#account-delete-with-email');
+  check(await page.eval(`${q('#account-delete-email')}.value === ${JSON.stringify(email)}
+    && ${q('#account-delete-email')}.getAttribute('aria-invalid') === 'true'`),
+    '#1092 selecting the current method preserves the address and IME warning');
   await fill(page, '#account-delete-email', email);
   await page.click('#send-account-deletion-code');
   await page.waitFor(q('#account-delete-code'), 'dedicated email OTP step');

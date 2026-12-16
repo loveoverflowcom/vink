@@ -68,6 +68,137 @@ async function replaceComposition(page, selector, address) {
   await autofillEmail(page, selector, address);
 }
 
+// #1092 regression across #sign-in-email: active CDP composition, lost compositionend,
+// committed paste recovery, Chrome native autofill recovery, and explicit click/Enter submit.
+// Never log raw email addresses or OTP codes.
+export async function checkEmailSignInIme(page, check, address, { submitWith = 'click' } = {}) {
+  const challengePosts = captureRequest(page, 'POST', '/api/v1/auth/sign-in/challenges');
+  await page.eval(`(() => {
+    const el = ${q('#sign-in-address')};
+    const trace = window.__emailImeTrace = [];
+    const push = (ev) => {
+      trace.push({
+        type: ev.type,
+        isTrusted: ev.isTrusted,
+        inputType: 'inputType' in ev ? ev.inputType : null,
+        isComposing: 'isComposing' in ev ? ev.isComposing : null,
+      });
+    };
+    window.__emailImeStop = () => {
+      for (const name of ['compositionstart', 'compositionend', 'input']) {
+        el.removeEventListener(name, push);
+      }
+      delete window.__emailImeTrace;
+      delete window.__emailImeStop;
+    };
+    for (const name of ['compositionstart', 'compositionend', 'input']) {
+      el.addEventListener(name, push);
+    }
+  })()`);
+  try {
+    // 1. Active CDP composition: Enter while composing keeps text and sends 0 POST;
+    // committing composition never auto-submits.
+    await fill(page, '#sign-in-address', '');
+    await page.eval(`${q('#sign-in-address')}.focus()`);
+    await page.send('Input.imeSetComposition', { text: address, selectionStart: address.length, selectionEnd: address.length });
+    await page.key('Enter');
+    const activeImeBlocked = challengePosts.count() === 0
+      && await page.eval(`${q('#sign-in-address')}.value === ${JSON.stringify(address)} && window.__emailImeTrace.some(e => e.type === 'compositionstart' && e.isTrusted)`);
+    check(activeImeBlocked, '#1092 active CDP composition blocks Enter and preserves text');
+    await page.send('Input.insertText', { text: address });
+    // CDP can report compositionend with isTrusted=false. Verify ordering and the committed value.
+    check(await page.eval(`window.__emailImeTrace.some(e => e.type === 'compositionend')
+      && ${q('#sign-in-address')}.value === ${JSON.stringify(address)}`), 'Chrome commits the active composition');
+    check(challengePosts.count() === 0, '#1092 finishing composition never auto-submits');
+
+    // 2. Interrupted composition (missing compositionend) + untrusted input:
+    // Enter and click both block with field warning & focus; untrusted input keeps guard.
+    await fill(page, '#sign-in-address', address);
+    await page.eval(`(() => {
+      const el = ${q('#sign-in-address')};
+      el.focus();
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    })()`);
+    await page.key('Enter');
+    check(challengePosts.count() === 0
+      && await page.eval(`${q('#sign-in-address')}.value === ${JSON.stringify(address)}`),
+      '#1092 interrupted composition blocks Enter and preserves address');
+    await page.click('#sign-in-send');
+    await page.waitFor(`${fieldError('sign-in-address')}.includes('Bộ gõ chưa xác nhận')
+      && ${q('#sign-in-address')}.getAttribute('aria-invalid') === 'true'
+      && document.activeElement === ${q('#sign-in-address')}`,
+      '#1092 blocked click shows IME warning and focuses #sign-in-address');
+    await page.eval(`${q('#sign-in-address')}.dispatchEvent(new Event('input', { bubbles: true }))`);
+    const interruptedBlocked = challengePosts.count() === 0
+      && await page.eval(`${fieldError('sign-in-address')}.includes('Bộ gõ chưa xác nhận')
+        && ${q('#sign-in-address')}.getAttribute('aria-invalid') === 'true'
+        && ${q('#sign-in-address')}.value === ${JSON.stringify(address)}`);
+    check(interruptedBlocked, '#1092 untrusted Event("input") keeps the IME guard and 0 POST');
+
+    // 3. Recovery via real trusted clipboard paste (insertFromPaste), without auto-submit.
+    await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+    await page.eval(`navigator.clipboard.writeText(${JSON.stringify(address)})`);
+    await page.eval(`(() => { const el = ${q('#sign-in-address')}; el.focus(); el.select(); })()`);
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await page.send('Input.dispatchKeyEvent', {
+        type,
+        key: 'v',
+        code: 'KeyV',
+        modifiers: page.mod,
+        windowsVirtualKeyCode: 86,
+        nativeVirtualKeyCode: 86,
+        ...(type === 'rawKeyDown' ? { commands: ['Paste'] } : {}),
+      });
+    }
+    await page.waitFor(`!${fieldError('sign-in-address')}.includes('Bộ gõ chưa xác nhận')
+      && ${q('#sign-in-address')}.getAttribute('aria-invalid') !== 'true'
+      && ${q('#sign-in-address')}.value === ${JSON.stringify(address)}`,
+      '#1092 committed clipboard paste clears IME warning');
+    const pasteRecovered = challengePosts.count() === 0
+      && await page.eval(`window.__emailImeTrace.some(e => e.type === 'input' && e.inputType === 'insertFromPaste' && e.isTrusted === true)`);
+    check(pasteRecovered, '#1092 trusted insertFromPaste recovers IME guard without auto-submitting');
+
+    // Submit directly after paste on Enter. Exercise native autofill on the click path.
+    let autofillRecovered = null;
+    if (submitWith === 'click') {
+      // 4. Recovery via Chrome native :autofill after interrupted composition.
+      await fill(page, '#sign-in-address', '');
+      await replaceComposition(page, '#sign-in-address', address);
+      autofillRecovered = challengePosts.count() === 0
+        && await page.eval(`!${fieldError('sign-in-address')}.includes('Bộ gõ chưa xác nhận')
+          && ${q('#sign-in-address')}.getAttribute('aria-invalid') !== 'true'`);
+      check(autofillRecovered, '#1092 Chrome autofill clears IME guard without auto-submitting');
+    }
+
+    // 5. Explicit submit sends exactly one POST.
+    if (submitWith === 'enter') {
+      await page.eval(`${q('#sign-in-address')}.focus()`);
+      await page.key('Enter');
+    } else {
+      await page.click('#sign-in-send');
+    }
+    await page.waitFor(q('#sign-in-digits'), 'code step');
+    const postCountAfterSubmit = challengePosts.count();
+    check(postCountAfterSubmit === 1, `#1092 ${submitWith} submit after recovery requests one code`);
+
+    const events = await page.eval('window.__emailImeTrace');
+    console.log('#1092 sign-in-email IME trace:', JSON.stringify({
+      submitWith,
+      activeImeBlocked,
+      interruptedBlocked,
+      pasteRecovered,
+      autofillRecovered,
+      postCountAfterSubmit,
+      events,
+      simulation: 'CDP Input.imeSetComposition + synthetic compositionstart + Chrome Autofill; real OS IME not tested',
+    }));
+  } finally {
+    await page.eval('window.__emailImeStop?.()');
+    challengePosts.close();
+  }
+}
+
 /** Reads the code Identity wrote for `address` to its local outbox (a file per challenge). */
 export async function mailedCode(outbox, address, seen) {
   const deadline = Date.now() + 15000;
@@ -323,14 +454,7 @@ export async function authWeb(page, { args, check, openPage }) {
   }
 
   console.log('Auth Web: wrong code, then a challenge closed by the real Identity:');
-  const challengePosts = captureRequest(page, 'POST', '/api/v1/auth/sign-in/challenges');
-  await fill(page, '#sign-in-address', '');
-  await replaceComposition(page, '#sign-in-address', mailC);
-  check(challengePosts.count() === 0, 'autofill never requests a code automatically');
-  await page.click('#sign-in-send');
-  await page.waitFor(q('#sign-in-digits'), 'code step');
-  check(challengePosts.count() === 1, 'click after autofill requests one code');
-  challengePosts.close();
+  await checkEmailSignInIme(page, check, mailC, { submitWith: 'click' });
   const realC = await mailedCode(args.outbox, mailC, ctx.seen);
   const challenge = (await cookies(page, base))['__Host-vink_sign_in'];
   check(challenge?.httpOnly && challenge.secure && !(await page.eval(`document.cookie`)).includes('vink'), 'the pending challenge is an HttpOnly Secure cookie scripts cannot read');

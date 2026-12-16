@@ -168,6 +168,42 @@ struct TextProps {
     on_focus: Option<Callback<()>>,
     revealed: Signal<bool>,
     area_ref: Option<NodeRef<leptos::html::Textarea>>,
+    composing: StoredValue<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InputSignal<'a> {
+    Input {
+        is_composing: bool,
+        input_type: &'a str,
+        trusted: bool,
+    },
+    Plain {
+        trusted: bool,
+        autofilled: bool,
+    },
+}
+
+fn composing_after_input_signal(active: bool, signal: InputSignal<'_>) -> bool {
+    match signal {
+        InputSignal::Input {
+            is_composing: true, ..
+        } => true,
+        InputSignal::Input { input_type, .. }
+            if matches!(
+                input_type,
+                "insertCompositionText" | "deleteCompositionText"
+            ) =>
+        {
+            active
+        }
+        InputSignal::Input { trusted: true, .. } => false,
+        InputSignal::Plain {
+            trusted: true,
+            autofilled: true,
+        } => false,
+        _ => active,
+    }
 }
 
 // A committed edit can supersede a composition whose end event was lost.
@@ -176,22 +212,41 @@ struct TextProps {
 fn composing_after_input(event: &leptos::ev::Event, active: bool) -> bool {
     use leptos::{wasm_bindgen::JsCast, web_sys::InputEvent};
 
-    match event.dyn_ref::<InputEvent>() {
-        Some(input) if input.is_composing() => true,
-        Some(input) if input.input_type() == "insertCompositionText" => active,
-        Some(_) if event.is_trusted() => false,
-        None if active && event.is_trusted() => {
-            let field = event_target::<leptos::web_sys::HtmlInputElement>(event);
-            !field.matches(":autofill").unwrap_or(false)
-        }
-        _ => active,
+    let trusted = event.is_trusted();
+    if let Some(input) = event.dyn_ref::<InputEvent>() {
+        let input_type = input.input_type();
+        composing_after_input_signal(
+            active,
+            InputSignal::Input {
+                is_composing: input.is_composing(),
+                input_type: &input_type,
+                trusted,
+            },
+        )
+    } else {
+        let autofilled = active
+            && trusted
+            && event
+                .target()
+                .and_then(|t| t.dyn_into::<leptos::web_sys::Element>().ok())
+                .is_some_and(|el| {
+                    el.matches(":autofill").unwrap_or(false)
+                        || el.matches(":-webkit-autofill").unwrap_or(false)
+                });
+        composing_after_input_signal(
+            active,
+            InputSignal::Plain {
+                trusted,
+                autofilled,
+            },
+        )
     }
 }
 
 /// The native text control. The DOM value is written only when the caller's value changes (a
 /// same-value write is a no-op in browsers), so caret, selection and composition are kept.
 fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::Input>) -> AnyView {
-    let composing = StoredValue::new(false);
+    let composing = p.composing;
     let on_input = p.on_input;
     let emit = move |ev: &leptos::ev::Event, composing: bool| {
         on_input.run(TextInput {
@@ -219,7 +274,11 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
     let on_submit = p.on_submit;
     let area_ref = p.area_ref.unwrap_or_default();
     match control {
-        TextControl::Area { rows, grow, unbounded } => view! {
+        TextControl::Area {
+            rows,
+            grow,
+            unbounded,
+        } => view! {
             <textarea
                 node_ref=area_ref
                 id=p.id
@@ -247,8 +306,8 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                     emit(&ev, false);
                 }
                 on:input=move |ev: leptos::ev::Event| {
-                    use leptos::wasm_bindgen::JsCast;
-                    let active = composing.get_value() || ev.dyn_ref::<leptos::web_sys::InputEvent>().is_some_and(|input| input.is_composing());
+                    let active = composing_after_input(&ev, composing.get_value());
+                    composing.set_value(active);
                     emit(&ev, active);
                 }
             >
@@ -397,6 +456,7 @@ fn text_field(
         });
     }
     let reveal_id = format!("{id}-reveal");
+    let composing = StoredValue::new(false);
     let props = TextProps {
         id: id.clone(),
         value,
@@ -417,6 +477,7 @@ fn text_field(
         on_focus,
         revealed: Signal::derive(move || reveal() && revealed.get()),
         area_ref,
+        composing,
     };
     let search = control == TextControl::Search;
     let otp = control == TextControl::Otp;
@@ -434,6 +495,7 @@ fn text_field(
                         icon=IconName::Close
                         label="Xóa chữ tìm"
                         on_press=move |_| {
+                            composing.set_value(false);
                             on_input.run(TextInput { value: String::new(), composing: false });
                             if let Some(on_clear) = on_clear {
                                 on_clear.run(());
@@ -789,6 +851,7 @@ fn search_bar(
     let help =
         help.or_else(|| (mode == FieldMode::Disabled).then(|| "Tính năng chưa khả dụng.".into()));
     let described = described_by(&id, help.is_some(), false);
+    let composing = StoredValue::new(false);
     let props = TextProps {
         id: id.clone(),
         value,
@@ -805,8 +868,10 @@ fn search_bar(
         on_focus: None,
         revealed: Signal::default(),
         area_ref: None,
+        composing,
     };
     let clear = Callback::new(move |()| {
+        composing.set_value(false);
         on_input.run(TextInput {
             value: String::new(),
             composing: false,
@@ -1925,5 +1990,116 @@ mod underline_tests {
                 && html.contains("aria-invalid=\"true\""),
             "{html}"
         );
+    }
+}
+
+#[cfg(test)]
+mod composition_tests {
+    use super::*;
+
+    #[test]
+    fn active_composition_always_stays_active_when_is_composing_is_true() {
+        for active in [false, true] {
+            for trusted in [false, true] {
+                for input_type in ["insertCompositionText", "insertText", ""] {
+                    assert!(composing_after_input_signal(
+                        active,
+                        InputSignal::Input {
+                            is_composing: true,
+                            input_type,
+                            trusted,
+                        },
+                    ));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn composition_input_types_preserve_existing_state() {
+        for active in [false, true] {
+            for trusted in [false, true] {
+                for input_type in ["insertCompositionText", "deleteCompositionText"] {
+                    assert_eq!(
+                        composing_after_input_signal(
+                            active,
+                            InputSignal::Input {
+                                is_composing: false,
+                                input_type,
+                                trusted,
+                            },
+                        ),
+                        active
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn trusted_committed_input_clears_stuck_composition() {
+        for input_type in [
+            "insertText",
+            "insertFromPaste",
+            "insertFromComposition",
+            "insertReplacementText",
+            "deleteContentBackward",
+            "",
+        ] {
+            assert!(!composing_after_input_signal(
+                true,
+                InputSignal::Input {
+                    is_composing: false,
+                    input_type,
+                    trusted: true,
+                },
+            ));
+        }
+    }
+
+    #[test]
+    fn untrusted_events_never_clear_stuck_composition() {
+        for input_type in ["insertText", "insertFromPaste", ""] {
+            assert!(composing_after_input_signal(
+                true,
+                InputSignal::Input {
+                    is_composing: false,
+                    input_type,
+                    trusted: false,
+                },
+            ));
+        }
+        assert!(composing_after_input_signal(
+            true,
+            InputSignal::Plain {
+                trusted: false,
+                autofilled: true,
+            },
+        ));
+    }
+
+    #[test]
+    fn trusted_plain_event_clears_only_when_autofilled() {
+        assert!(!composing_after_input_signal(
+            true,
+            InputSignal::Plain {
+                trusted: true,
+                autofilled: true,
+            },
+        ));
+        assert!(composing_after_input_signal(
+            true,
+            InputSignal::Plain {
+                trusted: true,
+                autofilled: false,
+            },
+        ));
+        assert!(!composing_after_input_signal(
+            false,
+            InputSignal::Plain {
+                trusted: true,
+                autofilled: false,
+            },
+        ));
     }
 }
