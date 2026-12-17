@@ -10,7 +10,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use leptos::prelude::provide_context;
+use leptos::prelude::{provide_context, with_context};
 use leptos_axum::{
     AxumRouteListing, LeptosRoutes, file_and_error_handler_with_context, generate_route_list,
 };
@@ -26,6 +26,7 @@ use vink_web::{App, shell};
 
 use super::AppState;
 use super::contract::{Publication, WorkList};
+use super::documents::HandleUnavailable;
 use crate::application::author_discovery::DiscoverAuthors;
 use crate::application::discovery::{DiscoverWorks, DiscoveryError, DiscoveryInput};
 use crate::application::{ReadError, Vink};
@@ -421,7 +422,14 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     );
     let sign_in = SignInOpen(state.sign_in.is_some() && state.sign_in_enabled);
     let context = move || {
-        provide_context(reads.clone());
+        // Author and relationship resources project a missing port as
+        // LoadError::Unavailable, including in the serialized hydration seed.
+        let unavailable = with_context(|parts: &axum::http::request::Parts| {
+            parts.extensions.get::<HandleUnavailable>().is_some()
+        });
+        if unavailable != Some(true) {
+            provide_context(reads.clone());
+        }
         provide_context(origin.clone());
         provide_context(sign_in);
         provide_context(recovery);

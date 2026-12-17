@@ -1001,6 +1001,7 @@ fn render_list_status(
             let path = format!("/@{name}/{}", direction.web_segment());
             view! {
                 <Title text="Chưa tải được danh sách · Vink" />
+                <Meta name="robots" content="noindex" />
                 <RelationshipState icon=IconName::Error title="Chưa tải được danh sách"
                     message="Hãy kiểm tra kết nối rồi thử lại.">
                     <super::handle::RetryRead id="rel-retry" path cursor
