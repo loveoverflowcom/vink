@@ -189,14 +189,10 @@ fn composing_after_input_signal(active: bool, signal: InputSignal<'_>) -> bool {
         InputSignal::Input {
             is_composing: true, ..
         } => true,
-        InputSignal::Input { input_type, .. }
-            if matches!(
-                input_type,
-                "insertCompositionText" | "deleteCompositionText"
-            ) =>
-        {
-            active
-        }
+        InputSignal::Input {
+            input_type: "insertCompositionText" | "deleteCompositionText",
+            ..
+        } => active,
         InputSignal::Input { trusted: true, .. } => false,
         InputSignal::Plain {
             trusted: true,
