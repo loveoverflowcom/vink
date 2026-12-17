@@ -86,7 +86,7 @@ export async function submittedRevision(page, { check, request, author, reviewer
 
   // AC-01/02: direct URL, banner V1 (not the public revision).
   await page.goto(author + pagePath(r1));
-  await page.waitFor(`${ready} && document.querySelector('${content}')?.textContent.includes(${JSON.stringify(poem.title)}) && document.querySelector('#submitted-verdict')`, '#1002 r1 opens from its URL');
+  await page.waitFor(`${ready} && document.querySelector('${content}')?.textContent.includes(${JSON.stringify(poem.title)}) && document.querySelector('#submitted-verdict') && document.querySelector('#submitted-edit')`, '#1002 r1 opens from its URL');
   const v1 = await page.eval(`(() => {
     const banner = document.querySelector('${banner}'), content = document.querySelector('${content}');
     const edit = document.querySelector('#submitted-edit');

@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { openSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { enter, enterAdmin, newDraft, pickFormTag } from './publication-author-smoke.mjs';
+import { enter, enterAdmin, newDraft, pickFormTag, returnedToDesk } from './publication-author-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { fill, openAccount, signIn, signOut, STANDING } from './auth-smoke.mjs';
 import { attachViewLedger } from './work-views-smoke.mjs';
@@ -276,6 +276,17 @@ async function touchClick(page, selector) {
   }
 }
 
+// Published legacy URLs redirect to the public slug. Keep testing the browser
+// redirect and require the destination to belong to this exact work.
+async function openPublishedReader(page, base, work) {
+  const legacy = base + '/tac-pham/' + work;
+  const response = await fetch(legacy, { redirect: 'manual' });
+  assert.equal(response.status, 301);
+  const location = response.headers.get('location');
+  assert.match(location, new RegExp('^/w/' + uuid(work) + '/[^/?#]+$'));
+  await page.goto(legacy, base + location);
+}
+
 async function unavailableReader(base, work, values, {status, state, etag, readers = []}) {
   const path = `/tac-pham/${work}`;
   const response = await fetch(base + path, etag ? {headers:{'If-None-Match':etag}} : {});
@@ -483,7 +494,7 @@ async function deleteAndCheck(page, other, base, work, {
       'the non-owner Editor route exposes neither the editor nor work management');
   }
   if (wasPublic) {
-    await other.goto(readerUrl);
+    await openPublishedReader(other, base, work);
     await other.waitFor("document.querySelector('#save-work')?.getAttribute('aria-pressed') === 'false'", 'other reader can save the public work');
     await other.click('#save-work');
     await other.waitFor("document.querySelector('#save-work')?.getAttribute('aria-pressed') === 'true'", 'real Saved Works membership');
@@ -493,7 +504,8 @@ async function deleteAndCheck(page, other, base, work, {
   const entry = '#editor-delete-work';
   const management = '#editor-work-actions-toggle';
   await page.goto(`${base}/desk`);
-  const editorLink = `#draft-row-${work} .vk-draft-row__link`;
+  // #1153: the card reads first; Sửa is the editor's entry.
+  const editorLink = `#draft-row-${work} [data-testid=author-work-edit]`;
   await page.waitFor(`document.querySelector('${editorLink}')`, 'author work in Desk');
   assert.equal(await page.eval("Boolean(document.querySelector('#draft-results details, #delete-work-dialog'))"), false);
   await page.click(editorLink);
@@ -649,7 +661,6 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
   const {author, endorser, handle} = people;
   const statePath = `/api/v1/works/${work}/publication/state`;
   const viewPath = `/api/v1/works/${work}/views`;
-  const readerPath = `/tac-pham/${work}`;
   const authorWorks = '/api/v1/author/works';
   if (kind === 'withdrawn') {
     // The earlier scenarios started counting, and this new public work has had no reader yet.
@@ -664,7 +675,7 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
   let event;
   try {
     await reader.send('Page.bringToFront');
-    await reader.goto(base + readerPath);
+    await openPublishedReader(reader, base, work);
     await reader.waitFor("document.querySelector('#endorse-work')?.dataset.pressed === 'false'", 'published Reader shows an eligible Thấm');
     const counted = await eventually(() => ledger.rows.find(row =>
       new URL(row.url).pathname === viewPath && row.status === 204 && row.extraInfoReceived),
@@ -843,7 +854,9 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       const card = document.querySelector('#review-work');
       return card?.dataset.reviewRevision === ${JSON.stringify(captured.revision_id)}
         && card.querySelector('#review-revision time')?.dateTime === ${JSON.stringify(captured.created_at)}
-        && card.querySelector('#review-revision').innerText.startsWith('Tạo · ')
+        && card.querySelector('#review-revision .vk-review-time__prefix')?.innerText.trim() === 'Tạo ·'
+        && card.querySelector('#review-revision .vk-review-time__prefix').checkVisibility()
+        && card.querySelector('#review-revision time').checkVisibility()
         && !document.querySelector('#review-submitted') && !document.querySelector('#review-decided-at')
         && !document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(captured.revision_id)});
     })()`), '#1154/#1003 an unsent snapshot keeps its ID as a key and its compact creation time, with no submitted link');
@@ -854,7 +867,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await chooseAudience(page, 'public');
     await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'human review submission available');
     await page.click('#publication-primary');
-    await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'human review submitted', 30000);
+    await returnedToDesk(page, humanWork, 'human review submission');
     worker = startWorker('needs_admin');
     const humanState = await eventually(async () => {
       const res = await get(page, `/api/v1/works/${humanWork}/publication/state`);
@@ -867,7 +880,12 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     assert.equal(await page.eval("document.querySelector('#desk-review-content .vk-review-status')?.dataset.tone"), 'attention', 'needs_admin uses attention tone');
     assert.equal(await page.eval("Boolean(document.querySelector('#desk-review-content :is([id^=file-appeal],[id^=start-appeal])'))"), false, 'no appeal action for needs_admin');
     assert.ok(!(await page.eval("document.querySelector('#desk-review-content').innerText")).includes('uncertain'), 'no internal reason code shown');
-    assert.ok(await page.eval("document.querySelector('#review-verdict').innerText.includes('Chưa có quyết định')"));
+    assert.ok(await page.eval(`
+      document.querySelector('#review-verdict .vk-review-status__label')?.innerText === 'Đã chuyển cho người duyệt' &&
+      document.querySelector('#review-verdict #review-publication')?.innerText.trim() === 'Chưa có bản công khai' &&
+      document.querySelector('#review-revision time')?.checkVisibility() &&
+      !document.querySelector('#review-decided-at, #review-time-toggle')
+    `), '#1154 needs_admin shows the handoff and creation time without a decision or publication');
     await page.capture('evaluator-needs-admin-desk');
     await page.eval("document.documentElement.dataset.theme='dark'");
     await page.capture('review-needs-admin-dark', {requiredTargets:['#review-work']});
@@ -904,7 +922,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       await chooseAudience(page, 'public');
       await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
       await page.click('#publication-primary');
-      await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'submitted in Chrome', 30000);
+      await returnedToDesk(page, work, 'submitted in Chrome');
       const statePath = `/api/v1/works/${work}/publication/state`;
       const pending = (await get(page, statePath)).body;
       const revision = uuid(pending.intent.revision_id);
@@ -1099,7 +1117,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       assert.equal(pub.status,rejected ? 404 : 200);
       if (!rejected) {
         assert.equal((await pub.json()).revision_id,revision);
-        await page.goto(`${base}/tac-pham/${work}`);
+        await openPublishedReader(page, base, work);
         await page.waitFor(`document.querySelector('main')?.innerText.includes(${JSON.stringify(body)})`, 'public Reader reads approved text');
         assert.ok(!(await page.eval('document.body.innerText')).includes(message));
       }

@@ -656,6 +656,21 @@
 @container vk-author-work (max-width: 24rem) {
   .vk-author-work .vk-draft-row__title { display: block; overflow: visible; -webkit-line-clamp: unset; }
 }
+/* #1153: Sửa and Xem kiểm duyệt sit beside the main link, never inside it. */
+.vk-author-work__actions {
+  --vk-ui-control-radius: var(--vk-radius-control-48);
+  column-gap: var(--vk-space-1);
+  padding-inline: calc(var(--vk-space-4) + var(--vk-space-1));
+  padding-block-end: var(--vk-space-3);
+}
+.vk-author-work__actions:empty { display: none; }
+.vk-author-work__actions .vk-ui-button { padding-inline: min(var(--vk-space-6), 24px); }
+@container vk-author-work (min-width: 38rem) {
+  .vk-author-work__actions {
+    padding-inline: 0 calc(var(--vk-space-4) + var(--vk-space-1));
+    padding-block-end: 0;
+  }
+}
 .vk-author-work__untitled { color: var(--vk-on-surface-variant); font-style: italic; }
 .vk-author-work__label {
   font-weight: var(--vk-type-label-weight);

@@ -229,6 +229,10 @@ pub struct AuthorWorkSummary {
     pub title: String,
     pub untitled: bool,
     pub updated_at: String,
+    /// The card's main link (#1153): where the author reads the work first. `None` leaves the
+    /// card without a link; editing is never the main link.
+    pub view_href: Option<String>,
+    /// The separate “Sửa” action, only for a draft the author can edit.
     pub editor_href: Option<String>,
     pub status: Vec<AuthorWorkLabel>,
     pub public: Option<AuthorWorkPublic>,
@@ -468,14 +472,28 @@ pub fn AuthorWorkRow(
             </div>
         }
     };
+    // #1153: the card reads first. Its main link opens the view; “Sửa” is a sibling link, never
+    // nested, so the editor (and its keyboard) only opens when the author asks for it.
     view! {
         <div class="vk-author-work flex flex-wrap items-center [min-inline-size:0] [background:var(--vk-bg-content)] rounded-vk-card">
-            <Show when=move || work.with(|w| w.editor_href.is_some()) fallback=move || details(true)>
-                <Link href=Signal::derive(move || work.get().editor_href.unwrap_or_default()) attr:class=AUTHOR_WORK_LINK_CLASS variant=LinkVariant::Standalone>
+            <Show when=move || work.with(|w| w.view_href.is_some()) fallback=move || details(true)>
+                <Link href=Signal::derive(move || work.get().view_href.unwrap_or_default()) attr:class=AUTHOR_WORK_LINK_CLASS variant=LinkVariant::Standalone>
                     {details(false)}
                 </Link>
             </Show>
-            {review_action.map(|action| action())}
+            <div class="vk-author-work__actions flex flex-wrap items-center [min-inline-size:0] [max-inline-size:100%]">
+                {move || work.get().editor_href.map(|href| {
+                    let label = format!("Sửa {}", work.with(|w| w.title.clone()));
+                    view! {
+                        <a class=format!("{} vk-author-work__edit", ButtonVariant::Text.classes()) href=href
+                            aria-label=label data-testid="author-work-edit">
+                            <Icon name=IconName::Edit size=IconSize::Small />
+                            <span class="vk-ui-button__label">"Sửa"</span>
+                        </a>
+                    }
+                })}
+                {review_action.map(|action| action())}
+            </div>
         </div>
     }
 }
@@ -2180,12 +2198,54 @@ mod tests {
     }
 
     #[test]
+    fn author_work_row_reads_first_and_keeps_edit_a_separate_link() {
+        // #1153: the main link opens the view; “Sửa” is its sibling and only with a draft.
+        let summary = |view: Option<&str>, edit: Option<&str>| AuthorWorkSummary {
+            title: "Mưa".into(),
+            untitled: false,
+            updated_at: "2026-12-17T10:00:00Z".into(),
+            view_href: view.map(Into::into),
+            editor_href: edit.map(Into::into),
+            status: vec![],
+            public: None,
+            views: AuthorWorkViews::NeverPublic,
+        };
+        let render = |summary: AuthorWorkSummary| {
+            Owner::new().with(|| view! { <AuthorWorkRow work=Signal::stored(summary) /> }.to_html())
+        };
+        let both = render(summary(Some("/w/w1"), Some("/desk/w1")));
+        let main = both
+            .find("href=\"/w/w1\"")
+            .expect("main link opens the view");
+        let edit = both.find("href=\"/desk/w1\"").expect("edit link");
+        assert!(main < edit, "{both}");
+        assert_eq!(
+            both.matches("<a").count(),
+            2,
+            "two sibling links, none nested: {both}"
+        );
+        assert!(both.contains("aria-label=\"Sửa Mưa\""), "{both}");
+        let read_only = render(summary(Some("/w/w1"), None));
+        assert!(
+            !read_only.contains("author-work-edit")
+                && read_only.contains("Không có bản nháp để sửa")
+        );
+        let static_card = render(summary(None, Some("/desk/w1")));
+        assert_eq!(
+            static_card.matches("<a").count(),
+            1,
+            "only Sửa is a link: {static_card}"
+        );
+    }
+
+    #[test]
     fn author_work_row_enforces_d01_order_d02_no_read_and_all_view_states() {
         let base = |public: Option<AuthorWorkPublic>, views: AuthorWorkViews| AuthorWorkSummary {
             title: "Mưa trên phố cũ".into(),
             untitled: false,
             updated_at: "2026-11-25T10:00:00Z".into(),
-            editor_href: Some("/ban-viet/w1".into()),
+            view_href: Some("/w/w1".into()),
+            editor_href: Some("/desk/w1".into()),
             status: vec![
                 AuthorWorkLabel::new(
                     "Đã đăng",

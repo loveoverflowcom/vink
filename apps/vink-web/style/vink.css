@@ -1126,14 +1126,6 @@ a {
   --vk-ui-control-radius: var(--vk-radius-control-48);
   min-inline-size: 0;
   max-inline-size: 100%;
-  padding-inline: calc(var(--vk-space-4) + var(--vk-space-1));
-  padding-block-end: var(--vk-space-3);
-}
-@container vk-author-work (min-width: 38rem) {
-  .vk-desk-review-action {
-    padding-inline: 0 calc(var(--vk-space-4) + var(--vk-space-1));
-    padding-block-end: 0;
-  }
 }
 
 .vk-desk-review-action .vk-ui-button { padding-inline: min(var(--vk-space-6), 24px); }

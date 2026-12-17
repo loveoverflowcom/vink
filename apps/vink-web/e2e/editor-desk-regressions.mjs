@@ -62,7 +62,8 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.viewport(320, 900);
   await markdownPlaceholder(page, { check, id });
   const row = '#draft-row-' + id;
-  const link = row + ' .vk-draft-row__link';
+  // #1153: the card reads first; Sửa is the editor's entry.
+  const link = row + ' [data-testid=author-work-edit]';
   const status = row + ' .vk-author-work__label';
   const title = 'Bài viết đầu tiên';
   const body = 'Bài viết của tôi — tiếng Việt.';

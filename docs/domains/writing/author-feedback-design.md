@@ -6,6 +6,24 @@
 > “Đọc bản công khai” (`D-02`), bài riêng tư/ẩn giữ số Lượt xem lịch sử (`OQ-1 = A`), và nút giải
 > thích “Cách tính lượt xem” mở sheet ở đầu danh sách. Phần dưới đây giữ lịch sử LayoutSpec r1 của #214.
 
+> **Cập nhật 17/12/2026 (#1153, CHOICE-01 = A):** thẻ đọc trước, sửa sau. Liên kết chính của
+> thẻ mở bản đang công khai trong Reader; bài chưa công khai mở `/desk/:id/read` (nháp chỉ đọc,
+> không có Thấm hay Nhận xét) hoặc bản đã gửi khi không còn nháp. `Sửa` là liên kết anh em, không
+> lồng trong liên kết chính, đứng trước `Xem kiểm duyệt`. Reader hiện `Bàn viết` và `Sửa` cho chủ
+> bài chỉ sau khi trình duyệt đọc được nháp riêng của đúng phiên. Gửi duyệt thành công trả tác giả
+> về Bàn viết. Dòng “link editor khi có draft” và “điểm chính vẫn là mở bản nháp” ở bên dưới là lịch sử.
+
+```text
+Row #work — liên kết chính: tên, trạng thái, số liệu → Reader | /desk/:id/read | bản đã gửi
+  Actions — Sửa (chỉ khi có nháp) · Xem kiểm duyệt (khi có ngữ cảnh)
+Screen #draft-read — ← Bàn viết
+  Banner — Bản nháp · Cập nhật <thời điểm> · Chưa có bản công khai, chỉ bạn xem · [Sửa]
+  Article — H1 + nội dung chỉ đọc; không Thấm, Nhận xét, lượt xem hay ô nhập
+Reader #reader-owner (chủ bài, sau khi đọc được nháp) — Bàn viết · [Sửa]
+```
+
+Không tự focus vùng viết khi xem. Sửa và Xem kiểm duyệt là mục Tab riêng, đích ≥48px.
+
 LayoutSpec r1, hướng triển khai theo issue #214, kế thừa compact R6/#213. Mục tiêu: tác giả
 quét được trạng thái và hai số riêng trên từng tác phẩm; điểm chính vẫn là mở bản nháp để viết.
 Nguồn: `develop@b28e4bdd42eb84c1f45a7ebff4b983cfbc9f9567`, `DeskIndex`, pattern

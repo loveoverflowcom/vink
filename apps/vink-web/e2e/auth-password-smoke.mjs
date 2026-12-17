@@ -3,6 +3,7 @@ import { openSettings } from './auth-smoke.mjs';
 // The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
 // The equal-expiry fixture covers form state only. Don't log bodies, credentials or cookies.
 
+import { holdEditorDebounce } from './editor-autosave.mjs';
 import { chooseAudience } from './editor-panel.mjs';
 import { checkAuthR31, checkModeSwitches, createContrastMeasure, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
 import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
@@ -2236,17 +2237,28 @@ export async function standalone(page, {args, check, openPage}) {
   const id = await createDraft(page, 'Bản thảo trên Vink');
   check((await page.body()).endsWith(DRAFT_TEXT), 'saved Vietnamese draft reopens after a full document reload');
   await (await splitJourney(page)).expect('author Editor direct reload', 'editor');
-  await page.typeInBody(' Chưa lưu.');
-  await page.click('.vk-editor-heading__back');
-  await page.waitFor(`document.querySelector('[data-testid=leave-editor]')?.open`, 'unsaved exit guard');
-  await page.click('#leave-stay');
-  check((await page.body()).endsWith(' Chưa lưu.'), 'staying in the editor keeps the unsaved text');
-  await page.click('#save');
-  await page.waitStatus('saved');
+  // Exercise manual Save after Stay even when the exit dialog outlasts the
+  // autosave debounce. The editor-autosave journey covers the real timer.
+  await holdEditorDebounce(page);
+  try {
+    await page.typeInBody(' Chưa lưu.');
+    await page.click('.vk-editor-heading__back');
+    await page.waitFor(`document.querySelector('[data-testid=leave-editor]')?.open`, 'unsaved exit guard');
+    await page.click('#leave-stay');
+    check((await page.body()).endsWith(' Chưa lưu.'), 'staying in the editor keeps the unsaved text');
+    await page.click('#save');
+    await page.waitStatus('saved');
+  } finally {
+    await page.eval('window.__restoreEditorClock?.()');
+  }
+  const savedDraft = await read(page, '/api/v1/drafts/' + id);
+  check(savedDraft.status === 200 && savedDraft.data.document.source === await page.body(),
+    'manual save after Stay persists the exact editor text before submission');
   await chooseAudience(page, 'public');
   await page.waitFor(q('#publication-primary'), 'request review of the saved revision');
   await page.eval("document.querySelector('#publication-primary').click()");
-  await page.waitFor(`document.querySelector('#publication')?.dataset.phase === 'reconciled' && document.querySelector('#publication-status')?.textContent.trim() === 'Đang chờ kiểm duyệt'`, 'pending review');
+  // #1153: an acknowledged submission returns to Bàn viết, where the row shows it waiting.
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#draft-row-${id} .vk-author-work__status')?.innerText.includes('chờ duyệt')`, 'pending review');
   const publication = await read(page, '/api/v1/works/' + id + '/publication/state');
   check(publication.data?.revisions.length === 1 && publication.data.revisions[0].moderation === 'pending' && publication.data.intent?.revision_id === publication.data.revisions[0].revision_id && !publication.data.pointer,
     'author submission records one pending revision without publishing it');

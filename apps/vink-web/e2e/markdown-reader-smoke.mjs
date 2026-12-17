@@ -307,9 +307,11 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     await page.click('#open-draft-search');
     await page.typeAtEnd('#draft-search', privateTitle);
     await page.click('.vk-draft-search button[type=submit]');
-    const deskRow = `[data-testid="draft-row"] a[href="/desk/${work}"]`;
+    const deskRow = `#draft-row-${work} .vk-draft-row__link[href="/w/${work}"]`;
     await page.waitFor(`document.querySelector(${JSON.stringify(deskRow)})?.textContent.includes(${JSON.stringify(privateTitle)})`, 'Desk search shows the later draft title');
 
+    check(await page.eval(`document.querySelector('#draft-row-${work} [data-testid=author-work-edit]')?.getAttribute('href') === '/desk/${work}'`),
+      'the draft title opens the public version and only Sửa opens the newer draft');
     const r2 = await capture(edited.data.version, changedTags.data.version, 'markdown-reader-r2');
     check(r2.status === 201 && r2.data.content_hash === digest(privateTitle, changedSource), 'new title and tag bind to a new immutable r2');
     const publicState = await request(author, workApi + '/publication/state');

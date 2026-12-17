@@ -572,11 +572,11 @@ async function productOperations(product, work) {
       return result;
     },
   };
-  return { operations, draftPath: '/api/v1/drafts/' + draft.body.work_id };
+  return { operations, initialVersion: draft.body.version, draftPath: '/api/v1/drafts/' + draft.body.work_id };
 }
 
 async function checkProduct(product, work, check, label) {
-  const { operations, draftPath } = await productOperations(product, work);
+  const { operations, initialVersion, draftPath } = await productOperations(product, work);
   const reader = await operations.reader();
   const search = await operations.search();
   const saved = await operations.save();
@@ -584,7 +584,8 @@ async function checkProduct(product, work, check, label) {
   check(reader.status === 200 && reader.body.status === 'published' && reader.body.work_id === work &&
     search.status === 200 && search.body.works.some((item) => item.work_id === work) &&
     saved.status === 200 && stored.status === 200 && stored.body.version === saved.body.version &&
-    stored.body.document.source === 'Một dòng.',
+    stored.body.document.format === 'markdown' &&
+    stored.body.document.source === `# Đo tải ${initialVersion}\n\nMột dòng.`,
   `#1036 ${label}: Product reads and finds a public work and persists the draft`);
 }
 

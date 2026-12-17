@@ -29,7 +29,9 @@ node --test apps/vink-web/e2e/web-perf-baseline.test.mjs
   `wasm-release` có `perf-probe`. Guest không có `VINK_DEV_PRINCIPAL`. [Fixture #100](../../apps/vink-web/e2e/fixtures/discovery-publications.sql)
   và [#234](../../apps/vink-web/e2e/fixtures/web-perf-journey.sql) tạo 200 tác phẩm và một
   luồng 1.000 nhận xét. Dùng URL chuẩn `/w/<id>/mau-100-kiem-thu-1` cho cả SSR và
-  điều hướng từ hàng đầu tiên. Bài một dòng, phân trang thật. Đầu ra ở `target/verify-web/<run-id>/`.
+  lần mở đầu tiên từ danh sách. Khi quay lại, hàng chưa xác minh ẩn slug tiêu đề.
+  Kiểm đúng đường dẫn vừa bấm và chỉ chấp nhận URL chuẩn hoặc `/w/<id>` của cùng tác phẩm.
+  Bài một dòng, phân trang thật. Đầu ra ở `target/verify-web/<run-id>/`.
 - Cold xóa HTTP cache trước khi tải `/?q=kiem%20thu`. Chrome, OS và PostgreSQL vẫn nóng.
   Warm mở Reader rồi về danh sách trong cùng document. Control history tạo document mới
   với BFCache tắt riêng. Tách khỏi Back của SPA.
