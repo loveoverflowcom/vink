@@ -2214,7 +2214,7 @@ export async function standalone(page, {args, check, openPage}) {
   const authorPath = '/@' + author.data.handle;
   const followingPath = authorPath + '/following';
   await page.goto(base + followingPath);
-  await page.waitFor(`${q('#relationship-empty img')} && ${q('#relationship-count')}?.textContent === '0'`,
+  await page.waitFor(`${q('#relationship-empty svg[data-illustration=following][aria-hidden=true]')} && ${q('#relationship-count')}?.textContent === '0'`,
     'CSR deep link loads the confirmed owner empty list from the App');
   check(await page.eval(`${q('#rel-back-profile')}?.getAttribute('href') === ${JSON.stringify(authorPath)} &&
     ${q('#rel-other-direction')}?.getAttribute('href') === ${JSON.stringify(authorPath + '/followers')}`),
