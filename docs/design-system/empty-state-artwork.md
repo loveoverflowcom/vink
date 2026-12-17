@@ -1,6 +1,21 @@
 # Empty artwork Web — R1, #258
 
-Web hiện dùng [minh hoạ SVG chung](../../apps/vink-web/assets/empty/README.md) cho tác phẩm và bộ sưu tập trống. Quy cách ảnh raster bên dưới áp dụng cho các WebP còn phát hành.
+## Chọn minh hoạ theo ngữ cảnh
+
+[Danh mục ảnh](../../apps/vink-web/assets/empty/README.md) ghi nguồn và vai trò của từng hình.
+`EmptyArtwork` giữ WebP cho cảnh có nhiều sắc độ khi tìm không khớp và lần đầu vào Bàn viết.
+Các cảnh nét đơn sắc dùng SVG nội tuyến theo màu giao diện. Ảnh chỉ trang trí, ẩn với công nghệ
+hỗ trợ. Câu mô tả, tiêu đề và thao tác vẫn là HTML. Lỗi, yêu cầu đăng nhập và nội dung không
+khả dụng giữ cách trình bày riêng.
+
+- SVG lớn rộng tối đa 160 px, dưới 760 px còn 128 px. Vùng `region` giữ hình lớn trong luồng
+  của mục, kể cả Đã lưu, chi tiết bộ sưu tập rỗng và bảng xếp hạng.
+- Vùng `compact` như Nhận xét, hộp thoại và hộp thư thu gọn dùng SVG tối đa 96 px.
+  Hai hàng xem trước ở [Tài khoản](../domains/accounts/personal-library.md) dùng khung vuông 40 px.
+- Khi danh sách chỉ hết trang, giữ điều hướng phân trang. Chi tiết bộ sưu tập chỉ hiện hình khi
+  trang đầu không còn cursor tiếp, không có dòng và số tác phẩm đọc được bằng 0.
+
+## Khám phá
 
 Hướng theo [issue #258](https://github.com/loveoverflowcom/vink/issues/258) và ZIP đã pin trong
 [asset owner](../../apps/vink-web/assets/empty/README.md); trình bày trước code ngày 16/11/2026.
@@ -65,10 +80,8 @@ kiểm focus/GET riêng. OS IME, named screen reader và thiết bị thật là
 
 ## Hồ sơ công khai (#587)
 
-Theo [LayoutSpec Tài khoản](../domains/accounts/personal-library.md) của #1117, trang
-`/@handle` dùng biểu tượng bút nét đơn sắc `EditOutline` cho Tác phẩm và dấu trang nét
-đơn sắc cho Bộ sưu tập. Chỉ dùng `EmptyState region` với câu “Chưa có tác phẩm công khai.”
-khi trang đầu rỗng, không cursor và không `next_cursor`, hoặc khi thiếu `publications` và
+Trang `/@handle` dùng SVG trang viết cho Tác phẩm và chồng sách cho Bộ sưu tập.
+Vùng Tác phẩm chỉ dùng `EmptyState region` khi trang đầu rỗng, không cursor và không `next_cursor`, hoặc khi thiếu `publications` và
 `has_public_works=false`. Biểu tượng chỉ để trang trí. Không thêm thao tác.
 Giữ thông báo trong luồng của từng mục, cùng trục với tiêu đề, không thêm thẻ hay viền.
 Chuỗi

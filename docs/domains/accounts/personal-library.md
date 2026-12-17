@@ -10,7 +10,7 @@ hai việc này đứng trước các tùy chọn ít dùng. Người đọc v�
 | Sản phẩm | Chủ sản phẩm chọn lưu 16 bài gần đây đồng bộ theo tài khoản, chưa có nút xóa lịch sử, Đã lưu có mục riêng, bỏ tab hồ sơ nhưng giữ liên kết cũ, mở Cài đặt riêng. Xem [ACC-04](README.md#acc-04), [ACC-05](README.md#acc-05) và [SAV-02](../saved-works/README.md#sav-02). |
 | Quyết định và kiến trúc | [VDR-PERSONAL-LIBRARY@r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) và [VDR-SAVED-WORKS@r2](../../decisions/proposals/saved-works/VDR-SAVED-WORKS.r2.toml) là đề xuất `PENDING`. Thời điểm ghi, cách trình bày, số dòng xem trước và cách lưu dưới đây là đề xuất triển khai. |
 | Triển khai | [Reader và Tài khoản](../../../apps/vink-web/src/pages/saved_profile.rs) dùng [hợp đồng riêng](../../../services/vink-app/contracts/http/v1/saved-works.md#đọc-gần-đây-trong-tài-khoản) và [PostgreSQL](../../../services/vink-app/src/persistence/recent_reads.rs). Từ [#1123](https://github.com/loveoverflowcom/vink/issues/1123) ([đặc tả URL](../../architecture/canonical-urls.md)), Tài khoản chạy ở `/me`, Cài đặt ở `/settings`, Đã lưu ở `/me/saved` (GET/HEAD `/toi`, `/toi?quan-ly=cai-dat`, `/toi?quan-ly=da-luu` chuyển hướng 301 một bước). |
-| Kiểm chứng | [Ca PostgreSQL và HTTP](../../../services/vink-app/tests/postgres/saved_works.rs), [hành trình Web](../../../apps/vink-web/e2e/saved-profile-smoke.mjs), [giữ 16 và hiện 15](../../../apps/vink-web/e2e/saved-profile-lifecycle.mjs) và [ghi sau hydrate](../../../apps/vink-web/e2e/reader-ssr-boundary.mjs). Kết quả theo SHA nằm ở [#1119](https://github.com/loveoverflowcom/vink/pull/1119) và [#1128](https://github.com/loveoverflowcom/vink/pull/1128). Phép đo bố cục chạy ở 320, 390, 834 và 1440 CSS px, chưa chạy ở 360 và 1280 như bảng cuối. Ảnh trước/sau chưa được công bố. |
+| Kiểm chứng | [Ca PostgreSQL và HTTP](../../../services/vink-app/tests/postgres/saved_works.rs), [hành trình Web](../../../apps/vink-web/e2e/saved-profile-smoke.mjs), [giữ 16 và hiện 15](../../../apps/vink-web/e2e/saved-profile-lifecycle.mjs) và [ghi sau hydrate](../../../apps/vink-web/e2e/reader-ssr-boundary.mjs). Kết quả theo SHA nằm ở [#1119](https://github.com/loveoverflowcom/vink/pull/1119), [#1128](https://github.com/loveoverflowcom/vink/pull/1128) và PR của [#1152](https://github.com/loveoverflowcom/vink/issues/1152) (tiêu đề, trạng thái trống từng mục, tải, lỗi và Thử lại). Ca hai mục cùng trống kiểm tra giao diện sáng và tối ở 360, 390 và 1280 CSS px, thêm 320 px với chữ 200%. |
 
 ## LayoutSpec R2
 
@@ -24,19 +24,23 @@ Screen #account — /me
     Row #identity — ảnh đại diện, bút danh, @handle nếu đã thiết lập
       Link #settings-entry — bánh răng và Cài đặt
     Row #profile-actions — bút và Chỉnh hồ sơ, Xem hồ sơ khi có địa chỉ
-    Region #recent — Đọc gần đây
+    Region #recent — Đọc gần đây (H2)
       List #recent-works — tối đa 15 bài, mỗi thẻ có nhan đề và tác giả
-    Region #saved-preview — Đã lưu, Xem tất cả
+      State #recent-empty — sách có đồng hồ, “Bạn chưa đọc bài nào gần đây.”
+    Region #saved-preview — Đã lưu (H2), Xem tất cả
       List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ
+      State #saved-preview-empty — sổ có dấu trang, “Bạn chưa lưu bài nào.”
 
 Screen #saved — /me/saved (về Tài khoản, Đã lưu)
   List #saved-list — bài mới lưu trước, Bỏ lưu trên từng dòng
+  State #saved-empty-heading — sổ có dấu trang, hướng dẫn Lưu và liên kết Khám phá tác phẩm
   Button #more — Xem thêm khi còn trang
 
 Screen #settings — /settings (về Tài khoản, Cài đặt)
   Link #privacy — Quyền riêng tư
   Link #management — Quản lý tài khoản
   Region #appearance — Chế độ màu, Cỡ chữ, Thanh điều hướng
+  Region #notifications — Thông báo, công tắc đẩy duy nhất của trình duyệt này (#1152)
   Button #logout — Đăng xuất
 
 Screen #author — /@handle
@@ -51,7 +55,7 @@ Screen #author — /@handle
   và địa chỉ chưa xác nhận. Lỗi đọc địa chỉ cho thử lại tại chỗ. Hồ sơ giữ avatar thật,
   số theo dõi và Ấn khi được phép. Chỉ đánh dấu Tài khoản trên hồ sơ khi đã xác nhận đúng chủ.
   Đặt biểu tượng quyền xem cạnh nhãn Đang theo dõi. Hai mục Tác phẩm và Bộ sưu tập
-  khi rỗng dùng biểu tượng nét đơn sắc. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
+  khi rỗng dùng minh hoạ trang viết và chồng sách. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
 - **Bố cục.** Trên màn rộng, đặt Chỉnh hồ sơ và Cài đặt bên phải thông tin cá nhân.
   Đọc gần đây xem trước tối đa 15 trong 16 bài, chia trang 2, 3 hoặc 4 thẻ theo bề rộng.
   Mỗi thẻ có nhan đề tối đa hai dòng. Cụm tác giả và thời gian cách nhan đề ít nhất
@@ -64,6 +68,14 @@ Screen #author — /@handle
   Không tự chạy, không có Xem tất cả ở Đọc gần đây. Đã lưu là danh sách
   dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài có một liên kết
   chính với tên truy cập đầy đủ. Tách Bỏ lưu khỏi liên kết bài trên màn đầy đủ.
+- **Tiêu đề và trạng thái trống (#1152).** Hai H2 Đọc gần đây và Đã lưu dùng cỡ tương đối
+  với cỡ chữ người đọc chọn: 16 px dưới 760 px và 17 px từ 760 px ở cỡ mặc định, gọn hơn
+  bản đề xuất 18–20 px. Giữ H2, focus trả về, Xem tất cả và nút cuộn. Chỉ khi đọc thành công
+  mà rỗng, mục mới hiện một SVG nét đơn sắc 40 px (sách có đồng hồ hoặc sổ có dấu trang), ẩn với
+  trình đọc màn hình, đặt cạnh câu hiện hành 14 px. Trạng thái trống không có tiêu đề riêng
+  và không phải live region, để tránh lặp lại tiêu đề hoặc câu mô tả. Đang tải
+  và lỗi không có biểu tượng này. CHOICE-01 chọn `EmptyState` compact với hàng minh hoạ và câu
+  căn đầu dòng (`vk-library-empty`), là đề xuất triển khai chưa có thiết kế duyệt.
 - **Màn hẹp và chữ lớn.** Cho tên và hàng thao tác xuống dòng, giữ nút Cài đặt dễ thấy.
   Thẻ vừa vùng đọc, cho phép ngắt nhan đề dài. Khi phóng to 200%, chỉ dải thẻ cuộn ngang.
   Thẻ cuối vẫn mở được bằng bàn phím.
@@ -79,11 +91,11 @@ Screen #author — /@handle
 | Tình huống | Phản hồi và điểm trở về |
 | --- | --- |
 | Mở Tài khoản | Chờ xác nhận phiên trước khi tải dữ liệu riêng. Khách và tài khoản bị hạn chế giữ luồng xác thực, trợ giúp và xóa tài khoản hiện hành. Không chặn trang vì một trong hai danh sách chậm. |
-| Đang tải, rỗng, lỗi | Mỗi mục giữ tiêu đề và vùng tải riêng. Chỉ khi thành công mới hiện “Bạn chưa đọc bài nào gần đây.” hoặc “Bạn chưa lưu bài nào.” Lỗi có Thử lại trong mục. Làm mới cùng phiên giữ phần đầu trang đã xác nhận. |
+| Đang tải, rỗng, lỗi | Mỗi mục giữ tiêu đề và vùng tải riêng. Chỉ khi thành công mới hiện biểu tượng trang trí cùng “Bạn chưa đọc bài nào gần đây.” hoặc “Bạn chưa lưu bài nào.” Lỗi có Thử lại trong mục. Làm mới cùng phiên giữ phần đầu trang đã xác nhận. |
 | Chọn bài | Chạm, click hoặc Enter mở Reader theo WorkId. Back khôi phục mục, trang, vị trí cuộn và focus theo WorkId sau khi đối soát thứ tự mới. Nếu bài biến mất, về bài kế tiếp hoặc tiêu đề mục. |
 | Duyệt bằng bàn phím | H1 cho màn, H2 cho mục, thứ tự Tab theo cây. Enter hoặc Space kích hoạt nút. Tự đưa thẻ đang focus vào vùng thấy được. Có tên truy cập cho nút biểu tượng. Tắt chuyển động cuộn khi người dùng giảm chuyển động. |
 | Xem tất cả | Focus tiêu đề Đã lưu. Giữ 20 bài mỗi trang và cursor. Bỏ lưu chờ xác nhận, cập nhật cả hai nơi, chuyển focus hợp lý. Khi mất phản hồi, giữ trạng thái đã biết và đọc lại. Back về Xem tất cả hoặc tiêu đề nếu đã rỗng. |
-| Mở Cài đặt | Trang chính không bày các tùy chọn. Mở màn con từ đầu, focus tiêu đề. Từ Quyền riêng tư và Quản lý tài khoản quay về đúng hàng trong Cài đặt. Từ Cài đặt quay về nút mở. Giữ các URL quản lý, xóa và quyền riêng tư hiện hành, kể cả khi truy cập trực tiếp. |
+| Mở Cài đặt | Trang chính không bày các tùy chọn. Cài đặt chứa nhóm Thông báo với công tắc đẩy theo thiết bị khi phiên có phạm vi Thông báo. Vào trang không xin quyền trình duyệt; xem [Web Push](../notifications/web-push.md#lát-web-940). Mở màn con từ đầu, focus tiêu đề. Từ Quyền riêng tư và Quản lý tài khoản quay về đúng hàng trong Cài đặt. Từ Cài đặt quay về nút mở. Giữ các URL quản lý, xóa và quyền riêng tư hiện hành, kể cả khi truy cập trực tiếp. |
 | Đổi phiên, đăng xuất hoặc thu hồi quyền | Xóa trạng thái riêng khỏi màn, bỏ phản hồi cũ, kiểm lại phiên khi khôi phục trang từ bộ nhớ trình duyệt. Không để phím Back hiện dữ liệu người trước. Giữ bảo vệ thay đổi chưa lưu khi rời biểu mẫu. |
 
 ### Liên kết Đã lưu

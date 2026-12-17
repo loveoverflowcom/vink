@@ -67,7 +67,7 @@ impl Device {
             this.problem.set(None);
             this.read();
         });
-        // Returning from site settings does not remount the inbox. Refresh only the
+        // Returning from site settings does not remount the switch. Refresh only the
         // browser fact here, without a config request, prompt or opt-in.
         crate::read_events::observe(move || {
             if crate::read_events::visible()

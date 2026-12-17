@@ -245,8 +245,11 @@ fn PublicPage(
                             {summary.description.map(|text| view! { <p class="vk-collections__description">{text}</p> })}
                             <p class="vk-muted">{count_label(count)}</p>
                             </header>
-                            {if items.is_empty() {
-                                view! { <p><span data-nosnippet="">"Chưa có tác phẩm có thể đọc trong bộ này."</span></p> }.into_any()
+                            {if items.is_empty() && !continued && collection.members.next_cursor.is_none() && count == 0 {
+                                view! { <EmptyState region=true artwork=EmptyArtwork::NoCollections
+                                    message="Chưa có tác phẩm có thể đọc trong bộ này." /> }.into_any()
+                            } else if items.is_empty() {
+                                view! { <p data-nosnippet="">"Trang này không có tác phẩm để đọc."</p> }.into_any()
                             } else {
                                 view! { <ol class="vk-collections__items">
                                     {items.into_iter().map(|item| {

@@ -49,10 +49,14 @@ chạy lại cả `cargo xtask ui-preview cmp verify`;
 
 ## Minh hoạ dùng chung trên Web
 
-[Hai hình SVG](../../src/ui/empty_state/literary.rs) dùng nét vẽ riêng của Vink, dựa trên
-phác thảo của người dùng và hai bản nháp ImageGen ngày 16/12/2026. Màu lấy từ giao diện.
-Không đóng gói bản nháp PNG. Cả hai hình là trang trí, lời giải thích thuộc về từng màn hình.
+[Bộ SVG](../../src/ui/empty_state/literary.rs) lấy màu từ giao diện. Hai hình đầu dựa trên
+phác thảo của người dùng và hai bản nháp ImageGen ngày 16/12/2026. Các hình bổ sung được
+vẽ trực tiếp bằng đường nét SVG cho Vink. Bản nháp PNG không nằm trong gói Web.
+Lời giải thích và thao tác thuộc về từng màn hình.
 
-- `EmptyArtwork::NoPublicWorks` dùng trang viết và bút cho hồ sơ và Khám phá khi danh sách công khai thật sự trống.
-- `EmptyArtwork::NoCollections` dùng chồng sách và dấu trang cho hồ sơ và danh sách bộ sưu tập ở Bàn viết.
+- `EmptyArtwork::NoPublicWorks` dùng trang viết và bút cho hồ sơ, Khám phá và bảng tin chưa có bài từ tác giả đã theo dõi.
+- `EmptyArtwork::NoCollections` dùng chồng sách và dấu trang cho hồ sơ, danh sách bộ sưu tập ở Bàn viết và bộ công khai chưa có bài đọc được.
+- `Following` dùng máy bay giấy bay khỏi trang sách cho danh sách quan hệ, gợi ý tác giả và bảng tin khi chưa theo dõi ai.
+- `Saved`, `Inbox`, `Discussion`, `Endorsers` và `Ranking` lần lượt dùng sổ có ruy băng, phong thư, hai bóng thoại, giọt mực và vòng nguyệt quế.
+- `RecentPreview` và `SavedPreview` có nét vẽ riêng trong khung 40 × 40 cho hai hàng ở Tài khoản.
 - Giữ nguồn WebP `no-public-works` cho [bản chẩn đoán CMP](../../../../packages/ui-system/cmp/diagnostics/build.gradle.kts). Web không phát hành tệp này.

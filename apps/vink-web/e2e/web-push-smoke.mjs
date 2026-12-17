@@ -178,20 +178,13 @@ export async function webPush(page, { args, check, controlled, push }) {
       fixture: window.__vinkPushFixtureState, path: location.pathname })`).catch(() => 'unreadable');
     throw new Error(`${error.message}; page ${seen}; calls ${JSON.stringify(push.state.calls.map(c => [c.op, c.session]))}`);
   });
-  const summary = '.vk-notif-device summary';
+  // #1152: the one device switch lives in Tài khoản → Cài đặt → Thông báo.
   const open = async () => {
     await double.pending;
-    await page.goto(`${args.base}/notifications`);
+    await page.goto(`${args.base}/settings`);
     await page.waitFor(`(() => { const status = document.querySelector('${STATUS}');
       return document.querySelector('${SWITCH}') && status?.getAttribute('aria-busy') === 'false'
-        && !status.textContent.includes('Đang kiểm tra'); })()`, 'device switch settles on /notifications');
-    await expandSettings();
-  };
-  // A new account gets a fresh disclosure when the private scope remounts.
-  const expandSettings = async () => {
-    check(await page.eval("!document.querySelector('.vk-notif-device').open"), 'settings start collapsed');
-    await page.click(summary);
-    await page.waitFor("document.querySelector('.vk-notif-device').open", 'open device settings');
+        && !status.textContent.includes('Đang kiểm tra'); })()`, 'device switch settles in Settings');
   };
   // The label is the one target of the switch; a trusted click carries user activation.
   const toggle = () => page.click('.vk-notif-device label');
@@ -204,20 +197,32 @@ export async function webPush(page, { args, check, controlled, push }) {
 
   await permission('prompt');
   push.state.calls.length = 0;
+  // The inbox keeps its list first: no device block, switch or push request there.
+  await double.pending;
+  await page.goto(`${args.base}/notifications`);
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('#notification-page-title') && !document.querySelector('main .vk-notif-loading')`,
+    '#1152 inbox renders without the device block');
+  check(await page.eval(`!document.querySelector('.vk-notif-device, ${SWITCH}, #notification-settings')
+    && window.__vinkPushFixtureState.prompts.length === 0`) && calls().length === 0,
+    '#1152 AC-03 /notifications has no push block, prompt or push request');
   await open();
   await settled(COPY.off, 'switch starts off');
-  check(calls().length === 0, 'AC-04 /thong-bao sends no push request before the member opts in');
+  check(await page.eval(`document.querySelectorAll('${SWITCH}').length === 1
+    && document.querySelector('#notification-settings').getAttribute('aria-labelledby') === 'notification-settings-title'
+    && document.querySelector('#notification-settings-title').textContent.trim() === 'Thông báo'
+    && document.querySelector('#notification-settings').closest('.vk-account-settings')
+    && document.querySelector('${SWITCH}').closest('#notification-settings')`),
+    '#1152 AC-03 Settings has exactly one device switch under Thông báo');
+  check(calls().length === 0, 'AC-04 Settings sends no push request before the member opts in');
   check(await page.eval(`navigator.serviceWorker.getRegistration('/').then(r => !r)`),
     'AC-04 no worker is registered before opt-in');
   check((await switchState()).role === 'switch' && !(await switchState()).checked, 'switch exposes role=switch, off');
 
   const fixture = 'window.__vinkPushFixtureState';
   check(await page.eval(`${fixture}.prompts.length === 0`), 'opening settings never prompts');
-  await page.eval(`document.querySelector('${summary}').focus()`);
-  await page.key('Enter');
-  check(await page.eval(`!document.querySelector('.vk-notif-device').open &&
-    document.activeElement.matches('${summary}')`), 'keyboard collapse keeps focus');
-  await page.key('Enter');
+  await page.eval(`document.querySelector('${SWITCH}').focus()`);
+  await page.key('Tab', 8); // CDP Shift modifier.
+  check(await page.eval(`!document.activeElement.matches('${SWITCH}')`), 'Shift+Tab leaves the switch');
   await page.key('Tab');
   check(await page.eval(`document.activeElement.matches('${SWITCH}')`), 'Tab reaches the switch');
 
@@ -322,7 +327,6 @@ export async function webPush(page, { args, check, controlled, push }) {
   push.state.calls.length = 0;
   await controlled.change('B');
   await settled(COPY.off, 'account B sees the device off');
-  await expandSettings();
   check(calls().every(call => call.op === 'config') && !(await switchState()).checked,
     'AC-02 granted permission and A’s subscription do not enable B');
   const before = await page.eval('window.__vinkPushFixtureState.unsubscribes');
@@ -337,7 +341,6 @@ export async function webPush(page, { args, check, controlled, push }) {
   // Turning off revokes the current generation and removes the browser subscription.
   await controlled.change('B');
   await settled(COPY.on, 'B is on');
-  await expandSettings();
   await permission('denied');
   await page.eval("window.dispatchEvent(new Event('focus'))");
   await settled('Trình duyệt đang chặn thông báo nên', 'bound but denied can revoke');
@@ -387,6 +390,27 @@ export async function webPush(page, { args, check, controlled, push }) {
   })()`), 'LayoutSpec device switch fits 320 px at 200% text with a 44 px target');
   await page.eval(`document.documentElement.style.fontSize = ''`);
   await page.send('Emulation.clearDeviceMetricsOverride');
+
+  // #1152 evidence: the new place in Settings, on the browser double (not a real push service).
+  for (const [width, height, theme] of [[390, 844, 'light'], [1440, 900, 'dark']]) {
+    await page.viewport(width, height);
+    await open();
+    await page.eval(`document.documentElement.dataset.theme = '${theme}';
+      document.querySelector('#notification-settings').scrollIntoView({ block: 'center', behavior: 'instant' });
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    await page.capture(`settings-notifications-${width}-${theme}`, {
+      scenario: '#1152', requestedScene: { width, height, scale: 100, theme },
+      boundary: 'Chrome-CDP-push-double',
+      requiredTargets: ['#notification-settings', SWITCH, STATUS],
+    });
+  }
+  await page.eval("delete document.documentElement.dataset.theme");
+  // Signing out removes the section with the private scope; nothing prompts.
+  const prompts = await page.eval(`${fixture}.prompts.length`);
+  await controlled.change(null);
+  await page.waitFor(`!document.querySelector('#notification-settings, ${SWITCH}')`, '#1152 logout removes the device section');
+  check(await page.eval(`${fixture}.prompts.length === ${prompts}`), '#1152 AC-04 logout never prompts');
+  await controlled.change('A');
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: double.script });
   await permission('prompt');
   assert.ok(true);

@@ -5,13 +5,13 @@ use vink_patterns::{
 };
 use vink_ui::{
     ActionState, Button, ButtonVariant, ExpressiveShape, HeadingLevel, IconButton, IconName,
-    Person, ShapeMark, ShapeTone, TooltipIconButton,
+    Person, ShapeTone, TooltipIconButton,
 };
 
 use super::contract::{Item, Target, segment};
 use super::state::Load;
 use super::{INBOX_PATH, Notifications, PageAccess};
-use crate::ui::empty_state::{EmptyState, NotFoundContent, ReadFailure};
+use crate::ui::empty_state::{EmptyArtwork, EmptyState, NotFoundContent, ReadFailure};
 
 #[component]
 pub(crate) fn InboxPage() -> impl IntoView {
@@ -47,9 +47,6 @@ fn InboxPageContent(owner: Notifications) -> impl IntoView {
                     }).flatten()
                 })).flatten()}
             </header>
-            <Show when=move || owner.available()>
-                <super::device::DevicePush owner />
-            </Show>
             <InboxBody owner />
         </section>
     }
@@ -204,8 +201,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     (true, Load::Failed, _) => view! { <ReadFailure inline=true message="Chưa cập nhật được thông báo." retry=refresh /> }.into_any(),
                     (true, Load::Idle, false) if inbox.items.is_empty() => view! {
                         <EmptyState compact hook="vk-notif-empty" heading=empty_heading title="Chưa có thông báo."
-                            mark=Box::new(|| view! { <ShapeMark shape=ExpressiveShape::Cookie
-                                tone=ShapeTone::PrimaryFixed icon=IconName::NotificationsNone /> }.into_any())
+                            artwork=EmptyArtwork::Inbox
                             message="Tương tác và kết quả kiểm duyệt sẽ xuất hiện ở đây." />
                     }.into_any(),
                     _ => ().into_any(),

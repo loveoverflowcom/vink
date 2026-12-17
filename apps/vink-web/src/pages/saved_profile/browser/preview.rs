@@ -5,7 +5,10 @@ use crate::{
     api,
     contract::{ApiError, AuthorProjection, SavedWorkRow},
     profile_return::{focus_return, remember_return},
-    ui::adapters::{author_image, author_name, neutral_label},
+    ui::{
+        adapters::{author_image, author_name, neutral_label},
+        empty_state::{EmptyArtwork, EmptyState},
+    },
 };
 use leptos::{prelude::*, task::spawn_local_scoped_with_cancellation};
 use vink_ui::{
@@ -85,12 +88,14 @@ fn Section(
     on_denied: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
-    let (heading, title, empty, key) = if recent {
+    let (heading, title, empty, key, empty_id, artwork) = if recent {
         (
             "recent-heading",
             "Đọc gần đây",
             "Bạn chưa đọc bài nào gần đây.",
             "recent",
+            "recent-empty",
+            EmptyArtwork::RecentPreview,
         )
     } else {
         (
@@ -98,6 +103,8 @@ fn Section(
             "Đã lưu",
             "Bạn chưa lưu bài nào.",
             "preview",
+            "saved-preview-empty",
+            EmptyArtwork::SavedPreview,
         )
     };
     let edges = RwSignal::new((false, false));
@@ -139,7 +146,9 @@ fn Section(
                     <p role="alert">{format!("Chưa tải được mục {title}.")}</p>
                     <Button id=if recent {"recent-retry"} else {"preview-retry"} variant=ButtonVariant::Tonal leading=IconName::Refresh on_press=move |_| retry.update(|n|*n+=1)>"Thử lại"</Button>
                 }.into_any(),
-                Some(Ok(rows)) if rows.is_empty() => view! { <p class="vk-muted">{empty}</p> }.into_any(),
+                Some(Ok(rows)) if rows.is_empty() => view! {
+                    <EmptyState compact=true id=empty_id hook="vk-library-empty" artwork message=empty />
+                }.into_any(),
                 Some(Ok(rows)) => view! {
                     <ul id=if recent {"recent-works"} else {"saved-preview"} class="vk-library-list"
                         on:scroll=move |_| if recent { measure(edges); }>

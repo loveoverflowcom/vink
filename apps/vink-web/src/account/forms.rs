@@ -977,6 +977,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
             <Show when=move || session.appearance_principal.with(Option::is_some)>
                 <super::AccountAppearance />
             </Show>
+            <crate::notifications::NotificationSettings />
             {(!fixture).then(|| view! {
                 <div class="vk-account-settings__session">
                     <SignOut epoch in_settings=true />

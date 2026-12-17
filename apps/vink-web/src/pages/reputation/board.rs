@@ -1,6 +1,7 @@
 #[cfg(any(feature = "browser", test))]
 mod state;
 use crate::contract::reputation::{Fault, Row};
+use crate::ui::empty_state::{EmptyArtwork, EmptyState};
 use leptos::prelude::*;
 use vink_patterns::{Author, AuthorIdentity, ProfileLink};
 use vink_ui::{AvatarSize, Button, ButtonVariant, LoadingSize, LoadingView};
@@ -91,7 +92,8 @@ pub(crate) fn RankingBoard(metric: &'static str, calendar: &'static str) -> impl
                             <Button variant=ButtonVariant::Tonal on_press=move |_| retry.run(())>"Thử lại"</Button> }.into_any()
                     }
                     Status::Ready if rows.with(Vec::is_empty) && !more.get() => view! {
-                        <p role="status">"Chưa có tác giả trong bảng hiện hành."</p>
+                        <EmptyState region=true artwork=EmptyArtwork::Ranking announce=true
+                            message="Chưa có tác giả trong bảng hiện hành." />
                     }.into_any(),
                     _ => ().into_any(),
                 }}

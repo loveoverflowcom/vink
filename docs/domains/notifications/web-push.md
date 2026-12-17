@@ -156,12 +156,13 @@ bridge. Chỉ thêm feature `web-sys`; Rust giữ session, scope, command key v�
 Service Worker là script duy nhất được thêm vào [inventory](../../engineering/web-preview-boundary.md#script-trong-product-web).
 Đối chứng gói CSR và cold/warm boot theo [baseline hiệu năng Web](../../engineering/web-performance-baseline.md).
 
-- **Cài đặt trên Web (#1109, chuẩn hóa URL #1123).** Mở hàng thu gọn ngay trên danh sách ở `/notifications` (`/thong-bao` chuyển hướng 301), rồi bật
-  công tắc. Hai thao tác này giữ cài đặt gần hộp thư kể cả khi danh sách dài. Chỉ thao tác bật
-  mới được hỏi quyền. Không nhắc khi gửi bài. Xem [LayoutSpec §10](design.md#10-công-tắc-web-push-trên-thiết-bị-940).
+- **Cài đặt trên Web (#1109, chuyển chỗ #1152).** Công tắc duy nhất nằm ở Tài khoản → Cài đặt
+  (`/settings`) → nhóm Thông báo, chỉ khi phiên có phạm vi Thông báo. Hộp thư `/notifications`
+  (`/thong-bao` chuyển hướng 301) chỉ còn danh sách và không có khối đẩy. Chỉ thao tác bật
+  mới được hỏi quyền; vào Cài đặt chỉ đọc trạng thái trình duyệt. Không nhắc khi gửi bài. Xem [LayoutSpec §10](design.md#10-công-tắc-web-push-trên-thiết-bị-940).
   Khi tab hiện lại hoặc nhận focus, cập nhật quyền trình duyệt tại chỗ. Nếu lời nhắc không xuất hiện,
   người dùng có thể cho phép trong cài đặt trang web, kiểm tra lại rồi chủ động bật.
-- **Đọc lại.** Trang `/notifications` đọc subscription của browser. Chỉ khi có subscription mới gọi
+- **Đọc lại.** Nhóm Thông báo trong Cài đặt đọc subscription của browser. Chỉ khi có subscription mới gọi
   `POST config` để đọc binding của phiên hiện tại, nên thiết bị chưa opt-in không gửi request push.
   Đổi phiên hoặc scope đọc lại và bỏ kết quả đang bay. Không lưu endpoint/keys vào Web Storage,
   không dựa vào `pushsubscriptionchange`.

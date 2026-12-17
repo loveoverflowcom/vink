@@ -20,7 +20,7 @@ Theo [quy ước LayoutSpec](../../../.agents/skills/vink-layout-spec/references
 | --- | --- |
 | Lỗi đọc đầu trang hoặc quyết định | Glyph Error, heading của vùng, nút tonal “Thử lại”. Trang căn giữa khoảng trống, popover dùng biến thể compact trong vùng cuộn. |
 | Lỗi khi đã có snapshot | Notice ở cạnh danh sách. Owner giữ dữ liệu, scope và snapshot của mutation khi thử lại. |
-| Không có kết quả | Artwork hoặc mark của EmptyState và câu trạng thái đúng phạm vi đọc. |
+| Không có kết quả | Hộp thư dùng SVG phong thư, danh sách người Thấm dùng SVG giọt mực. Giữ câu mô tả riêng và thu nhỏ hình trong popover hoặc hộp thoại. |
 | Không tìm thấy | H1 Literata Title, mô tả, một link tonal có la bàn Explore trước nhãn “Về Khám phá”. Route sở hữu href, status và robots. |
 | Quay về | Back theo history dùng ArrowBack và fallback hiện có. Up là BackLink native tới parent. Close và Escape đóng overlay và trả focus. |
 
@@ -228,16 +228,16 @@ này giữ `DESIGN_PROPOSED` và `NO_APPROVED_REFERENCE`. Quyền Notification d
 công tắc chỉ bật khi Gateway đã ghi nhận binding của phiên hiện tại.
 
 ```text
-Details #np-device — chỉ khi phiên có notification_scope, mặc định thu gọn
-  Summary "Thông báo đẩy trên thiết bị này"
-  Switch #device-push-switch "Thông báo đẩy" (role=switch, nhãn Bật/Tắt hiển thị; label là vùng chạm)
+Section #notification-settings — trong Cài đặt (/settings), chỉ khi phiên có notification_scope (#1152)
+  H2 #notification-settings-title "Thông báo" (biểu tượng chuông, cùng nhịp nhóm Giao diện)
+  Switch #device-push-switch "Thông báo đẩy trên thiết bị này" (role=switch, nhãn Bật/Tắt hiển thị; label là vùng chạm)
   Text #device-push-status (role=status, aria-busy khi đang kiểm/bật/tắt)
   Text .vk-notif-device__guide (chỉ iOS/iPadOS chưa mở từ Màn hình chính)
   Button #device-push-recheck "Kiểm tra lại" khi chưa trả lời, quyền bị chặn hoặc không thể đăng ký
-Hierarchy: ngay sau cụm h1, Double Check và số chưa đọc, trước danh sách. Popover không có công tắc.
-Sizing: summary, label và nút ≥ 44 CSS px. Đường outline-variant tách khỏi danh sách.
-Navigation: mở tại chỗ, không đẩy lịch sử. Back giữ điều hướng Inbox. Dùng summary để đóng.
-Responsive: một cột ở mọi bề rộng, dùng màu primary của theme sáng/tối cho summary; 320 CSS px với chữ 200% không cuộn ngang.
+Hierarchy: sau nhóm Giao diện, trước Đăng xuất. Hộp thư /notifications và popover không có công tắc.
+Sizing: label và nút ≥ 44 CSS px. Đường outline-variant tách nhóm như các nhóm khác của Cài đặt.
+Navigation: không đẩy lịch sử. Back của Cài đặt về Tài khoản; thông báo đẩy vẫn mở /notifications.
+Responsive: một cột ở mọi bề rộng, theme sáng/tối theo token; 320 CSS px với chữ 200% không cuộn ngang.
 States: Đang kiểm tra (SSR và trước khi đọc browser; disabled) · Tắt · Đang bật · Bật · Đang tắt ·
   Bị chặn (permission denied; disabled nếu chưa bật) · Không hỗ trợ · Cần Màn hình chính (iOS) ·
   Tạm chưa nhận đăng ký (capability khác AVAILABLE) · Lỗi (mất mạng, chưa trả lời prompt,
@@ -246,10 +246,10 @@ States: Đang kiểm tra (SSR và trước khi đọc browser; disabled) · Tắ
 Interaction: bấm bật → hỏi permission ngay trong thao tác (chỉ khi trình duyệt chưa có lựa chọn)
   → đọc config → đăng ký `/vink-service-worker.js` scope `/` → subscription mới → register/update.
   Bấm tắt → config → revoke đúng generation → hủy subscription. Lỗi giữ trạng thái trước và nêu cách thử lại.
-  Mở/đóng không hỏi quyền. Khi quay lại từ cài đặt, cập nhật quyền mà không tự bật.
+  Vào Cài đặt không hỏi quyền. Khi quay lại từ cài đặt, cập nhật quyền mà không tự bật.
   “Kiểm tra lại” đọc lại trạng thái, không đăng ký. Nếu chưa có subscription, chỉ kiểm tra
   khả năng đăng ký ở Gateway trong lần bật tiếp theo.
-Accessibility: Enter/Space mở hoặc thu gọn summary, Tab tới điều khiển khả dụng, trạng thái là live region.
+Accessibility: H2 đặt tên nhóm, Tab tới công tắc, Space bật/tắt, trạng thái là live region.
 Invariants: không báo Bật khi Gateway chưa ACK; permission granted không bật cho tài khoản khác;
   không đọc config khi trình duyệt chưa có subscription; inbox và polling không đổi theo công tắc.
 ```
@@ -260,7 +260,7 @@ Invariants: không báo Bật khi Gateway chưa ACK; permission granted không b
 | Bật | Đang bật trên trình duyệt này. Màn khóa chỉ hiện “Bạn có thông báo mới”. |
 | Chưa trả lời | Chưa có quyền thông báo. Thử bật lại. Nếu không thấy lời nhắc, hãy cho phép thông báo trong cài đặt trang web của trình duyệt. |
 | Bị chặn | Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại. |
-| Không hỗ trợ | Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc đọc thông báo tại đây. |
+| Không hỗ trợ | Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc mở Hộp thư để đọc thông báo. |
 | iOS/iPadOS | Trên iPhone và iPad, mở Vink từ Màn hình chính để bật thông báo. Hướng dẫn: Chia sẻ → “Thêm vào MH chính”. |
 
 Câu lỗi nằm cùng [model](../../../apps/vink-web/src/notifications/device.rs). Ảnh specimen và số đo

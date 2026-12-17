@@ -118,7 +118,7 @@ const OFF: &str = "Báo trên thiết bị này khi có thông báo mới, kể 
 const ON: &str = "Đang bật trên trình duyệt này. Màn khóa chỉ hiện “Bạn có thông báo mới”.";
 const ON_BLOCKED: &str = "Trình duyệt đang chặn thông báo nên thiết bị này không hiện được. Tắt tại đây, hoặc cho phép lại trong cài đặt trang web của trình duyệt.";
 const DENIED: &str = "Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại.";
-const UNSUPPORTED: &str = "Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc đọc thông báo tại đây.";
+const UNSUPPORTED: &str = "Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc mở Hộp thư để đọc thông báo.";
 const HOME_SCREEN: &str = "Trên iPhone và iPad, mở Vink từ Màn hình chính để bật thông báo.";
 const HOME_SCREEN_GUIDE: &str =
     "Trong Safari, chạm Chia sẻ, chọn “Thêm vào MH chính”, rồi mở Vink từ biểu tượng mới.";
@@ -172,9 +172,11 @@ impl Snapshot {
     }
 }
 
-/// The device switch on `/notifications`. Server render and hydration both start at `Unknown`.
+/// The device switch in Cài đặt → Thông báo (#1152). The inbox keeps its list first and no
+/// longer hosts this control. Server render and hydration both start at `Unknown`; mounting
+/// reads the browser and never asks for permission.
 #[component]
-pub(super) fn DevicePush(owner: Notifications) -> impl IntoView {
+fn DevicePush(owner: Notifications) -> impl IntoView {
     let snapshot = RwSignal::new(Snapshot::default());
     let busy = RwSignal::new(None::<Busy>);
     let problem = RwSignal::new(None::<Problem>);
@@ -194,28 +196,46 @@ pub(super) fn DevicePush(owner: Notifications) -> impl IntoView {
         let _ = enable;
     });
     view! {
-        <details class="vk-notif-device">
-            <summary class="vk-notif-device__title">"Thông báo đẩy trên thiết bị này"</summary>
-            <div class="vk-notif-device__settings">
-                <Switch id=SWITCH label="Thông báo đẩy"
-                    checked=Signal::derive(move || view.with(|view| view.checked))
-                    disabled=Signal::derive(move || view.with(|view| !view.enabled))
-                    on_change />
-                <p id="device-push-status" class="vk-notif-device__status" role="status"
-                    aria-busy=move || busy.get().is_some().to_string()>
-                    {move || view.with(|view| view.status)}
-                </p>
-                {move || view.with(|view| view.guide).map(|guide| view! {
-                    <p class="vk-notif-device__guide">{guide}</p>
-                })}
-                <Show when=move || view.with(|v| v.recheck)>
-                    <Button id="device-push-recheck" variant=ButtonVariant::Text on_press=move |_| {
-                        #[cfg(feature = "browser")]
-                        device.recheck();
-                    }>"Kiểm tra lại"</Button>
-                </Show>
-            </div>
-        </details>
+        <div class="vk-notif-device">
+            <Switch id=SWITCH label="Thông báo đẩy trên thiết bị này"
+                checked=Signal::derive(move || view.with(|view| view.checked))
+                disabled=Signal::derive(move || view.with(|view| !view.enabled))
+                on_change />
+            <p id="device-push-status" class="vk-notif-device__status" role="status"
+                aria-busy=move || busy.get().is_some().to_string()>
+                {move || view.with(|view| view.status)}
+            </p>
+            {move || view.with(|view| view.guide).map(|guide| view! {
+                <p class="vk-notif-device__guide">{guide}</p>
+            })}
+            <Show when=move || view.with(|v| v.recheck)>
+                <Button id="device-push-recheck" variant=ButtonVariant::Text on_press=move |_| {
+                    #[cfg(feature = "browser")]
+                    device.recheck();
+                }>"Kiểm tra lại"</Button>
+            </Show>
+        </div>
+    }
+}
+
+/// Cài đặt → Thông báo: the only place a member turns Web Push on or off for this browser.
+/// Rendered only while the session has a Notifications scope, so a guest or a session without
+/// the scope never mounts the browser bridge.
+#[component]
+pub(crate) fn NotificationSettings() -> impl IntoView {
+    let owner = Notifications::current();
+    view! {
+        <Show when=move || owner.available()>
+            <section id="notification-settings" class="vk-notif-settings grid min-w-0 gap-vk-2"
+                aria-labelledby="notification-settings-title">
+                <vink_ui::Heading id="notification-settings-title" level=vink_ui::HeadingLevel::H2
+                    role=vink_ui::TypeRole::Title class:vk-account-setting-row=true>
+                    <vink_ui::Icon name=vink_ui::IconName::NotificationsNone />
+                    "Thông báo"
+                </vink_ui::Heading>
+                <DevicePush owner />
+            </section>
+        </Show>
     }
 }
 

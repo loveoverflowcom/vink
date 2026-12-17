@@ -33,6 +33,7 @@ mod state;
 pub(crate) use destinations::{
     CommentDecisionPage, EndorsersDialog, EndorsersPage, EndorsersTrigger, endorsers_href,
 };
+pub(crate) use device::NotificationSettings;
 pub(crate) use inbox::{InboxPage, InboxPopover};
 
 pub(crate) const INBOX_PATH: &str = crate::routes::NOTIFICATIONS_PATH;

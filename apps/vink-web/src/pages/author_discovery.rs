@@ -264,7 +264,7 @@ fn SearchError(
 fn SearchEmpty(suggestions: bool) -> impl IntoView {
     if suggestions {
         return view! { <div id="author-search-empty" role="status">
-            <EmptyState artwork=EmptyArtwork::NoResults message="Chưa có tác giả đề xuất." />
+            <EmptyState artwork=EmptyArtwork::Following message="Chưa có tác giả đề xuất." />
         </div> }
         .into_any();
     }
