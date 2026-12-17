@@ -4397,7 +4397,10 @@ async function editorRecoveryScene(page, kind, scene, stem) {
     check(await page.eval("document.activeElement.id === 'keep-mine'"), 'overwrite remains a separate explicit action');
   } else {
     await page.click('#editor-work-actions-toggle');
-    await page.waitFor("document.querySelector('#editor-work-actions').matches(':popover-open')", 'retry details open');
+    await page.waitFor(scene.width < 760
+      ? "document.querySelector('#editor-work-actions')?.open === true"
+      : "document.querySelector('#editor-work-actions').matches(':popover-open')",
+      'retry details open');
   }
   const after = await page.eval(`(${workspace})()`);
   check(before[0] && JSON.stringify(after) === JSON.stringify(before),
@@ -4406,6 +4409,9 @@ async function editorRecoveryScene(page, kind, scene, stem) {
   if (conflict) {
     await page.key('Escape');
     await page.waitFor("!document.querySelector('#editor-text-conflict').open && document.activeElement.id === 'save-recovery-jump'", 'Escape restores conflict trigger focus');
+  } else if (scene.width < 760) {
+    await page.click('#editor-work-actions-close');
+    await page.waitFor("!document.querySelector('#editor-work-actions')?.open", 'mobile retry details close');
   } else {
     await page.click('#editor-work-actions-toggle');
   }
@@ -4894,11 +4900,13 @@ async function editorChrome(page) {
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:true});
   await page.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{...detailPoint,id:1}]});
   await page.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
-  await page.waitFor(`document.querySelector('#editor-work-actions').matches(':popover-open')`, 'touch opens failure detail');
-  check(await page.eval(`document.documentElement.scrollWidth<=innerWidth && ${live}`), 'native recovery detail supports touch and complete 200% text at 320px without losing the editor');
+  await page.waitFor(`document.querySelector('#editor-work-actions')?.open === true`, 'touch opens mobile sheet failure detail');
+  check(await page.eval(`document.documentElement.scrollWidth<=innerWidth && ${live}`), 'mobile sheet recovery detail supports touch and complete 200% text at 320px without losing the editor');
   await page.capture('editor-failure-detail-touch-320-200-light');
   await page.send('Emulation.setTouchEmulationEnabled', {enabled:false});
-  await page.eval(`document.querySelector('#editor-work-actions').hidePopover();document.documentElement.style.fontSize=''`);
+  await page.click('#editor-work-actions-close');
+  await page.waitFor(`!document.querySelector('#editor-work-actions')?.open`, 'close mobile sheet');
+  await page.eval(`document.documentElement.style.fontSize=''`);
   await page.viewport(1440);
   // CodeMirror only mounts the visible lines. Read its document across viewport changes.
   const source = "document.querySelector('.cm-content').cmTile.root.view.state.doc.toString()";
@@ -5171,7 +5179,7 @@ async function editorChrome(page) {
   await gate.release(narrowAck); await page.waitStatus('saved');
   await page.waitFor(`document.activeElement.matches('#editor-work-actions-toggle')`, 'narrow ACK destination');
   const narrowFocus = await editorTarget(page, '#editor-work-actions-toggle');
-  check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open')`), '320x420/text200 ACK hands off to a fully visible closed tools trigger');
+  check(fitsEditorAction(narrowFocus) && narrowFocus.focused && !await page.eval(`document.querySelector('#editor-work-actions')?.open || document.querySelector('#editor-work-actions')?.matches(':popover-open')`), '320x420/text200 ACK hands off to a fully visible closed tools trigger');
   await captureEditorScene(page, 'paper-ack-focus', {width:320,height:420,scale:200,theme:'dark'}, {action:narrowFocus});
   await setEditorScene(page, {width:1440,height:900,scale:100,theme:'light'});
   // A keyboard save should keep an open menu and hand focus back to its trigger.

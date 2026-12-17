@@ -8,9 +8,9 @@ use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 
 use vink_ui::{
-    ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, Heading, HeadingLevel,
-    Icon, IconButton, IconName, IconSize, InlineNotice, PanelContent, PanelKind, PlainTooltip,
-    ProblemKind, StatePanel, Tone, TypeRole,
+    ActionState, ActionSurface, Announce, Button, ButtonKind, ButtonVariant, Dialog, DialogKind,
+    DismissPolicy, Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice,
+    PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, Tone, TypeRole,
 };
 
 use crate::contract::{ApiError, Draft};
@@ -483,6 +483,256 @@ const WORK_ACTIONS_TRIGGER: &str = "editor-work-actions-toggle";
 const WORK_ACTIONS_PANEL: &str = "editor-work-actions";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SaveRowTone {
+    Ok,
+    Pending,
+    Unsaved,
+    Warning,
+    Error,
+}
+
+impl SaveRowTone {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Pending => "pending",
+            Self::Unsaved => "unsaved",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowRecoveryAction {
+    RetryText,
+    RetryTags,
+    FixTitle,
+    TextConflict,
+    TagConflict,
+    TagRefused,
+    TagLoad,
+}
+
+impl RowRecoveryAction {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::RetryText => "Thử lưu lại",
+            Self::RetryTags => "Thử lưu lại thẻ",
+            Self::FixTitle => "Sửa tiêu đề",
+            Self::TextConflict => "Xử lý xung đột",
+            Self::TagConflict => "Xử lý xung đột thẻ",
+            Self::TagRefused => "Kiểm tra thẻ",
+            Self::TagLoad => "Kiểm tra tải thẻ",
+        }
+    }
+
+    const fn id(self) -> &'static str {
+        match self {
+            Self::RetryText => "editor-draft-recover",
+            Self::RetryTags => "editor-tags-recover",
+            Self::FixTitle => "editor-title-recover",
+            Self::TextConflict => "editor-text-conflict-recover",
+            Self::TagConflict => "editor-tag-conflict-recover",
+            Self::TagRefused => "editor-tag-refused-recover",
+            Self::TagLoad => "editor-tag-load-recover",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SaveRowView {
+    tone: SaveRowTone,
+    value: String,
+    sr_value: Option<String>,
+    note: Option<String>,
+    recovery: Option<RowRecoveryAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WorkSaveDetails {
+    draft: SaveRowView,
+    tags: SaveRowView,
+}
+
+fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
+    let draft = match facts.text {
+        SaveStatus::Saved { version } if !facts.text_pending_newer => SaveRowView {
+            tone: SaveRowTone::Ok,
+            value: format!("v{version} · Đã lưu"),
+            sr_value: Some(format!("Đã lưu phiên bản {version} trên máy chủ.")),
+            note: None,
+            recovery: None,
+        },
+        SaveStatus::Saved { .. } => SaveRowView {
+            tone: SaveRowTone::Unsaved,
+            value: "Còn thay đổi mới".into(),
+            sr_value: None,
+            note: Some("Thay đổi chữ mới trên trang này chưa được lưu lên máy chủ.".into()),
+            recovery: None,
+        },
+        SaveStatus::Saving if facts.text_pending_newer => SaveRowView {
+            tone: SaveRowTone::Pending,
+            value: "Đang lưu · Còn thay đổi mới".into(),
+            sr_value: None,
+            note: Some(text_detail(facts.text, facts.text_pending_newer)),
+            recovery: None,
+        },
+        SaveStatus::Saving => SaveRowView {
+            tone: SaveRowTone::Pending,
+            value: "Đang lưu…".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        SaveStatus::Unsaved => SaveRowView {
+            tone: SaveRowTone::Unsaved,
+            value: "Chưa lưu".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        SaveStatus::Conflict { .. } => SaveRowView {
+            tone: SaveRowTone::Warning,
+            value: "Xung đột".into(),
+            sr_value: None,
+            note: Some(text_detail(facts.text, facts.text_pending_newer)),
+            recovery: Some(RowRecoveryAction::TextConflict),
+        },
+        SaveStatus::Failed(failure) => {
+            let tone = if crate::tag_state::uncertain(failure) {
+                SaveRowTone::Warning
+            } else {
+                SaveRowTone::Error
+            };
+            let recovery = if failure == Failure::InvalidTitle {
+                RowRecoveryAction::FixTitle
+            } else {
+                RowRecoveryAction::RetryText
+            };
+            SaveRowView {
+                tone,
+                value: failure_short_label(failure).into(),
+                sr_value: None,
+                note: Some(failure_detail(failure)),
+                recovery: Some(recovery),
+            }
+        }
+    };
+
+    let pending_tags_note =
+        "Đã chọn thẻ khác trong lúc chờ; lựa chọn mới nhất vẫn cần được lưu tiếp.";
+    let tags = match (&facts.tags, facts.tags_read, facts.tags_pending_newer) {
+        (Some(TagStatus::Saved { .. }), _, false) => SaveRowView {
+            tone: SaveRowTone::Ok,
+            value: "Đã lưu".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        (Some(TagStatus::Saved { .. }), _, true) => SaveRowView {
+            tone: SaveRowTone::Unsaved,
+            value: "Còn thay đổi mới".into(),
+            sr_value: None,
+            note: Some(pending_tags_note.into()),
+            recovery: None,
+        },
+        (Some(TagStatus::Unsaved), _, _) => SaveRowView {
+            tone: SaveRowTone::Unsaved,
+            value: "Chưa lưu".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        (Some(TagStatus::Saving), _, true) => SaveRowView {
+            tone: SaveRowTone::Pending,
+            value: "Đang lưu · Còn thay đổi mới".into(),
+            sr_value: None,
+            note: Some(pending_tags_note.into()),
+            recovery: None,
+        },
+        (Some(TagStatus::Saving), _, false) => SaveRowView {
+            tone: SaveRowTone::Pending,
+            value: "Đang lưu…".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        (Some(TagStatus::Conflict { .. }), _, _) => SaveRowView {
+            tone: SaveRowTone::Warning,
+            value: "Xung đột".into(),
+            sr_value: None,
+            note: Some("Thẻ đã được lưu khác ở nơi khác; chưa ghi đè lựa chọn nào.".into()),
+            recovery: Some(RowRecoveryAction::TagConflict),
+        },
+        (Some(TagStatus::Refused(refusal)), _, _) => SaveRowView {
+            tone: SaveRowTone::Error,
+            value: "Bị từ chối".into(),
+            sr_value: None,
+            note: Some(crate::ui::adapters::tag_refusal_text(refusal)),
+            recovery: Some(RowRecoveryAction::TagRefused),
+        },
+        (Some(TagStatus::Failed(failure)), _, pending_newer) => {
+            let uncertain = crate::tag_state::uncertain(*failure);
+            let tone = if uncertain {
+                SaveRowTone::Warning
+            } else {
+                SaveRowTone::Error
+            };
+            let value = failure_short_label(*failure);
+            let base = format!(
+                "{} Lựa chọn còn trên trang này.",
+                tag_failure_reason(*failure)
+            );
+            let note = if pending_newer {
+                format!("{base} {pending_tags_note}")
+            } else {
+                base
+            };
+            SaveRowView {
+                tone,
+                value: value.into(),
+                sr_value: None,
+                note: Some(note),
+                recovery: Some(RowRecoveryAction::RetryTags),
+            }
+        }
+        (None, TagLoad::Loading, _) => SaveRowView {
+            tone: SaveRowTone::Pending,
+            value: "Đang tải…".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        (None, TagLoad::Ready, _) => SaveRowView {
+            tone: SaveRowTone::Pending,
+            value: "Chưa có thông tin".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
+        (None, TagLoad::Failed(reason), _) => {
+            let label = match reason {
+                Failure::Network | Failure::Unexpected | Failure::InvalidTitle => "Lỗi tải thẻ",
+                other => failure_short_label(other),
+            };
+            SaveRowView {
+                tone: SaveRowTone::Error,
+                value: label.into(),
+                sr_value: None,
+                note: Some(
+                    "Không tải được thông tin thẻ từ máy chủ; kiểm tra mục Tùy chọn bài viết."
+                        .into(),
+                ),
+                recovery: Some(RowRecoveryAction::TagLoad),
+            }
+        }
+    };
+
+    WorkSaveDetails { draft, tags }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorPanelTab {
     Options,
     Outline,
@@ -583,52 +833,292 @@ impl EditorLayoutState {
 }
 
 #[component]
-fn WorkActions(
-    status_detail: Signal<String>,
-    can_delete: Signal<bool>,
-    #[prop(into)] on_delete: Callback<()>,
+fn WorkActionsRow(
+    part: &'static str,
+    label: &'static str,
+    is_draft: bool,
+    row: Signal<SaveRowView>,
+    on_recover: Callback<RowRecoveryAction>,
 ) -> impl IntoView {
-    #[cfg(feature = "browser")]
-    if let Some(navigation) = use_context::<NavigationGuard>() {
-        let registration =
-            navigation.set_overlay(move |_| close_editor_popover(WORK_ACTIONS_PANEL));
-        on_cleanup(move || navigation.clear_overlay(registration));
-    }
-
     view! {
-        <IconButton
-            id=Signal::stored(WORK_ACTIONS_TRIGGER.to_owned())
-            icon=IconName::MoreVert
-            surface=ActionSurface::Tonal
-            popover_target=WORK_ACTIONS_PANEL
-            label=Signal::stored("Tùy chọn bài viết".to_owned())
-        />
-        <div id=WORK_ACTIONS_PANEL class="vk-editor-work-actions" {..custom_attribute("popover", "auto")}
-            role="group" aria-label="Tùy chọn bài viết">
-            <div id="editor-save-details" class="vk-editor-work-actions__info">
-                <p id="save-details-status" class="vk-editor-work-actions__detail">
-                    <strong>"Thông tin bài viết. "</strong>{move || status_detail.get()}
-                </p>
-                <p class="vk-editor-work-actions__shortcuts">
-                    "Phím tắt: Ctrl/⌘+S lưu · Ctrl/⌘+\\ bảng · Esc thoát tập trung"
-                </p>
+        <div
+            class="vk-editor-work-actions__row"
+            data-save-part=part
+            data-tone=move || row.with(|r| r.tone.as_str())
+        >
+            <div class="vk-editor-work-actions__row-head">
+                <span class="vk-editor-work-actions__row-label">
+                    <span class="vk-editor-work-actions__row-icon" aria-hidden="true">
+                        {move || {
+                            let icon = if is_draft {
+                                match row.with(|r| r.tone) {
+                                    SaveRowTone::Ok => EditorIcon::CloudCheck,
+                                    SaveRowTone::Warning | SaveRowTone::Error => EditorIcon::CloudAlert,
+                                    SaveRowTone::Pending | SaveRowTone::Unsaved => EditorIcon::Cloud,
+                                }
+                            } else {
+                                EditorIcon::Tag
+                            };
+                            render_editor_icon(icon)
+                        }}
+                    </span>
+                    <span class="vk-editor-work-actions__label-text">{label}</span>
+                </span>
+                <span
+                    id=is_draft.then_some("save-details-status")
+                    class="vk-editor-work-actions__value"
+                >
+                    {move || row.with(|r| match &r.sr_value {
+                        Some(sr) => view! {
+                            <span aria-hidden="true">{r.value.clone()}</span>
+                            <span class="vk-ui-visually-hidden">{sr.clone()}</span>
+                        }.into_any(),
+                        None => view! { <span>{r.value.clone()}</span> }.into_any(),
+                    })}
+                </span>
             </div>
-            <Show when=move || can_delete.get()>
-                <div class="vk-editor-work-actions__danger">
-                    <Button variant=ButtonVariant::DangerText id="editor-delete-work" has_popup="dialog"
-                        on_press=move |_| {
-                            #[cfg(feature = "browser")]
-                            {
-                                close_editor_popover(WORK_ACTIONS_PANEL);
-                                focus_element_by_id(WORK_ACTIONS_TRIGGER);
-                            }
-                            on_delete.run(());
-                        }>
-                        "Xóa bài viết"
+            {move || row.with(|r| r.note.clone()).map(|note| view! {
+                <p class="vk-editor-work-actions__note">{note}</p>
+            })}
+            {move || row.with(|r| r.recovery).map(|action| view! {
+                <div class="vk-editor-work-actions__recover-wrap">
+                    <Button
+                        id=action.id().to_owned()
+                        variant=ButtonVariant::Tonal
+                        on_press=move |_| on_recover.run(action)
+                    >
+                        {action.label()}
                     </Button>
                 </div>
-            </Show>
+            })}
         </div>
+    }
+}
+
+#[component]
+fn WorkActionsBody(
+    details: Signal<WorkSaveDetails>,
+    can_delete: Signal<bool>,
+    is_mac: Signal<bool>,
+    show_shortcuts: bool,
+    on_recover: Callback<RowRecoveryAction>,
+    on_delete_press: Callback<()>,
+) -> impl IntoView {
+    let draft_row = Signal::derive(move || details.with(|d| d.draft.clone()));
+    let tags_row = Signal::derive(move || details.with(|d| d.tags.clone()));
+    let mod_key = move || if is_mac.get() { "⌘" } else { "Ctrl" };
+    view! {
+        <div id="editor-save-details" class="vk-editor-work-actions__rows">
+            <WorkActionsRow part="draft" label="Bản nháp" is_draft=true row=draft_row on_recover />
+            <WorkActionsRow part="tags" label="Thẻ" is_draft=false row=tags_row on_recover />
+        </div>
+        {show_shortcuts.then(|| view! {
+            <details id="editor-shortcuts-details" class="vk-editor-work-actions__shortcuts-disclosure">
+                <summary class="vk-editor-work-actions__shortcuts-toggle">
+                    <span class="vk-editor-work-actions__shortcuts-title">
+                        <span class="vk-editor-work-actions__row-icon" aria-hidden="true">
+                            {render_editor_icon(EditorIcon::Keyboard)}
+                        </span>
+                        <span>"Phím tắt"</span>
+                    </span>
+                    <span class="vk-editor-work-actions__chevron" aria-hidden="true">
+                        <Icon name=IconName::ExpandMore size=IconSize::Small />
+                    </span>
+                </summary>
+                <dl class="vk-editor-work-actions__shortcuts-list">
+                    <div class="vk-editor-work-actions__shortcut-item">
+                        <dt>"Lưu nháp"</dt>
+                        <dd><kbd>{move || format!("{} + S", mod_key())}</kbd></dd>
+                    </div>
+                    <div class="vk-editor-work-actions__shortcut-item">
+                        <dt>"Ẩn hoặc hiện bảng bên"</dt>
+                        <dd><kbd>{move || format!("{} + \\", mod_key())}</kbd></dd>
+                    </div>
+                    <div class="vk-editor-work-actions__shortcut-item">
+                        <dt>"Thoát chế độ tập trung"</dt>
+                        <dd><kbd>"Esc"</kbd></dd>
+                    </div>
+                </dl>
+            </details>
+        })}
+        <Show when=move || can_delete.get()>
+            <div class="vk-editor-work-actions__danger">
+                <Button
+                    variant=ButtonVariant::DangerText
+                    leading=IconName::DeleteOutline
+                    id="editor-delete-work"
+                    has_popup="dialog"
+                    on_press=move |_| on_delete_press.run(())
+                >
+                    "Xóa bài viết"
+                </Button>
+            </div>
+        </Show>
+    }
+}
+
+#[component]
+fn WorkActions(
+    details: Signal<WorkSaveDetails>,
+    can_delete: Signal<bool>,
+    is_mac: Signal<bool>,
+    is_mobile: Signal<bool>,
+    #[prop(into)] on_recover: Callback<RowRecoveryAction>,
+    #[prop(into)] on_delete: Callback<()>,
+) -> impl IntoView {
+    let sheet_open = RwSignal::new(false);
+    let popover_open = RwSignal::new(false);
+
+    #[cfg(feature = "browser")]
+    {
+        Effect::new(move |previous: Option<bool>| {
+            let mobile = is_mobile.get();
+            match (previous, mobile) {
+                (Some(false), true) => {
+                    let was_open = popover_open.get_untracked();
+                    popover_open.set(false);
+                    if was_open {
+                        sheet_open.set(true);
+                    }
+                }
+                (Some(true), false) => {
+                    let was_open = sheet_open.get_untracked();
+                    if was_open {
+                        close_editor_dialog(WORK_ACTIONS_PANEL);
+                        sheet_open.set(false);
+                        request_animation_frame(move || {
+                            if !is_mobile.get_untracked() && open_editor_popover(WORK_ACTIONS_PANEL)
+                            {
+                                popover_open.set(true);
+                            }
+                        });
+                    }
+                }
+                _ => {}
+            }
+            mobile
+        });
+
+        if let Some(navigation) = use_context::<NavigationGuard>() {
+            let registration = navigation.set_overlay(move |_| {
+                if sheet_open.try_get_untracked() == Some(true) {
+                    sheet_open.set(false);
+                    true
+                } else {
+                    popover_open.try_set(false);
+                    close_editor_popover(WORK_ACTIONS_PANEL)
+                }
+            });
+            on_cleanup(move || navigation.clear_overlay(registration));
+        }
+    }
+
+    let close_active = move || {
+        if is_mobile.get_untracked() {
+            #[cfg(feature = "browser")]
+            close_editor_dialog(WORK_ACTIONS_PANEL);
+            sheet_open.set(false);
+        } else {
+            popover_open.set(false);
+            #[cfg(feature = "browser")]
+            {
+                close_editor_popover(WORK_ACTIONS_PANEL);
+            }
+        }
+    };
+
+    let handle_recover = Callback::new(move |action: RowRecoveryAction| {
+        close_active();
+        on_recover.run(action);
+    });
+
+    let handle_delete = Callback::new(move |()| {
+        close_active();
+        #[cfg(feature = "browser")]
+        focus_element_by_id(WORK_ACTIONS_TRIGGER);
+        on_delete.run(());
+    });
+
+    view! {
+        <Show
+            when=move || is_mobile.get()
+            fallback=move || view! {
+                <IconButton
+                    id=Signal::stored(WORK_ACTIONS_TRIGGER.to_owned())
+                    icon=IconName::MoreVert
+                    surface=ActionSurface::Tonal
+                    popover_target=WORK_ACTIONS_PANEL
+                    label=Signal::stored("Tùy chọn bài viết".to_owned())
+                />
+                <div
+                    id=WORK_ACTIONS_PANEL
+                    class="vk-editor-work-actions"
+                    {..custom_attribute("popover", "auto")}
+                    role="group"
+                    aria-label="Thông tin bài viết"
+                    on:toggle=move |event| {
+                        #[cfg(feature = "browser")]
+                        {
+                            let open = js_sys::Reflect::get(&event, &"newState".into())
+                                .ok()
+                                .and_then(|value| value.as_string())
+                                .as_deref()
+                                == Some("open");
+                            popover_open.set(open);
+                        }
+                        #[cfg(not(feature = "browser"))]
+                        let _ = event;
+                    }
+                >
+                    <WorkActionsBody
+                        details
+                        can_delete
+                        is_mac
+                        show_shortcuts=true
+                        on_recover=handle_recover
+                        on_delete_press=handle_delete
+                    />
+                </div>
+            }
+        >
+            <IconButton
+                id=Signal::stored(WORK_ACTIONS_TRIGGER.to_owned())
+                icon=IconName::MoreVert
+                surface=ActionSurface::Tonal
+                dialog_popup=Signal::stored(true)
+                expanded=Signal::derive(move || sheet_open.get())
+                controls=WORK_ACTIONS_PANEL.to_owned()
+                label=Signal::stored("Tùy chọn bài viết".to_owned())
+                on_press=move |_| sheet_open.set(true)
+            />
+            <Dialog
+                id=WORK_ACTIONS_PANEL
+                open=sheet_open
+                title="Thông tin bài viết"
+                kind=DialogKind::Sheet
+                focus_title=true
+                dismiss=DismissPolicy::EscapeAndOutside
+                on_dismiss=move |_| sheet_open.set(false)
+                header_action=move || view! {
+                    <IconButton
+                        id="editor-work-actions-close"
+                        label="Đóng thông tin bài viết"
+                        icon=IconName::Close
+                        surface=ActionSurface::Tonal
+                        on_press=move |_| sheet_open.set(false)
+                    />
+                }
+            >
+                <WorkActionsBody
+                    details
+                    can_delete
+                    is_mac
+                    show_shortcuts=false
+                    on_recover=handle_recover
+                    on_delete_press=handle_delete
+                />
+            </Dialog>
+        </Show>
     }
 }
 
@@ -640,6 +1130,28 @@ pub(super) fn close_editor_popover(id: &str) -> bool {
         .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
         .filter(|panel| panel.matches(":popover-open").unwrap_or(false))
         .is_some_and(|panel| panel.hide_popover().is_ok())
+}
+
+#[cfg(feature = "browser")]
+fn open_editor_popover(id: &str) -> bool {
+    use wasm_bindgen::JsCast;
+    document()
+        .get_element_by_id(id)
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+        .filter(|panel| panel.is_connected() && !panel.matches(":popover-open").unwrap_or(false))
+        .is_some_and(|panel| panel.show_popover().is_ok())
+}
+
+#[cfg(feature = "browser")]
+fn close_editor_dialog(id: &str) {
+    use wasm_bindgen::JsCast;
+    if let Some(dialog) = document()
+        .get_element_by_id(id)
+        .and_then(|element| element.dyn_into::<web_sys::HtmlDialogElement>().ok())
+        && dialog.open()
+    {
+        dialog.close();
+    }
 }
 
 /// The field that last held focus, so "Ở lại" returns the author to where they were writing.
@@ -691,6 +1203,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     // Layout state: keeps the draft and its controls mounted across panel/focus transitions.
     let layout = RwSignal::new(EditorLayoutState::desktop_default());
     let viewport_tier = RwSignal::new(EditorViewport::Desktop);
+    let is_compact_overlay = RwSignal::new(false);
     let drawer = NodeRef::<html::Dialog>::new();
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
@@ -803,6 +1316,10 @@ fn Editor(draft: Draft) -> impl IntoView {
                 .and_then(|v| v.as_f64())
                 .unwrap_or(1280.0);
             let next = EditorViewport::from_width(width);
+            let compact = width < 760.0;
+            if is_compact_overlay.get_untracked() != compact {
+                is_compact_overlay.set(compact);
+            }
             let prev = viewport_tier.get_untracked();
             if next != prev {
                 let restore = document().active_element().is_some_and(|element| {
@@ -846,6 +1363,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                 .unwrap_or(1280.0);
             let tier = EditorViewport::from_width(width);
             viewport_tier.set(tier);
+            is_compact_overlay.set(width < 760.0);
             let tab = crate::appearance::editor_options::session_tab(principal.as_deref())
                 .map(EditorPanelTab::parse)
                 .unwrap_or(EditorPanelTab::Options);
@@ -1340,13 +1858,13 @@ fn Editor(draft: Draft) -> impl IntoView {
         session.with(|s| SaveSlotFacts::from_session(s, tags_read, quiet))
     });
     let slot_view = Memo::new(move |_| project_save_slot(&slot_facts.get()));
+    let work_save_details = Memo::new(move |_| project_work_save_details(&slot_facts.get()));
     let status = move || slot_facts.with(|f| f.text);
     let title_invalid = move || status() == SaveStatus::Failed(Failure::InvalidTitle);
     let tag_status = Memo::new(move |_| slot_facts.with(|f| f.tags.clone()));
     let status_label = Memo::new(move |_| slot_view.with(|v| v.status_text.clone()));
     let status_token = Memo::new(move |_| slot_view.with(|v| v.status_token.to_string()));
     let status_problem = Memo::new(move |_| slot_view.with(|v| v.problem_kind.map(str::to_string)));
-    let slot_detail = Memo::new(move |_| slot_view.with(|v| v.detail_text.clone()));
     let slot_action = Memo::new(move |_| slot_view.with(|v| v.action));
     let shortcut = RwSignal::new("Lưu nháp (Ctrl/⌘ + S)".to_string());
     let is_mac = RwSignal::new(false);
@@ -1677,8 +2195,30 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </Button>
                     </PlainTooltip>
                     <WorkActions
-                        status_detail=Signal::derive(move || slot_detail.get())
+                        details=Signal::derive(move || work_save_details.get())
                         can_delete=can_delete_work
+                        is_mac=Signal::derive(move || is_mac.get())
+                        is_mobile=Signal::derive(move || is_compact_overlay.get())
+                        on_recover=move |action: RowRecoveryAction| match action {
+                            RowRecoveryAction::RetryText | RowRecoveryAction::RetryTags => {
+                                save_manual();
+                            }
+                            RowRecoveryAction::FixTitle => {
+                                jump_to_recovery(RecoveryTarget::Title);
+                            }
+                            RowRecoveryAction::TextConflict => {
+                                jump_to_recovery(RecoveryTarget::TextConflict);
+                            }
+                            RowRecoveryAction::TagConflict => {
+                                jump_to_recovery(RecoveryTarget::TagConflict);
+                            }
+                            RowRecoveryAction::TagRefused => {
+                                jump_to_recovery(RecoveryTarget::TagRefused);
+                            }
+                            RowRecoveryAction::TagLoad => {
+                                jump_to_recovery(RecoveryTarget::TagLoad);
+                            }
+                        }
                         on_delete=move |_| {
                             deletion.show(work_id.get_value(), untitled(&vink_markdown_text::leading_h1_projection(&body.snapshot())), WORK_ACTIONS_TRIGGER.into());
                         }
@@ -2287,6 +2827,11 @@ enum EditorIcon {
     PanelRight,
     Sliders,
     OutlineList,
+    CloudCheck,
+    Cloud,
+    CloudAlert,
+    Tag,
+    Keyboard,
 }
 
 fn render_editor_icon(icon: EditorIcon) -> AnyView {
@@ -2319,6 +2864,31 @@ fn render_editor_icon(icon: EditorIcon) -> AnyView {
             "M3 6h.01",
             "M3 12h.01",
             "M3 18h.01",
+        ],
+        EditorIcon::CloudCheck => &[
+            "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242",
+            "m9 17 2 2 4-4",
+        ],
+        EditorIcon::Cloud => &["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"],
+        EditorIcon::CloudAlert => &[
+            "M12 12v4",
+            "M12 20h.01",
+            "M17 18h.5a1 1 0 0 0 0-9h-1.79A7 7 0 1 0 7 17.708",
+        ],
+        EditorIcon::Tag => &[
+            "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z",
+            "M7.5 7.5h.01",
+        ],
+        EditorIcon::Keyboard => &[
+            "M10 8h.01",
+            "M12 12h.01",
+            "M14 8h.01",
+            "M16 12h.01",
+            "M18 8h.01",
+            "M6 8h.01",
+            "M7 16h10",
+            "M8 12h.01",
+            "M2 6h20v12H2z",
         ],
     };
     view! {
@@ -2606,6 +3176,7 @@ struct SaveSlotView {
     status_text: String,
     status_token: &'static str,
     problem_kind: Option<&'static str>,
+    #[cfg_attr(not(test), allow(dead_code))]
     detail_text: String,
     action: SaveSlotAction,
 }
@@ -3485,5 +4056,184 @@ mod editor_presentation_tests {
         assert_eq!(EditorViewport::from_width(1280.0), EditorViewport::Desktop);
         assert_eq!(EditorViewport::from_width(800.0), EditorViewport::Tablet);
         assert_eq!(EditorViewport::from_width(480.0), EditorViewport::Mobile);
+    }
+
+    #[test]
+    fn work_save_details_keep_draft_and_tags_independent_across_all_states() {
+        let saved_tags = TagStatus::Saved { version: 4 };
+        let saved_draft = SaveStatus::Saved { version: 2 };
+
+        // Clean: v2 · Đã lưu + Đã lưu, no recovery actions
+        let clean = project_work_save_details(&facts(saved_draft, Some(saved_tags.clone())));
+        assert_eq!(clean.draft.tone, SaveRowTone::Ok);
+        assert_eq!(clean.draft.value, "v2 · Đã lưu");
+        assert_eq!(
+            clean.draft.sr_value.as_deref(),
+            Some("Đã lưu phiên bản 2 trên máy chủ.")
+        );
+        assert_eq!(clean.draft.recovery, None);
+        assert_eq!(clean.tags.tone, SaveRowTone::Ok);
+        assert_eq!(clean.tags.value, "Đã lưu");
+        assert_eq!(clean.tags.recovery, None);
+
+        // Draft saved + tags failed (uncertain network vs refused)
+        let tags_net = project_work_save_details(&facts(
+            saved_draft,
+            Some(TagStatus::Failed(Failure::Network)),
+        ));
+        assert_eq!(tags_net.draft.tone, SaveRowTone::Ok);
+        assert_eq!(tags_net.draft.value, "v2 · Đã lưu");
+        assert_eq!(tags_net.tags.tone, SaveRowTone::Warning);
+        assert_eq!(tags_net.tags.value, "Chưa rõ đã lưu");
+        assert_eq!(tags_net.tags.recovery, Some(RowRecoveryAction::RetryTags));
+
+        let tags_offline = project_work_save_details(&facts(
+            saved_draft,
+            Some(TagStatus::Failed(Failure::Offline)),
+        ));
+        assert_eq!(tags_offline.tags.tone, SaveRowTone::Warning);
+        assert_eq!(tags_offline.tags.value, "Mất kết nối");
+        assert_eq!(
+            tags_offline.tags.recovery,
+            Some(RowRecoveryAction::RetryTags)
+        );
+
+        let tags_forbidden = project_work_save_details(&facts(
+            saved_draft,
+            Some(TagStatus::Failed(Failure::Forbidden)),
+        ));
+        assert_eq!(tags_forbidden.tags.tone, SaveRowTone::Error);
+        assert_eq!(tags_forbidden.tags.value, "Bị từ chối");
+        assert_eq!(
+            tags_forbidden.tags.recovery,
+            Some(RowRecoveryAction::RetryTags)
+        );
+
+        // Draft failed + tags saved
+        let draft_failed = project_work_save_details(&facts(
+            SaveStatus::Failed(Failure::InvalidTitle),
+            Some(saved_tags.clone()),
+        ));
+        assert_eq!(draft_failed.draft.tone, SaveRowTone::Error);
+        assert_eq!(draft_failed.draft.value, "Tiêu đề cần sửa");
+        assert_eq!(
+            draft_failed.draft.recovery,
+            Some(RowRecoveryAction::FixTitle)
+        );
+        assert_eq!(draft_failed.tags.tone, SaveRowTone::Ok);
+        assert_eq!(draft_failed.tags.value, "Đã lưu");
+
+        // Saving with pending newer edits must never claim "Đã lưu"
+        let saving_newer = project_work_save_details(&SaveSlotFacts {
+            text: SaveStatus::Saving,
+            text_pending_newer: true,
+            tags: Some(TagStatus::Saving),
+            tags_read: TagLoad::Ready,
+            tags_pending_newer: true,
+            first_send: false,
+            quiet_autosave: false,
+        });
+        assert_eq!(saving_newer.draft.tone, SaveRowTone::Pending);
+        assert!(!saving_newer.draft.value.contains("Đã lưu"));
+        assert!(saving_newer.draft.note.is_some());
+        assert_eq!(saving_newer.tags.tone, SaveRowTone::Pending);
+        assert!(!saving_newer.tags.value.contains("Đã lưu"));
+        assert!(saving_newer.tags.note.is_some());
+
+        // Conflicts
+        let conflicts = project_work_save_details(&facts(
+            SaveStatus::Conflict { server_version: 5 },
+            Some(TagStatus::Conflict {
+                server_version: 3,
+                stored: crate::tag_state::Selection::default(),
+            }),
+        ));
+        assert_eq!(conflicts.draft.tone, SaveRowTone::Warning);
+        assert_eq!(
+            conflicts.draft.recovery,
+            Some(RowRecoveryAction::TextConflict)
+        );
+        assert!(
+            conflicts
+                .draft
+                .note
+                .as_deref()
+                .unwrap()
+                .contains("phiên bản 5")
+        );
+        assert_eq!(conflicts.tags.tone, SaveRowTone::Warning);
+        assert_eq!(
+            conflicts.tags.recovery,
+            Some(RowRecoveryAction::TagConflict)
+        );
+    }
+
+    #[test]
+    fn work_actions_body_omits_mobile_shortcuts_and_guards_delete_by_permission() {
+        let saved_details = project_work_save_details(&facts(
+            SaveStatus::Saved { version: 2 },
+            Some(TagStatus::Saved { version: 1 }),
+        ));
+
+        // Desktop + can_delete = true -> shortcuts collapsed, delete rendered without autofocus, no repeated "Thông tin bài viết."
+        let desktop_html = Owner::new().with(|| {
+            let details = Signal::stored(saved_details.clone());
+            let noop_recover = Callback::new(|_| {});
+            let noop_delete = Callback::new(|_| {});
+            view! {
+                <WorkActionsBody
+                    details
+                    can_delete=Signal::stored(true)
+                    is_mac=Signal::stored(true)
+                    show_shortcuts=true
+                    on_recover=noop_recover
+                    on_delete_press=noop_delete
+                />
+            }
+            .to_html()
+        });
+        assert!(
+            !desktop_html.contains("Thông tin bài viết."),
+            "{desktop_html}"
+        );
+        assert!(
+            desktop_html.contains("id=\"editor-shortcuts-details\""),
+            "{desktop_html}"
+        );
+        assert!(
+            !desktop_html.contains("<details id=\"editor-shortcuts-details\" open"),
+            "{desktop_html}"
+        );
+        assert!(desktop_html.contains("⌘ + S"), "{desktop_html}");
+        assert!(
+            desktop_html.contains("id=\"editor-delete-work\""),
+            "{desktop_html}"
+        );
+        assert!(!desktop_html.contains("autofocus"), "{desktop_html}");
+
+        // Mobile + can_delete = false -> zero shortcuts and zero delete button
+        let mobile_html = Owner::new().with(|| {
+            let details = Signal::stored(saved_details);
+            let noop_recover = Callback::new(|_| {});
+            let noop_delete = Callback::new(|_| {});
+            view! {
+                <WorkActionsBody
+                    details
+                    can_delete=Signal::stored(false)
+                    is_mac=Signal::stored(false)
+                    show_shortcuts=false
+                    on_recover=noop_recover
+                    on_delete_press=noop_delete
+                />
+            }
+            .to_html()
+        });
+        assert!(
+            !mobile_html.contains("editor-shortcuts-details"),
+            "{mobile_html}"
+        );
+        assert!(!mobile_html.contains("Phím tắt"), "{mobile_html}");
+        assert!(!mobile_html.contains("editor-delete-work"), "{mobile_html}");
+        assert!(mobile_html.contains("v2 · Đã lưu"), "{mobile_html}");
     }
 }

@@ -4,8 +4,8 @@ use time::OffsetDateTime;
 #[cfg(target_arch = "wasm32")]
 use time::UtcOffset;
 use vink_intl::{
-    INVALID, absolute, calendar_date, exact_utc_label, social, timestamp_millis, utc_instant,
-    utc_label,
+    INVALID, absolute, absolute_dot, calendar_date, exact_utc_label, social, timestamp_millis,
+    utc_instant, utc_label,
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -14,6 +14,7 @@ pub enum TimeMode {
     Social,
     Date,
     Absolute,
+    CompactDot,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -206,6 +207,7 @@ pub fn Timestamp(
                     .social_label(value.at)
                     .unwrap_or_else(|| fallback.clone()),
                 TimeMode::Absolute => absolute(value.at),
+                TimeMode::CompactDot => absolute_dot(value.at),
                 TimeMode::Date => calendar_date(value.at),
             }
         })

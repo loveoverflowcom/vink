@@ -128,13 +128,24 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
             closedToolsTarget.rect.width>=48 && closedToolsTarget.rect.height>=48,
             `${stem}: Tab reaches the closed tools trigger with visible focus ${JSON.stringify(closedToolsTarget)}`);
           await page.key('Enter');
-          await page.waitFor(`document.querySelector('#editor-work-actions').matches(':popover-open')`, 'native tools open');
-          const toolsTarget=await editorTarget(page,summary);
-          check(fitsEditorAction(toolsTarget) && toolsTarget.focused && toolsTarget.focusRing && toolsTarget.rect.width>=48 && toolsTarget.rect.height>=48 && !await page.eval(`Boolean(document.querySelector('#editor-save-details button'))`), `${stem}: opened tools keep server details without download action`);
+          const expectMobileSheet = width < 760;
+          await page.waitFor(expectMobileSheet
+            ? `document.querySelector('#editor-work-actions')?.open === true`
+            : `document.querySelector('#editor-work-actions')?.matches(':popover-open')`,
+            'work actions overlay opens');
+          const toolsTarget = await editorTarget(page, expectMobileSheet ? '#editor-work-actions-title' : summary);
+          check(toolsTarget.focused && !await page.eval(`Boolean(document.querySelector('#editor-save-details button'))`), `${stem}: opened tools keep server details without download action`);
           check(await page.eval(`document.querySelector('#editor-save-details').checkVisibility() && !document.querySelector('#draft-preview, #preview')`), `${stem}: menu exposes save details`);
+          check(await page.eval(expectMobileSheet
+            ? `!document.querySelector('#editor-shortcuts-details')`
+            : `Boolean(document.querySelector('#editor-shortcuts-details')) && !document.querySelector('#editor-shortcuts-details').open`),
+            `${stem}: shortcuts absent on mobile and collapsed on desktop`);
           await page.capture(stem+'-tools',{scenario:'Editor native tools',textScaleLane:'dom-override-geometry-only',action:toolsTarget});
           await page.key('Escape');
-          check(await page.eval(`!document.querySelector('#editor-work-actions').matches(':popover-open') && document.activeElement.matches('${summary}')`), `${stem}: Escape closes menu and restores trigger focus`);
+          await page.waitFor(expectMobileSheet
+            ? `!document.querySelector('#editor-work-actions')?.open && document.activeElement?.matches('${summary}')`
+            : `!document.querySelector('#editor-work-actions')?.matches(':popover-open') && document.activeElement?.matches('${summary}')`,
+            `${stem}: Escape closes menu and restores trigger focus`);
         }
       }
     }
@@ -152,12 +163,15 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true});
     await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});
     await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await page.waitFor(`document.querySelector('#editor-work-actions').matches(':popover-open')`,'touch opens tools in short 320/text200 viewport');
+    await page.waitFor(`document.querySelector('#editor-work-actions')?.open === true`,'touch opens mobile sheet in short 320/text200 viewport');
+    check(await page.eval(`document.querySelector('#editor-work-actions-title') && !document.querySelector('#editor-shortcuts-details') && document.documentElement.scrollWidth <= innerWidth`),
+      'mobile sheet fits 320/text200 without shortcuts or horizontal overflow');
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
-    await page.typeInBody(' Lấy chữ mới khi công cụ còn mở.');
-    check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open')`),'typing leaves the native tools open');
-    check(await page.eval(`!document.querySelector('#preview, #draft-preview') && ${same} && ${view}.state.doc.toString().endsWith(' Lấy chữ mới khi công cụ còn mở.')`),
-      'tools retain unsaved text and the only EditorView while standalone preview is absent');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#editor-work-actions')?.open && document.activeElement?.matches('${summary}')`,'Escape closes mobile sheet and restores trigger focus');
+    await page.typeInBody(' Lấy chữ mới khi công cụ đóng lại.');
+    check(await page.eval(`!document.querySelector('#preview, #draft-preview') && ${same} && ${view}.state.doc.toString().endsWith(' Lấy chữ mới khi công cụ đóng lại.')`),
+      'mobile sheet close preserves unsaved text and the only EditorView while standalone preview is absent');
     const {nodes}=await page.send('Accessibility.getFullAXTree');
     check(nodes.some(n=>n.name?.value==='Tùy chọn bài viết' && n.role?.value==='button')
       && !nodes.some(n=>/^Xem trước(?: bản nháp)?$/.test(n.name?.value ?? ''))

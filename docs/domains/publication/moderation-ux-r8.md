@@ -56,6 +56,25 @@ artboard trước khi ghi kết quả.
 - Các dòng khác của R7 (Lượt xem, Editor, CHOICE-01, CHOICE-03, lỗi/thiếu quyền/lịch sử rỗng)
   giữ hiệu lực.
 
+### Thay đổi trình bày ở `#desk-review` (#1154)
+
+Màn `#exact-review` từ Thông báo giữ nguyên bố cục R8 ở trên. Riêng overlay `#desk-review`
+mở từ Bàn viết rút gọn trình bày theo [#1154](https://github.com/loveoverflowcom/vink/issues/1154)
+mà không đổi API, quyền hay nghĩa dữ liệu của QĐ-02/03:
+
+- **Hai nhãn trạng thái độc lập:** kết quả kiểm duyệt và trạng thái công khai tách thành hai
+  pill icon + chữ (`#review-publication` chỉ rút thành “Đang công khai” khi `pointer.revision_id`
+  trùng bản đang xem; giữ nguyên “Một bản khác đang công khai”, “Chưa có bản công khai”,
+  “Chỉ mình tôi”, “Đã gỡ tác phẩm”, “Đã xóa tác phẩm”, “Chưa rõ trạng thái công khai”).
+- **Tên tác phẩm và thời gian:** bỏ thẻ lồng `.vk-review-work`; tên tác phẩm là tiêu đề chính
+  (24/600); giờ rút thành một dòng gọn `HH:MM · DD/MM/YYYY` ưu tiên giờ quyết định (`Tạo · …`
+  khi chưa có quyết định), cho phép mở đủ hai mốc “Quyết định lúc” và “Tạo lúc” qua nút
+  `#review-time-toggle` bằng bàn phím hoặc cảm ứng.
+- **Lời nhắn và cụm nút:** chỉ hiện vùng `#review-message` trên nền nhẹ khi có nội dung;
+  bỏ dấu `·` nối giữa các liên kết; đổi “Xem bản đã gửi” và “Xem trang công khai” (hoặc
+  “Xem bản khác đang công khai”) thành nút hành động xếp theo ưu tiên, desktop (544 px) đặt
+  phụ trái – chính phải, mobile đặt chính trên – phụ dưới toàn chiều ngang.
+
 ## Cây vùng
 
 ```text

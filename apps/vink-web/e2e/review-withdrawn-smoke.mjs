@@ -180,27 +180,37 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
   const expectEdit = Boolean(liveDecision?.action_required) && !liveReview.body.appeals.some(a => a.revision_id === revision && a.decision_version === liveDecision.decision_version);
   const reviewLayout = await page.eval(`(() => {
     const dialog=document.querySelector('#desk-review'), title=document.querySelector('#desk-review-title'), close=document.querySelector('#desk-review-close');
-    const status=document.querySelector('#desk-review-content .vk-review-status'), name=document.querySelector('#review-work-title');
+    const status=document.querySelector('#desk-review-content .vk-review-status'), pub=document.querySelector('#review-publication'), name=document.querySelector('#review-work-title');
     const reason=document.querySelector('#desk-review-content .vk-review-message'), action=document.querySelector('[id^="start-appeal"]'), edit=document.querySelector('#review-edit');
     const a=title.getBoundingClientRect(), b=close.getBoundingClientRect(), s=status.getBoundingClientRect(), n=name.getBoundingClientRect(), m=reason.getBoundingClientRect(), c=action.getBoundingClientRect();
-    const titleStyle=getComputedStyle(title), statusStyle=getComputedStyle(status);
-    return {header:title.textContent.trim(), titleSize:titleStyle.fontSize, titleWeight:titleStyle.fontWeight, statusSize:statusStyle.fontSize,
+    const titleStyle=getComputedStyle(title), statusStyle=getComputedStyle(status), nameStyle=getComputedStyle(name);
+    const linksText=[...document.querySelectorAll('#review-actions, .vk-review-links')].map(el => el.innerText).join(' ');
+    return {header:title.textContent.trim(), titleSize:titleStyle.fontSize, titleWeight:titleStyle.fontWeight,
+      statusSize:statusStyle.fontSize, nameSize:parseFloat(nameStyle.fontSize),
       sameRow:Math.abs((a.top+a.bottom)-(b.top+b.bottom))<12, closeWidth:b.width, closeHeight:b.height, width:dialog.getBoundingClientRect().width,
-      statusBeforeName:s.bottom<=n.top+1, messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1, actionHeight:c.height,
+      badgesBeforeName:s.bottom<=n.top+1 && pub.getBoundingClientRect().bottom<=n.top+1,
+      messageAfterName:m.top>=n.bottom-1, actionAfterMessage:c.top>=m.bottom-1, actionHeight:c.height,
       noField:!document.querySelector('[id^="appeal-reason"]'), filled:action.classList.contains('vk-ui-button--filled'), radius:parseFloat(getComputedStyle(action).borderRadius),
       message:reason.querySelector('.vk-review-message__text')?.textContent.trim(), label:reason.querySelector('.vk-review-message__label')?.textContent,
       edit:edit?.getAttribute('href') ?? null, editFirst:!edit || Boolean(edit.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING),
-      submitted:document.querySelector('#review-submitted')?.getAttribute('href'), publicPage:Boolean(document.querySelector('#review-public-page')),
+      submitted:document.querySelector('#review-submitted')?.getAttribute('href'),
+      submittedHeight:document.querySelector('#review-submitted')?.getBoundingClientRect().height ?? 0,
+      publicPage:Boolean(document.querySelector('#review-public-page')),
+      strayDot:/(^|\\s)·(\\s|$)/.test(linksText),
       leaked:document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)})};
   })()`);
-  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.titleSize === '14px' && reviewLayout.titleWeight === '600' && reviewLayout.statusSize === '24px' &&
-    reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 && reviewLayout.width <= 460 &&
-    reviewLayout.statusBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage && reviewLayout.actionHeight >= 44 && reviewLayout.noField &&
-    reviewLayout.filled === !expectEdit && reviewLayout.radius >= 12 && reviewLayout.message && reviewLayout.label === 'Lời nhắn kiểm duyệt' && !reviewLayout.leaked,
-    `#1003 AC-01 R8 Desk dialog: 14/600 title, 24px result first, then the work card, message and actions in a 456px frame ${JSON.stringify(reviewLayout)}`);
+  check(reviewLayout.header === 'Kiểm duyệt' && reviewLayout.titleSize === '14px' && reviewLayout.titleWeight === '600' &&
+    reviewLayout.nameSize === 24 && parseFloat(reviewLayout.statusSize) < reviewLayout.nameSize &&
+    reviewLayout.sameRow && reviewLayout.closeWidth >= 44 && reviewLayout.closeHeight >= 44 &&
+    reviewLayout.width >= 520 && reviewLayout.width <= 560 &&
+    reviewLayout.badgesBeforeName && reviewLayout.messageAfterName && reviewLayout.actionAfterMessage &&
+    reviewLayout.actionHeight >= 44 && reviewLayout.submittedHeight >= 44 && reviewLayout.noField &&
+    reviewLayout.filled === !expectEdit && reviewLayout.radius >= 12 && reviewLayout.message &&
+    reviewLayout.label === 'Lời nhắn kiểm duyệt' && !reviewLayout.strayDot && !reviewLayout.leaked,
+    `#1154 AC-01 Desk overlay: 14/600 title, two badges, 24px work title, notes and actions in 520-560px frame ${JSON.stringify(reviewLayout)}`);
   check(reviewLayout.edit === (expectEdit ? `/desk/${work}` : null) && reviewLayout.editFirst &&
     reviewLayout.submitted === `/desk/${work}/revisions/${revision}` && !reviewLayout.publicPage,
-    `#1003 AC-02/03 Sửa bài matches the server's action_required (${expectEdit}); Xem bản đã gửi names the revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
+    `#1154 AC-02 Sửa bài matches action_required (${expectEdit}); Xem bản đã gửi names the revision; a removed work has no Reader link ${JSON.stringify(reviewLayout)}`);
   // Keep the original decision visible in a second tab while the first files the appeal.
   const stale = await openPage();
   await stale.viewport(390, 844);
