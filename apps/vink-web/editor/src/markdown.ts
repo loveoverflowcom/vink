@@ -466,7 +466,7 @@ export function documentFormatState(state: EditorState): number {
 interface Span { from: number; to: number }
 interface StyledLine extends Span { start: number; end: number; bit: number }
 
-const protectedNodes = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'URL', 'LinkTitle', 'HTMLBlock', 'HorizontalRule']);
+const protectedNodes = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'URL', 'LinkTitle', 'LinkLabel', 'HTMLBlock', 'HTMLTag', 'HorizontalRule']);
 const prefixMarks = new Set(['ListMark', 'QuoteMark', 'HeaderMark']);
 
 /** The pressed buttons and the edit command use the same CommonMark boundaries.
@@ -491,9 +491,19 @@ function inspectSelection(state: EditorState, tree: Tree) {
       }
     } else if (headingLevel(name)) {
       active |= FORMAT_HEADING;
-    } else if (name === 'Link') {
-      active |= FORMAT_LINK;
-    } else if (protectedNodes.has(name) && from < node.to && to > node.from) {
+    } else if (name === 'Link' || name === 'Image') {
+      if (name === 'Link') active |= FORMAT_LINK;
+      // A new []() has no URL node yet. Protect the insertion point left by Mod-k.
+      if (empty) {
+        const marks = node.node.getChildren('LinkMark');
+        if (marks.length === 4 && from >= marks[2].to && from <= marks[3].from) protectedText = true;
+      }
+    } else if (protectedNodes.has(name) && (
+      (from < node.to && to > node.from) ||
+      // Lezer excludes the URL delimiters and the newline after indented code.
+      // At either boundary an insertion would still change the destination or code.
+      (empty && (name === 'URL' || name === 'CodeBlock') && node.from <= from && from <= node.to)
+    )) {
       protectedText = true;
     } else if (!empty && prefixMarks.has(name)) {
       const number = state.doc.lineAt(node.from).number;

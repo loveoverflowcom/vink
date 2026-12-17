@@ -217,6 +217,20 @@ try {
     assert.equal(emphasis(text, start, end).applied, false, 'leave ambiguous or protected syntax intact');
   }
 
+  // Both edges of a destination are still inside its delimiters.
+  for (const kind of ['bold', 'italic']) {
+    for (const link of ['[x](https://vink.vn)', '<https://vink.vn>', 'mưa <img src="https://vink.vn">']) {
+      for (const at of [link.indexOf('https:'), link.indexOf('.vn') + 3]) {
+        assert.equal(emphasis(link, at, at, kind).applied, false, `${kind} at ${at} in ${link}`);
+      }
+    }
+    assert.equal(emphasis('[x]()', 4, 4, kind).applied, false);
+    assert.equal(emphasis('![x]()', 5, 5, kind).applied, false);
+    assert.equal(emphasis('[x][ref]', 5, 5, kind).applied, false);
+    assert.equal(emphasis('    mã', 6, 6, kind).applied, false);
+  }
+  assert.equal(emphasis('[x](https://vink.vn)', 1, 2).source, '[**x**](https://vink.vn)');
+
   // Duplicate heading labels keep distinct offsets; fences/escaped/HTML are excluded.
   const docSource = [
     '# Tên đầu',
