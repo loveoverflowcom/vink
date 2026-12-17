@@ -1569,7 +1569,8 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelectorAll('.vk-collections__choice').length === 20", 'restart returns to the first authorized owner page');
 
   const empty = await documentAt(base, detailHref(corpus[0]));
-  check(empty.status === 200 && empty.html.includes('0 tác phẩm'), 'approved empty collection is a true 200 with count zero');
+  check(empty.status === 200 && empty.html.includes('0 tác phẩm') &&
+    empty.html.includes('data-illustration="collections"'), 'approved empty collection has count zero and artwork in SSR');
   const profilePath = '/api/v1/authors/' + handle + '/collections';
   const head = await accepted(guest, profilePath);
   const tail = await accepted(guest, profilePath + '?cursor=' + encodeURIComponent(head.next_cursor));

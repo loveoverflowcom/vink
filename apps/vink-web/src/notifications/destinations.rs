@@ -8,7 +8,7 @@ use super::inbox::{BackButton, Loading};
 use super::{Notifications, PageAccess};
 use crate::account::Session;
 use crate::contract::ApiError;
-use crate::ui::empty_state::{EmptyState, ExploreRecovery, ReadFailure};
+use crate::ui::empty_state::{EmptyArtwork, EmptyState, ExploreRecovery, ReadFailure};
 
 #[component]
 pub(crate) fn CommentDecisionPage() -> impl IntoView {
@@ -369,7 +369,7 @@ fn EndorserList(
             // A settled empty list is one state, not a "0 người" count above an empty message.
             if page.items.is_empty() && page.next_cursor.is_none() {
                 return view! {
-                    <EmptyState compact hook="vk-notif-endorsers-empty" icon=IconName::PenFlight message="Chưa có lượt Thấm nào." />
+                    <EmptyState compact hook="vk-notif-endorsers-empty" artwork=EmptyArtwork::Endorsers message="Chưa có lượt Thấm nào." />
                 }.into_any();
             }
             let title = title.get();

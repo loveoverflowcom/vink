@@ -7430,7 +7430,7 @@ async function discussionReadingAndWrites(page) {
         && getComputedStyle(empty).backgroundColor === 'rgba(0, 0, 0, 0)'
         && text.getAttribute('role') === 'status' && heading.textContent === 'Chưa có nhận xét công khai'
         && text.querySelector('.vk-empty-state__message').textContent === 'Hãy mở đầu cuộc trò chuyện.'
-        && empty.querySelector('.vk-discussion-empty__mark[aria-hidden="true"]')?.children.length === 2
+        && !!empty.querySelector('svg[data-illustration=discussion][aria-hidden="true"]')
         && !empty.querySelector('button, a')
         && Math.abs((box.left + box.right) / 2 - center) <= 1
         && Math.abs((title.left + title.right) / 2 - center) <= 1

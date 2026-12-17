@@ -743,7 +743,7 @@ fn RelationshipResults(
                             view! {
                                 <div class=r"vk-state-slot [&_.vk-empty-state\_\_title]:font-vk-ui">
                                     <EmptyState id="relationship-empty" hook="vk-rel-empty"
-                                        artwork=EmptyArtwork::NoResults heading=HeadingLevel::H2 title />
+                                        artwork=EmptyArtwork::Following heading=HeadingLevel::H2 title />
                                 </div>
                             }.into_any()
                         }

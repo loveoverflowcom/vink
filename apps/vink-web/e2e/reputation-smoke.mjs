@@ -661,6 +661,8 @@ async function shortBoards(page, base, check) {
             new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`);
           if (entries.length) await checkBoardEnd(page, check, [board, calendar, width, theme].join('/'));
         }
+        check(await page.eval("!!document.querySelector('.vk-rep-board [data-illustration=ranking][aria-hidden=true]')") === !entries.length,
+          'only a terminal empty board shows the laurel');
         check(requests === before + 1, 'no append without a cursor');
       }
     }

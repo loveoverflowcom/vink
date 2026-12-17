@@ -173,6 +173,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
       const page = group.parentElement.getBoundingClientRect(), style = getComputedStyle(main);
       const bottom = Math.min(innerHeight, main.getBoundingClientRect().bottom - parseFloat(style.paddingBottom));
       return !document.querySelector('.vk-notif-endorser-total') && !document.querySelector('.vk-notif-endorsers')
+        && group.querySelector('svg[data-illustration=endorsers][aria-hidden=true]')
         && group.textContent.includes('Chưa có lượt Thấm nào.') && !group.classList.contains('vk-empty-state--compact')
         && Math.abs((g.left + g.right) / 2 - (page.left + page.right) / 2) <= 1
         && Math.abs((g.top + g.bottom) / 2 - (head.bottom + bottom) / 2) <= 8

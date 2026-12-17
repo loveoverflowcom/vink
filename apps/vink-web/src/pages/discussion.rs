@@ -30,7 +30,7 @@ use crate::endorsement_state::page_targets;
 use crate::endorsement_state::public_targets;
 use crate::ui::{
     adapters,
-    empty_state::EmptyState,
+    empty_state::{EmptyArtwork, EmptyState},
     patterns::{
         DiscussionThread, FeedbackComposer, FeedbackIntent, OwnRemoveAction, RemoveConfirmation,
     },
@@ -1046,12 +1046,7 @@ fn DiscussionLoaded(
             </Show>
             <Show when=move || shows_empty(&state.read())>
                 <EmptyState compact=true hook="vk-discussion-empty" announce=true
-                    mark=Box::new(|| view! {
-                        <span class="vk-discussion-empty__mark" aria-hidden="true">
-                            <Icon name=IconName::ChatBubbleOutline />
-                            <Icon name=IconName::ChatBubbleOutline />
-                        </span>
-                    }.into_any())
+                    artwork=EmptyArtwork::Discussion
                     title="Chưa có nhận xét công khai"
                     message=Signal::derive(move || {
                         if !read_only && controller.read().settings.comments_open {

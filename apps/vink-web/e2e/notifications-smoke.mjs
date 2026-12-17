@@ -312,6 +312,8 @@ async function captureInboxCases(page, args, { state, trace }) {
       const readDom = `(${inboxObservation.toString()})()`;
       await page.waitFor(`JSON.stringify(${readDom}) === ${JSON.stringify(JSON.stringify(expected))}`, `${name} inbox and count`);
       const observed = await page.eval(readDom);
+      assert.equal(await page.eval("!!document.querySelector('main .vk-notif-empty > svg[data-illustration=inbox][aria-hidden=true]')"), empty);
+      assert.ok(await page.eval("!document.querySelector('.vk-notif-device, #device-push-switch')"));
       const list = trace.find(event => event.path === inbox);
       const counts = trace.filter(event => event.path === countPath);
       assert.ok(trace.every(event => event.scopeMatches));

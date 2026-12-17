@@ -12,7 +12,10 @@ use crate::{
     api,
     contract::{ApiError, SavedWorkRow, SavedWorkState, SavedWorksPage},
     read_lifecycle::{Intent, PageChain, ReadOwner, ReadTicket},
-    ui::{adapters::author_name, empty_state::EmptyState},
+    ui::{
+        adapters::author_name,
+        empty_state::{EmptyArtwork, EmptyState},
+    },
 };
 
 use super::VerifiedOwner;
@@ -471,7 +474,7 @@ pub(in crate::pages::saved_profile) fn SavedList(
             </div>
         </Show>
         <Show when=move || empty.get()>
-            <EmptyState compact=true icon=IconName::BookmarkBorder title="Bạn chưa lưu bài nào."
+            <EmptyState region=true artwork=EmptyArtwork::Saved title="Bạn chưa lưu bài nào."
                 title_id="saved-empty-heading" message="Bấm Lưu ở cuối một tác phẩm để đọc lại sau ở đây.">
                 <a class=ButtonVariant::Tonal.classes() href="/">"Khám phá tác phẩm"</a>
             </EmptyState>

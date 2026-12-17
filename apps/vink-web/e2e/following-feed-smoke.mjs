@@ -138,7 +138,8 @@ async function noFollowsLayout(page, check, textContrast) {
         within(action.querySelector('.vk-ui-button__label'), action) &&
         !${q(HEADING)}.getClientRects().length &&
         style.backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(panel).boxShadow === 'none' &&
-        panel.querySelectorAll('svg[aria-hidden="true"]').length === 2,
+        !!panel.querySelector('svg[data-illustration=following][aria-hidden=true]') &&
+        !!action.querySelector('svg[data-icon=search][aria-hidden=true]'),
     };
   })()`;
   for (const width of [320, 390, 834]) {

@@ -12,6 +12,7 @@ const ownFollowing = '/api/v1/me/relationships/following';
 const sessionCookie = '__Host-vink_session';
 const ownProfile = (p) => p.eval("fetch('/api/v1/me/profile').then(r => r.json())");
 
+const relationshipArtwork = '#relationship-empty svg[data-illustration=following][aria-hidden=true]';
 const privateState = '#relationship-private';
 const privateBack = privateState + ' a';
 const privateHeading = 'relationship-title';
@@ -341,8 +342,7 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
       const heading = ${q('#relationship-title')};
       const directions = ${q('.vk-rel-directions')};
       const current = directions.querySelector('[aria-current=page]');
-      const artwork = ${q('#relationship-empty img')};
-      if (artwork) await artwork.decode();
+      const artwork = ${q(relationshipArtwork)};
       scrollTo({top: 0, behavior: 'instant'});
       await document.fonts.ready;
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -394,7 +394,8 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
           header.querySelector('.vk-author-seal').getBoundingClientRect().left) <= 1,
         indicator: selected.backgroundColor !== getComputedStyle(header).backgroundColor &&
           selected.borderTopWidth === '0px' && selected.boxShadow === 'none',
-        centered: !artwork || (artwork.alt === '' && artwork.naturalWidth === 512 && slot && empty &&
+        centered: !artwork || (artwork.getAttribute('focusable') === 'false' &&
+          artwork.getBoundingClientRect().width > 0 && slot && empty &&
           Math.abs(slot.top + slot.bottom - empty.top - empty.bottom) <= 2),
       };
     })()`);
@@ -411,7 +412,7 @@ async function relationshipR6Layouts(page, base, handle, {check, chooseAppearanc
   try {
     const states = [
       ['populated', 'followers', '.vk-rel-item a'],
-      ['empty', 'following', '#relationship-empty img'],
+      ['empty', 'following', relationshipArtwork],
     ];
     for (const theme of ['light', 'dark']) {
       await chooseAppearance(page, 'theme', theme);
@@ -593,7 +594,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
       await guest.key('Enter', 0, {settle: false});
       // Earlier Follow assertions deactivate all fixture edges before running this recovery.
       await guest.waitFor(`document.readyState === 'complete' && location.href === ${JSON.stringify(base + firstPage)} &&
-        ${q('#relationship-empty img')} && ${q('#relationship-count')}?.textContent === '0' &&
+        ${q(relationshipArtwork)} && ${q('#relationship-count')}?.textContent === '0' &&
         ${q('link[rel=canonical]')}?.href === ${JSON.stringify(base + firstPage)} &&
         !${q('#rel-first-page')}`, 'native Restart opens the canonical empty first page and drops the cursor');
       check(await guest.eval("!document.documentElement.dataset.hydrated"),
@@ -1480,7 +1481,7 @@ export async function authorFollows(page, other, { base, openPage, check, holdAn
     await guest.goto(base + nextHref);
     await guest.waitFor(q('#rel-first-page'), 'empty continuation is recoverable at its real cursor URL');
     check(await guest.eval(`${q('#relationship-empty')}.textContent.trim() === 'Trang này không còn người nào.' &&
-      !${q('#relationship-empty img')} && ${q('#relationship-count')}?.textContent === '12'`),
+      !${q('#relationship-empty img, #relationship-empty svg')} && ${q('#relationship-count')}?.textContent === '12'`),
       'empty continuation preserves the independent total and uses continued-page copy');
     await guest.click('#rel-first-page');
     await guest.waitFor(`location.search === '' && ${q('.vk-rel-item')}`, 'first-page link returns to the populated list');

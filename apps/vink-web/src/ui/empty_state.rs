@@ -10,28 +10,7 @@ mod literary;
 
 use leptos::prelude::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EmptyArtwork {
-    NoResults,
-    NoPublicWorks,
-    NoCollections,
-    /// Desk private first-use only (#259); never a claim about public discovery.
-    FirstDraft,
-}
-
-impl EmptyArtwork {
-    fn render(self) -> AnyView {
-        let src = match self {
-            Self::NoPublicWorks => return literary::Illustration::Works.render(),
-            Self::NoCollections => return literary::Illustration::Collections.render(),
-            Self::NoResults => "/pkg/empty/vink-empty-no-results.webp",
-            Self::FirstDraft => "/pkg/empty/vink-empty-first-draft.webp",
-        };
-        view! {
-            <img class="vk-empty-state__art" src=crate::asset_url(src) alt="" width="512" height="427" decoding="async" />
-        }.into_any()
-    }
-}
+pub use literary::EmptyArtwork;
 
 // Native Tab can leave an already-visible link behind the fixed bottom navigation.
 // Scroll only a focused recovery control that actually intersects that navigation.
@@ -55,14 +34,13 @@ fn reveal_recovery(_event: leptos::ev::FocusEvent) {
     }
 }
 
-/// One decoration (artwork, decorative mark, icon or none), an HTML title/message and real caller-owned actions.
+/// One decoration (artwork, icon or none), an HTML title/message and real caller-owned actions.
 /// `announce` makes the text group (title + message, never the actions) one polite status;
 /// opt in only when the caller has no other result announcement.
 #[component]
 pub fn EmptyState(
     #[prop(optional)] artwork: Option<EmptyArtwork>,
     #[prop(optional)] icon: Option<vink_ui::IconName>,
-    #[prop(optional)] mark: Option<Children>,
     #[prop(default = vink_ui::HeadingLevel::H3)] heading: vink_ui::HeadingLevel,
     #[prop(optional)] title: Option<&'static str>,
     /// A named page heading can also receive focus from the route's navigation owner.
@@ -73,7 +51,7 @@ pub fn EmptyState(
     /// Announce a failed read immediately, keeping retry outside the live region.
     #[prop(optional)]
     alert: bool,
-    /// Region-local state in normal flow: smaller decoration and rhythm, no artwork.
+    /// Region-local state in normal flow: smaller decoration and rhythm.
     #[prop(optional)]
     compact: bool,
     /// Region-local state in normal flow that may carry artwork with its own breathing room;
@@ -86,10 +64,6 @@ pub fn EmptyState(
     #[prop(optional)] hook: Option<&'static str>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
-    debug_assert!(
-        !(compact && artwork.is_some()),
-        "compact Empty States carry an icon or no decoration"
-    );
     debug_assert!(
         !(compact && region),
         "a region Empty State is the in-flow variant with artwork, not a compact one"
@@ -107,8 +81,6 @@ pub fn EmptyState(
     };
     let decoration = if let Some(artwork) = artwork {
         Some(artwork.render())
-    } else if let Some(mark) = mark {
-        Some(mark())
     } else {
         icon.map(|name| {
             view! {
@@ -233,6 +205,26 @@ mod tests {
             "{out}"
         );
         assert_eq!(out.matches("role=\"status\"").count(), 1, "{out}");
+    }
+
+    #[test]
+    fn compact_artwork_is_decorative_and_keeps_the_message_in_html() {
+        for artwork in [EmptyArtwork::Discussion, EmptyArtwork::FirstDraft] {
+            let out = html(|| {
+                view! { <EmptyState compact=true artwork message="Chưa có bài." /> }.into_any()
+            });
+            assert_eq!(out.matches("Chưa có bài.").count(), 1);
+            assert!(!out.contains("vk-empty-state__icon") && !out.contains("role="));
+            if artwork == EmptyArtwork::FirstDraft {
+                assert!(out.contains("vink-empty-first-draft.webp") && out.contains("alt=\"\""));
+                assert!(!out.contains("<svg"));
+            } else {
+                assert!(
+                    out.contains("aria-hidden=\"true\"") && out.contains("focusable=\"false\"")
+                );
+                assert!(!out.contains("<img"));
+            }
+        }
     }
 
     #[test]

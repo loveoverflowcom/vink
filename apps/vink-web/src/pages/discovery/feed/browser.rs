@@ -521,7 +521,7 @@ pub(super) fn ActiveFeed(
                     view! { <NoFollows /> }.into_any(),
                 Phase::Ready { has_following: true } if ids.with(Vec::is_empty) => view! {
                     <div data-feed-state="no-works">
-                        <EmptyState artwork=EmptyArtwork::NoResults announce=true
+                        <EmptyState artwork=EmptyArtwork::NoPublicWorks announce=true
                             message="Chưa có tác phẩm từ các tác giả bạn theo dõi." />
                     </div>
                 }.into_any(),
@@ -584,7 +584,7 @@ pub(super) fn ActiveFeed(
 fn NoFollows() -> impl IntoView {
     view! {
         <div class="vk-feed-no-follows" data-feed-state="no-follows">
-            <span class="vk-empty-state__icon"><Icon name=IconName::PersonOutline /></span>
+            {EmptyArtwork::Following.render()}
             <Heading id="following-feed-empty-heading" level=HeadingLevel::H2
                 role=vink_ui::TypeRole::Title attr:tabindex="-1" attr:data-explore-restore-heading="">
                 "Bạn chưa theo dõi tác giả nào."

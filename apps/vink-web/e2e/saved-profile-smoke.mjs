@@ -85,7 +85,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
     await release();
     await page.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:frozen.identifier});
     await page.send('Emulation.setTimezoneOverride',{timezoneId:''});
-    const resumeRecent = await fabricate(page, 'GET', '/api/v1/me/recent-reads', 503,
+    await libraryStates(page, check, base);
+    const resumeRecent = await fabricate(page, 'GET', RECENT, 503,
       { error: {code:'dependency_unavailable', message:'test fixture'} });
     await page.goto(base + '/me');
     const section = 'section[aria-labelledby="recent-heading"]';
@@ -106,6 +107,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
         new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       check(await page.eval('document.scrollingElement.scrollWidth <= innerWidth + 1'),
         `#1117 library fits ${width}px at ${scale}%`);
+      if (scale === 100) check(await page.eval(headingFacts(width >= 760 ? 17 : 16)),
+        `#1152 AC-01 both H2 are ${width >= 760 ? 17 : 16}px at ${width}px with data`);
       if (scale === 100) await page.capture(`account-library-${width}-${theme}`, {
         boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
       });
@@ -177,7 +180,152 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
   deletes.close();
   await page.waitFor(`${q('#saved-empty-heading')} && document.activeElement === ${q('#saved-empty-heading')}`,
     '#389 when the final focused row disappears, focus goes to the empty heading');
+  check(await page.eval("!!document.querySelector('svg[data-illustration=saved][aria-hidden=true]')"),
+    'the last unsave reveals the illustrated empty list');
   return { path, publicPath, legacy };
+}
+
+const RECENT = '/api/v1/me/recent-reads';
+const SECTIONS = { recent: 'section[aria-labelledby="recent-heading"]', saved: 'section[aria-labelledby="saved-preview-heading"]' };
+const EMPTY = { recent: ['#recent-empty', 'Bạn chưa đọc bài nào gần đây.', 'recent'],
+  saved: ['#saved-preview-empty', 'Bạn chưa lưu bài nào.', 'bookmark'] };
+
+// Both H2 keep their level and focus target; only the size changes (#1152).
+const headingFacts = px => `[...document.querySelectorAll('#recent-heading, #saved-preview-heading')].length === 2 &&
+  [...document.querySelectorAll('#recent-heading, #saved-preview-heading')].every(h => h.tagName === 'H2'
+    && h.getAttribute('tabindex') === '-1' && Math.abs(parseFloat(getComputedStyle(h).fontSize) - ${px}) < 0.1
+    && h.scrollHeight <= h.clientHeight + 1)`;
+
+// One state per section: the empty mark exists only for a successful empty read.
+const sectionState = key => `(() => {
+  const section = document.querySelector('${SECTIONS[key]}');
+  const empty = section?.querySelector('.vk-library-empty');
+  const svg = empty?.querySelector('svg');
+  const box = svg?.getBoundingClientRect();
+  const message = empty?.querySelector('.vk-empty-state__message');
+  return section && {
+    pending: !!section.querySelector('.vk-pending-read') && !section.querySelector('ul, [role=alert]'),
+    error: !!section.querySelector('[role=alert]') && !!section.querySelector('#${key === 'recent' ? 'recent-retry' : 'preview-retry'}'),
+    list: !!section.querySelector('ul.vk-library-list'),
+    empty: !!empty && empty.matches('${EMPTY[key][0]}'),
+    svg: !!svg && svg.getAttribute('aria-hidden') === 'true' && svg.dataset.illustration === '${EMPTY[key][2]}'
+      && box.width >= 32 && box.width <= 40 && box.height >= 32 && box.height <= 40,
+    message: message?.textContent === '${EMPTY[key][1]}' && Math.abs(parseFloat(getComputedStyle(message).fontSize) - 14) < 0.1,
+    once: section.textContent.split('${EMPTY[key][1]}').length - 1,
+    quiet: !!empty && !empty.querySelector('h1,h2,h3,h4,[role],[aria-live]') && !!empty.querySelector(':scope > svg[aria-hidden=true][focusable=false]'),
+    more: !!section.querySelector('#saved-profile-link'),
+  };
+})()`;
+
+async function libraryRoutes(page) {
+  const mode = { recent: 'hold', saved: 'hold' };
+  const held = [];
+  const paths = { recent: RECENT, saved: LIST };
+  const answer = (requestId, key) => {
+    const m = mode[key];
+    if (m === 'pass') return page.send('Fetch.continueRequest', { requestId }).catch(() => {});
+    const [status, body] = m === 'empty' ? [200, key === 'saved' ? { items: [], next_cursor: null } : { items: [] }]
+      : [503, { error: { code: 'dependency_unavailable', message: 'test fixture' } }];
+    return page.send('Fetch.fulfillRequest', { requestId, responseCode: status,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Cache-Control', value: 'private, no-store' }],
+      body: Buffer.from(JSON.stringify(body)).toString('base64') }).catch(() => {});
+  };
+  const listener = message => {
+    if (message.sessionId !== page.sessionId || message.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = message.params;
+    const url = new URL(request.url);
+    const key = request.method === 'GET' ? Object.keys(paths).find(k => url.pathname === paths[k]) : null;
+    if (!key) return void page.send('Fetch.continueRequest', { requestId }).catch(() => {});
+    if (mode[key] === 'hold') held.push([requestId, key]);
+    else answer(requestId, key);
+  };
+  page.cdp.listeners.push(listener);
+  await page.send('Fetch.enable', { patterns: Object.values(paths).map(p => ({ urlPattern: `*${p}*`, requestStage: 'Request' })) });
+  return { mode,
+    async release() { for (const [id, key] of held.splice(0)) await answer(id, key); },
+    async close() {
+      Object.assign(mode, { recent: 'pass', saved: 'pass' });
+      await this.release();
+      page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+      await page.send('Fetch.disable');
+    } };
+}
+
+// #1152 AC-02: loading, error → retry, each section empty alone, both empty, with captures.
+async function libraryStates(page, check, base) {
+  const routes = await libraryRoutes(page);
+  const state = key => page.eval(sectionState(key));
+  const settle = () => page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  try {
+    await page.viewport(390, 844);
+    await page.goto(base + '/me');
+    await page.waitFor(`document.querySelectorAll('.vk-library .vk-pending-read').length === 2`, '#1152 both sections loading');
+    const loading = [await state('recent'), await state('saved')];
+    check(loading.every(s => s.pending && !s.empty && !s.svg && !s.error && !s.list),
+      '#1152 AC-02 loading keeps each heading and shows no empty mark ' + JSON.stringify(loading));
+    Object.assign(routes.mode, { recent: 'error', saved: 'error' });
+    await routes.release();
+    await page.waitFor(`${q('#recent-retry')} && ${q('#preview-retry')}`, '#1152 both sections fail independently');
+    const failed = [await state('recent'), await state('saved')];
+    check(failed.every(s => s.error && !s.empty && !s.svg), '#1152 AC-02 a failed read offers Thử lại and no empty mark');
+    Object.assign(routes.mode, { recent: 'empty', saved: 'empty' });
+    await page.click('#recent-retry');
+    await page.waitFor(q(EMPTY.recent[0]), '#1152 retry reaches the empty Recent state');
+    check((await state('saved')).error, '#1152 AC-02 retrying Recent leaves Saved failed');
+    await page.click('#preview-retry');
+    await page.waitFor(q(EMPTY.saved[0]), '#1152 retry reaches the empty Saved state');
+    for (const [width, height, theme] of [
+      [360, 800, 'light'], [360, 800, 'dark'], [390, 844, 'light'], [390, 844, 'dark'],
+      [1280, 900, 'light'], [1280, 900, 'dark'],
+    ]) {
+      await page.viewport(width, height);
+      await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
+      await settle();
+      const both = [await state('recent'), await state('saved')];
+      check(both.every(s => s.empty && s.svg && s.message && s.once === 1 && s.quiet && !s.list && !s.more)
+        && await page.eval(headingFacts(width >= 760 ? 17 : 16)),
+        `#1152 AC-01/02 both empty at ${width}px ${theme}: 32–40px hidden mark, one 14px sentence ` + JSON.stringify(both));
+      await page.capture(`account-library-empty-${width}-${theme}`, { scenario: '#1152', boundary: 'Chrome-CDP-fixture-empty',
+        requestedScene: { width, height, scale: 100, theme },
+        requiredTargets: ['#recent-empty', '#saved-preview-empty'] });
+    }
+    const { nodes } = await page.send('Accessibility.getFullAXTree');
+    const occurrences = (role, name) => nodes.filter(n => !n.ignored && n.role?.value === role && n.name?.value === name).length;
+    for (const [key, heading] of [['recent', 'Đọc gần đây'], ['saved', 'Đã lưu']]) {
+      check(occurrences('heading', heading) === 1 && occurrences('StaticText', EMPTY[key][1]) === 1,
+        '#1152 Chrome AX exposes one heading and one empty sentence for ' + key);
+    }
+    // 200% text on the narrowest page: headings and sentences wrap without clipping or overflow.
+    await page.viewport(320, 900);
+    await page.eval(`document.documentElement.dataset.theme = 'light'; document.documentElement.style.fontSize = '200%'`);
+    await settle();
+    check(await page.eval(`document.scrollingElement.scrollWidth <= innerWidth + 1 &&
+      [...document.querySelectorAll('#recent-heading, #saved-preview-heading, .vk-library-empty .vk-empty-state__message')]
+        .every(n => n.scrollHeight <= n.clientHeight + 1 && n.getBoundingClientRect().right <= innerWidth + 1)`),
+      '#1152 AC-01 empty sections fit 320px at 200% text');
+    await page.capture('account-library-empty-320-light-200', { scenario: '#1152', boundary: 'Chrome-CDP-fixture-empty',
+      requestedScene: { width: 320, height: 900, scale: 200, theme: 'light' },
+      requiredTargets: ['#recent-empty', '#saved-preview-empty'] });
+    await page.eval(`document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme`);
+    await page.viewport(390, 844);
+    // Each section empty alone: the other keeps its real rows, and only Saved with rows has Xem tất cả.
+    Object.assign(routes.mode, { recent: 'empty', saved: 'pass' });
+    await page.goto(base + '/me');
+    await page.waitFor(`${q(EMPTY.recent[0])} && ${q('#saved-preview')}`, '#1152 only Recent empty');
+    const recentOnly = [await state('recent'), await state('saved')];
+    check(recentOnly[0].empty && recentOnly[0].svg && !recentOnly[1].empty && recentOnly[1].list && recentOnly[1].more,
+      '#1152 AC-02 Recent empty alone keeps Saved rows and Xem tất cả');
+    Object.assign(routes.mode, { recent: 'pass', saved: 'empty' });
+    await page.goto(base + '/me');
+    await page.waitFor(`${q(EMPTY.saved[0])} && ${q('#recent-works')}`, '#1152 only Saved empty');
+    const savedOnly = [await state('recent'), await state('saved')];
+    check(!savedOnly[0].empty && savedOnly[0].list && savedOnly[1].empty && savedOnly[1].svg && !savedOnly[1].more,
+      '#1152 AC-02 Saved empty alone keeps Recent rows and hides Xem tất cả');
+  } finally {
+    await page.eval(`document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme`).catch(() => {});
+    await routes.close();
+    await page.viewport(1024, 900);
+  }
 }
 
 async function geometry(page, check) {
@@ -301,6 +449,10 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     await stale.finish(false, true);
     check(await watcher.eval(`!${q(open)} && !${q('#saved-list')} && !${q('#profile-modes')}`),
       '#389 old response cannot render after logout and replacement with another real session');
+    await watcher.goto(base + '/me');
+    await watcher.waitFor(q('#preview-open-' + WORK), '#1152 the replacement account sees its own saved work');
+    check(await watcher.eval(`!${q('#saved-preview-empty')} && !!${q('#saved-profile-link')}`),
+      '#1152 a populated account never inherits the empty Saved illustration');
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', {browserContextId});
   }
