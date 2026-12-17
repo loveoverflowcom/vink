@@ -9,8 +9,8 @@ hỗ trợ. Câu mô tả, tiêu đề và thao tác vẫn là HTML. Lỗi, yêu
 khả dụng giữ cách trình bày riêng.
 
 - SVG lớn rộng tối đa 160 px, dưới 760 px còn 128 px. Vùng `region` giữ hình lớn trong luồng
-  của mục, kể cả Đã lưu, chi tiết bộ sưu tập rỗng và bảng xếp hạng.
-- Vùng `compact` như Nhận xét, hộp thoại và hộp thư thu gọn dùng SVG tối đa 96 px.
+  của mục, kể cả Đã lưu, chi tiết bộ sưu tập rỗng, bảng xếp hạng và Nhận xét.
+- Vùng `compact` như hộp thoại và hộp thư thu gọn dùng SVG tối đa 96 px.
   Hai hàng xem trước ở [Tài khoản](../domains/accounts/personal-library.md) dùng khung vuông 40 px.
 - Khi danh sách chỉ hết trang, giữ điều hướng phân trang. Chi tiết bộ sưu tập chỉ hiện hình khi
   trang đầu không còn cursor tiếp, không có dòng và số tác phẩm đọc được bằng 0.

@@ -87,7 +87,7 @@ LayoutSpec r2, UX-01/02, chọn trong phạm vi triển khai. Mốc so sánh là
 ~~~text
 Screen #reader
   #reader-return → #reader-freshness khi có thông báo
-  #reader-header → Bản công khai → H1 → WorkByline
+  #reader-header → H1 → WorkByline
   Thẻ tác phẩm khi có → .vk-document → đánh giá và thảo luận
 Screen #explore
   #explore-heading → thương hiệu, H1, mô tả

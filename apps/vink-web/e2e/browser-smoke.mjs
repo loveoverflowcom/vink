@@ -2216,7 +2216,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
     'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
-    reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-work-byline', '#reader-header .vk-ui-type-caption', '.vk-reader .vk-document[data-format="markdown"] p'],
+    reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-ui-byline__name', '#reader-header .vk-work-byline__date', '.vk-reader .vk-document[data-format="markdown"] p'],
     me: ['#account-settings-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
   const pairs = await page.eval(`(() => {
@@ -7425,7 +7425,8 @@ async function discussionReadingAndWrites(page) {
       if (!heading) return false;
       range.selectNodeContents(heading);
       const title = range.getBoundingClientRect(), center = (region.left + region.right) / 2;
-      return region.width > 0 && empty.classList.contains('vk-empty-state--compact')
+      return region.width > 0 && empty.classList.contains('vk-empty-state--region')
+        && Math.abs(empty.querySelector('svg').getBoundingClientRect().width - (innerWidth < 760 ? 128 : 160)) <= 1
         && getComputedStyle(empty).backgroundColor === 'rgba(0, 0, 0, 0)'
         && text.getAttribute('role') === 'status' && heading.textContent === 'Chưa có nhận xét công khai'
         && text.querySelector('.vk-empty-state__message').textContent === 'Hãy mở đầu cuộc trò chuyện.'
@@ -7434,7 +7435,7 @@ async function discussionReadingAndWrites(page) {
         && Math.abs((box.left + box.right) / 2 - center) <= 1
         && Math.abs((title.left + title.right) / 2 - center) <= 1
         && !getComputedStyle(document.querySelector('.vk-main')).display.includes('flex');
-    })()`), '#558 empty discussion is a compact, cardless group centred in its own region without stretching the Reader');
+    })()`), '#558 empty discussion is a cardless region group with full-size artwork, centred in its own region without stretching the Reader');
     await page.eval("document.querySelector('.vk-discussion-empty').scrollIntoView({block:'center'})");
     await page.capture('849-public-empty-open', {target:'.vk-discussion-empty', boundary:'intercepted-public-discussion'});
 

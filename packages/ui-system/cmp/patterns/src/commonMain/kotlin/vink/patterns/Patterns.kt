@@ -85,7 +85,7 @@ fun ReaderHeader(title: String, author: Author, narrow: Boolean) {
         VinkHeading(title, HeadingLevel.H1, role = if (narrow) TypeRole.Headline else TypeRole.Display)
         VinkAuthorByline(
             author.name, author.key, size = AvatarSize.Reader, narrow = narrow,
-            meta = listOf("${date(author.publishedAt)} (UTC)", "Bản công khai"),
+            meta = listOf("${date(author.publishedAt)} (UTC)"),
         )
     }
 }

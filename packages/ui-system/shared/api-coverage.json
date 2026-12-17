@@ -1008,7 +1008,7 @@
       {
         "owner": "apps/vink-web/src/pages/discussion/compact.rs",
         "reason": "Bố cục luồng, nháp, phản hồi và trạng thái theo quyền.",
-        "families": ".vk-comment-cancel .vk-comment-editor .vk-comment-format .vk-comment-hint .vk-comment-native .vk-comment-toolbar .vk-compact-field"
+        "families": ".vk-comment-cancel .vk-comment-editor .vk-comment-format .vk-comment-native .vk-comment-toolbar .vk-compact-field"
       },
       {
         "owner": "apps/vink-web/src/pages/endorsement.rs",

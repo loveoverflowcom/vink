@@ -81,6 +81,18 @@ impl Markdown {
         }
     }
 
+    /// Remove the work's title when it is the opening block and return its stable anchor.
+    /// The source and every other heading anchor stay as authored.
+    pub(super) fn take_leading_title(&mut self) -> Option<String> {
+        let Some(Node::Group(Element::Title(index), _)) = self.nodes.first() else {
+            return None;
+        };
+        let anchor = heading_id(*index);
+        self.nodes.remove(0);
+        self.has_h1 = false;
+        Some(anchor)
+    }
+
     pub(super) fn description(&self) -> String {
         description(&self.nodes).unwrap_or_default()
     }

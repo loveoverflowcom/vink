@@ -368,7 +368,7 @@ hành thật, trình đọc màn hình thật, Safari/Firefox.
 
 ## 849. Ô soạn filled tonal và danh sách công khai rỗng
 
-[#976](#976-ô-soạn-gạch-chân-và-phân-tầng-nhận-xét) thay bề mặt tonal của ô soạn; trạng thái công khai rỗng vẫn theo bảng dưới.
+[#976](#976-ô-soạn-gạch-chân-và-phân-tầng-nhận-xét) thay bề mặt tonal của ô soạn. Trạng thái công khai rỗng giữ điều kiện và chữ theo bảng dưới; hình hiện hành là hai tách trà.
 
 [Issue #849](https://github.com/loveoverflowcom/vink/issues/849) ghi hướng đã chọn ngày
 05/12/2026 và hai quan sát từ ảnh crop. Bố cục dưới đây là bảng trạng thái của revision
@@ -381,7 +381,7 @@ này. Kích thước, theme và SHA của ảnh crop chưa được xác định
     Lý do chặn gửi, lỗi định dạng và biên nhận ở luồng đọc
   Bạn đã gửi (khi có tier riêng)
   Công khai (khi có tier riêng)
-    Danh sách hoặc EmptyState → hai bóng thoại → tiêu đề → lời mời tùy quyền đọc/viết
+    Danh sách hoặc EmptyState → hai tách trà → tiêu đề → lời mời tùy quyền đọc/viết
   Luồng trả lời → đích trả lời → cùng mặt tonal
 ```
 
@@ -390,7 +390,7 @@ này. Kích thước, theme và SHA của ảnh crop chưa được xác định
 | Nghỉ | Một nền `--vk-surface-container`. Gợi ý “Chia sẻ cảm nhận…” hoặc “Viết phản hồi…”, nhãn HTML còn trong cây trợ năng. Aa và Gửi dạng icon nằm cùng hàng, nút rộng và cao ít nhất 48 CSS px. |
 | Focus bằng chuột/chạm | Nền `--vk-surface-container-high`, caret do trình duyệt/editor vẽ. Nội dung mở ít nhất ba dòng khi đủ chiều cao, hai dòng khi viewport thấp. Viền focus dành cho bàn phím và forced-colors. |
 | Có chữ / định dạng | Nội dung giữ bề rộng cột, cuộn trong ô khi dài. Aa và một nút Gửi có chữ cùng icon nằm sau ô nhập. Thanh định dạng xuống hàng theo bề rộng. Focus, selection và draft owner tiếp tục do adapter hiện có quản lý. |
-| Công khai rỗng | Hai bóng thoại trang trí ẩn khỏi cây trợ năng, căn giữa cùng tiêu đề “Chưa có nhận xét công khai”. Khi mở và trang cho phép viết, thêm “Hãy mở đầu cuộc trò chuyện.” vào cùng status. Trang chỉ đọc hoặc tác giả đã đóng dùng tiêu đề trung tính. |
+| Công khai rỗng | Hình hai tách trà 160 px (128 px dưới 760 px), cỡ chung với các mục khác, ẩn khỏi cây trợ năng, căn giữa cùng tiêu đề “Chưa có nhận xét công khai”. Khi mở và trang cho phép viết, thêm “Hãy mở đầu cuộc trò chuyện.” vào cùng status. Trang chỉ đọc hoặc tác giả đã đóng dùng tiêu đề trung tính. |
 | Đang tải / lỗi / chưa rõ lần gửi | Dùng skeleton, lý do lỗi và hành động khôi phục hiện có. Một trang công khai có cursor tiếp theo vẫn có phần dữ liệu cần tải. |
 
 `CompactField` và CSS Web sở hữu bố cục root/reply. `FeedbackComposer` nhóm ô nhập và
@@ -411,7 +411,7 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
 ```text
 #feedback-region · h2 Nhận xét (Literata)
   #root-composer · nền surface-container, bo góc
-    nghỉ: ô nhập một dòng, biểu tượng hội thoại khi đủ rộng và “Chia sẻ cảm nhận của bạn…”
+    nghỉ: ô nhập một dòng cao 64px, không biểu tượng, “Chia sẻ cảm nhận của bạn…”
     mở: ô nhập tự tăng đến 8 dòng, viền focus 2px primary
       [Aa] [B · I · Liên kết · ⋯] ………… [Hủy] [Gửi]
       lý do chặn gửi · lỗi định dạng
@@ -427,6 +427,9 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
 - **Ô soạn hiện hành.** Giữ cách mở dần của #976. Nền chung bao cả vùng nhập và hàng thao tác.
   Dùng font UI cho textarea và CodeMirror. Khi ô rỗng nhận focus, giữ gợi ý và chiều cao dòng
   nhập. Chữ dài hoặc xuống dòng mới tăng chiều cao. Forced-colors dùng outline Highlight.
+- **Cân đối ô soạn gốc.** Chủ sản phẩm duyệt 64 px ngày 17/12/2026. Ô cách tiêu đề “Nhận xét” 16 px,
+  lề chữ 20 px, bo góc 16 px, dòng chữ nằm giữa theo chiều dọc. Bấm vào không dời tiêu đề hay dòng
+  chữ; chỉ thêm hàng thao tác bên dưới. Ô trả lời cùng cấu trúc, cao 48 px và lề 12 px vì thuộc nhánh.
 - **Thao tác ô soạn.** Aa mở định dạng. Hủy thu gọn, giữ nháp và editor của cùng phiên,
   không gửi hoặc xóa. Khi đang ghép chữ, chờ IME kết thúc. Gửi mở Auth theo quyền hiện có
   hoặc gửi nội dung hợp lệ. Từ 32rem trở xuống thanh định dạng xuống hàng. Từ 14rem trở

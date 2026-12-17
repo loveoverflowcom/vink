@@ -349,7 +349,6 @@ private fun PublishedArticle(
             modifier = Modifier.fillMaxWidth().testTag("reader-header"),
             verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3),
         ) {
-            VinkText("Bản công khai", role = TypeRole.Caption, tone = TextTone.Muted)
             if (!document.titleInBody) {
                 VinkHeading(
                     text = effectiveTitle,

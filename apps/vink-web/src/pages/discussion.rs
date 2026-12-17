@@ -1045,7 +1045,7 @@ fn DiscussionLoaded(
                 </div>
             </Show>
             <Show when=move || shows_empty(&state.read())>
-                <EmptyState compact=true hook="vk-discussion-empty" announce=true
+                <EmptyState region=true hook="vk-discussion-empty" announce=true
                     artwork=EmptyArtwork::Discussion
                     title="Chưa có nhận xét công khai"
                     message=Signal::derive(move || {

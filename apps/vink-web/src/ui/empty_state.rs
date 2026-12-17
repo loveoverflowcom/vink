@@ -3,9 +3,9 @@
 //! Placement (#558): a full-size state centres itself in the free block space of its owner
 //! (Desk index, Explore, or a page marked `.vk-state-page`, optionally through one
 //! `.vk-state-slot`). A `compact` state belongs to a region that stays in normal flow
-//! (discussion, a dialog, a profile list) and never turns `.vk-main` into a flex column.
+//! (a dialog, the inbox, a profile list) and never turns `.vk-main` into a flex column.
 //! A `region` state (#587) also stays in its region's normal flow, but keeps the full-size
-//! artwork → sentence group (the public profile's true-empty works region).
+//! artwork → sentence group (the public profile's true-empty works, the Reader's empty discussion).
 mod literary;
 
 use leptos::prelude::*;

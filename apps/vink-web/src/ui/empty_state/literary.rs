@@ -30,7 +30,7 @@ impl EmptyArtwork {
             Self::NoCollections => ("collections", BOOKS, RIBBON),
             Self::Saved => ("saved", JOURNAL, BOOKMARK_RIBBON),
             Self::Inbox => ("inbox", LETTER, SEAL),
-            Self::Discussion => ("discussion", BUBBLES, DOTS),
+            Self::Discussion => ("discussion", TEA_FOR_TWO, QUOTE_AND_HEART),
             Self::Following => ("following", FLIGHT, WING),
             Self::Endorsers => ("endorsers", RIPPLES, INK),
             Self::Ranking => ("ranking", LAUREL, STAR),
@@ -129,15 +129,19 @@ const LETTER: &str = "
 const SEAL: &str = "
     M85 94C65 82 78 71 85 80C93 71 105 82 85 94Z";
 
-const BUBBLES: &str = "
-    M65 76L58 76L39 89L43 72Q32 66 32 55Q32 35 66 35Q91 35 99 50
-    M49 50H81M49 59H61
-    M106 54C152 54 155 87 131 95L135 107L117 99
-    C63 106 54 54 106 54Z M114 39L120 29M124 46L136 42";
-const DOTS: &str = "
-    M91 76a3 3 0 1 0 6 0a3 3 0 1 0 -6 0
-    M104 76a3 3 0 1 0 6 0a3 3 0 1 0 -6 0
-    M117 76a3 3 0 1 0 6 0a3 3 0 1 0 -6 0";
+// Two cups wait on a closed book; the bubble opens with the quotation mark of the brand.
+const TEA_FOR_TWO: &str = "
+    M124 12C98 12 98 41 115 42Q116 46 110 50Q119 49 124 43C150 42 151 12 124 12Z M41 63H75V74C75
+    84 69 89 58 89C47 89 41 84 41 74Z M41 67C31 64 30 80 43 80 M91 63H125V74C125 84 119 89 108
+    89C97 89 91 84 91 74Z M125 67C135 64 136 80 123 80 M47 63Q58 69 69 63M97 63Q108 69 119 63 M53
+    56Q49 51 53 46Q57 41 53 36M63 56Q59 51 63 46Q66 42 64 38 M35 92H132 M40 92Q30 92 30 100.5Q30
+    109 40 109H138 M132 92Q138 92 138 96H41Q36 96 36 100.5Q36 105 41 105H138 M138 96Q134 100.5
+    138 105M47 100.5H96";
+const QUOTE_AND_HEART: &str = "
+    M117 31C112.5 31 112 25 115 22.5Q117 20.8 119.5 20.6Q117.6 22.4 117.6 24.3C121.5 24.6 121 31
+    117 31Z M128 31C123.5 31 123 25 126 22.5Q128 20.8 130.5 20.6Q128.6 22.4 128.6 24.3C132.5 24.6
+    132 31 128 31ZM58 82C50 77 54 71.5 58 75.5C62 71.5 66 77 58 82Z M112 105H121V117L116.5
+    113.5L112 117Z";
 
 // A paper plane leaves the fold of a book.
 const FLIGHT: &str = "

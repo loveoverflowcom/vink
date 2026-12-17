@@ -314,8 +314,17 @@ impl<'a> ReadingDocument<'a> {
         Self { body }
     }
 
+    /// Let the Reader place a leading H1 above the byline, keeping its `muc-N` anchor.
+    /// A title after an opening passage stays at its source position (`title_in_body`).
+    pub(crate) fn take_leading_title(&mut self) -> Option<String> {
+        match &mut self.body {
+            ReadingBody::Default(_) => None,
+            ReadingBody::Markdown(markdown) => markdown.take_leading_title(),
+        }
+    }
+
     /// A Markdown H1 occupies its source position. The enclosing page only supplies a
-    /// separate heading for Default or for a draft that has no H1 yet.
+    /// separate heading for Default, a leading H1 it took out, or a draft without an H1.
     pub(crate) fn title_in_body(&self) -> bool {
         match &self.body {
             ReadingBody::Default(_) => false,
@@ -515,6 +524,44 @@ mod tests {
         assert_eq!(html.matches("Một tên").count(), 1);
         assert!(!html.contains("<blockquote"));
         assert!(html.contains("Phần cuối."));
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn only_a_leading_title_moves_out_of_the_body_with_its_anchor() {
+        use leptos::tachys::view::RenderHtml;
+        let html =
+            |reading: ReadingDocument<'_>| Owner::new().with(|| reading.render("Mưa").to_html());
+        for source in [
+            "# Mưa\n\nThân bài.\n\n## Phần hai",
+            "\n\n# Mưa\n\nThân bài.\n\n## Phần hai",
+            "Mưa\n===\n\nThân bài.\n\n## Phần hai",
+        ] {
+            let document = markdown_document(source);
+            let mut reading = ReadingDocument::new(&document);
+            assert_eq!(reading.take_leading_title().as_deref(), Some("muc-1"));
+            assert!(!reading.title_in_body());
+            assert_eq!(reading.description(), "Thân bài.");
+            assert_eq!(reading.take_leading_title(), None);
+            let html = html(reading);
+            assert!(
+                !html.contains("<h1") && html.contains("id=\"muc-2\""),
+                "{html}"
+            );
+        }
+        for source in [
+            "Lời đề.\n\n# Mưa\n\nThân bài.",
+            "> # Mưa\n\nThân bài.",
+            "## Phần\n\n# Mưa",
+        ] {
+            let document = markdown_document(source);
+            let mut reading = ReadingDocument::new(&document);
+            assert_eq!(reading.take_leading_title(), None, "{source}");
+            assert!(reading.title_in_body());
+            assert_eq!(html(reading).matches("<h1").count(), 1);
+        }
+        let document = default_document("# Mưa\n\nThân bài.");
+        assert_eq!(ReadingDocument::new(&document).take_leading_title(), None);
     }
 
     #[cfg(feature = "ssr")]
