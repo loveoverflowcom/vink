@@ -461,14 +461,14 @@ async fn query_text_reaches_no_row_payload_or_log(pool: PgPool) {
     }
 }
 
-/// Each statement sqlx sends while the future runs.
+/// Number of statements sqlx sends while the future runs.
 #[derive(Clone, Default)]
-struct Statements(Arc<Mutex<Vec<String>>>);
+struct Statements(Arc<Mutex<usize>>);
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Statements {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         if event.metadata().target() == "sqlx::query" {
-            self.0.lock().unwrap().push(String::new());
+            *self.0.lock().unwrap() += 1;
         }
     }
 }
@@ -490,22 +490,22 @@ async fn a_full_or_unflushed_tally_changes_neither_answer_nor_statements(pool: P
         );
     }
     let mut answers = Vec::new();
+    let statements = Statements::default();
+    let dispatch = tracing::Dispatch::new(tracing_subscriber::registry().with(statements.clone()));
     for samples in [&off, &on, &full] {
         let app = sampled(&pool, samples);
-        // Warm the connection's statement cache, then count one request.
-        send_raw_request(&app, "GET", &path, None, &[], Vec::new()).await;
-        let statements = Statements::default();
-        let subscriber = tracing_subscriber::registry().with(statements.clone());
         let (status, headers, body) = async {
-            // Other tests' subscribers come and go in this process; the callsites' cached
-            // interest is rebuilt while this one is the current subscriber, so none stays off.
+            // Warm both the connection and sqlx's lazy tracing callsites under the same
+            // subscriber. A parallel test can first register a callsite with tracing off.
+            send_raw_request(&app, "GET", &path, None, &[], Vec::new()).await;
             tracing::callsite::rebuild_interest_cache();
+            *statements.0.lock().unwrap() = 0;
             send_raw_request(&app, "GET", &path, None, &[], Vec::new()).await
         }
-        .with_subscriber(subscriber)
+        .with_subscriber(dispatch.clone())
         .await;
         assert_eq!(status, StatusCode::OK);
-        answers.push((etag_of(&headers), body, statements.0.lock().unwrap().len()));
+        answers.push((etag_of(&headers), body, *statements.0.lock().unwrap()));
     }
     assert!(answers[0].2 > 0, "the search itself sends statements");
     assert_eq!(
