@@ -179,34 +179,35 @@ migrate, chạm database/browser hay network ngoài Cargo bootstrap của xtask.
 **GitHub Actions.** [CI](../../.github/workflows/ci.yml) lập plan trên merge commit của PR
 so với base của sự kiện, hoặc trên commit push lên `develop` so với `before`. Job `quick`
 chạy selector static, check và unit đã chọn. PostgreSQL và Web nhận phạm vi từ planner.
-Web sản phẩm và Preview Leptos chạy trên hai job độc lập, lưu artifact riêng.
+Web sản phẩm và Preview Leptos chạy trên hai job độc lập; `web`, `ui-preview` và `ui-cmp`
+chỉ tải artifact bằng chứng lên khi job lỗi.
 
 Diff không rõ, force push, thay đổi bộ máy CI, lockfile hoặc toolchain, và lỗi lập plan
 đều mở rộng sang bộ lane CI đầy đủ. Gắn nhãn `ci:full` vào PR hoặc dùng `workflow_dispatch`
-để yêu cầu bộ lane đầy đủ. `develop` chạy full hằng đêm lúc 03:23 giờ Việt Nam và giữ
-kết quả cho từng push. CI chỉ hủy run cũ của cùng một PR. `ci-gate` hiển thị kết quả
-từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
-luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không
-chứng minh phép kiểm đã chạy.
+để yêu cầu bộ lane đầy đủ. Trigger PR chỉ gồm `opened`, `synchronize` và `reopened` để đổi
+nhãn hoặc chuyển ready không hủy lượt đang chạy trên cùng commit; CI hủy run cũ của cùng một
+PR hoặc khi push liên tiếp lên `develop`, và bỏ lịch chạy đêm cố định. `ci-gate` hiển thị
+kết quả từng lane, còn artifact `ci-plan` ghi selector và lý do chọn phạm vi. Lane được chọn
+luôn thực thi trên runner hiện tại. Kết quả plan, lane bỏ qua và cache build không chứng minh
+phép kiểm đã chạy.
 
 [Planner](../../xtask/src/changed/rules.rs) chọn `ui-preview cmp verify` (job `ui-cmp`)
 cho `apps/vink-mobile/**`, `packages/ui-system/cmp/**`, `apps/vink-preview/cmp/**` và
 `apps/vink-web/behavior/read-lifecycle-*.json`. Mobile còn chọn `verify static repo` để
 kiểm ranh giới package. [Lane CMP](../../xtask/src/ui_preview.rs) chạy test Desktop/JVM
-và hai guard Gradle của `:core` và `:shared`.
+và hai guard Gradle của `:core` và `:shared`. Job `ui-cmp` cache `~/.gradle/{caches,wrapper}`
+cùng `rust-cache`, và thử lại một lần nếu Maven Central trả lỗi HTTP 429.
 
-[CI](../../.github/scripts/ci.py) chọn riêng `ui-cmp-macos` theo diff Git của PR hoặc push.
-Job chạy lại lane Desktop cho hai thư mục CMP, `apps/vink-mobile/{core,shared}/`, tài nguyên
-và fixture liên quan. Chỉ sửa hướng dẫn ở gốc mobile, host diagnostic native hay mã trong
-`src/android*/`, `src/ios*/` thì không kích hoạt job này. Các lượt `full` cũng áp dụng điều
-kiện diff. Lịch và lượt chạy thủ công không có diff nên bỏ qua job. Khi cần bằng chứng
-native, chạy thêm [lệnh theo target](../../apps/vink-mobile/AGENTS.md#fastest-local-verify).
+Hai phép kiểm nặng `kani` (`cargo xtask verify kani`) và `ui-cmp-macos` không chạy tự động
+trên CI để giữ runner nhẹ; khi cần bằng chứng Kani hoặc CMP trên macOS/native, chạy trực tiếp
+ở local theo [lệnh theo target](../../apps/vink-mobile/AGENTS.md#fastest-local-verify).
 
-Job Web trên GitHub đặt `CARGO_PROFILE_DEV_DEBUG=0` và
-`CARGO_PROFILE_DEV_INCREMENTAL=false`. Binary và WASM dev nhẹ hơn, đổi lại
+Mọi job Rust trên GitHub đặt `CARGO_PROFILE_DEV_DEBUG=0`,
+`CARGO_PROFILE_DEV_INCREMENTAL=false`, `CARGO_PROFILE_TEST_DEBUG=0` và
+`CARGO_PROFILE_TEST_INCREMENTAL=false`. Binary, test và WASM dev nhẹ hơn, đổi lại
 backtrace có thể thiếu tên tệp và dòng. Khi cần symbol, chạy lại local với cấu
 hình dev mặc định. Debug assertion, kiểm tràn số và profile release giữ nguyên.
-Log tách thời gian gọi Cargo lần đầu, đọc và quét WASM thô, kiểm kê đầu vào
+Log Web tách thời gian gọi Cargo lần đầu, đọc và quét WASM thô, kiểm kê đầu vào
 và từng pha trình duyệt.
 
 **Thực thi.** Không có `--plan`, xtask tính cùng plan và chạy từng selector qua executor hiện

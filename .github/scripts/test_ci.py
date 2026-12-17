@@ -1,12 +1,12 @@
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from ci import FULL, FullVerification, diff_base, lane_commands, plan_workflow, with_full_baseline
+from ci import FULL, FullVerification, diff_base, lane_commands, run_lane, with_full_baseline
 
 
 BASE = "a" * 40
@@ -41,7 +41,7 @@ class LaneSelection(unittest.TestCase):
             {"quick": [["verify", "static", "docs"]]},
         )
 
-    def test_rust_selectors_preserve_flags_and_test_target(self):
+    def test_rust_selectors_preserve_flags_and_test_target_and_skip_kani(self):
         self.assertEqual(
             self.selected(plan(
                 "services/vink-app/src/domain/discussion/reaction.rs",
@@ -54,7 +54,6 @@ class LaneSelection(unittest.TestCase):
                     ["verify", "check", "app", "--target", "api"],
                     ["verify", "unit", "app", "--test", "document_budget"],
                 ],
-                "kani": [["verify", "kani"]],
             },
         )
 
@@ -149,65 +148,67 @@ class LaneSelection(unittest.TestCase):
         self.assertEqual(full["ui_preview"], FULL["ui_preview"])
 
 
-class DesktopPreviewSelection(unittest.TestCase):
-    def test_desktop_diff_controls_macos_independently_of_full_fallback(self):
-        cases = (
-            ("Cargo.lock", False),
-            ("apps/vink-preview/cmp/build.gradle.kts", True),
-            ("apps/vink-web/assets/fonts/provenance.json", True),
-            ("apps/vink-mobile/shared/src/iosMain/Screen.kt", False),
-        )
-        for path, expected in cases:
-            with self.subTest(path=path), TemporaryDirectory() as temp:
-                root = Path(temp)
+class UiCmpRetry(unittest.TestCase):
+    def test_ui_cmp_retries_once_on_maven_429(self):
+        attempts = [
+            (1, "Could not GET 'https://repo.maven.apache.org/maven2/...' Received status code 429 from server: Too Many Requests\n"),
+            (0, "PASS ui-preview cmp verify\n"),
+        ]
+        calls = []
 
-                def git(*args):
-                    return subprocess.check_output(["git", "-C", temp, *args], text=True).strip()
+        class FakePopen:
+            def __init__(self, cmd, **kwargs):
+                calls.append(cmd)
+                self._rc, text = attempts.pop(0)
+                self.stdout = io.StringIO(text)
 
-                git("init", "--quiet")
+            def __enter__(self):
+                return self
 
-                def commit():
-                    git("add", ".")
-                    git("-c", "user.name=Fixture", "-c", "user.email=ci@example.invalid",
-                        "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Fixture")
-                    return git("rev-parse", "HEAD")
+            def __exit__(self, *args):
+                return False
 
-                base = commit()
-                (root / "Cargo.lock").write_text("workspace change")
-                changed = root / path
-                changed.parent.mkdir(parents=True, exist_ok=True)
-                changed.write_text("fixture")
-                head = commit()
-                event = root / "event.json"
-                event.write_text(json.dumps({"before": base, "forced": False}))
-                env = {
-                    "GIT_DIR": str(root / ".git"),
-                    "GIT_WORK_TREE": temp,
-                    "GITHUB_EVENT_NAME": "push",
-                    "GITHUB_EVENT_PATH": str(event),
-                    "GITHUB_OUTPUT": str(root / "outputs"),
-                    "GITHUB_SHA": head,
-                    "RUNNER_TEMP": temp,
-                }
-                check_output = subprocess.check_output
+            def wait(self):
+                return self._rc
 
-                def planner_fallback(args, **kwargs):
-                    if args[0] == "cargo":
-                        return json.dumps({
-                            **plan(path), "base": base, "merge_base": base, "head": head,
-                            "fallback": {"workspace": ["Cargo.lock"]},
-                        })
-                    return check_output(args, **kwargs)
+        with (
+            patch.dict(os.environ, {"CI_CHECKS": '[["ui-preview","cmp","verify"]]'}),
+            patch("ci.subprocess.Popen", side_effect=FakePopen),
+            patch("ci.time.sleep") as mock_sleep,
+            patch("builtins.print"),
+            patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            run_lane("ui_cmp")
 
-                with (
-                    patch.dict(os.environ, env),
-                    patch("ci.subprocess.check_output", side_effect=planner_fallback),
-                    patch("builtins.print"),
-                ):
-                    plan_workflow()
+        self.assertEqual(len(calls), 2)
+        mock_sleep.assert_called_once_with(20)
 
-                report = json.loads((root / "vink-ci-plan.json").read_text())
-                self.assertEqual(report["mode"], "full")
-                self.assertEqual(report["reason"], "changed-verification planner requested fallback")
-                self.assertEqual(report["commands"]["ui_cmp"], FULL["ui_cmp"])
-                self.assertEqual(report["commands"]["ui_cmp_macos"], FULL["ui_cmp"] if expected else [])
+    def test_ui_cmp_does_not_retry_on_normal_test_failure(self):
+        calls = []
+
+        class FakePopen:
+            def __init__(self, cmd, **kwargs):
+                calls.append(cmd)
+                self.stdout = io.StringIO("FAIL assertion failed in ReaderScreenTest\n")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def wait(self):
+                return 1
+
+        with (
+            patch.dict(os.environ, {"CI_CHECKS": '[["ui-preview","cmp","verify"]]'}),
+            patch("ci.subprocess.Popen", side_effect=FakePopen),
+            patch("ci.time.sleep") as mock_sleep,
+            patch("builtins.print"),
+            patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                run_lane("ui_cmp")
+
+        self.assertEqual(len(calls), 1)
+        mock_sleep.assert_not_called()
