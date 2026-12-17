@@ -57,6 +57,17 @@ pub fn absolute(at: OffsetDateTime) -> String {
     )
 }
 
+pub fn absolute_dot(at: OffsetDateTime) -> String {
+    format!(
+        "{:02}:{:02} · {:02}/{:02}/{:04}",
+        at.hour(),
+        at.minute(),
+        at.day(),
+        u8::from(at.month()),
+        at.year()
+    )
+}
+
 pub fn calendar_date(at: OffsetDateTime) -> String {
     format!("{}/{}/{}", at.day(), u8::from(at.month()), at.year())
 }
@@ -292,5 +303,13 @@ mod tests {
         assert_eq!(duration_label_vi(1_500), "1,5 giây");
         assert_eq!(duration_label_vi(1_250), "1,25 giây");
         assert_eq!(duration_label_vi(250), "250 ms");
+    }
+
+    #[test]
+    fn absolute_dot_formats_24h_time_with_middle_dot_separator() {
+        let dt = OffsetDateTime::parse("2026-12-16T21:38:05+07:00", &Rfc3339).unwrap();
+        assert_eq!(absolute_dot(dt), "21:38 · 16/12/2026");
+        let early = OffsetDateTime::parse("2026-01-05T04:07:00Z", &Rfc3339).unwrap();
+        assert_eq!(absolute_dot(early), "04:07 · 05/01/2026");
     }
 }

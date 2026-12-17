@@ -54,14 +54,20 @@ async function stop(child) {
 }
 
 async function reviewHeadings(page, exact) {
-  // R8 (#1003 QĐ-01): the result leads as a named region, then the work card and the message
-  // under its visible “Lời nhắn kiểm duyệt” label (not a heading).
+  // Exact notifications keep R8 order (verdict 24/600 -> work card -> message).
+  // Desk overlay (#1154) puts two badges -> 24/600 work title -> optional message.
+  const order = exact
+    ? ['#review-verdict', '#review-work', '#review-publication', '#review-message']
+    : ['#review-verdict', '#review-publication', '#review-work', '#review-message'];
   const outline = await page.eval(`(() => ({title:document.querySelector('#desk-review-content #review-work-title')?.tagName,
     messageHeading:Boolean(document.querySelector('.vk-review-message .vk-ui-heading, .vk-review-message > h2, .vk-review-message > h4')),
     prefix:document.querySelector('.vk-review-message__label')?.textContent,
-    verdictLarger: parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize) >
-      parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize),
-    hierarchy: ['#review-verdict', '#review-work', '#review-publication', '#review-message'].every((selector, index, order) => {
+    verdictLarger: ${exact}
+      ? parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize) >
+        parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize)
+      : parseFloat(getComputedStyle(document.querySelector('#review-work-title')).fontSize) >
+        parseFloat(getComputedStyle(document.querySelector('.vk-review-status')).fontSize),
+    hierarchy: ${JSON.stringify(order)}.every((selector, index, order) => {
       const node = document.querySelector(selector);
       return node && (index === 0 || Boolean(document.querySelector(order[index - 1]).compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
     })}))()`);
@@ -173,9 +179,10 @@ async function reflow(page, message, title, surface, outcome, textContrast) {
     const maxLines = surface === 'desk' ? 3 : 2;
     if (width === 1440 && scale === 100) assert.ok(geometry.lines <= maxLines, `${surface} standard title wraps to at most ${maxLines} lines (${geometry.lines})`);
     if (width === 1280 && scale === 100) {
+      const timeSelector = surface === 'desk' ? '#review-time-toggle' : '#review-revision';
       await textContrast(page, theme, `r7-review-${outcome}-${surface}`, [
         '#review-work-title', '.vk-review-status__label', '#review-publication > span',
-        '.vk-review-message__text', '#review-revision', '.vk-review-message__label',
+        '.vk-review-message__text', timeSelector, '.vk-review-message__label',
       ]);
     }
     if (scale !== 150 || width === 1024) {
@@ -495,7 +502,9 @@ async function deleteAndCheck(page, other, base, work, {
     assert.equal(await page.eval(`document.querySelector('${entry}').checkVisibility()`), false);
     await page.click(management);
     await page.waitFor("document.querySelector('#editor-work-actions:popover-open #editor-save-details')?.checkVisibility()", 'menu shows save details first');
-    await page.key('Tab');
+    for (let step = 0; step < 4 && !await page.eval(`document.activeElement?.matches('${entry}')`); step++) {
+      await page.key('Tab');
+    }
     await page.waitFor(`document.querySelector('${entry}')?.checkVisibility() && document.activeElement?.matches('${entry}')`,
       'work management reveals and focuses the only delete action');
   };
@@ -834,10 +843,10 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       const card = document.querySelector('#review-work');
       return card?.dataset.reviewRevision === ${JSON.stringify(captured.revision_id)}
         && card.querySelector('#review-revision time')?.dateTime === ${JSON.stringify(captured.created_at)}
-        && card.querySelector('#review-revision').innerText.startsWith('Tạo lúc')
-        && !card.querySelector('#review-submitted') && !document.querySelector('#review-decided-at')
+        && card.querySelector('#review-revision').innerText.startsWith('Tạo · ')
+        && !document.querySelector('#review-submitted') && !document.querySelector('#review-decided-at')
         && !document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(captured.revision_id)});
-    })()`), '#894/#1003 an unsent snapshot keeps its ID as a key and its creation time, with no submitted link');
+    })()`), '#1154/#1003 an unsent snapshot keeps its ID as a key and its compact creation time, with no submitted link');
     // A real uncertain worker result hands this revision to a human; it is not a verdict.
     const humanWork = uuid(await newDraft(page, base, '[Mẫu] Chờ người duyệt', 'Nội dung riêng chờ người duyệt.'));
     await pickFormTag(page);
@@ -989,14 +998,22 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       assert.ok(!historyAX.nodes.some(n => !n.ignored && n.name?.value?.includes('Lịch sử kiểm duyệt')), 'Desk exposes no empty history node to AX');
       const recorded = reviewAfterCapture.body.decisions.find(item => item.revision_id === revision && item.decision_version === version);
       assert.ok(await page.eval(`(() => {
-        const card = document.querySelector('#review-work'), decided = document.querySelector('#review-decided-at');
+        const card = document.querySelector('#review-work'), toggle = document.querySelector('#review-time-toggle');
+        const details = document.querySelector('#review-time-details'), decided = document.querySelector('#review-decided-at');
         return card?.dataset.reviewRevision === ${JSON.stringify(revision)}
+          && toggle?.getAttribute('aria-expanded') === 'false'
+          && details?.hidden === true
+          && toggle?.querySelector('time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
           && card.querySelector('[data-review-time=capture] time')?.dateTime === ${JSON.stringify(row.created_at)}
           && decided?.querySelector('time')?.dateTime === ${JSON.stringify(recorded.decided_at)}
           && decided.innerText.startsWith('Quyết định lúc')
-          && card.querySelector('#review-submitted')?.getAttribute('href') === ${JSON.stringify(`/desk/${work}/revisions/${revision}`)}
+          && document.querySelector('#review-submitted')?.getAttribute('href') === ${JSON.stringify(`/desk/${work}/revisions/${revision}`)}
           && !document.querySelector('#desk-review-content').innerText.includes(${JSON.stringify(revision)});
-      })()`), '#894/#1003 Desk names the recorded revision by its link and the actual decision instant');
+      })()`), '#1154/#1003 Desk keeps compact time summary and both timestamp details');
+      await page.click('#review-time-toggle');
+      await page.waitFor("document.querySelector('#review-time-toggle')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#review-decided-at')?.checkVisibility() && document.querySelector('#review-revision')?.checkVisibility()", 'toggling timestamp reveals both full timestamps');
+      await page.click('#review-time-toggle');
+      await page.waitFor("document.querySelector('#review-time-toggle')?.getAttribute('aria-expanded') === 'false' && document.querySelector('#review-time-details')?.hidden === true", 'toggling timestamp collapses details');
       await page.capture(`evaluator-${outcome}-desk`);
       if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
       await page.key('Escape');

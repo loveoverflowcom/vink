@@ -134,7 +134,10 @@ Số đo measured, Chrome for Testing 158 thật, tác phẩm mẫu `33333333-�
 ```text
 Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
   Region #editor-heading — Bàn viết, tên màn, nút Quản lý tác phẩm
-    Overlay #editor-work-actions — Xóa tác phẩm
+    Overlay #editor-work-actions — Thông tin bài viết (desktop popover ≥ 760 px; mobile sheet < 760 px)
+      Region #editor-save-details — hai hàng độc lập Bản nháp và Thẻ, kèm ghi chú/phục hồi tại hàng lỗi
+      Disclosure #editor-shortcuts-details — Phím tắt đóng mặc định (chỉ desktop)
+      Action #editor-delete-work — Xóa bài viết (khi can_delete)
   Region #editor-toolbar — trạng thái và hành động lưu
   Region #editor-paper — bản thảo
   Region #work-options — Tùy chọn bài viết
@@ -143,6 +146,15 @@ Screen /ban-viet/{id} — tác giả viết và quản lý tác phẩm
     Region Công khai — công tắc và hành động theo phiên bản
   Dialog #delete-work-dialog — xác nhận xóa
 ```
+
+- **Thông tin bài viết (#1154, CHOICE-01 B):** chọn giữ popover native neo vào nút ⋮ trên
+  desktop (`≥ 760 px`, rộng 320–360 px) và dùng modal `DialogKind::Sheet` trên mobile (`< 760 px`)
+  với một nguồn `is_compact_overlay` từ listener resize duy nhất để luôn chỉ có một `#editor-work-actions`,
+  một vòng đời focus và giữ trạng thái mở khi đổi cỡ màn hình. Thân cửa sổ không lặp câu
+  “Thông tin bài viết.”; hai hàng `Bản nháp` và `Thẻ` đọc từ projection có kiểu (`project_work_save_details`)
+  độc lập nhau, chỉ hiện phiên bản đã xác nhận và đặt ghi chú/phục hồi tại đúng hàng lỗi.
+  Phím tắt bỏ hẳn trên mobile, thu gọn vào `#editor-shortcuts-details` trên desktop. Nút xóa
+  nền đỏ nhẹ tách riêng ở cuối khi `can_delete`, không nhận focus mặc định.
 
 - Dùng popover native trên nền tonal. Màn rộng neo bộ chọn vào nút; màn hẹp đặt
   ở đầu vùng nhìn và giới hạn chiều cao theo vùng còn lại khi bàn phím xuất hiện.
