@@ -463,19 +463,26 @@ a {
   text-align: center;
 }
 .vk-auth-heading:has(.vk-auth-step) { gap: var(--vk-space-2); }
-.vk-auth-heading:has(.vk-auth-step) > .vk-auth-brand { margin-block-end: var(--vk-space-2); }
+.vk-auth-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .vk-auth-brand {
-  --vk-auth-brand-height: 2.5rem;
+  --vk-auth-brand-height: 2.75rem;
   block-size: var(--vk-auth-brand-height);
   inline-size: var(--vk-auth-brand-height);
   max-inline-size: 100%;
 }
 @media (max-width: 759px) {
-  .vk-auth-brand { --vk-auth-brand-height: 2.25rem; }
+  .vk-auth-brand { --vk-auth-brand-height: 2.5rem; }
 }
 .vk-auth-title {
   margin: 0;
-  font: var(--vk-type-page-title-weight) var(--vk-auth-title-size, var(--vk-text-auth-heading))/var(--vk-type-page-title-line-height) var(--vk-type-page-title-font);
+  font: var(--vk-type-page-title-weight) var(--vk-text-auth-dialog-heading)/var(--vk-type-page-title-line-height) var(--vk-type-page-title-font);
   letter-spacing: var(--vk-type-display-tracking);
   text-align: center;
   overflow-wrap: anywhere;
@@ -3956,7 +3963,6 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
  * Native top-layer inertness keeps the mounted Reader and its editor out of the tab order. */
 html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-reader-auth {
-  --vk-auth-title-size: var(--vk-text-auth-dialog-heading);
   inline-size: min(30rem, calc(100% - 48px));
   max-block-size: calc(100dvh - 48px);
   padding: 24px;
@@ -3972,7 +3978,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   align-items: center;
   margin-block-end: var(--vk-space-4);
 }
-.vk-reader-auth-bar .vk-auth-brand { grid-column: 2; justify-self: center; }
 .vk-reader-auth-bar > .vk-ui-action { grid-column: 3; justify-self: end; }
 .vk-reader-auth-bar .vk-ui-icon-button { min-inline-size: 48px; min-block-size: 48px; }
 .vk-reader-auth .vk-auth-entry { margin-inline: auto; }
