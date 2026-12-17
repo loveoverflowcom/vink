@@ -79,7 +79,8 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
 
 ## 4. Khám phá
 
-- H1 Khám phá, nút tìm và logo Vink dùng chung. Thanh chế độ có Tất cả, Đang theo
+- Header dùng chung gồm logo Vink, H1 Khám phá và nút tìm ở cuối hàng. Logo thẳng mép đầu
+  của danh sách, cách H1 `space-3`, là đích Tab đầu tiên và mở trang chủ. Thanh chế độ có Tất cả, Đang theo
   dõi khi feed bật và Session xác nhận scope đủ quyền, và Xếp hạng tác giả khi cờ
   Reputation bật. Nhãn đầu tiên căn theo mép đầu của cột header và danh sách. Vùng bấm
   vẫn giữ đệm bên trong viewport. Mục hiện hành dùng `aria-current` và gạch chân 3 CSS px.

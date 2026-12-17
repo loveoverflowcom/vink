@@ -332,7 +332,7 @@ async function matrix(page, scenario, anchor, check) {
     if (scenario === 'registration-complete' && width === 390 && scale === 100)
       check(!measured.partial, 'registration fits above the bottom bar at 390×844');
     if (measured.minContrast !== null) check(measured.minContrast >= 4.5, `${scenario}: measured label/help/error contrast ≥ 4.5:1`);
-    if (guest) check(measured.logoVisible && measured.logoAsset.includes(`/brand/ink-ring-mark-${theme}.svg`) &&
+    if (guest) check(measured.logoVisible && measured.logoAsset.includes(`/brand/quote-mark-${theme}.svg`) &&
       measured.singleColumn && measured.ordered, `#327 ${scenario} ${width}/${theme}/${scale}: theme asset and one-column reading order`);
     check(measured.rootSize === `${16 * scale / 100}px`, 'Auth uses the expected root text size');
     const actionsR31 = authMode ? await checkAuthR31(page, check, `/toi ${width}/${theme}/${scale}`, scenario) : undefined;
@@ -407,8 +407,7 @@ async function firstPaintAppearance(page, base, check, mode, standing = 'guest')
       document.documentElement.dataset.hydrated !== 'true'`, `${mode}: first paint while the app bundle is blocked`);
     for (const theme of ['dark', 'light']) {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-      await page.waitFor(`document.querySelector('#vink-favicon')?.href.endsWith('-${theme}.svg')
-        && document.querySelector('#vink-manifest')?.href.endsWith('-${theme}.webmanifest') && ${ROOT_DEFAULTS}`,
+      await page.waitFor(`document.querySelector('#vink-manifest')?.href.endsWith('-${theme}.webmanifest') && ${ROOT_DEFAULTS}`,
       `${mode}: system ${theme} changes head assets without app hydration`);
     }
     await page.capture(`appearance-${mode}-${standing}-before-session`, { textScale: 100, textScaleLane: 'default-100' });

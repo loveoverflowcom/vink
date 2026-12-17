@@ -352,7 +352,7 @@ class ContentAddressed(unittest.TestCase):
         brand = next(p for p in paths if "/brand/" in p).rsplit("/", 1)[0]
         fonts = next(p for p in paths if "/fonts/" in p).rsplit("/", 1)[0]
         (site / "index.html").write_text(
-            f'<link rel="icon" href="{brand}/ink-ring-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
+            f'<link rel="icon" href="{brand}/quote-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
         (pkg / "vink.css").write_text(f'@font-face{{src:url({fonts}/literata-variable.woff2)}}' + "x" * 2048)
         return site
 

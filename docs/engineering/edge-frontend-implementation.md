@@ -40,7 +40,7 @@ Host App với `legacy-ssr` và Worker dùng cùng quyết định trên metadat
 | `/@handle` | Dùng địa chỉ hiện hành, bỏ cursor khỏi canonical. Preview dùng bút danh và bio công khai. |
 | `/collections/:id/:slug` | Dùng ID và slug ASCII. Tên và mô tả lấy từ bộ sưu tập công khai đã duyệt. |
 
-Hai host công bố PNG 96 px tại `/pkg/brand/ink-ring-badge-light-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Thẻ SVG thích ứng tiếp tục theo theme trình duyệt. Ảnh chia sẻ vuông dùng biểu tượng Vink có nền sáng 512 px. [Nguồn logo](../../apps/vink-web/assets/brand/README.md)
+Hai host công bố PNG 96 px tại `/pkg/brand/quote-badge-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Favicon SVG dùng chung cho cả hai giao diện. Ảnh chia sẻ vuông dùng biểu tượng Vink có nền 512 px. [Nguồn logo](../../apps/vink-web/assets/brand/README.md)
 
 ### Khám phá URL và quyền lập chỉ mục
 

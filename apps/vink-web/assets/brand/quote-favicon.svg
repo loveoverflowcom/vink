@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vink">
+  <rect width="512" height="512" rx="123" fill="#2B1050"/>
+  <g transform="translate(76.8 78) scale(.7)">
+    <path fill="#F0E3FF" d="M212 80C104 112 20 210 20 322C20 400 68 452 130 452C190 452 234 408 234 350C234 300 202 264 160 254C160 200 184 150 230 112Z"/>
+    <path fill="#FF6FAE" d="M470 80C362 112 278 210 278 322C278 400 326 452 388 452C448 452 492 408 492 350C492 300 460 264 418 254C418 200 442 150 488 112Z"/>
+  </g>
+</svg>

@@ -30,11 +30,11 @@ từng LayoutSpec không trở thành phê duyệt chỉ vì code đã merge.
   thêm Thông báo khi phiên có quyền. `/` vẫn là trang công khai. Shell hiện hành theo
   [LayoutSpec R4.3 §3](application-layout.md#3-shell-rail-và-thanh-dưới) và
   [navigation contract](../../packages/ui-system/shared/navigation.md).
-- **Logo:** [Ngòi bút và vòng mực](../../apps/vink-web/assets/brand/README.md). Web và CMP dùng cùng bản trong suốt theo giao diện sáng hoặc tối. Web dùng bản mono trong chế độ tương phản cao.
+- **Logo:** [Dấu trích dẫn tím và hồng](../../apps/vink-web/assets/brand/README.md). Web và CMP dùng cùng bản trong suốt theo giao diện sáng hoặc tối. Web dùng bản mono trong chế độ tương phản cao.
 - **Theme:** Light mặc định; Dark theo `prefers-color-scheme` khi `<html>` không có `data-theme`;
   `data-theme` ghi đè hệ thống ở cả hai chiều. Thành viên đã xác nhận chỉnh màu, chữ Mặc định 100%
   / Lớn 150% và rail tại `/toi` ([Giao diện R1](appearance-preferences.md)); khách theo hệ thống.
-  Bootstrap trước CSS đồng bộ favicon/manifest.
+  Bootstrap trước CSS đồng bộ manifest.
 - **Bề mặt:** nhóm nội dung bằng fill và khoảng cách; viền chỉ cho input, focus và đường phân
   cách. Nền trang, rail và thanh dưới dùng chung `bg-page`; thẻ rời `bg-content`, bo 20, cách 8
   (R4.2). Hướng chữ thoáng, ít khối theo [Lavender R3](lavender-palette.md).

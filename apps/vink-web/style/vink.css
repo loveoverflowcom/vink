@@ -75,25 +75,25 @@ a {
   text-decoration: none;
 }
 
-/* Reserve the square ink ring before decoding, including at enlarged text sizes. */
+/* Reserve the square logo before decoding, including at enlarged text sizes. */
 .vk-brand__lockup {
   display: inline-block;
   flex-shrink: 0;
   width: 2.25rem;
   height: 2.25rem;
-  background: url("brand/ink-ring-mark-light.svg") center / contain no-repeat;
+  background: url("brand/quote-mark-light.svg") center / contain no-repeat;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .vk-brand__lockup { background-image: url("brand/ink-ring-mark-dark.svg"); }
+  :root:not([data-theme="light"]) .vk-brand__lockup { background-image: url("brand/quote-mark-dark.svg"); }
 }
-:root[data-theme="dark"] .vk-brand__lockup { background-image: url("brand/ink-ring-mark-dark.svg"); }
+:root[data-theme="dark"] .vk-brand__lockup { background-image: url("brand/quote-mark-dark.svg"); }
 
 @media (forced-colors: active) {
   .vk-brand__lockup {
     forced-color-adjust: none;
     background: LinkText !important;
-    mask: url("brand/ink-ring-mark-mono.svg") center / contain no-repeat;
+    mask: url("brand/quote-mark-mono.svg") center / contain no-repeat;
   }
 }
 
@@ -2530,7 +2530,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
 .vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > .vk-explore__heading {
   opacity: 0;
 }
-.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > .vk-discovery-toolbar {
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > :is(.vk-discovery-tools, .vk-discovery-toolbar) {
   visibility: hidden;
 }
 .vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) #open-public-search {
@@ -2541,7 +2541,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   visibility: var(--vk-ranking-search-visibility, hidden);
   pointer-events: auto;
 }
-.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) .vk-discovery-toolbar a:focus {
+.vk-explore__top:is([data-ranking-stuck="true"], :has(.vk-ranking-context:focus-within)) > :is(.vk-discovery-tools, .vk-discovery-toolbar) a:focus {
   visibility: visible;
   z-index: 2;
   pointer-events: auto;
@@ -2587,7 +2587,12 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   margin-block-end: var(--vk-space-2);
 }
 .vk-discovery--tag .vk-public-search { flex: 1 1 16rem; }
-.vk-discovery-tools { display: inline-flex; }
+/* The logo leads the header. Its hit target extends into the gap before the title. */
+.vk-discovery-tools {
+  display: inline-flex;
+  margin-inline-end: calc(2.25rem - max(2.25rem, var(--vk-density-control-height)));
+}
+.vk-discovery-tools .vk-brand { justify-content: flex-start; }
 .vk-search-launcher,
 .vk-search-close { display: none; }
 /* The dock inherits the browse header inset (#717, #851).
@@ -3337,7 +3342,6 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   :root:is([data-text="150"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top > .vk-explore__heading {
     position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  :root:is([data-text="150"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) .vk-discovery-toolbar { column-gap: 4px; }
 }
 
 /* Own comment bodies preserve authored lines at every text size. */

@@ -142,7 +142,7 @@ SHA-256 của các dòng `<sha256>  <tên>` đã sắp theo tên, tính trên đ
 Build có namespace release (`build spa`, image OCI) nhúng digest vào SSR, bundle hydrate, `vink.css`
 và `index.html`. Nhóm nào không đổi giữa hai bản thì giữ URL, nên trình duyệt dùng lại cache sau phát
 hành. Các file trong cùng nhóm dùng chung thư mục, nên icon tương đối trong Web manifest và đổi
-favicon theo theme vẫn đúng. JS, CSS, WASM và lazy import vẫn ở `/_v/<sha>/pkg/`. Packager dựng
+manifest theo theme vẫn đúng. JS, CSS, WASM và lazy import vẫn ở `/_v/<sha>/pkg/`. Packager dựng
 `/_h/` từ inventory SHA-256 của từng release, không cần thêm trường vào receipt. Hai release có cùng
 digest dùng chung một file, và packager dừng nếu cùng một path có byte khác nhau. Packager cũng dừng
 khi `index.html` hoặc `vink.css` của một release trỏ tới `/_h/` chưa có trong inventory. Worker chỉ

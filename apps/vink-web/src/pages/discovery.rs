@@ -554,6 +554,7 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
             <Show when=move || !search_open.get()>
                 <header class=EXPLORE_TOP_CLASS
                     data-ranking-stuck=move || (mode.get() == ExploreMode::Ranking && ranking_stuck.get()).then_some("true")>
+                    <ExploreBrand />
                     <div id="explore-heading" class=EXPLORE_HEADING_CLASS>
                         <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
                     </div>
@@ -575,7 +576,6 @@ fn DiscoverShell(context: Memo<ExploreContext>, access: Memo<FollowingAccess>) -
                                     open_search.run(());
                                 }
                             }><Icon name=IconName::Search /></a>
-                        <ExploreBrand />
                     </div>
                 </header>
                 <div data-nosnippet="" class="vk-discovery-mode-row">

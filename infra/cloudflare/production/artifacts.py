@@ -23,7 +23,7 @@ FILES = re.compile(
     r"vink(?:-editor)?\.js|vink\.css|vink_bg\.wasm|author-landscape\.webp|"
     r"snippets/vink-web-[a-f0-9]+/(?:(?:editor|expressions)/bridge|public-cache/indexeddb|profile/(?:navigation|handle))\.js|"
     r"snippets/vink-patterns-[a-f0-9]+/inline[0-9]+\.js|"
-    r"fonts/(?:[\w-]+\.woff2|OFL-[\w-]+\.txt)|brand/(?:ink-ring|style6|vpen-r1)-[\w-]+\.(?:svg|png|webmanifest)|"
+    r"fonts/(?:[\w-]+\.woff2|OFL-[\w-]+\.txt)|brand/(?:quote|style6|vpen-r1)-[\w-]+\.(?:svg|png|webmanifest)|"
     + AVATAR_FILE + r"|empty/vink-empty-[\w-]+\.webp|expressions/(?:build\.json|pilot\.js|NOTICE\.txt|"
     r"LICENSE-(?:STATIC|DOTLOTTIE|THIRD-PARTY)\.txt|LICENSE-ANIMATED\.md|"
     r"assets/noto-[\w-]+\.(?:svg|json)|runtime/dotlottie-[\w-]+\.(?:wasm|js))", re.ASCII)
@@ -36,8 +36,8 @@ SERVICE_WORKER = "vink-service-worker.js"
 PRECOMPRESS = {"text/javascript", "text/css", "application/wasm", "image/svg+xml",
                "application/manifest+json", "application/json", "text/plain"}
 PRECOMPRESS_MIN = 1024
-BRAND_SVG = "brand/ink-ring-favicon.svg"
-SEARCH_ICON = "brand/ink-ring-badge-light-96.png"
+BRAND_SVG = "brand/quote-favicon.svg"
+SEARCH_ICON = "brand/quote-badge-96.png"
 PREVIOUS_SVG = "brand/style6-favicon.svg"
 PREVIOUS_ICON = "brand/style6-mark-light-96.png"
 LEGACY_SVG = "brand/vpen-r1-favicon.svg"

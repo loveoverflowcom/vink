@@ -17,7 +17,7 @@ import kotlin.test.assertNotEquals
 @OptIn(ExperimentalTestApi::class)
 class VinkBrandMarkTest {
     @Test
-    fun inkRingFollowsThemeAndKeepsAnOpenCenter() = runComposeUiTest {
+    fun bothQuotesFollowTheThemeOnATransparentMark() = runComposeUiTest {
         val dark = mutableStateOf(false)
         setContent {
             VinkTheme(VinkPreferences(), systemDark = dark.value) {
@@ -27,13 +27,14 @@ class VinkBrandMarkTest {
         for (theme in listOf(false, true)) {
             runOnIdle { dark.value = theme }
             val pixels = onNodeWithContentDescription("Vink").captureToImage().toPixelMap()
-            val center = pixels.width / 2
-            val ink = if (theme) Color(0xFFF1EFFD) else Color(0xFF715D9D)
-            // A transparent center, a solid right-hand stroke and the nib on the left.
-            assertEquals(pixels[0, 0], pixels[center, center])
-            assertEquals(ink, pixels[pixels.width * 88 / 100, center])
-            assertEquals(ink, pixels[pixels.width * 10 / 100, pixels.height * 66 / 100])
-            assertNotEquals(ink, pixels[0, 0])
+            val first = if (theme) Color(0xFFE3D2FF) else Color(0xFF4F2C93)
+            val second = if (theme) Color(0xFFFF6FAE) else Color(0xFFC4166A)
+            val row = pixels.height * 66 / 100
+            assertEquals(first, pixels[pixels.width * 26 / 100, row])
+            assertEquals(second, pixels[pixels.width * 73 / 100, row])
+            // The gap keeps the two quotes apart on the same background as the corner.
+            assertEquals(pixels[0, 0], pixels[pixels.width / 2, row])
+            assertNotEquals(first, pixels[0, 0])
         }
     }
 }

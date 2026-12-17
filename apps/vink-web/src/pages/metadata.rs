@@ -10,7 +10,7 @@ pub(super) fn PublicHead(
     canonical: String,
     #[prop(default = "website")] kind: &'static str,
 ) -> impl IntoView {
-    let image = crate::canonical_url(&crate::asset_url("/pkg/brand/ink-ring-badge-light-512.png"));
+    let image = crate::canonical_url(&crate::asset_url("/pkg/brand/quote-badge-512.png"));
     view! {
         <Link rel="canonical" href=canonical.clone() />
         <Meta name="description" content=description.clone() />
