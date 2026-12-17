@@ -4,23 +4,23 @@
   "lang": "vi",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#17121d",
-  "theme_color": "#17121d",
+  "background_color": "#fffaff",
+  "theme_color": "#fffaff",
   "icons": [
     {
-      "src": "style6-mark-dark-192.png",
+      "src": "ink-ring-badge-light-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "style6-mark-dark-512.png",
+      "src": "ink-ring-badge-light-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "style6-mark-dark.svg",
+      "src": "ink-ring-badge-light.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

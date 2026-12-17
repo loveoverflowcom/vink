@@ -2068,13 +2068,13 @@ async function assertBrand(page, preference) {
   const theme = preference === 'system'
     ? await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`)
     : preference;
-  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/style6-mark-${theme}.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/style6-manifest-${theme}.webmanifest'`, `${theme} head icons`);
+  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/ink-ring-badge-${theme}.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/ink-ring-manifest-${theme}.webmanifest'`, `${theme} head icons`);
   await assertBrandPlacement(page);
   if (await page.eval(`location.pathname === '/'`)) {
     check(await page.eval(`(() => {
       const mark = document.querySelector('#discovery-tools .vk-brand__lockup');
       const style = getComputedStyle(mark), rect = mark.getBoundingClientRect();
-      return style.backgroundImage.includes('style6-mark-${theme}.svg') && style.filter === 'none' &&
+      return style.backgroundImage.includes('ink-ring-mark-${theme}.svg') && style.filter === 'none' &&
         rect.width === rect.height && rect.height === 2.25 * parseFloat(getComputedStyle(document.documentElement).fontSize) && mark.parentElement.textContent.trim() === '';
     })()`), `${theme} Explore mark uses the approved artwork once and reserves its ratio before decoding`);
   }
@@ -2108,31 +2108,31 @@ async function assertExploreHeader(page, scenario) {
 }
 
 async function brandAssets(page) {
-  console.log('Style 6 logo asset delivery and decoding:');
+  console.log('ink ring logo asset delivery and decoding:');
   const stylesheet = await page.eval(`document.querySelector('link[rel=stylesheet]').getAttribute('href')`);
-  check(stylesheet === '/pkg/vink.css?brand=style6', 'brand migration uses a fresh stylesheet cache key');
+  check(stylesheet === '/pkg/vink.css?brand=ink-ring', 'brand migration uses a fresh stylesheet cache key');
   const cssResponse = await fetch(`${args.base}${stylesheet}`);
   const css = await cssResponse.text();
-  check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/style6-mark-light.svg') && !css.includes('brand/vpen-r1-'), 'versioned CSS resolves Style 6 artwork without historical asset URLs');
-  const fallbackResponse = await fetch(`${args.base}/pkg/brand/style6-favicon.svg`);
+  check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/ink-ring-mark-light.svg') && !css.includes('brand/vpen-r1-') && !css.includes('brand/style6-'), 'versioned CSS resolves ink ring artwork without historical asset URLs');
+  const fallbackResponse = await fetch(`${args.base}/pkg/brand/ink-ring-favicon.svg`);
   check(fallbackResponse.ok && fallbackResponse.headers.get('content-type')?.startsWith('image/svg+xml'), 'OS-adaptive favicon is served as SVG');
-  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/style6-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'OS-adaptive favicon decodes');
+  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/ink-ring-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'OS-adaptive favicon decodes');
   for (const theme of ['light', 'dark']) {
     for (const size of [24, 32, 48, 96, 192, 512]) {
-      const path = `/pkg/brand/style6-mark-${theme}-${size}.png`;
+      const path = `/pkg/brand/ink-ring-badge-${theme}-${size}.png`;
       const response = await fetch(`${args.base}${path}`);
       check(response.ok && response.headers.get('content-type')?.startsWith('image/png'), `${theme} ${size}px PNG is served as an image`);
       check(await page.eval(`(async () => { const image = new Image(); image.src = '${path}'; await image.decode(); return image.naturalWidth === ${size} && image.naturalHeight === ${size}; })()`), `${theme} ${size}px PNG decodes at the declared size`);
     }
-    const svg = `/pkg/brand/style6-mark-${theme}.svg`;
+    const svg = `/pkg/brand/ink-ring-mark-${theme}.svg`;
     const mark = await fetch(`${args.base}${svg}`);
     check(mark.ok && mark.headers.get('content-type')?.startsWith('image/svg+xml'), `${theme} SVG is served as an image`);
     check(await page.eval(`(async () => { const image = new Image(); image.src = '${svg}'; await image.decode(); return image.naturalWidth > 0; })()`), `${theme} selected SVG decodes`);
-    const response = await fetch(`${args.base}/pkg/brand/style6-manifest-${theme}.webmanifest`);
+    const response = await fetch(`${args.base}/pkg/brand/ink-ring-manifest-${theme}.webmanifest`);
     const manifest = await response.json();
     check(response.ok && response.headers.get('content-type')?.includes('manifest') && manifest.id === '/' &&
-      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith(`/pkg/brand/style6-mark-${theme}`) && icon.purpose === 'any') &&
-      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only Style 6 any-purpose 192/512 icons`);
+      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith(`/pkg/brand/ink-ring-badge-${theme}`) && icon.purpose === 'any') &&
+      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only ink ring any-purpose 192/512 icons`);
     for (const icon of manifest.icons) {
       check((await fetch(new URL(icon.src, response.url))).ok, `${theme} manifest icon ${icon.src} exists`);
     }
@@ -2141,7 +2141,7 @@ async function brandAssets(page) {
     check(await page.eval(`(async () => {
       const masks = [];
       for (const theme of ['light', 'dark']) {
-        const image = new Image(); image.src = '/pkg/brand/style6-mark-' + theme + '-${size}.png';
+        const image = new Image(); image.src = '/pkg/brand/ink-ring-badge-' + theme + '-${size}.png';
         await image.decode();
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = ${size};
         const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
@@ -2152,23 +2152,30 @@ async function brandAssets(page) {
         masks[0].every((alpha, i) => alpha === masks[1][i]);
     })()`), `${size}px Light/Dark PNG has identical silhouette/alpha and transparent corners`);
   }
-  for (const legacy of ['vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
+  for (const legacy of ['style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
     check((await fetch(`${args.base}/pkg/brand/${legacy}`)).status === 404, `historical ${legacy} is not served`);
   }
   check(await page.eval(`(async () => {
     const xml = new DOMParser();
     const svg = async name => xml.parseFromString(await (await fetch('/pkg/brand/' + name)).text(), 'image/svg+xml');
-    const fallback = await svg('style6-favicon.svg');
-    const path = fallback.querySelector('path');
-    if (path.getAttribute('fill') !== '#6846A5' || !fallback.querySelector('style').textContent.includes('prefers-color-scheme: dark')) return false;
-    for (const [theme, fill] of [['light', '#6846A5'], ['dark', '#D4BBFF'], ['mono', 'currentColor']]) {
-      const source = await svg('style6-mark-' + theme + '.svg');
+    const fallback = await svg('ink-ring-favicon.svg');
+    const style = fallback.querySelector('style').textContent;
+    if (!style.includes('prefers-color-scheme: dark')) return false;
+    const mono = (await svg('ink-ring-mark-mono.svg')).querySelector('path');
+    if (mono.getAttribute('fill') !== 'currentColor' || mono.getAttribute('fill-rule') !== 'evenodd') return false;
+    for (const [theme, ink, bg, fg] of [['light', '#715D9D', '#715D9D', '#F1EFFD'], ['dark', '#F1EFFD', '#2A223D', '#EAE4FF']]) {
+      const source = await svg('ink-ring-mark-' + theme + '.svg');
       const mark = source.querySelector('path');
-      if (source.querySelector('linearGradient, radialGradient, filter') || mark.getAttribute('fill') !== fill ||
-          mark.getAttribute('d') !== path.getAttribute('d') || mark.getAttribute('fill-rule') !== 'evenodd') return false;
+      if (source.querySelector('linearGradient, radialGradient, filter') || mark.getAttribute('fill') !== ink ||
+          mark.getAttribute('d') !== mono.getAttribute('d') || mark.getAttribute('fill-rule') !== 'evenodd') return false;
+      const badge = await svg('ink-ring-badge-' + theme + '.svg');
+      const [base, symbol] = badge.querySelectorAll('path');
+      if (!style.includes(bg) || !style.includes(fg) || base.getAttribute('fill') !== bg || symbol.getAttribute('fill') !== fg ||
+          base.getAttribute('d') !== fallback.querySelector('.vink-bg').getAttribute('d') ||
+          symbol.getAttribute('d') !== fallback.querySelector('.vink-fg').getAttribute('d')) return false;
     }
     return true;
-  })()`), 'Style 6 uses one flat silhouette across themes, mono and the adaptive favicon');
+  })()`), 'transparent marks match mono and both badges match the adaptive favicon');
   // Suppress both hydration assets to inspect the real server document with CSS +
   // appearance bootstrap. Leaving the WASM preload active while its JS consumer is
   // blocked strands an unconsumed fetch across these rapid navigations, stalling
@@ -2201,7 +2208,7 @@ async function brandAssets(page) {
   await page.send('Emulation.setEmulatedMedia', {features: [LIGHT_SYSTEM, {name: 'forced-colors', value: 'active'}]});
   check(await page.eval(`(() => {
     const s = getComputedStyle(document.querySelector('.vk-brand__lockup'));
-    return s.maskImage.includes('style6-mark-mono.svg') && s.backgroundImage === 'none' &&
+    return s.maskImage.includes('ink-ring-mark-mono.svg') && s.backgroundImage === 'none' &&
       s.backgroundColor !== 'rgba(0, 0, 0, 0)';
   })()`), 'forced colors renders the selected mono mark as a system-color mask');
   await page.capture('brand-forced-colors');

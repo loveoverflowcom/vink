@@ -14,7 +14,7 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
 ```text
 #page-account / #account-session
   .vk-auth-entry             vùng phẳng, không có thẻ trạng thái khách
-    Logo Style 6 → (Bước 1/3..3/3) → tiêu đề
+    (Bước 1/3..3/3) → hàng logo Vink và tiêu đề
                              Đăng nhập / Tạo tài khoản / Xác minh email / Thiết lập tài khoản /
                              Đăng nhập bằng email / Bạn muốn mọi người gọi mình là gì?
     #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → Đăng nhập (Filled)
@@ -39,7 +39,7 @@ Trang `/toi` giữ rail/thanh dưới. Thứ tự đọc cũng là thứ tự fo
 ```
 
 **Responsive.** Cột form căn giữa phần nội dung, tối đa 24rem, lề mobile 20px tại 390px.
-Logo và tiêu đề Be Vietnam Pro 600 căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
+Logo Vink trong suốt nằm bên trái tiêu đề Be Vietnam Pro 600, cả cụm căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau `space-6`, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
 Nút chính cách trường cuối hoặc dòng hướng dẫn, báo lỗi bên dưới trường `space-6` (24 px).
 Nút Filled và Tonal cùng trục, mỗi nút một hàng toàn chiều rộng, cao ít nhất 48 px. Nhóm hành
 động chính dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối
@@ -92,8 +92,8 @@ kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có m�
 [O-12@r3](../../decisions/proposals/account/O-12.r3.toml) (`PENDING`, thay thế mức tối thiểu 10 ký tự của `O-12@r2`
 `PRODUCT_CONFIRMED` bằng 15 ký tự cho mật khẩu mới khi được duyệt):
 
-- Ba bước đăng ký dùng chung URL `/toi` với dòng stepper chữ nhỏ (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) đặt giữa logo
-  và tiêu đề. Chỉ báo cách tiêu đề `space-2` ở cả Tôi và Reader. Giữ nhịp `space-6` giữa các trường và trước nút chính. Màn hoàn thiện hồ sơ
+- Ba bước đăng ký dùng chung URL `/toi` với dòng stepper chữ nhỏ (`Bước 1/3`, `Bước 2/3`, `Bước 3/3`) đặt phía trên
+  hàng logo và tiêu đề. Chỉ báo cách tiêu đề `space-2` ở cả Tôi và Reader. Giữ nhịp `space-6` giữa các trường và trước nút chính. Màn hoàn thiện hồ sơ
   (`needs_principal`: *Bạn muốn mọi người gọi mình là gì?*, ô *Họ tên hoặc bút danh* với `autocomplete="nickname"`,
   nút *Tiếp tục*) tách khỏi đăng ký và **không** hiển thị stepper.
 - **Chống dò email (anti-enumeration):** Bước 1 (*Tạo tài khoản*) luôn phản hồi thống nhất (`202`) dù email đã có

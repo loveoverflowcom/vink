@@ -90,15 +90,20 @@ class Packages(unittest.TestCase):
                 art.stage_spa(old, [], root / "bad-symlink")
 
     def test_standalone_promote_rollback_and_immutable_assets(self):
+        for svg, icon in [(art.PREVIOUS_SVG, art.PREVIOUS_ICON), (art.LEGACY_SVG, art.LEGACY_ICON)]:
+            with self.subTest(svg=svg):
+                self._standalone_promote_rollback_and_immutable_assets(svg, icon)
+
+    def _standalone_promote_rollback_and_immutable_assets(self, old_svg, old_icon):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for rev in (A, B):
                 site = root / rev
-                favicon = art.LEGACY_ICON if rev == A else art.SEARCH_ICON
+                favicon = old_icon if rev == A else art.SEARCH_ICON
                 package(site / "_v", rev, [favicon])
                 if rev == A:
                     pkg = site / "_v" / rev / "pkg"
-                    (pkg / art.BRAND_SVG).rename(pkg / art.LEGACY_SVG)
+                    (pkg / art.BRAND_SVG).rename(pkg / old_svg)
                     (pkg / art.SEARCH_ICON).unlink()
                 (site / "index.html").write_text(f'<link rel="icon" href="/pkg/{favicon}"><script src="/_v/{rev}/pkg/vink.js"></script>')
             for current, previous in ((B, A), (A, B)):
@@ -107,7 +112,7 @@ class Packages(unittest.TestCase):
                 self.assertEqual((output / "index.html").read_bytes(), (root / current / "index.html").read_bytes())
                 worker = (output / "_worker.js").read_text().split("const releases = ", 1)[1]
                 index, _ = json.JSONDecoder().raw_decode(worker)
-                favicon = art.LEGACY_ICON if current == A else art.SEARCH_ICON
+                favicon = old_icon if current == A else art.SEARCH_ICON
                 alias = index[f"/pkg/{favicon}"]
                 self.assertEqual(alias["type"], "image/png")
                 self.assertEqual(alias["path"], f"/_v/{current}/pkg/{favicon}")
@@ -147,17 +152,22 @@ class Packages(unittest.TestCase):
                 art.stage(archives, A, root / "drift")
 
     def test_search_icon_follows_ssr_release_with_legacy_assets(self):
+        for svg, icon in [(art.PREVIOUS_SVG, art.PREVIOUS_ICON), (art.LEGACY_SVG, art.LEGACY_ICON)]:
+            with self.subTest(svg=svg):
+                self._search_icon_follows_ssr_release_with_legacy_assets(svg, icon)
+
+    def _search_icon_follows_ssr_release_with_legacy_assets(self, old_svg, old_icon):
         root = Path(self.enterContext(TemporaryDirectory()))
         archives = root / "archives"
         package(archives, A)
         package(archives, B)
         pkg = archives / A / "pkg"
-        (pkg / art.BRAND_SVG).rename(pkg / art.LEGACY_SVG)
-        (pkg / art.SEARCH_ICON).rename(pkg / art.LEGACY_ICON)
+        (pkg / art.BRAND_SVG).rename(pkg / old_svg)
+        (pkg / art.SEARCH_ICON).rename(pkg / old_icon)
         with self.assertRaisesRegex(ValueError, "missing assets"):
             art.inventory(pkg)
         (pkg.parent / "manifest.json").write_bytes(art.encode(art.record(pkg, spec(A), retained=True)))
-        for rev, icon in ((B, art.SEARCH_ICON), (A, art.LEGACY_ICON)):
+        for rev, icon in ((B, art.SEARCH_ICON), (A, old_icon)):
             output = root / rev
             art.stage(archives, rev, output, A)
             worker = (output / "_worker.js").read_text().split("const releases = ", 1)[1]
@@ -342,7 +352,7 @@ class ContentAddressed(unittest.TestCase):
         brand = next(p for p in paths if "/brand/" in p).rsplit("/", 1)[0]
         fonts = next(p for p in paths if "/fonts/" in p).rsplit("/", 1)[0]
         (site / "index.html").write_text(
-            f'<link rel="icon" href="{brand}/style6-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
+            f'<link rel="icon" href="{brand}/ink-ring-favicon.svg"><script src="/_v/{rev}/pkg/vink.js"></script>')
         (pkg / "vink.css").write_text(f'@font-face{{src:url({fonts}/literata-variable.woff2)}}' + "x" * 2048)
         return site
 

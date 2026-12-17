@@ -316,7 +316,7 @@ mod tests {
             "relative font URLs must stay intact for /pkg/vink.css"
         );
         assert!(
-            text.contains("brand/style6-mark-light.svg"),
+            text.contains("brand/ink-ring-mark-light.svg"),
             "relative brand URLs must stay intact for /pkg/vink.css"
         );
 

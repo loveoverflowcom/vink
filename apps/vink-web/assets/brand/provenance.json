@@ -1,10 +1,10 @@
 {
-  "selection": "Style 6 — Ngòi bút đôi cánh văn chương",
-  "reference_location": "vink-style-6.zip, bộ nhận diện do chủ sản phẩm cung cấp ngày 16/12/2026 cho Vink Web và CMP",
-  "reference_sha256": "eb7ee470fa47068257885b47362818cf625a6dd3abbe407f47765871c2ff2759",
+  "selection": "Vink — Ngòi bút và vòng mực",
+  "reference_location": "vink-logo-pack.zip, bộ logo do chủ sản phẩm cung cấp ngày 17/12/2026 cho Leptos và CMP",
+  "reference_sha256": "86f61900198e7601e15c4534d904c4d70e3cd3953f8b0a9bad9a460a2d9dd3b8",
   "source_manifest_path": "apps/vink-web/assets/brand/source-manifest.json",
-  "source_manifest_origin": "Đối chiếu bốn SVG nguyên byte trong ZIP và các bản dẫn xuất Web",
-  "source_manifest_sha256": "6f1ec6807bfffe4e080b11615dce3528406b1a21ae67d6979208706dd9dfc35d",
+  "source_manifest_origin": "Đối chiếu sáu SVG nguyên byte trong thư mục vink-logo-pack và ZIP cùng tên, cùng các bản dẫn xuất Web",
+  "source_manifest_sha256": "7b16e3be26c6140f9c3515aa10fb6e3a2aeaf08bbb6ffd603af495109c72e09d",
   "sizes": [
     24,
     32,
@@ -14,95 +14,105 @@
     512
   ],
   "files": {
-    "style6-mark-light.svg": {
-      "bytes": 971,
-      "sha256": "767514f9721b875a5e5274943c9d785aaae41be983208c7a9779c0b69d50d3b9",
-      "source_path": "vink-light.svg"
+    "ink-ring-favicon.svg": {
+      "bytes": 33575,
+      "sha256": "e6ef96296583deaffb20d9b16be9032c2a30fdfb94cba45958855ead5e470108",
+      "source_path": "svg/vink-logo-badge-adaptive.svg"
     },
-    "style6-mark-light-24.png": {
-      "bytes": 635,
-      "sha256": "ad8b0203eba1d832d198d0b54bf19f0d816836416fa307fb9042fa855e289792",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
+    "ink-ring-mark-mono.svg": {
+      "bytes": 36300,
+      "sha256": "f26074eff58ab96cabf4549d82c090d380b1e53874f462d0836790b49673358f",
+      "source_path": "svg/vink-logo-nobg-currentColor.svg"
     },
-    "style6-mark-light-32.png": {
-      "bytes": 893,
-      "sha256": "b4890389c69c077935ae731547062ec7f129cf8ac1af70ef8a5683e6a335d10e",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
+    "ink-ring-mark-light.svg": {
+      "bytes": 36288,
+      "sha256": "2b0b4c8a6ce116d6867c93218a2b034a6be8f5c91a3393a3cf06db80b6f95649",
+      "source_path": "svg/vink-logo-nobg-light.svg"
     },
-    "style6-mark-light-48.png": {
-      "bytes": 1425,
-      "sha256": "82fee8c5db03a373ba5c4f886ea9208815541d005156bd6809ef0e99abe866d5",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
+    "ink-ring-badge-light.svg": {
+      "bytes": 33375,
+      "sha256": "2f00893691076e627bdc24b5f766bb8b9563c301e1c4d60e94e8f06f935a1a5c",
+      "source_path": "svg/vink-logo-badge-light.svg"
     },
-    "style6-mark-light-96.png": {
-      "bytes": 2764,
-      "sha256": "de04aa3bfd9143bb93738f77af1ce3ebbcd1c05c60ae892c382e46fc5fe980a1",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
+    "ink-ring-badge-light-24.png": {
+      "bytes": 804,
+      "sha256": "36ae4816197b3f125ac34d04afd070a17af1f6c5a9a5ee2e725ca7e79ff96d9e",
+      "derivation": "svg/vink-logo-badge-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
     },
-    "style6-mark-light-192.png": {
-      "bytes": 5627,
-      "sha256": "b23beca9e27bcc7e3337b1eccbbda2a4e6a96625444d197ee897193e5f99f188",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
+    "ink-ring-badge-light-32.png": {
+      "bytes": 1038,
+      "sha256": "3545b1771fdefb893994f5aa34ec864a66e1e86df8000a3ad22ec556e2b0f70e",
+      "derivation": "svg/vink-logo-badge-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
     },
-    "style6-mark-light-512.png": {
-      "bytes": 16342,
-      "sha256": "386001706db617e2b045b01b0e68a9ad987a979a6cadc09b2ed1de4a254168cf",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
+    "ink-ring-badge-light-48.png": {
+      "bytes": 1616,
+      "sha256": "2c3029e9d313a5bf096fd91cf219a496e39600cbcad46628b031cd713d6d611c",
+      "derivation": "svg/vink-logo-badge-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
     },
-    "style6-manifest-light.webmanifest": {
-      "bytes": 603,
-      "sha256": "8071e95e5ee9142d04ee3b42f51b9d431f8adebda894ccd10666180b48145dc5",
-      "derivation": "Web manifest Vink, Style 6 light"
+    "ink-ring-badge-light-96.png": {
+      "bytes": 3577,
+      "sha256": "068e6e8c637ea07826d6abd894b5e60f00dfd7eafd89b0fc682d54d7048164c9",
+      "derivation": "svg/vink-logo-badge-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
     },
-    "style6-mark-dark.svg": {
-      "bytes": 971,
-      "sha256": "24b6839e82af12e70a1ce8c4e124525dd6eb410e8c82f03b75be1ee42b1a2d06",
-      "source_path": "vink-dark.svg"
+    "ink-ring-badge-light-192.png": {
+      "bytes": 7797,
+      "sha256": "0a71847fc1db50857e01ef555fc7cd678d5e5fd4f8e6e9ad429c0b66dcb7c784",
+      "derivation": "svg/vink-logo-badge-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
     },
-    "style6-mark-dark-24.png": {
-      "bytes": 624,
-      "sha256": "025cb52c5d670eb1e250710c0fe39e3f15b29af94198c716a211da5c14196032",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
+    "ink-ring-badge-light-512.png": {
+      "bytes": 25128,
+      "sha256": "4ca22f3a395a0df56ff1646e35a927badc492937af5c0bc48d5c30c4bcea9973",
+      "derivation": "svg/vink-logo-badge-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
     },
-    "style6-mark-dark-32.png": {
-      "bytes": 872,
-      "sha256": "1a1070758d2fac2fa80a21046ab032fccc9e99f5d896a759cd6b78eec29df896",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
+    "ink-ring-manifest-light.webmanifest": {
+      "bytes": 612,
+      "sha256": "060abe6f205904504ba1c63ef4360265fbcaf4c871fd5e6c549cf54e07f4292f",
+      "derivation": "Web App Manifest dùng SVG và PNG 192/512 px từ svg/vink-logo-badge-light.svg"
     },
-    "style6-mark-dark-48.png": {
-      "bytes": 1422,
-      "sha256": "1019770acd27f878e45633e7780746bb1a18b333ca448574468163a83ead6c9b",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
+    "ink-ring-mark-dark.svg": {
+      "bytes": 36287,
+      "sha256": "9aab1bc09114b22ab8a91a941b62dc14e674f2f6eb538114e2fe201fdf3229d5",
+      "source_path": "svg/vink-logo-nobg-dark.svg"
     },
-    "style6-mark-dark-96.png": {
-      "bytes": 2818,
-      "sha256": "b1f7f19a6c1b8e67ea98b8c5cf3465b08f03982f4543b2f4c187f263ed0681fd",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
+    "ink-ring-badge-dark.svg": {
+      "bytes": 33374,
+      "sha256": "2f192ccddeceb335d90fcbfa92fed38830570433d88c4da8f9837a0820d66efd",
+      "source_path": "svg/vink-logo-badge-dark.svg"
     },
-    "style6-mark-dark-192.png": {
-      "bytes": 5665,
-      "sha256": "afe9e13a6a8ca26971309aed47b5179a57d50d03311f6628e11b900a75942ef1",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
+    "ink-ring-badge-dark-24.png": {
+      "bytes": 816,
+      "sha256": "ca139d6ae2d527895bf840507a3da339c2b994780c5bc45b90af176b89ab709b",
+      "derivation": "svg/vink-logo-badge-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
     },
-    "style6-mark-dark-512.png": {
-      "bytes": 16808,
-      "sha256": "6d38022522dcf8d218bcca4e18e003cf18dc768d292ae9dff6e96fdb0d254d7c",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
+    "ink-ring-badge-dark-32.png": {
+      "bytes": 1050,
+      "sha256": "3334d2f07c9e18f945e5936005e413eab89abf5cb311bb673f255e28be0a319c",
+      "derivation": "svg/vink-logo-badge-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
     },
-    "style6-manifest-dark.webmanifest": {
-      "bytes": 600,
-      "sha256": "4877abdbda68e7235da8e5a59e04e1de6a104d70541d45c9a4ff43db38346f4a",
-      "derivation": "Web manifest Vink, Style 6 dark"
+    "ink-ring-badge-dark-48.png": {
+      "bytes": 1626,
+      "sha256": "a2f1e9c443f8f88619d1bda7744c6b651b7e4d4a9efa7aaf64dc52e5d9035be7",
+      "derivation": "svg/vink-logo-badge-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
     },
-    "style6-mark-mono.svg": {
-      "bytes": 976,
-      "sha256": "2b6455de2875f2db7f39d182c18e030114743c16b6ea26f03ee0f2e786f04f14",
-      "source_path": "vink-mono.svg"
+    "ink-ring-badge-dark-96.png": {
+      "bytes": 3653,
+      "sha256": "1d683d5afdbc758bc516ba25a7c399fddf53b2e35bc526b6e408c4310bf5431b",
+      "derivation": "svg/vink-logo-badge-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
     },
-    "style6-favicon.svg": {
-      "bytes": 1047,
-      "sha256": "e60752d9cc79d3dd85f2b5a34f3a53e84e26805f7c2a9fda2a364287be50e290",
-      "source_path": "vink-auto.svg"
+    "ink-ring-badge-dark-192.png": {
+      "bytes": 7889,
+      "sha256": "819ac391621a339c6401295810998489826edfd94dace448ebcdf9b640c6562e",
+      "derivation": "svg/vink-logo-badge-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
+    },
+    "ink-ring-badge-dark-512.png": {
+      "bytes": 25312,
+      "sha256": "52311d0e14cc9cda5a6f9be2bcff9126939957349ecf0a05d3d45f6d4d0be20a",
+      "derivation": "svg/vink-logo-badge-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
+    },
+    "ink-ring-manifest-dark.webmanifest": {
+      "bytes": 609,
+      "sha256": "7f34d88df0fc0235e29e454714f38ca10279ed9ccd50d9d5e5287dbf7ba0a856",
+      "derivation": "Web App Manifest dùng SVG và PNG 192/512 px từ svg/vink-logo-badge-dark.svg"
     }
   }
 }

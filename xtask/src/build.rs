@@ -175,7 +175,7 @@ fn spa_at(site: &str, release: bool, scratch: bool, split: bool) -> Result<(), S
     link_static_namespaces(&site, &pkg, &digests)?;
     link_avatar_namespaces(&site, &pkg)?;
     publish_service_worker(&site)?;
-    let favicon = "style6-mark-light-96.png";
+    let favicon = "ink-ring-badge-light-96.png";
     let aliases = site.join("pkg/brand");
     crate::web_assets::require_local_path(&root, &aliases)?;
     std::fs::create_dir_all(&aliases).map_err(|e| e.to_string())?;

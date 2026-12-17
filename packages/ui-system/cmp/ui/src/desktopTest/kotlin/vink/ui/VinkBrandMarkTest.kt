@@ -17,7 +17,7 @@ import kotlin.test.assertNotEquals
 @OptIn(ExperimentalTestApi::class)
 class VinkBrandMarkTest {
     @Test
-    fun primaryFollowsThemeAndPenHoleStaysOpen() = runComposeUiTest {
+    fun inkRingFollowsThemeAndKeepsAnOpenCenter() = runComposeUiTest {
         val dark = mutableStateOf(false)
         setContent {
             VinkTheme(VinkPreferences(), systemDark = dark.value) {
@@ -28,10 +28,12 @@ class VinkBrandMarkTest {
             runOnIdle { dark.value = theme }
             val pixels = onNodeWithContentDescription("Vink").captureToImage().toPixelMap()
             val center = pixels.width / 2
-            val ink = if (theme) Color(0xFFD4BBFF) else Color(0xFF6846A5)
-            assertEquals(ink, pixels[center, center])
+            val ink = if (theme) Color(0xFFF1EFFD) else Color(0xFF715D9D)
+            // A transparent center, a solid right-hand stroke and the nib on the left.
+            assertEquals(pixels[0, 0], pixels[center, center])
+            assertEquals(ink, pixels[pixels.width * 88 / 100, center])
+            assertEquals(ink, pixels[pixels.width * 10 / 100, pixels.height * 66 / 100])
             assertNotEquals(ink, pixels[0, 0])
-            assertEquals(pixels[0, 0], pixels[center, pixels.height * 64 / 100])
         }
     }
 }

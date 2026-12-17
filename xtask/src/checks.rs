@@ -22,13 +22,13 @@ use sha2::{Digest, Sha256};
 pub const FONTS_DIR: &str = "apps/vink-web/assets/fonts";
 const DESKTOP_FONTS_DIR: &str = "apps/vink-preview/cmp/fonts";
 pub const BRAND_DIR: &str = "apps/vink-web/assets/brand";
-/// Digests of the four original Style 6 SVGs and their reviewed Web derivatives.
+/// Digests of the six runtime SVGs from vink-logo-pack and their reviewed Web derivatives.
 const BRAND_SOURCE_MANIFEST: &str = "apps/vink-web/assets/brand/source-manifest.json";
 const BRAND_SOURCE_MANIFEST_SHA256: &str =
-    "6f1ec6807bfffe4e080b11615dce3528406b1a21ae67d6979208706dd9dfc35d";
+    "7b16e3be26c6140f9c3515aa10fb6e3a2aeaf08bbb6ffd603af495109c72e09d";
 /// The approved ZIP itself stays in the design archive; only its identity is pinned here.
 const BRAND_REFERENCE_SHA256: &str =
-    "eb7ee470fa47068257885b47362818cf625a6dd3abbe407f47765871c2ff2759";
+    "86f61900198e7601e15c4534d904c4d70e3cd3953f8b0a9bad9a460a2d9dd3b8";
 
 pub fn run(root: &Path) -> Result<(), String> {
     let mut problems = Vec::new();
@@ -97,23 +97,29 @@ enum BrandOrigin {
 fn brand_inventory() -> BTreeMap<String, BrandOrigin> {
     let mut files = BTreeMap::new();
     files.insert(
-        "style6-favicon.svg".into(),
-        BrandOrigin::Source("vink-auto.svg".into()),
+        "ink-ring-favicon.svg".into(),
+        BrandOrigin::Source("svg/vink-logo-badge-adaptive.svg".into()),
     );
-    for theme in ["light", "dark", "mono"] {
-        files.insert(
-            format!("style6-mark-{theme}.svg"),
-            BrandOrigin::Source(format!("vink-{theme}.svg")),
-        );
-    }
+    files.insert(
+        "ink-ring-mark-mono.svg".into(),
+        BrandOrigin::Source("svg/vink-logo-nobg-currentColor.svg".into()),
+    );
     for theme in ["light", "dark"] {
         files.insert(
-            format!("style6-manifest-{theme}.webmanifest"),
+            format!("ink-ring-mark-{theme}.svg"),
+            BrandOrigin::Source(format!("svg/vink-logo-nobg-{theme}.svg")),
+        );
+        files.insert(
+            format!("ink-ring-badge-{theme}.svg"),
+            BrandOrigin::Source(format!("svg/vink-logo-badge-{theme}.svg")),
+        );
+        files.insert(
+            format!("ink-ring-manifest-{theme}.webmanifest"),
             BrandOrigin::Derivative,
         );
         for size in [24, 32, 48, 96, 192, 512] {
             files.insert(
-                format!("style6-mark-{theme}-{size}.png"),
+                format!("ink-ring-badge-{theme}-{size}.png"),
                 BrandOrigin::Derivative,
             );
         }
@@ -121,7 +127,7 @@ fn brand_inventory() -> BTreeMap<String, BrandOrigin> {
     files
 }
 
-/// Preserve the approved Style 6 source and reject stale/unrecorded served artwork.
+/// Preserve the approved vink-logo-pack source and reject stale/unrecorded served artwork.
 pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
     let dir = root.join(BRAND_DIR);
     let record = read(&dir.join("provenance.json"))
@@ -138,7 +144,7 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
     // recorded source/derivative digests so a runtime checksum edit cannot bless new art.
     if record["reference_sha256"].as_str() != Some(BRAND_REFERENCE_SHA256) {
         problems.push(format!(
-            "{BRAND_DIR}: reference_sha256 differs from approved Style 6"
+            "{BRAND_DIR}: reference_sha256 differs from approved vink-logo-pack"
         ));
     }
     if let Some(zip) = std::env::var_os("VINK_BRAND_REFERENCE_ZIP") {
@@ -147,7 +153,7 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
             != Some(BRAND_REFERENCE_SHA256)
         {
             problems.push(format!(
-                "VINK_BRAND_REFERENCE_ZIP={}: differs from approved Style 6",
+                "VINK_BRAND_REFERENCE_ZIP={}: differs from approved vink-logo-pack",
                 Path::new(&zip).display()
             ));
         }
@@ -162,7 +168,7 @@ pub(crate) fn brand(root: &Path, problems: &mut Vec<String>) {
             != Some(BRAND_SOURCE_MANIFEST_SHA256)
     {
         problems.push(format!(
-            "{BRAND_DIR}: source_manifest_path differs from approved Style 6"
+            "{BRAND_DIR}: source_manifest_path differs from approved vink-logo-pack"
         ));
     }
     let source = record["source_manifest_path"]
@@ -1258,7 +1264,10 @@ mod tests {
             list.iter().map(|(n, b)| (n.to_string(), *b)).collect()
         };
         let lawful = files(&[
-            ("apps/vink-web/assets/brand/style6-mark-dark-24.png", 1_042),
+            (
+                "apps/vink-web/assets/brand/ink-ring-badge-dark-24.png",
+                1_042,
+            ),
             (
                 "apps/vink-web/assets/fonts/literata-variable.woff2",
                 256_620,
@@ -1297,6 +1306,44 @@ mod tests {
     }
 
     #[test]
+    fn brand_cmp_uses_the_same_paths_and_fills_as_the_web_marks() {
+        let root = crate::root();
+        let artwork =
+            read(&root.join(
+                "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkBrandArtwork.kt",
+            ))
+            .unwrap();
+        // Compose wraps the long path between commands for readability.
+        let path: String = artwork
+            .split("\"\"\"")
+            .nth(1)
+            .unwrap()
+            .lines()
+            .map(str::trim)
+            .collect();
+        for theme in ["light", "dark"] {
+            let mark = read(
+                &root
+                    .join(BRAND_DIR)
+                    .join(format!("ink-ring-mark-{theme}.svg")),
+            )
+            .unwrap();
+            let fill = mark
+                .split("fill=\"#")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap();
+            assert!(artwork.contains(&format!("BRAND_MARK_{} = 0xFF{fill}", theme.to_uppercase())));
+            assert!(
+                mark.contains(&format!("d=\"{path}\"")),
+                "CMP path differs from {theme} SVG"
+            );
+        }
+    }
+
+    #[test]
     fn brand_rejects_theme_swaps_legacy_urls_and_rehashed_favicon() {
         let root = std::env::temp_dir().join(format!("vink-brand-check-{}", std::process::id()));
         let dir = root.join(BRAND_DIR);
@@ -1323,28 +1370,28 @@ mod tests {
         assert!(problems.is_empty(), "{problems:?}");
 
         // A valid approved file cannot stand in for another theme or use a legacy URL.
-        let dark = "style6-mark-dark.svg";
-        for name in ["style6-mark-light.svg", "vink-mark-light.svg"] {
+        let dark = "ink-ring-mark-dark.svg";
+        for name in ["ink-ring-mark-light.svg", "vink-mark-light.svg"] {
             std::fs::copy(dir.join(dark), dir.join(name)).unwrap();
             record["files"][name] = record["files"][dark].clone();
         }
         // Rehashing the fallback must not bless replacement artwork.
-        let favicon = "style6-favicon.svg";
+        let favicon = "ink-ring-favicon.svg";
         let replacement = b"<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
         std::fs::write(dir.join(favicon), replacement).unwrap();
         record["files"][favicon]["sha256"] = sha256_hex(replacement).into();
         record["files"][favicon]["bytes"] = replacement.len().into();
-        let png = "style6-mark-light-96.png";
-        let other = "style6-mark-dark-96.png";
+        let png = "ink-ring-badge-light-96.png";
+        let other = "ink-ring-badge-dark-96.png";
         std::fs::copy(dir.join(other), dir.join(png)).unwrap();
         record["files"][png] = record["files"][other].clone();
         write_record(&record);
         brand(&root, &mut problems);
         for expected in [
-            "style6-mark-light.svg: differs from approved source vink-light.svg",
+            "ink-ring-mark-light.svg: differs from approved source svg/vink-logo-nobg-light.svg",
             "vink-mark-light.svg: unexpected served brand asset",
-            "style6-favicon.svg: differs from approved source vink-auto.svg",
-            "style6-mark-light-96.png: differs from reviewed Web derivative",
+            "ink-ring-favicon.svg: differs from approved source svg/vink-logo-badge-adaptive.svg",
+            "ink-ring-badge-light-96.png: differs from reviewed Web derivative",
         ] {
             assert!(
                 problems.iter().any(|p| p.ends_with(expected)),
@@ -1360,8 +1407,8 @@ mod tests {
         brand(&root, &mut problems);
         std::fs::remove_dir_all(root).unwrap();
         for expected in [
-            "reference_sha256 differs from approved Style 6",
-            "source_manifest_path differs from approved Style 6",
+            "reference_sha256 differs from approved vink-logo-pack",
+            "source_manifest_path differs from approved vink-logo-pack",
         ] {
             assert!(
                 problems.iter().any(|p| p.ends_with(expected)),

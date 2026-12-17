@@ -75,25 +75,25 @@ a {
   text-decoration: none;
 }
 
-/* Reserve the square Style 6 mark before decoding, including at enlarged text sizes. */
+/* Reserve the square ink ring before decoding, including at enlarged text sizes. */
 .vk-brand__lockup {
   display: inline-block;
   flex-shrink: 0;
   width: 2.25rem;
   height: 2.25rem;
-  background: url("brand/style6-mark-light.svg") center / contain no-repeat;
+  background: url("brand/ink-ring-mark-light.svg") center / contain no-repeat;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .vk-brand__lockup { background-image: url("brand/style6-mark-dark.svg"); }
+  :root:not([data-theme="light"]) .vk-brand__lockup { background-image: url("brand/ink-ring-mark-dark.svg"); }
 }
-:root[data-theme="dark"] .vk-brand__lockup { background-image: url("brand/style6-mark-dark.svg"); }
+:root[data-theme="dark"] .vk-brand__lockup { background-image: url("brand/ink-ring-mark-dark.svg"); }
 
 @media (forced-colors: active) {
   .vk-brand__lockup {
     forced-color-adjust: none;
     background: LinkText !important;
-    mask: url("brand/style6-mark-mono.svg") center / contain no-repeat;
+    mask: url("brand/ink-ring-mark-mono.svg") center / contain no-repeat;
   }
 }
 

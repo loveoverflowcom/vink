@@ -82,7 +82,7 @@ Trên thanh dưới Web, indicator Lavender bao icon hoặc avatar của đích 
 nằm trên hàng riêng bên dưới và toàn bộ liên kết vẫn là vùng bấm. [Web #131](https://github.com/loveoverflowcom/vink/issues/131) và [CMP #132](https://github.com/loveoverflowcom/vink/issues/132) theo dõi hai renderer.
 Leptos chỉ render wrapper brand khi host truyền slot. Toggle dùng cặp icon hiện có ở cỡ
 `size.icon-sm` (20px), căn theo trục icon của đích. Trang Khám phá tự render logo trong
-heading, nên Web shell bỏ TopBar. Mẫu TopBar và Rail của CMP đặt `VinkBrandMark` trong slot brand. Biểu tượng 36 dp dùng màu primary và tên tiếp cận “Vink”.
+heading, nên Web shell bỏ TopBar. Mẫu TopBar và Rail của CMP đặt `VinkBrandMark` trong slot brand. Biểu tượng 36 dp dùng [bản trong suốt theo giao diện](../../../apps/vink-web/assets/brand/README.md) và tên tiếp cận “Vink”.
 
 Rail dùng `size.rail-expanded` 220 và `size.rail-compact` 96 (px Web, dp CMP). Mục rail Web ở
 hàng ngang cao tối thiểu 56 px, bo `radius.control-56`. Khi xếp dọc, indicator 56×32 px bo
