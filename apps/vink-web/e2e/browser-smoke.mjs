@@ -5187,8 +5187,12 @@ async function editorChrome(page) {
   await captureEditorScene(page, 'paper-ack-focus', {width:320,height:420,scale:200,theme:'dark'}, {action:narrowFocus});
   await setEditorScene(page, {width:1440,height:900,scale:100,theme:'light'});
   // A keyboard save should keep an open menu and hand focus back to its trigger.
-  await page.key('Space');
   await page.typeInBody(' Lưu khi công cụ còn mở.');
+  // Changing breakpoints replaces the mobile trigger. Open the desktop popover
+  // after typing so the editor click cannot light-dismiss it before Save.
+  await page.eval(`document.querySelector('#editor-work-actions-toggle').focus()`);
+  await page.key('Space');
+  await page.waitFor(`document.querySelector('#editor-work-actions')?.matches(':popover-open')`, 'desktop tools open before keyboard save');
   await page.eval(`document.querySelector('#save').focus()`);
   await page.key('Enter');
   await gate.release(await gate.next());
