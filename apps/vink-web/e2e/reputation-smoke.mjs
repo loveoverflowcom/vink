@@ -424,8 +424,8 @@ async function assertGrowthHelpInteractions(page, check) {
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitFor(`!document.querySelector('${tip}').hidden`, 'touch tap opens Growth help');
-  // The start of the title borders the logo link, and touch adjustment can pick that link.
-  const outside = await page.eval(`(() => { const r = document.querySelector('#explore-heading h1').getBoundingClientRect(); return { x: r.right - 8, y: r.top + 8, id: 2 }; })()`);
+  // A tap near the first letter must dismiss help without activating the home link.
+  const outside = await page.eval(`(() => { const r = document.querySelector('#explore-heading h1').getBoundingClientRect(); return { x: r.left + 8, y: r.top + 8, id: 2 }; })()`);
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [outside] });
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitFor(`document.querySelector('${tip}').hidden`, 'outside tap dismisses Growth help');

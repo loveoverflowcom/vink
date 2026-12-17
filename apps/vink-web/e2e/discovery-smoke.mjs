@@ -330,7 +330,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
           closed: explore.dataset.search==='closed' && !input && launcherEl.getAttribute('aria-expanded')==='false' && launcherEl.getAttribute('aria-label')==='Tìm tác phẩm hoặc tác giả',
           title: h1.textContent==='Khám phá' && font.fontWeight==='600' && font.fontFamily.startsWith('"Be Vietnam Pro"') && font.fontSize===(${wide}?'24px':'22px') && title.width>1,
           row: title.right < launcher.left && Math.abs(mid(title)-mid(launcher))<=2 && Math.abs(mid(modes)-mid(filter))<=2 && filter.left>=modes.right-1 && Math.abs(mid(brand)-mid(launcher))<=2,
-          gaps: [title.left-brand.left-document.querySelector('#discovery-tools .vk-brand__lockup').getBoundingClientRect().width],
+          titleGap: title.left - brand.right,
           edges: Math.abs(brand.left-row.left)<=1 && Math.abs(launcher.right-row.right)<=1,
           size: [launcher.width, launcher.height, filter.width, filter.height],
           radius: getComputedStyle(launcherEl).borderTopLeftRadius,
@@ -338,7 +338,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       })()`);
       const gap = 12, side = wide ? 56 : 48;
       check(header.order && header.closed && header.title && header.row && header.edges && header.label === 'Tìm tác phẩm hoặc tác giả' &&
-        header.gaps.every(value => Math.abs(value - gap) <= 1) && header.size.every(value => Math.abs(value - side) < 1) &&
+        Math.abs(header.titleGap - gap) <= 1 && header.size.every(value => Math.abs(value - side) < 1) &&
         header.radius === (wide ? '16px' : '14px'),
         '#404 header: logo then page title left, search at the end, filter trailing the modes above results ' + [theme,width,JSON.stringify(header)].join('/'));
     }

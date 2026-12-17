@@ -2587,11 +2587,8 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   margin-block-end: var(--vk-space-2);
 }
 .vk-discovery--tag .vk-public-search { flex: 1 1 16rem; }
-/* The logo leads the header. Its hit target extends into the gap before the title. */
-.vk-discovery-tools {
-  display: inline-flex;
-  margin-inline-end: calc(2.25rem - max(2.25rem, var(--vk-density-control-height)));
-}
+/* Keep the header gap outside the full home-link target. */
+.vk-discovery-tools { display: inline-flex; }
 .vk-discovery-tools .vk-brand { justify-content: flex-start; }
 .vk-search-launcher,
 .vk-search-close { display: none; }
