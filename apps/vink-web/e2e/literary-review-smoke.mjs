@@ -115,8 +115,11 @@ async function assertEditor(page, call, fixtures, id, fixture) {
   deepStrictEqual(actual, { format: fixture.format, source: fixture.source, editorCount: 1, visible: true },
     'one visible editor must render the exact saved fixture');
   if (!fixture.headings) {
-    strictEqual(await page.eval(`Boolean(document.querySelector('${OUTLINE} [data-heading-from]'))`), false,
-      'Default text has no Markdown outline');
+    // Both simple fixtures are Markdown with exactly one H1, even with the panel closed.
+    await page.waitFor(`document.querySelector('${OUTLINE} [data-heading-from="0"]')`, 'the title is indexed');
+    deepStrictEqual(await page.eval(`[...document.querySelectorAll('${OUTLINE} [data-heading-from]')]
+      .map(el => [el.textContent, Number(el.dataset.headingLevel), Number(el.dataset.headingFrom)])`),
+      [[fixture.title, 1, 0]], 'prose and verse have only the saved title in their outline');
     return;
   }
   await page.waitFor(`document.querySelector('${OUTLINE} [data-heading-from="${fixture.headings.at(-1)[2]}"]') &&
@@ -133,7 +136,7 @@ async function captureEditor(page, call, fixtures, id, fixture, scene) {
   const targets = fixture.headings ? ['#editor-tab-outline', `${OUTLINE} [data-heading-from="0"]`] : ['.cm-content'];
   const kind = fixture.headings ? 'saved Markdown reopened with full outline' : 'saved Markdown draft reopened';
   return capture(page, `editor-${fixture.id}`, kind, scene, targets, fixture.id,
-    { version: 2, format: fixture.format, headings: fixture.headings ?? [], deskRow: true });
+    { version: 2, format: fixture.format, headings: fixture.headings ?? [[fixture.title, 1, 0]], deskRow: true });
 }
 
 export async function seedLiteraryDrafts(page, call) {
