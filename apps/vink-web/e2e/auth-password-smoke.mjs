@@ -2246,7 +2246,8 @@ export async function standalone(page, {args, check, openPage}) {
   await chooseAudience(page, 'public');
   await page.waitFor(q('#publication-primary'), 'request review of the saved revision');
   await page.eval("document.querySelector('#publication-primary').click()");
-  await page.waitFor(`document.querySelector('#publication')?.dataset.phase === 'reconciled' && document.querySelector('#publication-status')?.textContent.trim() === 'Đang chờ kiểm duyệt'`, 'pending review');
+  // #1153: an acknowledged submission returns to Bàn viết, where the row shows it waiting.
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#draft-row-${id} .vk-author-work__status')?.innerText.includes('chờ duyệt')`, 'pending review');
   const publication = await read(page, '/api/v1/works/' + id + '/publication/state');
   check(publication.data?.revisions.length === 1 && publication.data.revisions[0].moderation === 'pending' && publication.data.intent?.revision_id === publication.data.revisions[0].revision_id && !publication.data.pointer,
     'author submission records one pending revision without publishing it');

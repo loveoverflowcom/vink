@@ -23,6 +23,7 @@ const APPROVED_ROUTES: &[&str] = &[
     "/desk/collections",
     "/desk/:id",
     "/desk/:id/revisions/:revision",
+    "/desk/:id/read",
     "/notifications",
     "/notifications/comments/:id/:version",
     "/notifications/works/:id/endorsers/:revision",

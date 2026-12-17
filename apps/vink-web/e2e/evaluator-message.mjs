@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { openSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { enter, enterAdmin, newDraft, pickFormTag } from './publication-author-smoke.mjs';
+import { enter, enterAdmin, newDraft, pickFormTag, returnedToDesk } from './publication-author-smoke.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { fill, openAccount, signIn, signOut, STANDING } from './auth-smoke.mjs';
 import { attachViewLedger } from './work-views-smoke.mjs';
@@ -493,7 +493,8 @@ async function deleteAndCheck(page, other, base, work, {
   const entry = '#editor-delete-work';
   const management = '#editor-work-actions-toggle';
   await page.goto(`${base}/desk`);
-  const editorLink = `#draft-row-${work} .vk-draft-row__link`;
+  // #1153: the card reads first; Sửa is the editor's entry.
+  const editorLink = `#draft-row-${work} [data-testid=author-work-edit]`;
   await page.waitFor(`document.querySelector('${editorLink}')`, 'author work in Desk');
   assert.equal(await page.eval("Boolean(document.querySelector('#draft-results details, #delete-work-dialog'))"), false);
   await page.click(editorLink);
@@ -854,7 +855,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await chooseAudience(page, 'public');
     await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'human review submission available');
     await page.click('#publication-primary');
-    await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'human review submitted', 30000);
+    await returnedToDesk(page, humanWork, 'human review submission');
     worker = startWorker('needs_admin');
     const humanState = await eventually(async () => {
       const res = await get(page, `/api/v1/works/${humanWork}/publication/state`);
@@ -904,7 +905,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       await chooseAudience(page, 'public');
       await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
       await page.click('#publication-primary');
-      await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'reconciled'", 'submitted in Chrome', 30000);
+      await returnedToDesk(page, work, 'submitted in Chrome');
       const statePath = `/api/v1/works/${work}/publication/state`;
       const pending = (await get(page, statePath)).body;
       const revision = uuid(pending.intent.revision_id);

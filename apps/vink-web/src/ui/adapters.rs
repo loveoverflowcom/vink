@@ -471,6 +471,31 @@ mod discussion_tests {
 }
 
 /// Private server facts → DTO-free row. Unknown axes never become published/zero.
+/// Where a Bàn viết card opens first (#1153 CHOICE-01 A): the Reader for the revision readers
+/// see now, else the author's private read of the draft, else the last submitted revision. A
+/// newer draft or a pending revision never replaces the public one, and nothing is created.
+fn author_work_view_href(
+    work: &crate::contract::author_works::AuthorWorkCard,
+    shows_public: bool,
+) -> Option<String> {
+    use crate::contract::publication::Decision;
+    if shows_public {
+        return Some(crate::routes::Page::Work.href(&work.work_id, None));
+    }
+    if work.draft_version.is_some_and(|v| v >= 1) {
+        return Some(crate::routes::desk_draft_read_href(&work.work_id));
+    }
+    let p = work.publication.as_ref()?;
+    let (revision, decision) = if p.intent_revision_id.is_some() {
+        (p.intent_revision_id.as_ref(), p.intent_moderation)
+    } else {
+        (p.latest_revision_id.as_ref(), p.latest_moderation)
+    };
+    revision
+        .filter(|_| !matches!(decision, None | Some(Decision::Unsubmitted)))
+        .map(|revision| crate::routes::desk_submitted_revision_href(&work.work_id, revision))
+}
+
 pub fn author_work_summary(
     work: &crate::contract::author_works::AuthorWorkCard,
 ) -> super::patterns::AuthorWorkSummary {
@@ -616,14 +641,16 @@ pub fn author_work_summary(
         },
         None => AuthorWorkViews::Unavailable,
     };
+    let editor_href = work
+        .draft_version
+        .filter(|v| *v >= 1)
+        .map(|_| crate::routes::desk_draft_href(&work.work_id));
     super::patterns::AuthorWorkSummary {
         title: crate::draft_list::display_name(&work.title, work.label.as_deref()),
         untitled: work.title.is_empty(),
         updated_at: work.updated_at.clone(),
-        editor_href: work
-            .draft_version
-            .filter(|v| *v >= 1)
-            .map(|_| crate::routes::desk_draft_href(&work.work_id)),
+        view_href: author_work_view_href(work, public.is_some()),
+        editor_href,
         status,
         public,
         views,

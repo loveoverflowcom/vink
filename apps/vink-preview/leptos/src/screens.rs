@@ -221,6 +221,7 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         title: title.into(),
                         untitled: false,
                         updated_at: "2026-11-15T12:00:00Z".into(),
+                        view_href: Some("#sample-reader".into()),
                         editor_href: Some("#sample-editor".into()),
                         status: vec![
                             AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),

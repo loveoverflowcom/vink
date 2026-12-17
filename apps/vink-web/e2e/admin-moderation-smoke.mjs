@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions } from './staff-session.mjs';
-import { Wire, call, post, enter, enterAdmin, newDraft, pickFormTag } from './publication-author-smoke.mjs';
+import { Wire, call, post, enter, enterAdmin, newDraft, pickFormTag, returnedToDesk } from './publication-author-smoke.mjs';
 
 export async function setInput(page, selector, value) {
   await page.eval(`(() => {
@@ -112,11 +112,7 @@ export async function submitPublicWork(authorPage, base, title, body) {
     'public submission button enabled',
   );
   await authorPage.click('#publication-primary');
-  await authorPage.waitFor(
-    "document.querySelector('#publication')?.dataset.phase === 'reconciled'",
-    `work ${title} submitted`,
-    30000,
-  );
+  await returnedToDesk(authorPage, work, `work ${title}`);
   const st = (await call(authorPage, `/api/v1/works/${work}/publication/state`)).body;
   const revId = st.intent?.revision_id ?? st.revisions.at(-1)?.revision_id;
   assert.ok(revId, `expected revision id for ${work}`);

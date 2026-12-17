@@ -64,6 +64,7 @@ mod route_views {
     pub(super) use crate::pages::DeskIndex as desk;
     pub(super) use crate::pages::collections::CollectionPage as collection;
     pub(super) use crate::pages::collections::owner::DeskCollections as collections;
+    pub(super) use crate::pages::draft_read::DraftReadPage as draft_read;
     pub(super) use crate::pages::follow::FollowersList as followers;
     pub(super) use crate::pages::follow::FollowingList as following;
     pub(super) use crate::pages::handle::Author as author;
@@ -226,6 +227,8 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/desk/:id") view=DraftEditor />
                     // PUB-SUBMITTED-READ-01 (#1002): private, browser-read; never SsrMode::Async.
                     <Route path=path!("/desk/:id/revisions/:revision") view=route_views::submitted />
+                    // #1153: the author's private read of a draft; browser-read like the above.
+                    <Route path=path!("/desk/:id/read") view=route_views::draft_read />
                     <Route path=path!("/notifications") view=route_views::inbox />
                     <Route path=path!("/notifications/comments/:id/:version") view=route_views::decision />
                     <Route path=path!("/notifications/works/:id/endorsers/:revision") view=route_views::endorsers />

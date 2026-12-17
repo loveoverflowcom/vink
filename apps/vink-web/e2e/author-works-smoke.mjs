@@ -30,7 +30,9 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     check(published.publication.has_review_context === true, '#614 owner API confirms review context for the published work');
     await page.eval(`document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link').focus()`);
     await page.key('Tab');
-    await page.waitFor(`document.activeElement?.matches(${JSON.stringify(trigger)})`, '#810 Tab from Editor link reaches review');
+    await page.waitFor(`document.activeElement?.matches('#draft-row-${published.work_id} [data-testid=author-work-edit]')`, '#1153 Tab from the read link reaches Sửa');
+    await page.key('Tab');
+    await page.waitFor(`document.activeElement?.matches(${JSON.stringify(trigger)})`, '#810 Tab from Sửa reaches review');
     await page.key('Enter');
     await page.waitFor("document.querySelector('#desk-review[open] #desk-review-content article')", '#614 real owner review detail loads');
     check(reviewReads.length === 1 && reviewReads[0].endsWith('/' + published.work_id + '/publication/review'),
@@ -50,8 +52,14 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         !row.querySelector('.vk-author-work__reader') &&
         icons[0]==='pen-flight' && icons[1]==='chat-bubble-outline' && icons[2]==='visibility-outline';
     })()`), 'real public row renders Thấm -> Nhận xét -> Lượt xem and has no Desk Read button (D-01/D-02)');
+    check(await page.eval(`(() => {
+      const row=document.querySelector('#draft-row-${published.work_id}'), link=row.querySelector('.vk-draft-row__link'), edit=row.querySelector('[data-testid=author-work-edit]');
+      return link.getAttribute('href')==='/w/${published.work_id}' && edit?.getAttribute('href')==='/desk/${published.work_id}' && !link.contains(edit) && !link.querySelector('a, button');
+    })()`), '#1153 a public row reads in the Reader first and keeps Sửa as a sibling link');
     await page.click(`#draft-row-${published.work_id} .vk-draft-row__link`);
-    await page.waitFor(`location.pathname==='/desk/${published.work_id}'`, '#514 D-02 selecting a work row opens the Editor');
+    await page.waitFor(`location.pathname==='/w/${published.work_id}' && document.querySelector('#reader-paper')?.dataset.revision===${JSON.stringify(published.publication.current_public.revision_id)}`, '#1153 selecting a public work opens its current public revision in the Reader');
+    await page.waitFor(`document.querySelector('#reader-edit')?.getAttribute('href')==='/desk/${published.work_id}' && document.activeElement?.id!=='reader-edit'`, '#1153 the owner sees Sửa on the Reader without it taking focus');
+    check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true]')`), '#1153 reading opens no editor surface');
     await page.eval('history.back()');
     await page.waitFor(`location.pathname==='/desk' && document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, '#514 browser Back restores the Desk');
   }
@@ -108,7 +116,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     })()`), '#410 untitled works use an italic placeholder and retain the authoritative timestamp');
     check(await page.eval(`document.querySelector('#draft-row-${works[5].work_id} .vk-author-work__status').querySelector('[title="Chỉ mình tôi"]') && document.querySelector('#draft-row-${works[5].work_id}').textContent.includes('Không có bản nháp để sửa') && !document.querySelector('#draft-row-${works[5].work_id} a')`), 'a private work without a draft has truthful status and no fabricated editor target');
     check(await page.eval(`document.querySelector('#draft-row-${works[0].work_id}').textContent.includes('Đã đăng · Có bản sửa') && document.querySelector('#draft-row-${works[2].work_id}').textContent.includes('không được duyệt') && document.querySelector('#draft-row-${works[6].work_id}').textContent.includes('Đã ẩn')`), 'public pointer coexists with pending/rejected newer revisions and withdrawn status');
-    check(await page.eval(`document.querySelector('#draft-row-${works[4].work_id}').querySelector('[title="Chưa tải được số Thấm"]') && !!document.querySelector('#draft-row-${works[4].work_id} a[href^="/desk/"]')`), 'unavailable metrics keep the editor link usable');
+    check(await page.eval(`document.querySelector('#draft-row-${works[4].work_id}').querySelector('[title="Chưa tải được số Thấm"]') && document.querySelector('#draft-row-${works[4].work_id} .vk-draft-row__link')?.getAttribute('href')==='/w/${works[4].work_id}' && document.querySelector('#draft-row-${works[4].work_id} [data-testid=author-work-edit]')?.getAttribute('href')==='/desk/${works[4].work_id}'`), 'unavailable metrics keep the read link and Sửa usable');
     check(await page.eval(`(() => {
       const list = document.querySelector('#draft-results');
       const interactive = 'a, button, input, select, textarea, [role=button], [role=link]';
@@ -116,33 +124,49 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       return metrics.every(group => !group.matches(interactive) && !group.querySelector(interactive)) &&
         [...list.querySelectorAll(interactive)].every(target => !target.querySelector(interactive));
     })()`), 'readonly counters offer no endorsement mutation or nested targets');
+    // #1153: public → Reader, unpublished with a draft → its private read, no draft and no
+    // submitted revision → no link. Sửa is a sibling only with a draft; never nested.
+    const expectedView = {
+      [works[0].work_id]: '/w/' + works[0].work_id, [works[1].work_id]: '/desk/' + works[1].work_id + '/read',
+      [works[2].work_id]: '/w/' + works[2].work_id, [works[3].work_id]: '/desk/' + works[3].work_id + '/read',
+      [works[4].work_id]: '/w/' + works[4].work_id, [works[5].work_id]: null,
+      [works[6].work_id]: '/desk/' + works[6].work_id + '/read',
+    };
     check(await page.eval(`[...document.querySelectorAll('#draft-results [data-testid=draft-row]')].every(row => {
-      const links = row.querySelectorAll('a');
+      const expected = ${JSON.stringify(expectedView)};
       const workId = row.id.slice('draft-row-'.length);
       if (row.querySelector('details, summary, [tabindex], [role=button]') || row.textContent.includes('Tùy chọn')) return false;
+      const main = row.querySelector('.vk-draft-row__link'), edit = row.querySelector('[data-testid=author-work-edit]');
+      const links = [...row.querySelectorAll('a')];
       const buttons = row.querySelectorAll('button');
       const review = buttons[0];
-      const noReaderLink = !row.querySelector('.vk-author-work__reader') && ![...links].some(a => a.pathname.startsWith('/w/') || a.pathname.startsWith('/tac-pham/') || a.textContent.trim()==='Đọc');
-      if (workId === '${works[1].work_id}') return noReaderLink && buttons.length === 0;
-      return noReaderLink && buttons.length === 1 && review.id === 'desk-review-trigger-' + workId &&
+      const viewOk = expected[workId] === null ? !main : main?.getAttribute('href') === expected[workId];
+      const editOk = workId === '${works[5].work_id}' ? !edit : edit?.getAttribute('href') === '/desk/' + workId && edit.textContent.trim() === 'Sửa';
+      const flat = links.every(a => !a.querySelector('a, button')) && !row.querySelector('.vk-author-work__reader') && !links.some(a => a.textContent.trim() === 'Đọc');
+      if (!viewOk || !editOk || !flat) return false;
+      if (workId === '${works[1].work_id}') return buttons.length === 0;
+      return buttons.length === 1 && review.id === 'desk-review-trigger-' + workId &&
         review.classList.contains('vk-ui-button--text') &&
         Boolean(review.querySelector('svg[data-icon=verified-user-outline][aria-hidden=true]')) &&
         review.getAttribute('aria-haspopup') === 'dialog' && review.textContent.trim() === 'Xem kiểm duyệt';
-    })`), '#810 card controls are the Editor link and conditional outlined review, without disclosure, delete or Read');
+    })`), '#1153 card controls are the read link, a sibling Sửa and conditional review, without disclosure, delete or Read');
     await page.eval(`document.querySelector('#draft-row-${works[0].work_id} button').focus()`);
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} .vk-draft-row__link')`),
-      '#810 Tab moves directly from review to the next Editor link');
+      '#810 Tab moves directly from review to the next read link');
+    await page.key('Tab');
+    check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} [data-testid=author-work-edit]')`),
+      '#1153 Sửa follows its read link');
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[2].work_id} .vk-draft-row__link')`),
-      '#810 row without review has no sibling tab stop');
+      '#810 row without review has no further tab stop');
     check(await page.eval(`(() => {
       const row=document.querySelector('#draft-row-${works[0].work_id}');
       const title=row.querySelector('.vk-draft-row__title'), metadata=row.querySelector('.vk-author-work__status');
       const editor=row.querySelector('.vk-draft-row__link');
       return editor.contains(title) && editor.contains(metadata) && !row.querySelector('.vk-author-work__reader') &&
-        editor.getAttribute('href')==='/desk/${works[0].work_id}';
-    })()`), '#514 D-02 editor link covers status, title and metrics with no sibling Read link');
+        editor.getAttribute('href')==='/w/${works[0].work_id}';
+    })()`), '#1153 the read link covers status, title and metrics with no sibling Read link');
     // Compare the resting row independently of the prior pointer position.
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);

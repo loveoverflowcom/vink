@@ -111,4 +111,4 @@ Chỉ tác giả có quyền với bản nháp được bật, xem, khôi phục
 ### UX-03 · Tìm lại tác phẩm và trạng thái của mình
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Người dùng tìm được bản nháp, bài đã đăng, trạng thái duyệt và hành động sửa/khiếu nại; không phải đoán URL hoặc tìm trong thông báo cũ
+- **Nghiệm thu** — Người dùng tìm được bản nháp, bài đã đăng, trạng thái duyệt và hành động sửa/khiếu nại; không phải đoán URL hoặc tìm trong thông báo cũ. **17/12/2026 (#1153):** thẻ Bàn viết mở bài để đọc trước. Bài có bản đang công khai mở Reader với Thấm và Nhận xét của chính bản đó, kể cả khi có nháp mới hơn hoặc bản mới chờ duyệt. Bài chưa công khai mở bản nháp chỉ đọc dành cho chủ bài, hoặc bản đã gửi khi không còn nháp. `Sửa` là thao tác riêng, chỉ hiện khi có nháp sửa được và mở đúng nháp hiện tại. Gửi duyệt hoặc Gửi bản mới thành công đưa tác giả về Bàn viết một lần. Lưu nháp, lỗi, mất phản hồi hay receipt sai giữ tác giả trong Editor.

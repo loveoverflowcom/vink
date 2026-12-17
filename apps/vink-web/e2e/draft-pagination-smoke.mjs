@@ -24,7 +24,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   const found = await realQuery.json();
   check(found.drafts.length === 1 && found.drafts[0].work_id === corpus[0].work_id && realQuery.headers.get('cache-control') === 'no-store' && !JSON.stringify(found).includes('PRIVATE-201-BODY'), 'real provider searches the full corpus and returns only private/no-store summaries');
 
-  const rows = () => page.eval(`[...document.querySelectorAll('.vk-draft-row__link')].map(a => a.getAttribute('href').split('/').at(-1))`);
+  const rows = () => page.eval(`[...document.querySelectorAll('.vk-draft-row__link')].map(a => a.getAttribute('href').split('/').at(-2))`);
   const settled = () => page.waitFor(`document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, 'paging read settles');
   const type = async q => {
     await page.eval(`document.querySelector('#draft-search').focus(); document.querySelector('#draft-search').select()`);

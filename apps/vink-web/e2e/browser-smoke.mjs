@@ -3679,7 +3679,7 @@ async function draftR6Hierarchy(page) {
         getComputedStyle(list).backgroundColor==='rgba(0, 0, 0, 0)' && rows.every((row,i)=>
           getComputedStyle(row.closest('.vk-author-work')).backgroundColor!=='rgba(0, 0, 0, 0)' &&
           getComputedStyle(row.closest('.vk-author-work')).borderRadius==='20px' &&
-          row.getAttribute('href')==='/desk/'+${JSON.stringify(cards)}[i].work_id &&
+          row.getAttribute('href')==='/desk/'+${JSON.stringify(cards)}[i].work_id+'/read' &&
           row.querySelector('.vk-draft-row__title').textContent===${JSON.stringify(cards)}[i].title &&
           !row.textContent.includes('Phiên bản') && getComputedStyle(row).paddingLeft===getComputedStyle(row).paddingRight &&
           row.querySelectorAll('a,button,input').length===0);
@@ -3739,11 +3739,11 @@ async function draftDashboard(page) {
   gate.holdGets = false;
   await page.click('#retry-drafts');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, '24 loaded rows');
-  const firstHref = `/desk/${cards[0].work_id}`;
+  const firstHref = `/desk/${cards[0].work_id}/read`;
   check(await page.eval(`!document.querySelector('#resume, #resume-title-toggle, [data-testid=draft-resume]') && document.querySelector('.vk-draft-row__link').getAttribute('href')===${JSON.stringify(firstHref)}`), 'removed resume has no replacement or disclosure; first row opens the authorized work');
   check(gate.requests.length===2 && gate.requests.every(u=>new URL(u).searchParams.get('limit')==='24'), 'failed initial read and retry each use only the page read');
   check(await page.eval(`document.querySelector('#draft-scope').textContent.trim()==='Hiển thị 24 tác phẩm' && document.querySelector('#draft-search-help').textContent === 'Theo tên bản thảo; gồm cả tác phẩm đã đăng'`), 'scope counts the visible page while search retains its description');
-  check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every((row, i) => row.querySelector('a').getAttribute('href') === '/desk/' + ${JSON.stringify(cards)}[i].work_id && !row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime === '2026-11-01T08:30:00Z')`), 'every row keeps the provider work_id and raw update instant, with no visible version');
+  check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every((row, i) => row.querySelector('a').getAttribute('href') === '/desk/' + ${JSON.stringify(cards)}[i].work_id + '/read' && row.querySelector('[data-testid=author-work-edit]').getAttribute('href') === '/desk/' + ${JSON.stringify(cards)}[i].work_id && !row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime === '2026-11-01T08:30:00Z')`), 'every row keeps the provider work_id and raw update instant, with no visible version');
   check(manuscriptRequests === 0, 'list never fetches full manuscripts (no N+1)');
   // “Đã đăng” is a filter choice, not a claim about any row in this private fixture.
   check(await page.eval(`(() => {
@@ -4188,14 +4188,18 @@ async function draftDashboard(page) {
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
   check(created.length === 1 && gate.postCount === postsBefore, 'GET reconciliation found the committed draft without retrying POST');
-  check(await page.eval(`!!document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}"]')`), 'reconciled draft is an ordinary row');
-  const editorLink = '.vk-draft-row__link[href="/desk/' + created[0] + '"]';
+  check(await page.eval(`!!document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"]')`), 'reconciled draft is an ordinary row');
+  const editorLink = '.vk-draft-row__link[href="/desk/' + created[0] + '/read"]';
   for (const [width,height] of [[768,1024], [360,800], [390,844]]) {
     await page.viewport(width,height);
     check(await page.eval(`!document.querySelector(${JSON.stringify(editorLink + ' .vk-draft-row__open')})`), `#410 the editor link has no decorative arrow at ${width}×${height}`);
   }
   await page.click(editorLink + ' .vk-author-work__status');
-  await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'row opens the real draft and its tags');
+  // #1153 AC-04/05: the row reads the real private draft first; Sửa opens the same draft.
+  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content') && document.querySelector('#draft-read-edit')?.getAttribute('href') === '/desk/${created[0]}'`, '#1153 row opens the real draft read-only');
+  check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true], #publication') && !document.querySelector('#work-endorsement, #discussion') && document.activeElement?.closest('#draft-read-content') === null && document.querySelector('meta[name=robots]')?.content.includes('noindex')`), '#1153 the draft view has no editor, public feedback or focused field');
+  await page.click('#draft-read-edit');
+  await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'Sửa opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
   await page.typeInBody('# '+renamed);
@@ -4203,20 +4207,20 @@ async function draftDashboard(page) {
   await page.waitStatus('saved', 'Save submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('.vk-draft-row__link')`, 'return to dashboard');
-  check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
+  check(await page.eval(`document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"] .vk-draft-row__title').textContent===${JSON.stringify(renamed)}`), 'return after real save shows the acknowledged title on its work row');
   check((await (await fetch(args.base+'/api/v1/drafts/'+created[0])).json()).version===2, 'the real saved DTO version/CAS still advances without a visible version');
   // The same real row opens by keyboard and by a browser touch event, without a
   // second nested target or a tooltip/disclosure needed to read its full title.
   await page.viewport(390);
-  const realRow = '.vk-draft-row__link[href="/desk/' + created[0] + '"]';
+  const realRow = '.vk-draft-row__link[href="/desk/' + created[0] + '/read"]';
   await page.eval(`document.querySelector(${JSON.stringify(realRow)}).focus()`);
   await page.key('Tab'); await page.key('Tab', SHIFT);
   check(await page.eval(`document.activeElement.matches(${JSON.stringify(realRow)} + ':focus-visible')`), 'recent row has visible keyboard focus');
   const { nodes: rowAX } = await page.send('Accessibility.getFullAXTree');
   check(rowAX.some(node => node.role?.value === 'link' && node.name?.value.includes(renamed)), 'recent row accessibility name retains the complete title');
   await page.key('Enter');
-  await page.waitFor(`${EDITOR_READY} && location.pathname === '/desk/${created[0]}'`, 'keyboard opens the same real row');
-  await page.click('.vk-editor-heading__back');
+  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content h1, #draft-read-content')?.textContent.includes(${JSON.stringify(renamed)})`, 'keyboard opens the same real row to read');
+  await page.click('#draft-read-back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return to the same recent row');
   const point = await page.eval(`(() => {
     const title = document.querySelector(${JSON.stringify(realRow)} + ' .vk-draft-row__title');
@@ -4226,11 +4230,11 @@ async function draftDashboard(page) {
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 1 }] });
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.waitFor(`${EDITOR_READY} && location.pathname === '/desk/${created[0]}'`, 'touch opens the same real row');
+  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content')`, 'touch opens the same real row to read');
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-  await page.click('.vk-editor-heading__back');
+  await page.click('#draft-read-back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return after touch navigation');
-  const rowUrl = `${args.base}/desk/${created[0]}`;
+  const rowUrl = `${args.base}/desk/${created[0]}/read`;
   const priorTargets = (await page.cdp.send('Target.getTargets')).targetInfos.map(target => target.targetId);
   await page.click(realRow, page.mod);
   let opened;
@@ -4239,7 +4243,7 @@ async function draftDashboard(page) {
     opened = targetInfos.find(target => target.type === 'page' && target.url === rowUrl && !priorTargets.includes(target.targetId));
     if (!opened) await sleep(100);
   }
-  check(opened && await page.eval(`location.pathname === '/desk'`), 'modifier-click opens the same draft in a new tab, leaving the Desk in place');
+  check(opened && await page.eval(`location.pathname === '/desk'`), 'modifier-click opens the same draft view in a new tab, leaving the Desk in place');
   await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
   await page.viewport(1440);
   await page.click('#create-draft');

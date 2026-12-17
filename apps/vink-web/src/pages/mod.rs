@@ -3,6 +3,7 @@ pub(crate) mod collections;
 mod desk;
 pub(crate) mod desk_review;
 mod discovery;
+pub(crate) mod draft_read;
 mod work_deletion;
 pub use discovery::{Home, PublicTagDetail, TagDetail};
 mod discussion;
@@ -398,6 +399,7 @@ fn PublicationContent(
         <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
             <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
         </vink_ui::Link>
+        <ReaderOwnerActions work_id=publication.work_id.clone() title=publication.title.clone() />
         <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" data-refreshing=move || refreshing.get().to_string()>
             <Show when=move || cached.get() && !failed.get() && !update.get()>
                 <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">"Đang đọc bản đã tải trước đó."</p>
@@ -453,6 +455,63 @@ fn PublicationContent(
         <discussion::ReaderDiscussion work_id=discussion_work />
         <discussion::ReaderAuthDialog host=reader_auth />
         </div>
+    }
+}
+
+/// #1153 AC-05: the author reading their public work gets “Sửa” for the current draft, beside a
+/// way back to Bàn viết. Only the owner's private draft read proves both the authority and that
+/// a draft exists, so the server HTML and every other reader get nothing. The read runs from an
+/// effect (browser, after hydration) into a plain signal: a resource here would suspend the
+/// Reader's boundary and remount the text it already shows. Each answer belongs to the confirmed
+/// session scope that asked; a later scope starts hidden again.
+#[component]
+fn ReaderOwnerActions(work_id: String, title: String) -> impl IntoView {
+    let editable = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    {
+        let session = crate::account::Session::current();
+        let work = StoredValue::new(work_id.clone());
+        Effect::new(move |_| {
+            let scope = session.profile_scope.get();
+            editable.set(false);
+            let Some(scope) = scope else {
+                return;
+            };
+            let work = work.get_value();
+            leptos::task::spawn_local(async move {
+                let in_scope = || {
+                    session
+                        .profile_scope
+                        .try_get_untracked()
+                        .flatten()
+                        .as_deref()
+                        == Some(scope.as_str())
+                };
+                if !in_scope() {
+                    return;
+                }
+                let owned = matches!(
+                    api::load_draft(work.clone()).await,
+                    Ok(draft) if draft.work_id == work && draft.version >= 1
+                );
+                if owned && in_scope() {
+                    editable.try_set(true);
+                }
+            });
+        });
+    }
+    let edit_href = crate::routes::desk_draft_href(&work_id);
+    let edit_label = format!("Sửa {title}");
+    move || {
+        editable.get().then(|| view! {
+            <div id="reader-owner" data-nosnippet="" class="vk-reader-owner flex flex-wrap items-center gap-vk-2" role="group" aria-label="Tác phẩm của bạn">
+                <vink_ui::Link attr:id="reader-owner-desk" variant=vink_ui::LinkVariant::Standalone href=crate::routes::DESK_PATH>"Bàn viết"</vink_ui::Link>
+                <a id="reader-edit" class=vink_ui::ButtonVariant::Tonal.classes() href=edit_href.clone() aria-label=edit_label.clone()>
+                    <Icon name=IconName::Edit size=vink_ui::IconSize::Small />
+                    <span class="vk-ui-button__label">"Sửa"</span>
+                </a>
+            </div>
+        })
     }
 }
 

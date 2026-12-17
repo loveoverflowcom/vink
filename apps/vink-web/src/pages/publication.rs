@@ -352,6 +352,10 @@ struct Runner {
     #[cfg(feature = "browser")]
     last_read: StoredValue<f64>,
     on_save: Callback<()>,
+    /// The server acknowledged this tab's submission (#1153): the page may return to Bàn viết.
+    /// Answers whether the page left; when it stays, the confirming read runs as before.
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
+    on_submitted: Callback<(), bool>,
 }
 
 impl Runner {
@@ -398,7 +402,18 @@ impl Runner {
                             expected_generation: command.expected_generation,
                         };
                         let result = crate::api::request_public(&id, &request).await;
-                        self.finish(|c| c.request_finished(ticket, result));
+                        // `None`: the editor closed while the request was out; nothing to do.
+                        let Some((step, submitted)) = self.controller.try_update(|c| {
+                            let step = c.request_finished(ticket, result);
+                            (step, c.take_submitted())
+                        }) else {
+                            return;
+                        };
+                        // Leaving for Bàn viết, which reads the list itself: the confirming read
+                        // is only needed when the author stays (text typed after the press).
+                        if !(submitted && self.on_submitted.run(())) {
+                            self.run(step);
+                        }
                     });
                 }
             }
@@ -507,12 +522,33 @@ pub fn PublicationPanel(
         },
         keys.unwrap_or([0; 16]),
     ));
+    // #1153 AC-01: a submission the server acknowledged returns the author to Bàn viết, once.
+    // Text typed after the press is never left behind: the region then keeps its success note
+    // and the author leaves (or keeps writing) through the editor's own guard.
+    #[cfg(feature = "browser")]
+    let navigate = leptos_router::hooks::use_navigate();
+    let on_submitted = Callback::new(move |()| {
+        #[cfg(feature = "browser")]
+        {
+            let here = crate::routes::desk_draft_href(&work.get_value());
+            let on_this_editor = window().location().pathname().ok().as_deref() == Some(&here);
+            let unsaved = session
+                .try_with_untracked(|s| EditorFacts::of(s).has_unsaved())
+                .unwrap_or(true);
+            if on_this_editor && !unsaved {
+                navigate(crate::routes::DESK_PATH, Default::default());
+                return true;
+            }
+        }
+        false
+    });
     let runner = Runner {
         controller,
         work_id: work,
         #[cfg(feature = "browser")]
         last_read: StoredValue::new(0.0),
         on_save,
+        on_submitted,
     };
     let choice = RwSignal::new(String::new());
 

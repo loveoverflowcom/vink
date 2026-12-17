@@ -285,6 +285,17 @@ async function submissionStructure(author, base, check) {
   return pending;
 }
 
+/** #1153 AC-01: a submission the server acknowledged returns the author to Bàn viết once, without
+ * opening Kiểm duyệt or waiting for review. Returns what the row and page show there. */
+export async function returnedToDesk(page, work, what = 'the submission') {
+  await page.waitFor(`location.pathname === '/desk' && !location.search && document.querySelector('#draft-row-${work}') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, `${what} returns to Bàn viết`, 30000);
+  return page.eval(`({
+    review: Boolean(document.querySelector('#desk-review[open]')),
+    editor: Boolean(document.querySelector('.cm-editor, #publication')),
+    status: document.querySelector('#draft-row-${work} .vk-author-work__status')?.innerText ?? '',
+  })`);
+}
+
 export async function pickFormTag(page) {
   await page.waitFor("document.querySelector('#work-tags-form-select')?.options.length > 1", 'form tags from the catalog');
   await openPanel(page);
@@ -919,7 +930,13 @@ export async function publicationAuthor(page, { args, check, openPage }) {
   check(await author.status() === 'unsaved' && await primary(author) === 'Lưu và gửi duyệt', 'the save state and action identify the unsaved revision');
   const wire = new Wire(author);
   await author.click('#publication-primary');
-  await waitPhase(author, 'reconciled', 'the submission settles', 30000);
+  const landed = await returnedToDesk(author, work, 'the first submission');
+  check(!landed.review && !landed.editor && landed.status.includes('chờ duyệt'), '#1153 AC-01 the acknowledged submission lands on Bàn viết with the pending status, without opening Kiểm duyệt');
+  await sleep(500);
+  check(await author.eval("location.pathname === '/desk'") && wire.count('GET', '/publication/state') === 0, '#1153 AC-01 it returns once and does not wait for the review or reread the state');
+  await author.eval('history.back()');
+  await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, '#1153 Back reopens the editor');
+  check(wire.count('POST', '/publication/request-public') === 1 && wire.count('POST', '/snapshots') === 1, '#1153 AC-01 Back does not send the work again');
   const submitted = await stateOf(author, work);
   const draft = await author.draft(work);
   const tagsNow = (await call(author, `/api/v1/drafts/${work}/tags`)).body;
@@ -1022,7 +1039,10 @@ async function rest(env) {
   await author.typeInBody(`\n\n${LINE_2}`);
   check((await primary(author)) === 'Lưu và gửi duyệt', 'a work that is public still offers to send a new version, saving first');
   await author.click('#publication-primary');
-  await waitPhase(author, 'reconciled', 'r2 submitted', 30000);
+  const sentNew = await returnedToDesk(author, work, 'Gửi bản mới');
+  check(!sentNew.review && sentNew.status.includes('Đã đăng') && sentNew.status.includes('chờ duyệt'), '#1153 AC-01 Gửi bản mới returns to Bàn viết: public stays, the new version waits');
+  await author.eval('history.back()');
+  await author.waitFor(`location.pathname === '/desk/${work}' && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'Back reopens the editor of r2');
   const two = await stateOf(author, work);
   const r2 = two.intent.revision_id;
   check(two.revisions.length === 2 && r2 !== r1 && two.pointer.revision_id === r1 && two.revisions.find((r) => r.revision_id === r2).moderation === 'pending', 'the server holds r1 as the public pointer and r2 as the pending intent');
@@ -1185,15 +1205,17 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
   const ignored = wire.count('POST', '/snapshots') === 0 && wire.count('PUT', `/drafts/${work}`) === 0 && (await phase(author)) === 'ready';
   await author.send('Input.insertText', { text: 'hồi' });
   await author.eval(`document.querySelector('#publication-primary').click()`);
-  await waitPhase(author, 'reconciled', 'the press after the commit', 30000);
+  await returnedToDesk(author, work, 'the press after the commit');
   const frozen = storedText(await author.draft(work));
   check(ignored && wire.count('POST', '/snapshots') === 1 && frozen.endsWith('hồi') && !frozen.endsWith('hồhồi'), 'a press during composition starts nothing; after the commit the same press saves and freezes the committed text (CDP-simulated IME)');
   await wire.close();
+  await reopen(author);
 
   check(await author.eval(`document.querySelector('#save') === null`), 'clean draft after commit has no prominent Save CTA');
   await author.waitStatus('saved', 'saved text');
   await press(author);
-  await waitPhase(author, 'reconciled', 'r3 submitted', 30000);
+  await returnedToDesk(author, work, 'r3');
+  await reopen(author);
   const r3 = await intentOf(author, work);
   const r3Before = (await stateOf(author, work)).revisions.find((r) => r.revision_id === r3);
   await author.typeInBody(' [z]');
@@ -1245,7 +1267,7 @@ async function exactVersion({ author, mod, work, base, check, openPage, reopen }
 const HYDRATED_EXPR = `document.documentElement.dataset.hydrated === 'true'`;
 const put = (page, path, body) => call(page, path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-async function retries({ author, mod, work, base, check, reopen }) {
+async function retries({ author, mod, work, base, check, reopen, editorPath }) {
   console.log('  double press and lost answers at every step:');
   // One press, pressed twice in the same task: one snapshot, one request.
   let wire = new Wire(author);
@@ -1264,8 +1286,8 @@ async function retries({ author, mod, work, base, check, reopen }) {
   check(wire.count('GET', '/publication/state') === 1 && await phase(author) === 'requesting_public',
     'old answer and synthetic restore do not replace or repeat the in-flight command');
   await wire.release();
-  await waitPhase(author, 'reconciled', 'a double press settles', 30000);
-  check(wire.count('GET', '/publication/state') === 2, 'one distinct post-command read after the held pre-command GET');
+  await returnedToDesk(author, work, 'a double press');
+  check(wire.count('GET', '/publication/state') === 1, 'the held pre-command GET is the only read: returning to Bàn viết needs no confirming read');
   check(wire.count('POST', '/snapshots') === 1 && wire.count('POST', '/publication/request-public') === 1, 'a double click sends one snapshot and one request-public');
   await wire.close();
 
@@ -1322,13 +1344,20 @@ async function retries({ author, mod, work, base, check, reopen }) {
 
   // The command is acknowledged but the read that confirms it fails (real network failure): the
   // page must not keep saying it is sending, must not claim a result, and must offer the read.
+  // #1153 AC-02: text typed while the request was out keeps the author in the editor, so the
+  // acknowledgement is settled here and the late answer never takes the new text away.
   await reopen(author);
   const gen2 = (await stateOf(author, work)).generation;
   wire = new Wire(author);
   await wire.enable();
-  wire.failBefore = { method: 'GET', suffix: '/publication/state' };
+  wire.hold = { method: 'POST', suffix: '/publication/request-public' };
   await press(author);
+  await wire.heldRequest();
+  await author.typeInBody(' [sau khi gửi]');
+  wire.failBefore = { method: 'GET', suffix: '/publication/state' };
+  await wire.release();
   await waitPhase(author, 'acknowledged', 'an acknowledged command whose confirming read failed', 30000);
+  check(await author.eval(`location.pathname === ${JSON.stringify(editorPath)}`) && (await author.body()).endsWith(' [sau khi gửi]'), '#1153 AC-02 a late acknowledgement does not leave the editor or drop text typed after the press');
   const acknowledged = await stateOf(author, work);
   const text = await panelText(author);
   check(acknowledged.generation === gen2 + 1 && text.includes('Đã gửi yêu cầu, nhưng chưa đọc lại được kết quả') && !(await author.eval(`document.querySelector('#publication-live').innerText.includes('Đang gửi')`)), 'acknowledged, read failed: the region says the command went through and the result is unread, not "Đang gửi…" and not "đã công khai"');
@@ -1390,19 +1419,16 @@ async function twoTabs({ author, mod, work, base, check, openPage, reopen, edito
   await choose(author, 'public');
   await author.waitFor(`document.querySelector('#publication-primary')?.innerText === 'Gửi duyệt'`, 'the submit action');
   await press(author);
-  await waitPhase(author, 'reconciled', 'a normal submission', 30000);
+  await returnedToDesk(author, work, 'a normal submission');
+  await reopen(author);
   const { captured, rev0, wire } = await slowVersusWithdrawal({ author, other, work, check, label: 'cycle 2' });
   await author.waitFor(`document.querySelector('#publication-resume')`, 'the explicit resend');
   await author.click('#publication-resume');
-  await waitPhase(author, 'reconciled', 'sent again on purpose', 30000);
+  // #1153: an acknowledged resend is a submission too; it returns to Bàn viết.
+  await returnedToDesk(author, work, 'sent again on purpose');
   const resumed = await stateOf(author, work);
   check(resumed.audience === 'public' && resumed.intent.revision_id === captured && resumed.revisions.length === rev0 + 1, 'it sent the same captured revision against the generation now shown; no new snapshot was taken');
-  // restore_lost_focus runs on the next frame after the reconciled DOM removes Gửi lại.
-  // A response from stateOf can arrive before that frame on loopback.
-  await author.waitFor(`Boolean(document.activeElement?.closest('${PUBLICATION}'))`,
-    'focus returns to the publication region after Gửi lại', 1000);
-  const afterResume = await focusKept(author);
-  check(afterResume.kept, `the control that was pressed is gone, focus stays in the region (focus: ${afterResume.at})`);
+  await reopen(author);
   await matrix(author, 'resumed', check);
   await other.send('Target.closeTarget', { targetId: undefined }).catch(() => {});
 }

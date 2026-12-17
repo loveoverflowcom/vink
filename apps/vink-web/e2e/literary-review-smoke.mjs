@@ -10,7 +10,8 @@ const OUTLINE = '#editor-panel-outline';
 const DESKTOP = { width: 1440, height: 900, theme: 'light', scale: 100 };
 const MOBILE = { width: 390, height: 844, theme: 'dark', scale: 100 };
 const row = id => `#draft-row-${id}`;
-const rowLink = id => `${row(id)} .vk-draft-row__link`;
+// #1153: the card reads first; Sửa is the editor's entry.
+const rowLink = id => `${row(id)} [data-testid=author-work-edit]`;
 
 async function setScene(page, { width, height, theme, scale }) {
   await page.viewport(width, height);

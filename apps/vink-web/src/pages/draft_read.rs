@@ -1,0 +1,277 @@
+//! Xem bản nháp (#1153, CHOICE-01 A): the author's read-only view of their current draft, for a
+//! work that has no public revision. Bàn viết opens it first; editing starts only from “Sửa”.
+//!
+//! Like Bản đã gửi, it is private and browser-read (`no-store`): the server renders the frame,
+//! never the title or body. Each confirmed session scope owns its read, so a sign-out or an
+//! account switch disposes the content and drops any reply still on its way. Nothing is created
+//! or saved here, and no field takes focus (the keyboard stays closed on mobile).
+use leptos::prelude::*;
+use leptos_meta::{Meta, Title};
+use leptos_router::hooks::use_params_map;
+use vink_ui::{
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
+    PanelContent, PanelKind, ProblemKind, StatePanel, TypeRole,
+};
+
+use crate::account::Session;
+use crate::contract::{ApiError, Draft};
+
+pub(crate) fn draft_read_href(work_id: &str) -> String {
+    crate::routes::desk_draft_read_href(work_id)
+}
+
+#[component]
+pub fn DraftReadPage() -> impl IntoView {
+    super::ResponseStatus::capture().set_private_headers();
+    let params = use_params_map();
+    let work_id = Memo::new(move |_| params.with(|p| p.get("id").unwrap_or_default()));
+    let session = Session::current();
+    view! {
+        // Generic, content-free head: no title or description from the draft.
+        <Title text="Xem bản nháp — Bàn viết — Vink" />
+        <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
+        <div id="draft-read" class=super::READER_PAGE_CLASS>
+            <vink_ui::BackLink attr:id="draft-read-back" href=crate::routes::DESK_PATH.to_string() label="Bàn viết" />
+            <For each=move || session.profile_scope.get().map(|scope| (scope, work_id.get())) key=Clone::clone
+                children=move |(scope, work)| view! { <DraftReadScope work session scope /> } />
+            <Show when=move || session.profile_scope.with(Option::is_none)>
+                {move || match session.standing.get() {
+                    crate::session::Standing::Unknown | crate::session::Standing::Active(_) => view! {
+                        <crate::ui::PendingRead label="Đang kiểm tra phiên đăng nhập…" />
+                    }.into_any(),
+                    crate::session::Standing::Unavailable => view! {
+                        <Button variant=ButtonVariant::Tonal on_press=move |_| session.refresh()>"Kiểm tra lại phiên"</Button>
+                    }.into_any(),
+                    _ => view! { <SignInInvite work=work_id.get_untracked() /> }.into_any(),
+                }}
+            </Show>
+        </div>
+    }
+}
+
+#[component]
+fn SignInInvite(work: String) -> impl IntoView {
+    let open = crate::api::sign_in_open();
+    let href = crate::routes::me_sign_in_href(Some(&draft_read_href(&work)));
+    view! {
+        <div id="draft-read-sign-in" class="vk-submitted-state">
+            <StatePanel heading=HeadingLevel::H1 content=PanelContent {
+                kind: PanelKind::Error(ProblemKind::AuthRequired),
+                title: "Đăng nhập để xem bản nháp".into(),
+                message: "Chỉ tác giả xem được bản nháp của mình.".into(),
+                actions: vec![],
+                code: None,
+            }>
+                {open.then(|| view! {
+                    <a id="draft-read-sign-in-link" class=ButtonVariant::Filled.classes() href=href.clone()>
+                        <Icon name=IconName::Key size=IconSize::Small />
+                        <span class="vk-ui-button__label">"Đăng nhập"</span>
+                    </a>
+                })}
+            </StatePanel>
+        </div>
+    }
+}
+
+async fn load_content(work: &str) -> Result<Draft, ApiError> {
+    #[cfg(feature = "browser")]
+    {
+        crate::api::load_draft(work.to_owned()).await
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = work;
+        Err(ApiError::Unavailable)
+    }
+}
+
+/// Reads the draft for the scope that asked. A reply for another scope, attempt or work is
+/// never shown.
+async fn fetch_content(work: &str, still_current: impl Fn() -> bool) -> Result<Draft, ApiError> {
+    if !still_current() {
+        return Err(ApiError::Unauthenticated);
+    }
+    let result = load_content(work).await;
+    if !still_current() {
+        return Err(ApiError::Unauthenticated);
+    }
+    accept_content(work, result?)
+}
+
+fn accept_content(work: &str, draft: Draft) -> Result<Draft, ApiError> {
+    if draft.work_id == work {
+        Ok(draft)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+#[component]
+fn DraftReadScope(work: String, session: Session, scope: String) -> impl IntoView {
+    let work = StoredValue::new(work);
+    let scope = StoredValue::new(scope);
+    let attempt = RwSignal::new(0u64);
+    let in_scope = move |expected: &str| {
+        session
+            .profile_scope
+            .try_get_untracked()
+            .flatten()
+            .as_deref()
+            == Some(expected)
+    };
+    let content = LocalResource::new(move || {
+        let current = attempt.get();
+        let work = work.get_value();
+        let expected = scope.get_value();
+        async move {
+            let still = || attempt.try_get_untracked() == Some(current) && in_scope(&expected);
+            (current, fetch_content(&work, still).await)
+        }
+    });
+    view! {
+        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở bản nháp…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /> }>
+            {move || {
+                let current = attempt.get();
+                match content.get() {
+                    Some((read, Ok(draft))) if read == current => view! {
+                        <DraftBanner draft=draft.clone() />
+                        <DraftContent draft />
+                    }.into_any(),
+                    Some((read, Err(error))) if read == current => view! {
+                        <ContentError error work=work.get_value()
+                            retry=Callback::new(move |()| {
+                                if attempt.get_untracked() == read {
+                                    attempt.update(|n| *n += 1);
+                                }
+                            }) />
+                    }.into_any(),
+                    _ => ().into_any(),
+                }
+            }}
+        </Suspense>
+    }
+}
+
+#[component]
+fn DraftBanner(draft: Draft) -> impl IntoView {
+    let edit_href = crate::routes::desk_draft_href(&draft.work_id);
+    let edit_label = format!(
+        "Sửa {}",
+        crate::draft_list::display_name(&draft.title, draft.label.as_deref())
+    );
+    view! {
+        <section id="draft-read-banner" class="vk-submitted-banner" aria-labelledby="draft-read-banner-title">
+            <div class="vk-submitted-banner__title">
+                <p id="draft-read-banner-title" class="vk-submitted-banner__heading">"Bản nháp"</p>
+            </div>
+            <p id="draft-read-updated" class="vk-submitted-banner__meta">
+                "Cập nhật "
+                <vink_patterns::Timestamp instant=draft.updated_at.clone() mode=vink_patterns::TimeMode::Absolute context="Cập nhật" />
+            </p>
+            <p id="draft-read-private" class="vk-submitted-banner__note">
+                "Chưa có bản công khai · Chỉ bạn xem được trang này."
+            </p>
+            <div class="vk-submitted-banner__edit">
+                // A real link to the same draft: this page never writes or overwrites it.
+                <a id="draft-read-edit" class=ButtonVariant::Tonal.classes() href=edit_href aria-label=edit_label>
+                    <Icon name=IconName::Edit size=IconSize::Small />
+                    <span class="vk-ui-button__label">"Sửa"</span>
+                </a>
+            </div>
+        </section>
+    }
+}
+
+/// The Reader's read-only renderer without Thấm, Nhận xét or view counting: a draft has no
+/// public feedback, and none is invented for it.
+#[component]
+fn DraftContent(draft: Draft) -> impl IntoView {
+    let title = crate::draft_list::display_name(&draft.title, draft.label.as_deref());
+    let (body, title_in_body) = super::submitted_revision::reading_body(&draft.document, &title);
+    view! {
+        <article id="draft-read-content" class="vk-reader vk-submitted-content min-w-0" data-version=draft.version>
+            {(!title_in_body).then(|| view! {
+                <header id="draft-read-header" class="vk-reader__header grid justify-items-start">
+                    <Heading level=HeadingLevel::H1 role=TypeRole::Display>{title}</Heading>
+                </header>
+            })}
+            {body}
+        </article>
+    }
+}
+
+#[component]
+fn ContentError(error: ApiError, work: String, retry: Callback<()>) -> impl IntoView {
+    match error {
+        ApiError::Unauthenticated => view! { <SignInInvite work /> }.into_any(),
+        // One answer for every refusal: a missing draft and another author's draft look alike.
+        ApiError::NotFound | ApiError::Forbidden => view! {
+            <div id="draft-read-not-found" class="vk-submitted-state">
+                <StatePanel heading=HeadingLevel::H1 content=PanelContent {
+                    kind: PanelKind::Error(ProblemKind::NotFound),
+                    title: "Không mở được bản nháp này".into(),
+                    message: "Liên kết không đúng, hoặc bản nháp không còn mở được từ tài khoản của bạn.".into(),
+                    actions: vec![],
+                    code: None,
+                }>
+                    <vink_ui::Link href=crate::routes::DESK_PATH variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
+                </StatePanel>
+            </div>
+        }.into_any(),
+        _ => {
+            let pending = RwSignal::new(false);
+            view! {
+                <div id="draft-read-unavailable" class="vk-submitted-state" role="alert">
+                    <StatePanel heading=HeadingLevel::H1 content=PanelContent {
+                        kind: PanelKind::Error(ProblemKind::Unavailable),
+                        title: "Chưa tải được bản nháp".into(),
+                        message: "Bản nháp vẫn được giữ nguyên. Hãy thử lại sau ít phút.".into(),
+                        actions: vec![],
+                        code: None,
+                    }>
+                        // Thử lại only reads again (GET); nothing is saved.
+                        <Button id="draft-read-retry" leading=IconName::Refresh variant=ButtonVariant::Tonal
+                            state=Signal::derive(move || if pending.get() { ActionState::pending("Đang tải…") } else { ActionState::Enabled })
+                            on_press=move |_| {
+                                if !pending.get_untracked() {
+                                    pending.set(true);
+                                    retry.run(());
+                                }
+                            }>"Thử lại"</Button>
+                    </StatePanel>
+                </div>
+            }.into_any()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draft(work: &str) -> Draft {
+        Draft {
+            work_id: work.into(),
+            title: String::new(),
+            label: Some("Mưa".into()),
+            version: 3,
+            updated_at: "2026-12-17T10:00:00Z".into(),
+            document: crate::contract::DocumentDto {
+                format: crate::contract::DocumentFormatDto::Markdown,
+                source: "Mưa\n\nMột câu.".into(),
+            },
+        }
+    }
+
+    #[test]
+    fn a_draft_for_another_work_is_never_shown() {
+        assert!(accept_content("w1", draft("w1")).is_ok());
+        assert_eq!(accept_content("w1", draft("w2")), Err(ApiError::NotFound));
+    }
+
+    #[test]
+    fn the_route_reads_the_draft_beside_its_editor() {
+        assert_eq!(draft_read_href("w1"), "/desk/w1/read");
+        assert_eq!(crate::routes::desk_draft_href("w1"), "/desk/w1");
+    }
+}

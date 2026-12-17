@@ -28,6 +28,11 @@ pub fn desk_draft_href(work_id: &str) -> String {
     format!("{DESK_PATH}/{}", encode_segment(work_id))
 }
 
+/// The author's read-only view of their draft (#1153), beside its editor.
+pub fn desk_draft_read_href(work_id: &str) -> String {
+    format!("{DESK_PATH}/{}/read", encode_segment(work_id))
+}
+
 pub fn desk_review_href(work_id: &str) -> String {
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query.append_pair("review", work_id);
@@ -361,6 +366,10 @@ pub fn resolve_static_redirect(path: &str, query: &str) -> Option<String> {
             let id = decode_safe_segment(id)?;
             Some(desk_draft_href(&id))
         }
+        ["desk", id, "read"] if trailing_slash => {
+            let id = decode_safe_segment(id)?;
+            Some(desk_draft_read_href(&id))
+        }
         ["desk", id, "revisions", revision] if trailing_slash => {
             let id = decode_safe_segment(id)?;
             let revision = decode_safe_segment(revision)?;
@@ -433,6 +442,7 @@ pub fn is_read_only_html_path(path: &str) -> bool {
             | ["settings", "account", "delete"]
             | ["desk"]
             | ["desk", _]
+            | ["desk", _, "read"]
             | ["desk", _, "revisions", _]
             | ["notifications"]
             | ["notifications", "comments", _, _]

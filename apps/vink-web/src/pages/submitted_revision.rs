@@ -430,7 +430,7 @@ fn SubmittedContent(revision: SubmittedRevision) -> impl IntoView {
     }
 }
 
-fn reading_body(document: &DocumentDto, title: &str) -> (AnyView, bool) {
+pub(super) fn reading_body(document: &DocumentDto, title: &str) -> (AnyView, bool) {
     let reading = ReadingDocument::new(document);
     let title_in_body = reading.title_in_body();
     (reading.render(title), title_in_body)
