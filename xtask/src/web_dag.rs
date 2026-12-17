@@ -324,7 +324,7 @@ const STATIC_BRAND_SPEC: WebArtifactSpec = WebArtifactSpec {
     id: WebArtifactId::StaticBrand,
     depends_on: &[],
     input_files: &[],
-    // Includes `source-manifest.json`, the pinned provenance input of the brand check.
+    // Includes `provenance.json`, the pinned input of the brand check.
     input_dirs: &["apps/vink-web/assets/brand/"],
     relevant_env: &[],
     tools: &[],

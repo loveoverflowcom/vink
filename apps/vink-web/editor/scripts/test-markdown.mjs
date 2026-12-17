@@ -20,6 +20,7 @@ try {
     stdin: {
       contents: `
         export * from './src/markdown.ts';
+        export { literalQuery } from './src/search.ts';
         export { syntaxTree } from '@codemirror/language';
         export { EditorState, EditorSelection } from '@codemirror/state';
         export { history, undo, redo } from '@codemirror/commands';
@@ -154,6 +155,81 @@ try {
     assert.equal(md.applyInlineFormat(target, kind), false);
     assert.equal(state.doc.toString(), expected);
   }
+
+  // A replacement must span an entire accented letter in both NFC and NFD.
+  {
+    const state = EditorState.create({doc: 'a á a\u0301'});
+    const matches = query => Array.from(md.literalQuery(query, '').getCursor(state), ({from, to}) => [from, to]);
+    assert.deepEqual(matches('a'), [[0, 1]]);
+    assert.deepEqual(matches('Á'), [[2, 3], [4, 6]]);
+    assert.deepEqual(matches('\u0301'), []);
+  }
+
+  // Document commands and toolbar feedback must agree even when no text is selected.
+  const emphasis = (doc, anchor, head, kind = 'bold') => {
+    let state = EditorState.create({doc, selection: {anchor, head},
+      extensions: [md.markdownExtension[0], md.history()]});
+    const target = {
+      get state() { return state; },
+      dispatch(spec) { state = state.update(spec).state; },
+      focus() {},
+    };
+    const applied = md.applyInlineFormat(target, kind);
+    const result = {applied, source: state.doc.toString(), selection: state.selection.main, bits: md.documentFormatState(state)};
+    if (applied) {
+      assert.ok(md.undo({state, dispatch(tr) { state = tr.state; }}));
+      assert.equal(state.doc.toString(), doc);
+      assert.equal(state.selection.main.anchor, anchor);
+      assert.equal(state.selection.main.head, head);
+    }
+    return result;
+  };
+  for (const word of ['Việt', 'Việt'.normalize('NFD')]) {
+    const text = '👩‍💻 ' + word + '-Nam';
+    const at = text.indexOf(word) + 2;
+    const added = emphasis(text, at, at);
+    assert.equal(added.source, '👩‍💻 **' + word + '**-Nam');
+    assert.equal(added.selection.head, at + 2);
+    assert.equal(added.bits, md.FORMAT_BOLD);
+    const removed = emphasis(added.source, at + 2, at + 2);
+    assert.equal(removed.source, text);
+    assert.equal(removed.selection.head, at);
+    assert.equal(removed.bits, 0);
+  }
+  assert.equal(emphasis('**xin chào**', 5, 5).source, 'xin chào');
+  assert.equal(emphasis('***mưa***', 4, 4).source, '*mưa*');
+  assert.equal(emphasis('  câu thơ  \n', 12, 0, 'italic').source, '  *câu thơ*  \n');
+  assert.equal(emphasis('**a b c**', 2, 3).source, 'a **b c**');
+  assert.equal(emphasis('Mưa ', 4, 4).source, 'Mưa ****');
+  for (const [before, after] of [
+    ['  dòng một  \n\n  dòng hai\n', '  **dòng một**  \n\n  **dòng hai**\n'],
+    ['# Tên\n\n- Một\n- Hai\n\n> Ba', '# **Tên**\n\n- **Một**\n- **Hai**\n\n> **Ba**'],
+    ['một\nhai', '**một**\n**hai**'],
+  ]) {
+    const edit = emphasis(before, before.length, 0);
+    assert.equal(edit.source, after);
+    assert.ok(edit.bits & md.FORMAT_BOLD);
+    assert.ok(edit.selection.anchor > edit.selection.head);
+    assert.equal(emphasis(after, edit.selection.anchor, edit.selection.head).source, before);
+  }
+  for (const [text, start, end] of [['  \n', 0, 3], ['`mưa`', 2, 2], ['[x](https://vink.vn)', 9, 9],
+    ['```\nchữ\n```', 5, 5], ['**ab** cd', 3, 9]]) {
+    assert.equal(emphasis(text, start, end).applied, false, 'leave ambiguous or protected syntax intact');
+  }
+
+  // Both edges of a destination are still inside its delimiters.
+  for (const kind of ['bold', 'italic']) {
+    for (const link of ['[x](https://vink.vn)', '<https://vink.vn>', 'mưa <img src="https://vink.vn">']) {
+      for (const at of [link.indexOf('https:'), link.indexOf('.vn') + 3]) {
+        assert.equal(emphasis(link, at, at, kind).applied, false, `${kind} at ${at} in ${link}`);
+      }
+    }
+    assert.equal(emphasis('[x]()', 4, 4, kind).applied, false);
+    assert.equal(emphasis('![x]()', 5, 5, kind).applied, false);
+    assert.equal(emphasis('[x][ref]', 5, 5, kind).applied, false);
+    assert.equal(emphasis('    mã', 6, 6, kind).applied, false);
+  }
+  assert.equal(emphasis('[x](https://vink.vn)', 1, 2).source, '[**x**](https://vink.vn)');
 
   // Duplicate heading labels keep distinct offsets; fences/escaped/HTML are excluded.
   const docSource = [

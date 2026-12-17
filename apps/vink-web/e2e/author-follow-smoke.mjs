@@ -550,20 +550,32 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
   // Real SSR failure from the documented resolver gate, in the disposable #331 database.
   authorFixtureSql("UPDATE author_handle_rollout SET ready=false WHERE singleton");
   try {
+    const probe = await fetch(lookup, {method: 'HEAD', headers: {'X-Vink-Document': '1'}, redirect: 'manual'});
+    check(probe.status === 503 && probe.headers.get('cache-control') === 'no-store' &&
+      probe.headers.get('x-robots-tag') === 'noindex, nofollow' && !probe.headers.has('x-vink-public-path'),
+      'Edge probe cannot certify an unavailable handle');
     for (const method of ['GET', 'HEAD']) {
       const result = await response(lookup, method);
-      check(result.status === 503 && result.headers.get('cache-control') === 'no-store',
-        `${method} to temporarily unavailable profile returns 503 and no-store`);
+      check(result.status === 503 && result.headers.get('cache-control') === 'no-store' &&
+        result.headers.get('x-robots-tag') === 'noindex, nofollow',
+        `${method} to temporarily unavailable profile returns 503, no-store and noindex`);
       if (method === 'GET') {
         const html = await result.text();
-        check(html.includes('name="robots" content="noindex"'), '503 SSR keeps robots noindex');
+        check(await guest.eval(`(() => {
+          const doc = new DOMParser().parseFromString(${JSON.stringify(html)}, 'text/html');
+          const robots = doc.head.querySelector('meta[name=robots]')?.content ?? '';
+          return robots.split(',').some(rule => rule.trim().toLowerCase() === 'noindex') &&
+            !doc.head.querySelector('link[rel=canonical], meta[property="og:url"]') &&
+            doc.querySelector('#profile-retry')?.form.elements.cursor.value === 'tiep';
+        })()`), '503 profile SSR keeps noindex and offers retry at the original cursor');
       }
     }
     for (const [segment, apiDirection] of [['followers', 'followers'], ['following', 'following']]) {
       const route = `${base}/@${handle}/${segment}?cursor=tiep`;
       check((await response(route, 'GET')).status === 503, `${apiDirection} list read error is 503`);
       await guest.goto(route);
-      check(await guest.eval(`${q('#rel-retry')}?.form.elements.cursor.value === 'tiep' &&
+      check(await guest.eval(`document.head.querySelector('meta[name=robots][content=noindex]') &&
+        ${q('#rel-retry')}?.form.elements.cursor.value === 'tiep' &&
         !${q('#relationship-empty')} && !${q('#relationship-count')}`), `${apiDirection} read error offers retry and is distinct from zero or empty`);
       await guest.send('Page.bringToFront');
       await guest.capture(`r5-relationship-read-error-${apiDirection}`, {

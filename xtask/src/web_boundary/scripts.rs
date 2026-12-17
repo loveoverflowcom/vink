@@ -11,6 +11,7 @@ const MODULES: &[&str] = &[
     "apps/vink-web/editor/src/editor.ts",
     "apps/vink-web/editor/src/markdown.ts",
     "apps/vink-web/editor/src/outline.ts",
+    "apps/vink-web/editor/src/search.ts",
     "apps/vink-web/public-cache/indexeddb.js",
     "apps/vink-web/service-worker/vink-service-worker.js",
 ];

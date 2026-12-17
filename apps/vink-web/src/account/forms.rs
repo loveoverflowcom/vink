@@ -369,23 +369,15 @@ pub(super) fn AuthHeading(
     title: &'static str,
     #[prop(optional)] step: Option<&'static str>,
 ) -> impl IntoView {
-    if use_context::<ReaderPresentation>().is_some() {
-        view! {
-            <header class="vk-auth-heading grid justify-items-center">
-                {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
-                <h2 id="reader-auth-title" class="vk-auth-title">{title}</h2>
-            </header>
-        }
-        .into_any()
-    } else {
-        view! {
-            <header class="vk-auth-heading grid justify-items-center">
+    let title_id = use_context::<ReaderPresentation>().map(|_| "reader-auth-title");
+    view! {
+        <header class="vk-auth-heading grid justify-items-center">
+            {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
+            <div class="vk-auth-title-row">
                 <span class="vk-brand__lockup vk-auth-brand" role="img" aria-label="Vink"></span>
-                {step.map(|label| view! { <p class="vk-auth-step" aria-live="polite">{label}</p> })}
-                <h2 class="vk-auth-title">{title}</h2>
-            </header>
-        }
-        .into_any()
+                <h2 id=title_id class="vk-auth-title">{title}</h2>
+            </div>
+        </header>
     }
 }
 

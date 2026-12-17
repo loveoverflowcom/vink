@@ -1,35 +1,35 @@
-# Logo Vink · Style 6 — Ngòi bút đôi cánh văn chương
+# Logo Vink · Dấu trích dẫn tím và hồng
 
-Chữ V đại diện cho Việt Ink. Hai cánh sách mở tượng trưng cho người đọc và sự lan tỏa.
-Ngòi bút đại diện cho sáng tạo và tiếng nói cá nhân. Biểu tượng vuông dùng màu primary
-của [Vink](../../../../packages/ui-system/shared/tokens.json) trên nền trong suốt,
-không gradient, viền, bóng hay hiệu ứng phát sáng.
+Dấu mở ngoặc kép là lời đầu của một câu chuyện. Hai nửa là người viết và người đọc.
+Dùng biểu tượng trong suốt trên bề mặt ứng dụng. Biểu tượng đứng riêng trên tab trình
+duyệt, màn hình chính và ảnh chia sẻ có nền bo tròn. Không thêm hiệu ứng hoặc đổi màu
+theo màu nhấn của giao diện. Các màu dưới đây chỉ thuộc về logo, không phải token.
 
-## Nguồn và cách dựng
+## Nguồn
 
-Chủ sản phẩm cung cấp `vink-style-6.zip` ngày 16/12/2026 cho Web và CMP. ZIP gồm bốn SVG,
-trang xem trước và ảnh PNG minh họa. [Hồ sơ nguồn](provenance.json) ghi SHA-256 của ZIP,
-tên gốc, số byte, hash và cách tạo từng tệp phục vụ. ZIP không có manifest riêng.
-[Bảng đối chiếu](source-manifest.json) ghi nhận bốn SVG nguyên byte và các bản dẫn xuất.
-`xtask` ghim SHA-256 của bảng này và ZIP. Có thể đặt `VINK_BRAND_REFERENCE_ZIP` trỏ đến
-ZIP khi chạy `cargo xtask verify static repo` để kiểm tra lại cả nguồn.
+Logo vẽ mới cho Vink. Chủ sản phẩm chọn hình và màu ngày 17/12/2026.
+[Hồ sơ nguồn](provenance.json) ghi bản thiết kế, số byte, SHA-256 và cách tạo từng tệp.
+`cargo xtask verify static repo` ghim hồ sơ này và đối chiếu từng tệp.
 
-- `style6-mark-{light,dark,mono}.svg` dùng lần lượt `#6846A5`, `#D4BBFF` và `currentColor`.
-  `style6-favicon.svg` là `vink-auto.svg`, tự đổi màu theo hệ điều hành.
-- Mỗi PNG 24/32/48/96/192/512 px được kết xuất trực tiếp từ SVG sáng hoặc tối tương ứng
-  bằng `@resvg/resvg-js` 2.6.2 với `fitTo: {mode: 'width', value: size}`.
+| Nơi dùng | Tệp | Màu |
+| --- | --- | --- |
+| Khám phá, xác thực, Admin, điều hướng CMP | `quote-mark-{light,dark}.svg` | Nền sáng `#4F2C93` và `#C4166A`. Nền tối `#E3D2FF` và `#FF6FAE` |
+| Web tương phản cao | `quote-mark-mono.svg` | Mặt nạ dùng màu hệ thống |
+| Biểu tượng cài đặt, chia sẻ | `quote-badge.svg`, `quote-badge-{96,192,512}.png` | Nền `#2B1050`, hai nửa `#F0E3FF` và `#FF6FAE` trên cả hai giao diện |
+| Tab trình duyệt | `quote-favicon.svg` | Như biểu tượng cài đặt. Đuôi dày hơn và khe giữa rộng hơn cho cỡ 16–24 px |
+
+Trên `bg-page`, hai nửa đạt tương phản 8,3:1 và 4,8:1 ở giao diện sáng, 13,1:1 và 7,1:1
+ở giao diện tối.
+
+## Kết xuất
+
 - [VinkBrandMark](../../../../packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkBrandMark.kt)
-  giữ đường nét và quy tắc tô `evenodd` của bản mono, dịch gốc tọa độ thêm (448, 448)
-  và lấy màu primary từ theme. Mẫu thanh trên và thanh bên dùng biểu tượng 36 dp.
-
-## Sử dụng trên Web
-
-Logo trong đầu trang Khám phá và trang chọn tên người dùng giữ liên kết trang chủ,
-tên tiếp cận và vùng bấm tối thiểu 44 px. Biểu tượng rộng và cao 2,25 rem.
-Màn xác thực dùng 2,5 rem trên desktop và 2,25 rem trên mobile. Chế độ tương phản cao
-dùng bản mono làm mặt nạ với màu hệ thống. Màn đăng nhập Admin dùng cùng SVG sáng và tối.
-
-HTML trang chủ SSR và CSR khai báo PNG vuông 96 px tại `/pkg/brand/style6-mark-light-96.png`
-để trình thu thập dữ liệu truy cập trực tiếp. Favicon SVG và manifest theo tùy chọn sáng,
-tối hoặc hệ thống. Manifest giữ `id: /`, biểu tượng SVG và PNG 192/512 px với `purpose: any`.
-Ảnh chia sẻ dùng PNG sáng 512 px. Build chỉ phục vụ SVG, PNG và webmanifest.
+  dùng [hình học](../../../../packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkBrandArtwork.kt)
+  và màu của hai SVG trong suốt, khung 512 × 512. Kích thước mặc định là 36 dp.
+- Trên Web, logo điều hướng rộng 2,25 rem với vùng bấm tối thiểu 44 px. Logo cạnh tiêu đề
+  xác thực rộng 2,5 rem trên màn hình hẹp và 2,75 rem trên desktop.
+- Kết xuất PNG 96/192/512 px bằng `@resvg/resvg-js` 2.6.2 với
+  `fitTo: {mode: 'width', value: size}` trực tiếp từ `quote-badge.svg`.
+  Trang SSR và CSR khai báo `/pkg/brand/quote-badge-96.png` để trình thu thập
+  dữ liệu truy cập. Ảnh chia sẻ dùng PNG 512 px. Manifest theo giao diện sáng hoặc tối,
+  giữ `id: /`, SVG và PNG 192/512 px với `purpose: any`. Build chỉ phục vụ SVG, PNG và webmanifest.

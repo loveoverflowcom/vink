@@ -35,7 +35,7 @@ Delta [#720](https://github.com/loveoverflowcom/vink/issues/720) ngày 30/11: t�
 
 ```text
 Khám phá
-  Header: H1 · nút tìm · logo Style 6
+  Header: logo Vink · H1 · nút tìm
   Chế độ Khám phá: Tất cả | Đang theo dõi (gated) | Xếp hạng (gated)
   Khi tìm kiếm: Search dock thay header và hàng chế độ: Back · SearchField Bar (q, X)
     Phạm vi tìm kiếm duy nhất: Tất cả | Tác phẩm | Tác giả
@@ -182,7 +182,7 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
     Khi màn hình thấp (cao tối đa 720px) và nhóm hẹp (tối đa 23em), giữ hai ô cạnh nhau,
     cách nhau tối đa 8px. Căn giữa biểu tượng và nhãn trong mỗi ô, đệm dọc 8px và ngang 6px
     để chữ 200% ở 320px vẫn đủ chỗ cho hai dòng.
-  - Căn trái chữ tab “Tất cả” thẳng trục với H1 “Khám phá” trong hàng chế độ Khám phá (giữ target ≥ 48 px,
+  - Căn mép trái nhãn “Tất cả” theo mép trái logo ở đầu hàng Khám phá (giữ target ≥ 48 px,
     không ảnh hưởng `.vk-profile-modes`).
   - Bộ chọn kỳ “Tuần này / Tháng này” (chỉ hiện ở Đang lên) dùng capsule tonal bo tròn liền mép (`radius-full`,
     nền `surface-container-high`, viền trong suốt, mục chọn dùng `primary` và chữ `on-primary`), kèm đúng một nút `TooltipIconButton`

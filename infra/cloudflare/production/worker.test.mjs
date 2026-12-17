@@ -90,10 +90,10 @@ test('inventory and retained fallback read only static bytes', async () => {
 test('versioned assets let the zone compress text and WebAssembly but keep binary bytes exact', async () => {
   const types = {
     'vink_bg.wasm': 'application/wasm', 'vink.js': 'text/javascript', 'vink.css': 'text/css',
-    'brand/style6-favicon.svg': 'image/svg+xml', 'brand/style6-manifest-light.webmanifest': 'application/manifest+json',
+    'brand/quote-favicon.svg': 'image/svg+xml', 'brand/quote-manifest-light.webmanifest': 'application/manifest+json',
     'expressions/build.json': 'application/json', 'fonts/OFL-literata.txt': 'text/plain',
     'fonts/literata-variable.woff2': 'font/woff2', 'author-landscape.webp': 'image/webp',
-    'brand/style6-mark-light-192.png': 'image/png',
+    'brand/quote-badge-192.png': 'image/png',
   };
   const exact = new Set(['font/woff2', 'image/webp', 'image/png']);
   const inventory = {};

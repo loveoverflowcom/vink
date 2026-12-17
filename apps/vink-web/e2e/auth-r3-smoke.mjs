@@ -61,6 +61,7 @@ function inspectAuth(mode, contrast) {
   const logo = (dialog ?? entry).querySelector('.vk-brand__lockup');
   const stepEl = (dialog ?? entry).querySelector('.vk-auth-step');
   const heading = (dialog ?? entry).querySelector('h2');
+  const titleRow = heading.closest('.vk-auth-title-row');
   const lead = dialog?.querySelector('#reader-auth-lead');
   const bounds = entry.getBoundingClientRect();
   const workspace = entry.closest('.vk-ui-scaffold__content')?.getBoundingClientRect();
@@ -124,12 +125,16 @@ function inspectAuth(mode, contrast) {
       fits: accountRow.scrollWidth <= accountRow.clientWidth + 1 && account.scrollWidth <= account.clientWidth + 1,
       spacing: Math.abs(gap(accountRow.previousElementSibling, accountRow) - (verify ? .75 : 1.5) * unit) <= 1,
     } : null,
-    heading: Math.abs(gap(lead ?? heading, form) - 2 * unit) <= 1 &&
-      getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(logo) && centered(heading) && getComputedStyle(heading).textAlign === 'center' &&
+    heading: Math.abs(gap(lead ?? titleRow, form) - 2 * unit) <= 1 &&
+      getComputedStyle(heading).fontFamily.includes('Be Vietnam Pro') && centered(titleRow) &&
+      box(logo).right < box(heading).left &&
+      Math.abs(box(logo).top + box(logo).bottom - box(heading).top - box(heading).bottom) <= 2 &&
+      Math.abs(parseFloat(getComputedStyle(heading).fontSize) - 1.625 * unit) <= 1 &&
+      getComputedStyle(heading).textAlign === 'center' &&
       (!lead || centered(lead) && getComputedStyle(lead).textAlign === 'center') &&
       (mode.step
         ? Boolean(stepEl) && stepEl.textContent.trim() === mode.step && centered(stepEl) &&
-          Math.abs(gap(stepEl, heading) - .5 * unit) <= 1 && contrast(getComputedStyle(stepEl).color, host) >= 4.5
+          Math.abs(gap(stepEl, titleRow) - .5 * unit) <= 1 && contrast(getComputedStyle(stepEl).color, host) >= 4.5
         : !stepEl),
     pageCentered,
     centerOffset: !pageCentered && {
@@ -140,7 +145,7 @@ function inspectAuth(mode, contrast) {
     columnWidth: bounds.width,
     brandHeight: box(logo).height,
     sharedIdentity: bounds.width <= 24 * unit + 1 &&
-      Math.abs(box(logo).height - (innerWidth < 760 ? 2.25 : 2.5) * unit) <= 1 &&
+      Math.abs(box(logo).height - (innerWidth < 760 ? 2.5 : 2.75) * unit) <= 1 &&
       (dialog ?? entry).querySelectorAll('.vk-auth-brand').length === 1 &&
       heading.matches('.vk-auth-title'),
     modalGeometry: !dialog || (

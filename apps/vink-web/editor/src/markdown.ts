@@ -443,9 +443,12 @@ export function applyHeading(view: EditorView, level: number): boolean {
 export function applyInlineFormat(view: EditorView, kind: 'bold' | 'italic' | 'link'): boolean {
   if (view.composing || view.compositionStarted || view.state.readOnly) return false;
   const { anchor, head } = view.state.selection.main;
-  const edit = formatEdit(view.state.doc.toString(), anchor, head, kind);
+  const edit = kind === 'link'
+    ? formatEdit(view.state.doc.toString(), anchor, head, kind)
+    : documentEmphasisEdit(view.state, kind);
+  if (!edit) return false;
   view.dispatch({changes: {from: edit.from, to: edit.to, insert: edit.insert},
-    selection: EditorSelection.single(edit.anchor, edit.head), userEvent: 'input.format'});
+    selection: EditorSelection.single(edit.anchor, edit.head), userEvent: 'input.format', scrollIntoView: true});
   view.focus();
   return true;
 }
@@ -457,28 +460,78 @@ export const FORMAT_LINK = 8;
 
 /** Active inline/block formatting bits at the current document selection. */
 export function documentFormatState(state: EditorState): number {
-  const { anchor, head } = state.selection.main;
-  const from = Math.min(anchor, head);
-  const to = Math.max(anchor, head);
-  let bits = 0;
-  syntaxTree(state).iterate({
-    from,
-    to,
-    enter(nodeRef) {
-      const name = nodeRef.name;
-      if (name === 'StrongEmphasis' || name === 'Emphasis') {
-        const marks = nodeRef.node.getChildren('EmphasisMark');
-        if (marks.length >= 2 && from >= marks[0].to && to <= marks[marks.length - 1].from) {
-          bits |= name === 'StrongEmphasis' ? FORMAT_BOLD : FORMAT_ITALIC;
-        }
-      } else if (headingLevel(name)) {
-        bits |= FORMAT_HEADING;
-      } else if (name === 'Link' && from <= nodeRef.to && to >= nodeRef.from) {
-        bits |= FORMAT_LINK;
+  return inspectSelection(state, syntaxTree(state)).bits;
+}
+
+interface Span { from: number; to: number }
+interface StyledLine extends Span { start: number; end: number; bit: number }
+
+const protectedNodes = new Set(['FencedCode', 'CodeBlock', 'InlineCode', 'URL', 'LinkTitle', 'LinkLabel', 'HTMLBlock', 'HTMLTag', 'HorizontalRule']);
+const prefixMarks = new Set(['ListMark', 'QuoteMark', 'HeaderMark']);
+
+/** The pressed buttons and the edit command use the same CommonMark boundaries.
+ * For ranges, ignore indentation, structural prefixes and blank lines on both paths. */
+function inspectSelection(state: EditorState, tree: Tree) {
+  const {from, to, empty} = state.selection.main;
+  const prefixes = new Map<number, number>(), suffixes = new Map<number, number>();
+  const runs = new Map<number, StyledLine>();
+  let active = 0, protectedText = false;
+  tree.iterate({from, to, enter(node) {
+    const {name} = node;
+    if (name === 'StrongEmphasis' || name === 'Emphasis') {
+      const marks = node.node.getChildren('EmphasisMark');
+      if (marks.length !== 2) return;
+      const bit = name === 'StrongEmphasis' ? FORMAT_BOLD : FORMAT_ITALIC;
+      const start = marks[0].to, end = marks[1].from;
+      if (from >= start && to <= end) active |= bit;
+      if (!empty) {
+        const run = {from: node.from, to: node.to, start, end, bit};
+        runs.set(node.from, run);
+        runs.set(start, run);
       }
-    },
-  });
-  return bits;
+    } else if (headingLevel(name)) {
+      active |= FORMAT_HEADING;
+    } else if (name === 'Link' || name === 'Image') {
+      if (name === 'Link') active |= FORMAT_LINK;
+      // A new []() has no URL node yet. Protect the insertion point left by Mod-k.
+      if (empty) {
+        const marks = node.node.getChildren('LinkMark');
+        if (marks.length === 4 && from >= marks[2].to && from <= marks[3].from) protectedText = true;
+      }
+    } else if (protectedNodes.has(name) && (
+      (from < node.to && to > node.from) ||
+      // Lezer excludes the URL delimiters and the newline after indented code.
+      // At either boundary an insertion would still change the destination or code.
+      (empty && (name === 'URL' || name === 'CodeBlock') && node.from <= from && from <= node.to)
+    )) {
+      protectedText = true;
+    } else if (!empty && prefixMarks.has(name)) {
+      const number = state.doc.lineAt(node.from).number;
+      if (name === 'HeaderMark' && node.from !== node.node.parent?.from) {
+        suffixes.set(number, node.from);
+      } else {
+        prefixes.set(number, node.to);
+      }
+    }
+  }});
+
+  const spans: Span[] = [];
+  let common = FORMAT_BOLD | FORMAT_ITALIC;
+  if (!empty) {
+    const last = state.doc.lineAt(to - 1).number;
+    for (let n = state.doc.lineAt(from).number; n <= last; n++) {
+      const line = state.doc.line(n);
+      const start = Math.max(from, prefixes.get(n) ?? line.from);
+      const text = state.sliceDoc(start, Math.min(to, suffixes.get(n) ?? line.to));
+      const core = text.trim();
+      if (!core) continue;
+      const left = start + text.indexOf(core), right = left + core.length;
+      spans.push({from: left, to: right});
+      const run = runs.get(left);
+      common &= run && (run.to === right || run.end === right) ? run.bit : 0;
+    }
+  }
+  return {bits: spans.length ? active | common : active, active, spans, runs, protectedText};
 }
 
 /** Formats that cover the whole selection, or the caret's current inline content.
@@ -499,13 +552,94 @@ export function commentFormatState(doc: string, anchor: number, head: number): n
 export type CommentFormat = 'bold' | 'italic' | 'link' | 'quote' | 'list';
 export interface FormatEdit { from: number; to: number; insert: string; anchor: number; head: number }
 
-/** Comment-only toggle. Refuse ambiguous edits instead of corrupting surrounding markup. */
+type Emphasis = 'bold' | 'italic';
+const vietnameseWords = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter('vi', { granularity: 'word' }) : undefined;
+
+/** Only a caret strictly inside a word expands. A caret after a word starts new formatting. */
+function wordUnderCaret(state: EditorState, pos: number) {
+  const line = state.doc.lineAt(pos);
+  const part = vietnameseWords?.segment(line.text).containing(pos - line.from);
+  if (!part?.isWordLike) return vietnameseWords ? null : state.wordAt(pos);
+  const from = line.from + part.index;
+  return { from, to: from + part.segment.length };
+}
+
+function documentEmphasisEdit(state: EditorState, kind: Emphasis): FormatEdit | null {
+  const {anchor, head, empty} = state.selection.main;
+  const doc = state.doc.toString();
+  const tree = ensureSyntaxTree(state, doc.length, 20) ?? commonmarkLanguage.parser.parse(doc);
+  const bit = kind === 'bold' ? FORMAT_BOLD : FORMAT_ITALIC;
+  const {active, spans, runs, protectedText} = inspectSelection(state, tree);
+  if (protectedText) return null;
+  if (empty) {
+    const word = !(active & bit) && wordUnderCaret(state, head);
+    if (word && word.from < head && head < word.to) {
+      const edit = toggleEmphasis(doc, word.from, word.to, kind, tree);
+      if (!edit) return null;
+      const caret = edit.anchor + head - word.from;
+      return {...edit, anchor: caret, head: caret};
+    }
+    return toggleEmphasis(doc, anchor, head, kind, tree);
+  }
+
+  if (!spans.length) return null;
+  const from = spans[0].from, to = spans[spans.length - 1].to;
+  if (spans.length === 1 || (active & bit)) {
+    return toggleEmphasis(doc, anchor > head ? to : from, anchor > head ? from : to, kind, tree);
+  }
+  const lines = spans.map(({from, to}) => {
+    const run = runs.get(from);
+    return run?.bit === bit && (run.to === to || run.end === to) ? run : {from, to, start: from, end: to, bit: 0};
+  });
+  return multilineEmphasis(doc, lines, kind, anchor > head);
+}
+
+/** Inspect the candidate tree once, even for Select All. Never splice a delimiter
+ * across a paragraph, list item or blank line. */
+function multilineEmphasis(doc: string, lines: StyledLine[], kind: Emphasis, backwards: boolean): FormatEdit | null {
+  const name = kind === 'bold' ? 'StrongEmphasis' : 'Emphasis';
+  const mark = kind === 'bold' ? '**' : '*';
+  const remove = lines.every(line => line.start > line.from);
+  const from = lines[0].from, to = lines[lines.length - 1].to;
+  const expected = new Map<number, number>();
+  let pos = from, insert = '';
+  for (const line of lines) {
+    insert += doc.slice(pos, line.from);
+    const content = doc.slice(line.start, line.end);
+    if (remove) {
+      insert += content;
+    } else {
+      insert += line.start === line.from ? mark : doc.slice(line.from, line.start);
+      expected.set(from + insert.length, from + insert.length + content.length);
+      insert += content + (line.end === line.to ? mark : doc.slice(line.end, line.to));
+    }
+    pos = line.to;
+  }
+  if (!remove) {
+    const candidate = commonmarkLanguage.parser.parse(doc.slice(0, from) + insert + doc.slice(to));
+    candidate.iterate({from, to: from + insert.length, enter(node) {
+      if (node.name !== name) return;
+      const marks = node.node.getChildren('EmphasisMark');
+      if (marks.length === 2 && expected.get(marks[0].to) === marks[1].from) expected.delete(marks[0].to);
+    }});
+    if (expected.size) return null;
+  }
+  const end = from + insert.length;
+  return {from, to, insert, anchor: backwards ? end : from, head: backwards ? from : end};
+}
+
 export function commentFormatEdit(doc: string, anchor: number, head: number, kind: CommentFormat): FormatEdit | null {
   if (kind !== 'bold' && kind !== 'italic') return formatEdit(doc, anchor, head, kind);
+  return toggleEmphasis(doc, anchor, head, kind, commonmarkLanguage.parser.parse(doc));
+}
+
+/** Shared command for a caret or a single run. Reject ambiguous partial crossings. */
+function toggleEmphasis(doc: string, anchor: number, head: number, kind: Emphasis, tree: Tree): FormatEdit | null {
   const from = Math.min(anchor, head), to = Math.max(anchor, head), reversed = anchor > head;
-  const bit = kind === 'bold' ? 1 : 2, name = kind === 'bold' ? 'StrongEmphasis' : 'Emphasis';
+  const bit = kind === 'bold' ? FORMAT_BOLD : FORMAT_ITALIC, name = kind === 'bold' ? 'StrongEmphasis' : 'Emphasis';
   const runs: {from:number; to:number; openEnd:number; closeStart:number; open:string; close:string}[] = [];
-  commonmarkLanguage.parser.parse(doc).iterate({enter(node) {
+  tree.iterate({from, to, enter(node) {
     if (node.name !== name) return;
     const marks = node.node.getChildren('EmphasisMark');
     if (marks.length < 2) return;
@@ -529,7 +663,7 @@ export function commentFormatEdit(doc: string, anchor: number, head: number, kin
     }
     // An entire nested emphasis can travel with the selection, preserving that style.
     let splitFrom = from, splitTo = to;
-    commonmarkLanguage.parser.parse(doc).iterate({enter(node) {
+    tree.iterate({from, to, enter(node) {
       if (node.name !== 'Emphasis' && node.name !== 'StrongEmphasis') return;
       const marks = node.node.getChildren('EmphasisMark');
       if (marks.length >= 2 && node.from >= run.openEnd && node.to <= run.closeStart &&

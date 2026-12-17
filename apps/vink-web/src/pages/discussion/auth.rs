@@ -266,7 +266,6 @@ pub(crate) fn ReaderAuthDialog(host: ReaderAuth) -> impl IntoView {
             on:cancel=move |event: leptos::ev::Event| { event.prevent_default(); host.close(CloseReason::Escape, false); }
             on:keydown=move |event| trap_tab(event, host.dialog)>
             <header class="vk-reader-auth-bar">
-                <span class="vk-brand__lockup vk-auth-brand" role="img" aria-label="Vink"></span>
                 <IconButton icon=IconName::Close label="Đóng" id=CLOSE
                     on_press=move |_| { host.close(CloseReason::Dismiss, false); } />
             </header>
@@ -275,7 +274,10 @@ pub(crate) fn ReaderAuthDialog(host: ReaderAuth) -> impl IntoView {
                 {move || match session.standing.get() {
                     Standing::Anonymous | Standing::NeedsPrincipal => None,
                     standing => Some(view! {
-                        <h2 id="reader-auth-title" class="vk-auth-title">{title()}</h2>
+                        <div class="vk-auth-title-row">
+                            <span class="vk-brand__lockup vk-auth-brand" role="img" aria-label="Vink"></span>
+                            <h2 id="reader-auth-title" class="vk-auth-title">{title()}</h2>
+                        </div>
                         {match standing {
                             Standing::Unavailable => view! { <UnavailableSession id="reader-session-retry" /> }.into_any(),
                             Standing::Suspended => view! { <p role="status">"Tài khoản đang bị tạm khóa trên Vink."</p> }.into_any(),

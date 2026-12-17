@@ -45,7 +45,7 @@ import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
 import { editorPaperFirst, writingFocus } from './editor-paper-first-smoke.mjs';
 import { editorDeskRegressions, firstDraftFormat } from './editor-desk-regressions.mjs';
-import { editorCoreContracts } from './editor-core-contracts.mjs';
+import { editorCoreContracts, checkLongDraft } from './editor-core-contracts.mjs';
 import { deskBudget, markdownBudget } from './editor-markdown-budget.mjs';
 import { documentBudget, readerLongDocumentBudget } from './document-budget.mjs';
 import { readerIntentCost } from './reader-intent-cost.mjs';
@@ -127,6 +127,8 @@ const KEYS = {
   ArrowLeft: { code: 'ArrowLeft', keyCode: 37 },
   ArrowRight: { code: 'ArrowRight', keyCode: 39 },
   b: { code: 'KeyB', keyCode: 66 },
+  f: { code: 'KeyF', keyCode: 70 },
+  h: { code: 'KeyH', keyCode: 72 },
   i: { code: 'KeyI', keyCode: 73 },
   k: { code: 'KeyK', keyCode: 75 },
   s: { code: 'KeyS', keyCode: 83 },
@@ -1086,7 +1088,7 @@ class Page {
     // Direct DOM focus can leave Chrome's transient caret at zero while CodeMirror is
     // restoring its selection, racing the next synthetic key only a millisecond later.
     if (!await this.eval(`document.activeElement?.classList.contains('cm-content')`)) {
-      await this.eval(`(document.querySelector('#md-link'))?.focus()`);
+      await this.eval(`(document.querySelector('#md-find'))?.focus()`);
       await this.tabToBody();
     }
     await this.key(this.mac ? 'ArrowDown' : 'End', this.mod);
@@ -1937,10 +1939,10 @@ async function r4PageColumns(page) {
   for (const width of [834, 1440]) {
     await page.viewport(width);
     await open('/', '#explore-heading h1');
-    const explore = await left('#explore-heading h1');
+    const explore = await left('#discovery-tools .vk-brand');
     await open('/desk', '#desk-title');
     const desk = await left('#desk-title');
-    check(Math.abs(explore - desk) <= 1, `#402 AC-03 ${width}px: Khám phá and Bàn viết titles share a left edge (${explore} / ${desk} CSS px)`);
+    check(Math.abs(explore - desk) <= 1, `#402 AC-03 ${width}px: the Khám phá logo and Bàn viết title share a left edge (${explore} / ${desk} CSS px)`);
   }
   for (const width of [320, 390]) for (const scale of [100, 150, 200]) {
     await page.viewport(width);
@@ -2066,13 +2068,13 @@ async function assertBrand(page, preference) {
   const theme = preference === 'system'
     ? await page.eval(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`)
     : preference;
-  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/style6-mark-${theme}.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/style6-manifest-${theme}.webmanifest'`, `${theme} head icons`);
+  await page.waitFor(`document.querySelector('#vink-favicon').getAttribute('href') === '/pkg/brand/quote-favicon.svg' && document.querySelector('#vink-manifest').getAttribute('href') === '/pkg/brand/quote-manifest-${theme}.webmanifest'`, `${theme} head icons`);
   await assertBrandPlacement(page);
   if (await page.eval(`location.pathname === '/'`)) {
     check(await page.eval(`(() => {
       const mark = document.querySelector('#discovery-tools .vk-brand__lockup');
       const style = getComputedStyle(mark), rect = mark.getBoundingClientRect();
-      return style.backgroundImage.includes('style6-mark-${theme}.svg') && style.filter === 'none' &&
+      return style.backgroundImage.includes('quote-mark-${theme}.svg') && style.filter === 'none' &&
         rect.width === rect.height && rect.height === 2.25 * parseFloat(getComputedStyle(document.documentElement).fontSize) && mark.parentElement.textContent.trim() === '';
     })()`), `${theme} Explore mark uses the approved artwork once and reserves its ratio before decoding`);
   }
@@ -2106,67 +2108,62 @@ async function assertExploreHeader(page, scenario) {
 }
 
 async function brandAssets(page) {
-  console.log('Style 6 logo asset delivery and decoding:');
+  console.log('quote logo asset delivery and decoding:');
   const stylesheet = await page.eval(`document.querySelector('link[rel=stylesheet]').getAttribute('href')`);
-  check(stylesheet === '/pkg/vink.css?brand=style6', 'brand migration uses a fresh stylesheet cache key');
+  check(stylesheet === '/pkg/vink.css?brand=quote', 'brand migration uses a fresh stylesheet cache key');
   const cssResponse = await fetch(`${args.base}${stylesheet}`);
   const css = await cssResponse.text();
-  check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/style6-mark-light.svg') && !css.includes('brand/vpen-r1-'), 'versioned CSS resolves Style 6 artwork without historical asset URLs');
-  const fallbackResponse = await fetch(`${args.base}/pkg/brand/style6-favicon.svg`);
-  check(fallbackResponse.ok && fallbackResponse.headers.get('content-type')?.startsWith('image/svg+xml'), 'OS-adaptive favicon is served as SVG');
-  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/style6-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'OS-adaptive favicon decodes');
+  check(cssResponse.ok && cssResponse.headers.get('content-type')?.startsWith('text/css') && css.includes('brand/quote-mark-light.svg') && !css.includes('brand/vpen-r1-') && !css.includes('brand/style6-'), 'versioned CSS resolves the quote artwork without historical asset URLs');
+  const fallbackResponse = await fetch(`${args.base}/pkg/brand/quote-favicon.svg`);
+  check(fallbackResponse.ok && fallbackResponse.headers.get('content-type')?.startsWith('image/svg+xml'), 'favicon is served as SVG');
+  check(await page.eval(`(async () => { const image = new Image(); image.src = '/pkg/brand/quote-favicon.svg'; await image.decode(); return image.naturalWidth > 0; })()`), 'favicon decodes');
   for (const theme of ['light', 'dark']) {
-    for (const size of [24, 32, 48, 96, 192, 512]) {
-      const path = `/pkg/brand/style6-mark-${theme}-${size}.png`;
-      const response = await fetch(`${args.base}${path}`);
-      check(response.ok && response.headers.get('content-type')?.startsWith('image/png'), `${theme} ${size}px PNG is served as an image`);
-      check(await page.eval(`(async () => { const image = new Image(); image.src = '${path}'; await image.decode(); return image.naturalWidth === ${size} && image.naturalHeight === ${size}; })()`), `${theme} ${size}px PNG decodes at the declared size`);
-    }
-    const svg = `/pkg/brand/style6-mark-${theme}.svg`;
+    const svg = `/pkg/brand/quote-mark-${theme}.svg`;
     const mark = await fetch(`${args.base}${svg}`);
     check(mark.ok && mark.headers.get('content-type')?.startsWith('image/svg+xml'), `${theme} SVG is served as an image`);
     check(await page.eval(`(async () => { const image = new Image(); image.src = '${svg}'; await image.decode(); return image.naturalWidth > 0; })()`), `${theme} selected SVG decodes`);
-    const response = await fetch(`${args.base}/pkg/brand/style6-manifest-${theme}.webmanifest`);
+    const response = await fetch(`${args.base}/pkg/brand/quote-manifest-${theme}.webmanifest`);
     const manifest = await response.json();
     check(response.ok && response.headers.get('content-type')?.includes('manifest') && manifest.id === '/' &&
-      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith(`/pkg/brand/style6-mark-${theme}`) && icon.purpose === 'any') &&
-      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only Style 6 any-purpose 192/512 icons`);
+      manifest.icons.every(icon => new URL(icon.src, response.url).pathname.startsWith('/pkg/brand/quote-badge') && icon.purpose === 'any') &&
+      manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'), `${theme} manifest has stable identity and only quote any-purpose 192/512 icons`);
     for (const icon of manifest.icons) {
       check((await fetch(new URL(icon.src, response.url))).ok, `${theme} manifest icon ${icon.src} exists`);
     }
   }
-  for (const size of [24, 32, 48, 96, 192, 512]) {
+  for (const size of [96, 192, 512]) {
+    const path = `/pkg/brand/quote-badge-${size}.png`;
+    const response = await fetch(`${args.base}${path}`);
+    check(response.ok && response.headers.get('content-type')?.startsWith('image/png'), `${size}px PNG is served as an image`);
     check(await page.eval(`(async () => {
-      const masks = [];
-      for (const theme of ['light', 'dark']) {
-        const image = new Image(); image.src = '/pkg/brand/style6-mark-' + theme + '-${size}.png';
-        await image.decode();
-        const canvas = document.createElement('canvas'); canvas.width = canvas.height = ${size};
-        const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
-        const pixels = context.getImageData(0, 0, ${size}, ${size}).data;
-        masks.push(Array.from({length: ${size} * ${size}}, (_, i) => pixels[i * 4 + 3]));
-      }
-      return masks[0].some(alpha => alpha > 0) && masks[0][0] === 0 &&
-        masks[0].every((alpha, i) => alpha === masks[1][i]);
-    })()`), `${size}px Light/Dark PNG has identical silhouette/alpha and transparent corners`);
+      const image = new Image(); image.src = '${path}'; await image.decode();
+      if (image.naturalWidth !== ${size} || image.naturalHeight !== ${size}) return false;
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = ${size};
+      const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+      const alpha = (x, y) => context.getImageData(x, y, 1, 1).data[3];
+      return alpha(0, 0) === 0 && alpha(${size} / 2, ${size} / 2) === 255;
+    })()`), `${size}px PNG decodes at the declared size with transparent corners`);
   }
-  for (const legacy of ['vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
+  for (const legacy of ['style6-favicon.svg', 'style6-mark-light.svg', 'style6-mark-light-96.png', 'vpen-r1-favicon.svg', 'favicon.svg', 'vink-mark-light.svg', 'vink-mark-dark-compact.svg', 'vink-light-192.png']) {
     check((await fetch(`${args.base}/pkg/brand/${legacy}`)).status === 404, `historical ${legacy} is not served`);
   }
   check(await page.eval(`(async () => {
     const xml = new DOMParser();
     const svg = async name => xml.parseFromString(await (await fetch('/pkg/brand/' + name)).text(), 'image/svg+xml');
-    const fallback = await svg('style6-favicon.svg');
-    const path = fallback.querySelector('path');
-    if (path.getAttribute('fill') !== '#6846A5' || !fallback.querySelector('style').textContent.includes('prefers-color-scheme: dark')) return false;
-    for (const [theme, fill] of [['light', '#6846A5'], ['dark', '#D4BBFF'], ['mono', 'currentColor']]) {
-      const source = await svg('style6-mark-' + theme + '.svg');
-      const mark = source.querySelector('path');
-      if (source.querySelector('linearGradient, radialGradient, filter') || mark.getAttribute('fill') !== fill ||
-          mark.getAttribute('d') !== path.getAttribute('d') || mark.getAttribute('fill-rule') !== 'evenodd') return false;
+    const paths = (doc, attribute) => [...doc.querySelectorAll('path')].map(path => path.getAttribute(attribute));
+    const same = (left, right) => left.length === 2 && left.every((value, i) => value === right[i]);
+    const mono = await svg('quote-mark-mono.svg');
+    if (!same(paths(mono, 'fill'), ['currentColor', 'currentColor'])) return false;
+    for (const [theme, fills] of [['light', ['#4F2C93', '#C4166A']], ['dark', ['#E3D2FF', '#FF6FAE']]]) {
+      const mark = await svg('quote-mark-' + theme + '.svg');
+      if (!same(paths(mark, 'fill'), fills) || !same(paths(mark, 'd'), paths(mono, 'd'))) return false;
     }
-    return true;
-  })()`), 'Style 6 uses one flat silhouette across themes, mono and the adaptive favicon');
+    for (const name of ['quote-badge.svg', 'quote-favicon.svg']) {
+      const badge = await svg(name);
+      if (badge.querySelector('rect')?.getAttribute('fill') !== '#2B1050' || !same(paths(badge, 'fill'), ['#F0E3FF', '#FF6FAE'])) return false;
+    }
+    return same(paths(await svg('quote-badge.svg'), 'd'), paths(mono, 'd'));
+  })()`), 'marks and badge share one shape, and each surface keeps its approved colours');
   // Suppress both hydration assets to inspect the real server document with CSS +
   // appearance bootstrap. Leaving the WASM preload active while its JS consumer is
   // blocked strands an unconsumed fetch across these rapid navigations, stalling
@@ -2199,7 +2196,7 @@ async function brandAssets(page) {
   await page.send('Emulation.setEmulatedMedia', {features: [LIGHT_SYSTEM, {name: 'forced-colors', value: 'active'}]});
   check(await page.eval(`(() => {
     const s = getComputedStyle(document.querySelector('.vk-brand__lockup'));
-    return s.maskImage.includes('style6-mark-mono.svg') && s.backgroundImage === 'none' &&
+    return s.maskImage.includes('quote-mark-mono.svg') && s.backgroundImage === 'none' &&
       s.backgroundColor !== 'rgba(0, 0, 0, 0)';
   })()`), 'forced colors renders the selected mono mark as a system-color mask');
   await page.capture('brand-forced-colors');
@@ -2880,7 +2877,8 @@ async function adaptiveShell(page) {
     const brand = document.querySelector('.vk-brand').getBoundingClientRect();
     const row = document.querySelector('.vk-public-row').getBoundingClientRect();
     const title = document.querySelector('#explore-heading h1').getBoundingClientRect();
-    return Math.abs(brand.right - row.right) <= 1 && Math.abs(title.left - row.left) <= 1;
+    const search = document.querySelector('#open-public-search').getBoundingClientRect();
+    return Math.abs(brand.left - row.left) <= 1 && brand.left < title.left && Math.abs(search.right - row.right) <= 1;
   })()`;
   check(await page.eval(browseAligned), 'expanded rail keeps the browse header on the column edges');
   await page.click('#open-public-search');
@@ -3222,9 +3220,9 @@ async function adaptiveShell(page) {
   await assertBrandPlacement(page);
   await page.eval(`document.querySelector('.vk-ui-skip-link').focus()`);
   await page.key('Tab');
-  check(await page.eval(`document.activeElement.matches('#open-public-search:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'at 320px / 150% Lớn text, Tab reaches the search icon with a visible focus ring');
+  check(await page.eval(`document.activeElement.matches('.vk-brand:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'at 320px / 150% Lớn text, Tab reaches the Explore brand first with a visible focus ring');
   await page.key('Tab');
-  check(await page.eval(`document.activeElement.matches('.vk-brand:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the Explore brand after search');
+  check(await page.eval(`document.activeElement.matches('#open-public-search:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the search icon after the brand');
   await page.eval("document.querySelector('.vk-explore-modes a:last-of-type').focus()");
   await page.key('Tab');
   check(await page.eval(`document.activeElement.matches('#open-tag-filters:focus-visible') && getComputedStyle(document.activeElement).outlineStyle === 'solid'`), 'Tab reaches the filter after the final mode');
@@ -4675,7 +4673,7 @@ async function editorChrome(page) {
           })()`), `${scenario}: status text (silent only when clean) and all toolbar targets fit`);
           if (width <= 834 || scale === 200) check(await page.eval(`getComputedStyle(document.querySelector('#editor-toolbar')).position === 'static'`), `${scenario}: toolbar stays in document flow`);
           check(await page.eval(`(() => {
-            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
+            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-field:has(> [data-testid=editor-body])', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
             const flat = nodes.every(el => {
               const s = getComputedStyle(el);
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
@@ -4691,7 +4689,7 @@ async function editorChrome(page) {
             return flat && cleanSlotOk && problemSlotOk &&
               document.querySelector('[data-testid=save-status]').textContent === expected['${state}'] &&
               getComputedStyle(document.querySelector('[data-testid=editor-body]')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
-              getComputedStyle(document.querySelector('.vk-editor-paper .vk-ui-field__control')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+              getComputedStyle(document.querySelector('.vk-editor-paper .vk-field:has(> [data-testid=editor-body])')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
               document.querySelectorAll('#editor-toolbar [role=status],.vk-editor-recovery [role=status],.vk-editor-recovery [role=alert]').length === 1 &&
               [...document.querySelectorAll('.vk-editor [aria-describedby]')].every(el => el.getAttribute('aria-describedby').split(/\\s+/).every(id => document.getElementById(id))) &&
               !document.querySelector('.vk-editor-paper [aria-invalid=true]') &&
@@ -5286,7 +5284,7 @@ async function editorChrome(page) {
   await page.waitFor(`location.pathname==='/desk' && document.querySelector('#create-draft')`, 'disposed old editor');
   await page.click('#create-draft'); await page.waitFor(EDITOR_READY, 'new draft before old ACK');
   const nextWork = await page.eval(`location.pathname.split('/').pop()`);
-  await page.eval(`document.querySelector('.cm-content').focus(); window.__newDraftBody=document.activeElement`);
+  await page.eval(`document.querySelector('.cm-content').focus(); window.__newDraftBody=document.activeElement; void 0`);
   await disposedGate.release(disposedAck);
   await sleep(700);
   check(nextWork!==disposedWork && await page.eval(`location.pathname==='/desk/${nextWork}' && document.activeElement===__newDraftBody && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal editor focus or open tools in a new draft');
@@ -5732,6 +5730,7 @@ async function editorFormatPhase(page) {
   await editorDeskRegressions(page, { args, check });
   await markdownBudget(page, { args, check });
   await editorCoreContracts(page, { args, check, sampleWork: SAMPLE_WORK });
+  await checkLongDraft(page, {base: args.base, check, ready: EDITOR_READY});
 }
 
 async function writeRestartState(page, workId) {

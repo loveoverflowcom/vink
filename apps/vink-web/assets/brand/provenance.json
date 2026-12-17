@@ -1,108 +1,57 @@
 {
-  "selection": "Style 6 — Ngòi bút đôi cánh văn chương",
-  "reference_location": "vink-style-6.zip, bộ nhận diện do chủ sản phẩm cung cấp ngày 16/12/2026 cho Vink Web và CMP",
-  "reference_sha256": "eb7ee470fa47068257885b47362818cf625a6dd3abbe407f47765871c2ff2759",
-  "source_manifest_path": "apps/vink-web/assets/brand/source-manifest.json",
-  "source_manifest_origin": "Đối chiếu bốn SVG nguyên byte trong ZIP và các bản dẫn xuất Web",
-  "source_manifest_sha256": "6f1ec6807bfffe4e080b11615dce3528406b1a21ae67d6979208706dd9dfc35d",
-  "sizes": [
-    24,
-    32,
-    48,
-    96,
-    192,
-    512
-  ],
+  "selection": "Vink — Dấu trích dẫn tím và hồng",
+  "origin": "Vẽ mới cho Vink ngày 17/12/2026, không lấy từ bộ biểu tượng có sẵn. Chủ sản phẩm chọn hình và màu cùng ngày",
+  "reference_location": "https://claude.ai/artifact/HpaBkkm52UWkpJrF2yRTZa",
   "files": {
-    "style6-mark-light.svg": {
-      "bytes": 971,
-      "sha256": "767514f9721b875a5e5274943c9d785aaae41be983208c7a9779c0b69d50d3b9",
-      "source_path": "vink-light.svg"
+    "quote-mark-light.svg": {
+      "bytes": 434,
+      "sha256": "da7ba9367c792a2d152fe06ccaf77c11e0c4a71764776afd7c54c9e5ca6017c4",
+      "derivation": "Nền sáng"
     },
-    "style6-mark-light-24.png": {
-      "bytes": 635,
-      "sha256": "ad8b0203eba1d832d198d0b54bf19f0d816836416fa307fb9042fa855e289792",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
+    "quote-mark-dark.svg": {
+      "bytes": 434,
+      "sha256": "c3504732c116123bdd0d91f16c9f17ab1f5bbc5f5f870cd71866e3cc6504ae3f",
+      "derivation": "Nền tối"
     },
-    "style6-mark-light-32.png": {
-      "bytes": 893,
-      "sha256": "b4890389c69c077935ae731547062ec7f129cf8ac1af70ef8a5683e6a335d10e",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
+    "quote-mark-mono.svg": {
+      "bytes": 444,
+      "sha256": "6d5b6048ccf2560b8df55ae2f601b16abdb2090ab2aa922adab4034c963dad8c",
+      "derivation": "Cùng hình với hai bản màu, tô currentColor"
     },
-    "style6-mark-light-48.png": {
-      "bytes": 1425,
-      "sha256": "82fee8c5db03a373ba5c4f886ea9208815541d005156bd6809ef0e99abe866d5",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
+    "quote-badge.svg": {
+      "bytes": 551,
+      "sha256": "5e83ff185d09493fa8dff741990de81e2ac0ac8ab865003fb1b7bbc8333d8999",
+      "derivation": "Cùng hình với quote-mark, thu 70% trên nền bo góc"
     },
-    "style6-mark-light-96.png": {
-      "bytes": 2764,
-      "sha256": "de04aa3bfd9143bb93738f77af1ce3ebbcd1c05c60ae892c382e46fc5fe980a1",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
+    "quote-favicon.svg": {
+      "bytes": 553,
+      "sha256": "1f8c28ec6dfb3bcecb75dc5e5b5240b417dee25835df1b1133fd5beeaf387168",
+      "derivation": "Hình riêng cho cỡ 16–24 px: đuôi dày hơn, khe giữa rộng hơn"
     },
-    "style6-mark-light-192.png": {
-      "bytes": 5627,
-      "sha256": "b23beca9e27bcc7e3337b1eccbbda2a4e6a96625444d197ee897193e5f99f188",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
+    "quote-badge-96.png": {
+      "bytes": 2198,
+      "sha256": "d41fdad2d670861dde797e08f4c47b199a53f8d5beca1ec38dd61101489dacda",
+      "derivation": "quote-badge.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
     },
-    "style6-mark-light-512.png": {
-      "bytes": 16342,
-      "sha256": "386001706db617e2b045b01b0e68a9ad987a979a6cadc09b2ed1de4a254168cf",
-      "derivation": "vink-light.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
+    "quote-badge-192.png": {
+      "bytes": 4547,
+      "sha256": "78aa354c95983759db0e4aae58a0185318ef9753c0c72a0df003c445af924efa",
+      "derivation": "quote-badge.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
     },
-    "style6-manifest-light.webmanifest": {
-      "bytes": 603,
-      "sha256": "8071e95e5ee9142d04ee3b42f51b9d431f8adebda894ccd10666180b48145dc5",
-      "derivation": "Web manifest Vink, Style 6 light"
+    "quote-badge-512.png": {
+      "bytes": 13010,
+      "sha256": "39746f98f2efac9963afbed1b7ff18abe1247be47ebd51b21d0d85b900edd9c4",
+      "derivation": "quote-badge.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
     },
-    "style6-mark-dark.svg": {
-      "bytes": 971,
-      "sha256": "24b6839e82af12e70a1ce8c4e124525dd6eb410e8c82f03b75be1ee42b1a2d06",
-      "source_path": "vink-dark.svg"
+    "quote-manifest-light.webmanifest": {
+      "bytes": 585,
+      "sha256": "9d73c7fabf166c3c9a79c0b9541926802951904f9ff783bf71384670020b8f8d",
+      "derivation": "Web App Manifest dùng quote-badge.svg và PNG 192/512 px"
     },
-    "style6-mark-dark-24.png": {
-      "bytes": 624,
-      "sha256": "025cb52c5d670eb1e250710c0fe39e3f15b29af94198c716a211da5c14196032",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=24"
-    },
-    "style6-mark-dark-32.png": {
-      "bytes": 872,
-      "sha256": "1a1070758d2fac2fa80a21046ab032fccc9e99f5d896a759cd6b78eec29df896",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=32"
-    },
-    "style6-mark-dark-48.png": {
-      "bytes": 1422,
-      "sha256": "1019770acd27f878e45633e7780746bb1a18b333ca448574468163a83ead6c9b",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=48"
-    },
-    "style6-mark-dark-96.png": {
-      "bytes": 2818,
-      "sha256": "b1f7f19a6c1b8e67ea98b8c5cf3465b08f03982f4543b2f4c187f263ed0681fd",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=96"
-    },
-    "style6-mark-dark-192.png": {
-      "bytes": 5665,
-      "sha256": "afe9e13a6a8ca26971309aed47b5179a57d50d03311f6628e11b900a75942ef1",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=192"
-    },
-    "style6-mark-dark-512.png": {
-      "bytes": 16808,
-      "sha256": "6d38022522dcf8d218bcca4e18e003cf18dc768d292ae9dff6e96fdb0d254d7c",
-      "derivation": "vink-dark.svg → @resvg/resvg-js 2.6.2, fitTo.width=512"
-    },
-    "style6-manifest-dark.webmanifest": {
-      "bytes": 600,
-      "sha256": "4877abdbda68e7235da8e5a59e04e1de6a104d70541d45c9a4ff43db38346f4a",
-      "derivation": "Web manifest Vink, Style 6 dark"
-    },
-    "style6-mark-mono.svg": {
-      "bytes": 976,
-      "sha256": "2b6455de2875f2db7f39d182c18e030114743c16b6ea26f03ee0f2e786f04f14",
-      "source_path": "vink-mono.svg"
-    },
-    "style6-favicon.svg": {
-      "bytes": 1047,
-      "sha256": "e60752d9cc79d3dd85f2b5a34f3a53e84e26805f7c2a9fda2a364287be50e290",
-      "source_path": "vink-auto.svg"
+    "quote-manifest-dark.webmanifest": {
+      "bytes": 585,
+      "sha256": "71ea09469b29ae80ebe167bb0811fe541eb3af62434cb75c59679092c6721cdd",
+      "derivation": "Web App Manifest dùng quote-badge.svg và PNG 192/512 px"
     }
   }
 }

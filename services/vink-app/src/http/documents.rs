@@ -226,6 +226,13 @@ pub(super) async fn probe(State(state): State<AppState>, req: Request, next: Nex
     }
     respond(state, req, next, true).await
 }
+
+/// The handle lookup failed before SSR. Render the route's retry UI without
+/// issuing a second read that could disagree with this response.
+#[cfg(feature = "legacy-ssr")]
+#[derive(Clone, Copy)]
+pub(super) struct HandleUnavailable;
+
 #[cfg(feature = "legacy-ssr")]
 pub(super) async fn render(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let probe = req.method() == Method::HEAD && req.headers().contains_key("x-vink-document");
@@ -268,6 +275,13 @@ async fn respond(state: AppState, mut req: Request, next: Next, probe: bool) -> 
     };
     let index = doc.as_ref().is_ok_and(|doc| doc.index);
     let mut response = match doc {
+        #[cfg(feature = "legacy-ssr")]
+        Err(S::SERVICE_UNAVAILABLE) if !probe && path.starts_with("/@") => {
+            req.extensions_mut().insert(HandleUnavailable);
+            let mut response = next.run(req).await;
+            *response.status_mut() = S::SERVICE_UNAVAILABLE;
+            response
+        }
         Err(S::SERVICE_UNAVAILABLE) if !probe => {
             let body = concat!(
                 "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\">",

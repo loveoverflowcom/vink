@@ -51,7 +51,71 @@
 
 [data-vink-editor="document"] .cm-editor .cm-content {
   min-height: 50vh;
-  padding: var(--vk-writing-inset, var(--vk-space-2)) 0 var(--vk-space-6);
+  box-sizing: border-box;
+  padding: var(--vk-writing-inset, var(--vk-space-2)) 0 max(35dvh, var(--vk-writing-obscured, 0px) + var(--vk-space-6));
+}
+
+[data-vink-editor="document"] .cm-editor .cm-panels-top {
+  z-index: 10;
+  max-block-size: 50dvh;
+  overflow-y: auto;
+  border: 0;
+  background: var(--vk-surface-container-low);
+  color: var(--vk-on-surface);
+}
+[data-vink-editor="document"]:has(.vk-find) > .vk-editor-placeholder { display: none; }
+[data-vink-editor="document"] .vk-find,
+[data-vink-editor="document"] .vk-find > div:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+[data-vink-editor="document"] .vk-find {
+  padding-block: var(--vk-space-2);
+  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-font-ui);
+}
+[data-vink-editor="document"] .vk-find > div { flex-basis: 100%; min-inline-size: 0; }
+[data-vink-editor="document"] .vk-find [role="status"]:empty { display: none; }
+[data-vink-editor="document"] .vk-find :is(input, button) {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: inherit;
+  font: inherit;
+  padding: 0 8px;
+}
+[data-vink-editor="document"] .vk-find input {
+  min-inline-size: 5rem;
+  flex: 1 1 5rem;
+  font-size: var(--vk-type-body-size);
+  padding-inline: var(--vk-space-3);
+}
+[data-vink-editor="document"] .vk-find input::placeholder { color: var(--vk-on-surface-variant); }
+[data-vink-editor="document"] .vk-find button {
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+[data-vink-editor="document"] .vk-find > button { font-size: var(--vk-type-title-size); }
+[data-vink-editor="document"] .vk-find button:is(:hover, [aria-expanded=true]) {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+[data-vink-editor="document"] .vk-find :focus-visible {
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: -2px;
+}
+[data-vink-editor="document"] .cm-editor .cm-searchMatch {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+[data-vink-editor="document"] .cm-editor .cm-searchMatch-selected {
+  background: var(--vk-primary);
+  color: var(--vk-on-primary);
 }
 
 [data-vink-editor="comment"] .cm-editor .cm-scroller {

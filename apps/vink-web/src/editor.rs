@@ -154,6 +154,15 @@ impl BodySource {
         }
     }
 
+    pub fn open_search(&self) {
+        #[cfg(feature = "browser")]
+        self.view.try_with_value(|view| {
+            if let Some(view) = view {
+                view.open_search();
+            }
+        });
+    }
+
     pub fn apply_heading(&self, level: u8) -> bool {
         #[cfg(feature = "browser")]
         {
@@ -328,6 +337,8 @@ pub mod bridge {
         fn focus_editor(handle: &JsValue);
         #[wasm_bindgen(js_name = isComposing)]
         fn is_composing(handle: &JsValue) -> bool;
+        #[wasm_bindgen(js_name = openDocumentSearch)]
+        fn open_document_search(handle: &JsValue);
         #[wasm_bindgen(js_name = applyHeading)]
         fn apply_heading(handle: &JsValue, level: u8) -> bool;
         #[wasm_bindgen(js_name = applyInlineFormat)]
@@ -439,6 +450,10 @@ pub mod bridge {
 
         pub fn is_composing(&self) -> bool {
             is_composing(&self.handle)
+        }
+
+        pub fn open_search(&self) {
+            open_document_search(&self.handle);
         }
 
         pub fn apply_heading(&self, level: u8) -> bool {

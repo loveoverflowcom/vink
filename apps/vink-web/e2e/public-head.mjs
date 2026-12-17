@@ -66,7 +66,7 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     if (path === '/') {
       const icon = await page.eval(`new DOMParser().parseFromString(${JSON.stringify(head)}, 'text/html')
         .querySelector('link[rel="icon"][type="image/png"][sizes="96x96"]')?.getAttribute('href')`);
-      check(icon === '/pkg/brand/style6-mark-light-96.png', 'stable raster favicon in HTML');
+      check(icon === '/pkg/brand/quote-badge-96.png', 'stable raster favicon in HTML');
       for (const [image, size] of [[new URL(icon, base), 96], [raw.card.image, 512]]) {
         for (const method of ['HEAD', 'GET']) {
           const reply = await fetch(image, { method });

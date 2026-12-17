@@ -13,6 +13,7 @@ import {
   commentFormatState,
   type CommentFormat,
 } from './markdown';
+import { documentSearch, openFind } from './search';
 import { DocumentOutline } from './outline';
 
 export type BodyFormat = 'plain' | 'markdown';
@@ -127,6 +128,8 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
   handle.dispose = () => {
     cancelFocusRestore();
     cancelAnimationFrame(scrollFrame);
+    viewport?.removeEventListener('resize', viewportResized);
+    if (viewport) host.style.removeProperty('--vk-writing-obscured');
     clearTimeout(compositionTimer);
     handle.outline?.cancelFrame();
     handle.outline = undefined;
@@ -139,6 +142,11 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
     delete host.dataset[MOUNTED];
   };
 
+  const paper = preset === 'document' ? host.closest<HTMLElement>('.vk-editor-paper') : null;
+  const viewport = preset === 'document' ? window.visualViewport : null;
+  const toolbar = paper?.querySelector<HTMLElement>('.vk-md-toolbar');
+  const toolbarInset = () => toolbar?.offsetHeight
+    ? toolbar.offsetHeight + (parseFloat(getComputedStyle(toolbar).top) || 0) : 0;
   const ensureCaretVisible = () => {
     if (scrollFrame || scrollEnsureLeft <= 0 || handle.destroyed) return;
     scrollFrame = requestAnimationFrame(() => {
@@ -149,11 +157,12 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
       }
       const head = handle.view.state.selection.main.head;
       const coords = handle.view.coordsAtPos(head);
-      // Desktop scrolls the paper independently. A caret behind the top bar can still
-      // be inside the window. Comment editors retain their viewport boundary.
-      const paper = preset === 'document' ? host.closest('.vk-editor-paper')?.getBoundingClientRect() : null;
-      const hidden = !coords || coords.top < Math.max(0, paper?.top ?? 0) ||
-        coords.bottom > Math.min(window.innerHeight, paper?.bottom ?? window.innerHeight);
+      const bounds = paper?.getBoundingClientRect();
+      const top = viewport?.offsetTop ?? 0;
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const tools = host.querySelector('.cm-panels-top') ?? toolbar;
+      const hidden = !coords || coords.top < Math.max(top, bounds?.top ?? 0, tools?.getBoundingClientRect().bottom ?? 0) ||
+        coords.bottom > Math.min(bottom, bounds?.bottom ?? bottom);
       if (hidden && scrollEnsureLeft > 0) {
         scrollEnsureLeft -= 1;
         handle.view.dispatch({ effects: EditorView.scrollIntoView(head) });
@@ -162,6 +171,19 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
         scrollEnsureLeft = 0;
       }
     });
+  };
+
+  // Keyboard appearance can resize the visible area without any editor transaction.
+  const viewportResized = () => {
+    if (!viewport) return;
+    // A keyboard may cover more than the normal tail space, leaving no scroll
+    // range in which to reveal the last line. Zoom alone needs no extra padding.
+    const covered = viewport.scale === 1 ? window.innerHeight - viewport.height : 0;
+    if (covered > 0) host.style.setProperty('--vk-writing-obscured', covered + 'px');
+    else host.style.removeProperty('--vk-writing-obscured');
+    if (!handle.view.hasFocus) return;
+    scrollEnsureLeft = 2;
+    ensureCaretVisible();
   };
 
   handle.view = new EditorView({
@@ -176,13 +198,16 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           // Commands such as insertNewline can dispatch even on a non-editable DOM node.
           EditorState.changeFilter.of(() => false),
         ] : [],
-        preset === 'comment' ? compactMarkdown.of(true) : [],
+        preset === 'comment' ? compactMarkdown.of(true) : [
+          documentSearch,
+          EditorView.scrollMargins.of(() => ({top: (viewport?.offsetTop ?? 0) + toolbarInset()})),
+        ],
         initialFormat === 'markdown' ? markdownExtension : [],
         // Enter breaks the line without copying indentation: alternating poem indents stay
         // the writer's choice, as in a plain text field. Tab is left to focus navigation.
         keymap.of([
-          {key: 'Mod-b', run: () => applyInlineFormat(handle, 'bold')},
-          {key: 'Mod-i', run: () => applyInlineFormat(handle, 'italic')},
+          {key: 'Mod-b', preventDefault: true, run: () => applyInlineFormat(handle, 'bold')},
+          {key: 'Mod-i', preventDefault: true, run: () => applyInlineFormat(handle, 'italic')},
           {key: 'Mod-k', run: () => applyInlineFormat(handle, 'link')},
         ]),
         keymap.of([{ key: 'Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
@@ -289,8 +314,10 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
           ) {
             cancelFocusRestore();
           }
+          // Search moves the selection while the panel input owns DOM focus.
+          const searchMove = update.transactions.some(tr => tr.isUserEvent('select.search') || tr.isUserEvent('input.replace'));
           focusSelection =
-            update.view.hasFocus && !restoringFocus
+            searchMove || (update.view.hasFocus && !restoringFocus)
               ? update.state.selection
               : focusSelection.map(update.changes);
           if (
@@ -317,6 +344,8 @@ export function createEditor(host: HTMLElement, options: EditorOptions): EditorH
       ],
     }),
   });
+  viewport?.addEventListener('resize', viewportResized);
+  viewportResized();
   host.dataset[MOUNTED] = preset;
   handle.syncPlaceholder();
   try {
@@ -348,6 +377,10 @@ export function focusEditor(handle: EditorHandle): void {
 /** True while an input method is composing; a save shortcut then waits for the commit. */
 export function isComposing(handle: EditorHandle): boolean {
   return handle.view.composing || handle.view.compositionStarted;
+}
+
+export function openDocumentSearch(handle: EditorHandle): boolean {
+  return !handle.destroyed && handle.preset === 'document' && openFind(handle.view);
 }
 
 export function applyHeading(handle: EditorHandle, level: number): boolean {

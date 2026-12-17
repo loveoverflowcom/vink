@@ -8,8 +8,7 @@ const bootstrap = readFileSync(new URL('../appearance.js', import.meta.url), 'ut
 test('appearance bootstrap follows the OS without touching storage', () => {
   const root = {dataset: {}};
   const links = new Map([
-    ['vink-favicon', '/pkg/brand/style6-favicon.svg'],
-    ['vink-manifest', '/pkg/brand/style6-manifest-light.webmanifest'],
+    ['vink-manifest', '/pkg/brand/quote-manifest-light.webmanifest'],
   ]);
   let osChanged, themeChanged;
   const media = {matches: false, addEventListener(_, listener) { osChanged = listener; }};
@@ -35,8 +34,7 @@ test('appearance bootstrap follows the OS without touching storage', () => {
   };
   runInNewContext(bootstrap, sandbox);
   const expectLinks = theme => {
-    assert.equal(links.get('vink-favicon'), `/pkg/brand/style6-mark-${theme}.svg`);
-    assert.equal(links.get('vink-manifest'), `/pkg/brand/style6-manifest-${theme}.webmanifest`);
+    assert.equal(links.get('vink-manifest'), `/pkg/brand/quote-manifest-${theme}.webmanifest`);
   };
   expectLinks('light');
   media.matches = true;
@@ -55,8 +53,7 @@ test('appearance bootstrap follows the OS without touching storage', () => {
 function createBootstrapSandbox(extra = {}) {
   const root = {dataset: {}};
   const links = new Map([
-    ['vink-favicon', '/pkg/brand/style6-favicon.svg'],
-    ['vink-manifest', '/pkg/brand/style6-manifest-light.webmanifest'],
+    ['vink-manifest', '/pkg/brand/quote-manifest-light.webmanifest'],
   ]);
   const media = {matches: false, addEventListener() {}};
   const win = {};

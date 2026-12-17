@@ -87,7 +87,7 @@ pub fn build(root: &Path, release: bool) -> Result<(), String> {
     for theme in ["light", "dark"] {
         fs::copy(
             root.join("apps/vink-web/assets/brand")
-                .join(format!("style6-mark-{theme}.svg")),
+                .join(format!("quote-mark-{theme}.svg")),
             stage.join(format!("vink-admin-web-brand-{theme}.svg")),
         )
         .map_err(|e| format!("copy Admin mark ({theme}): {e}"))?;

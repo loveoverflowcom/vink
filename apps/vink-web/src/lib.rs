@@ -134,12 +134,12 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 {api::sign_in_open().then(|| view! { <meta name="vink-sign-in" content="open" /> })}
                 {api::reputation_reads_enabled().then(|| view! { <meta name="vink-reputation-reads" content="enabled" /> })}
                 {api::following_feed_enabled().then(|| view! { <meta name="vink-following-feed" content="enabled" /> })}
-                <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/style6-mark-light-96.png" />
-                <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/style6-favicon.svg") />
-                <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/style6-manifest-light.webmanifest") />
+                <link rel="icon" type="image/png" sizes="96x96" href="/pkg/brand/quote-badge-96.png" />
+                <link id="vink-favicon" rel="icon" type="image/svg+xml" sizes="any" href=asset_url("/pkg/brand/quote-favicon.svg") />
+                <link id="vink-manifest" rel="manifest" href=asset_url("/pkg/brand/quote-manifest-light.webmanifest") />
                 <script inner_html=appearance::BOOTSTRAP></script>
-                <link as="image" rel="preload" href=asset_url("/pkg/brand/style6-mark-light.svg") type="image/svg+xml" />
-                <link as="image" rel="preload" href=asset_url("/pkg/brand/style6-mark-dark.svg") type="image/svg+xml" />
+                <link as="image" rel="preload" href=asset_url("/pkg/brand/quote-mark-light.svg") type="image/svg+xml" />
+                <link as="image" rel="preload" href=asset_url("/pkg/brand/quote-mark-dark.svg") type="image/svg+xml" />
                 // Faces every current page renders above the fold: UI body text and the
                 // reading/heading serif. The 600 face is left to CSS discovery.
                 // `as` first: after a string value the macro would read it as a cast.
@@ -157,7 +157,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                     type="font/woff2"
                     crossorigin="anonymous"
                 />
-                <link rel="stylesheet" href=asset_url("/pkg/vink.css?brand=style6") />
+                <link rel="stylesheet" href=asset_url("/pkg/vink.css?brand=quote") />
                 <HydrationScripts options root=option_env!("VINK_ASSET_PREFIX").unwrap_or("").to_string() />
                 <MetaTags />
             </head>
@@ -326,13 +326,13 @@ mod asset_url_tests {
             "/_h/cc/fonts/literata-variable.woff2"
         );
         assert_eq!(
-            content_url(prefix, digests, "/pkg/brand/style6-favicon.svg"),
-            "/_h/aa/brand/style6-favicon.svg"
+            content_url(prefix, digests, "/pkg/brand/quote-favicon.svg"),
+            "/_h/aa/brand/quote-favicon.svg"
         );
         // Release-bound outputs and unknown groups keep the release namespace.
         assert_eq!(
-            content_url(prefix, digests, "/pkg/vink.css?brand=style6"),
-            "/_v/0123/pkg/vink.css?brand=style6"
+            content_url(prefix, digests, "/pkg/vink.css?brand=quote"),
+            "/_v/0123/pkg/vink.css?brand=quote"
         );
         assert_eq!(
             content_url(prefix, "brandx=dd", "/pkg/brand/a.svg"),

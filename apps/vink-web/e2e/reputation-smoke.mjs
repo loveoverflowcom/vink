@@ -218,7 +218,7 @@ function inspectRanking(growth, week, wide, { luminance, contrast }) {
     probe.remove();
     return color;
   };
-  const h1 = document.querySelector('#explore-heading h1');
+  const brand = document.querySelector('#discovery-tools .vk-brand');
   const allTab = document.querySelector('#explore-mode-works');
   const bgPage = token(document.body, '--vk-bg-page');
   const bgContent = token(document.body, '--vk-bg-content');
@@ -251,9 +251,9 @@ function inspectRanking(growth, week, wide, { luminance, contrast }) {
       growthTile.querySelector('[data-icon="trending-up"]') &&
       contrast(style(tile).color, style(tile).backgroundColor) >= 4.5 &&
       contrast(style(otherTile).color, style(otherTile).backgroundColor) >= 4.5,
-    'Tất cả label aligns with H1 while preserving 48px target': !!h1 && !!allTab &&
+    'Tất cả label aligns with the header logo while preserving 48px target': !!brand && !!allTab &&
       rect(allTab).width >= 48 && rect(allTab).height >= 48 &&
-      (!wide || near(textLeft(allTab), textLeft(h1), 1.5)),
+      (!wide || near(textLeft(allTab), rect(brand).left, 1.5)),
     'period is connected tonal capsule with Growth-only REP-05 help': growth
       ? !!periodGroup && !!period && !!otherPeriod && !!helpTip &&
         !!helpBtn?.querySelector('[data-icon="info-outline"]') &&
@@ -424,6 +424,7 @@ async function assertGrowthHelpInteractions(page, check) {
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitFor(`!document.querySelector('${tip}').hidden`, 'touch tap opens Growth help');
+  // A tap near the first letter must dismiss help without activating the home link.
   const outside = await page.eval(`(() => { const r = document.querySelector('#explore-heading h1').getBoundingClientRect(); return { x: r.left + 8, y: r.top + 8, id: 2 }; })()`);
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [outside] });
   await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
