@@ -51,7 +51,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.typeInBody('# ' + title + '\n\n' + poem);
   await page.click('#save'); await page.waitStatus('saved');
   check(await page.eval(context), '#894 save acknowledgment keeps the WorkId heading and browser title');
-  await page.eval(`window.__paperView=${view}`);
+  await page.eval(`window.__paperView=${view}; void 0`);
   await writingFocus(page, { check, setEditorScene, shift, format: 'markdown', filled: true });
   const same = `__paperView===${view} && document.querySelectorAll('.cm-editor').length===1`;
   let writes = 0;
@@ -267,7 +267,7 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         // On mobile the body is the last tabbable item. A native Tab may
         // leave the document, so test re-entry from the preceding control.
         if (width < 768) {
-          await page.eval(`document.querySelector('#md-link').focus()`);
+          await page.eval(`document.querySelector('#md-find').focus()`);
           await page.key('Tab');
         } else {
           await page.key('Tab', shift);

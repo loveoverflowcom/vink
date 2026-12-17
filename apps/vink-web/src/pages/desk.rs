@@ -1707,7 +1707,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         }
                                     }
                                 >
-                                    <PlainTooltip id="md-heading-tooltip" text=Signal::stored("Tiêu đề mục".to_owned())>
+                                    <PlainTooltip prefer_above=true id="md-heading-tooltip" text=Signal::stored("Tiêu đề mục".to_owned())>
                                         <Button
                                             id="md-heading-tool"
                                             variant=ButtonVariant::Text
@@ -1758,7 +1758,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         </div>
                                     </Show>
                                 </div>
-                                <PlainTooltip id="md-bold-tooltip" text=Signal::derive(move || {
+                                <PlainTooltip prefer_above=true id="md-bold-tooltip" text=Signal::derive(move || {
                                     if is_mac.get() { "In đậm (⌘+B)".to_owned() } else { "In đậm (Ctrl+B)".to_owned() }
                                 })>
                                     <Button
@@ -1776,7 +1776,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         "B"
                                     </Button>
                                 </PlainTooltip>
-                                <PlainTooltip id="md-italic-tooltip" text=Signal::derive(move || {
+                                <PlainTooltip prefer_above=true id="md-italic-tooltip" text=Signal::derive(move || {
                                     if is_mac.get() { "In nghiêng (⌘+I)".to_owned() } else { "In nghiêng (Ctrl+I)".to_owned() }
                                 })>
                                     <Button
@@ -1794,7 +1794,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         "I"
                                     </Button>
                                 </PlainTooltip>
-                                <PlainTooltip id="md-link-tooltip" text=Signal::derive(move || {
+                                <PlainTooltip prefer_above=true id="md-link-tooltip" text=Signal::derive(move || {
                                     if is_mac.get() { "Chèn liên kết (⌘+K)".to_owned() } else { "Chèn liên kết (Ctrl+K)".to_owned() }
                                 })>
                                     <Button
@@ -1810,6 +1810,23 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         }
                                     >
                                         {render_editor_icon(EditorIcon::Link)}
+                                    </Button>
+                                </PlainTooltip>
+                                <PlainTooltip prefer_above=true id="md-find-tooltip" text=Signal::derive(move || {
+                                    if is_mac.get() { "Tìm trong bài (⌘+F)".to_owned() } else { "Tìm trong bài (Ctrl+F)".to_owned() }
+                                })>
+                                    <Button
+                                        id="md-find"
+                                        variant=ButtonVariant::Text
+                                        described_by="md-find-tooltip"
+                                        accessible_label=Signal::stored("Tìm trong bài".to_owned())
+                                        state=Signal::derive(move || blocked(md_tools_disabled()))
+                                        on_press=move |_| {
+                                            heading_menu_open.set(false);
+                                            body.open_search();
+                                        }
+                                    >
+                                        <vink_ui::Icon name=IconName::Search size=vink_ui::IconSize::Small />
                                     </Button>
                                 </PlainTooltip>
                             </div>

@@ -1686,7 +1686,7 @@ a {
   }
 
   /* Start beside the padded writing line, then stay in the gutter while scrolling. */
-  .vk-editor-paper .vk-editor-body:focus-within::before {
+  .vk-editor-paper .vk-editor-body:focus-within:not(:has([role="search"]))::before {
     content: "";
     grid-area: 1 / 1;
     place-self: start;
@@ -1713,14 +1713,22 @@ a {
 #submission-body-errors p { margin: 0; }
 #submission-body-errors[hidden], #submission-summary[hidden] { display: none; }
 
-/* Floating Pill Toolbar */
+/* The active tool stays with the paper on desktop and the page on narrow screens. */
+.vk-editor-paper:has(.vk-editor-body [role="search"]) .vk-md-toolbar { display: none; }
 .vk-md-toolbar {
+  position: sticky;
+  inset-block-start: 8px;
+  z-index: 10;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  justify-content: center;
   align-self: center;
   display: inline-flex;
   align-items: center;
-  gap: var(--vk-space-1);
+  gap: 4px;
   margin-block-end: var(--vk-space-4);
-  padding: var(--vk-space-1) var(--vk-space-2);
+  padding: var(--vk-space-1) 8px;
   border: 0;
   border-radius: var(--vk-radius-full);
   background: var(--vk-surface-container);
@@ -1729,11 +1737,11 @@ a {
     visibility var(--vk-duration-short) var(--vk-ease-emphasized);
 }
 
-.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link) {
-  inline-size: 38px;
-  block-size: 36px;
-  min-inline-size: 38px;
-  min-block-size: 36px;
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find) {
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding: 0;
   border: 0;
   border-radius: var(--vk-radius-full);
@@ -1742,12 +1750,12 @@ a {
   color: var(--vk-on-surface-variant);
 }
 
-.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link):hover {
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find):hover {
   background: var(--vk-surface-container-highest);
   color: var(--vk-on-surface);
 }
 
-.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link):is([aria-pressed="true"], [aria-expanded="true"]) {
+.vk-md-toolbar :is(#md-heading-tool, #md-bold, #md-italic, #md-link, #md-find):is([aria-pressed="true"], [aria-expanded="true"]) {
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
@@ -1758,7 +1766,13 @@ a {
   font-style: italic;
 }
 
+@media (hover: none) {
+  .vk-md-toolbar .vk-ui-plain-tooltip__text { display: none; }
+}
+
 .vk-md-heading-menu {
+  max-block-size: min(60dvh, 24rem);
+  overflow-y: auto;
   position: absolute;
   inset-block-start: calc(100% + var(--vk-space-2));
   inset-inline-start: 0;

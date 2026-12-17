@@ -45,7 +45,7 @@ import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
 import { editorPaperFirst, writingFocus } from './editor-paper-first-smoke.mjs';
 import { editorDeskRegressions, firstDraftFormat } from './editor-desk-regressions.mjs';
-import { editorCoreContracts } from './editor-core-contracts.mjs';
+import { editorCoreContracts, checkLongDraft } from './editor-core-contracts.mjs';
 import { deskBudget, markdownBudget } from './editor-markdown-budget.mjs';
 import { documentBudget, readerLongDocumentBudget } from './document-budget.mjs';
 import { readerIntentCost } from './reader-intent-cost.mjs';
@@ -127,6 +127,8 @@ const KEYS = {
   ArrowLeft: { code: 'ArrowLeft', keyCode: 37 },
   ArrowRight: { code: 'ArrowRight', keyCode: 39 },
   b: { code: 'KeyB', keyCode: 66 },
+  f: { code: 'KeyF', keyCode: 70 },
+  h: { code: 'KeyH', keyCode: 72 },
   i: { code: 'KeyI', keyCode: 73 },
   k: { code: 'KeyK', keyCode: 75 },
   s: { code: 'KeyS', keyCode: 83 },
@@ -1086,7 +1088,7 @@ class Page {
     // Direct DOM focus can leave Chrome's transient caret at zero while CodeMirror is
     // restoring its selection, racing the next synthetic key only a millisecond later.
     if (!await this.eval(`document.activeElement?.classList.contains('cm-content')`)) {
-      await this.eval(`(document.querySelector('#md-link'))?.focus()`);
+      await this.eval(`(document.querySelector('#md-find'))?.focus()`);
       await this.tabToBody();
     }
     await this.key(this.mac ? 'ArrowDown' : 'End', this.mod);
@@ -4675,7 +4677,7 @@ async function editorChrome(page) {
           })()`), `${scenario}: status text (silent only when clean) and all toolbar targets fit`);
           if (width <= 834 || scale === 200) check(await page.eval(`getComputedStyle(document.querySelector('#editor-toolbar')).position === 'static'`), `${scenario}: toolbar stays in document flow`);
           check(await page.eval(`(() => {
-            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-ui-field__control', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
+            const nodes = ['.vk-editor-paper', '.vk-editor-paper .vk-field:has(> [data-testid=editor-body])', '[data-testid=editor-body]', '#editor-toolbar', '.vk-editor-recovery'].flatMap(s => [...document.querySelectorAll(s)]);
             const flat = nodes.every(el => {
               const s = getComputedStyle(el);
               return ['Top','Right','Bottom','Left'].every(side => parseFloat(s['border'+side+'Width']) === 0) && s.boxShadow === 'none' && s.backgroundImage === 'none' && (s.outlineStyle === 'none' || parseFloat(s.outlineWidth) === 0);
@@ -4691,7 +4693,7 @@ async function editorChrome(page) {
             return flat && cleanSlotOk && problemSlotOk &&
               document.querySelector('[data-testid=save-status]').textContent === expected['${state}'] &&
               getComputedStyle(document.querySelector('[data-testid=editor-body]')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
-              getComputedStyle(document.querySelector('.vk-editor-paper .vk-ui-field__control')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+              getComputedStyle(document.querySelector('.vk-editor-paper .vk-field:has(> [data-testid=editor-body])')).backgroundColor === 'rgba(0, 0, 0, 0)' &&
               document.querySelectorAll('#editor-toolbar [role=status],.vk-editor-recovery [role=status],.vk-editor-recovery [role=alert]').length === 1 &&
               [...document.querySelectorAll('.vk-editor [aria-describedby]')].every(el => el.getAttribute('aria-describedby').split(/\\s+/).every(id => document.getElementById(id))) &&
               !document.querySelector('.vk-editor-paper [aria-invalid=true]') &&
@@ -5286,7 +5288,7 @@ async function editorChrome(page) {
   await page.waitFor(`location.pathname==='/desk' && document.querySelector('#create-draft')`, 'disposed old editor');
   await page.click('#create-draft'); await page.waitFor(EDITOR_READY, 'new draft before old ACK');
   const nextWork = await page.eval(`location.pathname.split('/').pop()`);
-  await page.eval(`document.querySelector('.cm-content').focus(); window.__newDraftBody=document.activeElement`);
+  await page.eval(`document.querySelector('.cm-content').focus(); window.__newDraftBody=document.activeElement; void 0`);
   await disposedGate.release(disposedAck);
   await sleep(700);
   check(nextWork!==disposedWork && await page.eval(`location.pathname==='/desk/${nextWork}' && document.activeElement===__newDraftBody && document.activeElement.checkVisibility() && !document.querySelector('#editor-work-actions').matches(':popover-open')`), 'disposed draft late ACK cannot steal editor focus or open tools in a new draft');
@@ -5732,6 +5734,7 @@ async function editorFormatPhase(page) {
   await editorDeskRegressions(page, { args, check });
   await markdownBudget(page, { args, check });
   await editorCoreContracts(page, { args, check, sampleWork: SAMPLE_WORK });
+  await checkLongDraft(page, {base: args.base, check, ready: EDITOR_READY});
 }
 
 async function writeRestartState(page, workId) {

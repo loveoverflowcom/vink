@@ -39,6 +39,8 @@ Screen #ban-viet-editor (/desk/:id — DraftEditor)
         Button #md-bold ("B" — Đậm)
         Button #md-italic ("I" — Nghiêng)
         Button #md-link (icon Liên kết)
+        Button #md-find (kính lúp, "Tìm trong bài")
+      Khi tìm, bảng tìm thay thanh định dạng, có nút chuyển kết quả, đóng và mở hàng thay thế.
       Button #outline-toggle[aria-expanded=true|false] ("Mục lục")
     Grid .vk-editor-workspace[data-outline=open|closed]
       Region .vk-editor-paper
@@ -59,7 +61,7 @@ Screen #ban-viet-editor (/desk/:id — DraftEditor)
 Hierarchy: Một primary CTA trên #editor-toolbar theo trạng thái dirty/saving/retry.
 Sizing: Nút điều khiển đạt tối thiểu 48×48 CSS px (hoặc ≥44px compact); icon trong #save cố định 18×18 CSS px, gap 8px; Select Inset16 dùng 16/16/40 CSS px (icon, inset, padding cuối; padding đầu 16px); cột mục lục 17rem khi viewport rộng ≥1024px ở scale 100%, gap 24px.
 Responsive: <1024px hoặc chữ 200%, #editor-outline-panel chuyển thành panel/sheet nổi toàn chiều ngang có backdrop và trả focus về #outline-toggle khi đóng; các cụm nút trong #editor-markdown-toolbar tự xuống hàng không tràn ngang ở 320px/200%.
-Scroll: Trang dùng một trục cuộn chính; nhảy mục lục dùng scrollIntoView({ y: "center" }) trên EditorView.
+Scroll: Thanh định dạng bám đỉnh vùng cuộn của giấy trên desktop và của trang trên màn hẹp. Chế độ Tập trung ẩn thanh này. Cuối bài chừa 35dvh để tác giả có thể cuộn dòng cuối lên cao. Nhảy mục lục dùng scrollIntoView({ y: "center" }) trên EditorView.
 Overlays: #md-heading-menu dùng role="menu" gọn dưới #md-heading-tool (Escape trả focus về #md-heading-tool).
 Themes: Light/Dark dùng chung token --vk-surface, --vk-surface-container, --vk-primary, --vk-primary-container, --vk-on-primary-container, --vk-on-surface-variant.
 States: phân biệt rõ loading, clean (yên lặng từ #593), dirty ("Gửi"/"Lưu"), pending ("Đang gửi…"/"Đang lưu…"), failed/uncertain, conflict, outline empty/partial/ready, và conversion blocked khi composing/saving/conflict.
@@ -71,6 +73,13 @@ Invariants:
   - Một EditorView duy nhất không bị remount khi ẩn/hiện cú pháp, mở/đóng mục lục, đổi theme.
 Compare: So sánh ảnh chụp và assertion thực tế trên Chrome (Light/Dark, 320/390/1024/1440, 100%/200%) cho Markdown.
 ```
+
+## Viết và tìm trong bài dài
+
+- Nút H, B, I, liên kết và tìm kiếm có vùng chạm tối thiểu 44 × 44 CSS px. Chú thích ưu tiên phía trên và ẩn trên thiết bị không hỗ trợ rê chuột.
+- Đậm và nghiêng áp dụng theo cây CommonMark. Trong vùng đã có định dạng, đặt con trỏ và bấm lại để gỡ. Giữa một từ chưa định dạng, lệnh áp dụng cho từ đó. Vùng chọn nhiều dòng được bọc từng dòng, giữ khoảng trắng biên, khổ thơ và dấu đầu dòng. Một lần hoàn tác trả về nguồn trước lệnh.
+- Tìm trên toàn bộ nguồn bằng kính lúp hoặc Ctrl/⌘+F. Enter và Shift+Enter chuyển kết quả. Mở hàng thay thế bằng nút Thay thế, Ctrl/⌘+H hoặc Ctrl/⌘+Alt+F. Escape trả focus về kết quả trong bài. Gõ ở bảng tìm không sửa nháp. Thay tất cả là một bước hoàn tác.
+- Bảng tìm chỉ thuộc Bàn viết. [Runtime](../../../apps/vink-web/editor/README.md) giữ truy vấn trong EditorView và dùng cùng lịch sử sửa với bài.
 
 ## Lựa chọn kỹ thuật
 

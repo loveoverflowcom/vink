@@ -1,6 +1,6 @@
 # Runtime CodeMirror dùng chung của Vink
 
-Gói TypeScript riêng cho vùng soạn nội dung trong `/ban-viet/{id}`. Đây không phải ứng dụng web
+Gói TypeScript riêng cho vùng soạn nội dung trong `/desk/{id}`. Đây không phải ứng dụng web
 thứ hai: Leptos vẫn sở hữu trang, trạng thái lưu và giao tiếp với máy chủ.
 
 | Phần | Owner |
@@ -13,7 +13,7 @@ thứ hai: Leptos vẫn sở hữu trang, trạng thái lưu và giao tiếp v�
 | Màu, chữ, khoảng cách của editor | `.vk-editor-body` trong [vink.css](../style/vink.css); rule `.cm-*` không layer trong [web.css](../../../packages/ui-system/leptos/tailwind/web.css) |
 
 CodeMirror sửa **chữ nguồn**: đoạn văn và câu thơ ngăn bằng xuống dòng, khổ ngăn bằng dòng trống.
-Với bản Markdown, runtime chỉ trang trí Live Preview và đọc mục lục ([markdown.ts](src/markdown.ts));
+Với bản Markdown, runtime trang trí Live Preview, đọc mục lục và xử lý định dạng ([markdown.ts](src/markdown.ts)),
 không sinh HTML và không đổi contract document v1. Enter chỉ xuống
 dòng (không tự chép thụt lề); Tab để chuyển focus. Mỗi bản nháp đang mở có đúng một `EditorView`;
 đổi theme là thay CSS variables; hộp thoại và thông báo lưu
@@ -21,6 +21,19 @@ không remount view.
 
 Lưu và guard rời trang đều đọc `BodySource::snapshot()`, tức
 `view.state.doc.toString()` tại thời điểm đó. Ctrl/⌘+S chờ IME commit xong.
+
+## Định dạng và tìm trong bài
+
+Bàn viết và Nhận xét cùng dùng cây CommonMark để gỡ đậm hoặc nghiêng tại con trỏ.
+Riêng Bàn viết, nếu con trỏ ở giữa từ chưa định dạng thì lệnh áp dụng cho từ đó.
+Vùng chọn nhiều dòng giữ thụt lề, dòng trống và tiền tố tiêu đề, danh sách, trích dẫn.
+Không sửa nếu thao tác cắt qua cú pháp khó phân tách hoặc chạm nội dung mã và URL.
+
+Nút kính lúp và Ctrl/⌘+F mở [bảng tìm](src/search.ts) trên toàn nguồn của Bàn viết,
+kể cả phần ngoài màn hình. Enter đi tới kết quả kế, Shift+Enter đi ngược, Escape đóng bảng
+và trả vùng chọn về bài. Ctrl/⌘+H hoặc Ctrl/⌘+Alt+F mở thêm hàng thay thế.
+Tìm theo chữ, không phân biệt hoa thường, giữ dấu tiếng Việt. Chỉ lệnh thay thế mới
+đổi nguồn. Thay tất cả là một lần sửa có thể hoàn tác. Nhận xét giữ phím tìm của trình duyệt.
 
 ## Focus và selection
 
