@@ -147,7 +147,12 @@ export async function discoveryReturnPosition(page, { args, check }) {
     const href = scope + '#' + anchor;
     const link = '#' + anchor + ' .vk-public-row__link';
     const readerPath = await page.eval(`new URL(document.querySelector(${JSON.stringify(link)}).href).pathname`);
-    const read = `location.pathname===${JSON.stringify(readerPath)} && !!document.querySelector('#reader-paper')`;
+    // A restored list omits the title slug until the work is verified again.
+    // Accept only the original canonical path or the same row's ID-only path.
+    const workPath = '/w/' + anchor.slice('work-'.length);
+    check(readerPath.startsWith(workPath + '/'), 'verified row links to its canonical work');
+    const read = `${JSON.stringify([readerPath, workPath])}.includes(location.pathname) &&
+      !!document.querySelector('#reader-paper[data-revision]')`;
     const arrived = `location.pathname+location.search+location.hash===${JSON.stringify(href)} && !!document.querySelector(${JSON.stringify(link)})`;
     const settle = async () => { await page.eval('document.fonts.ready.then(()=>true)'); await page.eval(frames); };
     const readOwner = () => page.eval("import('/pkg/vink.js').then(m=>m.public_read_counts ? JSON.parse(m.public_read_counts()) : null)");
