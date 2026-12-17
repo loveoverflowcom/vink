@@ -466,11 +466,30 @@ fn PublicationContent(
 /// session scope that asked; a later scope starts hidden again.
 #[component]
 fn ReaderOwnerActions(work_id: String, title: String) -> impl IntoView {
+    let editable = editable_draft(&work_id);
+    let edit_href = crate::routes::desk_draft_href(&work_id);
+    let edit_label = format!("Sửa {title}");
+    move || {
+        editable.get().then(|| view! {
+            <div id="reader-owner" data-nosnippet="" class="vk-reader-owner flex flex-wrap items-center gap-vk-2" role="group" aria-label="Tác phẩm của bạn">
+                <vink_ui::Link attr:id="reader-owner-desk" variant=vink_ui::LinkVariant::Standalone href=crate::routes::DESK_PATH>"Bàn viết"</vink_ui::Link>
+                <a id="reader-edit" class=vink_ui::ButtonVariant::Tonal.classes() href=edit_href.clone() aria-label=edit_label.clone()>
+                    <Icon name=IconName::Edit size=vink_ui::IconSize::Small />
+                    <span class="vk-ui-button__label">"Sửa"</span>
+                </a>
+            </div>
+        })
+    }
+}
+
+fn editable_draft(work_id: &str) -> RwSignal<bool> {
+    #[cfg(not(feature = "browser"))]
+    let _ = work_id;
     let editable = RwSignal::new(false);
     #[cfg(feature = "browser")]
     {
         let session = crate::account::Session::current();
-        let work = StoredValue::new(work_id.clone());
+        let work = StoredValue::new(work_id.to_owned());
         Effect::new(move |_| {
             let scope = session.profile_scope.get();
             editable.set(false);
@@ -500,19 +519,7 @@ fn ReaderOwnerActions(work_id: String, title: String) -> impl IntoView {
             });
         });
     }
-    let edit_href = crate::routes::desk_draft_href(&work_id);
-    let edit_label = format!("Sửa {title}");
-    move || {
-        editable.get().then(|| view! {
-            <div id="reader-owner" data-nosnippet="" class="vk-reader-owner flex flex-wrap items-center gap-vk-2" role="group" aria-label="Tác phẩm của bạn">
-                <vink_ui::Link attr:id="reader-owner-desk" variant=vink_ui::LinkVariant::Standalone href=crate::routes::DESK_PATH>"Bàn viết"</vink_ui::Link>
-                <a id="reader-edit" class=vink_ui::ButtonVariant::Tonal.classes() href=edit_href.clone() aria-label=edit_label.clone()>
-                    <Icon name=IconName::Edit size=vink_ui::IconSize::Small />
-                    <span class="vk-ui-button__label">"Sửa"</span>
-                </a>
-            </div>
-        })
-    }
+    editable
 }
 
 #[component]

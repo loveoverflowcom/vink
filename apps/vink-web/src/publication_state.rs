@@ -396,6 +396,18 @@ impl Controller {
         self.submitted = false;
     }
 
+    /// A later autosave can make changed text clean again. Only leave the original edit.
+    pub fn submission_unchanged(&self, editor: &EditorFacts) -> bool {
+        editor.confirmed().is_some()
+            && self
+                .op
+                .as_ref()
+                .and_then(|op| op.mark.as_ref())
+                .is_some_and(|mark| {
+                    mark.text_edits == editor.text_edits && mark.selection == editor.selection
+                })
+    }
+
     /// True exactly once after the server acknowledged this tab's request with the receipt of
     /// the revision it sent (#1153 AC-01).
     pub fn take_submitted(&mut self) -> bool {
@@ -922,7 +934,13 @@ impl Controller {
             Ok(receipt) if receipt.revision_id == command.revision_id => {
                 // A replay may omit the ticket: that is still an answer. The receipt is history;
                 // what the page shows follows a read that starts now.
-                self.submitted = self.op.as_ref().is_some_and(|op| !op.was_uncertain);
+                self.submitted = !receipt.replayed
+                    && command.expected_generation.checked_add(1) == Some(receipt.generation)
+                    && matches!(
+                        receipt.outcome.as_str(),
+                        "submitted" | "waiting" | "published" | "reaffirmed"
+                    )
+                    && self.op.as_ref().is_some_and(|op| !op.was_uncertain);
                 self.acknowledged(Done::Requested);
                 self.read_step()
             }
@@ -1439,6 +1457,10 @@ mod tests {
         let (t, _) = request_of(c.capture_finished(t, Ok(captured(7, 5))));
         assert!(!c.take_submitted(), "a capture is not a submission");
         let after = read_of(c.request_finished(t, Ok(receipt(false, true))));
+        assert!(c.submission_unchanged(&clean()));
+        let mut autosaved = clean();
+        autosaved.text_edits += 1;
+        assert!(!c.submission_unchanged(&autosaved));
         assert!(c.take_submitted());
         assert!(!c.take_submitted(), "taken once");
         c.read_finished(after, Ok(state(4, Audience::Public)));
@@ -1480,11 +1502,27 @@ mod tests {
     }
 
     #[test]
+    fn wrong_generation_or_outcome_never_navigates_even_for_the_same_revision() {
+        let mut stale = receipt(false, true);
+        stale.generation = 3;
+        let mut unknown = receipt(false, true);
+        unknown.outcome = "deleted".into();
+        for answer in [stale, unknown] {
+            let mut c = read(controller(), state(3, Audience::Private));
+            let (t, _) = capture_of(c.start_submit(&clean()).unwrap());
+            let (t, _) = request_of(c.capture_finished(t, Ok(captured(7, 5))));
+            read_of(c.request_finished(t, Ok(answer)));
+            assert!(!c.take_submitted());
+        }
+    }
+
+    #[test]
     fn a_replayed_request_without_a_ticket_is_an_answer_not_an_error() {
         let mut c = read(controller(), state(3, Audience::Private));
         let (t, _) = capture_of(c.start_submit(&clean()).unwrap());
         let (t, _) = request_of(c.capture_finished(t, Ok(captured(7, 5))));
         let read = read_of(c.request_finished(t, Ok(receipt(true, false))));
+        assert!(!c.take_submitted());
         let mut next = state(4, Audience::Public);
         next.intent = Some(PublishIntent {
             revision_id: R2.into(),

@@ -254,11 +254,12 @@ async function submissionStructure(author, base, check) {
     check(await author.eval("document.querySelector('.cm-content').getAttribute('aria-describedby').includes('submission-body-errors')"), 'body description linked');
     check(await author.eval(`document.querySelector('#publication-live').getAttribute('role') === 'status' && document.querySelector('#publication-live').textContent.trim().length > 0`), 'one polite announcement for the failed attempt');
     {
-      await matrix(author, 'missing-submission', check);
+      // Resizing and opening the panel can move focus. Check the cue at the failed submit.
       check(await author.eval(`(() => {
         const body = document.querySelector('.vk-editor-body');
-        return getComputedStyle(body).outlineStyle === 'none' && getComputedStyle(body, '::before').width === '3px';
+        return body.matches(':focus-within') && getComputedStyle(body).outlineStyle === 'none' && getComputedStyle(body, '::before').width === '3px';
       })()`), 'focused invalid Markdown body has a local margin mark');
+      await matrix(author, 'missing-submission', check);
       await author.typeInBody('# Mưa\n\n![ảnh](a.jpg)\n<!-- kín -->');
     }
     await author.waitFor(summary + " === 'Trước khi gửi duyệt, hãy bổ sung nội dung.'", 'only corrected title clears');

@@ -532,10 +532,13 @@ pub fn PublicationPanel(
         {
             let here = crate::routes::desk_draft_href(&work.get_value());
             let on_this_editor = window().location().pathname().ok().as_deref() == Some(&here);
-            let unsaved = session
-                .try_with_untracked(|s| EditorFacts::of(s).has_unsaved())
-                .unwrap_or(true);
-            if on_this_editor && !unsaved {
+            let unchanged = session.try_with_untracked(|s| {
+                controller.with_untracked(|c| {
+                    c.scope().session == tab.profile_scope.get_untracked()
+                        && c.submission_unchanged(&EditorFacts::of(s))
+                })
+            });
+            if on_this_editor && unchanged == Some(true) && !is_composing.run(()) {
                 navigate(crate::routes::DESK_PATH, Default::default());
                 return true;
             }

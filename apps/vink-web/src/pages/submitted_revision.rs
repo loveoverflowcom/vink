@@ -344,6 +344,7 @@ fn SubmittedBanner(
         })
     });
     let public_href = crate::routes::Page::Work.href(&work_id, None);
+    let editable = super::editable_draft(&work_id);
     let edit_href = crate::routes::desk_draft_href(&work_id);
     view! {
         <section id="submitted-banner" class="vk-submitted-banner" aria-labelledby="submitted-banner-title"
@@ -389,14 +390,16 @@ fn SubmittedBanner(
                         on_press=move |_| retry.run(())>"Thử lại"</Button>
                 </div>
             </Show>
-            <div class="vk-submitted-banner__edit">
-                // A real link: the immutable revision is never overwritten; the Desk opens the draft.
-                <a id="submitted-edit" class=ButtonVariant::Tonal.classes() href=edit_href aria-describedby="submitted-edit-note">
-                    <Icon name=IconName::Edit size=IconSize::Small />
-                    <span class="vk-ui-button__label">"Sửa bài"</span>
-                </a>
-                <p id="submitted-edit-note" class="vk-submitted-banner__meta">"Mở bản nháp hiện tại trong Bàn viết"</p>
-            </div>
+            {move || editable.get().then(|| view! {
+                <div class="vk-submitted-banner__edit">
+                    // A real link: the immutable revision is never overwritten; the Desk opens the draft.
+                    <a id="submitted-edit" class=ButtonVariant::Tonal.classes() href=edit_href.clone() aria-describedby="submitted-edit-note">
+                        <Icon name=IconName::Edit size=IconSize::Small />
+                        <span class="vk-ui-button__label">"Sửa bài"</span>
+                    </a>
+                    <p id="submitted-edit-note" class="vk-submitted-banner__meta">"Mở bản nháp hiện tại trong Bàn viết"</p>
+                </div>
+            })}
         </section>
     }
 }
