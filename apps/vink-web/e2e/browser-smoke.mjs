@@ -5139,7 +5139,13 @@ async function editorChrome(page) {
   await page.capture('editor-short-mobile-390');
   await page.viewport(1440);
   await page.eval(`document.documentElement.dataset.theme = 'light'; document.querySelector('.cm-content').focus(); document.querySelector('.cm-content').scrollIntoView({block:'start'})`);
-  check(await page.eval(`document.querySelector('.cm-content').getBoundingClientRect().top >= document.querySelector('#editor-toolbar').getBoundingClientRect().bottom`), 'document-flow tools do not cover the focused title');
+  await editorLayoutReady(page);
+  const titleBounds = await page.eval(`({
+    top: document.querySelector('.cm-content').getBoundingClientRect().top,
+    toolbarBottom: document.querySelector('#editor-toolbar').getBoundingClientRect().bottom
+  })`);
+  check(titleBounds.top >= titleBounds.toolbarBottom,
+    `document-flow tools do not cover the focused title ${JSON.stringify(titleBounds)}`);
   await page.capture('editor-sticky-title-1440');
   await openTextConflict(page);
   await page.click('#keep-mine');
