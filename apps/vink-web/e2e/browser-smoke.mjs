@@ -5138,14 +5138,20 @@ async function editorChrome(page) {
   check(await page.eval(mobileCaretReady), 'reduced mobile viewport keeps the active caret visible without fixed controls');
   await page.capture('editor-short-mobile-390');
   await page.viewport(1440);
-  await page.eval(`document.documentElement.dataset.theme = 'light'; document.querySelector('.cm-content').focus(); document.querySelector('.cm-content').scrollIntoView({block:'start'})`);
+  // The mobile check leaves the caret in the body. Move it to the title so
+  // CodeMirror's pending selection scroll does not fight a DOM scrollIntoView.
+  await page.eval(`document.documentElement.dataset.theme = 'light'; document.querySelector('.cm-content').focus()`);
   await editorLayoutReady(page);
-  const titleBounds = await page.eval(`({
-    top: document.querySelector('.cm-content').getBoundingClientRect().top,
-    toolbarBottom: document.querySelector('#editor-toolbar').getBoundingClientRect().bottom
-  })`);
-  check(titleBounds.top >= titleBounds.toolbarBottom,
-    `document-flow tools do not cover the focused title ${JSON.stringify(titleBounds)}`);
+  await page.key(page.mac ? 'ArrowUp' : 'Home', page.mod);
+  const titleVisible = `(() => {
+    const content = document.querySelector('.cm-content');
+    const top = content.getBoundingClientRect().top;
+    return document.activeElement === content && content.cmTile.root.view.state.selection.main.head === 0 &&
+      top >= document.querySelector('#editor-toolbar').getBoundingClientRect().bottom && top < innerHeight;
+  })()`;
+  await page.waitFor(titleVisible, 'keyboard reaches the visible title above the body');
+  await editorLayoutReady(page);
+  check(await page.eval(titleVisible), 'document-flow tools do not cover the focused title');
   await page.capture('editor-sticky-title-1440');
   await openTextConflict(page);
   await page.click('#keep-mine');
