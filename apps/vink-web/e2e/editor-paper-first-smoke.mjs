@@ -78,6 +78,12 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
           await page.eval(`document.activeElement?.blur(); scrollTo(0,0); document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
           const stem=`paper-${state}-${width}-${scale}-${theme}`;
           await page.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 0, y: 0});
+          // Back persists across theme changes while the responsive tools trigger remounts.
+          // Compare settled colors, not a frame in the middle of the theme transition.
+          await page.eval(`Promise.all(['.vk-editor-heading__back', '${summary}'].flatMap(selector =>
+            document.querySelector(selector).getAnimations()
+              .filter(animation => animation.transitionProperty === 'background-color')
+              .map(animation => animation.finished))).then(() => true)`);
           const geometry=await page.eval(`(() => {
             const toolbar=document.querySelector('#editor-toolbar'), paper=document.querySelector('.vk-editor-paper'), back=document.querySelector('.vk-editor-heading__back');
             const t=toolbar.getBoundingClientRect(), p=paper.getBoundingClientRect(), b=back.getBoundingClientRect(), s=getComputedStyle(toolbar), bs=getComputedStyle(back);
