@@ -660,8 +660,8 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
               fieldWidth: field.clientWidth, scrollWidth: field.scrollWidth, overflowX: style.overflowX};
           })()`);
           console.log('#722 compact box model ' + JSON.stringify(box));
-          check(box.controlHeight >= 48 && box.controlHeight <= 56,
-            `#722 empty compact composer is 48–56 CSS px at 390/text100 (${JSON.stringify(box)})`);
+          check(box.controlHeight === 64 && box.fieldHeight === 64,
+            `#1157 empty root composer is 64 CSS px at 390/text100 (${JSON.stringify(box)})`);
           check(box.scrollWidth <= box.fieldWidth + 1 || box.overflowX === 'hidden',
             '#860 collapsed placeholder never produces a horizontal scrollbar');
           await fill(page, ROOT_EDITOR, 'Dòng một\nDòng hai\nDòng ba');
@@ -937,6 +937,8 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     await page.click('#reply-to-' + ROOT);
     await page.waitFor(`${q(REPLY_EDITOR)} && ${active(REPLY_EDITOR.slice(1))}`, 'root-specific reply composer has its initial focus');
+    const replyHeight = await page.eval(`${q(REPLY_EDITOR)}.getBoundingClientRect().height`);
+    check(replyHeight === 48, `#1157 empty reply field is 48 CSS px at default text size (got ${replyHeight})`);
     await page.typeAtEnd(REPLY_EDITOR, REPLY_TEXT);
     // Use the same pointer placement as click() before recording the viewport.
     await page.eval(`${q(REPLY_SEND)}.scrollIntoView({block:'center',behavior:'instant'})`);
