@@ -50,6 +50,7 @@ function inspectSurface(selector, html) {
   return {
     format: root.dataset.format,
     text: root.textContent,
+    leading: [...(host.querySelector('#reader-header')?.children ?? [])].map(el => [el.tagName, el.id]),
     structure: [...root.querySelectorAll('h1,h2,h3,h4,h5,h6,blockquote,ol,ul,li,br,strong,em,code,pre,hr')]
       .map(el => [el.tagName, el.id, el.getAttribute('start')]),
     headings: [...host.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(el => [el.id, el.textContent]),
@@ -114,7 +115,7 @@ async function matrix(page, check, textContrast, mode, selector) {
           await document.fonts.ready;
           const region = document.querySelector(${JSON.stringify(selector)});
           const doc = region.querySelector('.vk-document');
-          const title = doc.querySelector('#muc-1');
+          const title = region.querySelector('#muc-1');
           const code = doc.querySelector('pre');
           const rect = doc.getBoundingClientRect();
           return {
@@ -131,7 +132,7 @@ async function matrix(page, check, textContrast, mode, selector) {
         const label = `${mode}-${width}-${theme}-${scale}`;
         if (width === 320 && scale === 200) {
           await textContrast(page, theme, `markdown-${mode}`, [
-            `${selector} .vk-markdown #muc-1`,
+            `${selector} #muc-1`,
             `${selector} .vk-markdown p`,
             `${selector} .vk-markdown a`,
           ]);
@@ -261,7 +262,8 @@ export async function markdownReader(page, { args, staff, check, textContrast })
     const afterWasm = await view(page, '#reader-paper');
     check(afterWasm.format === 'markdown' && afterWasm.headings[0][0] === 'muc-1'
       && afterWasm.headings.filter(([, text]) => text === poem.title).length === 1
-      && afterWasm.text.startsWith(poem.title) && afterWasm.text.indexOf('Lời đề') >= poem.title.length, 'Reader shows the canonical H1 once and at its source position');
+      && equal(afterWasm.leading, [['H1', 'muc-1'], ['DIV', '']])
+      && !afterWasm.text.includes(poem.title), 'Reader shows the canonical leading H1 once, above the byline, with its source anchor');
     check(!afterWasm.executable && equal(afterWasm.alt, ['Ảnh bên ngoài', 'Ảnh'])
       && equal(afterWasm.links.map(([href]) => href), ['#muc-2', `https://${networkHost}/link`, '/', '#muc-1'])
       && afterWasm.links.every(([, text, rel]) => text && rel.includes('noreferrer'))

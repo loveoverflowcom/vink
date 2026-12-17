@@ -133,16 +133,20 @@ pub fn WorkCard(
     }
 }
 
+/// Title → author → text. Every Reader page is the public revision, so no label repeats it;
+/// replacement pages and the author's desk name their own states.
 #[component]
 pub fn ReaderHeader(
     title: String,
     #[prop(into)] author: Signal<Author>,
+    /// The source heading's anchor when the host moved a leading H1 into this header.
+    #[prop(optional_no_strip)]
+    title_id: Option<String>,
     #[prop(optional)] title_in_body: bool,
 ) -> impl IntoView {
     view! {
         <header id="reader-header" class="vk-reader__header grid justify-items-start">
-            <Text role=TypeRole::Caption tone=TextTone::Muted>"Bản công khai"</Text>
-            {(!title_in_body).then(|| view! { <Heading level=HeadingLevel::H1 role=TypeRole::Display>{title}</Heading> })}
+            {(!title_in_body).then(|| view! { <Heading level=HeadingLevel::H1 role=TypeRole::Display attr:id=title_id>{title}</Heading> })}
             {move || view! { <WorkByline author=author.get() profile_id=Some("reader-author".into()) size=AvatarSize::Reader /> }}
         </header>
     }

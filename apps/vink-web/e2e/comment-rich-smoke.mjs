@@ -211,7 +211,8 @@ export async function commentFormatState(page, {args, check}) {
     const bar = getComputedStyle(surface);
     return { height:f.height, surfaceHeight:s.height, pointerRing:style.outlineStyle, bg:getComputedStyle(surface).backgroundColor,
       line:style.boxShadow, ring:bar.outlineStyle, ringWidth:bar.outlineWidth,
-      fullWidth:Math.abs(f.left - s.left - (s.right - f.right)) < 1 && f.width >= s.width - 25,
+      fullWidth:Math.abs(f.left - s.left - (s.right - f.right)) < 1 && f.width >= s.width - 41,
+      textInset:parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), icon:!!surface.querySelector('.vk-compact-field .vk-ui-icon'), top:f.top + scrollY,
       hint:field.matches(':placeholder-shown') && field.placeholder === 'Chia sẻ cảm nhận của bạn…',
       clipped:a.width <= 1 && b.width <= 1, separated:f.bottom <= a.top + 1 && f.bottom <= b.top + 1 && a.right <= b.left + 1,
       name:field.labels[0]?.textContent.trim(), sendWidth:b.width, sendHeight:b.height,
@@ -219,7 +220,7 @@ export async function commentFormatState(page, {args, check}) {
       nativeOnly:!surface.querySelector('.cm-content'), focused:document.activeElement === field };
   })()`);
   const idle = await nativeLayout();
-  check(idle.surfaceHeight <= idle.height + 1 && idle.fullWidth && idle.clipped && idle.name === 'Viết nhận xét' && idle.nativeOnly &&
+  check(Math.abs(idle.surfaceHeight - 64) <= 1 && Math.abs(idle.textInset) <= 1 && !idle.icon && idle.surfaceHeight <= idle.height + 1 && idle.fullWidth && idle.clipped && idle.name === 'Viết nhận xét' && idle.nativeOnly &&
     idle.bg !== 'rgba(0, 0, 0, 0)' && idle.line === 'none' && idle.hint,
     'idle composer is one named tonal field; Aa and Gửi stay clipped in the focus order ' + JSON.stringify(idle));
   await page.eval(`document.querySelector('${root}').scrollIntoView({block:'center'})`);
@@ -227,9 +228,9 @@ export async function commentFormatState(page, {args, check}) {
   await page.click(root);
   await page.waitFor(`document.activeElement === document.querySelector('${root}')`, 'editor active');
   const pointer = await nativeLayout();
-  check(pointer.focused && pointer.separated && pointer.height === idle.height && pointer.hint && pointer.textVisible && pointer.nativeOnly &&
+  check(pointer.focused && pointer.separated && pointer.height === idle.height && Math.abs(pointer.top - idle.top) <= 1 && pointer.hint && pointer.textVisible && pointer.nativeOnly &&
     pointer.bg === idle.bg && pointer.pointerRing === 'none' && pointer.ring === 'solid' && pointer.ringWidth === '2px' &&
-    pointer.sendWidth >= 48 && pointer.sendHeight >= 48,
+    pointer.sendWidth >= 48 && Math.abs(pointer.sendHeight - 48) <= 1,
     'pointer reveals actions without expanding an empty field ' + JSON.stringify({idle, pointer}));
   await page.capture('849-pointer-native-390', {target:root, boundary:'real-reader'});
   await page.key('Tab', 0);

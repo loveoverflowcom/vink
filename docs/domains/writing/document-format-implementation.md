@@ -23,7 +23,8 @@ gạch ngang và toán hiển thị theo cách CommonMark lõi đọc chúng. Kh
 văn bản hiện nguyên dạng và vẫn đặt title ở vị trí H1 đầu.
 
 - H1 nguồn đầu tiên hiện title hiệu lực tại vị trí AST, với anchor `muc-N` theo thứ tự heading
-  trong revision. H1 sau vẫn là nội dung. Mặc định và nháp chưa có H1 nhận heading ngoài nội dung.
+  trong revision. Khi H1 là khối mở đầu, trang đọc công khai đặt nó
+  [trên byline](../public-reading/design.md#đầu-bài-tiêu-đề--tác-giả--nội-dung) và giữ anchor. H1 sau vẫn là nội dung. Mặc định và nháp chưa có H1 nhận heading ngoài nội dung.
   Nháp chưa có tên hiện “Chưa đặt tên”. Reader dùng title chụp cùng source cho HTML title và
   Open Graph. Description Markdown lấy dòng chữ đầu của đoạn văn đầu có nội dung, tối đa 160
   Unicode scalar. Tìm kiếm công khai dùng title snapshot và thẻ đi cùng pointer.

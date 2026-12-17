@@ -52,7 +52,7 @@ Screen #explore — /
 Screen #reader — /tac-pham/{id}, thuộc Khám phá
   Link #reader-return — về /
   Article #reader-paper — data-revision từ publication
-    Header #reader-header — Bản công khai, title/byline/ngày UTC
+    Header #reader-header — title → byline/ngày ([nhịp hiện hành](#đầu-bài-tiêu-đề--tác-giả--nội-dung))
     Body .vk-document — đoạn/khổ/dòng/thụt lề, text được escape
 ```
 
@@ -249,6 +249,33 @@ không thêm component hay token. Tinh chỉnh thêm: bài không có thẻ trư
 kèm khoảng trống trên desktop; nay không render. Forced colors thêm viền hệ thống cho pill thẻ và
 bề mặt Nhận xét.
 
+## Đầu bài: tiêu đề → tác giả → nội dung
+
+Chủ sản phẩm duyệt ngày 17/12/2026 trên bản vẽ ở 390 và 1440 CSS px, sáng/tối. Tiêu đề là điểm nhấn
+duy nhất của đầu bài; tác giả và ngày là thông tin phụ, rồi đến thân bài. Áp dụng cho Web; CMP giữ
+thứ tự tương ứng ở [màn mobile](#layoutspec-mobile-reader--màn-đọc-công-khai-cmp-1061).
+
+```text
+#reader-return
+#reader-header
+  H1 — title chụp cùng bản công khai
+  WorkByline — [avatar 44] Tên 500
+                          @handle · ngày
+Body .vk-document
+```
+
+- **Không có nhãn “Bản công khai”.** URL này chỉ trả bản công khai. Trang thay thế tự nêu trạng
+  thái; Bàn viết giữ nhãn vì tác giả có nhiều bản.
+- **H1 Markdown.** H1 là khối mở đầu được đưa lên trên byline và giữ anchor `muc-N`. H1 sau lời đề,
+  trong trích dẫn hoặc trong văn bản nguyên dạng giữ vị trí nguồn; khi đó đầu bài chỉ có byline.
+  Bản Markdown, title và thứ tự anchor không đổi.
+- **Khoảng cách.** Từ 760 CSS px: tiêu đề → byline 24 px, byline → nội dung 32 px, H1 dùng vai trò
+  `display`. Hẹp hơn: 16 px, 24 px và `headline`.
+- **Ngày.** Nằm ngoài link hồ sơ, cùng hàng với `@handle`; thiếu handle thì ngày đứng đầu hàng.
+  Huy hiệu Điều phối viên cạnh tên; byline hẹp hơn 30 rem thì xuống hàng riêng bên dưới.
+  Nút ngày cao bằng dòng chữ, vùng nhấn kéo xuống dưới cho đủ 44 px. Khi byline rộng tối đa 14 rem,
+  avatar, tên và ngày xếp dọc theo [#192](../discovery/tag-discovery-design.md#192--nhịp-đọc-và-byline-ở-chữ-lớn).
+
 ## LayoutSpec Mobile Reader — màn Đọc công khai CMP (#1061)
 
 Kế thừa [LayoutSpec R5](#layoutspec-r5--phân-tầng-tác-phẩm-thẻ-và-nhận-xét-711) và `UX-01` cho
@@ -274,20 +301,20 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
         RefreshFailureNotice (Unavailable && update == null && inFlight == null) — VinkInlineNotice(Warning): "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó." + "Thử lại"
       ScrollContainer (ScrollState nhớ theo state.work trong RAM, giữ vị trí qua refresh)
         Article #reader-paper (SelectionContainer cho văn bản thân bài)
-          Header #reader-header — "Bản công khai" → H1 có điều kiện → VinkAuthorByline(Reader, narrow, ngày UTC, huy hiệu Điều phối viên nếu isModerator == true)
+          Header #reader-header — H1 có điều kiện → VinkAuthorByline(Reader, narrow, ngày UTC, huy hiệu Điều phối viên nếu isModerator == true)
           Body — khối đọc Default (khổ/dòng/thụt lề) hoặc AST CommonMark lõi an toàn
           Footer #reader-footer (chỉ render khi có tags hoặc childTags) — VinkDivider + FlowRow pill BgContent / OnSurfaceVariant
 ```
 
 ### Quy tắc đặt H1 đầu theo định dạng (`VDR-DOCUMENT-SOURCE-FORMAT@r2`)
 
-- **`LegacyLiteral` (`default`) hoặc `Markdown` không có H1:** `Header` hiển thị `"Bản công khai"` →
+- **`LegacyLiteral` (`default`) hoặc `Markdown` không có H1:** `Header` hiển thị
   `H1(displayTitle)` → `Byline`; `Body` hiển thị toàn bộ thân bài.
-- **`Markdown` có H1 đầu làm khối mở đầu (`leadingH1 == true`):** `Header` hiển thị `"Bản công
-  khai"` → `H1(displayTitle)` → `Byline`, còn `Body` bỏ khối H1 đầu tiên đó để thứ tự đọc luôn
+- **`Markdown` có H1 đầu làm khối mở đầu (`leadingH1 == true`):** `Header` hiển thị
+  `H1(displayTitle)` → `Byline`, còn `Body` bỏ khối H1 đầu tiên đó để thứ tự đọc luôn
   là `tiêu đề → tác giả → thân bài` và không lặp tiêu đề. Liên kết `#muc-1` cuộn về đầu bài.
 - **`Markdown` có lời dẫn trước H1 đầu (`hasH1 && !leadingH1`, kể cả fallback độ sâu > 24 có H1):**
-  `Header` chỉ giữ `"Bản công khai"` → `Byline`, còn `H1(displayTitle)` giữ đúng vị trí trong `Body`
+  `Header` chỉ giữ `Byline`, còn `H1(displayTitle)` giữ đúng vị trí trong `Body`
   (không lặp ở đầu trang).
 
 ### Responsive, Sáng/Tối, chữ 200%, giảm chuyển động và focus

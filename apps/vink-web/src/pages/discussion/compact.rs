@@ -1,8 +1,6 @@
 //! The Discussion adapter owns the native field, focus and the explicit upgrade gesture.
 use leptos::{html, prelude::*};
-use vink_ui::{
-    Button, ButtonVariant, FieldMode, FieldVariant, Icon, IconName, TextArea, TextInput,
-};
+use vink_ui::{Button, ButtonVariant, FieldMode, FieldVariant, TextArea, TextInput};
 
 use crate::discussion_state::{ComposerKey, DiscussionController};
 
@@ -565,7 +563,6 @@ pub(super) fn CompactField(
                 let _ = event;
             }>
             <div class="vk-comment-native" hidden=move || active.try_get().unwrap_or(false)>
-                <span class="vk-comment-hint" aria-hidden="true"><Icon name=IconName::ChatBubbleOutline /></span>
                 <TextArea id label placeholder described_by=description value=native_value on_input=native_input
                     mode variant=FieldVariant::Underline rows=1 grow=true textarea_ref=textarea_ref />
             </div>

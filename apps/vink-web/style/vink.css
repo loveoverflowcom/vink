@@ -772,7 +772,7 @@ a {
 .vk-discussion-fixture-note > .vk-ui-icon { flex-shrink: 0; }
 
 /* R4 (#360 ảnh 07): static skeleton after 300ms delay and a distinct error card. The settled
- * empty discussion is a compact `.vk-empty-state` without a card since #558. */
+ * empty discussion is an in-flow `.vk-empty-state--region` without a card. */
 .vk-discussion-load:not([hidden]) { display: contents; }
 .vk-discussion-state-card,
 .vk-discussion-inline-error {
@@ -3468,7 +3468,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
-/* Region state (#558): discussion, dialog, profile lists. Same hierarchy, quieter decoration,
+/* Region state (#558): dialog, inbox, profile lists. Same hierarchy, quieter decoration,
  * no nested card. It centres on the region's inline axis and keeps normal block flow. */
 .vk-empty-state--compact { gap: var(--vk-space-3); padding-block: var(--vk-space-4); }
 .vk-empty-state--compact > svg[data-illustration] { inline-size: min(96px, 100%); }
@@ -3485,6 +3485,9 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   font-weight: var(--vk-type-label-weight);
 }
 .vk-discussion-empty .vk-empty-state__message:empty { display: none; }
+/* Full-size artwork like the other modules; its title stays below the region's own heading. */
+.vk-discussion-empty.vk-empty-state--region { padding-block: var(--vk-space-6); }
+.vk-discussion-empty .vk-empty-state__title { font-size: var(--vk-type-body-size); line-height: var(--vk-type-label-line-height); }
 .vk-discovery .vk-empty-state { gap: var(--vk-space-2); }
 .vk-discovery .vk-empty-state__message { color: var(--vk-on-surface); font-weight: var(--vk-type-title-weight); }
 .vk-discovery .vk-empty-state__actions { --vk-ui-control-radius: var(--vk-radius-control-56); }
@@ -4403,9 +4406,23 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   align-items: center;
   column-gap: var(--vk-space-1);
   min-inline-size: 0;
-  padding-inline: min(12px, 3cqi);
-  border-radius: var(--vk-radius-md);
+  /* One resting height centres the first line. Opening only adds the action row below it. */
+  --vk-comment-rest: 64px;
+  --vk-comment-inset: min(20px, 7cqi);
+  --vk-comment-pull: min(12px, 4cqi); /* The outer actions align their glyphs with the text. */
+  --vk-comment-block: max(var(--vk-space-2), calc((var(--vk-comment-rest) - 1lh) / 2));
+  padding-inline: var(--vk-comment-inset);
+  border-radius: var(--vk-radius-control-56);
   background: var(--vk-surface-container);
+}
+/* 16px under the heading or policy line, against the region's 12px rhythm. */
+.vk-discussion-composer:not(.vk-discussion-reply-composer > *) { margin-block-start: calc(var(--vk-space-4) - var(--vk-space-3)); }
+/* A reply stays quieter than the root field. */
+.vk-discussion-reply-composer .vk-feedback-composer__compact {
+  --vk-comment-rest: 48px;
+  --vk-comment-inset: min(12px, 3cqi);
+  --vk-comment-pull: 0px;
+  border-radius: var(--vk-radius-md);
 }
 .vk-feedback-composer__compact:focus-within {
   outline: 2px solid var(--vk-primary);
@@ -4421,7 +4438,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   grid-row: 1;
   min-inline-size: 0;
 }
-.vk-comment-native { container: discussion-field / inline-size; }
 .vk-comment-native .vk-ui-field__label {
   position: absolute;
   inline-size: 1px;
@@ -4430,22 +4446,10 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.vk-comment-hint {
-  display: none;
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--vk-on-surface-variant);
-  pointer-events: none;
-}
-@container discussion-field (min-width: 16rem) {
-  .vk-comment-native:has(textarea:placeholder-shown) .vk-comment-hint { display: flex; }
-  .vk-comment-native .vk-ui-field.vk-ui-field--underline textarea:placeholder-shown { padding-inline-start: var(--vk-space-8); }
-}
 .vk-comment-native .vk-ui-field.vk-ui-field--underline .vk-ui-input--area:not([aria-invalid="true"]) {
-  min-block-size: max(48px, calc(1lh + 2 * var(--vk-space-2))) !important;
-  max-block-size: calc(8lh + 2 * var(--vk-space-2)) !important;
-  padding-block: var(--vk-space-2);
+  min-block-size: max(var(--vk-comment-rest), calc(1lh + 2 * var(--vk-space-2))) !important;
+  max-block-size: calc(8lh + 2 * var(--vk-comment-block)) !important;
+  padding-block: var(--vk-comment-block);
   font-family: var(--vk-font-ui);
   box-shadow: none;
   resize: none;
@@ -4453,16 +4457,18 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 .vk-comment-editor .cm-editor { background-color: transparent; }
 .vk-comment-editor .cm-editor.cm-focused { outline: none; }
 .vk-comment-editor .cm-editor .cm-scroller {
-  max-block-size: calc(8lh + 2 * var(--vk-space-2));
+  max-block-size: calc(8lh + 2 * var(--vk-comment-block));
   font-family: var(--vk-type-reading-font);
   font-size: var(--vk-type-body-size);
   line-height: var(--vk-type-body-line-height);
 }
 .vk-comment-editor .cm-editor .cm-content {
   box-sizing: border-box;
+  padding-block: var(--vk-comment-block);
   caret-color: var(--vk-primary);
 }
 .vk-comment-editor .cm-editor .cm-line { padding: 0; }
+.vk-comment-format, .vk-comment-cancel, .vk-comment-toolbar { margin-block-end: 8px; }
 .vk-comment-cancel { grid-column: 3; grid-row: 2; }
 .vk-comment-cancel .vk-ui-button, .vk-comment-format .vk-ui-button {
   min-block-size: 48px;
@@ -4470,7 +4476,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   padding-inline: var(--vk-space-1);
   color: var(--vk-on-surface-variant);
 }
-.vk-comment-format { grid-column: 1; grid-row: 2; }
+.vk-comment-format { grid-column: 1; grid-row: 2; margin-inline-start: calc(-1 * var(--vk-comment-pull)); }
 .vk-comment-toolbar:not([hidden]) {
   grid-column: 2;
   grid-row: 2;
@@ -4483,7 +4489,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   grid-column: 4;
   grid-row: 2;
   justify-self: end;
-  margin-block: 4px 8px;
+  margin-block: 0 8px;
+  inset-inline-end: calc(-1 * var(--vk-comment-pull)); /* Shift only: a negative margin narrows the auto track. */
   padding-inline: var(--vk-space-3) var(--vk-space-4);
 }
 .vk-comment-format .vk-ui-button,
@@ -4526,7 +4533,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   white-space: nowrap;
 }
 .vk-compact-field[data-folded]:not(:focus-within) :is(.vk-comment-native, .vk-comment-editor) {
-  max-block-size: max(48px, calc(1lh + 2 * var(--vk-space-2)));
+  max-block-size: max(var(--vk-comment-rest), calc(1lh + 2 * var(--vk-space-2)));
   overflow: clip;
 }
 .vk-compact-field [hidden] { display: none; }

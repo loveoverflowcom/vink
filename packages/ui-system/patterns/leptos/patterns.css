@@ -10,10 +10,53 @@
   .vk-work-byline .vk-ui-byline__identity { flex-direction: column; align-items: flex-start; gap: min(var(--vk-space-1), 4px); }
   .vk-work-byline__date { padding-inline-start: 0; }
 }
-/* Reader rhythm: context caption → title → byline, each step separated before the body. */
-.vk-reader__header { row-gap: var(--vk-space-2); }
+/* Reader rhythm: title → byline → text. */
+.vk-reader__header { row-gap: var(--vk-space-6); }
 .vk-reader__header > .vk-ui-heading { margin: 0; overflow-wrap: anywhere; }
-.vk-reader__header > .vk-work-byline { justify-self: stretch; margin: var(--vk-space-2) 0 0; }
+.vk-reader__header > .vk-work-byline { justify-self: stretch; margin: 0; }
+/* The Reader puts the date beside @handle. The date stays outside the profile link: the link
+   spans both text rows as a subgrid and the date sits on the second one. Below 14rem the
+   stacked byline above applies; enlarged text reaches it first. */
+.vk-work-byline[data-size="reader"] {
+  grid-template-columns: calc(var(--vk-work-byline-indent) + 4px) min-content minmax(0, auto) 1fr; /* A long name widens the date track, never @handle. */
+  gap: 0 var(--vk-space-2);
+}
+.vk-work-byline[data-size="reader"] > :is(.vk-ui-byline, .vk-work-byline__date) { grid-column: 1 / -1; min-inline-size: 0; }
+@container vk-work-byline (width > 14rem) {
+  .vk-work-byline[data-size="reader"] :is(.vk-ui-byline, .vk-ui-byline__person, .vk-ui-byline__text) { display: contents; }
+  .vk-work-byline[data-size="reader"] .vk-ui-byline__identity {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 4;
+    grid-template: subgrid / subgrid;
+    align-items: start;
+    gap: normal;
+  }
+  .vk-work-byline[data-size="reader"] .vk-ui-avatar { grid-area: 1 / 1 / 3 / 2; }
+  .vk-work-byline[data-size="reader"] .vk-ui-byline__name { grid-area: 1 / 2 / 2 / 4; align-self: end; }
+  .vk-work-byline[data-size="reader"] .vk-ui-byline__handle {
+    grid-area: 2 / 2 / 3 / 3;
+    max-inline-size: calc(100cqi - var(--vk-work-byline-indent) - 8rem); /* Room for the date. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vk-work-byline[data-size="reader"] .vk-ui-moderator-badge { grid-area: 1 / 4 / 2 / 5; place-self: center start; }
+  .vk-work-byline[data-size="reader"] > .vk-work-byline__date {
+    display: flex;
+    grid-area: 2 / 3 / 3 / 5;
+    gap: var(--vk-space-2);
+    padding: 0;
+  }
+  .vk-work-byline[data-size="reader"]:not(:has(.vk-ui-byline__handle)) > .vk-work-byline__date { grid-column: 2 / 5; }
+  .vk-work-byline[data-size="reader"]:has(.vk-ui-byline__handle) > .vk-work-byline__date::before { content: "·"; content: "·" / ""; }
+  /* One text row tall, with a 44px target that extends into the space before the text. */
+  .vk-work-byline[data-size="reader"] .vk-time-disclosure { position: relative; min-block-size: 0; }
+  .vk-work-byline[data-size="reader"] .vk-time-disclosure::after { content: ""; position: absolute; inset-inline: 0; inset-block: 0 min(0px, calc(100% - 44px)); }
+}
+/* Beside a badge a phone-width name loses its line, so the badge takes a row of its own. */
+@container vk-work-byline (14rem < width < 30rem) {
+  .vk-work-byline[data-size="reader"] .vk-ui-moderator-badge { grid-area: 3 / 2 / 4 / 5; justify-self: start; margin-block-start: var(--vk-space-2); }
+}
 .vk-work-card { container: vk-work-card / inline-size; }
 .vk-work-card > .vk-ui-heading { margin: 0 0 var(--vk-space-3); font-family: var(--vk-font-reading); overflow-wrap: anywhere; }
 .vk-work-card .vk-public-row__link { font: inherit; color: var(--vk-on-surface); }
@@ -415,15 +458,14 @@
   }
 }
 @media (max-width: 759px) {
-  .vk-reader__header { row-gap: min(var(--vk-space-2), 8px); }
-  .vk-reader__header > .vk-work-byline { margin-block-start: min(var(--vk-space-2), 8px); }
+  .vk-reader__header { row-gap: min(var(--vk-space-4), 16px); }
 
-  /* A complete literary title can be long: use the title hierarchy on narrow readers,
-     retaining rem-based text enlargement and the same semantic H1. */
+  /* A complete literary title can be long: step down one role on narrow readers while it
+     still leads the text, retaining rem-based enlargement and the same semantic H1. */
   .vk-reader__header > .vk-ui-heading {
-    font-size: var(--vk-type-title-size);
-    line-height: var(--vk-type-title-line-height);
-    letter-spacing: var(--vk-type-title-tracking);
+    font-size: var(--vk-type-headline-size);
+    line-height: var(--vk-type-headline-line-height);
+    letter-spacing: var(--vk-type-headline-tracking);
   }
 }
 

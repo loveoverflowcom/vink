@@ -342,11 +342,13 @@ fn PublicationContent(
     let context = discovery::reader_context();
     let id = publication.work_id.clone();
     let return_href = Memo::new(move |_| context.get().href(Some(&id)));
-    let document = ReadingDocument::new(&publication.document);
+    let mut document = ReadingDocument::new(&publication.document);
     let mut description = document.description();
     if description.is_empty() {
         description.clone_from(&publication.title);
     }
+    // The opening H1 leads the header; a later H1 keeps its place in the author's text.
+    let title_id = document.take_leading_title();
     let title_in_body = document.title_in_body();
     let body = document.render(&publication.title);
     let canonical = canonical_url(
@@ -424,7 +426,7 @@ fn PublicationContent(
             </Show>
         </div>
         <article id="reader-paper" class="vk-reader min-w-0" data-revision=publication.revision_id>
-            <ReaderHeader title=publication.title author=Signal::from(author) title_in_body />
+            <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body />
             {body}
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
             // header leads straight into the text and Nhận xét starts as a separate surface.
