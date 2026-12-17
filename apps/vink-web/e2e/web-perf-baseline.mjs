@@ -48,7 +48,7 @@ const ITERATIONS = 10;
 // by the fixture's publication order, the first filtered discovery row.
 const HOT_WORK = 'e4202094-9563-02e5-519d-6f8fa6a1af4c';
 // The legacy /tac-pham/:id redirects. Measure the canonical document directly
-// and require the exact same fixture path on warm navigation and lifecycle probes.
+// and keep the exact work ID even while restored rows omit unverified titles.
 const HOT_READER = '/w/' + HOT_WORK + '/mau-100-kiem-thu-1';
 // The endpoint's default page is 20 roots, each with up to 3 inline preview replies.
 const ROOT_PAGE_SIZE = 20;
@@ -221,7 +221,11 @@ async function measureControls(page, results, phase, origin, check) {
     await page.send('Fetch.fulfillRequest', { requestId, responseCode: 503,
       responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Cache-Control', value: 'no-store' }],
       body: Buffer.from(JSON.stringify({ error: { code: 'dependency_unavailable' } })).toString('base64') });
-    await page.waitFor("document.querySelector('#discussion-load-retry')?.dataset.state==='enabled'", 'failed secondary has a retry');
+    // LoadingGate can keep the skeleton visible after the error DOM mounts.
+    await page.waitFor(`!document.querySelector('.vk-discussion-skeleton-list') &&
+      document.querySelector('#discussion-load-retry')?.checkVisibility() &&
+      document.querySelector('#discussion-load-retry').dataset.state === 'enabled'`,
+      'failed secondary has a visible, enabled retry');
     check(await page.eval("document.querySelector('#reader-paper') === window.__baselinePaper && !!document.querySelector('.vk-document')"),
       'failing the secondary transport leaves the authoritative article mounted');
     const heldMs = performance.now() - holdStarted;
@@ -322,6 +326,10 @@ export async function webPerfBaseline(page, { args, check }) {
       phase.current = 'warm-' + i;
       results.intended_reads.push({ phase: phase.current, reason: 'warm_reader_navigation', representation: 'reader' });
       const timeOrigin = await page.eval('performance.timeOrigin');
+      // As in discovery-return-position, a restored row withholds its slug until verified.
+      const target = await page.eval("document.querySelector('.vk-public-row__link').pathname");
+      check(target === HOT_READER || (i > 0 && target === '/w/' + HOT_WORK),
+        '#234 first verified row is canonical and restored rows keep the hot work ID #' + i);
       const before = await page.eval('performance.now()');
       await page.click('.vk-public-row__link');
       await page.waitFor(READER, 'reader after warm navigation #' + i, 120000);
@@ -333,7 +341,7 @@ export async function webPerfBaseline(page, { args, check }) {
       const reader = await browserSnapshot(page);
       check(await page.eval('performance.timeOrigin') === timeOrigin,
         '#234 warm Reader uses client navigation without a full-document reload #' + i);
-      check(reader.path === HOT_READER,
+      check(reader.path === target,
         '#234 warm journey opens the 1,000-comment hot thread #' + i);
       check(reader.body_characters > 0, '#234 real App Reader body stays available #' + i);
       // Only a limited page may be mounted, never all 1,000 comments from the hot thread.
