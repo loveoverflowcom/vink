@@ -90,6 +90,16 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 - **Ưu tiên** — Must — Beta
 - **Nghiệm thu** — Bộ truy vấn có/không dấu, tác giả, tiêu đề và tags trả kết quả chấp nhận được; draft, revision chưa đăng và bài đã rút không lọt vào kết quả. **10/11/2026:** thêm Đề xuất (RANK) và Top 100 (TOP) trên cùng tập đủ điều kiện. **01/12/2026:** lọc theo chủ đề gốc/con của catalog (TAG-FR-14) thay lọc hashtag của ngày 10/11 (HTG, lịch sử); bộ lọc chạy trên tập đủ quyền trước sắp xếp và phân trang
 
+<a name="disc-card-01"></a>
+
+### DISC-CARD-01 · Số liệu trên thẻ tác phẩm công khai
+
+Thẻ Khám phá và thẻ trong danh sách tác phẩm của hồ sơ công khai cùng hiện **Thấm → Nhận xét → Lượt xem**. Lấy tổng của bản văn hiện hành theo [LVE-FR-02](../literary-endorsement/README.md#lve-fr-02), tổng thảo luận theo [COM-01](../discussion/README.md#com-01) và tổng lượt theo tác phẩm. Cả dòng dùng quy tắc định dạng, số 0 và trợ năng của [VIEW-07](../work-views/README.md#view-07).
+
+- **Nghiệm thu** — Khi đổi bản công khai, không mang Thấm của bản cũ sang bản mới. Giữ luồng Nhận xét và tổng Lượt xem của tác phẩm. Nếu bài mất quyền đọc, cả hai danh sách đều ngừng trả thẻ kể cả khi bộ nhớ đệm còn hạn. Lượt xem không tham gia xếp hạng, sắp xếp hay lọc.
+- **Phạm vi lát triển khai gốc** — NOT_IMPLEMENTED
+- **Mốc truy vết trong nguồn** — VDR-WORK-VIEWS@r5 và @r6 · VIEW-07
+
 ## 13. Phân loại tác phẩm (TAG)
 
 [Bối cảnh, ngoại lệ và nguồn của mục này](../../product/requirements.md#13-phân-loại-tác-phẩm-tag)

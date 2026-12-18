@@ -1,6 +1,6 @@
 # Thống kê quản trị — từ điển metric và thiết kế R1
 
-Trang này là nguồn chi tiết cho các ID `ANL-*` trong [đặc tả miền](domain-specification.toml) (README sinh từ TOML). Nó cho người làm các lát #1026–#1036 tra một số trên trang **Hệ thống → Thống kê**: tính từ đâu, ai được xem, giữ bao lâu và hiển thị gì khi thiếu. Phạm vi gốc là [Epic #971](https://github.com/loveoverflowcom/vink/issues/971), Q01–Q11. Proposal [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) đang `PENDING`; trang này không biến hướng của epic thành quyết định đã ký.
+Trang này là nguồn chi tiết cho các ID `ANL-*` trong [đặc tả miền](domain-specification.toml) (README sinh từ TOML). Nó cho người làm các lát #1026–#1036 tra một số trên trang **Hệ thống → Thống kê**: tính từ đâu, ai được xem, giữ bao lâu và hiển thị gì khi thiếu. Phạm vi gốc là [Epic #971](https://github.com/loveoverflowcom/vink/issues/971), Q01–Q11. Proposal [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) và [r2 về Q03](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) đều `PENDING`.
 
 Thiết kế gốc dựa trên `develop@4003dc3c` ngày 10/12/2026. Xem [registry triển khai](implementation.md) để tra phần đã có trong mã và bằng chứng từng lát.
 
@@ -324,7 +324,7 @@ Ví dụ, ngày 10/12/2026, kỳ 7 ngày trọn từ 03 đến 09/12 lấy D7 c�
 | ANL-M-10 | RPC private | App nhận số theo ngày từ Identity (#1034) |
 | ANL-M-13 | Cần tín hiệu mới | Không có nguồn bền; cần bộ đếm thụ động (#1035) |
 | Traffic (ANL-09) | Không đủ quyền / chưa xác minh | Zone/dataset Cloudflare `UNKNOWN`; R1 chỉ là liên kết tùy chọn |
-| Lượt xem theo tên tác phẩm, Thấm/xem từng bài | Không đủ quyền | VIEW-07 dành số từng bài cho tác giả; cần delta quyền |
+| Lượt xem theo tên tác phẩm, Thấm/xem từng bài | Không đủ quyền | [VIEW-07](../work-views/README.md#view-07) mở tổng trên thẻ Product cho mọi độc giả. Q03 không cấp quyền xem số theo bài trong Thống kê, kể cả với bài đang công khai. |
 | Funnel, độ sâu đọc, khách quay lại | Ngoài R1 | R2/R3 của epic |
 
 ## Các lựa chọn triển khai R1

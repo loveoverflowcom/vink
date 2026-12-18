@@ -1,0 +1,53 @@
+version = 1
+id = "VDR-WORK-VIEWS"
+revision = 5
+
+[base]
+revision = 4
+sha256 = "b24d90121a964c96251d161f3dd1e5165c428c796ab23c3c71411e10733f1140"
+
+[content]
+kind = "product"
+domain = "work-views"
+title = "Lượt xem tác phẩm: hiện số công khai trên thẻ Khám phá"
+resolution = """
+Delta ngày 18/12/2026 trên VDR-WORK-VIEWS@r4, chỉ đổi VIEW-07 / P-07; VIEW-01..06 và VIEW-08..12 giữ như r4.
+- VIEW-07 (hướng mới thay P-07 A cho bề mặt Khám phá): thẻ tác phẩm ở Khám phá hiện số Lượt xem công khai, cùng dòng số liệu với Thấm và Nhận xét, thứ tự Thấm → Nhận xét → Lượt xem (D-01). Dòng số liệu chỉ hiện icon và số; tên số liệu dành cho trình đọc màn hình và tooltip. Đây là cùng con số tác giả thấy ở Bàn viết: tổng theo WorkId (VIEW-06), đếm theo VIEW-01..05 không đổi.
+- Chỉ tác phẩm đang được publication owner cho đọc mới hiện số công khai, tức chỉ các mục đã có trên Khám phá. Bài ẩn, “Chỉ mình tôi”, bị rút hay bị gỡ không lộ số; tổng giữ riêng cho tác giả theo VIEW-08.
+- Giữ nguyên: không danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem; Bàn viết giữ cách hiển thị của r4; Reader và trang hồ sơ chưa hiện số công khai (ngoài phạm vi delta này).
+- Thay ràng buộc r1 “số liệu tác giả không vào SSR hay cache công khai” cho riêng số tổng công khai này: được vào read-model và cache công khai của Khám phá, chấp nhận trễ. Số liệu riêng khác của Bàn viết (mốc counted_since, trạng thái not_started/unavailable, số của bài không còn công khai) giữ nguyên ràng buộc.
+- Còn OPEN, phải chốt trước khi triển khai: (Q1) định dạng số trên thẻ: đầy đủ kiểu Việt (1.234, như VIEW-12) hay rút gọn (1,2 N); (Q2) bài công khai trước mốc thống kê: hiện số từ mốc mà không có nhãn “Tính từ”, hay ẩn số Lượt xem trên thẻ đó; (Q3) số 0 hiện “0” hay chỉ icon; (Q4) Reader và hồ sơ có hiện số công khai không; (Q5) độ trễ tối đa chấp nhận được của số công khai.
+- Tác động cần đối chiếu khi chốt: VDR-ADMIN-ANALYTICS@r1 (PENDING) Q03 cấm Staff xem lượt xem gắn với một bài; khi số đã công khai trên Khám phá, rào này không còn che gì với bài công khai. Ngoại lệ Analytics “Top lượt xem theo tên tác phẩm cần delta quyền VIEW-07” không được mở bởi delta này, vì delta không cho xếp hạng.
+"""
+rationale = "Chủ sản phẩm chọn hướng trong phiên thiết kế Bàn viết và Khám phá ngày 18/12/2026. Câu hỏi: “Có mở lượt đọc công khai ở Khám phá không?”. Trả lời: “Mở công khai”. Đây là lựa chọn hướng, chưa phải signoff cho revision và SHA-256 cụ thể; revision giữ PENDING tới khi chủ sản phẩm duyệt đúng revision. Bản thiết kế liên quan: canvas “Bàn viết và Thông báo — phương án sửa”, artboard “Thẻ dùng chung · Khám phá và Bàn viết”."
+requires = [
+    "LVE-PR-01-CHOICE-02@r1",
+    "O-17@r2",
+    "USER-02@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "AUD-01",
+    "AUD-02",
+    "INV-08",
+    "MOD-05",
+    "O-08",
+    "PUB-04",
+    "PUB-05",
+    "PUB-07",
+    "SOC-LIFE-02",
+    "UX-01",
+    "VIEW-01",
+    "VIEW-02",
+    "VIEW-03",
+    "VIEW-04",
+    "VIEW-05",
+    "VIEW-06",
+    "VIEW-07",
+    "VIEW-08",
+    "VIEW-09",
+    "VIEW-10",
+    "VIEW-11",
+    "VIEW-12",
+    "WR-01",
+]

@@ -1,0 +1,54 @@
+version = 1
+id = "VDR-WORK-VIEWS"
+revision = 6
+
+[base]
+revision = 5
+sha256 = "4da4d8b61562704087afd68b71dca210332d14d4e99f4dd57e019deb6796fb64"
+
+[content]
+kind = "product"
+domain = "work-views"
+title = "Lượt xem tác phẩm: chốt cách hiện số công khai trên thẻ Khám phá và hồ sơ"
+resolution = """
+Delta ngày 18/12/2026 trên VDR-WORK-VIEWS@r5, chốt Q1..Q5 của r5. Mọi luật khác giữ như r5.
+- Q1 · Định dạng số trên thẻ công khai: rút gọn kiểu Việt. Dưới 1.000 viết đủ (999). Từ 1.000 viết theo nghìn với một chữ số thập phân, bỏ “,0”: 1.234 → “1,2 N”, 1.000 → “1 N”; từ 10.000 bỏ phần thập phân: 12.500 → “12 N”. Từ 1.000.000 theo triệu: “1,2 Tr”, “12 Tr”. Làm tròn xuống để không hiện số lớn hơn thật. Trình đọc màn hình và tooltip đọc số đầy đủ (1.234). Bàn viết giữ số đầy đủ theo VIEW-12. Định dạng theo ngôn ngữ giao diện (Việt và English) để sau: hiện chỉ làm tiếng Việt, ghi lại là việc sau.
+- Q2 · Bài công khai trước mốc thống kê: thẻ vẫn hiện số như mọi bài, không thêm nhãn trên thẻ. Tooltip và tên cho trình đọc màn hình nói thêm “Tính từ dd/mm/yyyy” theo Asia/Ho_Chi_Minh, khi counted_since có giá trị.
+- Q3 · Số 0 trên thẻ công khai: không viết số, icon giữ nguyên chỗ để dòng không nhảy; trình đọc màn hình đọc “Chưa có lượt xem”. Áp dụng chung cho cả dòng số liệu của thẻ (Thấm, Nhận xét, Lượt xem), tương ứng “Chưa có Thấm”, “Chưa có nhận xét”. Bàn viết giữ “0” theo r4 (VIEW-12).
+- Q4 · Bề mặt: thẻ tác phẩm trong danh sách tác phẩm của trang hồ sơ công khai dùng cùng thẻ với Khám phá nên cũng hiện Lượt xem công khai, cùng luật như Khám phá. Reader (trang đọc bài) chưa hiện số Lượt xem.
+- Q5 · Độ trễ: số công khai trên Khám phá và hồ sơ được phép trễ tối đa khoảng 5 phút so với số tác giả thấy; read-model hoặc cache công khai giữ không quá 5 phút. Kỳ vọng ~1 phút của Bàn viết (VIEW-10) không đổi. Đây là kỳ vọng sản phẩm, không phải SLA.
+- Phạm vi giữ nguyên từ r5: chỉ tác phẩm đang được cho đọc; không danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem.
+- Cần ghi tương ứng khi triển khai: số Thấm và Nhận xét trên thẻ Khám phá và hồ sơ (dòng số liệu dùng chung, chỉ icon) là bề mặt công khai mới của các miền literary-endorsement, discussion và discovery; luật định dạng và số 0 ở trên áp dụng cho cả dòng để thẻ nhất quán.
+"""
+rationale = "Chủ sản phẩm trả lời Q1..Q5 của VDR-WORK-VIEWS@r5 trong phiên ngày 18/12/2026. Q1: “Việt + En, tùy vào ngôn ngữ nhé, nhưng tạm comment đó đã, quay lai làm sau, làm cho việt như A trước” (A = rút gọn kiểu Việt). Q2: “Hiện số, tooltip “Tính từ””. Q3: “Chỉ icon, không số”. Q4: “Thêm thẻ trên hồ sơ”. Q5: “Khoảng 5 phút”. Cách làm tròn xuống và mốc bỏ thập phân từ 10.000 là chi tiết agent đề xuất trong revision này, cần chủ sản phẩm duyệt cùng r6."
+requires = [
+    "LVE-PR-01-CHOICE-02@r1",
+    "O-17@r2",
+    "USER-02@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "AUD-01",
+    "AUD-02",
+    "INV-08",
+    "MOD-05",
+    "O-08",
+    "PUB-04",
+    "PUB-05",
+    "PUB-07",
+    "SOC-LIFE-02",
+    "UX-01",
+    "VIEW-01",
+    "VIEW-02",
+    "VIEW-03",
+    "VIEW-04",
+    "VIEW-05",
+    "VIEW-06",
+    "VIEW-07",
+    "VIEW-08",
+    "VIEW-09",
+    "VIEW-10",
+    "VIEW-11",
+    "VIEW-12",
+    "WR-01",
+]

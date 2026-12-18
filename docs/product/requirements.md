@@ -80,7 +80,7 @@ Vink tự làm màn quản trị nhỏ cho bình luận (hàng đợi duyệt c�
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
-Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (ED-01…UX-02)](../domains/discovery/README.md#ed-01) · [Đọc công khai (UX-01)](../domains/public-reading/README.md#ux-01) · [Bàn viết và trình soạn thảo (UX-03)](../domains/writing/README.md#ux-03) · [Hồ sơ và Theo dõi (UX-04)](../domains/social-graph/README.md#ux-04).
+Yêu cầu và điều kiện liên quan: [Khám phá và phân loại (ED-01…UX-02, DISC-CARD-01)](../domains/discovery/README.md#ed-01) · [Đọc công khai (UX-01)](../domains/public-reading/README.md#ux-01) · [Bàn viết và trình soạn thảo (UX-03)](../domains/writing/README.md#ux-03) · [Hồ sơ và Theo dõi (UX-04)](../domains/social-graph/README.md#ux-04).
 
 ## 8. Xác thực, dữ liệu và vận hành
 
@@ -328,10 +328,16 @@ lịch sử đã signoff. Định nghĩa, bảng ví dụ và vòng đời theo 
 
 Delta 07/12/2026 ([#894](https://github.com/loveoverflowcom/vink/issues/894)) áp dụng cho hiển thị VIEW-09/12. Bàn viết hiện 0 khi chưa bắt đầu thống kê hoặc tổng đã xác nhận bằng 0, giữ hai nghĩa riêng cho trình đọc màn hình. Dữ liệu lỗi/thiếu hiện “—”; metric của tác phẩm chưa từng công khai vẫn ẩn. [VDR-WORK-VIEWS@r4](../decisions/proposals/work-views/VDR-WORK-VIEWS.r4.toml) đang chờ signoff.
 
+Ngày 18/12/2026, [r5](../decisions/proposals/work-views/VDR-WORK-VIEWS.r5.toml) và
+[r6](../decisions/proposals/work-views/VDR-WORK-VIEWS.r6.toml) mở tổng Lượt xem trên
+[thẻ Khám phá và hồ sơ](../domains/discovery/README.md#disc-card-01) khi bài còn được phép đọc.
+[VIEW-07](../domains/work-views/README.md#view-07) quy định cách hiện cả dòng Thấm → Nhận xét → Lượt xem.
+Reader chưa hiện số Lượt xem.
+
 Các ID dưới đây giữ nguyên WR-01, UX-01, AUD-01/02, PUB-04/05/07, MOD-05, INV-08 và `O-17@r2`
 (trang rút trả HTTP 200; mã HTTP không phải bằng chứng đã xem).
 
-Yêu cầu và điều kiện liên quan: [Lượt xem (VIEW-01…VIEW-12)](../domains/work-views/README.md#view-01).
+Yêu cầu và điều kiện liên quan: [Lượt xem (VIEW-01…VIEW-13)](../domains/work-views/README.md#view-01).
 
 **Trạng thái bốn chiều và phần còn mở của §17:**
 - *Quyết định sản phẩm:* `VIEW-01..12` bản `r1` là `PRODUCT_CONFIRMED` ngày 21/11/2026
@@ -341,16 +347,19 @@ Yêu cầu và điều kiện liên quan: [Lượt xem (VIEW-01…VIEW-12)](../d
   và lộ trình 2 PR) được chủ sản phẩm chốt trên issue; proposal
   [VDR-WORK-VIEWS@r2](../decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) giữ trạng thái `PENDING` theo
   `VDR-DECISION-SIGNOFF@r1` chờ signoff đúng payload/SHA-256.
+  [r5](../decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml) và
+  [r6](../decisions/signoffs/work-views/VDR-WORK-VIEWS.r6.toml) đều `PRODUCT_CONFIRMED`.
+  r6 đang có hiệu lực. r2–r4 vẫn `PENDING`, các quy tắc r5 giữ lại từ r4 áp dụng qua r5 và r6.
 - *Quyết định kiến trúc:* `#341` đề xuất `CHOICE-02 A`, `CHOICE-03`, `CHOICE-06 A` (`DESIGN_PROPOSED`);
   `#342` đề xuất `CHOICE-05 A` (`DESIGN_PROPOSED`); `#343` (PR1) đề xuất `CHOICE-01`, `CHOICE-04`
   và `CHOICE-POLICY` (chưa `Accepted`; [registry](../domains/work-views/implementation.md)).
 - *Mức triển khai và bằng chứng:* xem [registry phát triển](../domains/work-views/implementation.md) cho
   đường ghi `#341`, đọc tác giả `#342`, thu nhận HTTP + tracker Reader `#343` (PR1) và giao diện
-  Bàn viết `#514` (PR2). Xóa tài khoản tác giả (#550) đã xóa số liệu theo `OQ-2`; route xóa tác
-  phẩm là `CONDITIONAL_DEFERRED` cho owner Publication. Admin gỡ cả bài bị bỏ từ 30/11/2026 (§14.8).
-- *Ngoài phạm vi §17:* số công khai ở Reader/Khám phá/hồ sơ, danh sách người xem,
-  dashboard/biểu đồ, xếp hạng, Notifications, CMP/native, route xóa tác phẩm và admin gỡ cả bài
-  (`OQ-2` / `OQ-4` / `O-08`).
+  Bàn viết `#514` (PR2). Xóa tài khoản tác giả (#550) và [xóa tác phẩm](../domains/publication/implementation.md#tác-giả-xóa-tác-phẩm-691)
+  (#691) cùng xóa số liệu theo `OQ-2`. Admin gỡ cả bài bị bỏ từ 30/11/2026 (§14.8).
+  Dòng số liệu trên thẻ công khai là `NOT_IMPLEMENTED`. Chưa chốt kiến trúc đọc số cho thẻ.
+- *Ngoài phạm vi §17:* số công khai ở Reader, danh sách người xem,
+  dashboard/biểu đồ, xếp hạng, Notifications, CMP/native và admin gỡ cả bài.
 
 ## 18. Lưu bài để đọc lại (Saved Works)
 
@@ -401,7 +410,7 @@ leaderboard hay lịch sử trong epic này.
 
 [EPIC #971](https://github.com/loveoverflowcom/vink/issues/971) · Vink Admin. Quản trị viên mở **Hệ thống → Thống kê** để biết tác phẩm và chủ đề nào đang được đọc, tác phẩm nào nhận phản hồi công khai, và người tham gia cộng đồng có quay lại đóng góp hay không. Người đọc và người viết dùng Product trong cùng ngân sách mạng, mã tải và truy vấn như trước. Một đợt chạy thống kê lỗi có thể làm số liệu trễ, nhưng không cản việc đọc và viết.
 
-Q01–Q11 của epic là quyết định phạm vi theo ủy quyền ngày 09/12/2026, ghi trong [VDR-ADMIN-ANALYTICS@r1](../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) (`PENDING` tới khi chủ sản phẩm ký đúng revision). Số liệu chỉ ở dạng tổng: không xếp hạng lượt xem theo tên bài (VIEW-07), không dùng tín hiệu Lưu (SAV-02/03), không lưu text tìm kiếm.
+Q01–Q11 của epic là quyết định phạm vi theo ủy quyền ngày 09/12/2026, ghi trong [VDR-ADMIN-ANALYTICS@r1](../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) (`PENDING` tới khi chủ sản phẩm ký đúng revision). [Đề xuất r2](../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) (`PENDING`) làm rõ Q03. Người có ghế Staff đọc thẻ Product như mọi độc giả. Trong Thống kê chỉ có tổng Lượt xem toàn site và theo nhóm đủ mẫu, không xếp hạng lượt xem theo tên bài (VIEW-07), không dùng tín hiệu Lưu (SAV-02/03), không lưu text tìm kiếm.
 
 Yêu cầu và điều kiện liên quan: [Thống kê quản trị (ANL-01…ANL-12)](../domains/analytics/README.md#anl-01) · [từ điển metric](../domains/analytics/metric-dictionary.md) · [registry triển khai](../domains/analytics/implementation.md).
 
