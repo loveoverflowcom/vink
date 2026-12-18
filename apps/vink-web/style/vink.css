@@ -3881,7 +3881,8 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-author-identity__top #follow-sign-in .vk-ui-button__label { overflow-wrap: normal; }
 .vk-author-social .vk-follow-controls { justify-items: end; text-align: end; }
-.vk-author-social #follow-status {
+/* Keep an existing action stable. Without it the message must size the flex item. */
+.vk-author-social .vk-follow-controls:has(#follow-action) #follow-status {
   contain: inline-size;
   justify-self: stretch;
 }

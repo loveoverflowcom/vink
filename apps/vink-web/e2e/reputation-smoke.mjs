@@ -113,6 +113,11 @@ async function responsive(page, args, label) {
       throw new Error('horizontal overflow ' + [label, width, theme, scale].join('/'));
     }
     if (label === 'profile') {
+      const readable = await page.eval(`(() => {
+        const status = document.querySelector('#follow-status');
+        return !status?.textContent.trim() || status.clientWidth >= 4 * parseFloat(getComputedStyle(status).fontSize);
+      })()`);
+      if (!readable) throw new Error('follow status collapsed ' + [width, theme, scale].join('/'));
       const fit = await page.eval(`(() => { const value = document.querySelector('.vk-profile-score__number'); const card = document.querySelector('#profile-an'); const range = document.createRange(); range.selectNodeContents(value); const rects = [...range.getClientRects()]; const cardRect = card.getBoundingClientRect(); return rects.length === 1 && rects[0].left >= cardRect.left && rects[0].right <= cardRect.right; })()`);
       if (!fit) throw new Error('profile value wraps or overflows ' + [width, theme, scale].join('/'));
     }
