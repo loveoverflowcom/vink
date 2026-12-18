@@ -126,6 +126,14 @@ impl Notifications {
         self.session.notification_scope.with(Option::is_some)
     }
 
+    /// The App admits this member to Web Push here. Without it Cài đặt shows no device
+    /// switch: the App would refuse the registration after the browser prompt.
+    pub(crate) fn push_offered(self) -> bool {
+        self.session.standing.with(|standing| {
+            matches!(standing, crate::session::Standing::Active(account) if account.web_push_available)
+        })
+    }
+
     pub(crate) fn badge_state(self) -> Signal<BadgeState> {
         self.count.into()
     }

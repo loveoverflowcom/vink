@@ -787,6 +787,10 @@ pub struct CurrentAccount {
     pub avatar: Option<profile::AvatarRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notification_scope: Option<String>,
+    /// The App admits this member to Web Push here. Absent reads as `false`: Cài đặt hides
+    /// the device switch rather than offering a registration the App will refuse.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub web_push_available: bool,
 }
 
 /// The server's decision about a presented or newly issued session, decoded by the auth

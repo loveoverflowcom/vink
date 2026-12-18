@@ -231,6 +231,7 @@ mod tests {
         CurrentAccount {
             moderation: None,
             notification_scope: None,
+            web_push_available: false,
             avatar: None,
             principal_id: id.into(),
             display_name: format!("Bút danh {id}"),

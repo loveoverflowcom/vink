@@ -137,8 +137,8 @@ và yêu cầu xác nhận lần xin mã kế tiếp. Rời bước xóa mã và
 cần đối soát với máy chủ. Thời điểm hiển thị chỉ để tham khảo, Identity quyết định mã còn hợp lệ.
 
 **Invariants và Compare.** Dùng Chrome ở 320/390/834/1440 CSS px, sáng/tối theo hệ thống
-và cỡ chữ 100%/150% theo CSS Product, thêm lượt stress 200% bằng ghi đè cỡ chữ gốc.
-Cảnh khách 150% dùng fixture áp dụng `data-text="150"` trên CSS Product. Kiểm tràn ngang, thứ tự focus,
+và cỡ chữ 100%/125% theo CSS Product, thêm lượt stress 200% bằng ghi đè cỡ chữ gốc.
+Cảnh khách 125% dùng fixture áp dụng `data-text="125"` trên CSS Product. Kiểm tràn ngang, thứ tự focus,
 nhãn, lỗi, hành động và tải font Be Vietnam Pro. Thành viên chỉnh Giao diện trong
 [Cài đặt của Tôi](../../design-system/appearance-preferences.md).
 Đối chiếu vị trí và phân cấp khi mở ảnh viewport; ảnh không thay kiểm focus, motion hoặc lưu dữ

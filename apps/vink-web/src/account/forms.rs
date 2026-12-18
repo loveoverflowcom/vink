@@ -950,7 +950,7 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
                 <Link attr:id="profile-privacy-link" attr:data-profile-return="true" attr:class="vk-account-setting-row vk-account-setting-link"
                     variant=LinkVariant::Standalone leading=IconName::VerifiedUserOutline href=crate::pages::profile::PRIVACY_PATH>
                     <span class="vk-account-setting-label">"Quyền riêng tư"</span>
-                    <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
+                    <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore /></span>
                 </Link>
             </Show>
             {if fixture {
@@ -959,9 +959,9 @@ pub(super) fn SignedInSettings(epoch: u64, fixture: bool) -> impl IntoView {
                 view! {
                     <Link attr:id="account-management-link" attr:data-profile-return="true"
                         attr:class="vk-account-setting-row vk-account-setting-link"
-                        variant=LinkVariant::Standalone leading=IconName::Person href=super::ACCOUNT_MANAGEMENT_HREF>
+                        variant=LinkVariant::Standalone leading=IconName::PersonOutline href=super::ACCOUNT_MANAGEMENT_HREF>
                         <span class="vk-account-setting-label">"Quản lý tài khoản"</span>
-                        <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore size=vink_ui::IconSize::Small /></span>
+                        <span class="vk-account-setting-chevron"><Icon name=IconName::ExpandMore /></span>
                     </Link>
                 }.into_any()
             }}

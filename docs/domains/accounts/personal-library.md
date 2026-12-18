@@ -89,7 +89,7 @@ Screen #author — /@handle
   [hệ thiết kế](../../design-system/README.md). Đánh dấu Tài khoản khi ở các màn con.
   Lựa chọn hiện hành trong Cài đặt có dấu chọn và trạng thái truy cập. Giữ
   [Giao diện R1](../../design-system/appearance-preferences.md) theo phiên Active trên thiết bị,
-  gồm cỡ chữ 100% và 150%. Không tự đồng bộ tùy chọn này cùng lịch sử.
+  gồm cỡ chữ 100% và 125%. Không tự đồng bộ tùy chọn này cùng lịch sử.
 
 ## Interaction và phục hồi
 
@@ -149,4 +149,4 @@ không được chứa dữ liệu riêng. Không dựng đầu hồ sơ khi m�
 | --- | --- |
 | App, API và PostgreSQL | Mở A–P, mở lại A, thêm Q. Đầu danh sách là Q, A, P và không còn B. Đối chiếu trên thiết bị thứ hai. Kiểm tra ghi đồng thời, gửi lặp, thu hồi phiên, bài mất quyền và xóa tài khoản. |
 | Web và Reader | Kiểm tra chưa có địa chỉ, URL cũ của chủ và người khác, mở trực tiếp, SSR và hydration, lỗi từng mục, đổi phiên, bỏ lưu mất phản hồi, phân trang rồi Back. Đo request phần hồ sơ, không tải lại thông tin tác giả chỉ để duyệt danh sách riêng. |
-| Hình ảnh và thao tác | Chụp cùng dữ liệu ở 360 và 1280 CSS px, sáng và tối. Kiểm tra bố cục ở 100%, cỡ Lớn 150%, phóng to 200%, bàn phím và giảm chuyển động. Đối chiếu ảnh, Ấn, bút và trạng thái chọn. Ghi SHA, kịch bản, kết quả và khoảng trống. |
+| Hình ảnh và thao tác | Chụp cùng dữ liệu ở 360 và 1280 CSS px, sáng và tối. Kiểm tra bố cục ở 100%, cỡ Lớn 125%, phóng to 200%, bàn phím và giảm chuyển động. Đối chiếu ảnh, Ấn, bút và trạng thái chọn. Ghi SHA, kịch bản, kết quả và khoảng trống. |

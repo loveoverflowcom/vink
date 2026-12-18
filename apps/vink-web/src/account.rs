@@ -703,6 +703,7 @@ mod tests {
         let active = Standing::Active(CurrentAccount {
             moderation: None,
             notification_scope: None,
+            web_push_available: false,
             avatar: None,
             principal_id: "p".into(),
             display_name: "An Nhiên".into(),

@@ -23,6 +23,7 @@ impl From<auth_pb::CurrentAccount> for CurrentAccount {
             display_name: pb.display_name,
             avatar: pb.avatar.map(Into::into),
             notification_scope: pb.notification_scope,
+            web_push_available: pb.web_push_available,
         }
     }
 }

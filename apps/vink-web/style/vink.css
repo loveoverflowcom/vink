@@ -97,10 +97,10 @@ a {
   }
 }
 
-/* Tôi owns the appearance recipe on native RadioGroup. Lớn is 150% of the browser root size
- * (#413); the head bootstrap maps a stored pre-#413 `200` to `150` before this rule applies.
+/* Tôi owns the appearance recipe on native RadioGroup. Lớn is 125% of the browser root size;
+ * a stored `150` (#413) or pre-#413 `200` reads as Lớn and is rewritten as `125` on the next choice.
  * `data-text="200"` remains only for isolated 200% stress-test harnesses (`dom-override-geometry-only`). */
-:root[data-text="150"] { font-size: 150%; }
+:root[data-text="125"] { font-size: 125%; }
 :root[data-text="200"] { font-size: 200%; }
 
 .vk-appearance-region {
@@ -344,6 +344,40 @@ a {
   border-block-start: 1px solid var(--vk-outline-variant);
 }
 .vk-account-settings__session { display: grid; gap: var(--vk-space-2); min-inline-size: 0; }
+/* Cài đặt: one icon column at the inset and one text column after it. Section headings sit
+ * below the page title (UI section role), primary labels read at body size and supporting
+ * text at label size, so help never outweighs the setting it explains. */
+#page-account .vk-account-settings {
+  --vk-account-setting-inset: var(--vk-space-4);
+  --vk-account-setting-text: calc(var(--vk-space-4) + var(--vk-size-icon) + var(--vk-space-3));
+}
+#page-account .vk-account-settings .vk-ui-heading.vk-account-setting-row {
+  gap: var(--vk-space-3);
+  padding: var(--vk-space-1) var(--vk-account-setting-inset);
+  border: 0;
+  font: var(--vk-type-section-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-type-section-font);
+}
+#page-account .vk-account-settings__list > .vk-account-setting-row,
+#page-account .vk-account-setting-action > .vk-ui-button {
+  font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
+}
+#page-account .vk-account-setting-action > .vk-ui-button {
+  gap: var(--vk-space-3);
+  padding-inline: var(--vk-account-setting-inset);
+  border: 0;
+}
+#page-account .vk-appearance-region,
+#page-account .vk-notif-device {
+  padding-inline: var(--vk-account-setting-text) var(--vk-account-setting-inset);
+}
+#page-account .vk-appearance-row h4 {
+  color: var(--vk-on-surface);
+  font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
+}
+#page-account :is(.vk-notif-device__status, .vk-notif-device__guide) {
+  font-size: var(--vk-type-label-size);
+}
+
 .vk-account-setting { min-inline-size: 0; }
 .vk-account-setting-row,
 .vk-account-setting-action > .vk-ui-button {
@@ -2777,7 +2811,7 @@ html:has(.vk-discovery:not(.vk-discovery--tag), .vk-desk--index, .vk-me) { scrol
   pointer-events: auto;
 }
 @media (min-height: 480px) {
-  :root:not([data-text="150"]):not([data-text="200"]) .vk-explore__top {
+  :root:not([data-text="125"]):not([data-text="200"]) .vk-explore__top {
     --vk-ranking-search-visibility: visible;
     --vk-ranking-search-room: calc(var(--vk-size-hit-target) + var(--vk-space-3));
   }
@@ -2788,10 +2822,10 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 /* On a short enlarged-text Ranking viewport, the labeled mobile links follow
  * the content so the reading area does not sit between two persistent bars. */
 @media (width < 760px) and (max-height: 360px) {
-  :root:is([data-text="150"], [data-text="200"]) #shell[data-layout="auto"]:has(.vk-ranking-context) #bottom-navigation {
+  :root:is([data-text="125"], [data-text="200"]) #shell[data-layout="auto"]:has(.vk-ranking-context) #bottom-navigation {
     position: static;
   }
-  :root:is([data-text="150"], [data-text="200"]) #shell[data-layout="auto"]:has(.vk-ranking-context) > .vk-ui-scaffold__content {
+  :root:is([data-text="125"], [data-text="200"]) #shell[data-layout="auto"]:has(.vk-ranking-context) > .vk-ui-scaffold__content {
     --vk-ui-bar-height: 0px;
   }
 }
@@ -2802,7 +2836,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 }
 /* Desktop keeps the header in reach while reading; never on short viewports or at enlarged text. */
 @media (min-width: 760px) and (min-height: 480px) {
-  :root:not([data-text="150"]):not([data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top { position: sticky; top: 0; z-index: 4; }
+  :root:not([data-text="125"]):not([data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top { position: sticky; top: 0; z-index: 4; }
 }
 .vk-discovery .vk-public-search { flex: 0 1 328px; }
 .vk-discovery .vk-public-search > .vk-ui-field { margin: 0; }
@@ -3563,7 +3597,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   .vk-main:has(> .vk-reader-page) { padding-inline: 12px; }
   /* R4.2 (#404, #413): at enlarged text the title stays for assistive technology only, so the
    * icon actions and the logo share one row and the first work reaches the first screen. */
-  :root:is([data-text="150"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top > .vk-explore__heading {
+  :root:is([data-text="125"], [data-text="200"]) .vk-discovery:not(.vk-discovery--tag) > .vk-explore__top > .vk-explore__heading {
     position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
 }
@@ -4485,6 +4519,21 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   padding-inline: var(--vk-account-setting-inset, 0);
 }
 #device-push-recheck { justify-self: start; }
+/* The device switch trails its label like Giao diện's choices; the off track is a light tonal
+ * surface without the outline, and the label names the setting with no Bật/Tắt echo. */
+.vk-notif-device .vk-ui-choice__target {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  inline-size: 100%;
+  font: var(--vk-type-body-weight) var(--vk-type-body-size)/1.5 var(--vk-type-body-font);
+}
+#device-push-switch:not(:checked, :disabled) {
+  border-color: transparent;
+  background-color: var(--vk-surface);
+}
+#device-push-switch:not(:checked)::before {
+  background-color: var(--vk-on-surface-variant);
+}
 .vk-notif-device__status,
 .vk-notif-device__guide {
   margin: 0;

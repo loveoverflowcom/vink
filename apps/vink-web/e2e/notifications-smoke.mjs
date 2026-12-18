@@ -91,7 +91,8 @@ async function fixture(page) {
         return;
       }
     } else if (path === '/api/v1/auth/session/account') {
-      response = scope ? [200, { principal_id: sessionId[scope], display_name: `Bút danh ${scope}`, notification_scope: state.scopeAllowed ? scope : null }]
+      response = scope ? [200, { principal_id: sessionId[scope], display_name: `Bút danh ${scope}`, notification_scope: state.scopeAllowed ? scope : null,
+        web_push_available: true }]
         : [401, { error: { code: 'unauthenticated' } }];
     } else if (path.startsWith(`${push.path}/`)) {
       const answer = push.answer(path, request, expectScope === scope ? scope : null, headers(request, 'origin'));

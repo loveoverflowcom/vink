@@ -2998,6 +2998,7 @@ mod tests {
             principal_id: "reader".into(),
             display_name: "Lan".into(),
             notification_scope: None,
+            web_push_available: false,
         });
         for enabled in [false, true] {
             for standing in [Standing::Unknown, Standing::Anonymous, member.clone()] {

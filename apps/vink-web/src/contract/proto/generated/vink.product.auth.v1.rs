@@ -21,6 +21,10 @@ pub struct CurrentAccount {
     pub avatar: ::core::option::Option<super::super::common::v1::AvatarRef>,
     #[prost(string, optional, tag = "5")]
     pub notification_scope: ::core::option::Option<::prost::alloc::string::String>,
+    /// The App admits this member to Web Push in this environment, canary cohort included.
+    /// false also when the App runs without Web Push; Web then hides the device switch.
+    #[prost(bool, tag = "6")]
+    pub web_push_available: bool,
 }
 /// Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode
 /// must finish Stage 3 account setup (username + password) with a 30-minute registration session.

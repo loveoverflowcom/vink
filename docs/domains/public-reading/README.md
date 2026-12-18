@@ -29,4 +29,4 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Đ
 ### UX-01 · Đọc dài trên desktop/mobile, M3 nhất quán
 
 - **Ưu tiên** — Must — Pilot
-- **Nghiệm thu** — Giữ thơ/đoạn; không vỡ layout ở màn hẹp mục tiêu và khi tăng cỡ chữ; keyboard focus, screen-reader labels, tương phản sáng/tối được kiểm; public reader có nội dung HTML từ server. **#413 và #576 (26/11/2026).** Chỉ thành viên Active đã xác nhận chỉnh Giao diện trong Cài đặt tại `/toi`, với hai cỡ chữ `Mặc định` (100%) và `Lớn` (150%). Khi chưa có xác nhận Active, Web theo màu hệ thống, chữ 100% và rail theo ngữ cảnh. Giữ phóng chữ/trợ năng tới 200% của trình duyệt và kiểm hình học
+- **Nghiệm thu** — Giữ thơ/đoạn; không vỡ layout ở màn hẹp mục tiêu và khi tăng cỡ chữ; keyboard focus, screen-reader labels, tương phản sáng/tối được kiểm; public reader có nội dung HTML từ server. **#413 và #576 (26/11/2026).** Chỉ thành viên Active đã xác nhận chỉnh Giao diện trong Cài đặt tại `/toi`, với hai cỡ chữ `Mặc định` (100%) và `Lớn` (125%). Khi chưa có xác nhận Active, Web theo màu hệ thống, chữ 100% và rail theo ngữ cảnh. Giữ phóng chữ/trợ năng tới 200% của trình duyệt và kiểm hình học

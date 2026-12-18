@@ -196,7 +196,7 @@ Auth R3.1 [#559](https://github.com/loveoverflowcom/vink/issues/559) dùng
 với App, Identity và PostgreSQL scratch. Các scenario kiểm Reader (nhận xét, Lưu) và `/toi`,
 hình học, tương phản, đổi mode bằng bàn phím không gửi request Auth, đăng ký, mã email,
 bút danh, focus và phản hồi lỗi. Dùng `--capture full` để đối chiếu ảnh. Ma trận khách
-dùng cỡ chữ mặc định 100%, fixture cho CSS 150% của Product và stress cỡ chữ gốc 200% riêng.
+dùng cỡ chữ mặc định 100%, fixture cho CSS 125% của Product và stress cỡ chữ gốc 200% riêng.
 [LayoutSpec](password-authentication-design.md) dẫn tới preview đã duyệt.
 
 Nguồn của nhóm hành động là `GuestAuth` và [Button](../../../packages/ui-system/leptos/src/action.rs).
