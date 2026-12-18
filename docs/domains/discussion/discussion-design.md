@@ -179,7 +179,7 @@ Delta [#328](https://github.com/loveoverflowcom/vink/issues/328) ngày 26/11/202
     - Đích không còn hiển thị: khối cảnh báo `--vk-warning-container` (`"Bình luận được trả lời không còn hiển thị"`, `"Sao chép nháp"` dùng `navigator.clipboard.writeText`, `"Chọn bình luận khác"` Filled), không suy `"đã xóa"`.
     - Vùng biên nhận / từ chối: `CommittedPending` (hổ phách `--vk-warning-container`), `Uncertain` (xanh `--vk-info-container` + `"Kiểm tra lần gửi"` Filled + lý do khóa `Gửi` qua `aria-describedby`), `Refused` (đỏ `--vk-error-container`), `SignInAvailable` và `SignInClosed` (cùng nút Gửi, kể cả khi nháp trống. Auth chỉ mở sau khi kích hoạt, rồi hiển thị form hoặc lý do gate đóng), `Closed` (notice khóa ngắn theo `viewer_is_author`; ẩn ô soạn và hành động Trả lời; biên nhận hoặc lần gửi chưa rõ vẫn độc lập, nháp thật có thể sao chép).
     - Chân ô soạn có đúng một nút `Gửi`. Sau khi máy chủ nhận bài chờ duyệt, vùng biên nhận hiện “Chờ duyệt · Chưa công khai”. Nút Gửi dùng `SendEmphasis::Tonal` khi trống, `Filled` khi có chữ; chặn kích hoạt khi toàn khoảng trắng hoặc đang composition; khi `Sending`, `.vk-ui-button__status` `LoadingIndicator` thay chỗ icon `send` tại vị trí leading để không nhảy bề rộng.
-  - **`#own-comments` (“Bạn đã gửi”)** có tiêu đề và “Chỉ bạn thấy trước khi được duyệt”. Chip Pending, Rejected, ApprovedOffPage và Unavailable giữ nghĩa R4. ApprovedOffPage cho biết bình luận đã duyệt nằm ngoài phần công khai đang tải. Chỉ hiện “Gỡ” khi máy chủ cấp quyền. Lỗi đọc riêng hoặc lỗi xác nhận quyền tạm thời có một “Thử lại” tại vùng này.
+  - **`#own-comments` (“Nhận xét của bạn”, [VDR-DISCUSSION-R4@r2](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) `PENDING`)** mặc định thu gọn thành một hàng có tóm tắt theo trạng thái, số lượng và dòng “Chỉ hiển thị với bạn cho đến khi được duyệt”. Danh sách chỉ giữ Pending và Rejected (lý do chỉ người viết thấy); nhận xét đã duyệt thuộc danh sách công khai kể cả khi ở trang chưa tải, nhận xét đã gỡ không còn hiện. Chỉ hiện “Gỡ” khi máy chủ cấp quyền. Lỗi đọc riêng hoặc lỗi xác nhận quyền tạm thời có một “Thử lại” tại vùng này, hiện cả khi thu gọn.
   - **`.vk-discussion-remove` (`OwnRemoveAction`)**: khi mở xác nhận, chuyển thành khung cảnh báo viền `2px solid var(--vk-error)` tại chỗ với `"Gỡ nhận xét này? Sau khi gỡ, bạn không thể khôi phục."`, `"Giữ lại"` (nhận focus) và `"Gỡ"` (`ButtonVariant::Danger`), không thêm modal hay toast hoàn tác.
   - **Đọc / Skeleton / Lỗi / Phân trang**:
     - Skeleton tĩnh (`use_loading_gate`: trễ `300 ms`, hiện tối thiểu `500 ms`; không dùng pulse/shimmer, không mang class `.vk-discussion-comment`) + `role="status"` cho screen reader.
@@ -327,10 +327,13 @@ premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự
     .vk-discussion-delivery-slot · khi closed có nhãn “Lần gửi trước”
       .vk-discussion-delivery[data-layout=chip] Pending/Approved/Removed (bo 8px)
       .vk-discussion-delivery[data-layout=block] Uncertain/Refused/Rejected/SessionChanged (bo 20px, hành động)
-  #own-comments · h3 “Bạn đã gửi” + VisibilityOff “Chỉ bạn thấy trước khi được duyệt.” cùng hàng
-    .vk-discussion-own-card surface-container bo 20px · chip R4 · thân · lý do Rejected · Gỡ (can_remove)
-    nhãn vị trí chỉ cho phản hồi
-  .vk-discussion-public-head h3 “Công khai” · chỉ khi có tầng riêng (Bạn đã gửi hoặc phục hồi gốc khi đóng)
+  #own-comments · h3 chứa nút thu gọn “Nhận xét của bạn (N chờ duyệt)” + số lượng + chevron,
+    dòng LockOutline “Chỉ hiển thị với bạn cho đến khi được duyệt” (VDR-DISCUSSION-R4@r2, PENDING)
+    #own-comments-list (mặc định ẩn) · chỉ pending và rejected
+    .vk-discussion-own-card surface-container-low viền outline-variant bo 16px, padding 16, cách 12
+      thời điểm · trạng thái (chữ màu tone) + Gỡ thùng rác · thân · lý do Rejected · xác nhận gỡ
+    nhãn vị trí chỉ cho phản hồi · cuối danh sách “Nhận xét sẽ hiển thị công khai sau khi được duyệt.”
+  .vk-discussion-public-head h3 “Công khai” · chỉ khi có tầng riêng (Nhận xét của bạn hoặc phục hồi gốc khi đóng)
   EmptyState compact / #root-list / #root-pagination như R5, #616
   .vk-discussion-recovered · nhánh ngoài trang: thẻ surface-container + tiêu đề “Bản trả lời được giữ lại”
   .vk-discussion-fixture-note · chân vùng, chỉ với định danh thử cục bộ

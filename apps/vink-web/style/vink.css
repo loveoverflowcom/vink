@@ -913,22 +913,13 @@ a {
 .vk-discussion-reply-composer[hidden] { display: none; }
 .vk-discussion-reply-composer > .vk-ui-action { justify-self: start; }
 
-/* Keep delivery display and background in the legacy layer with its [hidden]
-   selector, the tone rules and the own-card surface override. */
-.vk-discussion-delivery { display: grid; background: var(--vk-surface-container); }
-.vk-discussion-delivery[hidden], .vk-discussion-delivery-slot[hidden] { display: none; }
-/* #808: an unknown or adverse outcome stays a block with its action; a settled receipt is a chip
- * beside its composer or recovery card, labelled “Lần gửi trước” while comments are closed. */
-.vk-discussion-delivery[data-layout="block"] { flex: 1 1 100%; padding: 14px 16px; border-radius: var(--vk-radius-lg); }
-.vk-discussion-delivery[data-layout="chip"] {
-  max-inline-size: 100%;
-  padding: 4px 10px 4px 8px;
-  border-radius: var(--vk-radius-sm);
-  font-size: var(--vk-type-caption-size);
-  line-height: var(--vk-type-caption-line-height);
+.vk-discussion-delivery {
+  display: grid;
+  flex: 1 1 100%;
+  padding: 14px 16px;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container);
 }
-.vk-discussion-delivery[data-layout="chip"] .vk-discussion-delivery__head { gap: 6px; align-items: center; }
-.vk-discussion-delivery[data-layout="chip"] .vk-discussion-delivery__head > .vk-ui-icon { margin-block-start: 0; }
 .vk-discussion-delivery__context { font-size: var(--vk-type-caption-size); color: var(--vk-on-surface-variant); }
 .vk-discussion-delivery > p { margin: 0; overflow-wrap: anywhere; }
 .vk-discussion-delivery__head { font-weight: var(--vk-type-section-weight); }
@@ -942,27 +933,36 @@ a {
 /* Let private Markdown bodies and their moderation actions reflow at narrow Reader widths. */
 .vk-discussion-recovered, .vk-discussion-own-card { grid-template-columns: minmax(0, 1fr); }
 .vk-discussion-own-card > *, .vk-discussion-own-chip { min-inline-size: 0; max-inline-size: 100%; }
-.vk-discussion-own-card { background: var(--vk-surface-container); color: var(--vk-on-surface); }
-/* #808 A: “Bạn đã gửi” and “Công khai” are sibling sections, set apart by space, not rules. */
-.vk-discussion-own, .vk-discussion-public-head { margin-block-start: var(--vk-space-4); }
-.vk-discussion-own-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--vk-space-1) var(--vk-space-3);
+/* VDR-DISCUSSION-R4@r2 (PENDING): “Nhận xét của bạn” — one folded row, then outlined cards. */
+.vk-discussion-own-card {
+  padding: 16px;
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: 16px;
+  background: var(--vk-surface-container-low);
+  color: var(--vk-on-surface);
 }
-.vk-discussion-own-head .vk-ui-heading,
-.vk-discussion-public-head .vk-ui-heading,
-.vk-discussion-own-head p { margin: 0; }
+/* #808 A: “Nhận xét của bạn” and “Công khai” are sibling sections, set apart by space, not rules. */
+.vk-discussion-own, .vk-discussion-public-head { margin-block-start: var(--vk-space-4); }
+.vk-discussion-own-head { display: flex; min-inline-size: 0; }
+.vk-discussion-own-head > .vk-ui-heading { flex: 1 1 100%; min-inline-size: 0; margin: 0; }
+.vk-discussion-public-head .vk-ui-heading { margin: 0; }
 /* Section headings sit one step under the Literata “Nhận xét” title, in the UI face. */
-.vk-discussion-own-head .vk-ui-heading,
 .vk-discussion-public-head .vk-ui-heading {
   font-size: var(--vk-type-body-size);
   line-height: var(--vk-type-body-line-height);
   font-weight: var(--vk-type-section-weight);
   color: var(--vk-on-surface);
 }
-/* The writer's list folds to one row: label, count, per-status summary and a chevron. */
+.vk-discussion-own-head :is(.vk-ui-action, .vk-ui-button, .vk-ui-button__label) {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.vk-discussion-own-head .vk-ui-button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--vk-radius-sm);
+  text-align: start;
+}
 .vk-discussion-own-toggle {
   display: flex;
   align-items: center;
@@ -970,65 +970,81 @@ a {
   inline-size: 100%;
   min-block-size: 48px;
   box-sizing: border-box;
-  padding: 8px 12px 8px 16px;
+  padding: 8px 0;
   border: 0;
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-surface-container);
+  border-block-start: 1px solid var(--vk-outline-variant);
+  background: none;
   color: var(--vk-on-surface);
   font: inherit;
   text-align: start;
   cursor: pointer;
 }
-.vk-discussion-own-toggle:hover { background: var(--vk-surface-container-high); }
-.vk-discussion-own-toggle:focus-visible { outline: 2px solid var(--vk-primary); outline-offset: 2px; }
+.vk-discussion-own-toggle__text { display: grid; gap: 4px; flex: 1 1 auto; min-inline-size: 0; }
+.vk-discussion-own-toggle__title { font-size: var(--vk-type-label-size); line-height: var(--vk-type-label-line-height); overflow-wrap: anywhere; }
+.vk-discussion-own-toggle__label { font-weight: 600; }
+.vk-discussion-own-toggle__summary { font-weight: normal; color: var(--vk-on-surface-variant); }
+.vk-discussion-own-toggle__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  font-weight: normal;
+  color: var(--vk-on-surface-variant);
+}
+.vk-discussion-own-toggle__note > .vk-ui-icon,
+.vk-discussion-own-toggle > .vk-ui-icon { flex-shrink: 0; color: var(--vk-on-surface-variant); }
 .vk-discussion-own-toggle__count {
-  min-inline-size: 24px;
+  flex-shrink: 0;
+  min-inline-size: 28px;
   padding: 0 8px;
   box-sizing: border-box;
   border-radius: var(--vk-radius-full);
   background: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
   font-size: var(--vk-type-caption-size);
-  line-height: 22px;
+  font-weight: 600;
+  line-height: 24px;
   text-align: center;
 }
-.vk-discussion-own-toggle__summary {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  font-size: var(--vk-type-caption-size);
-  font-weight: normal;
-  color: var(--vk-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vk-discussion-own-toggle > .vk-ui-icon { flex-shrink: 0; color: var(--vk-on-surface-variant); }
 .vk-discussion-own[data-open="true"] .vk-discussion-own-toggle > .vk-ui-icon { transform: rotate(180deg); }
 /* Display lives here, not in a Tailwind utility, so the `hidden` attribute still folds it. */
-.vk-discussion-own-list { display: grid; gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-discussion-own-list { display: grid; gap: 12px; min-inline-size: 0; }
 .vk-discussion-own-list[hidden] { display: none; }
-.vk-discussion-own-head > .vk-ui-heading { flex: 1 1 100%; min-inline-size: 0; }
-.vk-discussion-own-list > .vk-discussion-own-head__note { margin: 0; }
-.vk-discussion-own-head__note {
+.vk-discussion-own-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-1) var(--vk-space-2);
+  min-inline-size: 0;
+}
+.vk-discussion-own-card__meta .vk-ui-button { margin-block: -8px; margin-inline-end: -8px; }
+.vk-discussion-own-card__place { margin: 0; font-size: var(--vk-type-caption-size); }
+.vk-discussion .vk-discussion-own-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-inline-size: 0;
-  font-size: var(--vk-type-caption-size);
-  line-height: var(--vk-type-caption-line-height);
-  color: var(--vk-on-surface-variant);
-  overflow-wrap: anywhere;
-}
-.vk-discussion-own-head__note > .vk-ui-icon { flex-shrink: 0; }
-.vk-discussion-own-card__meta > .vk-muted { margin: 0; font-size: var(--vk-type-caption-size); }
-.vk-discussion-own-chip {
-  display: inline-flex;
+  margin: 0;
+  background: none;
   font-size: var(--vk-type-caption-size);
   font-weight: var(--vk-type-label-weight);
 }
+.vk-discussion .vk-discussion-own-chip[data-tone="waiting"] { color: var(--vk-on-surface-variant); }
+.vk-discussion .vk-discussion-own-chip[data-tone="adverse"] { color: var(--vk-error); }
 .vk-discussion-own-rejection { font-size: var(--vk-type-caption-size); }
 .vk-discussion-own-rejection__label { display: block; font-weight: var(--vk-type-section-weight); margin-block-end: 2px; }
 .vk-discussion-own-rejection p { margin: 0; overflow-wrap: anywhere; }
+.vk-discussion-own-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  color: var(--vk-on-surface-variant);
+}
+.vk-discussion-own-foot > .vk-ui-icon { flex-shrink: 0; }
 
 .vk-discussion-reply-kept {
   display: inline-flex;

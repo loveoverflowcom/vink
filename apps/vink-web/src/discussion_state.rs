@@ -46,9 +46,19 @@ impl Draft {
         !self.body.is_empty() || !matches!(self.delivery, Delivery::Editing)
     }
 
-    /// `holds_work`, or a receipt the writer has not seen settle yet.
+    /// A stored result belongs in the private or public list. Keep only notices
+    /// that require attention beside the composer, including an uncertain send.
+    pub fn send_notice(&self) -> Option<&Receipt> {
+        match self.receipt.as_ref()? {
+            notice @ (Receipt::Uncertain | Receipt::Refused(_) | Receipt::SessionChanged) => {
+                Some(notice)
+            }
+            Receipt::Pending | Receipt::Rejected | Receipt::Approved | Receipt::Removed => None,
+        }
+    }
+
     pub fn needs_recovery(&self) -> bool {
-        self.holds_work() || self.receipt.is_some()
+        self.holds_work() || self.send_notice().is_some()
     }
 }
 
@@ -60,7 +70,7 @@ pub enum Receipt {
     Pending,
     /// Stored and already public; the loaded public list may not show it yet.
     Approved,
-    /// Stored and not approved; the reason is only the writer's, in “Bạn đã gửi”.
+    /// Stored and not approved; the reason is only the writer's.
     Rejected,
     /// Stored, then no longer shown.
     Removed,
@@ -109,14 +119,14 @@ impl Receipt {
         match self {
             Self::Pending => "Chờ duyệt · Chưa công khai",
             Self::Approved => "Lần gửi này đã được duyệt.",
-            Self::Rejected => "Lần gửi này không được duyệt. Xem chi tiết trong mục Bạn đã gửi.",
+            Self::Rejected => "Lần gửi này không được duyệt.",
             Self::Removed => "Nhận xét của lần gửi này không còn hiển thị.",
             Self::Uncertain => {
                 "Chưa rõ máy chủ đã nhận hay chưa. Đối soát dùng lại đúng nội dung và mã của lần gửi trước; chữ mới vẫn được giữ."
             }
             Self::Refused(error) => error_message(error),
             Self::SessionChanged => {
-                "Phiên đăng nhập đã thay đổi trước khi lần gửi trước được xác nhận. Kiểm tra mục Bạn đã gửi trước khi gửi lại. Chữ vẫn được giữ."
+                "Phiên đăng nhập đã thay đổi trước khi lần gửi trước được xác nhận. Kiểm tra nhận xét đã gửi trước khi gửi lại. Chữ vẫn được giữ."
             }
         }
     }

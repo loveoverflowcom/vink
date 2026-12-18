@@ -70,9 +70,11 @@ Kế thừa Reader/R3.1 và Pen Flight, không đổi shared presentation.
 ```text
 #feedback-region
   #comments-mode / #root-composer — giữ native field, focus và receipt hiện hữu
-  #own-comments — heading “Bạn đã gửi” (đổi từ “Nhận xét của bạn” theo R4 #360), làm mới và lỗi riêng
-    [data-own-comment] — status → nhãn ngữ cảnh trung tính → body → lý do nếu rejected
-      Gỡ nhận xét của tôi — chỉ capability server còn được xác nhận
+  #own-comments — heading “Nhận xét của bạn” (VDR-DISCUSSION-R4@r2, PENDING), làm mới và lỗi riêng
+    #own-comments-toggle — một hàng thu gọn: tên, tóm tắt theo trạng thái, số lượng, chevron
+    #own-comments-list[hidden] — chỉ mục pending và rejected; approved thuộc danh sách công khai
+    [data-own-comment] — thời điểm · trạng thái + Gỡ → nhãn ngữ cảnh → body → lý do nếu rejected
+      Gỡ (thùng rác; tên “Gỡ nhận xét của tôi”) — chỉ capability server còn được xác nhận
     #own-comments-more — cursor own độc lập
   #root-list / #root-pagination — chỉ projection công khai
 ```
