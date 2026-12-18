@@ -125,7 +125,10 @@ struct Origin {
 /// fresh entry and any source `keep` rejects; only then may a caller fall back to a push.
 pub(crate) fn push_origin(keep: impl Fn(&str) -> bool) -> Option<String> {
     let path = window().location().pathname().ok()?;
-    let usable = |href: &str| href.starts_with('/') && !href.starts_with("//") && keep(href);
+    let usable = |href: &str| {
+        href.strip_prefix('/')
+            .is_some_and(|rest| !rest.starts_with(['/', '\\']) && keep(href))
+    };
     if let Some(origin) = read::<Origin>(ORIGIN).filter(|o| o.path == path) {
         return usable(&origin.href).then_some(origin.href);
     }

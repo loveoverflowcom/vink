@@ -1084,12 +1084,12 @@
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/list.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__handle .vk-saved-byline__text .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__event .vk-saved-row__event-label .vk-saved-row__meta .vk-saved-row__neutral .vk-saved-skeleton"
+        "families": "#saved-snack #saved-tail .vk-saved-byline .vk-saved-byline__name .vk-saved-card .vk-saved-list .vk-saved-row__action .vk-saved-row__body .vk-saved-row__error .vk-saved-row__fact .vk-saved-row__meta .vk-saved-row__neutral .vk-saved-skeleton"
       },
       {
         "owner": "apps/vink-web/src/pages/saved_profile/browser/preview.rs",
         "reason": "Lưới tác phẩm đã lưu, cuộn ngang và thông báo thao tác.",
-        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-empty .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
+        "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-empty .vk-library-eyebrow .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
       },
       {
         "owner": "apps/vink-web/src/pages/draft_read.rs",

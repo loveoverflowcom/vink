@@ -352,7 +352,7 @@ async function geometry(page, check) {
           // Option A (#1117 follow-up): the title over one meta line of author, form and the
           // publication time; the stretched title link makes the whole card the target.
           return {fits:document.scrollingElement.scrollWidth <= innerWidth + 1 && b.right <= innerWidth + 1,
-            sizing:card.height >= 47.5 && a.closest('.vk-saved-card') && Math.abs(b.height - 48) < 0.5 && Math.abs(b.width - 48) < 0.5,
+            sizing:card.height >= 47.5 && a.width > 0 && Math.abs(b.height - 48) < 0.5 && Math.abs(b.width - 48) < 0.5,
             avatar:author.querySelector('.vk-ui-avatar').getBoundingClientRect().width <= 36,
             groupGap:row.getBoundingClientRect().top - modes.bottom,
             readingOrder:title.getBoundingClientRect().bottom <= authorBox.top + 1 && timeBox.top >= title.getBoundingClientRect().bottom - 1,

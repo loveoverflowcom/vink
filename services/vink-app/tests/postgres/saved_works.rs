@@ -306,7 +306,21 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     )
     .await
     .unwrap();
-    assert_eq!(page(&app, OWNER, None).await["items"][0], original);
+    // Republishing the same revision renews its publication time only.
+    let mut republished = original.clone();
+    let published: OffsetDateTime =
+        sqlx::query_scalar("SELECT published_at FROM publications WHERE work_id = $1")
+            .bind(WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    republished["published_at"] = json!(
+        published
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    );
+    assert_ne!(republished["published_at"], original["published_at"]);
+    assert_eq!(page(&app, OWNER, None).await["items"][0], republished);
 
     // An imported legacy terminal row and its saved relation remain unavailable.
     let legacy = Uuid::new_v4();
@@ -326,7 +340,7 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     .unwrap();
     sqlx::query("INSERT INTO saved_works (principal_id, work_id, generation, saved_at) VALUES ($1, $2, 2, now())")
         .bind(OWNER).bind(legacy).execute(&pool).await.unwrap();
-    assert_eq!(page(&app, OWNER, None).await["items"], json!([original]));
+    assert_eq!(page(&app, OWNER, None).await["items"], json!([republished]));
     assert_eq!(
         request(&app, "GET", &format!("{LIST}/{legacy}"), Some(OWNER), &[])
             .await
@@ -356,7 +370,7 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     assert_eq!(restored["title"], "Bản công khai mới");
     assert_eq!(restored["saved_at"], original["saved_at"]);
     assert_ne!(
-        restored["published_at"], original["published_at"],
+        restored["published_at"], republished["published_at"],
         "the date follows the newly served publication"
     );
     let mut tx = pool.begin().await.unwrap();
