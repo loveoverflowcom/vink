@@ -885,6 +885,8 @@ export function buildNavInspectionScript(containerSelector = '.vk-ui-bottom-nav'
         wordsIntact,
         labelScrollWidth: labelEl.scrollWidth,
         labelClientWidth: labelEl.clientWidth,
+        // A one-line label that ends in an ellipsis (the member's name) is truncated by design.
+        labelTruncates: labelStyle.textOverflow === 'ellipsis' && labelStyle.whiteSpace === 'nowrap' && lineCount <= 1,
         labelFont: labelStyle.font,
         labelFontFamily: labelStyle.fontFamily,
         labelFontSize: labelStyle.fontSize,
@@ -956,7 +958,7 @@ export function evaluateNavAlignment(
     if (item.wordsIntact === false) {
       reasons.push(`nav label ${JSON.stringify(item.labelText)} broke a Vietnamese word mid-word`);
     }
-    if (Number.isFinite(item.labelScrollWidth) && Number.isFinite(item.labelClientWidth) && item.labelScrollWidth > item.labelClientWidth + 1) {
+    if (!item.labelTruncates && Number.isFinite(item.labelScrollWidth) && Number.isFinite(item.labelClientWidth) && item.labelScrollWidth > item.labelClientWidth + 1) {
       reasons.push(`nav label ${JSON.stringify(item.labelText)} overflows horizontally (${item.labelScrollWidth} > ${item.labelClientWidth})`);
     }
   }

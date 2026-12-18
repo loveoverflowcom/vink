@@ -290,16 +290,18 @@ pub(super) fn DeleteWorkDialog(
                             _ => ActionState::Enabled,
                         }))
                         on_press=move |_| deletion.proceed(on_deleted)>
+                            // Sending keeps the label; the reserved spinner shows progress.
                             {move || deletion.phase.with(|phase| match phase {
                                 Phase::Uncertain(_) | Phase::ReadAgain(_) => "Kiểm tra lại",
-                                Phase::Sending => "Đang xóa…",
                                 _ => "Xóa bài viết",
                             })}
                     </Button>
                 </Show>
             }
             attr:data-testid="delete-work-dialog">
-            <p role="status" class="wrap-anywhere empty:hidden" data-testid="delete-work-status">
+            // While sending, the spinner is the visible feedback; the status stays for assistive tech.
+            <p role="status" data-testid="delete-work-status"
+                class=move || if deletion.sending() { "vk-ui-visually-hidden" } else { "wrap-anywhere empty:hidden" }>
                 {move || deletion.phase.with(|phase| match phase {
                     Phase::Reading => "Đang đọc trạng thái bài viết…",
                     Phase::Ready(_) => "",

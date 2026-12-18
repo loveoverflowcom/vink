@@ -15,6 +15,13 @@ Thanh dưới · nền phẳng, có safe area
     Nhãn · hàng riêng, xuống tối đa hai dòng trong ma trận
 ```
 
+Khi phiên đã xác nhận, đích Tài khoản hiện bút danh của thành viên thay cho nhãn chung,
+cả ở thanh dưới lẫn rail mở rộng. Tên dài giữ một dòng và kết thúc bằng dấu ba chấm, nên
+không làm rail rộng ra hay làm thanh dưới cao lệch. Tên truy cập của liên kết là
+“‹bút danh›, Tài khoản”, chứa đúng phần chữ đang thấy. Rail thu gọn vẫn chỉ hiện avatar.
+Khách và lúc chưa rõ phiên giữ nhãn Tài khoản hoặc Đăng nhập. Đây là đề xuất triển khai,
+chưa có thiết kế duyệt.
+
 Baseline `f581f87a106d6e39a603a27c0faaed1338598f5f` tô cả liên kết đang chọn. Chọn
 wrapper trong [NavItem](../../packages/ui-system/leptos/src/navigation.rs) để dùng cùng
 một vùng căn giữa cho SVG và avatar. [CSS dùng chung](../../packages/ui-system/leptos/style/vink-ui.css)

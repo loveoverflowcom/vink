@@ -237,8 +237,20 @@ async function quietListSurfaces(page, selector, scenario) {
 const publicBottomRoutes = ['/', '/desk', '/me'];
 const eligibleBottomRoutes = ['/', '/desk', '/notifications', '/me'];
 
+// A signed-in account destination shows the member's own name (from the private session read)
+// and keeps "Tài khoản" in its accessible name. Guests keep the generic label.
+async function memberName(page) {
+  return page.eval(`fetch('/api/v1/auth/session/account', { credentials: 'same-origin' })
+    .then(response => response.ok ? response.json() : null).then(body => body?.display_name?.trim() || null).catch(() => null)`);
+}
+async function accountExpectation(page, label) {
+  const signedIn = await page.eval(`!!document.querySelector('a[href="/me"] .vk-nav-account-avatar')`);
+  const name = signedIn && await memberName(page);
+  return name ? { visible: name, name: `${name}, Tài khoản` } : { visible: label, name: label };
+}
+
 async function bottomNavigationGeometry(page, scenario, accountLabel = 'Tài khoản', routes = publicBottomRoutes) {
-  const labels = { '/': 'Khám phá', '/desk': 'Bàn viết', '/notifications': 'Thông báo', '/me': accountLabel };
+  const labels = { '/': 'Khám phá', '/desk': 'Bàn viết', '/notifications': 'Thông báo', '/me': (await accountExpectation(page, accountLabel)).visible };
   if (!await page.eval(`document.querySelector('.vk-ui-bottom-nav').getClientRects().length > 0`)) return;
   const hydrated = await page.eval(`document.documentElement.dataset.hydrated === 'true'`);
   if (hydrated) {
@@ -255,10 +267,13 @@ async function bottomNavigationGeometry(page, scenario, accountLabel = 'Tài kho
       const l = label.getBoundingClientRect(), range = document.createRange();
       range.selectNodeContents(label);
       const lineHeight = parseFloat(getComputedStyle(label).lineHeight);
+      const ls = getComputedStyle(label);
+      const truncates = ls.textOverflow === 'ellipsis' && ls.whiteSpace === 'nowrap' && l.height <= lineHeight + 1 &&
+        l.left >= r.left - 1 && l.right <= r.right + 1;
       const fits = r.width >= 44 && r.height >= 44 && r.left >= b.left && r.right <= b.right + 1 &&
-        r.top >= b.top && r.bottom <= b.bottom && label.scrollWidth <= label.clientWidth + 1 &&
+        r.top >= b.top && r.bottom <= b.bottom && (truncates || label.scrollWidth <= label.clientWidth + 1) &&
         l.height <= lineHeight * 2 + 1 &&
-        [...range.getClientRects()].every(t => t.left >= r.left - 1 && t.right <= r.right + 1 && t.top >= r.top && t.bottom <= r.bottom);
+        (truncates || [...range.getClientRects()].every(t => t.left >= r.left - 1 && t.right <= r.right + 1 && t.top >= r.top && t.bottom <= r.bottom));
       return { href: a.getAttribute('href'), label: label.textContent, fits, width: r.width, lines: l.height / lineHeight };
     });
   })()`);
@@ -280,7 +295,7 @@ async function bottomNavigationAlignment(page, scenario, accountLabel = 'Tài kh
   const routePath = await page.eval(`location.pathname`);
   const toiAxEval = evaluateAccessibleElement(toiAx, {
     role: 'link',
-    name: accountLabel,
+    name: (await accountExpectation(page, accountLabel)).name,
     excludeSubstrings: ['TT', '•'],
     ariaCurrent:
       routePath === '/me' ||
@@ -584,6 +599,7 @@ async function bottomNavigationRegression(page) {
     check(!badNavEval.ok && badNavEval.reasons.some(r => r.includes('firstLineY')), 'negative control: browser oracle rejects misaligned nav first line');
     await page.eval(`(() => {
       const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
+      window.__meAccessibleName = link.getAttribute('aria-label');
       link.removeAttribute('aria-label');
       const av = link.querySelector('.vk-nav-account-avatar');
       av.removeAttribute('aria-hidden');
@@ -597,7 +613,7 @@ async function bottomNavigationRegression(page) {
   } finally {
     await page.eval(`(() => {
       const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
-      link.setAttribute('aria-label', 'Tài khoản');
+      link.setAttribute('aria-label', window.__meAccessibleName ?? 'Tài khoản');
       link.querySelector('.vk-ui-nav-item__label').style.paddingTop = '';
       const av = document.querySelector('.vk-ui-bottom-nav a[href="/me"] .vk-nav-account-avatar');
       if (av) {
@@ -2589,10 +2605,14 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
     return { width: rect?.width, height: rect?.height,
       radius: avatar && parseFloat(getComputedStyle(avatar).borderTopLeftRadius),
       label: label.textContent, labelVisible: label.getClientRects().length > 0,
+      oneLine: label.getClientRects().length > 0 && label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight) + 1 &&
+        label.getBoundingClientRect().right <= link.getBoundingClientRect().right + 1,
       href: link.getAttribute('href') };
   })()`);
+  const expected = await accountExpectation(page, 'Tài khoản');
   check(account.width === 32 && account.height === 32 && account.radius >= 16 &&
-    account.label === 'Tài khoản' && account.labelVisible === labelVisible && account.href === '/me',
+    account.label === expected.visible && account.labelVisible === labelVisible && account.href === '/me' &&
+    (!labelVisible || account.oneLine),
   `${scenario}: 32px circular account avatar and expected /me label (${JSON.stringify(account)})`);
 }
 
@@ -2665,12 +2685,12 @@ async function railReview(page) {
       (await page.eval(`!document.querySelector('#profile-trigger, #navigation .vk-ui-nav-utility')`)),
       `${name}: #navigation renders only the three destination links with no Giao diện utility`);
     const baseLabel = railNav.items[0];
-    check(railNav.items.every(item => item.wordsIntact && item.lineCount <= 2 && item.labelScrollWidth <= item.labelClientWidth + 1 &&
+    check(railNav.items.every(item => item.wordsIntact && item.lineCount <= 2 && (item.labelTruncates || item.labelScrollWidth <= item.labelClientWidth + 1) &&
       item.labelFont === baseLabel?.labelFont && item.labelLineHeight === baseLabel?.labelLineHeight),
       `${name}: rail nav labels keep Vietnamese words intact, consistent font, and <= 2 lines`);
     const axProfile = await collectElementAccessibility(page, RAIL_ME);
-    const axProfileEval = evaluateAccessibleElement(axProfile, { role: 'link', name: 'Tài khoản', excludeSubstrings: ['TT', '•'] });
-    check(axProfileEval.ok, `${name}: account link AX exposes 'Tài khoản' without decorative badges (${axProfileEval.reasons.join('; ')})`);
+    const axProfileEval = evaluateAccessibleElement(axProfile, { role: 'link', name: (await accountExpectation(page, 'Tài khoản')).name, excludeSubstrings: ['TT', '•'] });
+    check(axProfileEval.ok, `${name}: account link AX exposes the member name and 'Tài khoản' without decorative badges (${axProfileEval.reasons.join('; ')})`);
     const railOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({ containers: ['#navigation'] })));
     check(railOverflow.ok, `${name}: rail and page have no unintended/hidden horizontal overflow (${railOverflow.reasons.join('; ')})`);
     check(await page.eval(`(() => {
@@ -2789,8 +2809,8 @@ async function mediumRail(page) {
   await accountNavigationGeometry(page, modalAccount, true, 'Medium modal');
   await assertNavIcons(page, '#navigation-expanded', 'explore', { guest: false, label: 'Medium modal' });
   const modalAx = evaluateAccessibleElement(await collectElementAccessibility(page, modalAccount),
-    { role: 'link', name: 'Tài khoản', excludeSubstrings: ['TT', '•'] });
-  check(modalAx.ok, `Medium modal account link exposes Tài khoản (${modalAx.reasons.join('; ')})`);
+    { role: 'link', name: (await accountExpectation(page, 'Tài khoản')).name, excludeSubstrings: ['TT', '•'] });
+  check(modalAx.ok, `Medium modal account link exposes the member name and Tài khoản (${modalAx.reasons.join('; ')})`);
   await page.key('Tab', SHIFT);
   check(await page.eval(`document.activeElement === document.querySelector(${JSON.stringify(modalAccount)}) &&
     document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`),
@@ -3029,7 +3049,8 @@ async function adaptiveShell(page) {
   await page.viewport(390);
   await page.waitFor(`!${RAIL_MODAL_OPEN}`, 'resize closes modal rail');
   check(await page.eval(`location.pathname === '/desk' && document.activeElement?.id === 'noi-dung'`), 'resize retains host route and focuses visible main');
-  check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === 'Khám phá|Bàn viết|Tài khoản'`), 'mobile destination order is Khám phá, Bàn viết, Tài khoản');
+  const mobileAccount = (await accountExpectation(page, 'Tài khoản')).visible;
+  check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === ${JSON.stringify(`Khám phá|Bàn viết|${mobileAccount}`)}`), 'mobile destination order is Khám phá, Bàn viết, then the account (member name)');
   await page.click('.vk-ui-bottom-nav a[href="/me"]');
   await page.waitFor(`location.pathname === '/me' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
 

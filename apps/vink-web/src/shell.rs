@@ -384,6 +384,18 @@ fn restore_inbox_focus() {
     focus_without_scroll(trigger);
 }
 
+/// The confirmed member's display name, trimmed; `None` until the session is Active.
+fn account_name() -> Memo<Option<String>> {
+    let session = crate::account::Session::current();
+    Memo::new(move |_| match session.standing.get() {
+        crate::session::Standing::Active(profile) if session.profile_scope.get().is_some() => {
+            let name = profile.display_name.trim();
+            (!name.is_empty()).then(|| name.to_owned())
+        }
+        _ => None,
+    })
+}
+
 #[component]
 fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
     let (label, icon) = if crate::api::sign_in_open() {
@@ -399,10 +411,21 @@ fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
             }
             .into_any()
         } else {
+            // The member's own name replaces the generic label once the session confirms it;
+            // the accessible name keeps the destination and contains the visible name.
             let destination = Destination::Me.nav();
-            let label = Signal::stored(destination.label.clone());
+            let generic = destination.label.clone();
+            let name = account_name();
+            let visible = Signal::derive({
+                let generic = generic.clone();
+                move || name.get().unwrap_or_else(|| generic.clone())
+            });
+            let accessible = Signal::derive(move || {
+                name.get()
+                    .map_or_else(|| generic.clone(), |name| format!("{name}, {generic}"))
+            });
             view! {
-                <NavItem destination active=current visible_label=label
+                <NavItem destination active=current visible_label=visible accessible_label=accessible
                     leading=move || view! { <AccountAvatar navigation=true /> } />
             }
             .into_any()
