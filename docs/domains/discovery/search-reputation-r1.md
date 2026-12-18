@@ -53,7 +53,7 @@ Khám phá
     Bảng phẳng → hạng, danh tính, Ấn (+ Tăng trưởng trong Đang lên)
 Hồ sơ
   Danh tính & hành động hiện hành
-  Ấn · Cookie ShapeMark · giá trị · trợ giúp tùy chọn · link Xếp hạng
+  Ấn · giá trị · nhãn “Ấn” mở trợ giúp · Hạng #n dẫn tới Xếp hạng (chỉ khi top 100)
   Tác phẩm công khai độc lập
 ```
 
@@ -107,11 +107,11 @@ Hồ sơ
   rỗng thật, incomplete, unavailable, disabled và hết bảng có nghĩa riêng. Link
   Xếp hạng ẩn khi cờ tắt; URL trực tiếp khi tắt quy về nội dung Khám phá.
 - Hồ sơ và score đọc độc lập. Resolve alias đến canonical trước đọc điểm. Chỉ
-  render 1.000 nếu API trả điểm đó. Khi lỗi tạm thời, bỏ số cũ, giữ khối và retry.
+  render 1.000 nếu API trả điểm đó. Khi lỗi tạm thời, giữ kết quả gần nhất nếu có và hiện Thử lại.
   Không hiển thị dòng `as_of` riêng trong card; field vẫn thuộc HTTP contract. Quy tắc bỏ giờ áp dụng với bảng.
 
 Bố cục hồ sơ hiện hành theo [R7 (#805)](../social-graph/social-profile-design.md#profile):
-Ấn dùng chung header với các chỉ số theo dõi. Quy tắc đọc điểm độc lập và xử lý từng trạng thái ở trên vẫn áp dụng.
+Ấn và [Hạng](../reputation/specification.md#hạng-trên-hồ-sơ-tác-giả) dùng chung header với các chỉ số theo dõi. Quy tắc đọc điểm độc lập và xử lý từng trạng thái ở trên vẫn áp dụng.
 
 ## Đọc dữ liệu #678
 

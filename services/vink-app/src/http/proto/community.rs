@@ -164,6 +164,10 @@ impl ToProto for CurrentScore {
             score: self.score,
             formula_version: self.formula_version,
             as_of_rfc3339: rfc3339(self.as_of),
+            rating_rank: Some(reputation_pb::RatingRank {
+                state: self.rating_rank.state().to_owned(),
+                position: self.rating_rank.position(),
+            }),
         }
     }
 }

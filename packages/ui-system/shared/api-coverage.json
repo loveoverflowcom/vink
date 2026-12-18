@@ -29,6 +29,12 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/support.rs",
+      "symbol": "TooltipTextButton",
+      "entry": "action.button"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/support.rs",
       "symbol": "SupportingDetails",
       "entry": "action.icon-button"
     },
@@ -1068,7 +1074,7 @@
       {
         "owner": "apps/vink-web/src/pages/reputation.rs",
         "reason": "Bảng điểm, chỉ báo và hộp giải thích theo kích thước màn hình.",
-        "families": "#profile-an-help-dialog .vk-profile-score .vk-profile-score__actions .vk-profile-score__failure .vk-profile-score__label .vk-profile-score__ranking"
+        "families": "#profile-an-help-dialog .vk-profile-rank .vk-profile-rank__label .vk-profile-rank__number .vk-profile-score .vk-profile-score__failure .vk-profile-score__term"
       },
       {
         "owner": "apps/vink-web/src/pages/reputation/board.rs",
@@ -1149,11 +1155,6 @@
         "owner": "packages/ui-system/leptos/src/navigation.rs",
         "reason": "Bố cục rail, tooltip và focus khi đổi breakpoint.",
         "families": ".vk-ui-bottom-nav .vk-ui-nav-item .vk-ui-nav-item__label .vk-ui-rail .vk-ui-scaffold .vk-ui-scaffold__content"
-      },
-      {
-        "owner": "packages/ui-system/leptos/src/notification.rs",
-        "reason": "Hình dạng badge và kích thước chỉ báo.",
-        "families": ".vk-ui-shape-mark"
       },
       {
         "owner": "packages/ui-system/leptos/src/support.rs",

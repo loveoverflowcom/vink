@@ -6,6 +6,16 @@ pub struct Withheld {
     #[prost(string, tag = "1")]
     pub state: ::prost::alloc::string::String,
 }
+/// The author's place on the open week of the rating board, the board the profile links to.
+/// `state` is `ranked` (with `position`, 1-based among visible authors), `unranked` (outside
+/// the visible top 100) or `unavailable` (the board cannot prove its list right now).
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RatingRank {
+    #[prost(string, tag = "1")]
+    pub state: ::prost::alloc::string::String,
+    #[prost(int32, optional, tag = "2")]
+    pub position: ::core::option::Option<i32>,
+}
 /// Answer of `GET /api/v1/reputation/authors/{handle}`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CurrentScore {
@@ -17,6 +27,8 @@ pub struct CurrentScore {
     pub formula_version: i32,
     #[prost(string, tag = "4")]
     pub as_of_rfc3339: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "5")]
+    pub rating_rank: ::core::option::Option<RatingRank>,
 }
 /// Rating board metric value.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

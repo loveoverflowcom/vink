@@ -4,7 +4,8 @@
 use leptos::prelude::*;
 
 use crate::{
-    ActionState, ActionSurface, Button, Dialog, DismissPolicy, Icon, IconButton, IconName,
+    ActionState, ActionSurface, Button, ButtonVariant, Dialog, DismissPolicy, Icon, IconButton,
+    IconName,
 };
 
 /// A hoverable, persistent plain tooltip. The trigger keeps its own accessible name and
@@ -299,6 +300,52 @@ pub fn TooltipIconButton(
     }.into_any()
 }
 
+/// A text action that is also its own explanation, such as a metric's term: the visible word
+/// is the accessible name, and the tooltip (or its fallback dialog) carries the explanation.
+#[component]
+pub fn TooltipTextButton(
+    #[prop(into)] id: String,
+    #[prop(into)] label: String,
+    #[prop(into)] tooltip: String,
+    /// The fallback dialog's title, when it differs from the visible term.
+    #[prop(optional, into)]
+    dialog_title: Option<String>,
+    #[prop(optional)] touch_disclosure: bool,
+    #[prop(optional)] compact: bool,
+    #[prop(optional)] prefer_above: bool,
+    #[prop(optional)] fallback_dialog: bool,
+) -> impl IntoView {
+    let dialog_open = RwSignal::new(false);
+    let no_room = RwSignal::new(fallback_dialog);
+    let tip_id = format!("{id}-tooltip");
+    let dialog_id = format!("{id}-dialog");
+    let controls = dialog_id.clone();
+    let dialog_title = dialog_title.unwrap_or_else(|| label.clone());
+    let dialog_text = tooltip.clone();
+    view! {
+        <PlainTooltip id=tip_id.clone() text=Signal::stored(tooltip) touch_disclosure=touch_disclosure compact=compact prefer_above=prefer_above
+            fallback_enabled=fallback_dialog fallback_state=no_room fallback_action=move |()| { dialog_open.try_set(true); }>
+            {if fallback_dialog {
+                view! {
+                    <Button id=id variant=ButtonVariant::Text described_by=tip_id
+                        describe_when=Signal::derive(move || !no_room.get())
+                        dialog_popup=Signal::derive(move || no_room.get())
+                        controls=controls>
+                        {label}
+                    </Button>
+                }.into_any()
+            } else {
+                view! {
+                    <Button id=id variant=ButtonVariant::Text described_by=tip_id>{label}</Button>
+                }.into_any()
+            }}
+        </PlainTooltip>
+        {fallback_dialog.then(|| view! {
+            <TooltipFallbackDialog id=dialog_id title=dialog_title text=dialog_text open=dialog_open />
+        }.into_any())}
+    }.into_any()
+}
+
 #[component]
 fn TooltipFallbackDialog(
     id: String,
@@ -367,6 +414,42 @@ mod tests {
         assert!(
             !html.contains("tabindex"),
             "tooltip creates no extra focus target: {html}"
+        );
+    }
+    #[test]
+    fn text_tooltip_names_the_term_and_gates_description_by_fallback() {
+        let html = render(|| {
+            view! {
+                <TooltipTextButton id="term" label="Ấn" tooltip="Giải thích" dialog_title="Giới thiệu về Ấn"
+                    touch_disclosure=true fallback_dialog=true />
+            }
+            .into_any()
+        });
+        let target = html
+            .split("<button")
+            .nth(1)
+            .unwrap()
+            .split('>')
+            .next()
+            .unwrap();
+        for attr in [
+            "id=\"term\"",
+            "aria-controls=\"term-dialog\"",
+            "aria-haspopup=\"dialog\"",
+        ] {
+            assert!(target.contains(attr), "{attr} in {html}");
+        }
+        assert!(
+            !target.contains("aria-label"),
+            "the visible term is the name: {html}"
+        );
+        assert!(
+            !target.contains("aria-describedby"),
+            "no room yet: the dialog carries the text: {html}"
+        );
+        assert!(
+            html.contains("id=\"term-tooltip\"") && html.contains(">Ấn<"),
+            "{html}"
         );
     }
     #[test]

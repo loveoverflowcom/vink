@@ -149,6 +149,22 @@ phục/retire, race ngưỡng maturity và boundary, đến muộn/retry/rollbac
   bounded, idempotent; replay không công bố lại kỳ hết hạn.
 - Ngưỡng 3 actor là heuristic, không bảo đảm k-anonymity; S05/S06 phải test differencing.
 
+### Hạng trên hồ sơ tác giả
+
+Khi trả được Ấn, App đối chiếu handle hiện hành với tối đa 100 tác giả của bảng Đánh giá cao
+tuần đang mở. Điểm và bảng dùng cùng snapshot quyền đọc PostgreSQL. Thời điểm cập nhật điểm
+và thời điểm worker chụp bảng có thể khác nhau. Không suy hạng từ số Ấn đã làm tròn.
+
+| Kết quả của bảng sau khi kiểm quyền và độ phủ | `rating_rank` | Hồ sơ Web |
+| --- | --- | --- |
+| Có tác giả | `ranked`, vị trí 1–100 đếm từ đầu danh sách hiển thị | Hiện `#n` và “Hạng”, mở [bảng mặc định](../discovery/search-reputation-r1.md) |
+| Danh sách đầy đủ, không có tác giả | `unranked` | Ẩn Hạng, giữ Ấn |
+| Chưa xác nhận được danh sách | `unavailable` | Ẩn Hạng, giữ Ấn, không kết luận ngoài top |
+
+Client cũ có thể bỏ qua trường mới. Web gặp phản hồi cũ thiếu trường hoặc vị trí không hợp lệ
+thì ẩn Hạng. [Hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/reputation.md)
+và [bố cục hồ sơ](../social-graph/social-profile-design.md#profile) mô tả hai đầu của luồng này.
+
 ## 7. Privacy và quyền (Q06, Q08, Q21)
 
 - Gate hiện hành chạy trước limit/cursor/cache: người nhận bị đình chỉ toàn bộ, đã xóa, hoặc không còn

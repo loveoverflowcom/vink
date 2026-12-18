@@ -1,6 +1,8 @@
 //! Each request sees one database snapshot of current authority, coverage and derived data.
 use super::{PgStore, postgres::classify};
-use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry, ReadError};
+use crate::application::reputation::{
+    BoardPage, BoardValue, CurrentScore, Entry, RatingRank, ReadError,
+};
 use crate::domain::reputation::{
     board::{BOARD_SIZE, Board, PAGE_MAX},
     calendar::{Calendar, first_full_period, period_of},
@@ -96,9 +98,14 @@ struct Generation {
 
 impl PgStore {
     pub async fn reputation_score(&self, handle: &str) -> Result<CurrentScore, ReadError> {
+        let mut tx = self
+            .pool()
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await
+            .map_err(classify)?;
         let row: ScoreRow = sqlx::query_as(SCORE_SQL)
             .bind(handle)
-            .fetch_one(self.pool())
+            .fetch_one(&mut *tx)
             .await
             .map_err(classify)?;
         if !row.active {
@@ -127,12 +134,37 @@ impl PgStore {
             .updated_at
             .or(row.ready_at)
             .ok_or(ReadError::Unavailable)?;
+        let rating_rank = Self::reputation_rating_rank(&mut tx, handle).await;
+        tx.commit().await.map_err(classify)?;
         Ok(CurrentScore {
             state: "ready",
             score,
             formula_version: FormulaVersion::CURRENT.get(),
             as_of,
+            rating_rank,
         })
+    }
+
+    /// The profile's link opens the open week of the rating board. Read that same board, with
+    /// all of its gates, and count the author among the authors it shows. Any refusal of the
+    /// board proves nothing about the author, so it is `Unavailable`, never `Unranked`.
+    async fn reputation_rating_rank(conn: &mut PgConnection, handle: &str) -> RatingRank {
+        let page =
+            match Self::board_in(conn, Board::Rating, Calendar::Week, None, PAGE_MAX, None).await {
+                Ok(page) if page.next_cursor.is_none() => page,
+                Ok(_) => return RatingRank::Unavailable,
+                Err(ReadError::Store(error)) => {
+                    tracing::warn!(%error, "reputation rank read failed");
+                    return RatingRank::Unavailable;
+                }
+                Err(_) => return RatingRank::Unavailable,
+            };
+        match page.entries.iter().position(|entry| entry.handle == handle) {
+            Some(index) => {
+                u8::try_from(index + 1).map_or(RatingRank::Unavailable, RatingRank::Ranked)
+            }
+            None => RatingRank::Unranked,
+        }
     }
 
     pub async fn reputation_board(
@@ -151,7 +183,21 @@ impl PgStore {
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await
             .map_err(classify)?;
-        let state = state(&mut tx).await?;
+        let page = Self::board_in(&mut tx, board, calendar, period, limit, cursor).await?;
+        tx.commit().await.map_err(classify)?;
+        Ok(page)
+    }
+
+    // Both routes apply the same board gates within the caller's authority snapshot.
+    async fn board_in(
+        conn: &mut PgConnection,
+        board: Board,
+        calendar: Calendar,
+        period: Option<i64>,
+        limit: usize,
+        cursor: Option<&str>,
+    ) -> Result<BoardPage, ReadError> {
+        let state = state(conn).await?;
         let open = period_of(calendar, state.observed_at).get();
         let period = period.unwrap_or(open);
         if period > open {
@@ -178,7 +224,7 @@ impl PgStore {
             )
             .bind(cal)
             .bind(period)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut *conn)
             .await
             .map_err(classify)?
         {
@@ -195,7 +241,7 @@ impl PgStore {
             FROM reputation_periods p JOIN reputation_board_generations g USING(calendar,period)
             CROSS JOIN LATERAL (SELECT CASE WHEN g.closed THEN g.as_of ELSE g.as_of + interval '1 microsecond' END AS boundary) cutoff
             WHERE p.calendar=$1 AND p.period=$2 AND g.board=$3 ORDER BY g.generation DESC LIMIT 1")
-            .bind(cal).bind(period).bind(name).fetch_optional(&mut *tx).await.map_err(classify)?.ok_or(ReadError::Unavailable)?;
+            .bind(cal).bind(period).bind(name).fetch_optional(&mut *conn).await.map_err(classify)?.ok_or(ReadError::Unavailable)?;
         if g.visibility != state.visibility
             || g.stale
             || g.closed != (period < open)
@@ -232,7 +278,7 @@ impl PgStore {
             .bind(name)
             .bind(g.generation)
             .bind(BOARD_SIZE as i64)
-            .fetch_all(&mut *tx)
+            .fetch_all(&mut *conn)
             .await
             .map_err(classify)?;
         if rows.len() != BOARD_SIZE.min(g.candidates as usize) {
@@ -269,7 +315,6 @@ impl PgStore {
                 })
             })
             .collect::<Result<_, ReadError>>()?;
-        tx.commit().await.map_err(classify)?;
         Ok(BoardPage {
             snapshot,
             board: name,
