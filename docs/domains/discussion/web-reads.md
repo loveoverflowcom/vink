@@ -54,14 +54,17 @@ response/ACK thật để kiểm adapter. Không đổi core/model nên không c
 
 List là snapshot sớm hơn lookup trong cùng lượt: list chỉ thêm ID chưa biết; exact lookup
 thắng, và ticket cũ không cập nhật ticket mới. Không có ID trong lookup không chứng minh bị gỡ:
-giữ last known status, bỏ `can_remove` chưa được xác nhận. Approved ngoài public page vẫn đọc
-lại được; khi có public row thì own row biến mất theo ID. Removed không render body/reason;
+giữ last known status, bỏ `can_remove` chưa được xác nhận. Lookup vẫn nhận Approved ngoài trang để kiểm quyền, nhưng không đưa mục đó vào danh sách riêng.
+Removed không render body/reason;
 held/removed của ID từng công khai làm mất body/context ngay, kể cả response public cũ đến sau.
 `root_listed=false` chỉ có nhãn trung tính, không lấy tên/text root từ cache.
 
 Mất ACK chưa có ID dùng lại đúng command key/payload; không suy từ text. ACK hợp lệ giữ
 `AcknowledgedComment { comment_id, status }` và lookup trạng thái hiện tại. ACK cũ không xóa
-chữ mới. Thu composer chỉ đổi presentation, write vẫn thuộc Reader.
+chữ mới. Sau khi xác nhận đã lưu, cả ô gốc và ô phản hồi đều bỏ dòng biên nhận. Trạng thái
+đang gửi, chưa rõ kết quả, bị chặn trước khi lưu và đổi phiên có cách xử lý riêng.
+Không khôi phục một ô ngoài trang chỉ vì còn ACK. Mở danh sách riêng không đổi phân trang công khai.
+Khi thu gọn, hủy xác nhận gỡ còn mở. Đổi phiên xóa dữ liệu riêng và đặt lại trạng thái thu gọn. Thu composer chỉ đổi presentation, write vẫn thuộc Reader.
 
 ## LayoutSpec delta và #129
 
@@ -80,7 +83,7 @@ Kế thừa Reader/R3.1 và Pen Flight, không đổi shared presentation.
 ```
 
 Loading nằm trên action có status; empty chỉ sau own read thành công; error riêng có retry.
-Pending “Chờ duyệt · Chưa công khai”; rejected có lý do riêng; removed không có body hoặc
+Số đếm chỉ gồm pending và rejected đã tải, kèm dấu + nếu còn cursor. Pending ghi “Đang chờ duyệt”. Rejected có lý do riêng. Removed không có body hoặc
 hành động gỡ. Một cột, cùng measure Reader; wrap ở 320/390/834/1440, sáng/tối và chữ100/200;
 body giữ dòng/khổ, không fixed height. Không đổi node input khi refresh hoặc thay theme/size.
 Không có overlay/modal mới; thao tác làm mới giữ focus control, thứ tự đọc native.
@@ -128,9 +131,8 @@ cursor hoặc lỗi cần xử lý. Đánh thức thụ động chờ lượt đ
 Lượt đổi chế độ hoặc gỡ nhận xét đi qua cùng đầu đọc công khai để đối soát dữ liệu riêng. Các lần
 đọc capability và lookup vẫn tuân theo phiên và ticket của chúng.
 
-Áp dụng [quy tắc retry Product Web](../../engineering/product-web-refresh.md). Vùng chế độ và “Bạn đã gửi”
-chỉ hiển thị hành động dựa trên lỗi hoặc quyền hiện tại. Biên nhận đã duyệt ngoài trang
-vẫn dựa vào own lookup và ID thực sự có trong trang công khai. Wake theo ngưỡng hiện có
+Áp dụng [quy tắc retry Product Web](../../engineering/product-web-refresh.md). Vùng chế độ và “Nhận xét của bạn”
+chỉ hiển thị hành động dựa trên lỗi hoặc quyền hiện tại. Quyền gỡ nhận xét đã duyệt dựa vào own lookup và ID có trong trang công khai. Wake theo ngưỡng hiện có
 hoãn đọc lại head khi đã mở trang tiếp theo của luồng công khai. Lần vào Reader tiếp theo
 đọc head mới. Khi đổi thông tin hồ sơ, Nhận xét vô hiệu hóa danh tính hiển thị cũ và
 đọc lại phần trang gốc/phản hồi đã mở bằng cursor mới. Chỉ thay projection sau khi xác minh
