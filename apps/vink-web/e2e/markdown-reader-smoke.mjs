@@ -304,7 +304,6 @@ export async function markdownReader(page, { args, staff, check, textContrast })
 
     await page.goto(author + '/desk');
     await page.waitFor(`${ready} && document.querySelector('#draft-search')`, 'Desk search');
-    await page.click('#open-draft-search');
     await page.typeAtEnd('#draft-search', privateTitle);
     await page.click('.vk-draft-search button[type=submit]');
     const deskRow = `#draft-row-${work} .vk-draft-row__link[href="/w/${work}"]`;

@@ -98,7 +98,7 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   thành viên đăng xuất hoặc hết phiên đã xác nhận, các hàng riêng tư bị gỡ ngay rồi trang về Tất cả.
   Trong lúc Session kiểm lại phiên của thành viên, vùng giữ H2 Đang theo dõi và “Đang kiểm tra
   phiên…”, không hàng nào. H2 của vùng vẫn làm nhãn và đích focus khi quay từ Reader.
-- Theo [#522](https://github.com/loveoverflowcom/vink/issues/522), nút mở tìm ở Khám phá và Bàn viết
+- Theo [#522](https://github.com/loveoverflowcom/vink/issues/522), nút mở tìm ở Khám phá
   dùng `IconButton` Standard. Khi nghỉ, icon nằm trực tiếp trên nền cha. Khám phá giữ vùng bấm
   56 px trên desktop và 48 px trên mobile. Nút quay lại và xóa chữ dùng nền của ô tìm đang mở.
   Giữ mặt nền ô nhập và các trạng thái hover, pressed, focus-visible,
@@ -127,36 +127,37 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
 
 ### 5.1. Header, tìm và phục hồi
 
-H1 Bàn viết, kính lúp mở dock và ô “Tìm theo tên”. Tách chữ đang nhập khỏi query đã gửi, giữ
+H1 Bàn viết và ô “Tìm kiếm” trong hàng công cụ danh sách. Tách chữ đang nhập khỏi query đã gửi, giữ
 node qua refresh cùng phiên. Query riêng không nằm trên URL. Sắp xếp thuộc danh sách. Bỏ Tải lại
 thường trực, giữ `#retry-drafts`, `#reconcile-drafts`, `#restart-drafts` khi thích hợp và
 `#first-draft-page` từ phần sau. Ở nhánh phục hồi, bảo đảm focus tới đích còn điều khiển được và
 có tên.
 
-**Tìm trong kho riêng (#531, lựa chọn triển khai).** Khi mở, kính lúp đổi thành nút
-“Đóng ô tìm tác phẩm” ở cùng vị trí. H1, khóa, Select định dạng và nút tạo giữ
-nguyên vị trí (sai số 1 CSS px tại cùng viewport và cỡ chữ). [Trạng thái và Sắp xếp](../domains/writing/desk-pagination-design.md) ở vùng danh sách.
-Form ở hàng kế dưới header, căn cuối, rộng tối đa 32rem và thu theo bề rộng còn lại.
-Áp dụng cho 320/390/834/1440 px, sáng/tối, cỡ chữ 100%/150% và stress 200%. Nền tonal
-dùng token hiện hành. Focus ở phần nhập có gạch dưới 2 px hoặc viền hệ thống khi forced colors.
-Dock đổi chiều cao và độ mờ theo `duration.short` (160 ms, reduced motion 0 ms).
+**Tìm trong kho riêng (hướng B, thay dock #531).** Header chỉ giữ H1, khóa và “Bộ sưu tập”; không có
+nút mở hay đóng ô tìm. `#draft-search` là công cụ đầu của `#draft-tools`, đứng trước
+[Trạng thái và Sắp xếp](../domains/writing/desk-pagination-design.md), dưới thanh gợi mở. Ô giãn chiếm phần còn lại
+của hàng (cơ sở 12rem, tối đa 216 px cho phần cơ sở). Ở 834 và 1440 px, ba công cụ mặc định cùng hàng.
+Ở 320 và 390 px, ô tìm chiếm trọn hàng đầu. Hai Select căn cuối ở hàng sau và có thể
+tách dòng khi phóng chữ để giữ nguyên nhãn.
+Dưới hàng công cụ là dòng trạng thái: “Đang lọc theo …” kèm “Bỏ lọc tên”, rồi số kết quả.
+Ô dùng cùng pill tonal với hai Select: cao 48 px, bán kính `radius.full`, nền `surface-container-low`.
+Focus vẽ viền 2 px quanh cả pill (shell dùng chung của SearchField), viền hệ thống khi forced colors.
+Áp dụng cho 320/390/834/1440 px, sáng/tối, cỡ chữ 100%/150% và stress 200%.
 
 | Trạng thái | Nội dung và thao tác |
 | --- | --- |
-| Đóng, chưa lọc | Nút kính lúp mở và đưa focus vào ô. Lần đầu đã xác nhận kho rỗng và ô trống thì ẩn công cụ theo §5.2. |
-| Mở, trống hoặc đang gõ | Giữ một node nhập. Enter/nút Tìm gửi khi đã kết thúc IME. Chữ đang gõ ở lại khi đóng/mở. |
-| Đã gửi, đang tải hoặc đã trả kết quả | Danh sách ghi “Đang lọc theo …” với cụm đã gửi, kể cả sau khi thu gọn. Trạng thái tải, số kết quả, kết quả rỗng và lỗi vẫn do vùng danh sách báo. |
-| Xóa hoặc bỏ lọc tên | Xóa chữ đang gõ và điều kiện tên, giữ trạng thái và thứ tự đã chọn. Nếu đã áp dụng query, đọc lại đầu danh sách một lần. Nút trong ô giữ dock mở. |
-| Đóng bằng nút, Escape trong ô hoặc Back | Giữ query và sort. Back ưu tiên lớp phủ đang mở. Focus quay về kính lúp nếu cần, hoặc H1 khi kho rỗng ẩn công cụ. |
+| Chưa lọc | Ô luôn hiện cùng công cụ. Lần đầu đã xác nhận kho rỗng và ô trống thì ẩn cả hàng theo §5.2. |
+| Trống hoặc đang gõ | Giữ một node nhập. Enter/nút Tìm gửi khi đã kết thúc IME. Escape không xóa chữ; nút xóa trong ô và “Bỏ lọc tên” làm việc đó. |
+| Đã gửi, đang tải hoặc đã trả kết quả | Danh sách ghi “Đang lọc theo …” với cụm đã gửi. Trạng thái tải, số kết quả, kết quả rỗng và lỗi vẫn do vùng danh sách báo. |
+| Xóa hoặc bỏ lọc tên | Xóa chữ đang gõ và điều kiện tên, giữ trạng thái và thứ tự đã chọn. Nếu đã áp dụng query, đọc lại đầu danh sách một lần. Focus ở lại ô tìm; nếu kho rỗng làm ẩn công cụ, focus về H1. |
 
 [Delta #408](https://github.com/loveoverflowcom/vink/issues/408#issuecomment-7102205637)
-đề xuất xóa q khi đóng. #531 giữ hành vi đang dùng cho đến khi có quyết định về xóa q hoặc
-tìm ngay khi gõ. [HOW Bàn viết](../domains/writing/writing-desk-design.md) · [Lý do và đánh đổi](application-layout-rationale.md).
+đề xuất xóa q khi đóng; không còn bước đóng nên câu hỏi này hết hiệu lực. Tìm ngay khi gõ
+vẫn chưa có quyết định. [HOW Bàn viết](../domains/writing/writing-desk-design.md) · [Lý do và đánh đổi](application-layout-rationale.md).
 
 **Bố cục header khi có bản thảo · [#522](https://github.com/loveoverflowcom/vink/issues/522).**
-H1 và ổ khóa ở đầu, tiếp theo là hàng Search → Select → “Tạo bản thảo” ở mép cuối.
-Ở 100%, hàng nút cách nhau 8 CSS px. Tâm và chiều cao của các control cùng hàng lệch tối đa
-1 CSS px. Search rộng 48 px, cả ba control cao 48 px và dùng bán kính `radius.control-48`.
+H1 và ổ khóa ở đầu, “Bộ sưu tập” ở mép cuối. Hàng tạo bản thảo nằm trong danh sách.
+Ở 100%, các control cùng hàng cách nhau 8 CSS px; tâm và chiều cao lệch tối đa 1 CSS px.
 Select giữ giá trị hiện tại (“Mặc định” hoặc “Markdown”) và nhãn native “Định dạng bản thảo”
 trong cây trợ năng. Theo CHOICE-02 A của [#1010](https://github.com/loveoverflowcom/vink/issues/1010),
 nhãn “Định dạng” hiện trước Select, cùng nhóm `.vk-desk-create__format` với Select, ở cả danh sách
@@ -165,7 +166,7 @@ và tách khỏi Select “Sắp xếp” ở `#draft-tools`.
 
 Khi hẹp hoặc tăng cỡ chữ, cho các control xuống dòng theo thứ tự đọc và cho CTA tăng chiều cao
 để chứa nguyên nhãn. [#608](../domains/notifications/design.md#2-shell-rail-chuông-thanh-dưới) chuyển Thông báo
-vào thanh dưới. Giữ focus và node nhập của dock theo §5.1.
+vào thanh dưới. Giữ focus và node nhập của ô tìm theo §5.1.
 Nguồn là yêu cầu của chủ sản phẩm ghi tại #522 về căn hàng và để nút tìm “cùng màu nền”.
 Ảnh crop trong issue ghi nhận lỗi ban đầu. Mốc thị giác của delta là `NO_APPROVED_REFERENCE`.
 
@@ -262,7 +263,7 @@ Region #drafts — Tác phẩm của bạn
 | --- | --- | --- |
 | Bàn viết | Đổi phiên/401/403, lỗi trước và sau khi tải, lần tạo mất phản hồi, cursor hết hiệu lực, clear/retry làm gì với focus và query | #408/#411, cùng [registry tác giả](../domains/writing/author-feedback-implementation.md) |
 | Khám phá | SSR `/?q=…` ở Tất cả rồi đóng bằng nút/Esc, Back khỏi Reader, chỉ một bộ link có trong Tab/AX, logo + hai nút một hàng ở 320/390 px tại 100%/150%, GET filter và cursor lỗi | #404/#406 và phần còn lại #427 |
-| Header Bàn viết và nút mở tìm | #522 kiểm rect, nền khi nghỉ, tên truy cập và focus ở Desk/Khám phá. Hai theme, 320/390/834/1440, 100%/150% và stress 200% riêng | [#522](https://github.com/loveoverflowcom/vink/issues/522) |
+| Ô tìm Bàn viết và nút mở tìm Khám phá | Kiểm vị trí theo §5.1, nền khi nghỉ, tên truy cập và focus. Hai theme, 320/390/834/1440, 100%/150% và stress 200% riêng | [#522](https://github.com/loveoverflowcom/vink/issues/522) |
 | Shell/cỡ chữ | 320/390/834/1440, cả hai theme, 100/150 theo #413 và stress 200 riêng. Kiểm keyboard, focus và AX đúng bề mặt | #403/#413/#427 |
 
 Ghi kết quả Functional, Geometry, Visual, Accessibility–Responsive và Interaction theo từng

@@ -12,17 +12,17 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    dùng `DeskAccess` cho khách, người thiếu bút danh, phiên bị khóa hoặc không kiểm tra được. Khi
    xác nhận scope riêng, `DeskIndex` mount `DeskWorks` theo scope và mới phát GET danh sách.
 2. [DeskWorks](../../../apps/vink-web/src/pages/desk/works.rs#L29) giữ `query` của ô nhập, `applied`
-   của danh sách, trạng thái và `sort` trong scope phiên. Adapter này giữ transport, focus, IME và dock; trạng
-   thái đọc thuộc [`author_works`](../../../apps/vink-web/src/author_works.rs). Theo [delta #531](../../design-system/application-layout.md#51-header-tìm-và-phục-hồi),
-   mở dock đưa focus vào `#draft-search` ở hàng riêng. Nút mở/đóng, tạo và sort
-   vẫn ở vị trí cũ. Form đóng thu về hàng cao 0 và dùng `inert` để giữ node, buffer và thứ tự Tab. Submit sau composition
-   mới đổi scope đọc hoặc refresh cùng scope. Nút đóng, Escape và Back giữ nguyên hai chuỗi.
-   `#draft-filter` hiện cụm đã áp dụng dù người dùng đang sửa ô nhập hoặc đã thu gọn.
+   của danh sách, trạng thái và `sort` trong scope phiên. Adapter này giữ transport, focus và IME; trạng
+   thái đọc thuộc [`author_works`](../../../apps/vink-web/src/author_works.rs). Theo
+   [§5.1](../../design-system/application-layout.md#51-header-tìm-và-phục-hồi), `#draft-search` là công cụ
+   đầu của hàng `#draft-tools`, trước Trạng thái và Sắp xếp; header không có nút mở hay đóng ô tìm.
+   Ô tìm giữ một node và buffer qua mọi trạng thái danh sách. Submit sau composition
+   mới đổi scope đọc hoặc refresh cùng scope.
+   `#draft-filter` hiện cụm đã áp dụng dù người dùng đang sửa ô nhập.
    “Bỏ lọc tên” giữ trạng thái và thứ tự đã chọn. Sau “Xem tất cả tác phẩm”, cả hai điều kiện được bỏ và ô tìm
-   đang mở giữ focus nếu còn tác phẩm. Khi danh sách không lọc xác nhận thư viện trống,
-   ô tìm đóng và focus về H1, trừ khi người viết đã nhập tiếp hoặc bắt đầu tổ hợp ký tự.
-   Khi form đã đóng, focus phục hồi về
-   launcher, hoặc H1 nếu công cụ bị ẩn. Một thao tác lấy focus sau đó được ưu tiên.
+   giữ focus nếu còn tác phẩm. Khi danh sách không lọc xác nhận thư viện trống, hàng công cụ ẩn
+   và focus về H1, trừ khi người viết đã nhập tiếp hoặc bắt đầu tổ hợp ký tự.
+   Khi phục hồi, focus về ô tìm, hoặc H1 nếu công cụ bị ẩn. Một thao tác lấy focus sau đó được ưu tiên.
 3. [read_list](../../../apps/vink-web/src/pages/desk/works.rs#L117) nhận ticket `ReadOwner` cho
    scope/intent và cursor. [Client](../../../apps/vink-web/src/api.rs#L1000) gửi GET tới
    `/api/v1/author/works`. [HTTP](../../../services/vink-app/src/http/api.rs#L421) lấy owner
@@ -69,9 +69,9 @@ vẫn thuộc owner danh sách. [LayoutSpec R4.4](../moderation/desk-moderation-
 - [CreateNotice](../../../apps/vink-web/src/pages/desk.rs#L228) giữ “Tải lại danh sách” cho POST
   tạo bản thảo chưa xác nhận. GET đối soát giúp mở bản tìm thấy hoặc cho phép chủ động tạo thêm,
   không tự lặp POST và không chứng minh request ban đầu đã ghi. [Đích focus](../../../apps/vink-web/src/pages/desk/works.rs#L184)
-  hiện gồm restart, heading khi sang phần, input/launcher khi phục hồi, H1 khi bỏ lọc xác nhận
+  hiện gồm restart, heading khi sang phần, ô tìm khi phục hồi, H1 khi bỏ lọc xác nhận
   thư viện trống, hoặc khôi phục anchor khi refresh nền.
 
-[Smoke source](../../../apps/vink-web/e2e/browser-smoke.mjs#L3694) có mở/đóng dock, UI lỗi,
+[Smoke source](../../../apps/vink-web/e2e/browser-smoke.mjs#L3694) có ô tìm trong hàng công cụ, UI lỗi,
 đổi scope, query riêng, giữ node và simulated composition.
 có SHA và môi trường riêng. Không chạy lại browser hoặc IME hệ điều hành trong lượt tài liệu.

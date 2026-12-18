@@ -169,7 +169,7 @@ async function searchBarGeometry(page, selector, scenario) {
       ok: a.width >= 100 && s.height >= ${selector === '#draft-search' ? 48 : 56} && a.left >= s.left && a.right <= s.right &&
         controls.every(el => { const r=el.getBoundingClientRect(); return r.width>=48 && r.height>=48 &&
           r.left>=s.left && r.right<=s.right && r.top>=s.top && r.bottom<=s.bottom && (r.right<=a.left || r.left>=a.right); }) &&
-        input.placeholder==='Tìm theo tên' && label.textContent==='Tìm tác phẩm' && l.width<=1 && l.height<=1 && hidden.position==='absolute' && hidden.display!=='none' &&
+        input.placeholder==='Tìm kiếm' && label.textContent==='Tìm tác phẩm' && l.width<=1 && l.height<=1 && hidden.position==='absolute' && hidden.display!=='none' &&
         input.getAttribute('aria-label')===null && input.getAttribute('aria-hidden')===null &&
         !shell.querySelector('.vk-ui-field__help,details,[aria-haspopup]') &&
         shell.querySelectorAll('input').length===1 && shell.querySelectorAll('button[type=submit]').length===1 &&
@@ -199,37 +199,23 @@ async function searchBarFocus(page) {
   await page.send('Emulation.setEmulatedMedia', {features: [LIGHT_SYSTEM]});
 }
 
-async function draftSearchUnderline(page, theme) {
-  const line = await page.eval(`(() => {
+async function draftSearchPill(page, theme) {
+  const pill = await page.eval(`(() => {
     const input = document.querySelector('#draft-search');
-    const query = input.closest('.vk-ui-search__query');
-    const shell = input.closest('.vk-ui-search__shell');
-    const shellStyle = getComputedStyle(shell);
-    const shadow = getComputedStyle(query).boxShadow;
-    const stroke = shadow.match(/rgb\\([^)]+\\)/)?.[0];
-    const rgb = color => color.match(/[\\d.]+/g).map(Number);
-    const luminance = color => rgb(color).slice(0, 3).map(value => value / 255)
-      .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-      .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
-    let background;
-    for (let el = shell; el; el = el.parentElement) {
-      const color = getComputedStyle(el).backgroundColor;
-      if ((rgb(color)[3] ?? 1) === 1) { background = color; break; }
-    }
-    const values = stroke && background && [luminance(stroke), luminance(background)].sort((a, b) => b - a);
+    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status');
+    const shellStyle = getComputedStyle(shell), statusStyle = getComputedStyle(status);
+    const s = shell.getBoundingClientRect(), t = status.getBoundingClientRect();
     return {
       focused: document.activeElement === input,
-      shellHeight: shell.getBoundingClientRect().height, queryHeight: query.getBoundingClientRect().height,
-      idleLine: shellStyle.backgroundImage.startsWith('linear-gradient(') && shellStyle.backgroundSize === '100% 1px',
-      oneEdge: Math.abs(query.getBoundingClientRect().bottom - shell.getBoundingClientRect().bottom) < 0.5,
-      twoPixelInset: stroke && shadow.includes('inset') &&
-        shadow.replace(stroke, '').replace('inset', '').trim() === '0px -2px 0px 0px',
-      noOutline: [shell, input, query].every(el => getComputedStyle(el).outlineStyle === 'none'),
-      contrast: values ? (values[0] + 0.05) / (values[1] + 0.05) : 0,
+      sameFill: shellStyle.backgroundColor === statusStyle.backgroundColor && shellStyle.backgroundColor !== 'rgba(0, 0, 0, 0)',
+      pill: parseFloat(shellStyle.borderTopLeftRadius) >= s.height / 2 && Math.abs(s.height - t.height) <= 1,
+      perimeter: shellStyle.outlineStyle !== 'none' && parseFloat(shellStyle.outlineWidth) === 2,
+      noUnderline: shellStyle.backgroundImage === 'none' &&
+        getComputedStyle(input.closest('.vk-ui-search__query')).boxShadow === 'none',
     };
   })()`);
-  check(line.focused && line.idleLine && line.oneEdge && line.twoPixelInset && line.noOutline && line.contrast >= 3,
-    `#921 ${theme} Desk search: one 2px focus stroke on the idle line ${JSON.stringify(line)}`);
+  check(pill.focused && pill.sameFill && pill.pill && pill.perimeter && pill.noUnderline,
+    `${theme} Desk search: tonal pill like the status Select, one 2px focus perimeter ${JSON.stringify(pill)}`);
   await textContrast(page, theme, 'desk-search', ['#draft-search']);
 }
 
@@ -943,7 +929,7 @@ class Page {
             choices: bounds('#me .vk-appearance-region'),
             group: bounds('#page-theme') };
         })(),
-        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort'), searchLauncher: geometry('#open-draft-search'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search__clip > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-field:nth-child(2)') },
+        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-field:has(#draft-sort)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
@@ -3801,60 +3787,23 @@ async function draftDashboard(page) {
     published.remove();
     return !desk.textContent.match(/Chưa đăng|Đã đăng|góp ý|thể loại|D-05|VINK_DEV_PRINCIPAL/);
   })()`), 'no invented publication/profile/feedback state or implementation copy');
-  await page.eval(`document.querySelector('#open-draft-search').focus()`);
-  await page.key('Enter');
-  await page.waitFor(`document.activeElement.id==='draft-search'`, 'keyboard opens the search dock');
-  check(await page.eval(`document.querySelector('#draft-search').placeholder==='Tìm theo tên' &&
-    ['#draft-sort','#create-draft'].every(s => document.querySelector(s).checkVisibility()) &&
-    document.querySelector('#close-draft-search').getAttribute('aria-controls') === 'desk-search-form'`),
-    '#531 open dock retains sort and create');
+  await page.eval(`document.querySelector('#draft-search').focus()`);
+  check(await page.eval(`document.activeElement.id==='draft-search' && document.querySelector('#draft-search').placeholder==='Tìm kiếm' &&
+    !document.querySelector('#open-draft-search, #close-draft-search') &&
+    document.querySelector('#draft-tools').firstElementChild === document.querySelector('#desk-search-form') &&
+    ['#draft-sort','#draft-status','#create-draft'].every(s => document.querySelector(s).checkVisibility())`),
+    'search is the first list tool, beside status and sort, with no heading launcher');
   await page.viewport(390);
   const { nodes: deskAX } = await page.send('Accessibility.getFullAXTree');
   check(deskAX.some(node=>node.role?.value==='searchbox' && node.name?.value==='Tìm tác phẩm'), 'searchbox retains its native label');
   check(deskAX.some(node=>node.role?.value==='link' && node.name?.value.includes(cards[0].title)) && !deskAX.some(node=>node.role?.value==='button' && node.name?.value==='Xem đủ tên bản thảo'), 'accessibility tree retains the full title without resume disclosure');
-  await page.key('Escape');
-  await page.waitFor(`document.activeElement.id==='open-draft-search' && document.querySelector('#draft-sort').getClientRects().length`,
-    'Escape closes the dock and restores launcher focus');
   await page.send('Emulation.setEmulatedMedia', {features: [
     {name:'forced-colors',value:'active'}, {name:'prefers-reduced-motion',value:'reduce'}]});
-  await page.eval(`window.__rapidSearch = document.querySelector('#draft-search');
-    document.querySelector('#open-draft-search').click()`);
-  await page.waitFor(`document.activeElement === window.__rapidSearch`, 'rapid open');
-  await page.eval(`document.querySelector('#close-draft-search').click()`);
-  await page.waitFor(`!!document.querySelector('#open-draft-search')`, 'rapid close');
-  await page.eval(`document.querySelector('#open-draft-search').click()`);
-  await page.waitFor(`document.activeElement === window.__rapidSearch &&
-    getComputedStyle(window.__rapidSearch.closest('.vk-ui-search__query')).outlineWidth === '2px' &&
-    !document.querySelector('#desk-search-form').getAnimations().length`,
-    '#531 reduced motion and forced colors preserve the same visibly focused input');
-  await page.key('Escape');
-  await page.waitFor(`document.activeElement.id === 'open-draft-search'`, 'return to launcher after rapid toggles');
+  await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+  check(await page.eval(`document.activeElement.id==='draft-search' &&
+    getComputedStyle(document.activeElement.closest('.vk-ui-search__shell')).outlineWidth === '2px'`),
+    'reduced motion and forced colors keep a visibly focused search');
   await page.send('Emulation.setEmulatedMedia', {features:[LIGHT_SYSTEM]});
-  // Give the isolated smoke document a same-route predecessor for a real browser traversal.
-  await page.eval(`history.pushState(null, '', location.href)`);
-  await page.click('#open-draft-search');
-  await page.waitFor(`!document.querySelector('.vk-draft-search').inert && document.activeElement.id === 'draft-search'`,
-    'the reopened dock owns focus before Back');
-  await page.eval(`history.back()`);
-  await page.waitFor(`location.pathname==='/desk' && document.activeElement.id==='open-draft-search' &&
-    document.querySelector('.vk-draft-search').inert`, 'Back closes the private dock on its current route');
-  // Back restores focus on the rendering frame. Start the independent viewport matrix
-  // after that frame and Chrome's traversal, including when capture omits PNG painting.
-  await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  check(await page.eval(`document.activeElement.id === 'open-draft-search' && document.querySelector('.vk-draft-search').inert`),
-    'Back leaves the closed dock and its launcher focus stable after paint');
-
-  // Select a row between closing the dock and its deferred focus restoration.
-  await page.click('#open-draft-search');
-  await page.waitFor(`document.activeElement.id === 'draft-search'`, 'search owns focus before the competing action');
-  check(await page.eval(`(async () => {
-    const row = document.querySelector('.vk-draft-row__link');
-    document.querySelector('#close-draft-search').click();
-    row.focus();
-    if (document.activeElement !== row) return false;
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return document.querySelector('.vk-draft-search').inert && row.isConnected && document.activeElement === row;
-  })()`), 'closing search preserves a newly focused draft link across the recovery frame');
 
   const deskVisitPrompt = await page.eval(`document.querySelector('#create-draft [data-testid=desk-prompt-text]')?.textContent`);
   for (const theme of ['light','dark']) for (const scale of [100,150,200]) for (const width of [1536,1440,1280,1024,834,390,320]) {
@@ -3864,7 +3813,7 @@ async function draftDashboard(page) {
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
     await page.capture(`desk-long-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
-      const ids = ['open-draft-search', 'create-draft', 'draft-sort', 'draft-status'];
+      const ids = ['desk-search-form', 'create-draft', 'draft-sort', 'draft-status'];
       const [search, create, sort, statusFilter] = ids.map(id => document.getElementById(id));
       const [searchBox, createBox, sortBox, statusBox] = [search, create, sort, statusFilter].map(control => control.getBoundingClientRect());
       const cta = create.querySelector('.vk-desk-prompt__cta'), ctaBox = cta.getBoundingClientRect();
@@ -3873,6 +3822,9 @@ async function draftDashboard(page) {
       const heading = document.querySelector('#heading').getBoundingClientRect();
       const standard = ${scale} === 100;
       const searchStyle = getComputedStyle(search);
+      const shell = search.querySelector('.vk-ui-search__shell');
+      const fill = getComputedStyle(shell).backgroundColor;
+      const narrowTools = ${width} <= 390;
       const createStyle = getComputedStyle(create);
       const title = document.querySelector('#desk-title').getBoundingClientRect();
       const lock = document.querySelector('.vk-desk-heading__privacy').getBoundingClientRect();
@@ -3880,8 +3832,13 @@ async function draftDashboard(page) {
       const avatarBox = create.querySelector('.vk-desk-prompt__avatar')?.getBoundingClientRect();
       return [searchBox, ctaBox, sortBox, statusBox].every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
         createBox.left >= 0 && createBox.right <= innerWidth && Math.abs(createBox.left - heading.left) < 1 &&
-        searchStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && searchStyle.borderTopColor === 'rgba(0, 0, 0, 0)' &&
-        searchStyle.boxShadow === 'none' && search.getAttribute('aria-expanded') === 'false' &&
+        searchStyle.boxShadow === 'none' &&
+        [shell, sort, statusFilter].every(el => Math.abs(el.getBoundingClientRect().height - 48) <= 1 &&
+          getComputedStyle(el).backgroundColor === fill) &&
+        Math.abs(searchBox.left - createBox.left) < 1 &&
+        (${width} < 834 || aligned(statusBox) && aligned(sortBox)) &&
+        (!narrowTools || Math.abs(searchBox.right - createBox.right) < 1 && statusBox.top >= searchBox.bottom &&
+          Math.abs(sortBox.right - createBox.right) < 1 && (!standard || Math.abs(statusBox.top - sortBox.top) < 1)) &&
         create.querySelector('.vk-desk-prompt__cta-label')?.textContent === 'Viết' &&
         create.querySelector('[data-testid=desk-prompt-text]')?.textContent === ${JSON.stringify(deskVisitPrompt)} &&
         !!cta.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
@@ -3893,12 +3850,11 @@ async function draftDashboard(page) {
           return parseFloat(style.borderTopLeftRadius) >= control.getBoundingClientRect().height / 2 &&
             style.borderTopWidth === '0px' && style.boxShadow === 'none';
         }) &&
-        (!standard || searchBox.width === 48 && [searchBox, ctaBox, sortBox, statusBox].every(box => Math.abs(box.height - 48) <= 1) &&
+        searchBox.top >= createBox.bottom + 12 && searchBox.left >= createBox.left - 1 &&
+        (!standard || [searchBox, ctaBox, sortBox, statusBox].every(box => Math.abs(box.height - 48) <= 1) &&
           (${width} < 834 || createBox.height >= 72) &&
-          searchStyle.borderTopLeftRadius === '14px' &&
-          (${width} < 834 || aligned(title) && aligned(lock)) &&
           createBox.top >= heading.bottom - 1 && sortBox.top >= createBox.bottom + 12);
-    })()`), `#522 Desk ${theme} ${width}/${scale}: prompt bar above filters and flat Search in heading`);
+    })()`), `Desk ${theme} ${width}/${scale}: prompt bar above one tool row that starts with search`);
     check(await page.eval(DIRECT_WRITE), `#1010 Desk ${theme} ${width}/${scale}: direct write action`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), work=row.closest('.vk-author-work'), title=row.querySelector('.vk-draft-row__title'), meta=work.querySelector('.vk-draft-meta');
@@ -3918,32 +3874,22 @@ async function draftDashboard(page) {
         !row.textContent.includes('Phiên bản') && row.getAttribute('href')===${JSON.stringify(firstHref)} && row.querySelectorAll('a,button,input').length===0 &&
         ['#drafts','.vk-draft-controls','#draft-results'].every(s=>Math.abs(document.querySelector(s).getBoundingClientRect().left-h.left)<1);
     })()`), `#213/#1011 ${theme} ${width}/${scale}: full title up to 24rem, two lines above, metadata and common list/search axis`);
-    await page.eval(`document.querySelector('#drafts').scrollIntoView({block:'start'})`);
-    const anchors = `['#desk-title','.vk-desk-heading__privacy']
-      .map(s => document.querySelector('#heading ' + s)).filter(el => el?.checkVisibility())
-      .map(el => { const r = el.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; }).flat()`;
-    const closed = await page.eval(anchors);
-    await page.click('#open-draft-search');
-    await page.waitFor(`document.activeElement.id === 'draft-search'`, 'opened private search');
-    await page.eval(`Promise.all(document.querySelector('.vk-draft-search').getAnimations().map(a=>a.finished.catch(()=>{})))`);
-    const opened = await page.eval(anchors);
-    check(closed.length === opened.length && closed.every((v,i) => Math.abs(v-opened[i]) <= 1),
-      `#531 Desk ${theme} ${width}/${scale}: title and lock remain anchored while the search dock pushes list tools below`);
+    await page.eval(`document.querySelector('#draft-search').focus()`);
     await searchBarGeometry(page,'#draft-search',`Desk ${width}/${scale}/${theme}`);
-    if (width === 390 && scale === 100) await draftSearchUnderline(page, theme);
+    if (width === 390 && scale === 100) await draftSearchPill(page, theme);
     if (([390,1440].includes(width) && scale === 100) || (width === 320 && scale === 200)) {
       await page.eval('scrollTo(0,0)');
-      await page.capture(`desk-search-open-${width}-${scale}-${theme}`, {
-        scenario: '#531-open', requiredTargets: ['#draft-search', '#close-draft-search',  '#create-draft'],
+      await page.capture(`desk-search-focus-${width}-${scale}-${theme}`, {
+        scenario: 'desk-search-tools-row', requiredTargets: ['#draft-search', '#draft-status', '#create-draft'],
       });
     }
-    await page.click('#close-draft-search');
+    await page.eval(`document.activeElement.blur()`);
     await quietListSurfaces(page,'.vk-draft-row__link',`Desk ${width}/${scale}/${theme}`);
     await textContrast(page,theme,'desk');
     await page.capture(`desk-list-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), arrow=row.querySelector('.vk-draft-row__open');
-      const targets=['#draft-status','#draft-sort','#open-draft-search'].map(s=>document.querySelector(s).getBoundingClientRect());
+      const targets=['#draft-status','#draft-sort','#desk-search-form'].map(s=>document.querySelector(s).getBoundingClientRect());
       return !arrow && targets.every(r=>r.left>=0 && r.right<=innerWidth && r.width>=48 && r.height>=48);
     })()`), `#213 ${width}/${scale}: status/sort/search targets fit without shrinking`);
     check(await page.eval(`(() => {
@@ -4013,9 +3959,6 @@ async function draftDashboard(page) {
   await wakeDesk(page);
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'restore 24 loaded rows');
   const search = async text => {
-    if (await page.eval(`document.querySelector('.vk-draft-search').inert`)) {
-      await page.click('#open-draft-search');
-    }
     const requestsBefore = gate.requests.length;
     await page.eval(`document.querySelector('#draft-search').focus(); document.querySelector('#draft-search').select()`);
     await page.send('Input.insertText', { text });
@@ -4029,30 +3972,46 @@ async function draftDashboard(page) {
   const filteredReads = gate.requests.length;
   await page.send('Input.insertText', {text: ' chưa gửi'});
   await page.key('Escape');
-  await page.waitFor(`document.activeElement.id === 'open-draft-search'`, 'collapse while editing');
-  check(await page.eval(`document.querySelector('#draft-filter').textContent.includes('“duong ve”') &&
+  check(await page.eval(`document.activeElement.id === 'draft-search' && document.activeElement.value === 'duong ve chưa gửi' &&
+    document.querySelector('#draft-filter').textContent.includes('“duong ve”') &&
     !document.querySelector('#draft-filter').textContent.includes('chưa gửi') &&
     document.querySelectorAll('[data-testid=draft-row]').length === 2 &&
-    !location.search`), '#531 collapsed filter names the applied query');
+    !location.search`), 'Escape keeps the unsubmitted buffer; the filter names the applied query');
   await page.capture('desk-applied-filter-1440', {
-    scenario: '#531-collapsed', requiredTargets: ['#draft-filter', '#open-draft-search', '#clear-draft-filter'],
+    scenario: 'desk-search-tools-row', requiredTargets: ['#draft-filter', '#draft-search', '#clear-draft-filter'],
   });
-  await page.key('Enter');
-  await page.waitFor(`document.activeElement.id === 'draft-search' && document.activeElement.value.includes('chưa gửi')`,
-    'reopening restores the unsubmitted buffer');
   // DevTools bypasses the browser's platform shortcut dispatch. Send its native edit command.
   const undoKey = { key: 'z', code: 'KeyZ', modifiers: page.mod, windowsVirtualKeyCode: 90 };
   await page.send('Input.dispatchKeyEvent', { ...undoKey, type: 'rawKeyDown', commands: ['undo'] });
   await page.send('Input.dispatchKeyEvent', { ...undoKey, type: 'keyUp' });
   check(await page.eval(`document.activeElement.value === 'duong ve' &&
     document.querySelector('#draft-filter').textContent.includes('“duong ve”')`),
-    '#531 native Undo after reopening edits only the unsubmitted buffer');
-  await page.key('Escape');
+    '#531 native Undo edits only the unsubmitted buffer');
   await page.click('#clear-draft-filter');
   await page.waitFor(`!document.querySelector('#draft-filter') && document.querySelectorAll('[data-testid=draft-row]').length === 24`,
-    'clear the collapsed filter');
+    'clear the applied filter');
   check(gate.requests.length === filteredReads + 1 && !new URL(gate.requests.at(-1)).searchParams.get('q'),
-    '#531 editing and toggling issue no reads, clear issues one unfiltered read');
+    '#531 editing issues no reads, clear issues one unfiltered read');
+  await search('mưa');
+  await page.waitFor(`document.querySelector('#draft-scope').textContent.trim() === 'Hiển thị 1 tác phẩm'`,
+    'one Vietnamese title matches mưa');
+  for (const width of [1440, 390]) {
+    await page.viewport(width);
+    check(await page.eval(`(() => {
+      const tools = document.querySelector('#draft-tools'), filter = document.querySelector('#draft-filter');
+      const count = document.querySelector('#draft-scope');
+      return filter.textContent.includes('Đang lọc theo “mưa”') &&
+        filter.querySelector('#clear-draft-filter').textContent.trim() === 'Bỏ lọc tên' &&
+        filter.getBoundingClientRect().top >= tools.getBoundingClientRect().bottom &&
+        filter.nextElementSibling === count && count.checkVisibility() &&
+        count.getBoundingClientRect().bottom >= filter.getBoundingClientRect().top &&
+        document.documentElement.scrollWidth <= innerWidth;
+    })()`), `#1173 filter and count below the tools at ${width}px`);
+    await page.capture(`desk-mua-${width}`, {
+      scenario: 'desk-search-tools-row', requiredTargets: ['#draft-search', '#draft-filter', '#draft-scope'],
+    });
+  }
+  await page.viewport(1440);
   await search('ĐƯỜNG VỀ CÓ NẮNG'.normalize('NFD'));
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 1`, 'combining accented results');
   await search('không có tên này');
@@ -4070,7 +4029,6 @@ async function draftDashboard(page) {
   await page.click('#clear-draft-search');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'clear query');
   await page.waitFor(`document.activeElement?.id === 'draft-search'`, 'clearing draft results restores search focus');
-  await page.click('#close-draft-search');
   await page.eval(`const sort = document.querySelector('#draft-sort'); sort.value = 'title'; sort.dispatchEvent(new Event('change', { bubbles: true }))`);
   await page.waitFor(`document.querySelector('[data-testid=draft-row]').textContent.includes('[Fixture] Bản thảo 10')`, 'title sort');
   check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every(row=>!row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime==='2026-11-01T08:30:00Z')`), 'sorting preserves raw instants and compact metadata');
@@ -4088,7 +4046,6 @@ async function draftDashboard(page) {
   gate.holdGets = true;
   const rowTop = `document.querySelector('#draft-results').getBoundingClientRect().top + scrollY`;
   // Measure refresh from the settled search layout, after its independent disclosure transition.
-  await page.eval(`Promise.all(document.querySelector('#desk-search-form').getAnimations().map(a=>a.finished.catch(()=>{})))`);
   const beforeRefresh = await page.eval(rowTop);
   await wakeDesk(page);
   const pendingRefresh = await gate.next('gets');
@@ -4149,8 +4106,8 @@ async function draftDashboard(page) {
   gate.holdGets = true;
   await wakeDesk(page);
   const expiredRefresh = await gate.next('gets');
-  await page.click('#open-draft-search');
-  await page.waitFor(`document.activeElement.id === 'draft-search'`, 'private search is open during refresh');
+  await page.click('#draft-search');
+  await page.waitFor(`document.activeElement.id === 'draft-search'`, 'private search is focused during refresh');
   await page.click('#create-draft');
   const lateCreate = await gate.next('posts');
   const latePosts = gate.postCount;
@@ -4162,8 +4119,16 @@ async function draftDashboard(page) {
   gate.holdGets = true;
   gate.list = { body: { drafts: [] } };
   await page.reload();
+  const typedEmpty = await gate.next('gets');
+  await page.typeAtEnd('#draft-search', ' ');
+  await gate.answerGet(typedEmpty);
+  await page.waitFor(`document.querySelector('[data-testid=draft-empty]') && document.activeElement.id === 'draft-search'`,
+    '#1173 whitespace is still editable before submission');
+  await page.key('Backspace');
+  await page.waitFor(`document.querySelector('#draft-tools').hidden && document.activeElement.id === 'desk-title'`,
+    '#1173 native deletion of the last character returns focus to the heading');
+  await page.reload();
   const initialEmpty = await gate.next('gets');
-  await page.click('#open-draft-search');
   await page.typeAtEnd('#draft-search', 'duong ve');
   gate.holdGets = false;
   await gate.answerGet(initialEmpty);
@@ -4174,9 +4139,8 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelector('[data-testid=draft-empty]')`, 'unfiltered empty dashboard');
   check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
   check(await page.eval(`!!document.querySelector('[data-testid=draft-empty] .vk-empty-state__actions #create-draft')`), 'first create belongs to the shared empty composition');
-  await page.waitFor(`document.querySelector('#desk-search-form').inert && document.activeElement.id === 'desk-title' &&
-    !document.querySelector('#open-draft-search').checkVisibility()`, '#1014 clearing an empty library closes search and returns focus to Bàn viết');
-  await page.eval(`Promise.all(document.querySelector('#desk-search-form').getAnimations().map(a => a.finished.catch(() => {})))`);
+  await page.waitFor(`document.activeElement.id === 'desk-title' &&
+    !document.querySelector('#draft-search').checkVisibility()`, '#1014 clearing an empty library hides the tools and returns focus to Bàn viết');
   check(await page.eval(`document.querySelector('#desk-search-form').getBoundingClientRect().height === 0`),
     '#1014 the empty library reserves no space for a search field');
   await captureRecovery(page, 'desk-empty', '[data-testid=draft-empty]');
@@ -4232,7 +4196,7 @@ async function draftDashboard(page) {
   gate.list = null;
   await page.click('#reconcile-drafts');
   await page.waitFor(`document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết thêm'`, 'successful list reconciliation');
-  await page.waitFor(`document.activeElement?.id === 'open-draft-search'`, 'GET reconciliation restores focus to the search launcher');
+  await page.waitFor(`document.activeElement?.id === 'draft-search'`, 'GET reconciliation restores focus to the search');
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
   check(created.length === 1 && gate.postCount === postsBefore, 'GET reconciliation found the committed draft without retrying POST');
@@ -5782,7 +5746,6 @@ async function editorPhase(page) {
     await page.waitFor(`document.querySelector('#draft-search') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, 'desk first page');
     // Other tests create more than one page. Find the intended draft through the real query.
     const otherDraft = await page.draft(SAMPLE_WORK);
-    await page.click('#open-draft-search');
     await page.eval(`document.querySelector('#draft-search').focus(); document.querySelector('#draft-search').select()`);
     await page.send('Input.insertText', { text: otherDraft.title });
     await page.key('Enter');

@@ -1,5 +1,5 @@
 //! Bàn viết list for one confirmed private scope. This adapter owns transport, focus, IME and
-//! the search dock; `author_works` owns paging and read state. Draft creation keeps
+//! the name search in the list tools; `author_works` owns paging and read state. Draft creation keeps
 //! `CreateState` and its controls with the page; the editor and publication keep theirs.
 
 use leptos::prelude::*;
@@ -15,8 +15,6 @@ use crate::author_works::{StatusFilter, read_state::AuthorWorkReads};
 use crate::author_works::{paging::PAGE_SIZE, read_state::Settled};
 use crate::contract::ApiError;
 use crate::draft_list::{CreateState, DraftSort, search_key};
-#[cfg(feature = "browser")]
-use crate::navigation::NavigationGuard;
 use crate::pages::desk_review::{self, DeskReview, ReviewTarget, ReviewTrigger};
 use crate::read_lifecycle::{Intent, ReadOwner};
 use crate::ui::{
@@ -35,8 +33,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let status = RwSignal::new(StatusFilter::ALL);
     let sort = RwSignal::new(DraftSort::Recent);
     let composing = RwSignal::new(false);
-    let dock_open = RwSignal::new(false);
-    let close_if_empty = StoredValue::new(false);
     let creation = RwSignal::new(CreateState::Ready);
     let recovery_focus = RwSignal::new(false);
     let list = RwSignal::new(AuthorWorkReads::new());
@@ -46,57 +42,14 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let first_use = Signal::derive(move || list.with(|s| s.first_use(filtered.get())));
     let no_results = Signal::derive(move || list.with(|s| s.no_results(filtered.get())));
     let access_error = Memo::new(move |_| list.with(|s| s.access_error.clone()));
-    let show_tools =
-        Signal::derive(move || !first_use.get() || query.with(|text| !text.trim().is_empty()));
+    // Typed or composing text keeps the tools (and the focused input) on an empty library.
+    let show_tools = Signal::derive(move || {
+        !first_use.get() || composing.get() || query.with(|text| !text.is_empty())
+    });
     let focus_search_or_heading = move || {
         #[cfg(feature = "browser")]
-        recover_desk_search_focus(dock_open, show_tools);
+        recover_desk_search_focus(show_tools);
     };
-    let open_dock = move || {
-        dock_open.set(true);
-        #[cfg(feature = "browser")]
-        {
-            use wasm_bindgen::JsCast;
-            let trigger = document().active_element();
-            request_animation_frame(move || {
-                // A just-closed dock may restore focus to this same toggle before the frame.
-                let active = document().active_element();
-                let on_toggle = active
-                    .as_ref()
-                    .is_some_and(|el| el.id() == "close-draft-search");
-                if dock_open.try_get_untracked() == Some(true)
-                    && (active == trigger || on_toggle)
-                    && let Some(input) = document()
-                        .get_element_by_id("draft-search")
-                        .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-                {
-                    let _ = input.focus();
-                }
-            });
-        }
-    };
-    let close_dock = Callback::new(move |()| {
-        close_if_empty.set_value(false);
-        dock_open.set(false);
-        focus_search_or_heading();
-    });
-    #[cfg(feature = "browser")]
-    {
-        let guard = expect_context::<NavigationGuard>();
-        let registration = guard.set_overlay(move |reason| {
-            if reason == vink_ui::CloseReason::Back {
-                // Review consumes its own history entry; shell dialogs own their Back.
-                if dock_open.get_untracked()
-                    && matches!(document().query_selector("dialog:modal"), Ok(None))
-                {
-                    close_dock.run(());
-                    return true;
-                }
-            }
-            false
-        });
-        on_cleanup(move || guard.clear_overlay(registration));
-    }
     let scope = StoredValue::new(scope);
     let reads = StoredValue::new(ReadOwner::new((
         String::new(),
@@ -155,7 +108,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     let focused_tool = active.clone().filter(|element| {
                         matches!(
                             element.id().as_str(),
-                            "open-draft-search" | "draft-sort" | "draft-status"
+                            "draft-search" | "draft-sort" | "draft-status"
                         )
                     });
                     let focus_in_desk = active
@@ -192,13 +145,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         _ => {}
                     }
                     let recover = recovery_focus.try_update(std::mem::take).unwrap_or(false);
-                    let cleared = close_if_empty
-                        .try_update_value(std::mem::take)
-                        .unwrap_or(false);
                     match settled {
-                        Settled::Loaded { .. } if cleared && first_use.get_untracked() => {
-                            close_dock.run(());
-                        }
                         Settled::Failed { restart: true } if on_more => {
                             crate::pages::focus_recovery("restart-drafts")
                         }
@@ -284,16 +231,14 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         }
         query.set(String::new());
         if !applied.get_untracked().is_empty() {
-            // A miss says nothing about the full library. Keep the input available
-            // until the unfiltered read commits, unless the writer starts typing again.
-            close_if_empty.set_value(dock_open.get_untracked());
+            // A miss says nothing about the full library. The tools stay until the
+            // unfiltered read commits; an empty library then returns focus to the title.
             applied.set(String::new());
         }
         focus_search_or_heading();
     });
     let clear_all = Callback::new(move |()| {
         if !composing.get_untracked() {
-            close_if_empty.set_value(dock_open.get_untracked());
             status.set(StatusFilter::ALL);
             clear.run(());
         }
@@ -341,48 +286,60 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     });
     let allowed = move || access_error.with(Option::is_none);
     let loading = Memo::new(move |_| list.with(|s| s.loading));
+    // The name search is a list tool beside Trạng thái and Sắp xếp. One node keeps the
+    // typed (and composing) text apart from the submitted query across every list state.
+    let search = ViewFn::from(move || {
+        view! {
+            <form id="desk-search-form" role="search" class="vk-draft-search [min-inline-size:0]"
+                on:compositionstart=move |_| composing.set(true)
+                on:keydown=move |event| {
+                    // Native search clearing on Escape would drop unsent text (and, on an empty
+                    // library, the focused tools). The clear button and “Bỏ lọc tên” own that.
+                    if event.key() == "Escape" && !event.is_composing() && event.key_code() != 229 {
+                        event.prevent_default();
+                    }
+                }
+                on:submit=move |event| {
+                    event.prevent_default();
+                    submit.run(());
+                }>
+                <SearchField id="draft-search" label="Tìm tác phẩm" placeholder="Tìm kiếm"
+                    value=query variant=SearchVariant::Bar
+                    help="Theo tên bản thảo; gồm cả tác phẩm đã đăng" on_clear=clear
+                    on_input=move |input: vink_ui::TextInput| {
+                        // Deleting the last character or cancelling composition can hide
+                        // the tools without a read. Capture focus before changing visibility.
+                        #[cfg(feature = "browser")]
+                        let focused = (!input.composing && input.value.is_empty())
+                            .then(|| document().active_element())
+                            .flatten()
+                            .filter(|el| el.id() == "draft-search");
+                        query.set(input.value);
+                        composing.set(input.composing);
+                        #[cfg(feature = "browser")]
+                        if let Some(tool) = focused.filter(|_| !show_tools.get_untracked()) {
+                            recover_hidden_tool_focus(tool, show_tools);
+                        }
+                    } />
+            </form>
+        }
+    });
+    // The applied name reads with the result status, under the tools that changed it.
+    let name_filter = ViewFn::from(move || {
+        view! {
+            <Show when=move || has_title.get()>
+                <div id="draft-filter" class="flex flex-wrap items-center gap-x-vk-2">
+                    <span class="wrap-anywhere">"Đang lọc theo “"{move || applied.get()}"”"</span>
+                    <Button id="clear-draft-filter" variant=ButtonVariant::Text on_press=move |_| clear.run(())>"Bỏ lọc tên"</Button>
+                </div>
+            </Show>
+        }
+    });
     view! {
         <DeskHeading private=true>
             <vink_ui::Link variant=vink_ui::LinkVariant::Standalone href=crate::pages::collections::DESK_PATH>
                 "Bộ sưu tập"
             </vink_ui::Link>
-            <Show when=allowed>
-                <div class="vk-desk-heading__actions flex-wrap items-center gap-[8px] [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get() && !dock_open.get()>
-                    <span class="vk-search-launcher">
-                        // One node keeps focus while it turns from “open” into “close” (#540).
-                        <vink_ui::IconButton
-                            id=Signal::derive(move || if dock_open.get() { "close-draft-search" } else { "open-draft-search" }.to_string())
-                            label=Signal::derive(move || if dock_open.get() { "Đóng ô tìm tác phẩm" } else { "Tìm tác phẩm" }.to_string())
-                            icon=Signal::derive(move || if dock_open.get() { IconName::ArrowBack } else { IconName::Search })
-                            expanded=dock_open controls="desk-search-form"
-                            on_press=Callback::new(move |()| if dock_open.get_untracked() { close_dock.run(()) } else { open_dock() }) />
-                    </span>
-                </div>
-                <form id="desk-search-form" role="search" class="vk-draft-search basis-full [min-inline-size:0]"
-                    inert=move || !dock_open.get()
-                    on:compositionstart=move |_| {
-                        composing.set(true);
-                        close_if_empty.set_value(false);
-                    }
-                    on:keydown=move |event| {
-                        if event.key() == "Escape" && !event.is_composing() && event.key_code() != 229 && !composing.get_untracked() {
-                            event.prevent_default();
-                            close_dock.run(());
-                        }
-                    } on:submit=move |event| {
-                    event.prevent_default(); submit.run(());
-                }>
-                    <div class="vk-draft-search__clip">
-                        <SearchField id="draft-search" label="Tìm tác phẩm" placeholder="Tìm theo tên"
-                            value=query variant=SearchVariant::Bar
-                            help="Theo tên bản thảo; gồm cả tác phẩm đã đăng" on_clear=clear
-                            on_input=move |input: vink_ui::TextInput| {
-                                close_if_empty.set_value(false);
-                                composing.set(input.composing); query.set(input.value);
-                            } />
-                    </div>
-                </form>
-            </Show>
         </DeskHeading>
         {move || access_error.get().map(|error| view! {
             <DeskAccess title=if error == ApiError::Unauthenticated { "Phiên đăng nhập cần được kiểm tra lại" } else { "Bạn không có quyền xem danh sách tác phẩm" }
@@ -396,19 +353,13 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::VIEWS_DESCRIPTION_VI} " Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
                 <div class="vk-desk-works gap-vk-3 [min-inline-size:0]" data-testid="draft-content"
                     aria-busy=move || if loading.get() { "true" } else { "false" }>
-                    <Show when=move || has_title.get()>
-                        <div id="draft-filter" class="flex flex-wrap items-center gap-x-vk-2">
-                            <span class="wrap-anywhere">"Đang lọc theo “"{move || applied.get()}"”"</span>
-                            <Button id="clear-draft-filter" variant=ButtonVariant::Text on_press=move |_| clear.run(())>"Bỏ lọc tên"</Button>
-                        </div>
-                    </Show>
                     <CreateNotice creation=creation.into() loading=loading.into() refresh />
                     // The tools/input retain one owner through loading, empty, query and error.
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
                         status=status.into() on_status=Callback::new(move |picked: StatusFilter| status.set(picked))
                         sort=sort.into() on_sort=Callback::new(move |picked: DraftSort| sort.set(picked))
                         creation=creation.into() can_create create prompt=prompt.get_value() session
-                        clear=clear_all more refresh refresh_disabled open_review review_pointer />
+                        clear=clear_all more refresh refresh_disabled open_review review_pointer search=search.clone() name_filter=name_filter.clone() />
                 </div>
             </section>
             <DeskReview session review_pointer />
@@ -417,7 +368,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
 }
 
 #[cfg(feature = "browser")]
-fn recover_desk_search_focus(dock_open: RwSignal<bool>, show_tools: Signal<bool>) {
+fn recover_desk_search_focus(show_tools: Signal<bool>) {
     use wasm_bindgen::JsCast;
 
     request_animation_frame(move || {
@@ -431,7 +382,7 @@ fn recover_desk_search_focus(dock_open: RwSignal<bool>, show_tools: Signal<bool>
                 .flatten()
                 .is_none()
         };
-        // The closing dock or retry control can disappear during render. A live
+        // A retry control can disappear during render. A live
         // control that already has focus owns it, even on the same route.
         if doc
             .active_element()
@@ -439,10 +390,10 @@ fn recover_desk_search_focus(dock_open: RwSignal<bool>, show_tools: Signal<bool>
         {
             return;
         }
-        let id = match dock_open.try_get_untracked() {
-            Some(true) => "draft-search",
-            Some(false) if show_tools.try_get_untracked() == Some(true) => "open-draft-search",
-            _ => "desk-title",
+        let id = if show_tools.try_get_untracked() == Some(true) {
+            "draft-search"
+        } else {
+            "desk-title"
         };
         if let Some(control) = doc
             .get_element_by_id(id)
@@ -499,6 +450,8 @@ fn AuthorWorkListView(
     refresh_disabled: Signal<bool>,
     open_review: Callback<ReviewTarget>,
     review_pointer: RwSignal<Option<bool>>,
+    search: ViewFn,
+    name_filter: ViewFn,
 ) -> AnyView {
     // Memos keep each region on its own fact: a status change does not rebuild error panels.
     let loading = Memo::new(move |_| list.with(|s| s.loading));
@@ -519,21 +472,8 @@ fn AuthorWorkListView(
                 <CreateDraftControls creation can_create create prompt session />
             </Show>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <div class="vk-draft-controls__status flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
-                    <p id="draft-scope" class="vk-muted" class:vk-ui-visually-hidden=move || first_use.get() || (!stale() && !loading.get() && !no_results.get() && !filtered.get() && list.with(|s| s.pages.chain.pages <= 1 && s.pages.chain.next_cursor.is_none() && s.pages.part <= 1))
-                        hidden=move || opening() || (load_error.with(Option::is_some) && !loaded.get())
-                        role=move || (!opening()).then_some("status") aria-atomic="true" data-testid="draft-result-count">
-                        <span data-testid=move || stale().then_some("author-work-stale")>
-                            {move || if loading.get() && !appending.get() && loaded.get() { "Đang tải lại…".into() }
-                            else if loading.get() && !appending.get() { "Đang tìm tác phẩm…".into() }
-                            else if stale() { "Đang xem kết quả cũ.".into() }
-                            else if load_error.with(Option::is_some) { "Chưa tải được kết quả.".into() }
-                            else if no_results.get() { "Không có kết quả".into() }
-                            else { format!("Hiển thị {} tác phẩm", works.with(Vec::len)) }}
-                        </span>
-                    </p>
-                </div>
-                <div id="draft-tools" class="vk-draft-tools flex-wrap justify-end gap-vk-2 ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                    {search.run()}
                     <Select id="draft-status" label="Trạng thái" required=true variant=SelectVariant::Inset16
                         options=StatusFilter::OPTIONS.into_iter().map(|item| ChoiceOption::new(item.value, item.label)).collect()
                         value=Signal::derive(move || Some(status.get().value.to_string()))
@@ -550,6 +490,21 @@ fn AuthorWorkListView(
                 <Show when=move || show_tools.get() && sort.get() == DraftSort::Title>
                     <p class="vk-draft-sort-help vk-muted basis-full text-end">"Bỏ qua dấu khi sắp xếp."</p>
                 </Show>
+                <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
+                    {name_filter.run()}
+                    <p id="draft-scope" class="vk-muted" class:vk-ui-visually-hidden=move || first_use.get() || (!stale() && !loading.get() && !no_results.get() && !filtered.get() && list.with(|s| s.pages.chain.pages <= 1 && s.pages.chain.next_cursor.is_none() && s.pages.part <= 1))
+                        hidden=move || opening() || (load_error.with(Option::is_some) && !loaded.get())
+                        role=move || (!opening()).then_some("status") aria-atomic="true" data-testid="draft-result-count">
+                        <span data-testid=move || stale().then_some("author-work-stale")>
+                            {move || if loading.get() && !appending.get() && loaded.get() { "Đang tải lại…".into() }
+                            else if loading.get() && !appending.get() { "Đang tìm tác phẩm…".into() }
+                            else if stale() { "Đang xem kết quả cũ.".into() }
+                            else if load_error.with(Option::is_some) { "Chưa tải được kết quả.".into() }
+                            else if no_results.get() { "Không có kết quả".into() }
+                            else { format!("Hiển thị {} tác phẩm", works.with(Vec::len)) }}
+                        </span>
+                    </p>
+                </div>
             </div>
             <Show when=move || restarted.get()>
                 <p class="vk-muted" data-testid="draft-chain-restarted">"Đã tải lại từ đầu. Bạn có thể tải tiếp các tác phẩm phía sau."</p>

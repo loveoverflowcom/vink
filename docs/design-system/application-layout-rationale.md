@@ -27,7 +27,12 @@ và [PR #415](https://github.com/loveoverflowcom/vink/pull/415). Source được
   nút tạo, Select và chuông kể cả khi phóng chữ. Chi phí là đẩy kết quả xuống một hàng khi mở.
   Ô giãn ngang giữa tiêu đề và các nút phụ thuộc vào bề rộng thực của chúng. Nút đóng ở đúng vị trí
   nút mở, để lại chỗ trong ô cho chữ, nút gửi và xóa. [Bố cục và trạng thái](application-layout.md#51-header-tìm-và-phục-hồi).
-- **OPEN (CHOICE-02/03).** Chưa có lời chốt cho xóa q lúc đóng hay tự gửi khi gõ.
+- **RECORDED, thay hai mục trên.** Ngày 18/12/2026 chủ sản phẩm chọn hướng B khi review ảnh Bàn viết:
+  bỏ dock ở header, đưa ô tìm vào hàng công cụ cùng Trạng thái và Sắp xếp, cùng pill tonal. Lý do: sau
+  #1144 bộ lọc nằm dưới thanh gợi mở, nên dock ở header tách ba công cụ lọc danh sách làm hai hàng kẹp thanh
+  Viết, và vạch focus chỉ phủ phần nhập (không phủ kính lúp). Chi phí: ô tìm luôn chiếm một phần hàng công cụ,
+  ở 320/390 px là thêm một hàng. Placeholder tạm là “Tìm kiếm”; chủ sản phẩm sẽ chỉnh chữ sau.
+- **OPEN (CHOICE-03).** Chưa có lời chốt cho tự gửi khi gõ. Xóa q lúc đóng (CHOICE-02) không còn áp dụng.
   Giữ hai chuỗi giúp mở lại phần đang sửa. Nhãn bộ lọc lấy từ query đã gửi để người viết biết
   vì sao chỉ thấy một phần kho. Enter/nút gửi giữ số lần đọc độc lập với số phím gõ tiếng Việt.
   Ảnh trong issue chưa xác định build và viewport. Mốc fidelity vẫn là `NO_APPROVED_REFERENCE`.
