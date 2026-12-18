@@ -100,7 +100,7 @@ lần lưu thẻ treo thành “chưa xác nhận”, không treo mãi.
 3. **Chọn thẻ nhưng chưa lưu rồi bấm rời editor.** `NavigationGuard` hỏi `LeaveGuard`; `DraftSession` có
    thẻ chưa xác nhận nên giữ điều hướng: “Thẻ đã chọn chưa được máy chủ xác nhận…”. “Lưu và rời trang”
    bắt đầu đúng phần thiếu (chỉ thẻ, hoặc chữ + thẻ, không gửi trùng phần đang bay) và chờ mọi ACK; một phần
-   lỗi thì ở lại với thông báo của phần đó và mở “Rời mà không lưu…” có xác nhận.
+   lỗi thì ở lại với thông báo của phần đó. “Bỏ thay đổi” luôn có trong hộp thoại và rời ngay; nút đóng X giữ tác giả lại.
 
 Phần nào thuộc ai: component (hiển thị, bàn phím, focus), controller (`WorkInfo` + `Editor`: request
 generation, version, gửi/settle), API (`/drafts/{id}/tags`, `/tags…`), domain (#95: luật thẻ).

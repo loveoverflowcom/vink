@@ -4493,22 +4493,11 @@ async function leaveActionScene(page, scene, stage, expected, disabled = []) {
       Math.abs(anatomy.padTop - anatomy.padBottom) < 1 && anatomy.ctxId === 'leave-editor-context' &&
       anatomy.ctxText.length > 0 && anatomy.filled.length <= 1 && anatomy.secondaryBorder === 0,
     `${name}: shared dialog anatomy, gutter (>=${minGutter}px), divider-free actions and <=1 filled CTA ${JSON.stringify(anatomy)}`);
-  if (stage === 'confirm') {
-    check(anatomy.classes['discard-back']?.includes('vk-ui-button--tonal') &&
-      anatomy.classes['discard-confirm']?.includes('vk-ui-button--danger'),
-      `${name}: confirm stage hierarchy Quay lại=Tonal, confirm=Danger`);
-  } else if (stage.includes('conflict')) {
-    check(anatomy.classes['leave-stay']?.includes('vk-ui-button--filled') &&
-      !anatomy.classes['leave-export'] &&
-      anatomy.classes['leave-discard']?.includes('vk-ui-button--danger-text'),
-      `${name}: conflict hierarchy Stay=Filled, Discard=DangerText`);
-  } else {
-    check(anatomy.classes['leave-stay']?.includes('vk-ui-button--text') &&
+  check(anatomy.classes['leave-close']?.includes('vk-ui-icon-button') &&
+      anatomy.classes['leave-discard']?.includes('vk-ui-button--danger-text') &&
       anatomy.classes['leave-save']?.includes('vk-ui-button--filled') &&
-      !anatomy.classes['leave-export'] &&
-      (!anatomy.classes['leave-discard'] || anatomy.classes['leave-discard']?.includes('vk-ui-button--danger-text')),
-      `${name}: saveable hierarchy Stay=Text, Save=Filled, Discard=DangerText`);
-  }
+      !anatomy.classes['leave-export'],
+    `${name}: hierarchy Close=tonal icon, Discard=DangerText, Save=Filled`);
   await page.eval(`document.querySelector('${title}').focus({preventScroll:true}); document.querySelector('${dialog}').scrollTop = 0`);
   const top = await read();
   const dialogRect = await page.eval(`document.querySelector('${dialog}').getBoundingClientRect().toJSON()`);
@@ -4549,7 +4538,7 @@ async function leaveActionScene(page, scene, stage, expected, disabled = []) {
   await page.eval(`document.querySelector('${title}').focus({preventScroll:true}); document.querySelector('${dialog}').scrollTop = 0`);
   for (const id of expected) {
     await page.key('Tab');
-    // In confirmation, the negative tabindex heading still precedes both buttons.
+    // The negative tabindex heading precedes the close button and both actions.
     const m = await page.eval(buildTargetGeometryScript(`#${id}`));
     check(fitsEditorAction(m) && m.focused && m.focusRing && m.disabled === disabled.includes(id) &&
         (!m.disabled || m.description) && m.page.scrollY === scrollBefore,
@@ -4570,7 +4559,7 @@ async function leaveActionScene(page, scene, stage, expected, disabled = []) {
 }
 
 async function editorEvidenceNegativeControls(page, scene) {
-  const last = '#leave-discard';
+  const last = '#leave-save';
   await page.eval(`document.querySelector('${last}').scrollIntoView({block:'center',behavior:'instant'})`);
   const original = await page.eval(buildTargetGeometryScript(last));
   check(fitsEditorAction(original), 'negative control starts with a reachable last action');
@@ -4611,7 +4600,7 @@ async function editorEvidenceNegativeControls(page, scene) {
       'oracle reports a missing last action distinctly from clipping');
     EVIDENCE_STATE.negativeControls.missingLastModalAction = 'PASS';
   } finally {
-    await page.eval(`const el = document.querySelector('#missing-last-action,${last}'); if (el) { el.id='leave-discard'; el.style.transform=''; el.style.visibility=''; }`);
+    await page.eval(`const el = document.querySelector('#missing-last-action,${last}'); if (el) { el.id='leave-save'; el.style.transform=''; el.style.visibility=''; }`);
     await page.eval(`document.querySelector('#editor-overflow-fixture')?.remove(); document.querySelector('#leave-editor').style.overflowX=''`);
   }
   const { width, height, scale, theme } = scene;
@@ -5080,25 +5069,14 @@ async function editorChrome(page) {
       check(await page.eval(`(() => { const d = document.querySelector('${dialog}'), r = d.getBoundingClientRect(), p = parseFloat(getComputedStyle(d.querySelector('.vk-ui-dialog__panel')).paddingLeft); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && d.scrollWidth <= d.clientWidth + 1 && (${width} >= 390 && ${scale} === 100 ? p >= 23.5 : p >= 11.5) && ${live}; })()`), `${kind} ${width}/${scale}/${theme}: dialog fits, shared gutter holds and text view survives`);
       await page.eval(`document.querySelector('${dialog} .vk-ui-dialog__title').focus()`);
       await page.key('Tab');
-      check(await page.eval(`document.activeElement.id === '${kind === 'conflict' ? 'conflict-stay' : 'leave-stay'}'`), `${kind}: Tab reaches the safe action`);
+      check(await page.eval(`document.activeElement.id === '${kind === 'conflict' ? 'conflict-stay' : 'leave-close'}'`), `${kind}: Tab reaches the safe action`);
       await page.capture(`editor-${kind}-${width}-${scale}-${theme}-actions`);
       check(await page.eval(`(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`), `${kind} ${width}/${scale}/${theme}: keyboard reveals safe action`);
-    }
-    if (kind === 'leave') {
-      await page.click('#leave-discard');
-      await page.waitFor(`document.activeElement.id === 'discard-back'`, 'safe discard confirmation');
-      await page.key('Enter');
-      await page.waitFor(`document.activeElement.id === 'leave-discard'`, 'focus returns to discard trigger');
-      check(await page.eval(`(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`), 'return from confirmation reveals the focused trigger');
-      await page.capture('editor-discard-return-320-200-dark');
-      await page.key('Tab');
-      check(await page.eval(`document.activeElement === document.body || document.querySelector('#leave-editor').contains(document.activeElement)`), 'Tab cannot focus a background control after returning from confirmation');
     }
     await page.key('Escape');
     await page.waitFor(`!document.querySelector('${dialog}').open`, `${kind} closed`);
   }
-  const conflictChoices = ['leave-stay', 'leave-save', 'leave-discard'];
-  const discardChoices = ['discard-back', 'discard-confirm'];
+  const conflictChoices = ['leave-close', 'leave-discard', 'leave-save'];
   const shortScene = { width: 390, height: 420, scale: 200, theme: 'dark' };
   const conflictScenes = [320, 390, 1440].flatMap(width =>
     [100, 200].flatMap(scale => ['light', 'dark'].map(theme =>
@@ -5113,27 +5091,19 @@ async function editorChrome(page) {
   await setEditorScene(page, shortScene);
   await editorEvidenceNegativeControls(page, shortScene);
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  for (const label of ['Ở lại', 'Lưu và rời trang', 'Rời mà không lưu…']) {
+  for (const label of ['Đóng và tiếp tục viết', 'Bỏ thay đổi', 'Lưu và rời trang']) {
     const action = nodes.find(node => node.role.value === 'button' && node.name?.value === label);
     check(action && (label !== 'Lưu và rời trang' || action.properties?.some(p => p.name === 'disabled' && p.value.value)),
       `Chrome AX exposes ${label} with the expected state`);
   }
   check(!nodes.some(node => node.role.value === 'button' && /Tải/.test(node.name?.value ?? '')), 'Chrome AX exposes no draft export button in leave dialog');
-  await page.eval(`document.querySelector('#leave-stay').focus()`);
+  await page.eval(`document.querySelector('#leave-close').focus()`);
+  await page.key('Tab');
+  check((await editorTarget(page, '#leave-discard')).focused, 'keyboard reaches discard after close');
   await page.key('Tab');
   await page.key('Enter');
   check(await page.eval(`document.querySelector('#leave-editor').open && location.pathname.endsWith('${workId}')`) &&
     (await page.draft(workId)).version === committed.version, 'activating disabled Save keeps the text conflict and stored version');
-  await page.key('Tab');
-  check((await editorTarget(page, '#leave-discard')).focused, 'keyboard reaches discard after disabled Save');
-  await page.key('Enter');
-  await page.waitFor(`document.activeElement.id === 'discard-back'`, 'confirmation focuses the safe action');
-  await leaveActionScene(page, shortScene, 'confirm', discardChoices);
-  await page.key('Enter');
-  await page.waitFor(`document.activeElement.id === 'leave-discard'`, 'keyboard returns to the original discard control');
-  const returned = await editorTarget(page, '#leave-discard');
-  check(fitsEditorAction(returned), 'cancel returns to the revealed discard control');
-  await captureEditorScene(page, 'editor-leave-confirm-return', shortScene, { action: returned });
   await page.key('Escape');
   await page.waitFor(`!document.querySelector('#leave-editor').open && document.activeElement.matches('.cm-content') && ${live}`, 'Escape restores the writing field and editor instance');
   await page.typeInBody('');
@@ -5144,7 +5114,7 @@ async function editorChrome(page) {
   check(beforeBack.caret.text.length > 0 && beforeBack.y > 0, 'Back cancellation starts with writing selected below the fold');
   await page.eval(`history.back()`);
   await page.waitFor(`location.pathname.endsWith('${workId}') && document.querySelector('#leave-editor').open`, 'Back is held at the editor while in conflict');
-  await page.click('#leave-stay');
+  await page.click('#leave-close');
   // The native dialog closes before the next-frame focus restoration and CodeMirror's
   // selection synchronization. Observe the restored state after those have both settled.
   const restored = `!document.querySelector('#leave-editor').open && document.activeElement.matches('.cm-content') &&
@@ -5209,7 +5179,7 @@ async function editorChrome(page) {
   await page.eval(`history.forward()`);
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'Forward is held while dirty');
   check(await page.eval(`location.pathname === '/desk/${workId}'`), 'Forward restores the editor URL before the router leaves');
-  await page.click('#leave-stay');
+  await page.click('#leave-close');
   check((await page.body()).endsWith('Chữ mới trước nút Tiến.'), 'Stay after Forward keeps the local text');
   await page.click('#save');
   await page.waitStatus('saved');
@@ -5298,13 +5268,9 @@ async function editorChrome(page) {
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave while reconciliation is pending');
   await page.click('#leave-save');
-  await page.click('#leave-discard');
-  await page.waitFor(`document.activeElement.id === 'discard-back'`, 'safe discard confirmation during reconciliation');
   await setEditorScene(page, shortScene);
-  await page.key('Tab');
-  check(fitsEditorAction(await editorTarget(page, '#discard-confirm')) &&
-    (await editorTarget(page, '#discard-confirm')).focused, 'Tab reveals confirmation before a destructive activation');
-  await page.key('Enter');
+  check(fitsEditorAction(await editorTarget(page, '#leave-discard')), 'discard stays reachable while reconciliation is pending');
+  await page.click('#leave-discard');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'discard left the editor');
   await page.send('Fetch.continueRequest', { requestId: heldRead });
   await sleep(700);
@@ -5313,32 +5279,27 @@ async function editorChrome(page) {
   page.cdp.listeners = page.cdp.listeners.filter(item => item !== holdRead);
   check((await page.draft(workId)).version === beforeDiscard.version, 'discard before PUT leaves the server version unchanged');
 
-  // The save can settle while the confirmation is open, removing its original trigger.
+  // Save and leave waits inside the dialog, then leaves once the ACK settles the text.
   await page.click('#create-draft');
-  await page.waitFor(EDITOR_READY, 'draft for confirmation focus after ACK');
+  await page.waitFor(EDITOR_READY, 'draft for save-and-leave after ACK');
   await page.typeInBody('Chữ đang chờ xác nhận.');
   await gate.enable();
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave while unsaved');
   const openLeave = `document.querySelector('#leave-editor').open`;
-  await leaveActionScene(page, shortScene, 'unsaved', conflictChoices.slice(0, 2));
+  await leaveActionScene(page, shortScene, 'unsaved', conflictChoices);
+  await page.key('Tab');
   await page.key('Tab');
   await page.key('Enter');
   const pendingAck = await gate.next();
   await page.waitStatus('saving');
   check(await page.eval(`${openLeave} && document.querySelector('#leave-save').textContent.trim() === 'Đang lưu…'`), 'save-and-leave waits inside the dialog');
   await leaveActionScene(page, shortScene, 'saving', conflictChoices, ['leave-save']);
-  await page.click('#leave-discard');
-  await page.waitFor(`document.activeElement.id === 'discard-back'`, 'confirmation before ACK');
   await gate.release(pendingAck);
-  await page.waitStatus('saved');
-  check(await page.eval(`${openLeave} && Boolean(document.querySelector('#discard-confirm'))`), 'ACK cannot navigate from discard confirmation');
-  await page.key('Enter');
-  await page.waitFor(`document.activeElement.id === 'leave-stay'`, 'focus falls back to Stay after ACK removes discard');
-  check(await page.eval(`!document.querySelector('#leave-discard')`), 'settled save removes the discard action');
-  await page.key('Escape');
-  await page.waitFor(`!document.querySelector('#leave-editor').open`, 'stay after ACK');
+  await page.waitFor(`!${openLeave} && location.pathname === '/desk' && document.querySelector('#create-draft')`, 'the ACK completes save-and-leave');
   await gate.disable();
+  await page.click('#create-draft');
+  await page.waitFor(EDITOR_READY, 'draft for the disposal check');
   // A committed response delivered after disposal cannot move focus in a new draft.
   const disposedGate = new SaveGate(page, 'Response');
   await disposedGate.enable();
@@ -5349,8 +5310,6 @@ async function editorChrome(page) {
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave with committed response held');
   await page.click('#leave-discard');
-  await page.waitFor(`document.querySelector('#discard-confirm')`, 'explicit discard confirmation before disposal');
-  await page.click('#discard-confirm');
   await page.waitFor(`location.pathname==='/desk' && document.querySelector('#create-draft')`, 'disposed old editor');
   await page.click('#create-draft'); await page.waitFor(EDITOR_READY, 'new draft before old ACK');
   const nextWork = await page.eval(`location.pathname.split('/').pop()`);
@@ -5707,8 +5666,8 @@ async function editorPhase(page) {
     await page.eval(`history.back()`);
     await page.waitFor(`document.querySelector('[data-testid=leave-editor]').open`, 'leave dialog from history back');
     check((await page.eval(`location.pathname`)) === editorPath, 'back is held and the editor URL restored');
-    await page.click('#leave-stay');
-    check((await page.eval(`location.pathname`)) === editorPath && (await page.body()).endsWith(' Lui lại.'), '“Ở lại” keeps the route and the text');
+    await page.click('#leave-close');
+    check((await page.eval(`location.pathname`)) === editorPath && (await page.body()).endsWith(' Lui lại.'), 'closing the dialog keeps the route and the text');
     await page.eval(`history.back()`);
     await page.waitFor(`document.querySelector('[data-testid=leave-editor]').open`, 'leave dialog again');
     await page.eval(`document.querySelector('[data-testid=leave-editor]').dispatchEvent(new Event('close'))`);
@@ -5758,10 +5717,6 @@ async function editorPhase(page) {
     await page.click('#leave-save');
     const late = await gate.next();
     await page.click('#leave-discard');
-    await page.waitFor(`document.querySelector('#discard-confirm')`, 'discard confirmation');
-    await page.waitFor(`document.activeElement?.id === 'discard-back'`, 'confirmation focus after its animation frame');
-    check(await page.eval(`document.activeElement?.id === 'discard-back'`), 'confirmation focuses “Quay lại”, not the loss');
-    await page.click('#discard-confirm');
     await page.waitFor(`location.pathname === '/'`, 'left without saving');
     await page.click('#navigation-primary a[href="/desk"]');
     await page.waitFor(`document.querySelector('#draft-search') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, 'desk first page');
@@ -6621,7 +6576,7 @@ async function draftTags(page, workId) {
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave with tag conflict');
   await leaveActionScene(page, tagConflictScene, 'tag-conflict',
-    ['leave-stay', 'leave-save', 'leave-discard'], ['leave-save']);
+    ['leave-close', 'leave-discard', 'leave-save'], ['leave-save']);
   check(await page.eval(`document.querySelector('#leave-editor-context').textContent.includes('Thẻ đã đổi ở nơi khác')`), 'leave prompt explains the tag conflict');
   await page.key('Tab');
   await page.key('Enter');
@@ -6658,7 +6613,7 @@ async function draftTags(page, workId) {
   stored = await draftTagsOf(page, workId);
   check(stored.version === 5, 'the dropped answer belonged to a committed save');
   check((await page.eval(`location.pathname`)) === editorPath, 'a lost tag acknowledgement keeps the author in the editor');
-  await page.click('#leave-stay');
+  await page.click('#leave-close');
   check(await page.eval(`(() => {
     const options = document.querySelector('#editor-panel-content[open]');
     const retry = options?.querySelector('[data-testid=tag-failed] button#tags-retry');

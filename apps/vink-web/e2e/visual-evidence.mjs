@@ -17,36 +17,32 @@ export const DEFAULT_TEXT_INPUT_SELECTORS = Object.freeze([
   '.cm-content',
 ]);
 
+// Every branch offers close (keep writing), discard and save; the dialog is the confirmation.
 export const LEAVE_MODAL_BRANCHES = Object.freeze({
   unsaved: Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save'],
-    canDiscard: false,
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
+    canDiscard: true,
     disabledIds: [],
   }),
   failed: Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: [],
   }),
   saving: Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: ['leave-save'],
   }),
   'text-conflict': Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: ['leave-save'],
   }),
   'tag-conflict': Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: ['leave-save'],
-  }),
-  confirm: Object.freeze({
-    expectedIds: ['discard-back', 'discard-confirm'],
-    canDiscard: true,
-    disabledIds: [],
   }),
 });
 

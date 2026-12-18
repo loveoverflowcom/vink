@@ -132,7 +132,7 @@ export async function firstDraftFormat(page, { args, check }) {
 
 const PLACEHOLDER = '[data-vink-editor=document] > .vk-editor-placeholder';
 const HINT_SHOWN = `Boolean(document.querySelector('${PLACEHOLDER}')?.checkVisibility())`;
-const PLACEHOLDER_WORDS = ['Tiêu đề bài viết', 'Bắt đầu viết nội dung bài viết'];
+const PLACEHOLDER_WORDS = ['Tiêu đề bài viết'];
 
 // #1008: an empty Markdown body shows how the first H1 names the work. The hint is CodeMirror's
 // aria-hidden placeholder: never source, never saved, never a title, and gone while composing.
@@ -151,7 +151,7 @@ async function markdownPlaceholder(page, { check, id }) {
       outsideEditable: !${CM}.contentDOM.contains(hint), empty: ${CM}.state.doc.length === 0,
     };
   })()`);
-  check(fixture.text?.startsWith('# Tiêu đề bài viết') && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
+  check(fixture.text === '# Tiêu đề bài viết' && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
     fixture.font === fixture.reading && fixture.outsideEditable && fixture.empty,
   `#1008 AC-01 an empty Markdown body shows the H1 hint in on-surface-variant reading type outside the source ${JSON.stringify(fixture)}`);
   const stored = await page.draft(id);

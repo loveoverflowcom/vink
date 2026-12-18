@@ -373,15 +373,15 @@ test('AC-03: nav alignment accepts 1-line vs 2-line height delta when first line
   assert.ok(fail.reasons.some((r) => r.includes('firstLineY spread')));
 });
 
-test('AC-02: modal oracle enforces all can_discard/confirm branches and catches missing last modal action', () => {
+test('AC-02: modal oracle enforces every leave branch and catches missing last modal action', () => {
   const modal = {
     present: true,
     open: true,
     scroll: { scrollTop: 0, scrollHeight: 520, clientHeight: 380, scrollWidth: 340, clientWidth: 340 },
     actions: [
-      { id: 'leave-stay', disabled: false, disabledReason: null },
-      { id: 'leave-save', disabled: true, disabledReason: 'Đang có bản mới trên máy chủ.' },
+      { id: 'leave-close', disabled: false, disabledReason: null },
       { id: 'leave-discard', disabled: false, disabledReason: null },
+      { id: 'leave-save', disabled: true, disabledReason: 'Đang có bản mới trên máy chủ.' },
     ],
   };
   assert.equal(evaluateLeaveModalBranch(modal, 'text-conflict').ok, true);
@@ -394,11 +394,11 @@ test('AC-02: modal oracle enforces all can_discard/confirm branches and catches 
   };
   assert.equal(evaluateLeaveModalBranch(failedModal, 'failed').ok, true);
 
-  // Negative case: missing last modal action (#leave-discard dropped, leaving only 2 buttons).
+  // Negative case: missing last modal action (#leave-save dropped, leaving only 2 buttons).
   const missingLast = { ...modal, actions: modal.actions.slice(0, 2) };
   const missingResult = evaluateLeaveModalBranch(missingLast, 'text-conflict');
   assert.equal(missingResult.ok, false);
-  assert.ok(missingResult.reasons[0].includes('leave-discard'));
+  assert.ok(missingResult.reasons[0].includes('leave-save'));
 
   // Negative case: guard-disabled button without aria-describedby reason.
   const missingReason = {
