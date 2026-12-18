@@ -1,9 +1,8 @@
 use crate::contract::reputation::{Fault, Score};
 use leptos::prelude::*;
-use vink_ui::{
-    Button, ButtonVariant, ExpressiveShape, Icon, IconName, IconSize, Link, LinkVariant,
-    LoadingView, ShapeMark, TooltipIconButton,
-};
+use vink_ui::{Button, ButtonVariant, Icon, IconName, IconSize, LoadingView, TooltipTextButton};
+
+const HELP: &str = "Ấn từ Thấm và Ưng. Mốc đầu: 1.000.";
 
 mod board;
 pub(super) use board::{RankingBoard, ranking_summary};
@@ -31,13 +30,19 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
                 let retain = matches!(result, Err(Fault::Network | Fault::Unavailable))
                     && answer.with_untracked(|old| matches!(old, Some(Ok(_))));
                 if let Some(active) = document().active_element() {
-                    if hidden && active.closest("#profile-an").ok().flatten().is_some() {
+                    if hidden
+                        && active
+                            .closest("#profile-an, #profile-rank")
+                            .ok()
+                            .flatten()
+                            .is_some()
+                    {
                         crate::shell::focus_without_scroll(
                             document().get_element_by_id("author-profile-heading"),
                         );
                     } else if active.id() == "profile-an-retry" && result.is_ok() {
                         crate::shell::focus_without_scroll(
-                            document().get_element_by_id("profile-score-heading"),
+                            document().get_element_by_id("profile-an-help"),
                         );
                     }
                 }
@@ -56,18 +61,20 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
     #[cfg(not(feature = "browser"))]
     let _ = handle;
 
+    let rank = move || match answer.get() {
+        Some(Ok(Score { rank: Some(n), .. })) => Some(n),
+        _ => None,
+    };
+
     view! {
         <Show when=move || !matches!(answer.get(), Some(Err(Fault::Disabled | Fault::Hidden)))>
-            <div id="profile-an" class="vk-profile-score" role="group" aria-labelledby="profile-score-heading">
+            <div id="profile-an" class="vk-profile-score" role="group" aria-labelledby="profile-an-help">
                 {move || match answer.get() {
                     None => view! { <LoadingView label="Đang tải Ấn" /> }.into_any(),
                     Some(Ok(score)) => view! {
-                        <div class="vk-profile-metric__value">
-                            <ShapeMark shape=ExpressiveShape::Cookie icon=IconName::PenFlight glyph=true />
-                            <strong class="vk-profile-metric__number vk-profile-score__number tabular-nums">
-                                {vink_intl::format_vi_count(score.score)}
-                            </strong>
-                        </div>
+                        <strong class="vk-profile-metric__number vk-profile-score__number tabular-nums">
+                            {vink_intl::format_vi_count(score.score)}
+                        </strong>
                     }.into_any(),
                     Some(Err(_)) => ().into_any(),
                 }}
@@ -77,21 +84,23 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
                         <Button id="profile-an-retry" variant=ButtonVariant::Tonal on_press=move |_| retry()>"Thử lại"</Button>
                     </div>
                 </Show>
-                <div class="vk-profile-score__actions">
-                    <div class="vk-profile-score__label">
-                        <span id="profile-score-heading" class="vk-profile-metric__label" tabindex="-1">"Ấn"</span>
-                        <TooltipIconButton id="profile-an-help" icon=IconName::Info
-                            label="Giới thiệu về Ấn"
-                            tooltip="Ấn từ Thấm và Ưng. Mốc đầu: 1.000."
-                            touch_disclosure=true compact=true fallback_dialog=true />
-                    </div>
-                    <Link variant=LinkVariant::Standalone class:vk-profile-score__ranking=true
-                        href=crate::discovery::ExploreMode::RANKING_HREF>
-                        <span>"Xếp hạng"</span>
-                        <Icon name=IconName::ExpandMore size=IconSize::Small />
-                    </Link>
-                </div>
+                // The term is its own explanation trigger: no separate info icon in the metric row.
+                // Where the tooltip cannot be placed, activation opens the same text as a dialog.
+                <span class="vk-profile-score__term">
+                    <TooltipTextButton id="profile-an-help" label="Ấn" tooltip=HELP
+                        dialog_title="Giới thiệu về Ấn" touch_disclosure=true compact=true fallback_dialog=true />
+                </span>
             </div>
+            {move || rank().map(|n| view! {
+                <a id="profile-rank" class="vk-profile-rank"
+                    href=crate::discovery::ExploreMode::RANKING_HREF
+                    aria-label=format!("Hạng {n} trên bảng Đánh giá cao")>
+                    <strong class="vk-profile-metric__number vk-profile-rank__number tabular-nums">{format!("#{n}")}</strong>
+                    <span class="vk-profile-metric__label vk-profile-rank__label">
+                        "Hạng"<Icon name=IconName::ExpandMore size=IconSize::Small />
+                    </span>
+                </a>
+            })}
         </Show>
     }
 }

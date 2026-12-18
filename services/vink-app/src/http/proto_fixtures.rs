@@ -1067,7 +1067,7 @@ mod community {
     use super::*;
     use crate::application::author_discovery::AuthorPage;
     use crate::application::handle::AuthorRef;
-    use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry};
+    use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry, RatingRank};
     use crate::domain::discussion::body::CommentFormat;
     use crate::domain::document::DocumentData;
     use crate::domain::endorsement::EndorsementState;
@@ -1358,6 +1358,7 @@ mod community {
                 score: 1000,
                 formula_version: 1,
                 as_of: datetime!(2026-11-29 00:00 UTC),
+                rating_rank: RatingRank::Unavailable,
             },
         );
         assert_pair(

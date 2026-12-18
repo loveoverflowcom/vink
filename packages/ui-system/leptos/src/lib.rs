@@ -81,7 +81,7 @@ pub use state::{
     SnackbarMessage, Tone, placement_for,
 };
 pub use stepper::CompactStepper;
-pub use support::{PlainTooltip, SupportingDetails, TooltipIconButton};
+pub use support::{PlainTooltip, SupportingDetails, TooltipIconButton, TooltipTextButton};
 pub use text::{Heading, HeadingLevel, Text, TextTag, TextTone, TypeRole};
 pub use theme::{
     Density, MotionPreference, OverrideError, Preferences, ResolvedTheme, RoleOverride,

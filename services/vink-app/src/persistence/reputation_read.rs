@@ -1,6 +1,8 @@
 //! Each request sees one database snapshot of current authority, coverage and derived data.
 use super::{PgStore, postgres::classify};
-use crate::application::reputation::{BoardPage, BoardValue, CurrentScore, Entry, ReadError};
+use crate::application::reputation::{
+    BoardPage, BoardValue, CurrentScore, Entry, RatingRank, ReadError,
+};
 use crate::domain::reputation::{
     board::{BOARD_SIZE, Board, PAGE_MAX},
     calendar::{Calendar, first_full_period, period_of},
@@ -132,7 +134,32 @@ impl PgStore {
             score,
             formula_version: FormulaVersion::CURRENT.get(),
             as_of,
+            rating_rank: self.reputation_rating_rank(handle).await,
         })
+    }
+
+    /// The profile's link opens the open week of the rating board. Read that same board, with
+    /// all of its gates, and count the author among the authors it shows. Any refusal of the
+    /// board proves nothing about the author, so it is `Unavailable`, never `Unranked`.
+    async fn reputation_rating_rank(&self, handle: &str) -> RatingRank {
+        let page = match self
+            .reputation_board(Board::Rating, Calendar::Week, None, PAGE_MAX, None)
+            .await
+        {
+            Ok(page) if page.next_cursor.is_none() => page,
+            Ok(_) => return RatingRank::Unavailable,
+            Err(ReadError::Store(error)) => {
+                tracing::warn!(%error, "reputation rank read failed");
+                return RatingRank::Unavailable;
+            }
+            Err(_) => return RatingRank::Unavailable,
+        };
+        match page.entries.iter().position(|entry| entry.handle == handle) {
+            Some(index) => {
+                u8::try_from(index + 1).map_or(RatingRank::Unavailable, RatingRank::Ranked)
+            }
+            None => RatingRank::Unranked,
+        }
     }
 
     pub async fn reputation_board(

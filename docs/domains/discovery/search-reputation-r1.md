@@ -53,7 +53,7 @@ Khám phá
     Bảng phẳng → hạng, danh tính, Ấn (+ Tăng trưởng trong Đang lên)
 Hồ sơ
   Danh tính & hành động hiện hành
-  Ấn · Cookie ShapeMark · giá trị · trợ giúp tùy chọn · link Xếp hạng
+  Ấn · giá trị · nhãn “Ấn” mở trợ giúp · Hạng #n dẫn tới Xếp hạng (chỉ khi top 100)
   Tác phẩm công khai độc lập
 ```
 

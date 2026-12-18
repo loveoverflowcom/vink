@@ -134,7 +134,13 @@ impl WireDecode for crate::contract::FeedResponse {
 impl TryFrom<reputation_pb::CurrentScore> for crate::contract::reputation::Score {
     type Error = Refusal;
     fn try_from(pb: reputation_pb::CurrentScore) -> Result<Self, Refusal> {
-        Ok(Self { score: pb.score })
+        let rank = pb
+            .rating_rank
+            .and_then(|r| crate::contract::reputation::ranked(&r.state, r.position.map(i64::from)));
+        Ok(Self {
+            score: pb.score,
+            rank,
+        })
     }
 }
 

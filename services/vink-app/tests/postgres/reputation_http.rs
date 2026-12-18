@@ -240,6 +240,18 @@ async fn profile_board_privacy_status_pagination_and_visibility(pool: PgPool) {
         read(&app, &score, member, StatusCode::OK).await,
         read(&app, &score, None, StatusCode::OK).await
     );
+    // The profile counts the author on the same visible board its link opens.
+    for (n, rank) in [
+        (1, json!({"state":"ranked","position":1})),
+        (100, json!({"state":"ranked","position":100})),
+        (101, json!({"state":"unranked"})),
+    ] {
+        let path = format!("/api/v1/reputation/authors/{}", fixture_handle(n));
+        assert_eq!(
+            read(&app, &path, None, StatusCode::OK).await["rating_rank"],
+            rank
+        );
+    }
     let one = read(&app, &format!("{WEEK}?limit=1"), None, StatusCode::OK).await;
     let mut expected = json(include_str!(
         "../../contracts/http/v1/fixtures/reputation-rating.json"
@@ -338,7 +350,16 @@ async fn profile_board_privacy_status_pagination_and_visibility(pool: PgPool) {
         read(&app, &next, None, StatusCode::CONFLICT).await,
         json!({"state":"incomplete"})
     );
+    let second = format!("/api/v1/reputation/authors/{}", fixture_handle(2));
+    assert_eq!(
+        read(&app, &second, None, StatusCode::OK).await["rating_rank"],
+        json!({"state":"unavailable"})
+    );
     refresh(&pool, true).await.unwrap();
+    assert_eq!(
+        read(&app, &second, None, StatusCode::OK).await["rating_rank"],
+        json!({"state":"ranked","position":1})
+    );
     assert_eq!(
         read(&app, &next, None, StatusCode::CONFLICT).await,
         json!({"state":"stale_cursor"})

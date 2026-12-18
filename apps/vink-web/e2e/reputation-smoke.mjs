@@ -47,10 +47,11 @@ function measureR7Profile() {
     return [fontFamily, fontSize, fontWeight, lineHeight].join('/');
   };
   const header = by('.vk-profile-surface'), score = by('#profile-an');
-  const amount = score.querySelector('strong'), label = by('#profile-score-heading');
+  const amount = score.querySelector('strong'), label = by('#profile-an-help');
   const follower = by('#profile-followers-link .vk-rel-num');
   const following = by('#profile-following-link .vk-rel-num');
-  const rank = score.querySelector('a'), help = by('#profile-an-help');
+  const rank = by('#profile-rank'), help = label;
+  const followerLabel = by('#profile-followers-link .vk-rel-label, #profile-followers-count .vk-rel-label');
   const works = by('#author-works-tab'), collections = by('#author-collections-tab');
   const worksEmpty = by('#author-works-panel').querySelector('.vk-profile-empty');
   const collectionsEmpty = by('#author-collections-panel').querySelector('.vk-profile-empty');
@@ -70,16 +71,21 @@ function measureR7Profile() {
       (Math.abs(rect(score).top - rect(value.closest('.vk-rel-stat')).top) > 1 || Math.abs(rect(value).top - rect(amount).top) <= 1)) &&
       rect(amount).bottom <= rect(label).top + 1 &&
       Number.parseFloat(getComputedStyle(amount).fontSize) > Number.parseFloat(getComputedStyle(label).fontSize),
-    iconAndLink: Boolean(score.querySelector('.vk-ui-shape-mark[data-shape="cookie"] .vk-ui-shape-mark__icon path') && rank.pathname === '/' &&
-      rank.search === '?mode=ranking' && rank.textContent.trim() === 'Xếp hạng' && rank.querySelector('svg') &&
-      getComputedStyle(rank).textDecorationLine === 'none' && rect(rank).height >= 44 &&
-      !overlaps(rect(rank), rect(help)) && rect(rank).top - rect(help).bottom <= 2 &&
-      (rect(rank).top >= rect(help).bottom - 1 || rect(rank).left - rect(help).right <= 32)),
+    // Option A: the term is the help trigger, with no info icon or mark, and labels share a line.
+    termAndRank: Boolean(!score.querySelector('.vk-ui-shape-mark, .vk-ui-icon') &&
+      help.tagName === 'BUTTON' && help.textContent.trim() === 'Ấn' &&
+      getComputedStyle(help).textDecorationStyle === 'dotted' &&
+      (!followerLabel || Math.abs(rect(followerLabel).top - rect(label).top) <= 1) &&
+      (!rank || (rank.parentElement === score.parentElement && rank.pathname === '/' &&
+        rank.search === '?mode=ranking' && /^#\d{1,3}$/.test(rank.querySelector('strong').textContent.trim()) &&
+        rank.getAttribute('aria-label').startsWith('Hạng ') && rect(rank).height >= 44 &&
+        getComputedStyle(rank).textDecorationLine === 'none' &&
+        Math.abs(rect(rank.querySelector('.vk-profile-metric__label')).top - rect(label).top) <= 1))),
     sectionRhythm: Boolean(type(works) === type(collections) && rect(works).right <= rect(collections).left + 1 &&
       worksEmpty.getClientRects().length && !collectionsEmpty.getClientRects().length &&
       !worksEmpty.querySelector('img') && worksEmpty.querySelector('svg[data-illustration=works][aria-hidden="true"]') && collectionsEmpty.querySelector('svg[data-illustration=collections][aria-hidden="true"]')),
     noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 &&
-      contentFits(amount) && contentFits(rank),
+      contentFits(amount) && (!rank || contentFits(rank)),
   };
 }
 
@@ -611,6 +617,18 @@ async function scoreFixtures(page, check) {
   page.cdp.listeners.push(listener);
   await page.send('Fetch.enable', {patterns: [{urlPattern: '*/api/v1/reputation/authors/rep-1'}]});
   try {
+    payload = {score: 1010, rating_rank: {state: 'ranked', position: 12}};
+    await page.eval(burst);
+    await page.waitFor("document.querySelector('#profile-rank strong')?.textContent === '#12'", 'fixture rank renders as the third metric');
+    check(await page.eval("document.querySelector('#profile-rank').getAttribute('aria-label') === 'Hạng 12 trên bảng Đánh giá cao'"), 'rank has a full accessible name');
+    payload = {score: 1010, rating_rank: {state: 'unranked'}};
+    await page.eval(burst);
+    await page.waitFor("!document.querySelector('#profile-rank')", 'outside the top 100 the rank is absent');
+    payload = {score: 1010, rating_rank: {state: 'unavailable'}};
+    await page.eval(burst);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    check(await page.eval("!document.querySelector('#profile-rank') && !document.body.textContent.includes('ngoài top')"), 'an unproven board shows no rank and no claim');
+    payload = {score: 0};
     await page.eval(burst);
     await page.waitFor(value + " === '0'", 'fixture renders zero');
     payload = {state: 'unavailable'};
@@ -1069,7 +1087,7 @@ export async function reputation(page, { args, check }) {
     await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
     await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'touch opens Ấn help');
     check(await page.eval(`location.href === ${JSON.stringify(origin.url)} && scrollX === ${origin.x} && scrollY === ${origin.y}`), 'help tap preserves URL and scroll');
-    const outside = await page.eval(`(() => { const r = document.querySelector('#profile-score-heading').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}; })()`);
+    const outside = await page.eval(`(() => { const r = document.querySelector('.vk-ui-identity-handle').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}; })()`);
     await page.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[outside]});
     await page.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
     await page.waitFor(`document.querySelector('${tooltip}').hidden`, 'outside non-focusable text dismisses help');
@@ -1079,7 +1097,7 @@ export async function reputation(page, { args, check }) {
     const {root: {nodeId: profileRoot}} = await page.send('DOM.getDocument');
     const {nodeId: helpNode} = await page.send('DOM.querySelector', {nodeId:profileRoot, selector:help});
     const {nodes: helpAx} = await page.send('Accessibility.getPartialAXTree', {nodeId:helpNode});
-    check(helpAx.some(node => node.role?.value === 'button' && node.name?.value === 'Giới thiệu về Ấn' && node.description?.value === 'Ấn từ Thấm và Ưng. Mốc đầu: 1.000.'), 'help has independent accessible name and description');
+    check(helpAx.some(node => node.role?.value === 'button' && node.name?.value === 'Ấn' && node.description?.value === 'Ấn từ Thấm và Ưng. Mốc đầu: 1.000.'), 'help has independent accessible name and description');
     check(await page.eval(`document.querySelector('${help}').getAttribute('aria-describedby') === '${tooltip.slice(1)}' && document.querySelectorAll('${tooltip}').length === 1`), 'help references one unique tooltip');
     await page.key('Escape');
     check(await page.eval(`document.querySelector('${tooltip}').hidden && document.activeElement === document.querySelector('${help}')`), 'Escape closes help without moving focus');
@@ -1104,8 +1122,8 @@ export async function reputation(page, { args, check }) {
       await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-${center},behavior:'instant'});})()`);
       await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-      const before = await page.eval(`(() => {const h=document.querySelector('${help}');document.querySelector('#profile-score-heading').focus({preventScroll:true});return {url:location.href,x:scrollX,y:scrollY,active:document.activeElement.id,hover:h.matches(':hover'),focused:h.matches(':focus')};})()`);
-      check(before.active==='profile-score-heading' && !before.hover && !before.focused, label+' DOM activation starts without hover or focus on invoker');
+      const before = await page.eval(`(() => {const h=document.querySelector('${help}');document.querySelector('#author-profile-heading').focus({preventScroll:true});return {url:location.href,x:scrollX,y:scrollY,active:document.activeElement.id,hover:h.matches(':hover'),focused:h.matches(':focus')};})()`);
+      check(before.active==='author-profile-heading' && !before.hover && !before.focused, label+' DOM activation starts without hover or focus on invoker');
       await page.eval(`document.querySelector('${help}').click()`);
       if (label === 'wide') {
         await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible' && !document.querySelector('#profile-an-help-dialog').open`, 'wide DOM activation shows tooltip, not dialog');
@@ -1124,9 +1142,9 @@ export async function reputation(page, { args, check }) {
     // end-to-end ActionState fixture. The actual press_handler has the same preventDefault path.
     await page.goto(base + '/@rep-1'); await page.waitFor(value + " === '1.010'", 'fresh prevented activation profile');
     await page.eval(`document.documentElement.dataset.text='200'; document.fonts.ready`);
-    await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-84,behavior:'instant'});document.querySelector('#profile-score-heading').focus({preventScroll:true});h.addEventListener('click',e=>e.preventDefault(),{capture:true,once:true});h.click();})()`);
+    await page.eval(`(() => {const h=document.querySelector('${help}'),r=h.getBoundingClientRect();scrollBy({top:r.top+r.height/2-84,behavior:'instant'});document.querySelector('#author-profile-heading').focus({preventScroll:true});h.addEventListener('click',e=>e.preventDefault(),{capture:true,once:true});h.click();})()`);
     await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-    check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement.id==='profile-score-heading'`), 'prevented activation does not open fallback or move focus');
+    check(await page.eval(`!document.querySelector('#profile-an-help-dialog').open && document.activeElement.id==='author-profile-heading'`), 'prevented activation does not open fallback or move focus');
     // Detaching a subtree immediately after click exercises the connected-node guard, but is
     // not claimed as a full Leptos owner-disposal race.
     await page.eval(`(() => {const card=document.querySelector('#profile-an');document.querySelector('${help}').click();card.remove();})()`);
@@ -1166,7 +1184,7 @@ export async function reputation(page, { args, check }) {
       await page.eval(`(() => { const r=document.querySelector('${help}').getBoundingClientRect(); const nav=document.querySelector('.vk-ui-bottom-nav').getBoundingClientRect(); const target=${JSON.stringify(placement)} === 'middle' ? innerHeight/2 : ${JSON.stringify(placement)} === 'lower' ? nav.top-r.height/2-4 : ${JSON.stringify(placement)} === 'top' ? 32 : ${JSON.stringify(placement)} === 'between' ? 84 : innerHeight-r.height/2-4; scrollBy({top:r.top+r.height/2-target,behavior:'instant'}); })()`);
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       if (placement === 'between') {
-        await page.eval(`document.querySelector('#profile-score-heading').focus({preventScroll:true})`);
+        await page.eval(`(() => { const all=[...document.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(e=>e.getClientRects().length); all[all.indexOf(document.querySelector('${help}'))-1].focus({preventScroll:true}); })()`);
         await page.key('Tab');
         check(await page.eval(`document.activeElement === document.querySelector('${help}') && !document.querySelector('#profile-an-help-dialog').open`), 'Tab reaches help without opening fallback');
         await page.waitFor(`document.activeElement === document.querySelector('${help}') && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'hidden' && !document.querySelector('#profile-an-help-dialog').open`, 'between focus hides unplaceable tooltip without opening dialog');

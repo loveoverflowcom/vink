@@ -201,6 +201,12 @@ pub fn Button(
     /// `aria-haspopup` for a button that opens an overlay, e.g. `"dialog"`.
     #[prop(optional)]
     has_popup: Option<&'static str>,
+    /// Gate `described_by` when its presentation is not available (as on [`IconButton`]).
+    #[prop(optional, into)]
+    describe_when: Option<Signal<bool>>,
+    /// Whether this control currently opens a dialog, when that depends on layout.
+    #[prop(optional, into)]
+    dialog_popup: Option<Signal<bool>>,
     #[prop(optional)] button_ref: NodeRef<leptos::html::Button>,
     #[prop(optional)] role: Option<&'static str>,
     #[prop(optional, into)] selected: Option<Signal<bool>>,
@@ -238,10 +244,10 @@ pub fn Button(
                 aria-pressed=move || pressed.and_then(|value| value.try_get()).map(|value| value.to_string())
                 tabindex=move || tab_index.and_then(|value| value.try_get())
                 autofocus=autofocus
-                aria-haspopup=has_popup
+                aria-haspopup=move || has_popup.or_else(|| dialog_popup.filter(|show| show.get()).map(|_| "dialog"))
                 aria-label=move || accessible_label.map(|label| label.get())
                 aria-describedby=move || {
-                    let mut ids = described_by.clone().into_iter().collect::<Vec<_>>();
+                    let mut ids = described_by.clone().filter(|_| describe_when.is_none_or(|show| show.get())).into_iter().collect::<Vec<_>>();
                     if let Some(note) = state.with(ActionState::note).and(described.clone()) { ids.push(note); }
                     (!ids.is_empty()).then(|| ids.join(" "))
                 }

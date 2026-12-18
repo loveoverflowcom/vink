@@ -8,6 +8,8 @@ App phục vụ hai route GET cho khách và thành viên. Cả hai cùng đọc
 
 `GET /api/v1/reputation/authors/{handle}` nhận handle hiện hành. Một câu SQL đọc trạng thái producer, readiness, hồ sơ, standing, fence DEL-05, nợ đang chờ và projection theo khóa chính. Đường đọc tách khỏi hồ sơ hiện có để giữ nguyên body và validator của hồ sơ. Khi sẵn sàng, `score` là số nguyên hiển thị theo công thức r1, làm tròn half-up từ điểm canonical. `as_of` là thời điểm ghi projection, hoặc mốc backfill đối với baseline chưa có dòng. Baseline 1000 chỉ được trả sau các gate. [Fixture điểm](fixtures/reputation-score.json)
 
+`rating_rank` cho biết vị trí của tác giả trên bảng Rating tuần mở, đúng bảng mà liên kết Xếp hạng của hồ sơ mở ra. App đọc bảng đó qua cùng các gate của route bảng rồi đếm vị trí trong các tác giả bảng hiển thị. `{"state":"ranked","position":n}` với n từ 1 đến 100. `{"state":"unranked"}` nghĩa là bảng đủ điều kiện và tác giả ở ngoài top 100. `{"state":"unavailable"}` nghĩa là bảng chưa chứng minh được danh sách, nên không kết luận gì về tác giả. Hạng đọc từ snapshot của bảng, có thể lệch thời điểm với `score`.
+
 ## Bảng theo kỳ
 
 `GET /api/v1/reputation/boards/{rating|growth}/{week|month}` nhận ba tham số tùy chọn.

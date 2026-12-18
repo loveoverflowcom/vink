@@ -3795,8 +3795,14 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   display: flex;
   flex-wrap: wrap;
   align-items: start;
-  gap: var(--vk-space-3) var(--vk-space-8);
+  gap: var(--vk-space-3) var(--vk-space-6);
   min-inline-size: 0;
+}
+/* Profile header A (Ấn #12): each metric after the first starts with a hairline divider. */
+.vk-author-social__facts > * + :is(.vk-profile-score, .vk-profile-rank),
+.vk-profile-relationships > .vk-rel-stat + .vk-rel-stat {
+  border-inline-start: 1px solid var(--vk-outline-variant);
+  padding-inline-start: var(--vk-space-6);
 }
 .vk-author-social__facts:not(:has(> *)) { display: none; }
 .vk-author-social > .vk-follow-mutual { justify-self: start; }
@@ -4099,11 +4105,12 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   display: flex;
   flex-wrap: wrap;
   align-items: start;
-  gap: var(--vk-space-3) var(--vk-space-8);
+  gap: var(--vk-space-3) var(--vk-space-6);
   min-inline-size: 0;
   max-inline-size: 100%;
 }
 .vk-profile-relationships .vk-rel-stat,
+.vk-profile-rank,
 .vk-profile-score {
   display: inline-grid;
   align-content: center;
@@ -4136,19 +4143,35 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-rel-stat .vk-rel-label { min-block-size: 0; gap: var(--vk-space-1); }
 #profile-following-visibility-indicator { display: inline-flex; align-items: center; }
 #profile-following-visibility-indicator svg { inline-size: 1em; block-size: 1em; }
-.vk-profile-score .vk-ui-shape-mark { --vk-ui-shape-size: var(--vk-size-icon); }
-.vk-profile-score__actions,
-.vk-profile-score__label {
-  display: flex;
-  align-items: center;
+.vk-profile-score__term { justify-self: start; }
+/* Every metric label sits on one line under its number, so labels share a baseline. */
+:is(.vk-profile-score, .vk-profile-rank) .vk-profile-metric__label { min-block-size: 0; }
+.vk-profile-score__term .vk-ui-button {
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--vk-radius-sm);
+  color: var(--vk-on-surface-variant);
+  text-decoration: underline dotted var(--vk-outline);
+  text-underline-offset: 4px;
+  cursor: help;
 }
-.vk-profile-score__actions { flex-wrap: wrap; }
-.vk-profile-score__ranking.vk-ui-link {
-  gap: calc(var(--vk-space-1) / 2);
-  min-block-size: var(--vk-size-hit-target);
-  max-inline-size: 100%;
+/* A 44 px target around the term without moving the label off the shared baseline. */
+.vk-profile-score__term .vk-ui-button::before {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
 }
-.vk-profile-score__ranking > .vk-ui-icon {
+.vk-profile-rank {
+  color: var(--vk-on-surface);
+  text-decoration: none;
+  border-radius: var(--vk-radius-sm);
+}
+.vk-profile-rank__number { color: var(--vk-primary); }
+.vk-profile-rank__label { gap: calc(var(--vk-space-1) / 2); }
+.vk-profile-rank:hover .vk-profile-rank__label { text-decoration: underline; }
+.vk-profile-rank__label > .vk-ui-icon {
   inline-size: var(--vk-size-icon-sm);
   block-size: var(--vk-size-icon-sm);
   margin: 0;

@@ -163,9 +163,14 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   giữ danh tính và hành động theo vai của R6 ([#714](https://github.com/loveoverflowcom/vink/issues/714)).
   Avatar khoảng 80 CSS px đứng cạnh hành động ở hàng trên. Bút danh, địa chỉ, giới thiệu được phép
   đọc và cụm chỉ số cùng trục trái trong một header tonal. Chỉ số dùng chung chữ số lớn trước,
-  nhãn nhỏ phía dưới. Ấn có dấu Pen Flight trước số, trợ giúp cạnh nhãn và liên kết Xếp hạng
-  có chevron ở ngay bên cạnh. Ấn đọc độc lập sau mount; khi gate tắt hoặc điểm không công khai,
-  cả cụm Ấn vắng khỏi header. Loading và lỗi có thể thử lại giữ trạng thái riêng. Chỉ chủ thấy
+  nhãn nhỏ một dòng phía dưới, nên mọi nhãn cùng một đường chân chữ; từ chỉ số thứ hai có vạch
+  mảnh ngăn bên trái. Theo phương án A (chủ sản phẩm chọn ngày 18/12/2026), Ấn chỉ có số và nhãn: chữ “Ấn”
+  gạch chấm là nút mở trợ giúp, không có biểu tượng ⓘ hay dấu Pen Flight. Khi tác giả nằm trong
+  top 100 của bảng Đánh giá cao (tuần mở, đúng bảng trang Xếp hạng mặc định), header thêm chỉ số
+  thứ ba `#n` / “Hạng ›” dẫn tới Xếp hạng; số hạng đếm trong các tác giả bảng đang hiển thị. Ngoài
+  top 100 hoặc khi bảng chưa chứng minh được danh sách, chỉ số Hạng vắng, không ghi “ngoài top”.
+  Ấn đọc độc lập sau mount; khi gate tắt hoặc điểm không công khai,
+  cả cụm Ấn và Hạng vắng khỏi header. Loading và lỗi có thể thử lại giữ trạng thái riêng. Chỉ chủ thấy
   biểu tượng khóa hoặc quả địa cầu outlined cạnh số Đang theo dõi, với tên tiếp cận “Chỉ mình tôi”
   hoặc “Công khai”. Theo dõi lẫn nhau hiện ở dòng riêng.
   Hai tab **Tác phẩm** và **Bộ sưu tập** nằm cách thẻ hồ sơ 24 px, cách nội dung 20 px.
