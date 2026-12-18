@@ -15,6 +15,21 @@ async function readOnlyApex(page, origin) {
   await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
 }
 
+// Let the App's sitemap owner supply the published title slug, including on loopback.
+async function readerRoute(page, reader, origin, check) {
+  const prefix = origin + '/w/' + reader + '/';
+  const urls = await page.eval(`(async () => {
+    const response = await fetch('/sitemap-works.xml', { cache: 'no-store', redirect: 'error' });
+    if (!response.ok) return [];
+    const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+    return [...xml.getElementsByTagNameNS('http://www.sitemaps.org/schemas/sitemap/0.9', 'loc')]
+      .map(node => node.textContent).filter(url => url.startsWith(${JSON.stringify(prefix)}));
+  })()`);
+  check(urls.length === 1 && /^(?=.{1,80}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(urls[0].slice(prefix.length)),
+    'works sitemap identifies one canonical Reader URL');
+  return urls[0].slice(origin.length);
+}
+
 // A read-only journey for the release controller and its isolated qualification host.
 export async function productionEdge(page, { args, check }) {
   const reader = args.reader;
@@ -46,8 +61,9 @@ export async function productionEdge(page, { args, check }) {
   }
   const prefix = `/_v/${args.revision}/pkg/`;
   const hydrated = "document.documentElement.dataset.hydrated === 'true'";
-  const routes = emptyCatalog ? ['/', '/desk', '/me'] : ['/', `/tac-pham/${reader}`, '/desk', '/me'];
-  for (const route of routes) {
+  const routes = emptyCatalog ? ['/', '/desk', '/me'] : ['/', 'reader', '/desk', '/me'];
+  for (const step of routes) {
+    const route = step === 'reader' ? await readerRoute(page, reader, args.base, check) : step;
     await page.goto(args.base + route);
     await page.waitFor(hydrated, `hydrated ${route}`);
     check(await page.eval(`document.querySelector('link[rel=modulepreload]').getAttribute("href") === ${JSON.stringify(prefix + 'vink.js')}`),
@@ -62,11 +78,12 @@ export async function productionEdge(page, { args, check }) {
         return Array.isArray(catalog.works) && catalog.works.length === 0 && catalog.next_cursor === null;
       })()`), 'guest catalog is empty; Reader with a published work NOT_RUN');
     }
-    if (route.startsWith('/tac-pham/')) {
-      check(await page.eval(`location.pathname.startsWith('/w/${reader}/') &&
+    if (step === 'reader') {
+      check(await page.eval(`location.href === ${JSON.stringify(args.base + route)} &&
+        performance.getEntriesByType('navigation')[0]?.redirectCount === 0 &&
         document.querySelector('link[rel=canonical]')?.href === location.origin + location.pathname &&
         document.querySelector('meta[property="og:url"]')?.content === location.origin + location.pathname`),
-        'legacy Reader opens its public canonical URL');
+        'Reader opens its sitemap URL directly');
       check(await page.eval(`(async () => {
         const result = await fetch('/api/v1/works/${reader}/reader');
         if (!result.ok) return false;

@@ -42,7 +42,7 @@ Không công khai runtime trước bằng chứng privacy/performance của S06 
 | Notifications — `notification_events` | Producer Thấm (#346) và Ưng (#365) qua activation gate, retention và relay sang service riêng. | Không phải authority: có thể tắt, không phủ lifecycle, retention khác. |
 | Outbox thảo luận — `discussion_events/deliveries` | Mẫu claim/lease/retry trong `vink-worker`. | Tham khảo mẫu claim; không dùng chung bảng. |
 | Worker — `bin/vink-worker.rs` | Các loop được giám sát và pass dọn dẹp mỗi giờ. | S04/S05 thêm consumer, maturity, snapshot/expiry vào cùng tiến trình. |
-| Đọc hồ sơ — `http/profile.rs` | Hồ sơ tác giả công khai. | S06 chọn gắn điểm vào hồ sơ hay route riêng, theo caller thật. |
+| Đọc hồ sơ — `http/profile.rs` | Hồ sơ tác giả công khai. | Sau khi xác định handle, Web đọc Ấn và hạng từ route riêng trong `http/reputation.rs`. Hạng dùng lại bảng Rating tuần qua `persistence/reputation_read.rs`. Phép đo tải S06 chưa bao gồm lượt đọc bảng trên hồ sơ. |
 
 ## 3. Lát triển khai
 

@@ -174,6 +174,7 @@ cp "$tmp/body" "$tmp/index.xml"
 fetch "$apex" https /sitemap-works.xml 200 application/xml
 [ "$(header Cache-Control)" = no-store ] || fail 'works sitemap cached'
 python3 - "$tmp/index.xml" "$tmp/body" <<'PYXML'
+import re
 import sys
 from xml.etree import ElementTree as ET
 
@@ -185,10 +186,16 @@ sections = {node.text for node in index.iter(ns + "loc")}
 if index.tag != ns + "sitemapindex" or origin + "sitemap-works.xml" not in sections or not sections <= allowed:
     sys.exit("unexpected sitemap index")
 urls = [node.text or "" for node in works.iter(ns + "loc")]
-if works.tag != ns + "urlset" or origin not in urls or any(
-    url != origin and not url.startswith(origin + "tac-pham/") for url in urls
-):
+# Page::Work.href emits a lowercase UUID and an ASCII slug of at most 80 bytes.
+work = re.compile(re.escape(origin) + r"w/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)")
+if works.tag != ns + "urlset" or origin not in urls:
     sys.exit("unexpected works sitemap")
+for url in urls:
+    if url == origin:
+        continue
+    match = work.fullmatch(url)
+    if not match or len(match["slug"]) > 80:
+        sys.exit("unexpected works sitemap")
 PYXML
 
 # Without brotli support curl cannot decode br; the br variant is then checked by headers only.

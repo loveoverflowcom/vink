@@ -11,12 +11,21 @@ message Withheld {
   string state = 1;
 }
 
+// The author's place on the open week of the rating board, the board the profile links to.
+// `state` is `ranked` (with `position`, 1-based among visible authors), `unranked` (outside
+// the visible top 100) or `unavailable` (the board cannot prove its list right now).
+message RatingRank {
+  string state = 1;
+  optional int32 position = 2;
+}
+
 // Answer of `GET /api/v1/reputation/authors/{handle}`.
 message CurrentScore {
   string state = 1;
   int64 score = 2;
   int32 formula_version = 3;
   string as_of_rfc3339 = 4;
+  RatingRank rating_rank = 5;
 }
 
 // Rating board metric value.

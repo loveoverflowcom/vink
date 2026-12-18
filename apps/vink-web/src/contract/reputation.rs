@@ -4,6 +4,29 @@ use serde::Deserialize;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Score {
     pub score: i64,
+    /// Place on the board the profile links to. `None` covers both a proven absence from the
+    /// visible top and a board that cannot prove its list: the profile shows neither.
+    #[serde(default, rename = "rating_rank", deserialize_with = "ranked_position")]
+    pub rank: Option<u8>,
+}
+
+fn ranked_position<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<u8>, D::Error> {
+    #[derive(Deserialize)]
+    struct Wire {
+        state: String,
+        position: Option<i64>,
+    }
+    let wire = Option::<Wire>::deserialize(de)?;
+    Ok(wire.and_then(|w| ranked(&w.state, w.position)))
+}
+
+/// Only a `ranked` answer with a position on the 100-author board yields a rank.
+pub(crate) fn ranked(state: &str, position: Option<i64>) -> Option<u8> {
+    (state == "ranked")
+        .then_some(position)
+        .flatten()
+        .filter(|p| (1..=100).contains(p))
+        .and_then(|p| u8::try_from(p).ok())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -67,6 +90,25 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(score.score, 1_000);
+        assert_eq!(score.rank, None);
+        for (raw, rank) in [
+            (
+                r#"{"score":1010,"rating_rank":{"state":"ranked","position":12}}"#,
+                Some(12),
+            ),
+            (r#"{"score":1010,"rating_rank":{"state":"unranked"}}"#, None),
+            (
+                r#"{"score":1010,"rating_rank":{"state":"ranked","position":101}}"#,
+                None,
+            ),
+            (r#"{"score":1010}"#, None),
+        ] {
+            assert_eq!(
+                serde_json::from_str::<Score>(raw).unwrap().rank,
+                rank,
+                "{raw}"
+            );
+        }
         for (raw, metric) in [
             (
                 include_str!(
