@@ -18,7 +18,7 @@
 
 ```text
 Row #work — liên kết chính: tên, trạng thái, số liệu → Reader | /desk/:id/read | bản đã gửi
-  Actions — Sửa (chỉ khi có nháp) · Xem kiểm duyệt (khi có ngữ cảnh)
+  Actions — Sửa (chỉ khi có nháp) · Xem kiểm duyệt (khi có ngữ cảnh; từ VDR-DESK-TABS@r1 là khiên chỉ icon theo tone, xem application-layout §5.5)
 Screen #draft-read — Xem bản nháp (#1171, CHOICE-01 = A)
   Row #draft-read-bar — ← Bàn viết (BackLink) | [Sửa] (#draft-read-edit, Tonal, ≥44px)
   Header #draft-read-header
