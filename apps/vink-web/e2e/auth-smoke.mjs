@@ -1033,7 +1033,14 @@ async function discussionOwnFixtures(page, endpoint, check) {
     return range.getClientRects().length === 1;
   })()`), 'compact remove label fits on one line');
   check(ownCursors.includes('fixture-own-next') && ownBatches.every(b=>b.length<=20 && b.length===new Set(b).size) && ownBatches.some(b=>b.length>1), 'labelled own fixtures: separate own cursor and deduplicated multi-ID lookup batches <=20');
-  check(await page.eval(`document.querySelector('#own-comments').textContent.includes('Nhánh chưa có trong danh sách công khai') && !document.querySelector('#root-list').textContent.includes(${JSON.stringify(rejected.body)})`), 'labelled own fixtures: off-page pending, unlisted-root reply and own rejection remain outside the public timeline');
+  check(await page.eval(`!!document.querySelector('#own-comments [data-own-comment="${fixture.comments[1].comment_id}"]') && !document.querySelector('#root-list').textContent.includes(${JSON.stringify(rejected.body)})`), 'labelled own fixtures: off-page pending, unlisted-root reply and own rejection remain outside the public timeline');
+  check(await page.eval(`(() => {
+    const items = [...document.querySelectorAll('#own-comments-list [data-own-comment]')].map(n => n.dataset.ownComment);
+    const title = document.querySelector('#own-comments-toggle .vk-discussion-own-toggle__title')?.textContent ?? '';
+    return items[0] === ${JSON.stringify(rejected.comment_id)} && items.length === 3
+      && title.includes('2 chờ duyệt · 1 bị từ chối')
+      && !document.querySelector('#own-comments').textContent.includes('Nhánh chưa có');
+  })()`), 'owner choice 18/12/2026: counts title the section and the rejected item leads the private list');
   const beforeInput = await page.eval(`document.querySelector('#root-composer').value`);
   await page.eval(`window.__discussionInput = document.querySelector('#root-composer'); window.__discussionInput.focus(); window.__discussionInput.setSelectionRange(window.__discussionInput.value.length,window.__discussionInput.value.length)`);
   await page.send('Input.imeSetComposition',{text:'d',selectionStart:1,selectionEnd:1});

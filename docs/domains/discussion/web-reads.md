@@ -73,17 +73,18 @@ Kế thừa Reader/R3.1 và Pen Flight, không đổi shared presentation.
 ```text
 #feedback-region
   #comments-mode / #root-composer — giữ native field, focus và receipt hiện hữu
-  #own-comments — heading “Nhận xét của bạn” (VDR-DISCUSSION-R4@r2, PENDING), làm mới và lỗi riêng
-    #own-comments-toggle — một hàng thu gọn: tên, tóm tắt theo trạng thái, số lượng, chevron
-    #own-comments-list[hidden] — chỉ mục pending và rejected; approved thuộc danh sách công khai
-    [data-own-comment] — thời điểm · trạng thái + Gỡ → nhãn ngữ cảnh → body → lý do nếu rejected
+  #own-comments — heading “Nhận xét của bạn” (VDR-DISCUSSION-R4@r3, PENDING), làm mới và lỗi riêng
+    #own-comments-privacy — khóa, tooltip “Chỉ bạn thấy cho đến khi được duyệt”
+    #own-comments-toggle — một hàng thu gọn: số đếm theo trạng thái làm tiêu đề, chevron
+    #own-comments-list[hidden] — rejected rồi pending; approved thuộc danh sách công khai
+    [data-own-comment] — trạng thái · thời điểm + Gỡ → body → lý do nếu rejected
       Gỡ (thùng rác; tên “Gỡ nhận xét của tôi”) — chỉ capability server còn được xác nhận
     #own-comments-more — cursor own độc lập
   #root-list / #root-pagination — chỉ projection công khai
 ```
 
 Loading nằm trên action có status; empty chỉ sau own read thành công; error riêng có retry.
-Số đếm chỉ gồm pending và rejected đã tải, kèm dấu + nếu còn cursor. Pending ghi “Đang chờ duyệt”. Rejected có lý do riêng. Removed không có body hoặc
+Số đếm chỉ gồm pending và rejected đã tải; còn cursor thì cuối danh sách có “Xem thêm nhận xét của bạn”. Pending ghi “Đang chờ duyệt”. Rejected có lý do riêng. Removed không có body hoặc
 hành động gỡ. Một cột, cùng measure Reader; wrap ở 320/390/834/1440, sáng/tối và chữ100/200;
 body giữ dòng/khổ, không fixed height. Không đổi node input khi refresh hoặc thay theme/size.
 Không có overlay/modal mới; thao tác làm mới giữ focus control, thứ tự đọc native.

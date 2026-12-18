@@ -1,0 +1,30 @@
+version = 1
+id = "VDR-DISCUSSION-R4"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "ad4efda7f4e9faa64c4d05181efbbbd40831408e60a59083190fbec36e6a9555"
+
+[content]
+kind = "product"
+domain = "discussion"
+title = "Nhận xét R4: vùng Nhận xét của bạn chỉ giữ bài chờ duyệt và bị từ chối, tiêu đề là số đếm, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả"
+resolution = """
+Áp cho Reader Web; không đổi API, SQL, admission hay moderation. Thay mục 1 của r2; giữ nguyên mục 2, 3 và 4.
+1. Vùng riêng của người viết (own-overlay) vẫn là “Nhận xét của bạn” (tên của heading cho công nghệ trợ năng và là chữ hiện khi chưa có số đếm) và chỉ chứa nhận xét của chính người viết chưa công khai: đang chờ duyệt và không được duyệt. Nhận xét đã duyệt không nằm trong vùng này mà ở danh sách Công khai (kể cả khi nằm ở trang công khai chưa tải); nhận xét đã gỡ hoặc không còn hiển thị cũng không nằm trong vùng này. Vùng mặc định thu gọn thành một hàng: biểu tượng khóa, tiêu đề chỉ gồm số đếm theo trạng thái (ví dụ “3 chờ duyệt”, “2 chờ duyệt · 1 bị từ chối”) và chevron; không có huy hiệu số lượng riêng. Câu “Chỉ bạn thấy cho đến khi được duyệt” là tooltip của biểu tượng khóa (di chuột, focus, hoặc chạm trên màn cảm ứng) và là mô tả của nút đó. Bấm hàng để mở danh sách. Danh sách là một khối, các mục ngăn bằng vạch; mục không được duyệt đứng trước, rồi mục chờ duyệt, trong mỗi nhóm giữ thứ tự từ máy chủ. Mỗi mục ghi trạng thái bằng chữ + icon (“Đang chờ duyệt” hoặc “Không được duyệt”) rồi thời điểm gửi tương đối; mục không được duyệt hiện “Lý do” chỉ người viết thấy trong một hộp nền trung tính. Không có nhãn vị trí cho phản hồi và không có câu cuối danh sách.
+2. Gỡ không gửi DELETE ngay: nút “Gỡ” (icon thùng rác) nằm trên hàng trạng thái của mục; bấm mở xác nhận tại chỗ ở đúng mục đó, gồm hành động phá hủy “Gỡ” và “Giữ lại”. Mỗi lúc chỉ một mục đang xác nhận; đổi phiên, tải lại hay mất quyền gỡ thì xác nhận bị hủy. Danh sách công khai giữ nhãn “Gỡ nhận xét của tôi” và cùng bước xác nhận. Quyền gỡ vẫn chỉ theo `can_remove` từ API và được server kiểm lại.
+3. Khi máy chủ đã xác nhận lưu nhận xét gốc hoặc phản hồi, không hiện thêm dòng biên nhận dưới ô soạn, kể cả khi đóng bình luận hoặc nhánh ở ngoài trang. Giữ mã nhận xét để đối soát. Chỉ hiện trạng thái chờ duyệt và lý do không được duyệt trong “Nhận xét của bạn”. Không chèn hàng tạm vào nhánh công khai. Giữ thông báo lỗi, đổi phiên và thao tác “Kiểm tra lần gửi” khi chưa rõ kết quả.
+4. Khi bình luận đã tắt, chỉ người xem mà API trả `viewer_is_work_author = true` thấy “Bạn đã tắt bình luận cho bài viết này”; người khác vẫn thấy “Tác giả đã tắt bình luận cho bài viết này”. Không suy vai trò tác giả từ tên hay ID.
+"""
+rationale = "Chủ sản phẩm yêu cầu trong phiên ngày 18/12/2026, sau khi xem mock Claude Design: “Cái này để ngắn hơn đi, chứ mobile thì khổ, ghi tiêu đề là bao nhiêu chờ duyệt, bao nhiêu từ chối là được và cái khoá icon kia là được, di chuột vào thì có tool tip. User tự hiểu là của họ”, và bỏ các chuỗi “Nhận xét sẽ hiển thị công khai khi được duyệt”, “Phản hồi của bạn”, “Nhánh chưa có trong danh sách công khai”. Đánh đổi: câu riêng tư không còn là chữ hiện sẵn (thay quy ước #808 A), người đọc không còn biết mục nào là phản hồi. Revision này ở PENDING đến khi chủ sản phẩm duyệt đúng revision và SHA-256."
+requires = [
+    "O-17@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "COM-04",
+    "COM-07",
+    "COM-08",
+    "COM-11",
+]

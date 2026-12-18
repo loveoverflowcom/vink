@@ -6931,7 +6931,8 @@ async function discussionReadingAndWrites(page) {
       unsentDraft: text?.textContent === ${JSON.stringify(closingDraft)}
         && text !== own && own?.textContent.trim() !== text.textContent.trim(),
       noDuplicateReceipt: !slot,
-      privateSection: ownRegion?.querySelector('.vk-discussion-own-toggle__note')?.textContent.includes('Chỉ hiển thị với bạn cho đến khi được duyệt') ?? false,
+      privateSection: ownRegion?.querySelector('#own-comments-privacy')?.getAttribute('aria-describedby') === 'own-comments-privacy-tooltip'
+        && document.getElementById('own-comments-privacy-tooltip')?.textContent.includes('Chỉ bạn thấy cho đến khi được duyệt'),
       publicSectionFollows: !!publicHeading && !!ownRegion
         && !!(ownRegion.compareDocumentPosition(publicHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
     };

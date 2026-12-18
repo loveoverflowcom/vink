@@ -4,7 +4,7 @@ mod auth;
 mod compact;
 
 use crate::account::Session;
-use crate::contract::{CommentStatus, OwnPlacement};
+use crate::contract::CommentStatus;
 use crate::discussion_reads::OwnState;
 pub(crate) use auth::{ReaderAuth, ReaderAuthDialog};
 #[cfg(feature = "browser")]
@@ -1125,6 +1125,11 @@ fn OwnComments(
             <section id="own-comments" class="vk-discussion-own grid gap-vk-3 min-w-0" aria-labelledby="own-comments-heading"
                 aria-busy=move || busy.get().to_string() data-open=move || open.get().to_string()>
                 <div class="vk-discussion-own-head">
+                    // Owner choice 18/12/2026 (supersedes #808 A's always-visible line): the lock
+                    // carries the privacy note as a tooltip; tap opens it on touch.
+                    <vink_ui::TooltipIconButton id="own-comments-privacy" icon=IconName::LockOutline
+                        label="Chỉ bạn thấy cho đến khi được duyệt"
+                        touch_disclosure=true compact=true prefer_above=true />
                     <Heading level=HeadingLevel::H3 role=TypeRole::Label id="own-comments-heading" attr:tabindex="-1">
                         <Button id="own-comments-toggle" variant=ButtonVariant::Text
                             expanded=open controls="own-comments-list"
@@ -1133,25 +1138,16 @@ fn OwnComments(
                                 if !s.own.expanded { s.own.cancel_remove(); }
                             })>
                             <span class="vk-discussion-own-toggle">
-                                <span class="vk-discussion-own-toggle__text">
-                                    <span class="vk-discussion-own-toggle__title">
-                                        <span class="vk-discussion-own-toggle__label">"Nhận xét của bạn"</span>
-                                        <Show when=move || !visible_ids.with(Vec::is_empty)>
-                                            <span class="vk-discussion-own-toggle__summary">{move || summary.get()}</span>
-                                        </Show>
-                                    </span>
-                                    // #808 A: the privacy disclosure stays visible text, folded or open.
-                                    <span class="vk-discussion-own-toggle__note">
-                                        <Icon name=IconName::LockOutline size=IconSize::Small />
-                                        <span>"Chỉ hiển thị với bạn cho đến khi được duyệt"</span>
-                                    </span>
-                                </span>
-                                <Show when=move || !visible_ids.with(Vec::is_empty)>
-                                    <span class="vk-discussion-own-toggle__count">{move || {
-                                        let count = visible_ids.with(Vec::len);
-                                        if state.read().own.next_cursor.is_some() { format!("{count}+") } else { count.to_string() }
-                                    }}</span>
-                                </Show>
+                                // The counts are the visible title; the section name stays for
+                                // heading navigation and is the title while nothing is counted.
+                                <span class="vk-discussion-own-toggle__title">{move || {
+                                    let counts = summary.get();
+                                    if counts.is_empty() {
+                                        view! { <span>"Nhận xét của bạn"</span> }.into_any()
+                                    } else {
+                                        view! { <span class="sr-only">"Nhận xét của bạn: "</span><span>{counts}</span> }.into_any()
+                                    }
+                                }}</span>
                                 <Icon name=IconName::ExpandMore size=IconSize::Small />
                             </span>
                         </Button>
@@ -1192,10 +1188,12 @@ fn OwnComments(
                                             CommentStatus::Rejected => (IconName::Cancel, "adverse", "Không được duyệt"),
                                             _ => return None,
                                         };
+                                        // Status before time: the status is what the writer scans for.
                                         Some(view! {
                                             <p role="status" class="vk-discussion-own-chip" data-tone=tone>
                                                 <Icon name=icon size=IconSize::Small />
-                                                <span><vink_patterns::Timestamp instant=c.created_at.clone() />" · "{label}</span>
+                                                <span><span class="vk-discussion-own-chip__status">{label}</span>
+                                                    <span class="vk-discussion-own-chip__time">" · "<vink_patterns::Timestamp instant=c.created_at.clone() /></span></span>
                                             </p>
                                         })
                                     })}
@@ -1206,12 +1204,6 @@ fn OwnComments(
                                             on_cancel=move |_| cancel_remove(state, id.get_value()) />
                                     </Show>
                                 </div>
-                                // A root needs no caption; a reply names its place (#808 fewer words).
-                                {move || state.read().own.comments.get(&id.get_value()).and_then(|c| match &c.placement {
-                                    OwnPlacement::Root => None,
-                                    OwnPlacement::Reply { root_listed: false, .. } => Some("Phản hồi của bạn · Nhánh chưa có trong danh sách công khai"),
-                                    OwnPlacement::Reply { .. } => Some("Phản hồi của bạn"),
-                                }).map(|placement| view! { <p class="vk-discussion-own-card__place vk-muted">{placement}</p> })}
                                 <div class="vk-discussion-own-body">{move || state.read().own.comments.get(&id.get_value())
                                     .and_then(|c| c.body.clone().map(|source| match c.body_format {
                                         crate::contract::CommentFormat::Markdown => crate::document::render_comment(source),
@@ -1221,8 +1213,10 @@ fn OwnComments(
                                     .filter(|c| c.status == CommentStatus::Rejected)
                                     .and_then(|c| c.rejection_reason.clone())
                                     .map(|reason| view! {
-                                        <div class="vk-discussion-own-rejection [inline-size:100%] box-border [padding:10px_12px] rounded-vk-md" data-tone="adverse">
-                                            <span class="vk-discussion-own-rejection__label">"Lý do chỉ bạn thấy"</span>
+                                        <div class="vk-discussion-own-rejection [inline-size:100%] box-border [padding:10px_12px] rounded-vk-md">
+                                            <span class="vk-discussion-own-rejection__label">
+                                                <Icon name=IconName::Warning size=IconSize::Small />"Lý do"
+                                            </span>
                                             <p>{reason}</p>
                                         </div>
                                     })}
@@ -1239,12 +1233,6 @@ fn OwnComments(
                     <Button id="own-comments-more" variant=ButtonVariant::Tonal
                         state=Signal::derive(move || if state.read().own.loading { ActionState::pending("Đang tải…") } else { ActionState::Enabled })
                         on_press=move |_| read_own(state, controller, true)>"Xem thêm nhận xét của bạn"</Button>
-                </Show>
-                <Show when=move || !visible_ids.with(Vec::is_empty)>
-                <p class="vk-discussion-own-foot">
-                    <Icon name=IconName::InfoOutline size=IconSize::Small />
-                    <span>"Nhận xét sẽ hiển thị công khai sau khi được duyệt."</span>
-                </p>
                 </Show>
                 </div>
             </section>
