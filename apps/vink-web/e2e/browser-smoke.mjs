@@ -15,7 +15,6 @@ import { DIRECT_WRITE, wakeDesk } from './desk-lifecycle.mjs';
 import { defaultDocument, paragraphs } from './document.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { checkSelectGeometry, selectCharacter } from '../../../packages/ui-system/leptos/e2e/select-geometry.mjs';
 import { discoveryReading, discoveryCorpus, publicFilterRecovery, tagRecovery, searchTagHistoryAcrossDocuments } from './discovery-smoke.mjs';
 import { authorSearch } from './author-search-smoke.mjs';
 import { discoveryChipGeometry } from './discovery-chip-geometry.mjs';
@@ -202,7 +201,7 @@ async function searchBarFocus(page) {
 async function draftSearchPill(page, theme) {
   const pill = await page.eval(`(() => {
     const input = document.querySelector('#draft-search');
-    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status');
+    const shell = input.closest('.vk-ui-search__shell'), status = document.querySelector('#draft-status-trigger');
     const shellStyle = getComputedStyle(shell), statusStyle = getComputedStyle(status);
     const s = shell.getBoundingClientRect(), t = status.getBoundingClientRect();
     return {
@@ -215,7 +214,7 @@ async function draftSearchPill(page, theme) {
     };
   })()`);
   check(pill.focused && pill.sameFill && pill.pill && pill.perimeter && pill.noUnderline,
-    `${theme} Desk search: tonal pill like the status Select, one 2px focus perimeter ${JSON.stringify(pill)}`);
+    `${theme} Desk search: tonal pill like the status menu, one 2px focus perimeter ${JSON.stringify(pill)}`);
   await textContrast(page, theme, 'desk-search', ['#draft-search']);
 }
 
@@ -945,7 +944,7 @@ class Page {
             choices: bounds('#me .vk-appearance-region'),
             group: bounds('#page-theme') };
         })(),
-        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-field:has(#draft-sort)') },
+        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-field:has(#draft-sort-trigger)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
@@ -2213,7 +2212,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     return list;
   })() : {
     outline: ['#editor-tab-outline', '.vk-editor-outline__item--title', '#editor-panel-outline [aria-current="location"] button'],
-    desk: ['.vk-desk-prompt__text', '.vk-desk-prompt__cta', '.vk-draft-row__title', '.vk-draft-row .vk-draft-meta', '.vk-draft-search input', '#draft-sort', '#draft-sort-label', '#draft-scope'],
+    desk: ['.vk-desk-prompt__text', '.vk-desk-prompt__cta', '.vk-draft-row__title', '.vk-draft-row .vk-draft-meta', '.vk-draft-search input', '#draft-sort-trigger', '#draft-status-trigger', '#draft-scope'],
     explore: ['#explore-heading h1', '#open-tag-filters', '.vk-public-row__eyebrow', '.vk-feed-date', '.vk-public-row__title', '.vk-public-row__byline .vk-ui-byline__name', '.vk-public-row__byline .vk-ui-avatar', '.vk-public-row__excerpt', '.vk-public-scope'],
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
@@ -3489,30 +3488,39 @@ async function captureRecovery(page, state, selector) {
 }
 
 async function selectChevron(page) {
-  console.log('Select #135: shared geometry and native keyboard in the desk:');
-  const inset16 = { icon: 16, inset: 16, reserve: 40, gap: 8 };
+  console.log('Desk dropdowns: single-choice menus with keyboard and forced colors:');
   await page.goto(`${args.base}/desk`);
-  await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#draft-sort')`, 'native sort');
+  await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#draft-sort-trigger')`, 'sort menu');
   for (const theme of ['light','dark']) for (const width of [320,390,834,1440,1536]) for (const scale of [100,200]) {
     await page.viewport(width);
-    await page.eval(`document.documentElement.dataset.theme='${theme}';document.documentElement.style.fontSize='${scale}%';document.querySelector('#draft-sort').scrollIntoView({block:'center'})`);
+    await page.eval(`document.documentElement.dataset.theme='${theme}';document.documentElement.style.fontSize='${scale}%';document.querySelector('#draft-sort-trigger').scrollIntoView({block:'center'})`);
     await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     const scenario=`select-desk-${theme}-${width}-${scale}`;
-    await checkSelectGeometry(page,'#draft-sort',check,scenario,inset16);
-    // Real native key dispatch, rather than changing .value or emitting a synthetic change.
-    await page.eval(`document.querySelector('#draft-sort').focus()`);
-    await selectCharacter(page,'t');
-    await page.waitFor(`document.querySelector('#draft-sort').value==='title'`, 'keyboard A–Z');
-    await checkSelectGeometry(page,'#draft-sort',check,`${scenario} A–Z`,inset16);
-    await selectCharacter(page,'m');
-    await page.waitFor(`document.querySelector('#draft-sort').value==='recent'`, 'keyboard recent');
+    // Real key dispatch: Enter opens on the checked item, ArrowDown moves, Enter picks.
+    await page.eval(`document.querySelector('#draft-sort-trigger').focus()`);
+    await page.key('Enter');
+    await page.waitFor(`document.activeElement?.dataset.key==='recent' && document.activeElement.getAttribute('aria-checked')==='true'`, 'menu opens on the checked item');
+    check(await page.eval(`(() => {
+      const list=document.querySelector('#draft-sort').getBoundingClientRect(), t=document.querySelector('#draft-sort-trigger');
+      return list.left>=0 && list.right<=innerWidth && list.top>=0 && list.bottom<=innerHeight && t.getAttribute('aria-expanded')==='true' &&
+        [...document.querySelectorAll('#draft-sort [role=menuitemradio]')].every(item=>item.getBoundingClientRect().height>=48);
+    })()`), `${scenario}: open list fits the viewport with 48px items`);
     await page.capture(scenario);
+    await page.key('ArrowDown');
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('#draft-sort-trigger').dataset.value==='title' && document.activeElement.id==='draft-sort-trigger' && document.querySelector('#draft-sort').hidden`, 'keyboard A–Z');
+    check(await page.eval(`document.querySelector('#draft-sort-trigger').getAttribute('aria-label')==='Sắp xếp: Tên A–Z'`), `${scenario}: trigger names its value`);
+    await page.key('Enter');
+    await page.waitFor(`document.activeElement?.dataset.key==='title'`, 'reopen on A–Z');
+    await page.key('ArrowUp');
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('#draft-sort-trigger').dataset.value==='recent'`, 'keyboard recent');
   }
   await page.send('Emulation.setEmulatedMedia',{features:[LIGHT_SYSTEM,{name:'forced-colors',value:'active'}]});
-  await page.eval(`document.querySelector('#draft-sort').focus()`);
-  const focus=await page.eval(`(() => {const s=document.querySelector('#draft-sort'),c=getComputedStyle(s);return {native:document.activeElement===s,outline:c.outlineWidth,offset:c.outlineOffset,icon:getComputedStyle(s.parentElement.querySelector('svg')).color,system:(()=>{const p=document.createElement('span');p.style.color='ButtonText';document.body.append(p);const c=getComputedStyle(p).color;p.remove();return c})()}})()`);
-  check(focus.native && focus.outline==='2px' && focus.offset==='-2px' && focus.icon===focus.system,'forced-colors: native sort keeps focus and one inset perimeter');
-  await checkSelectGeometry(page,'#draft-sort',check,'desk forced-colors',inset16);
+  await page.eval(`document.querySelector('#draft-sort-trigger').focus()`);
+  await page.key('Tab',SHIFT); await page.key('Tab');
+  const focus=await page.eval(`(() => {const s=document.querySelector('#draft-sort-trigger'),c=getComputedStyle(s);return {focused:document.activeElement===s,outline:c.outlineWidth,border:c.borderTopWidth}})()`);
+  check(focus.focused && focus.outline==='2px' && focus.border==='1px','forced-colors: sort trigger keeps a border and a focus ring');
   await page.capture('select-desk-forced-colors-1440-200');
   await page.send('Emulation.setEmulatedMedia',{features:[LIGHT_SYSTEM]});
   await page.eval(`document.documentElement.style.fontSize='';delete document.documentElement.dataset.theme`);
@@ -3804,8 +3812,8 @@ async function draftDashboard(page) {
   // “Đã đăng” is a filter choice, not a claim about any row in this private fixture.
   check(await page.eval(`(() => {
     const desk = document.querySelector('#desk').cloneNode(true);
-    const published = desk.querySelector('#draft-status option[value="published"]');
-    if (published?.textContent !== 'Đã đăng' || document.querySelector('#draft-status').value !== 'all') return false;
+    const published = desk.querySelector('#draft-status [data-key="published"]');
+    if (published?.textContent.trim() !== 'Đã đăng' || document.querySelector('#draft-status-trigger').dataset.value !== 'all') return false;
     published.remove();
     return !desk.textContent.match(/Chưa đăng|Đã đăng|góp ý|thể loại|D-05|VINK_DEV_PRINCIPAL/);
   })()`), 'no invented publication/profile/feedback state or implementation copy');
@@ -3813,7 +3821,7 @@ async function draftDashboard(page) {
   check(await page.eval(`document.activeElement.id==='draft-search' && document.querySelector('#draft-search').placeholder==='Tìm kiếm' &&
     !document.querySelector('#open-draft-search, #close-draft-search') &&
     document.querySelector('#draft-tools').firstElementChild === document.querySelector('#desk-search-form') &&
-    ['#draft-sort','#draft-status','#create-draft'].every(s => document.querySelector(s).checkVisibility())`),
+    ['#draft-sort-trigger','#draft-status-trigger','#create-draft'].every(s => document.querySelector(s).checkVisibility())`),
     'search is the first list tool, beside status and sort, with no heading launcher');
   await page.viewport(390);
   const { nodes: deskAX } = await page.send('Accessibility.getFullAXTree');
@@ -3835,7 +3843,7 @@ async function draftDashboard(page) {
     await page.eval(`Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))`);
     await page.capture(`desk-long-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
-      const ids = ['desk-search-form', 'create-draft', 'draft-sort', 'draft-status'];
+      const ids = ['desk-search-form', 'create-draft', 'draft-sort-trigger', 'draft-status-trigger'];
       const [search, create, sort, statusFilter] = ids.map(id => document.getElementById(id));
       const [searchBox, createBox, sortBox, statusBox] = [search, create, sort, statusFilter].map(control => control.getBoundingClientRect());
       const cta = create.querySelector('.vk-desk-prompt__cta'), ctaBox = cta.getBoundingClientRect();
@@ -3902,7 +3910,7 @@ async function draftDashboard(page) {
     if (([390,1440].includes(width) && scale === 100) || (width === 320 && scale === 200)) {
       await page.eval('scrollTo(0,0)');
       await page.capture(`desk-search-focus-${width}-${scale}-${theme}`, {
-        scenario: 'desk-search-tools-row', requiredTargets: ['#draft-search', '#draft-status', '#create-draft'],
+        scenario: 'desk-search-tools-row', requiredTargets: ['#draft-search', '#draft-status-trigger', '#create-draft'],
       });
     }
     await page.eval(`document.activeElement.blur()`);
@@ -3911,25 +3919,25 @@ async function draftDashboard(page) {
     await page.capture(`desk-list-${width}-${scale}-${theme}`);
     check(await page.eval(`(() => {
       const row=document.querySelector('.vk-draft-row__link'), arrow=row.querySelector('.vk-draft-row__open');
-      const targets=['#draft-status','#draft-sort','#desk-search-form'].map(s=>document.querySelector(s).getBoundingClientRect());
+      const targets=['#draft-status-trigger','#draft-sort-trigger','#desk-search-form'].map(s=>document.querySelector(s).getBoundingClientRect());
       return !arrow && targets.every(r=>r.left>=0 && r.right<=innerWidth && r.width>=48 && r.height>=48);
     })()`), `#213 ${width}/${scale}: status/sort/search targets fit without shrinking`);
     check(await page.eval(`(() => {
       const create=document.querySelector('#create-draft');
       const r=create.getBoundingClientRect(), cta=create.querySelector('.vk-desk-prompt__cta'), label=create.querySelector('.vk-desk-prompt__cta-label');
       const range=document.createRange(); range.selectNodeContents(label);
-      const picks=['#draft-status','#draft-sort'].map(s=>document.querySelector(s));
+      const picks=['#draft-status-trigger','#draft-sort-trigger'].map(s=>document.querySelector(s));
       return document.querySelectorAll('#create-draft').length===1 && create.type==='button' && create.closest('.vk-desk-create') && !create.closest('.vk-draft-controls') &&
         document.querySelectorAll('#desk h1').length===1 && document.querySelector('#drafts h2#draft-list-title')?.textContent==='Tác phẩm của bạn' &&
-        picks.every(p=>getComputedStyle(p).appearance==='none' && getComputedStyle(p).backgroundImage==='none' && p.parentElement.dataset.selectVariant==='inset-16' && p.parentElement.querySelectorAll('svg[data-icon=expand-more]').length===1) &&
+        picks.every(p=>p.getAttribute('aria-haspopup')==='menu' && p.querySelectorAll('svg[data-icon=expand-more]').length===1) &&
         label?.textContent==='Viết' && !!create.querySelector('.vk-desk-prompt') &&
         getComputedStyle(cta).backgroundColor!=='rgba(0, 0, 0, 0)' &&
         cta.querySelectorAll('svg[data-icon=edit][aria-hidden=true]').length===1 && !create.querySelector('svg[data-icon=add]') &&
         r.width>=48 && r.height>=48 && r.left>=0 && r.right<=innerWidth &&
         [...range.getClientRects()].every(t=>t.left>=r.left-1 && t.right<=r.right+1 && t.top>=r.top-1 && t.bottom<=r.bottom+1) &&
         !create.querySelector('button,a,input') &&
-        document.querySelector('#draft-sort').tagName==='SELECT';
-    })()`), `#225 ${width}/${scale}/${theme}: one complete prompt bar with Viết CTA, decorative pen, and native Selects`);
+        document.querySelector('#draft-status').getAttribute('role')==='menu';
+    })()`), `#225 ${width}/${scale}/${theme}: one complete prompt bar with Viết CTA, decorative pen, and dropdown menus`);
     if (width<=390 && scale===200) {
       await page.eval(`document.querySelector('.vk-draft-row__link').focus()`); await page.key('Tab'); await page.key('Tab',SHIFT);
       const expanded = await page.eval(`(() => {
@@ -4051,7 +4059,9 @@ async function draftDashboard(page) {
   await page.click('#clear-draft-search');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'clear query');
   await page.waitFor(`document.activeElement?.id === 'draft-search'`, 'clearing draft results restores search focus');
-  await page.eval(`const sort = document.querySelector('#draft-sort'); sort.value = 'title'; sort.dispatchEvent(new Event('change', { bubbles: true }))`);
+  await page.click('#draft-sort-trigger');
+  await page.waitFor(`document.querySelector('#draft-sort-trigger [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+  await page.click('#draft-sort-trigger [data-key="title"]');
   await page.waitFor(`document.querySelector('[data-testid=draft-row]').textContent.includes('[Fixture] Bản thảo 10')`, 'title sort');
   check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every(row=>!row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime==='2026-11-01T08:30:00Z')`), 'sorting preserves raw instants and compact metadata');
   await search('duong ve');
@@ -4094,7 +4104,7 @@ async function draftDashboard(page) {
   gate.list = { body: { drafts: cards } };
   await page.click('#retry-drafts');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 2`, 'retry with preserved query');
-  check(await page.eval(`document.querySelector('#draft-search').value === 'duong ve' && document.querySelector('#draft-sort').value === 'title'`), 'query and sort survive failed refresh and retry');
+  check(await page.eval(`document.querySelector('#draft-search').value === 'duong ve' && document.querySelector('#draft-sort-trigger').dataset.value === 'title'`), 'query and sort survive failed refresh and retry');
   await page.waitFor(`document.querySelector('[data-testid=draft-content]').getAttribute('aria-busy') === 'false'`, 'retry settled before lifecycle hints');
   gate.holdGets = true;
   const beforeReconnectPosts = gate.postCount;

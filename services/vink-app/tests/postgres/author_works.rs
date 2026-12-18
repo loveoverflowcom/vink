@@ -63,6 +63,8 @@ async fn author_status_requires_consistent_publication_and_distinguishes_withdra
     .unwrap();
     assert!(matches_status(&vink, work, "hidden").await);
     assert!(matches_status(&vink, work, "needs_admin").await);
+    // The author's “Chờ duyệt” covers a revision handed to a reviewer.
+    assert!(matches_status(&vink, work, "pending").await);
     assert!(!matches_status(&vink, work, "unpublished").await);
     sqlx::query(
         "UPDATE work_revision_moderation SET moderation='rejected',decision_version=4,
@@ -74,6 +76,7 @@ async fn author_status_requires_consistent_publication_and_distinguishes_withdra
     .unwrap();
     assert!(matches_status(&vink, work, "rejected").await);
     assert!(!matches_status(&vink, work, "needs_admin").await);
+    assert!(!matches_status(&vink, work, "pending").await);
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]

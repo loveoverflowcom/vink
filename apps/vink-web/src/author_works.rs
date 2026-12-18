@@ -17,15 +17,14 @@ impl StatusFilter {
     }
 
     pub const ALL: Self = Self::new("all", "Mọi trạng thái");
-    pub const OPTIONS: [Self; 9] = [
+    /// The author's view of review: “chờ duyệt” also covers a revision handed to a reviewer.
+    /// “Có bản sửa” and “Chưa có bản công khai” stay row labels, not filters.
+    pub const OPTIONS: [Self; 6] = [
         Self::ALL,
         Self::new("private", "Chỉ mình tôi"),
         Self::new("published", "Đã đăng"),
-        Self::new("changed", "Có bản sửa"),
-        Self::new("unpublished", "Chưa có bản công khai"),
-        Self::new("pending", "Bản mới chờ duyệt"),
-        Self::new("needs_admin", "Bản mới cần người duyệt"),
-        Self::new("rejected", "Bản mới không được duyệt"),
+        Self::new("pending", "Chờ duyệt"),
+        Self::new("rejected", "Không được duyệt"),
         Self::new("hidden", "Đã ẩn"),
     ];
 }

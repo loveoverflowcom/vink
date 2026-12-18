@@ -7,7 +7,7 @@
 
 use leptos::prelude::*;
 
-use crate::{ActionSurface, Icon, IconName};
+use crate::{ActionSurface, Icon, IconName, IconSize};
 
 /// Visual tone of one menu item. Danger marks a destructive or irreversible intent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -168,6 +168,11 @@ pub fn place_menu(
 /// to the trigger; Tab or an outside press closes it. Activating an enabled item closes the menu,
 /// returns focus to the trigger, then emits its intent, so a dialog opened by the caller
 /// restores focus to the trigger as well.
+///
+/// With `text`, the trigger becomes a labelled dropdown button showing that text (the optional
+/// `icon` leads it) and its name reads “{label}: {text}”. With `selected`, the items are a single
+/// choice (`menuitemradio`): the item whose key matches is checked, opening focuses it, and the
+/// trigger exposes the key as `data-value`. The caller still owns the value.
 #[component]
 pub fn Menu<T>(
     /// Id of the `role="menu"` list; the trigger is `{id}-trigger`.
@@ -180,11 +185,19 @@ pub fn Menu<T>(
     #[prop(optional)]
     icon: Option<IconName>,
     #[prop(optional, into)] surface: Signal<ActionSurface>,
+    /// Visible trigger text; turns the icon button into a dropdown button.
+    #[prop(optional, into)]
+    text: Option<Signal<String>>,
+    /// Key of the checked item; turns the items into a single choice.
+    #[prop(optional, into)]
+    selected: Option<Signal<String>>,
 ) -> impl IntoView
 where
     T: Clone + Send + Sync + 'static,
 {
+    let leading = icon;
     let icon = icon.unwrap_or(IconName::MoreVert);
+    let choice = selected.is_some();
     let open = RwSignal::new(false);
     let root = NodeRef::<leptos::html::Span>::new();
     let trigger = NodeRef::<leptos::html::Button>::new();
@@ -214,11 +227,13 @@ where
         request_animation_frame(move || {
             if open.try_get_untracked().unwrap_or(false) {
                 place(trigger, list);
-                move_focus(list, start);
+                if !(choice && start == MenuMove::First && focus_checked(list)) {
+                    move_focus(list, start);
+                }
             }
         });
         #[cfg(not(target_arch = "wasm32"))]
-        let _ = start;
+        let _ = (start, choice);
     };
 
     #[cfg(target_arch = "wasm32")]
@@ -340,6 +355,9 @@ where
                 })
             })
         });
+        let checked = selected.map(|selected| {
+            Signal::derive(move || key.with_value(|key| selected.with(|value| value == key)))
+        });
         let activate = move |event: leptos::ev::MouseEvent| {
             event.prevent_default();
             let intent = items.with_untracked(|list| {
@@ -361,13 +379,20 @@ where
             })}
             <button
                 type="button"
-                role="menuitem"
+                role=if checked.is_some() { "menuitemradio" } else { "menuitem" }
                 tabindex="-1"
                 class="vk-ui-menu__item"
+                data-key=key.get_value()
                 data-tone=tone.id()
+                aria-checked=move || checked.map(|on| if on.get() { "true" } else { "false" })
                 aria-disabled=move || disabled.get().then_some("true")
                 on:click=activate
             >
+                {checked.map(|on| view! {
+                    <span class="vk-ui-menu__check" aria-hidden="true">
+                        <Show when=move || on.get()><Icon name=IconName::Check size=IconSize::Small /></Show>
+                    </span>
+                })}
                 {icon.map(|name| view! {
                     <span class="vk-ui-menu__icon"><Icon name /></span>
                 })}
@@ -377,15 +402,31 @@ where
     };
     let controls = id.clone();
     let labelled_by = trigger_id.clone();
+    let name = Signal::derive(move || match text {
+        Some(text) => format!("{}: {}", label.get(), text.get()),
+        None => label.get(),
+    });
+    let face = match text {
+        Some(text) => view! {
+            {leading.map(|name| view! {
+                <span class="vk-ui-menu__leading" aria-hidden="true"><Icon name size=IconSize::Small /></span>
+            })}
+            <span class="vk-ui-menu__value">{move || text.get()}</span>
+            <span class="vk-ui-menu__caret" aria-hidden="true"><Icon name=IconName::ExpandMore size=IconSize::Small /></span>
+        }
+        .into_any(),
+        None => view! { <Icon name=icon /> }.into_any(),
+    };
     view! {
         <span class="vk-ui-menu" node_ref=root on:focusout=on_focus_out>
             <button
                 type="button"
                 id=trigger_id
                 node_ref=trigger
-                class="vk-ui-icon-button vk-ui-menu__trigger"
+                class=if text.is_some() { "vk-ui-menu__trigger vk-ui-menu__trigger--text" } else { "vk-ui-icon-button vk-ui-menu__trigger" }
                 data-surface=move || surface.get().id()
-                aria-label=label
+                data-value=move || selected.map(|value| value.get())
+                aria-label=name
                 aria-haspopup="menu"
                 aria-expanded=move || if open.get() { "true" } else { "false" }
                 aria-controls=controls
@@ -398,13 +439,14 @@ where
                 }
                 on:keydown=on_trigger_key
             >
-                <Icon name=icon />
+                {face}
             </button>
             <div
                 id=id
                 node_ref=list
                 role="menu"
                 class="vk-ui-menu__list"
+                data-variant=choice.then_some("choice")
                 aria-labelledby=labelled_by
                 hidden=move || !open.get()
                 on:keydown=on_list_key
@@ -434,7 +476,7 @@ fn move_focus(list: NodeRef<leptos::html::Div>, step: MenuMove) {
     let Some(list) = list.try_get_untracked().flatten() else {
         return;
     };
-    let Ok(nodes) = list.query_selector_all("[role=menuitem]") else {
+    let Ok(nodes) = list.query_selector_all("[role^=menuitem]") else {
         return;
     };
     let items: Vec<web_sys::HtmlElement> = (0..nodes.length())
@@ -451,6 +493,18 @@ fn move_focus(list: NodeRef<leptos::html::Div>, step: MenuMove) {
     {
         focus_quietly(target);
     }
+}
+
+/// Focus the checked item of a single-choice list; false when none is checked.
+#[cfg(target_arch = "wasm32")]
+fn focus_checked(list: NodeRef<leptos::html::Div>) -> bool {
+    use leptos::wasm_bindgen::JsCast;
+    let checked = list
+        .try_get_untracked()
+        .flatten()
+        .and_then(|list| list.query_selector("[aria-checked=true]").ok().flatten())
+        .and_then(|item| item.dyn_into::<web_sys::HtmlElement>().ok());
+    checked.map(|item| focus_quietly(&item)).is_some()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -658,6 +712,30 @@ mod tests {
         assert_eq!(html.matches(r#"aria-disabled="true""#).count(), 1, "{html}");
         assert_eq!(html.matches(r#"role="separator""#).count(), 1, "{html}");
         assert!(html.contains(r#"data-tone="danger""#), "{html}");
+        assert!(!html.contains("style="), "strict style CSP: {html}");
+    }
+
+    #[test]
+    fn a_dropdown_choice_names_its_value_and_checks_one_item() {
+        let html = render(|| {
+            let items = vec![
+                MenuItem::new("recent", "Mới nhất", 1_u8),
+                MenuItem::new("title", "Tên A–Z", 2_u8),
+            ];
+            view! {
+                <Menu id="sort" label="Sắp xếp" items=items on_select=|_: u8| {}
+                    text=Signal::stored("Tên A–Z".to_string()) selected=Signal::stored("title".to_string()) />
+            }
+            .into_any()
+        });
+        assert!(html.contains("vk-ui-menu__trigger--text"), "{html}");
+        assert!(html.contains(r#"aria-label="Sắp xếp: Tên A–Z""#), "{html}");
+        assert!(html.contains(r#"data-value="title""#), "{html}");
+        assert!(html.contains(r#"data-variant="choice""#), "{html}");
+        assert_eq!(html.matches(r#"role="menuitemradio""#).count(), 2, "{html}");
+        assert_eq!(html.matches(r#"aria-checked="true""#).count(), 1, "{html}");
+        assert_eq!(html.matches(r#"aria-checked="false""#).count(), 1, "{html}");
+        assert!(!html.contains(r#"role="menuitem""#), "{html}");
         assert!(!html.contains("style="), "strict style CSP: {html}");
     }
 }

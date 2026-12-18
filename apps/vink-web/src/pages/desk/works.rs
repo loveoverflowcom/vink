@@ -5,8 +5,8 @@
 use leptos::prelude::*;
 
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ChoiceOption, IconName, PanelContent, PanelKind,
-    ProblemKind, SearchField, SearchVariant, Select, SelectVariant, StatePanel,
+    ActionState, Button, ButtonVariant, IconName, Menu, MenuItem, PanelContent, PanelKind,
+    ProblemKind, SearchField, SearchVariant, StatePanel,
 };
 
 use super::{CreateDraftControls, CreateNotice, DeskAccess, DeskHeading, DeskLoading, blocked};
@@ -108,7 +108,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     let focused_tool = active.clone().filter(|element| {
                         matches!(
                             element.id().as_str(),
-                            "draft-search" | "draft-sort" | "draft-status"
+                            "draft-search" | "draft-sort-trigger" | "draft-status-trigger"
                         )
                     });
                     let focus_in_desk = active
@@ -337,9 +337,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     });
     view! {
         <DeskHeading private=true>
-            <vink_ui::Link variant=vink_ui::LinkVariant::Standalone href=crate::pages::collections::DESK_PATH>
-                "Bộ sưu tập"
-            </vink_ui::Link>
+            <a id="desk-collections" class=ButtonVariant::Tonal.classes() href=crate::pages::collections::DESK_PATH>
+                <vink_ui::Icon name=IconName::LibraryBooks size=vink_ui::IconSize::Small />
+                <span class="vk-ui-button__label">"Bộ sưu tập"</span>
+            </a>
         </DeskHeading>
         {move || access_error.get().map(|error| view! {
             <DeskAccess title=if error == ApiError::Unauthenticated { "Phiên đăng nhập cần được kiểm tra lại" } else { "Bạn không có quyền xem danh sách tác phẩm" }
@@ -465,6 +466,14 @@ fn AuthorWorkListView(
     let invalid_page = move || list.with(AuthorWorkReads::invalid_page);
     let stale = move || list.with(AuthorWorkReads::stale);
     let opening = move || list.with(AuthorWorkReads::opening);
+    let status_items: Vec<MenuItem<StatusFilter>> = StatusFilter::OPTIONS
+        .into_iter()
+        .map(|item| MenuItem::new(item.value, item.label, item))
+        .collect();
+    let sort_items = vec![
+        MenuItem::new("recent", "Mới nhất", DraftSort::Recent),
+        MenuItem::new("title", "Tên A–Z", DraftSort::Title),
+    ];
     view! {
         <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
             <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
@@ -474,18 +483,16 @@ fn AuthorWorkListView(
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
                 <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
                     {search.run()}
-                    <Select id="draft-status" label="Trạng thái" required=true variant=SelectVariant::Inset16
-                        options=StatusFilter::OPTIONS.into_iter().map(|item| ChoiceOption::new(item.value, item.label)).collect()
-                        value=Signal::derive(move || Some(status.get().value.to_string()))
-                        on_change={move |value: Option<String>| {
-                            if let Some(picked) = StatusFilter::OPTIONS.into_iter().find(|item| Some(item.value) == value.as_deref()) {
-                                on_status.run(picked);
-                            }
-                        }} />
-                    <Select id="draft-sort" label="Sắp xếp" required=true variant=SelectVariant::Inset16
-                        options=vec![ChoiceOption::new("recent", "Mới nhất"), ChoiceOption::new("title", "Tên A–Z")]
-                        value=Signal::derive(move || Some(if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string()))
-                        on_change={move |value: Option<String>| on_sort.run(if value.as_deref() == Some("title") { DraftSort::Title } else { DraftSort::Recent })} />
+                    <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
+                        text=Signal::derive(move || status.get().label.to_string())
+                        selected=Signal::derive(move || status.get().value.to_string())
+                        items=status_items
+                        on_select=on_status />
+                    <Menu id="draft-sort" label="Sắp xếp"
+                        text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
+                        selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
+                        items=sort_items
+                        on_select=on_sort />
                 </div>
                 <Show when=move || show_tools.get() && sort.get() == DraftSort::Title>
                     <p class="vk-draft-sort-help vk-muted basis-full text-end">"Bỏ qua dấu khi sắp xếp."</p>

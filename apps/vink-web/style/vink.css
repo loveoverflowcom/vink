@@ -1399,17 +1399,6 @@ a {
   margin-block-start: var(--vk-space-1);
 }
 .vk-draft-tools > .vk-ui-field { position: relative; margin: 0; }
-.vk-draft-tools .vk-ui-select {
-  min-block-size: 48px;
-  padding-block: 0;
-  border-radius: var(--vk-radius-full);
-  background-color: var(--vk-surface-container-low);
-  color: var(--vk-on-surface-variant);
-}
-.vk-draft-tools .vk-ui-select:disabled {
-  background-color: var(--vk-disabled-container);
-  color: var(--vk-disabled-content);
-}
 .vk-draft-rows { margin: 0; }
 /* The grid supplies one space-3 gap (12px) before the first row; add space-2 (8px) for 20px total. */
 .vk-draft-rows:not(:empty) { margin-block-start: var(--vk-space-2); }
@@ -1427,16 +1416,8 @@ a {
 @container vk-desk-index (max-width: 480px) {
   .vk-draft-tools > .vk-draft-search { flex-basis: 100%; }
 }
-@container vk-desk-index (max-width: 900px) {
-  /* Size the closed native field to the selection, not the longest menu entry. */
-  .vk-draft-tools #draft-status { field-sizing: content; }
-}
-@container vk-desk-index (max-width: 280px) {
-  /* Override the Select inset utility only in the narrowest column. */
-  .vk-draft-tools #draft-status { padding-inline-start: 10px !important; }
-}
 .vk-draft-search > .vk-ui-field { margin: 0; }
-/* The name search shares the tonal pill of Trạng thái and Sắp xếp. The shared shell keeps its
+/* The name search shares the pill surface of the Trạng thái and Sắp xếp menus. The shared shell keeps its
  * full-perimeter focus outline, so the stroke never stops short of the search icon. */
 .vk-draft-search .vk-ui-search__shell {
   min-block-size: 48px;
