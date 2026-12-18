@@ -1019,7 +1019,7 @@ a {
   gap: var(--vk-space-1) var(--vk-space-2);
   min-inline-size: 0;
 }
-.vk-discussion-own-card__meta .vk-ui-button { margin-block: -8px; margin-inline-end: -8px; }
+.vk-discussion-own-card__meta .vk-ui-action { margin-block: -8px; margin-inline-end: -8px; }
 .vk-discussion-own-card__place { margin: 0; font-size: var(--vk-type-caption-size); }
 .vk-discussion .vk-discussion-own-chip {
   display: inline-flex;

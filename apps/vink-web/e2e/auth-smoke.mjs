@@ -1025,6 +1025,13 @@ async function discussionOwnFixtures(page, endpoint, check) {
     !document.querySelector('#root-list').textContent.includes(${JSON.stringify(rejected.rejection_reason)}) &&
     document.querySelectorAll('[data-own-comment="${fixture.comments[0].comment_id}"]').length === 1`),
     'only the writer sees the rejection reason, alongside their pending comments');
+  check(await page.eval(`(() => {
+    const label = document.querySelector('#remove-comment-${rejected.comment_id} .vk-ui-button__label');
+    if (!label || label.textContent.trim() !== 'Gỡ') return false;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getClientRects().length === 1;
+  })()`), 'compact remove label fits on one line');
   check(ownCursors.includes('fixture-own-next') && ownBatches.every(b=>b.length<=20 && b.length===new Set(b).size) && ownBatches.some(b=>b.length>1), 'labelled own fixtures: separate own cursor and deduplicated multi-ID lookup batches <=20');
   check(await page.eval(`document.querySelector('#own-comments').textContent.includes('Nhánh chưa có trong danh sách công khai') && !document.querySelector('#root-list').textContent.includes(${JSON.stringify(rejected.body)})`), 'labelled own fixtures: off-page pending, unlisted-root reply and own rejection remain outside the public timeline');
   const beforeInput = await page.eval(`document.querySelector('#root-composer').value`);
