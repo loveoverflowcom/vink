@@ -54,6 +54,7 @@ Actor có capability thật chọn/bỏ một tín hiệu tích cực cho work t
 
 Aggregate có nguồn tách own state; unavailable khác 0
 
+- **Nghiệm thu** — Thẻ Khám phá và hồ sơ công khai ([VIEW-07](../work-views/README.md#view-07), VDR-WORK-VIEWS@r6) chỉ hiện tổng Thấm còn hiệu lực của đúng `WorkId` và `RevisionId` đang công khai. Bỏ Thấm hoặc thay bản công khai thì tính theo tập còn hiệu lực của bản đang hiển thị. Không kèm trạng thái chọn riêng của người đọc. Chỉ dùng cách hiện số 0 khi đã xác nhận tổng bằng 0.
 - **Phạm vi lát triển khai gốc** — Checked count + visibility seam; query/read adapter để sau
 
 <a name="lve-fr-03"></a>

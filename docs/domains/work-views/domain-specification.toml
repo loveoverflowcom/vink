@@ -1,6 +1,6 @@
 schema_version = 1
 title = "Lượt xem"
-scope = "Làm rõ khi nào độc giả mở bài được tính và ai được xem số. Theo bản ký ngày 21/11, thân bài công khai hiện ra là đủ. Bảng dưới chứa cả delta ngày 25/11 về thời gian hiển thị, giao diện và vòng đời. Tra từng revision ở bảng quyết định trước khi áp dụng delta."
+scope = "Điều kiện tính lượt và quyền xem số tại Bàn viết, Khám phá và hồ sơ công khai theo VDR-WORK-VIEWS@r6. Đề xuất riêng cho Thống kê quản trị nằm ở VIEW-13."
 decision_domains = ["work-views"]
 
 [[section]]
@@ -49,7 +49,14 @@ statement = "Số lượt cộng dồn theo `WorkId` qua sửa, đăng lại và
 id = "VIEW-07"
 title = "Người được xem số liệu"
 source_note = "P-07 A + D-01/D-02 25/11 + VDR-WORK-VIEWS@r5/r6 18/12"
-statement = "Tác giả thấy số Lượt xem của tác phẩm mình tại Bàn viết, kể cả khi bài không còn công khai (VIEW-08). Hàng tác phẩm Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`: không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai). **Delta 18/12/2026 (`VDR-WORK-VIEWS@r5`):** thẻ tác phẩm ở Khám phá và trong danh sách tác phẩm của hồ sơ công khai (r6) hiện số Lượt xem công khai, cùng con số tổng theo `WorkId` mà tác giả thấy, trên dòng số liệu Thấm → Nhận xét → Lượt xem chỉ có icon (tên số liệu cho trình đọc màn hình và tooltip). Chỉ tác phẩm đang được publication owner cho đọc mới hiện số công khai; bài ẩn, “Chỉ mình tôi”, bị rút hay bị gỡ không lộ số. Số tổng công khai được vào read-model và cache công khai, trễ tối đa khoảng 5 phút so với Bàn viết (kỳ vọng, không phải SLA). Reader chưa hiện số. Không có danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem. **Cách hiện trên thẻ công khai (`VDR-WORK-VIEWS@r6`):** số rút gọn kiểu Việt, làm tròn xuống (dưới 1.000 viết đủ; 1.234 → “1,2 N”; từ 10.000 bỏ thập phân, 12.500 → “12 N”; từ 1.000.000 theo “Tr”), tên trợ năng và tooltip đọc số đầy đủ; số 0 không viết, giữ icon, trợ năng đọc “Chưa có …” (áp dụng cho cả Thấm, Nhận xét, Lượt xem trên thẻ); bài có `counted_since` vẫn hiện số, tooltip và tên trợ năng thêm “tính từ dd/mm/yyyy”. Bàn viết giữ số đầy đủ và “0” theo VIEW-12. Định dạng theo ngôn ngữ giao diện (Việt/English) để sau."
+statement = """
+**Bàn viết.** Tác giả thấy số của tác phẩm mình, kể cả khi bài không còn công khai nếu còn quyền (VIEW-08). Giữ số đầy đủ và số 0 theo VIEW-12. Hàng tác phẩm xếp **Thấm → Nhận xét → Lượt xem** (`D-01`). Bỏ nút và liên kết “Đọc” / “Đọc bản công khai” (`D-02`), kể cả icon, menu, vùng giữ chỗ hay thao tác bấm số liệu thay thế. Giữ liên kết mở bản thảo từ hàng hoặc nhan đề.
+
+**Khám phá và danh sách tác phẩm trên hồ sơ công khai.** Chỉ hiện số khi quyền xuất bản hiện tại cho phép đọc bài. Dùng cùng tổng theo `WorkId` với Bàn viết. Số Lượt xem trong mô hình đọc và bộ nhớ đệm công khai được trễ tối đa khoảng 5 phút so với Bàn viết (kỳ vọng sản phẩm). Quyền đọc phải được kiểm tra cả khi dùng lại dữ liệu đệm. Bài ẩn, “Chỉ mình tôi”, bị rút, gỡ hoặc xóa không lộ số hay ngày. Reader chưa hiện số. Không có danh sách người xem. Không xếp hạng, sắp xếp hay lọc theo Lượt xem.
+
+**Cả ba số trên thẻ.** Giữ thứ tự Thấm → Nhận xét → Lượt xem. Số dương có biểu tượng và số rút gọn kiểu Việt, làm tròn xuống. Dưới 1.000 viết đủ. Từ 1.000 dùng N, từ 1.000.000 dùng Tr. Giữ một chữ số thập phân khi phần nguyên dưới 10 và bỏ đuôi “,0” (1.000 → 1 N, 1.234 → 1,2 N, 12.500 → 12 N, 1.234.567 → 1,2 Tr). Tooltip và tên trợ năng nêu tên chỉ số và số đầy đủ. Số 0 đã xác nhận chỉ giữ biểu tượng tại chỗ, trình đọc màn hình đọc “Chưa có Thấm”, “Chưa có nhận xét” hoặc “Chưa có lượt xem”. Dữ liệu thiếu, lỗi hay chưa bắt đầu thống kê không được diễn giải là số 0. Định dạng theo ngôn ngữ giao diện (Việt/English) để sau.
+
+**Riêng Lượt xem.** Khi `counted_since` có giá trị, tooltip và tên trợ năng thêm “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`, kể cả khi số bằng 0. Thẻ không thêm nhãn ngày trực tiếp. Chỉ ngày hiển thị được công khai, còn thời điểm chính xác và trạng thái riêng của Bàn viết vẫn được giữ kín."""
 
 [[section.requirement]]
 id = "VIEW-08"
@@ -61,7 +68,7 @@ statement = "Khi bài bị ẩn hoặc chuyển “Chỉ mình tôi” (trang �
 id = "VIEW-09"
 title = "Mốc bắt đầu thống kê"
 source_note = "P-09 A"
-statement = "Đếm bắt đầu từ ngày bật tính năng. Bài đã công khai trước mốc (`counted_since != null`) mang nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét. Trước mốc, Web trình bày trạng thái `not_started` theo VIEW-12, không gán mốc thời gian."
+statement = "Đếm bắt đầu từ ngày bật tính năng. Với bài đã công khai trước mốc (`counted_since != null`), Bàn viết hiện nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Trên thẻ công khai áp dụng VIEW-07. Không backfill vì chưa từng có nguồn dữ liệu (#214 loại tracking khỏi phạm vi). Không suy lượt xem từ Thấm hay Nhận xét. Trước mốc, Web trình bày trạng thái `not_started` theo VIEW-12, không gán mốc thời gian."
 
 [[section.requirement]]
 id = "VIEW-10"
@@ -77,15 +84,15 @@ statement = "Chỉ lưu tổng theo tác phẩm, tổng theo ngày theo tác ph�
 
 [[section.requirement]]
 id = "VIEW-12"
-title = "Hiển thị và giải thích số lượt"
+title = "Hiển thị và giải thích số lượt tại Bàn viết"
 source_note = "UX-01..10 + D-01/D-02 + delta 07/12/2026 (#894)"
 statement = "Icon mắt và “0” hiện cho `not_started` và `counted = 0`. DOM và trình đọc màn hình vẫn phân biệt chưa bắt đầu thống kê và số 0 đã xác nhận. `unavailable`, trạng thái lạ, thiếu hoặc sai dữ liệu số lượt xem hiện “—” với lý do trợ năng. `never_public` giữ ẩn metric theo D-03. Trong khi tải, chỉ giữ số cũ trong phạm vi phiên tác giả và WorkId còn hợp lệ. Số định dạng đầy đủ kiểu Việt (`1.234`), icon mắt Material Symbols (`visibility`), đặt cuối trong **Thấm → Nhận xét → Lượt xem**, giao diện trung tính R4/Tailwind. Mô tả ngữ nghĩa không hiển thị gắn một lần với vùng danh sách nêu ý nghĩa mà không nêu công thức hay thông số đếm; không có màn, tooltip hay tab stop riêng; nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Cập nhật khi tải lại/làm mới (không realtime, không polling, không biểu đồ/dashboard, không thông báo)."
 
 [[section.requirement]]
 id = "VIEW-13"
 title = "Số tổng hợp cho Staff"
-source_note = "Q03 Epic #971 · VDR-ADMIN-ANALYTICS@r1 (PENDING)"
-statement = "Staff có ghế Admin chỉ thấy lượt xem ở dạng tổng: toàn site theo ngày và theo nhóm phân loại của các tác phẩm còn công khai, tính bằng SUM bucket `work_view_days` sau mốc thống kê. Một ô bị ẩn khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả, kèm ẩn bổ sung để phép trừ từ tổng, nhóm còn lại hay chuỗi ngày không suy ra ô bị ẩn. Staff không thấy số lượt xem gắn với một bài hay một tác giả; VIEW-07 và VIEW-11 giữ nguyên. Bảng tổng hợp là bản sao gộp của Analytics, không phải counter thứ hai, và tuân theo lưu giữ của Analytics (ANL-11)."
+source_note = "Q03 Epic #971 · VDR-ADMIN-ANALYTICS@r2 (PENDING)"
+statement = "Trong Thống kê quản trị, Staff có ghế Admin chỉ thấy lượt xem ở dạng tổng: toàn site theo ngày và theo nhóm phân loại của các tác phẩm còn công khai, tính bằng SUM bucket `work_view_days` sau mốc thống kê. Một ô bị ẩn khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả, kèm ẩn bổ sung để phép trừ từ tổng, nhóm còn lại hay chuỗi ngày không suy ra ô bị ẩn. Giao diện và API Staff không trả lượt xem theo bài hay tác giả. Trên Product, người có ghế Staff xem thẻ như mọi độc giả theo VIEW-07. Giữ nguyên VIEW-11. Bảng tổng hợp là bản sao gộp của Analytics, không phải counter thứ hai, và tuân theo lưu giữ của Analytics (ANL-11)."
 acceptance = "Không endpoint Staff nào trả lượt xem theo WorkId hay theo tác giả; nhóm dưới ngưỡng bị ẩn và không khôi phục được từ các ô còn lại."
 verification_needed = "Property test luật ẩn (#1027) và PostgreSQL thật cho rollup (#1028, #1031)"
 
@@ -195,7 +202,7 @@ explanation = "Delta #894 dùng 0 cho chưa bắt đầu thống kê với ngữ
 revision = "VDR-WORK-VIEWS@r5"
 payload_sha256 = "4da4d8b61562704087afd68b71dca210332d14d4e99f4dd57e019deb6796fb64"
 requirement_id = "VIEW-07"
-explanation = "Signoff 18/12/2026 mở số Lượt xem công khai trên thẻ Khám phá, chỉ cho tác phẩm đang được cho đọc; Reader, hồ sơ và xếp hạng không đổi. Q1..Q5 còn mở."
+explanation = "Signoff 18/12/2026 mở số Lượt xem công khai trên thẻ Khám phá, chỉ cho tác phẩm đang được cho đọc; Reader, hồ sơ và xếp hạng không đổi. Q1..Q5 của r5 được giải quyết ở r6."
 
 [[decision_reading]]
 revision = "VDR-WORK-VIEWS@r6"

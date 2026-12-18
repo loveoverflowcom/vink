@@ -189,7 +189,7 @@ Bản trước [VDR-SAVED-WORKS@r1](proposals/saved-works/VDR-SAVED-WORKS.r1.tom
 
 ### Thống kê quản trị
 
-[Epic #971](https://github.com/loveoverflowcom/vink/issues/971) ghi phạm vi R0–R1 theo ủy quyền ngày 09/12/2026 (chưa phải signoff): [VDR-ADMIN-ANALYTICS@r1](proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) (`PENDING`). Xem [từ điển metric](../domains/analytics/metric-dictionary.md) và [registry](../domains/analytics/implementation.md).
+[Epic #971](https://github.com/loveoverflowcom/vink/issues/971) ghi phạm vi R0–R1 theo ủy quyền ngày 09/12/2026 (chưa phải signoff): [VDR-ADMIN-ANALYTICS@r1](proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml). [@r2](proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) làm rõ Q03 sau khi VIEW-07 mở số trên thẻ Product. Cả hai đều `PENDING`. Xem [từ điển metric](../domains/analytics/metric-dictionary.md) và [registry](../domains/analytics/implementation.md).
 
 ### Kiểm duyệt cộng đồng và Vink Admin
 

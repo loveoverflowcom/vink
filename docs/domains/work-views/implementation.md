@@ -13,9 +13,9 @@ Nguồn: [Epic #323](https://github.com/loveoverflowcom/vink/issues/323),
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Quyết định sản phẩm | [README miền](README.md#quyết-định-theo-revision) sở hữu bảng current/head, gồm r1 ký 21/11/2026, các delta r2/r3/r4 chưa ký ở snapshot rà soát. Không suy signoff từ triển khai. |
+| Quyết định sản phẩm | [README miền](README.md#quyết-định-theo-revision) sở hữu bảng current/head, r6 có hiệu lực từ 18/12/2026. Các mốc r1 active bên dưới là lịch sử tại từng lần kiểm. |
 | Quyết định kiến trúc | CHOICE-02 A, CHOICE-03 và CHOICE-06 A `DESIGN_PROPOSED` bởi #341 (§7.1); CHOICE-05 A `DESIGN_PROPOSED` bởi #342 (§9.1); CHOICE-01, CHOICE-04 và CHOICE-POLICY `DESIGN_PROPOSED` bởi #343 (§10). Thiết kế r3 Bàn viết ([LayoutSpec](design.md)) giữ `DESIGN_PROPOSED`; `DQ-05` và `DQ-10` giữ `OPEN`. Chưa lựa chọn kiến trúc nào `Accepted`. |
-| Mức triển khai | [Bảng theo VIEW-ID](README.md#trien-khai) sở hữu trạng thái. #341–343 có đường ghi/đọc và tracker; #514/#706/#810/#894 có UI và cách hiển thị; #550 và #691 dùng writer retirement xóa số liệu theo tác giả/tác phẩm. [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) sở hữu route xóa và giới hạn. Admin không xóa tác phẩm theo [Author Authority](../publication/author-authority.md). |
+| Mức triển khai | [Bảng theo VIEW-ID](README.md#trien-khai) sở hữu trạng thái. Dòng số liệu trên thẻ Khám phá và hồ sơ theo VIEW-07 là `NOT_IMPLEMENTED`. #341–343 có đường ghi/đọc và tracker; #514/#706/#810/#894 có UI và cách hiển thị; #550 và #691 dùng writer retirement xóa số liệu theo tác giả/tác phẩm. [Publication #691](../publication/implementation.md#tác-giả-xóa-tác-phẩm-691) sở hữu route xóa và giới hạn. Admin không xóa tác phẩm theo [Author Authority](../publication/author-authority.md). |
 | Bằng chứng | #340 r1: kiểm tài liệu (§6); #341: unit + PostgreSQL (§7.6); #342: unit/contract + PostgreSQL qua HTTP (§9.5); #519 tại §12, vòng đời xóa tài khoản tại §13 và nghiệm thu Web của #323 tại §14. |
 
 ## 2. Snapshot quyết định

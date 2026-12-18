@@ -1,0 +1,34 @@
+version = 1
+id = "VDR-ADMIN-ANALYTICS"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "461d9e32a9833ba9fbf120d944cd15462618275ea3e6df8cb874b823a0c07b66"
+
+[content]
+kind = "product"
+domain = "analytics"
+title = "Thống kê quản trị R1 · phân biệt số trên thẻ công khai với quyền của Staff"
+resolution = """
+Đề xuất sửa riêng Q03 của VDR-ADMIN-ANALYTICS@r1. Các nội dung khác của r1 giữ nguyên ở trạng thái đề xuất.
+- Trên Product, người có ghế Staff xem thẻ Khám phá và hồ sơ công khai như mọi độc giả theo VIEW-07. Tổng Lượt xem theo WorkId chỉ hiện khi tác phẩm còn được cho đọc. Ghế Staff không cấp thêm quyền.
+- Trong Thống kê, chỉ trả xu hướng toàn site và theo nhóm đủ mẫu. Giữ nguồn, kỳ, ngưỡng và cách ẩn bổ sung của Q03. Không trả số theo tác phẩm hay tác giả, kể cả khi số tổng đã hiện trên thẻ. Không dùng số công khai để mở bảng xếp hạng Lượt xem, tỷ lệ Thấm/xem từng bài hoặc truy vấn chi tiết theo kỳ.
+"""
+rationale = "VDR-WORK-VIEWS@r5 và @r6 mở số tổng trên thẻ công khai. Quyền đọc thẻ không cấp quyền tra cứu số theo kỳ hay đối chiếu từng bài trong Analytics. Giới hạn Q03 cần gắn với chức năng và API Staff để vẫn kiểm chứng được khi cùng người đó đọc Product."
+requires = [
+    "ADM-01@r3",
+    "VDR-DECISION-SIGNOFF@r1",
+    "VDR-SAVED-WORKS@r1",
+    "VDR-WORK-VIEWS@r6",
+]
+related_ids = [
+    "ADM-01",
+    "ANL-03",
+    "SAV-02",
+    "SAV-03",
+    "VIEW-07",
+    "VIEW-09",
+    "VIEW-11",
+    "VIEW-13",
+]

@@ -16,7 +16,8 @@ Yêu cầu, từ điển metric, bất biến và phạm vi áp dụng của tra
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Thống kê quản trị R1: số liệu tổng hợp cho Staff, không thêm chi phí cho Product](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `VDR-ADMIN-ANALYTICS@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Thống kê quản trị R1: số liệu tổng hợp cho Staff, không thêm chi phí cho Product](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) · `VDR-ADMIN-ANALYTICS@r1` | Sản phẩm | PENDING | Lịch sử |
+| [Thống kê quản trị R1 · phân biệt số trên thẻ công khai với quyền của Staff](../../../docs/decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r2.toml) · `VDR-ADMIN-ANALYTICS@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 20. Thống kê quản trị (Analytics R1)
 
@@ -50,9 +51,11 @@ Ngày theo `Asia/Ho_Chi_Minh`, khoảng nửa mở `[00:00, 00:00 kế tiếp)`.
 
 ### ANL-03 · Lượt xem tổng hợp và nhóm đủ mẫu
 
-Staff chỉ thấy xu hướng lượt xem toàn site và theo nhóm phân loại đủ mẫu của các tác phẩm còn công khai. Tổng = SUM bucket `work_view_days` hợp lệ sau mốc thống kê, qua các WorkId đủ điều kiện; đây là lượt hợp lệ sau chống trùng 24h trượt. Ẩn ô khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả; ẩn bổ sung để phép trừ từ tổng, nhóm còn lại, bộ lọc hẹp hay chuỗi ngày không suy ra ô bị ẩn. Không phân loại người xem và không loại giả định người mang ghế Staff khỏi bucket đã gộp.
+**VDR-ADMIN-ANALYTICS@r2 · PENDING** — Đề xuất Q03 phân biệt số trên thẻ công khai với quyền tra cứu trong Thống kê. Giữ giới hạn tổng hợp và ẩn nhóm nhỏ của r1. Cả hai revision đều PENDING.
 
-- **Ngoại lệ và giới hạn** — Top lượt xem theo tên tác phẩm, tỷ lệ Thấm/xem từng bài hoặc tên tác giả hút độc giả cần delta quyền VIEW-07 đúng revision; ngoài R1.
+Trong giao diện và API Thống kê, Staff chỉ thấy xu hướng lượt xem toàn site và theo nhóm phân loại đủ mẫu của các tác phẩm còn công khai. Tổng = SUM bucket `work_view_days` hợp lệ sau mốc thống kê, qua các WorkId đủ điều kiện; đây là lượt hợp lệ sau chống trùng 24h trượt. Ẩn ô khi tập đóng góp dưới 5 tác phẩm **hoặc** dưới 3 tác giả; ẩn bổ sung để phép trừ từ tổng, nhóm còn lại, bộ lọc hẹp hay chuỗi ngày không suy ra ô bị ẩn. Không phân loại người xem và không loại giả định người mang ghế Staff khỏi bucket đã gộp.
+
+- **Ngoại lệ và giới hạn** — VIEW-07 cho phép xem tổng trên thẻ Product như mọi độc giả. Analytics vẫn không trả số theo bài hoặc tác giả, không xếp hạng theo Lượt xem và không tính tỷ lệ Thấm/xem từng bài.
 - **Nghiệm thu** — Fixture nhiều tác phẩm/tác giả trong hai kỳ khớp SUM nguồn sau retry và công khai lại; đổi revision không reset; không counter thứ hai, unique liên bài hay bảng người đọc.
 - **Phạm vi lát triển khai gốc** — #1028 (toàn site), #1031 (nhóm)
 - **Bằng chứng cần có** — PostgreSQL thật; property test cho luật ẩn

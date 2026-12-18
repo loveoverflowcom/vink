@@ -54,6 +54,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Th
 
 ### COM-01 · Thread ổn định cho work/chapter
 
+Trên thẻ Khám phá và hồ sơ công khai ([VIEW-07](../work-views/README.md#view-07), VDR-WORK-VIEWS@r6), Nhận xét đếm từng bình luận gốc và phản hồi còn công khai trong luồng của tác phẩm. Không tính mục chờ duyệt, bị từ chối, bị gỡ hay chỗ giữ cho bình luận gốc. Phản hồi còn công khai vẫn được tính. Tắt nhận xét mới không làm mất số cũ (COM-07). Chỉ dùng cách hiện số 0 khi đã xác nhận tổng bằng 0.
+
 - **Ưu tiên** — Must — Pilot
 - **Nghiệm thu** — Xuất bản lại không tạo thread mới; retry/đồng thời không làm sinh nhiều thread hữu hiệu cho cùng tác phẩm (ràng buộc unique trong database Vink)
 
