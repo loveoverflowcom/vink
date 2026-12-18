@@ -2731,7 +2731,8 @@ async function railReview(page) {
           const range = document.createRange();
           range.setStart(label.firstChild, word.index);
           range.setEnd(label.firstChild, word.index + word[0].length);
-          return range.getClientRects().length === 1;
+          // Chrome can split an ellipsized word into several fragments on one line.
+          return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size === 1;
         }));
       return location.pathname === '/' && rail.firstElementChild === toggle &&
         rail.getBoundingClientRect().width === ${railWidth} && r.width >= 48 && r.height >= 48 &&
@@ -5269,7 +5270,11 @@ async function editorChrome(page) {
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave while reconciliation is pending');
   await page.click('#leave-save');
   await setEditorScene(page, shortScene);
-  check(fitsEditorAction(await editorTarget(page, '#leave-discard')), 'discard stays reachable while reconciliation is pending');
+  await page.eval("document.querySelector('#leave-discard').scrollIntoView({block:'center',behavior:'instant'})");
+  await editorLayoutReady(page);
+  const discard = await editorTarget(page, '#leave-discard');
+  check(fitsEditorAction(discard) && !discard.disabled,
+    `discard stays reachable while reconciliation is pending ${JSON.stringify(discard)}`);
   await page.click('#leave-discard');
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'discard left the editor');
   await page.send('Fetch.continueRequest', { requestId: heldRead });
@@ -5286,10 +5291,11 @@ async function editorChrome(page) {
   await gate.enable();
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'leave while unsaved');
-  const openLeave = `document.querySelector('#leave-editor').open`;
+  const openLeave = `document.querySelector('#leave-editor')?.open`;
   await leaveActionScene(page, shortScene, 'unsaved', conflictChoices);
   await page.key('Tab');
   await page.key('Tab');
+  check((await editorTarget(page, '#leave-save')).focused, 'Enter targets Save after Close and Discard');
   await page.key('Enter');
   const pendingAck = await gate.next();
   await page.waitStatus('saving');
@@ -6579,6 +6585,8 @@ async function draftTags(page, workId) {
     ['leave-close', 'leave-discard', 'leave-save'], ['leave-save']);
   check(await page.eval(`document.querySelector('#leave-editor-context').textContent.includes('Thẻ đã đổi ở nơi khác')`), 'leave prompt explains the tag conflict');
   await page.key('Tab');
+  await page.key('Tab');
+  check((await editorTarget(page, '#leave-save')).focused, 'Enter targets Save after Close and Discard');
   await page.key('Enter');
   check(await page.eval(`document.querySelector('#leave-editor').open`) && (await draftTagsOf(page, workId)).version === 3,
     'disabled save-and-leave preserves tag conflict and stored version');
