@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-WORK-VIEWS"
+revision = 5
+sha256 = "4da4d8b61562704087afd68b71dca210332d14d4e99f4dd57e019deb6796fb64"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-18"
+source = """
+Chủ sản phẩm duyệt trong phiên thiết kế Bàn viết và Khám phá ngày 18/12/2026 (nhánh docs/public-work-views). Câu hỏi: “Duyệt VDR-WORK-VIEWS@r5 (SHA 4da4d8b6…) để mình ghi signoff?”. Trả lời nguyên văn: “Duyệt r5”. Phạm vi: đúng revision r5, SHA-256 4da4d8b61562704087afd68b71dca210332d14d4e99f4dd57e019deb6796fb64 (VIEW-07 cho thẻ Khám phá: số Lượt xem công khai cùng dòng Thấm → Nhận xét → Lượt xem, chỉ cho tác phẩm đang được cho đọc; số tổng công khai được vào read-model và cache công khai của Khám phá). Q1..Q5 trong r5 (định dạng số, bài trước mốc thống kê, số 0, Reader/hồ sơ, độ trễ) vẫn OPEN và phải chốt trước khi triển khai.
+"""

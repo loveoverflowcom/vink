@@ -17,11 +17,11 @@ Làm rõ khi nào độc giả mở bài được tính và ai được xem số
 
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
-| [Lượt xem tác phẩm: cách tính một lượt và số tác giả được thấy](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r1.toml) · `VDR-WORK-VIEWS@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml) | Hiệu lực |
+| [Lượt xem tác phẩm: cách tính một lượt và số tác giả được thấy](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r1.toml) · `VDR-WORK-VIEWS@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml) | Lịch sử |
 | [Lượt xem tác phẩm: ngưỡng hiển thị 5 giây, OQ-1..4, UX-01..10 và D-01/D-02 Bàn viết](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) · `VDR-WORK-VIEWS@r2` | Sản phẩm | PENDING | Lịch sử |
 | [Lượt xem tác phẩm: mô tả ngữ nghĩa thay màn giải thích riêng](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r3.toml) · `VDR-WORK-VIEWS@r3` | Sản phẩm | PENDING | Lịch sử |
 | [Lượt xem tác phẩm: hiển thị số 0 khi chưa bắt đầu thống kê](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r4.toml) · `VDR-WORK-VIEWS@r4` | Sản phẩm | PENDING | Lịch sử |
-| [Lượt xem tác phẩm: hiện số công khai trên thẻ Khám phá](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r5.toml) · `VDR-WORK-VIEWS@r5` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Lượt xem tác phẩm: hiện số công khai trên thẻ Khám phá](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r5.toml) · `VDR-WORK-VIEWS@r5` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml) | Hiệu lực · mới nhất |
 
 ## 17. Lượt xem tác phẩm (Work views)
 
@@ -84,9 +84,11 @@ Số lượt cộng dồn theo `WorkId` qua sửa, đăng lại và revision m�
 
 ### VIEW-07 · Người được xem số liệu
 
-Chỉ tác giả thấy số, riêng tư tại Bàn viết. Không có số công khai ở Reader, Khám phá hay hồ sơ, và không có danh sách người đã xem. **Delta 25/11/2026 (`D-01`/`D-02`):** hàng tác phẩm Bàn viết cố định thứ tự các metric được phép hiển thị là **Thấm → Nhận xét → Lượt xem** (Lượt xem cuối) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai).
+**VDR-WORK-VIEWS@r5 · PRODUCT_CONFIRMED** — Signoff 18/12/2026 mở số Lượt xem công khai trên thẻ Khám phá, chỉ cho tác phẩm đang được cho đọc; Reader, hồ sơ và xếp hạng không đổi. Q1..Q5 còn mở.
 
-- **Mốc truy vết trong nguồn** — P-07 A + D-01/D-02 25/11
+Tác giả thấy số Lượt xem của tác phẩm mình tại Bàn viết, kể cả khi bài không còn công khai (VIEW-08). Hàng tác phẩm Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`: không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai). **Delta 18/12/2026 (`VDR-WORK-VIEWS@r5`):** thẻ tác phẩm ở Khám phá hiện số Lượt xem công khai, cùng con số tổng theo `WorkId` mà tác giả thấy, trên dòng số liệu Thấm → Nhận xét → Lượt xem chỉ có icon (tên số liệu cho trình đọc màn hình và tooltip). Chỉ tác phẩm đang được publication owner cho đọc mới hiện số công khai; bài ẩn, “Chỉ mình tôi”, bị rút hay bị gỡ không lộ số. Số tổng công khai được vào read-model và cache công khai của Khám phá, chấp nhận trễ. Reader và trang hồ sơ chưa hiện số công khai. Không có danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem. Định dạng số, bài trước mốc thống kê, số 0, Reader/hồ sơ và độ trễ tối đa (Q1..Q5 của r5) còn mở.
+
+- **Mốc truy vết trong nguồn** — P-07 A + D-01/D-02 25/11 + VDR-WORK-VIEWS@r5 18/12
 
 <a name="view-08"></a>
 
@@ -156,7 +158,7 @@ Staff có ghế Admin chỉ thấy lượt xem ở dạng tổng: toàn site the
 | [VIEW-04](#view-04) | `core` + PostgreSQL (#341); cookie `__Host-vink_guest` ở PR1 (#343) | #341, #343 (cấp cookie) | `GuestToken` UUID v4, thời hạn 24 giờ cố định, không làm mới. |
 | [VIEW-05](#view-05) | `core` + PostgreSQL (#341) | #341 | So principal với `works.owner_id` tại lúc ghi; client hủy nếu đổi authority phiên. |
 | [VIEW-06](#view-06) | Khóa ghi: `core` + PostgreSQL (#341). Đọc: `persistence-api` (#342) | #341 (khóa ghi), #342 (đọc không reset) | Mọi bảng khóa theo `WorkId`; revision chỉ là căn cứ ghi trong receipt. Đọc không nhìn revision. |
-| [VIEW-07](#view-07) | `persistence-api` (#342) + `web` (#514) | #342, #514 | Chỉ `GET /api/v1/author/works` của phiên chủ; không API công khai; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. |
+| [VIEW-07](#view-07) | `persistence-api` (#342) + `web` (#514) | #342, #514 | Chỉ `GET /api/v1/author/works` của phiên chủ; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. Số công khai trên thẻ Khám phá theo `VDR-WORK-VIEWS@r5`: `NOT_IMPLEMENTED`, chưa có API hay read-model công khai; chờ chốt Q1..Q5 của r5. |
 | [VIEW-08](#view-08) | Phía ghi: `core` + PostgreSQL (#341). Đọc: `persistence-api` (#342) + `web` (#514) | #342 (đọc), #341 (không tăng khi hết công khai), #514 (hiển thị lịch sử) | Tổng không bao giờ giảm khi ẩn/rút (`OQ-1 = A`, kiểm PostgreSQL). Admin gỡ cả bài (`OQ-4`): luật đọc theo `WorkId` không nhìn lifecycle, nhưng chưa có route admin nên chưa có ca runtime (`CONDITIONAL_DEFERRED`, §13). |
 | [VIEW-09](#view-09) | Mốc lưu ở `work_view_counting` (#341). Dữ liệu nhãn: `persistence-api` (`counted_since`, #342). Nhãn hiển thị: `web` (#514) | #342, #514 | Không backfill; mốc là lần quyết định sự kiện đầu tiên; hiển thị “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. |
 | [VIEW-10](#view-10) | Idempotency: `core` + PostgreSQL (#341). Retry hữu hạn: `web` (#343) | #343 (retry), #341 (idempotency) | Kỳ vọng khoảng 1 phút, không SLA. Retry cùng UUIDv7 trong tab; lỗi thống kê không cản đọc. |

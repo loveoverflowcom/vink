@@ -48,8 +48,8 @@ statement = "Số lượt cộng dồn theo `WorkId` qua sửa, đăng lại và
 [[section.requirement]]
 id = "VIEW-07"
 title = "Người được xem số liệu"
-source_note = "P-07 A + D-01/D-02 25/11"
-statement = "Chỉ tác giả thấy số, riêng tư tại Bàn viết. Không có số công khai ở Reader, Khám phá hay hồ sơ, và không có danh sách người đã xem. **Delta 25/11/2026 (`D-01`/`D-02`):** hàng tác phẩm Bàn viết cố định thứ tự các metric được phép hiển thị là **Thấm → Nhận xét → Lượt xem** (Lượt xem cuối) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai)."
+source_note = "P-07 A + D-01/D-02 25/11 + VDR-WORK-VIEWS@r5 18/12"
+statement = "Tác giả thấy số Lượt xem của tác phẩm mình tại Bàn viết, kể cả khi bài không còn công khai (VIEW-08). Hàng tác phẩm Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`: không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai). **Delta 18/12/2026 (`VDR-WORK-VIEWS@r5`):** thẻ tác phẩm ở Khám phá hiện số Lượt xem công khai, cùng con số tổng theo `WorkId` mà tác giả thấy, trên dòng số liệu Thấm → Nhận xét → Lượt xem chỉ có icon (tên số liệu cho trình đọc màn hình và tooltip). Chỉ tác phẩm đang được publication owner cho đọc mới hiện số công khai; bài ẩn, “Chỉ mình tôi”, bị rút hay bị gỡ không lộ số. Số tổng công khai được vào read-model và cache công khai của Khám phá, chấp nhận trễ. Reader và trang hồ sơ chưa hiện số công khai. Không có danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem. Định dạng số, bài trước mốc thống kê, số 0, Reader/hồ sơ và độ trễ tối đa (Q1..Q5 của r5) còn mở."
 
 [[section.requirement]]
 id = "VIEW-08"
@@ -129,7 +129,7 @@ limitations = "Mọi bảng khóa theo `WorkId`; revision chỉ là căn cứ gh
 requirement_id = "VIEW-07"
 implemented_scope = "`persistence-api` (#342) + `web` (#514)"
 issue_ownership = "#342, #514"
-limitations = "Chỉ `GET /api/v1/author/works` của phiên chủ; không API công khai; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết."
+limitations = "Chỉ `GET /api/v1/author/works` của phiên chủ; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. Số công khai trên thẻ Khám phá theo `VDR-WORK-VIEWS@r5`: `NOT_IMPLEMENTED`, chưa có API hay read-model công khai; chờ chốt Q1..Q5 của r5."
 
 [[implementation]]
 requirement_id = "VIEW-08"
@@ -190,3 +190,9 @@ revision = "VDR-WORK-VIEWS@r4"
 payload_sha256 = "b24d90121a964c96251d161f3dd1e5165c428c796ab23c3c71411e10733f1140"
 requirement_id = "VIEW-12"
 explanation = "Delta #894 dùng 0 cho chưa bắt đầu thống kê với ngữ nghĩa trợ năng riêng, dùng dấu — khi chưa xác định số và giữ ẩn tác phẩm chưa từng công khai. Proposal PENDING."
+
+[[decision_reading]]
+revision = "VDR-WORK-VIEWS@r5"
+payload_sha256 = "4da4d8b61562704087afd68b71dca210332d14d4e99f4dd57e019deb6796fb64"
+requirement_id = "VIEW-07"
+explanation = "Signoff 18/12/2026 mở số Lượt xem công khai trên thẻ Khám phá, chỉ cho tác phẩm đang được cho đọc; Reader, hồ sơ và xếp hạng không đổi. Q1..Q5 còn mở."
