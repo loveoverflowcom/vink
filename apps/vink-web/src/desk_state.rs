@@ -413,9 +413,10 @@ impl Guarded for DraftSession {
 
 /// Leaving an editor that holds changes the server has not confirmed.
 ///
-/// A navigation attempt becomes an intent with its own id and destination; the author stays,
-/// saves and leaves, or — once saving is failing, in conflict or still waiting — discards after
-/// a second, explicit confirmation. Leaving follows a save only when every save that intent
+/// A navigation attempt becomes an intent with its own id and destination; the author saves and
+/// leaves, discards the unsaved changes and leaves, or closes the dialog to keep writing. The
+/// dialog itself is the confirmation, so discarding needs no second step. Leaving follows a save
+/// only when every save that intent
 /// waits for is acknowledged and no newer change exists. Staying, choosing another destination
 /// or discarding replaces the intent, so a late acknowledgement can neither navigate nor reopen
 /// it.
@@ -445,12 +446,10 @@ pub struct LeaveIntent<T = SaveTicket> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeaveStage<T = SaveTicket> {
-    /// Stay or save-and-leave; `notice` says why an earlier attempt did not leave.
+    /// Save, discard or close; `notice` says why an earlier attempt did not leave.
     Choosing { notice: Option<LeaveNotice> },
     /// Leaving waits for the acknowledgement of these saves.
     Saving { ticket: T },
-    /// The author asked to leave without saving and has to confirm the loss.
-    ConfirmingDiscard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -476,7 +475,7 @@ impl<T: Copy + Eq + std::fmt::Debug> LeaveGuard<T> {
         true
     }
 
-    /// "Ở lại" or Escape: the intent and any continuation of it end here.
+    /// The close button or Escape: the intent and any continuation of it end here.
     pub fn stay(&mut self) {
         self.pending = None;
     }
@@ -528,37 +527,13 @@ impl<T: Copy + Eq + std::fmt::Debug> LeaveGuard<T> {
         None
     }
 
-    /// Leaving without saving is offered only when saving cannot settle the changes now.
-    pub fn can_discard<S: Guarded<Ticket = T>>(&self, session: &S) -> bool {
-        self.pending.is_some() && session.settling_blocked()
-    }
-
-    /// "Rời mà không lưu…": asks for confirmation. A save this intent waited for stops counting.
-    pub fn ask_discard<S: Guarded<Ticket = T>>(&mut self, session: &S) {
-        if self.can_discard(session)
-            && let Some(intent) = self.pending.as_mut()
-        {
-            intent.stage = LeaveStage::ConfirmingDiscard;
-        }
-    }
-
-    /// Back from the confirmation to the choices, without leaving.
-    pub fn keep_choosing(&mut self) {
-        if let Some(intent) = self.pending.as_mut()
-            && intent.stage == LeaveStage::ConfirmingDiscard
-        {
-            intent.stage = LeaveStage::Choosing { notice: None };
-        }
-    }
-
-    /// The author confirmed losing the unsaved changes. Returns where to go; nothing in this
-    /// editor holds a navigation afterwards.
-    pub fn confirm_discard(&mut self) -> Option<String> {
-        if self.pending.as_ref()?.stage != LeaveStage::ConfirmingDiscard {
-            return None;
-        }
+    /// "Bỏ thay đổi": leave without saving, from any stage of a held intent (a save this
+    /// intent waited for stops counting, so a hanging save never traps the author). Returns
+    /// where to go; nothing in this editor holds a navigation afterwards.
+    pub fn discard(&mut self) -> Option<String> {
+        let intent = self.pending.take()?;
         self.released = true;
-        self.pending.take().map(|intent| intent.destination)
+        Some(intent.destination)
     }
 
     pub fn pending(&self) -> Option<&LeaveIntent<T>> {
@@ -749,7 +724,7 @@ mod tests {
     }
 
     #[test]
-    fn failure_and_conflict_stay_and_offer_an_explicit_discard() {
+    fn failure_and_conflict_stay_and_still_offer_discard() {
         for rejection in [
             SaveRejection::Failed(Failure::Unavailable),
             SaveRejection::Conflict { current_version: 4 },
@@ -757,10 +732,6 @@ mod tests {
             let mut s = dirty(1);
             let mut guard = LeaveGuard::default();
             guard.request(&s, "/");
-            assert!(
-                !guard.can_discard(&s),
-                "a plain unsaved state offers saving first"
-            );
             let ticket = guard.save_and_leave(&mut s).unwrap();
             s.save_rejected(ticket, rejection);
             assert_eq!(guard.save_settled(&s), None);
@@ -771,19 +742,27 @@ mod tests {
                 })
             );
             assert!(s.has_unsaved_text(), "the text stays in the editor");
-            assert!(guard.can_discard(&s));
-            assert_eq!(
-                guard.confirm_discard(),
-                None,
-                "discard needs a confirmation step"
-            );
-            guard.ask_discard(&s);
-            guard.keep_choosing();
-            assert_eq!(guard.confirm_discard(), None);
-            guard.ask_discard(&s);
-            assert_eq!(guard.confirm_discard(), Some("/".into()));
+            assert_eq!(guard.discard(), Some("/".into()));
             assert!(guard.released());
+            assert_eq!(guard.discard(), None, "one intent leaves once");
         }
+    }
+
+    #[test]
+    fn discard_is_one_step_and_closing_keeps_the_text() {
+        let s = dirty(1);
+        let mut guard = LeaveGuard::default();
+        assert!(guard.request(&s, "/"));
+        guard.stay();
+        assert_eq!(guard.discard(), None, "a closed dialog cannot leave later");
+        assert!(!guard.released());
+        assert!(guard.request(&s, "/desk"));
+        assert_eq!(guard.discard(), Some("/desk".into()));
+        assert!(guard.released());
+        assert!(
+            !guard.request(&s, "/"),
+            "nothing holds navigation after discarding"
+        );
     }
 
     #[test]
@@ -808,12 +787,11 @@ mod tests {
         let mut guard = LeaveGuard::default();
         guard.request(&s, "/desk");
         let ticket = guard.save_and_leave(&mut s).unwrap();
-        assert!(
-            guard.can_discard(&s),
+        assert_eq!(
+            guard.discard(),
+            Some("/desk".into()),
             "a hanging save must not trap the author"
         );
-        guard.ask_discard(&s);
-        assert_eq!(guard.confirm_discard(), Some("/desk".into()));
         s.save_succeeded(ticket, 2);
         assert_eq!(guard.save_settled(&s), None, "no second navigation");
     }
@@ -944,8 +922,9 @@ mod tests {
                 notice: Some(LeaveNotice::NotSaved)
             })
         );
-        assert!(
-            guard.can_discard(&d),
+        assert_eq!(
+            guard.discard(),
+            Some("/".into()),
             "a failing tag save must not trap the author"
         );
     }
@@ -1000,7 +979,7 @@ mod tests {
         assert!(guard.request(&d, "/"));
         assert_eq!(guard.save_and_leave(&mut d), None, "no silent overwrite");
         assert_eq!(d.in_flight(), DraftTicket::default(), "nothing was started");
-        assert!(guard.can_discard(&d));
+        assert_eq!(guard.discard(), Some("/".into()));
     }
 
     #[test]

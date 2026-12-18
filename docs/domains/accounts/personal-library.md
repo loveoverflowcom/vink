@@ -74,11 +74,13 @@ Screen #author — /@handle
   Xem tất cả. Hai H2 Đọc gần đây và Đã lưu dùng cỡ tương đối
   với cỡ chữ người đọc chọn: 16 px dưới 760 px và 17 px từ 760 px ở cỡ mặc định, gọn hơn
   bản đề xuất 18–20 px. Giữ H2, focus trả về, Xem tất cả và nút cuộn. Chỉ khi đọc thành công
-  mà rỗng, mục mới hiện một SVG nét đơn sắc 40 px (sách có đồng hồ hoặc sổ có dấu trang), ẩn với
-  trình đọc màn hình, đặt cạnh câu hiện hành 14 px. Trạng thái trống không có tiêu đề riêng
-  và không phải live region, để tránh lặp lại tiêu đề hoặc câu mô tả. Đang tải
-  và lỗi không có biểu tượng này. CHOICE-01 chọn `EmptyState` compact với hàng minh hoạ và câu
-  căn đầu dòng (`vk-library-empty`), là đề xuất triển khai chưa có thiết kế duyệt.
+  mà rỗng, mục mới hiện một khối căn giữa ngay trên nền trang, không có thẻ hay nền riêng: SVG
+  nét 56 px màu `primary` (sách có đồng hồ hoặc sổ có dấu trang), ẩn với trình đọc màn hình,
+  rồi đúng một câu 18 px (cỡ `section`) màu `on-surface-variant`. Trạng thái trống không có
+  tiêu đề riêng, không có dòng gợi ý và không phải live region, để tránh lặp lại tiêu đề hoặc
+  câu mô tả. Đang tải và lỗi không có biểu tượng này. Bản căn giữa thay CHOICE-01 (hàng minh
+  hoạ 40 px căn đầu dòng) theo góp ý của chủ sản phẩm ngày 18/12/2026; vẫn là đề xuất triển
+  khai chưa có thiết kế duyệt.
 - **Màn hẹp và chữ lớn.** Cho tên và hàng thao tác xuống dòng, giữ nút Cài đặt dễ thấy.
   Thẻ vừa vùng đọc, cho phép ngắt nhan đề dài. Khi phóng to 200%, chỉ dải thẻ cuộn ngang.
   Thẻ cuối vẫn mở được bằng bàn phím.

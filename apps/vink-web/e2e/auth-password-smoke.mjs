@@ -2244,7 +2244,7 @@ export async function standalone(page, {args, check, openPage}) {
     await page.typeInBody(' Chưa lưu.');
     await page.click('.vk-editor-heading__back');
     await page.waitFor(`document.querySelector('[data-testid=leave-editor]')?.open`, 'unsaved exit guard');
-    await page.click('#leave-stay');
+    await page.click('#leave-close');
     check((await page.body()).endsWith(' Chưa lưu.'), 'staying in the editor keeps the unsaved text');
     await page.click('#save');
     await page.waitStatus('saved');

@@ -17,36 +17,32 @@ export const DEFAULT_TEXT_INPUT_SELECTORS = Object.freeze([
   '.cm-content',
 ]);
 
+// Every branch offers close (keep writing), discard and save; the dialog is the confirmation.
 export const LEAVE_MODAL_BRANCHES = Object.freeze({
   unsaved: Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save'],
-    canDiscard: false,
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
+    canDiscard: true,
     disabledIds: [],
   }),
   failed: Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: [],
   }),
   saving: Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: ['leave-save'],
   }),
   'text-conflict': Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: ['leave-save'],
   }),
   'tag-conflict': Object.freeze({
-    expectedIds: ['leave-stay', 'leave-save', 'leave-discard'],
+    expectedIds: ['leave-close', 'leave-discard', 'leave-save'],
     canDiscard: true,
     disabledIds: ['leave-save'],
-  }),
-  confirm: Object.freeze({
-    expectedIds: ['discard-back', 'discard-confirm'],
-    canDiscard: true,
-    disabledIds: [],
   }),
 });
 
@@ -885,6 +881,8 @@ export function buildNavInspectionScript(containerSelector = '.vk-ui-bottom-nav'
         wordsIntact,
         labelScrollWidth: labelEl.scrollWidth,
         labelClientWidth: labelEl.clientWidth,
+        // A one-line label that ends in an ellipsis (the member's name) is truncated by design.
+        labelTruncates: labelStyle.textOverflow === 'ellipsis' && labelStyle.whiteSpace === 'nowrap' && lineCount <= 1,
         labelFont: labelStyle.font,
         labelFontFamily: labelStyle.fontFamily,
         labelFontSize: labelStyle.fontSize,
@@ -956,7 +954,7 @@ export function evaluateNavAlignment(
     if (item.wordsIntact === false) {
       reasons.push(`nav label ${JSON.stringify(item.labelText)} broke a Vietnamese word mid-word`);
     }
-    if (Number.isFinite(item.labelScrollWidth) && Number.isFinite(item.labelClientWidth) && item.labelScrollWidth > item.labelClientWidth + 1) {
+    if (!item.labelTruncates && Number.isFinite(item.labelScrollWidth) && Number.isFinite(item.labelClientWidth) && item.labelScrollWidth > item.labelClientWidth + 1) {
       reasons.push(`nav label ${JSON.stringify(item.labelText)} overflows horizontally (${item.labelScrollWidth} > ${item.labelClientWidth})`);
     }
   }

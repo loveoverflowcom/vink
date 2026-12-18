@@ -35,7 +35,7 @@ pub const BODY_TITLE_ERROR_ID: &str = "editor-body-title-error";
 /// the work. The editor runtime shows it as an aria-hidden overlay beside the contenteditable; it
 /// never enters the source, the saved draft, the title or the text box value, and `MissingTitle`
 /// still refuses submission without a real H1.
-pub const MARKDOWN_BODY_PLACEHOLDER: &str = "# Tiêu đề bài viết\n\nBắt đầu viết nội dung bài viết…";
+pub const MARKDOWN_BODY_PLACEHOLDER: &str = "# Tiêu đề bài viết";
 
 pub const FORMAT_BIT_BOLD: u8 = 1;
 pub const FORMAT_BIT_ITALIC: u8 = 2;

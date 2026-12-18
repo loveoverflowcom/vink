@@ -409,6 +409,17 @@ a {
 .vk-account-settings :is(h2, h3) { margin: 0; }
 /* Centre the 32px avatar on the shared icon axis, including in the expanded rail. */
 .vk-nav-account-avatar { display: inline-flex; align-items: center; justify-content: center; }
+/* The account destination shows the member's own name. A long name stays on one line and ends
+ * with an ellipsis, so it never pushes the rail wider or wraps the bottom bar unevenly; the full
+ * name remains in the link's accessible name. */
+.vk-ui-nav-item:has(.vk-nav-account-avatar) .vk-ui-nav-item__label {
+  display: block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  overflow-wrap: normal;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 @container vk-ui-rail (max-width: 100px) {
   .vk-ui-nav-item:has(.vk-nav-account-avatar) .vk-ui-nav-item__label { display: none; }
 }
@@ -427,7 +438,10 @@ a {
 #sign-in-code:has(#sign-in-complete[aria-busy="true"]) #sign-in-resend-note,
 #registration-verify:has(#registration-verify-submit[aria-busy="true"]) #registration-resend-note,
 #password-register:has(#password-register-submit[aria-busy="true"]) #registration-resend-note,
-:is(.vk-account, .vk-auth-entry) .vk-ui-action:has(> [aria-busy="true"]) > .vk-ui-action__note {
+:is(.vk-account, .vk-auth-entry) .vk-ui-action:has(> [aria-busy="true"]) > .vk-ui-action__note,
+/* Sign out and work deletion show progress with the button's own spinner only; the pending
+   status stays linked through aria-describedby instead of adding a caption under the button. */
+.vk-ui-action:has(> :is(#sign-out, #confirm-work-deletion)[aria-busy="true"]) > .vk-ui-action__note {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -3139,20 +3153,25 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   color: var(--vk-on-primary-container);
 }
 .vk-library-head h2 > svg { inline-size: 1.25em; block-size: 1.25em; flex: none; color: var(--vk-primary); }
-/* A successful empty read: one 40 px monochrome drawing beside a 14 px sentence, in the list's
- * own reading line rather than a centred page state. The mark is hidden from assistive tech. */
+/* A successful empty read: a centred placeholder on the page's own background, without a card.
+ * A 56 px line drawing sits above one 18 px sentence; the decoration stays hidden from assistive
+ * tech and the section H2 remains the only heading. */
 .vk-library-empty.vk-empty-state--compact {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   gap: var(--vk-space-3);
-  padding-block: var(--vk-space-1);
-  text-align: start;
+  padding-block: var(--vk-space-6);
+  text-align: center;
 }
-.vk-library-empty.vk-empty-state--compact .vk-empty-state__text { justify-items: start; }
+.vk-library-empty.vk-empty-state--compact .vk-empty-state__text { justify-items: center; }
 .vk-library-empty.vk-empty-state--compact .vk-empty-state__message {
-  max-inline-size: none;
-  font: var(--vk-type-body-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-body-font);
+  max-inline-size: 36ch;
+  text-wrap: balance;
+  color: var(--vk-on-surface-variant);
+  font: var(--vk-type-label-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-font-ui);
+}
+@media (max-width: 759px) {
+  .vk-library-empty.vk-empty-state--compact { padding-block: var(--vk-space-4); }
 }
 #saved-profile-link { display: inline-flex; align-items: center; gap: var(--vk-space-1); min-block-size: var(--vk-size-hit-target); }
 #recent-prev svg { transform: rotate(90deg); }
@@ -3682,8 +3701,10 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-empty-state--compact > svg[data-illustration] { inline-size: min(96px, 100%); }
 .vk-empty-state--compact > .vk-empty-state__art { inline-size: min(120px, 100%); }
 .vk-library-empty.vk-empty-state--compact > svg[data-illustration] {
-  inline-size: 40px;
+  inline-size: 56px;
+  block-size: 56px;
   color: var(--vk-primary);
+  stroke-width: 1.4;
 }
 .vk-empty-state--compact .vk-empty-state__icon { inline-size: 40px; block-size: 40px; }
 .vk-empty-state--compact .vk-empty-state__icon > .vk-ui-icon { inline-size: 20px; block-size: 20px; }

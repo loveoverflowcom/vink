@@ -132,7 +132,7 @@ export async function firstDraftFormat(page, { args, check }) {
 
 const PLACEHOLDER = '[data-vink-editor=document] > .vk-editor-placeholder';
 const HINT_SHOWN = `Boolean(document.querySelector('${PLACEHOLDER}')?.checkVisibility())`;
-const PLACEHOLDER_WORDS = ['Tiêu đề bài viết', 'Bắt đầu viết nội dung bài viết'];
+const PLACEHOLDER_WORDS = ['Tiêu đề bài viết'];
 
 // #1008: an empty Markdown body shows how the first H1 names the work. The hint is CodeMirror's
 // aria-hidden placeholder: never source, never saved, never a title, and gone while composing.
@@ -151,7 +151,7 @@ async function markdownPlaceholder(page, { check, id }) {
       outsideEditable: !${CM}.contentDOM.contains(hint), empty: ${CM}.state.doc.length === 0,
     };
   })()`);
-  check(fixture.text?.startsWith('# Tiêu đề bài viết') && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
+  check(fixture.text === '# Tiêu đề bài viết' && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
     fixture.font === fixture.reading && fixture.outsideEditable && fixture.empty,
   `#1008 AC-01 an empty Markdown body shows the H1 hint in on-surface-variant reading type outside the source ${JSON.stringify(fixture)}`);
   const stored = await page.draft(id);
@@ -202,10 +202,10 @@ async function markdownPlaceholder(page, { check, id }) {
       })()`);
       check(!geometry.overflow && geometry.hint.left >= geometry.content.left - 1 && geometry.hint.right <= geometry.content.right + 1 &&
         Math.abs(geometry.hint.left - geometry.line.left) <= 1 && Math.abs(geometry.hint.top - geometry.line.top) <= 1 &&
-        geometry.lineHeight >= geometry.fontSize * 1.2 && geometry.lines >= 3 &&
+        geometry.lineHeight >= geometry.fontSize * 1.2 && (scale === 100 ? geometry.lines === 1 : geometry.lines >= 1) &&
         geometry.focused && geometry.empty && geometry.head === 0 && geometry.caret && Math.abs(geometry.caret.left - geometry.line.left) <= 1 &&
         geometry.caret.top >= geometry.line.top - 1 && geometry.caret.bottom <= geometry.line.bottom + 1,
-      `${stem}: #1008 AC-05 the hint wraps inside the paper with room for diacritics and the caret stays at the margin ${JSON.stringify(geometry)}`);
+      `${stem}: #1008 AC-05 the hint fits inside the paper with room for diacritics and the caret stays at the margin ${JSON.stringify(geometry)}`);
       await page.eval(`document.querySelector('${PLACEHOLDER}').scrollIntoView({ block: 'center' })`);
       await page.capture(stem, {
         scenario: 'markdown-placeholder', requiredTargets: ['.cm-content', PLACEHOLDER], textScaleLane: 'dom-override-geometry-only',

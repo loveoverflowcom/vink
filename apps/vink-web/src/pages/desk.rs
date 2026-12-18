@@ -1194,9 +1194,6 @@ fn Editor(draft: Draft) -> impl IntoView {
         session.update(|s| s.text.edited());
     };
     let leave_open = RwSignal::new(false);
-    let keep_editing = NodeRef::<html::Button>::new();
-    let leave_stay = NodeRef::<html::Button>::new();
-    let leave_discard = NodeRef::<html::Button>::new();
     let last_field = StoredValue::new(Field::Body);
     let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
@@ -1705,49 +1702,8 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
         settle_leave();
     };
-    let ask_discard = move || {
-        leave.update(|g| session.with_untracked(|s| g.ask_discard(s)));
-        request_animation_frame(move || {
-            if let Some(button) = keep_editing
-                .get_untracked()
-                .filter(|button| button.is_connected())
-            {
-                let _ = button.focus();
-            }
-        });
-    };
-    let back_to_leave_choices = move || {
-        leave.update(LeaveGuard::keep_choosing);
-        request_animation_frame(move || {
-            if !leave_open.try_get_untracked().unwrap_or(false)
-                || !leave
-                    .try_with_untracked(|guard| {
-                        matches!(
-                            guard.pending().map(|intent| intent.stage),
-                            Some(LeaveStage::Choosing { .. })
-                        )
-                    })
-                    .unwrap_or(false)
-            {
-                return;
-            }
-            // A pending save can settle while the confirmation is open, removing discard.
-            // In that case return focus to the safe, still-present choice.
-            if let Some(button) = leave_discard
-                .get_untracked()
-                .filter(|button| button.is_connected())
-                .or_else(|| {
-                    leave_stay
-                        .get_untracked()
-                        .filter(|button| button.is_connected())
-                })
-            {
-                let _ = button.focus();
-            }
-        });
-    };
-    let confirm_discard = move || {
-        if let Some(destination) = leave.try_update(LeaveGuard::confirm_discard).flatten() {
+    let discard_and_leave = move || {
+        if let Some(destination) = leave.try_update(LeaveGuard::discard).flatten() {
             leave_open.set(false);
             restore_scroll(page_scroll);
             if let Some(navigation) = navigation {
@@ -1888,7 +1844,6 @@ fn Editor(draft: Draft) -> impl IntoView {
         );
     });
     let stage = move || leave.with(|g| g.pending().map(|intent| intent.stage));
-    let can_discard = move || leave.with(|g| session.with(|s| g.can_discard(s)));
     let action_is_save_or_retry = move || {
         matches!(
             slot_action.get(),
@@ -2631,91 +2586,55 @@ fn Editor(draft: Draft) -> impl IntoView {
             </div>
         </form>
         {
-            let confirming = move || stage() == Some(LeaveStage::ConfirmingDiscard);
             let saving = move || matches!(stage(), Some(LeaveStage::Saving { .. }));
             let conflict = move || {
                 matches!(status(), SaveStatus::Conflict { .. })
                     || matches!(tag_status.get(), Some(TagStatus::Conflict { .. }))
             };
-            let leave_title = Signal::derive(move || {
-                if confirming() {
-                    "Bỏ thay đổi và rời trang?"
-                } else {
-                    "Lưu trước khi rời đi?"
-                }
-                .to_string()
-            });
             let leave_context = Signal::derive(move || {
-                if confirming() {
-                    "Bạn sẽ mất những chỉnh sửa chưa lưu trên trang này."
-                        .to_string()
-                } else {
-                    leave_message(
-                        stage(),
-                        status(),
-                        tag_status.get().as_ref(),
-                        session.with(|s| {
-                            (
-                                s.text.has_unsaved_text(),
-                                s.tags.as_ref().is_some_and(|t| t.has_unsaved()),
-                            )
-                        }),
-                    )
-                }
+                leave_message(
+                    stage(),
+                    status(),
+                    tag_status.get().as_ref(),
+                    session.with(|s| {
+                        (
+                            s.text.has_unsaved_text(),
+                            s.tags.as_ref().is_some_and(|t| t.has_unsaved()),
+                        )
+                    }),
+                )
             });
+            // Save or discard; the tonal close button (and Escape) keeps the author writing.
             view! {
                 <vink_ui::Dialog id="leave-editor" open=leave_open
-                    title=leave_title
+                    title="Lưu trước khi rời đi?"
                     context=leave_context
                     dismiss=vink_ui::DismissPolicy::EscapeOnly on_dismiss=move |_| stay()
-                    actions=move || view! {
-                        <Show
-                            when=confirming
-                            fallback=move || view! {
-                                <Button
-                                    variant=Signal::derive(move || if conflict() { ButtonVariant::Filled } else { ButtonVariant::Text })
-                                    id="leave-stay"
-                                    button_ref=leave_stay
-                                    on_press=move |_| stay()
-                                >
-                                    "Ở lại"
-                                </Button>
-                                <Button
-                                    variant=Signal::derive(move || if conflict() { ButtonVariant::Tonal } else { ButtonVariant::Filled })
-                                    id="leave-save"
-                                    described_by="leave-editor-context"
-                                    state=Signal::derive(move || blocked(saving() || conflict()))
-                                    on_press=move |_| save_and_leave()
-                                >
-                                    {move || if saving() { "Đang lưu…" } else { "Lưu và rời trang" }}
-                                </Button>
-                            }
-                        >
-                            <Button variant=ButtonVariant::Tonal
-                                id="discard-back"
-                                button_ref=keep_editing
-                                on_press=move |_| back_to_leave_choices()
-                            >
-                                "Quay lại"
-                            </Button>
-                            <Button variant=ButtonVariant::Danger
-                                id="discard-confirm"
-                                on_press=move |_| confirm_discard()
-                            >
-                                "Bỏ thay đổi và rời"
-                            </Button>
-                        </Show>
+                    header_action=move || view! {
+                        <IconButton
+                            id="leave-close"
+                            label="Đóng và tiếp tục viết"
+                            icon=IconName::Close
+                            surface=ActionSurface::Tonal
+                            on_press=move |_| stay()
+                        />
                     }
-                    secondary_actions=move || view! {
-                        <Show when=move || !confirming() && can_discard()>
-                            <Button variant=ButtonVariant::DangerText
-                                id="leave-discard"
-                                button_ref=leave_discard
-                                on_press=move |_| ask_discard()
-                            >
-                                "Rời mà không lưu…"
-                            </Button>
-                        </Show>
+                    actions=move || view! {
+                        <Button variant=ButtonVariant::DangerText
+                            id="leave-discard"
+                            on_press=move |_| discard_and_leave()
+                        >
+                            "Bỏ thay đổi"
+                        </Button>
+                        <Button
+                            variant=ButtonVariant::Filled
+                            id="leave-save"
+                            described_by="leave-editor-context"
+                            state=Signal::derive(move || blocked(saving() || conflict()))
+                            on_press=move |_| save_and_leave()
+                        >
+                            {move || if saving() { "Đang lưu…" } else { "Lưu và rời trang" }}
+                        </Button>
                     }
                     attr:data-testid="leave-editor" />
             }

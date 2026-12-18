@@ -47,8 +47,10 @@ trả focus về nút đã mở.
 100%), cuộn dọc và khoảng cách vùng (`title` → `context` `--vk-space-3`, trước `actions` và giữa nhóm
 chính/phụ `--vk-space-4`, **không divider**):
 
-- Tối đa **một** CTA `Filled` chính trong một hộp thoại; khi `Lưu và rời` bị khóa do xung đột, lựa chọn an
-  toàn `Ở lại` giữ vai trò `Filled`, còn lý do vô hiệu gắn vào `#leave-editor-context` qua `aria-describedby`.
+- Tối đa **một** CTA `Filled` chính trong một hộp thoại. Hộp thoại rời editor có ba lựa chọn: nút đóng X tonal ở
+  đầu (giữ tác giả lại), `Bỏ thay đổi` (`DangerText`, rời ngay vì chính hộp thoại đã là bước xác nhận) và
+  `Lưu và rời trang` (`Filled`). Khi lưu bị khóa do xung đột, nút lưu giữ `Filled` nhưng vô hiệu, lý do gắn vào
+  `#leave-editor-context` qua `aria-describedby`.
 - Nút phá hủy bước đầu (mở hộp thoại xác nhận) dùng `ButtonVariant::DangerText`; chỉ nút xác nhận không hoàn
   tác cuối cùng mới dùng `ButtonVariant::Danger` đặc.
 - Lựa chọn an toàn luôn đứng đầu thứ tự DOM và giữ focus khởi đầu an toàn. Chi tiết: R1 #208.

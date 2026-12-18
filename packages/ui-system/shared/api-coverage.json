@@ -889,7 +889,7 @@
       {
         "owner": "apps/vink-web/src/account/forms.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": "#pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-auth-title-row .vk-code-context .vk-code-expiry .vk-reader-auth-lead"
+        "families": "#pen-name-form #sign-in-code #sign-in-complete #sign-in-resend-note #sign-out .vk-account-actions .vk-account-error .vk-account-form .vk-account-setting-action .vk-account-settings__session .vk-auth-account-switch .vk-auth-brand .vk-auth-forgot .vk-auth-heading .vk-auth-step .vk-auth-title .vk-auth-title-row .vk-code-context .vk-code-expiry .vk-reader-auth-lead"
       },
       {
         "owner": "apps/vink-web/src/account/forms/deletion.rs",
@@ -1100,6 +1100,11 @@
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
         "reason": "Banner bản gửi và dòng thao tác khi nhãn xuống hàng.",
         "families": "#submitted-back .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/work_deletion.rs",
+        "reason": "Giữ trạng thái chờ của nút xóa cho trình đọc màn hình.",
+        "families": "#confirm-work-deletion"
       },
       {
         "owner": "apps/vink-web/src/pages/work_info.rs",
