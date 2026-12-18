@@ -163,8 +163,9 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   giữ danh tính và hành động theo vai của R6 ([#714](https://github.com/loveoverflowcom/vink/issues/714)).
   Avatar khoảng 80 CSS px đứng cạnh hành động ở hàng trên. Bút danh, địa chỉ, giới thiệu được phép
   đọc và cụm chỉ số cùng trục trái trong một header tonal. Chỉ số dùng chung chữ số lớn trước,
-  nhãn nhỏ phía dưới. Các nhãn cùng hàng thẳng nhau. Khi thiếu chiều rộng, các chỉ số
-  xuống dòng. Trình duyệt hỗ trợ vạch ngăn flex chỉ vẽ vạch giữa hai chỉ số cùng hàng. Theo phương án A (chủ sản phẩm chọn ngày 18/12/2026), Ấn chỉ có số và nhãn: chữ “Ấn”
+  nhãn nhỏ phía dưới. Các nhãn cùng hàng thẳng nhau. Dưới 760 CSS px, khi đủ bốn chỉ số, chia hai cột bằng nhau.
+  Hàng trên gồm Người theo dõi và Đang theo dõi, hàng dưới gồm Ấn và Hạng. Khi ít hơn bốn
+  chỉ số hoặc trên màn hình lớn hơn, các chỉ số tự xuống dòng theo chiều rộng. Trình duyệt hỗ trợ vạch ngăn chỉ vẽ vạch giữa hai chỉ số cùng hàng. Theo phương án A (chủ sản phẩm chọn ngày 18/12/2026), Ấn chỉ có số và nhãn: chữ “Ấn”
   gạch chấm là nút mở trợ giúp, không có biểu tượng ⓘ hay dấu Pen Flight. Khi tác giả nằm trong
   top 100 của bảng Đánh giá cao (tuần mở, đúng bảng trang Xếp hạng mặc định), header thêm chỉ số
   `#n` / “Hạng ›” dẫn tới Xếp hạng; số hạng đếm trong các tác giả bảng đang hiển thị. Ngoài

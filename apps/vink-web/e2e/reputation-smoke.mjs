@@ -51,6 +51,14 @@ function measureR7Profile() {
   const follower = by('#profile-followers-link .vk-rel-num');
   const following = by('#profile-following-link .vk-rel-num');
   const rank = by('#profile-rank'), help = label;
+  const relations = [...header.querySelectorAll('.vk-rel-stat')];
+  const mobileGrid = () => {
+    if (innerWidth >= 760 || relations.length !== 2 || !rank) return true;
+    const [a, b, c, d] = [...relations, score, rank].map(rect);
+    return Math.abs(a.top - b.top) <= 1 && Math.abs(c.top - d.top) <= 1 &&
+      c.top >= Math.max(a.bottom, b.bottom) && b.left > a.left &&
+      Math.abs(a.left - c.left) <= 1 && Math.abs(b.left - d.left) <= 1;
+  };
   const followerLabel = by('#profile-followers-link .vk-rel-label, #profile-followers-count .vk-rel-label');
   const works = by('#author-works-tab'), collections = by('#author-collections-tab');
   const worksEmpty = by('#author-works-panel').querySelector('.vk-profile-empty');
@@ -64,6 +72,7 @@ function measureR7Profile() {
   const aligned = (metric, caption) => Math.abs(rect(metric).top - rect(score).top) > 1 ||
     Math.abs(rect(caption).top - rect(label).top) <= 1;
   return {
+    mobileGrid: mobileGrid(),
     singleHeader: document.querySelectorAll('.vk-author-public .vk-profile-surface').length === 1 &&
       score.parentElement === header.querySelector('.vk-author-social__facts') &&
       getComputedStyle(score).backgroundColor === 'rgba(0, 0, 0, 0)',
@@ -844,7 +853,7 @@ export async function reputation(page, { args, check }) {
     await page.waitFor(`document.querySelector('#profile-followers-link .vk-rel-num')?.textContent === '100' &&
       document.querySelector('#profile-following-link .vk-rel-num')?.textContent === '1' &&
       document.querySelector('.vk-author-bio')?.textContent.includes('Một đoạn nữa')`, 'long bio and both visible count projections settled');
-    await captureR7Profile(page, check, 'rep-4', [320, 834, 1440], [200]);
+    await captureR7Profile(page, check, 'rep-4', [320, 390, 834, 1440], [100, 200]);
     phase = 'rating';
     const html = await fetch(base + ranking);
     check(html.ok && html.headers.get('cache-control') === 'no-store', 'ranking document no-store');

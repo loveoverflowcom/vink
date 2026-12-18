@@ -4174,6 +4174,18 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   min-inline-size: 0;
   max-inline-size: 100%;
 }
+@media (width < 760px) {
+  .vk-author-social__facts:has(> .vk-profile-relationships > .vk-rel-stat ~ .vk-rel-stat):has(> .vk-profile-score):has(> .vk-profile-rank) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    & > .vk-profile-relationships {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+  }
+}
 .vk-profile-relationships .vk-rel-stat,
 .vk-profile-rank,
 .vk-profile-score {
