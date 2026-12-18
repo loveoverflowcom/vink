@@ -1092,6 +1092,11 @@
         "families": "#recent-next #recent-prev #recent-works #saved-preview #saved-profile-link .vk-library .vk-library-byline .vk-library-card .vk-library-empty .vk-library-head .vk-library-list .vk-library-meta .vk-library-time .vk-profile-section__heading"
       },
       {
+        "owner": "apps/vink-web/src/pages/draft_read.rs",
+        "reason": "Hàng thao tác, tiêu đề, trạng thái riêng tư và nội dung trống khi xem nháp.",
+        "families": "#draft-read-back #draft-read-bar #draft-read-edit #draft-read-empty #draft-read-header #draft-read-meta"
+      },
+      {
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
         "reason": "Banner bản gửi và dòng thao tác khi nhãn xuống hàng.",
         "families": "#submitted-back .vk-submitted-banner .vk-submitted-banner__edit .vk-submitted-banner__heading .vk-submitted-banner__meta .vk-submitted-banner__note .vk-submitted-banner__retry .vk-submitted-banner__title .vk-submitted-chip .vk-submitted-content .vk-submitted-state"

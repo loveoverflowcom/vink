@@ -16,13 +16,20 @@
 ```text
 Row #work — liên kết chính: tên, trạng thái, số liệu → Reader | /desk/:id/read | bản đã gửi
   Actions — Sửa (chỉ khi có nháp) · Xem kiểm duyệt (khi có ngữ cảnh)
-Screen #draft-read — ← Bàn viết
-  Banner — Bản nháp · Cập nhật <thời điểm> · Chưa có bản công khai, chỉ bạn xem · [Sửa]
-  Article — H1 + nội dung chỉ đọc; không Thấm, Nhận xét, lượt xem hay ô nhập
+Screen #draft-read — Xem bản nháp (#1171, CHOICE-01 = A)
+  Row #draft-read-bar — ← Bàn viết (BackLink) | [Sửa] (#draft-read-edit, Tonal, ≥44px)
+  Header #draft-read-header
+    H1 Display — tên, nhãn hoặc “Bản nháp mới”. Bỏ H1 riêng nếu tiêu đề nằm trong thân bài.
+    Meta #draft-read-meta — khóa · Chỉ mình tôi · Cập nhật <Timestamp tương đối như Bàn viết>
+  Article #draft-read-content — chỉ đọc, không Thấm, Nhận xét, lượt xem hay ô nhập
+    Nội dung Reader hoặc “Bản nháp chưa có nội dung.” (#draft-read-empty) khi thân rỗng
 Reader #reader-owner (chủ bài, sau khi đọc được nháp) — Bàn viết · [Sửa]
 ```
 
-Không tự focus vùng viết khi xem. Sửa và Xem kiểm duyệt là mục Tab riêng, đích ≥48px.
+Không tự focus vùng viết khi xem. Trên thẻ Bàn viết, Sửa và Xem kiểm duyệt là mục Tab riêng, đích ≥48px.
+Khi xem nháp, Tab đi từ Bàn viết đến Sửa rồi tới nội dung. Hàng trên cách tiêu đề 24px,
+tiêu đề cách trạng thái 8px, trạng thái cách nội dung 32px. Nếu tiêu đề nằm trong thân bài,
+trạng thái ở ngay dưới hàng trên. Cho phép trạng thái xuống dòng khi phóng to chữ.
 
 LayoutSpec r1, hướng triển khai theo issue #214, kế thừa compact R6/#213. Mục tiêu: tác giả
 quét được trạng thái và hai số riêng trên từng tác phẩm; điểm chính vẫn là mở bản nháp để viết.

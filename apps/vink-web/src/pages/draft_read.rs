@@ -31,10 +31,10 @@ pub fn DraftReadPage() -> impl IntoView {
         <Title text="Xem bản nháp — Bàn viết — Vink" />
         <Meta name="robots" content=crate::routes::PRIVATE_ROBOTS_CONTENT />
         <div id="draft-read" class=super::READER_PAGE_CLASS>
-            <vink_ui::BackLink attr:id="draft-read-back" href=crate::routes::DESK_PATH.to_string() label="Bàn viết" />
             <For each=move || session.profile_scope.get().map(|scope| (scope, work_id.get())) key=Clone::clone
                 children=move |(scope, work)| view! { <DraftReadScope work session scope /> } />
             <Show when=move || session.profile_scope.with(Option::is_none)>
+                <DraftBack />
                 {move || match session.standing.get() {
                     crate::session::Standing::Unknown | crate::session::Standing::Active(_) => view! {
                         <crate::ui::PendingRead label="Đang kiểm tra phiên đăng nhập…" />
@@ -129,15 +129,15 @@ fn DraftReadScope(work: String, session: Session, scope: String) -> impl IntoVie
         }
     });
     view! {
-        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở bản nháp…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /> }>
+        <Suspense fallback=|| view! { <DraftBack /> <crate::ui::PendingRead label="Đang mở bản nháp…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /> }>
             {move || {
                 let current = attempt.get();
                 match content.get() {
                     Some((read, Ok(draft))) if read == current => view! {
-                        <DraftBanner draft=draft.clone() />
                         <DraftContent draft />
                     }.into_any(),
                     Some((read, Err(error))) if read == current => view! {
+                        <DraftBack />
                         <ContentError error work=work.get_value()
                             retry=Callback::new(move |()| {
                                 if attempt.get_untracked() == read {
@@ -153,49 +153,45 @@ fn DraftReadScope(work: String, session: Session, scope: String) -> impl IntoVie
 }
 
 #[component]
-fn DraftBanner(draft: Draft) -> impl IntoView {
-    let edit_href = crate::routes::desk_draft_href(&draft.work_id);
-    let edit_label = format!(
-        "Sửa {}",
-        crate::draft_list::display_name(&draft.title, draft.label.as_deref())
-    );
+fn DraftBack() -> impl IntoView {
     view! {
-        <section id="draft-read-banner" class="vk-submitted-banner" aria-labelledby="draft-read-banner-title">
-            <div class="vk-submitted-banner__title">
-                <p id="draft-read-banner-title" class="vk-submitted-banner__heading">"Bản nháp"</p>
-            </div>
-            <p id="draft-read-updated" class="vk-submitted-banner__meta">
-                "Cập nhật "
-                <vink_patterns::Timestamp instant=draft.updated_at.clone() mode=vink_patterns::TimeMode::Absolute context="Cập nhật" />
-            </p>
-            <p id="draft-read-private" class="vk-submitted-banner__note">
-                "Chưa có bản công khai · Chỉ bạn xem được trang này."
-            </p>
-            <div class="vk-submitted-banner__edit">
-                // A real link to the same draft: this page never writes or overwrites it.
-                <a id="draft-read-edit" class=ButtonVariant::Tonal.classes() href=edit_href aria-label=edit_label>
-                    <Icon name=IconName::Edit size=IconSize::Small />
-                    <span class="vk-ui-button__label">"Sửa"</span>
-                </a>
-            </div>
-        </section>
+        <vink_ui::BackLink attr:id="draft-read-back" href=crate::routes::DESK_PATH.to_string() label="Bàn viết" />
     }
 }
 
-/// The Reader's read-only renderer without Thấm, Nhận xét or view counting: a draft has no
-/// public feedback, and none is invented for it.
+/// The Reader's read-only renderer without Thấm, Nhận xét or view counting.
 #[component]
 fn DraftContent(draft: Draft) -> impl IntoView {
     let title = crate::draft_list::display_name(&draft.title, draft.label.as_deref());
+    let edit_href = crate::routes::desk_draft_href(&draft.work_id);
+    let edit_label = format!("Sửa {title}");
+    let empty = draft.document.source.trim().is_empty();
     let (body, title_in_body) = super::submitted_revision::reading_body(&draft.document, &title);
     view! {
-        <article id="draft-read-content" class="vk-reader vk-submitted-content min-w-0" data-version=draft.version>
+        <div id="draft-read-bar">
+            <DraftBack />
+            <a id="draft-read-edit" class=ButtonVariant::Tonal.classes() href=edit_href aria-label=edit_label>
+                <Icon name=IconName::Edit size=IconSize::Small />
+                <span class="vk-ui-button__label">"Sửa"</span>
+            </a>
+        </div>
+        <header id="draft-read-header" class="vk-reader__header grid justify-items-start">
             {(!title_in_body).then(|| view! {
-                <header id="draft-read-header" class="vk-reader__header grid justify-items-start">
-                    <Heading level=HeadingLevel::H1 role=TypeRole::Display>{title}</Heading>
-                </header>
+                <Heading level=HeadingLevel::H1 role=TypeRole::Display>{title}</Heading>
             })}
-            {body}
+            <p id="draft-read-meta">
+                <span><Icon name=IconName::Lock size=IconSize::Small />"Chỉ mình tôi"</span>
+                <span><span aria-hidden="true">"· "</span>"Cập nhật "
+                    <vink_patterns::Timestamp instant=draft.updated_at mode=vink_patterns::TimeMode::Social context="Cập nhật" />
+                </span>
+            </p>
+        </header>
+        <article id="draft-read-content" class="vk-reader min-w-0" data-version=draft.version>
+            {if empty {
+                view! { <p id="draft-read-empty">"Bản nháp chưa có nội dung."</p> }.into_any()
+            } else {
+                body
+            }}
         </article>
     }
 }
@@ -260,6 +256,26 @@ mod tests {
                 format: crate::contract::DocumentFormatDto::Markdown,
                 source: "Mưa\n\nMột câu.".into(),
             },
+        }
+    }
+
+    #[test]
+    fn draft_heading_and_empty_state_follow_the_document() {
+        for (source, empty, separate_heading) in [
+            ("", true, true),
+            ("  \n", true, true),
+            ("Một câu.", false, true),
+            ("# Mưa", false, false),
+            ("Mở đầu.\n\n# Mưa", false, false),
+        ] {
+            let mut draft = draft("w1");
+            draft.document.source = source.into();
+            let html = Owner::new().with(|| view! { <DraftContent draft /> }.to_html());
+            assert_eq!(html.contains("draft-read-empty"), empty, "{source:?}");
+            let (header, _) = html.split_once("</header>").unwrap();
+            assert_eq!(header.contains("<h1"), separate_heading, "{source:?}");
+            assert!(header.contains("draft-read-meta"));
+            assert!(html.contains("Sửa Mưa"));
         }
     }
 
