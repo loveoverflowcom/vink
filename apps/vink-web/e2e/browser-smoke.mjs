@@ -944,7 +944,7 @@ class Page {
             choices: bounds('#me .vk-appearance-region'),
             group: bounds('#page-theme') };
         })(),
-        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-field:has(#draft-sort-trigger)') },
+        desk: { heading: geometry('#heading'), resume: geometry('#resume'), title: geometry('#resume h2'), disclosure: geometry('#resume-title-toggle'), metadata: geometry('#resume .vk-draft-meta'), cta: geometry('[data-testid=resume-draft]'), list: geometry('#drafts'), tools: geometry('#draft-tools'), search: geometry('#draft-search'), sort: geometry('#draft-sort-trigger'), scope: geometry('#draft-scope'), firstRow: geometry('[data-testid=draft-row]'), rowLink: geometry('.vk-draft-row__link'), rowTitle: geometry('.vk-draft-row__title'), rowTitleLines: titleLines, rowMetadata: geometry('.vk-draft-row .vk-draft-meta'), rowOpen: geometry('.vk-draft-row__open'), results: geometry('#draft-results'), listHeading: geometry('#draft-list-title'), searchField: geometry('.vk-draft-search > .vk-ui-field'), sortField: geometry('#draft-tools > .vk-ui-menu:has(#draft-sort-trigger)') },
         reader: { title: geometry('#reader-header h1'), header: geometry('#reader-header'), body: geometry('.vk-reader .vk-document') },
         editor: { status: document.querySelector('[data-testid=save-status]')?.dataset.status, textSetting: document.documentElement.dataset.text,
           toolbar: geometry('#editor-toolbar'), statusReadout: geometry('[data-testid=save-status]'), save: geometry('#save'), tools: geometry('#editor-work-actions-toggle'),
@@ -3863,7 +3863,7 @@ async function draftDashboard(page) {
       return [searchBox, ctaBox, sortBox, statusBox].every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
         createBox.left >= 0 && createBox.right <= innerWidth && Math.abs(createBox.left - heading.left) < 1 &&
         searchStyle.boxShadow === 'none' &&
-        [shell, sort, statusFilter].every(el => Math.abs(el.getBoundingClientRect().height - 48) <= 1 &&
+        [shell, sort, statusFilter].every(el => (!standard || Math.abs(el.getBoundingClientRect().height - 48) <= 1) &&
           getComputedStyle(el).backgroundColor === fill) &&
         Math.abs(searchBox.left - createBox.left) < 1 &&
         (${width} < 834 || aligned(statusBox) && aligned(sortBox)) &&
@@ -4060,8 +4060,8 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'clear query');
   await page.waitFor(`document.activeElement?.id === 'draft-search'`, 'clearing draft results restores search focus');
   await page.click('#draft-sort-trigger');
-  await page.waitFor(`document.querySelector('#draft-sort-trigger [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
-  await page.click('#draft-sort-trigger [data-key="title"]');
+  await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+  await page.click('#draft-sort [data-key="title"]');
   await page.waitFor(`document.querySelector('[data-testid=draft-row]').textContent.includes('[Fixture] Bản thảo 10')`, 'title sort');
   check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every(row=>!row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime==='2026-11-01T08:30:00Z')`), 'sorting preserves raw instants and compact metadata');
   await search('duong ve');

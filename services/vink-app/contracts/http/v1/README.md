@@ -937,7 +937,8 @@ từ chối khóa lạ. Không đổi biểu diễn JSON hoặc Protobuf.
 | `unpublished` | Chọn công khai nhưng chưa có bản công khai và không bị ẩn |
 | `hidden` | Đã ẩn sau kiểm duyệt, không còn bản công khai |
 | `changed` | Đã đăng và xác nhận có bản sửa |
-| `pending`, `needs_admin`, `rejected` | Bản mới chờ duyệt, cần người duyệt hoặc không được duyệt, tương ứng |
+| `pending` | Bản mới đang chờ kiểm duyệt (gồm cả `pending` và `needs_admin`) |
+| `needs_admin`, `rejected` | Bản mới cần người duyệt hoặc không được duyệt, tương ứng |
 
 Ưu tiên revision của ý định hiện tại, nếu vắng mới xét revision mới nhất. Không tính
 quyết định của chính bản đang đăng là trạng thái bản mới. Một bài đã đăng có thể khớp

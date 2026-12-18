@@ -1398,7 +1398,6 @@ a {
 .vk-desk-create + .vk-draft-controls {
   margin-block-start: var(--vk-space-1);
 }
-.vk-draft-tools > .vk-ui-field { position: relative; margin: 0; }
 .vk-draft-rows { margin: 0; }
 /* The grid supplies one space-3 gap (12px) before the first row; add space-2 (8px) for 20px total. */
 .vk-draft-rows:not(:empty) { margin-block-start: var(--vk-space-2); }

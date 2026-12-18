@@ -63,8 +63,8 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   for (const sort of ['recent', 'title']) {
     if (sort === 'title') {
       await page.click('#draft-sort-trigger');
-      await page.waitFor(`document.querySelector('#draft-sort-trigger [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
-      await page.click('#draft-sort-trigger [data-key="title"]');
+      await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+      await page.click('#draft-sort [data-key="title"]');
       await settled();
     }
     const seen = new Set();

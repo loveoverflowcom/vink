@@ -362,7 +362,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
             ['#draft-search', '#draft-status-trigger', '#draft-sort-trigger'].every(selector => !document.querySelector(selector).checkVisibility())`,
             '#1014 clearing the miss focuses the heading and hides search, status and sort');
           const { nodes } = await page.send('Accessibility.getFullAXTree');
-          check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Trạng thái', 'Sắp xếp'].includes(node.name?.value)),
+          check(!nodes.some(node => !node.ignored && /^(Tìm tác phẩm|Trạng thái|Sắp xếp)\b/.test(node.name?.value ?? '')),
             '#411 hidden tools are absent from the accessibility tree');
           await tabFromDeskHeadingToWrite(page, check, 'after clearing the blank search');
           check(await page.eval(`document.querySelector('#draft-search') === window.__emptySearch &&

@@ -357,8 +357,16 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     <CreateNotice creation=creation.into() loading=loading.into() refresh />
                     // The tools/input retain one owner through loading, empty, query and error.
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
-                        status=status.into() on_status=Callback::new(move |picked: StatusFilter| status.set(picked))
-                        sort=sort.into() on_sort=Callback::new(move |picked: DraftSort| sort.set(picked))
+                        status=status.into() on_status=Callback::new(move |picked: StatusFilter| {
+                            if status.get_untracked() != picked {
+                                status.set(picked);
+                            }
+                        })
+                        sort=sort.into() on_sort=Callback::new(move |picked: DraftSort| {
+                            if sort.get_untracked() != picked {
+                                sort.set(picked);
+                            }
+                        })
                         creation=creation.into() can_create create prompt=prompt.get_value() session
                         clear=clear_all more refresh refresh_disabled open_review review_pointer search=search.clone() name_filter=name_filter.clone() />
                 </div>

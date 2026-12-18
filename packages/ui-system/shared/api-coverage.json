@@ -979,7 +979,7 @@
       {
         "owner": "apps/vink-web/src/pages/desk/works.rs",
         "reason": "Bố cục giấy viết, công cụ và trạng thái theo chiều rộng.",
-        "families": "#draft-results #draft-scope #draft-search-help #draft-status .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-sort-help .vk-draft-tools .vk-drafts-region"
+        "families": "#draft-results #draft-scope #draft-search-help .vk-desk-list-error .vk-desk-list-error--retained .vk-desk-works .vk-draft-controls .vk-draft-list .vk-draft-rows .vk-draft-search .vk-draft-sort-help .vk-draft-tools .vk-drafts-region"
       },
       {
         "owner": "apps/vink-web/src/pages/desk_review.rs",
@@ -1149,7 +1149,7 @@
       {
         "owner": "packages/ui-system/leptos/src/field.rs",
         "reason": "Control native, placeholder, nhãn và trạng thái validation.",
-        "families": ".vk-ui-choice__input .vk-ui-choice__label .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target .vk-ui-select"
+        "families": ".vk-ui-choice__input .vk-ui-choice__label .vk-ui-choice__target .vk-ui-field .vk-ui-field--underline .vk-ui-field__help .vk-ui-field__label .vk-ui-field__required .vk-ui-group .vk-ui-group--segmented .vk-ui-input .vk-ui-input--area .vk-ui-link .vk-ui-radio-tile .vk-ui-search__clear .vk-ui-search__compact-placeholder .vk-ui-search__shell .vk-ui-segmented .vk-ui-segmented__check .vk-ui-segmented__target"
       },
       {
         "owner": "packages/ui-system/leptos/src/media.rs",
@@ -1256,7 +1256,7 @@
       {
         "owner": "packages/ui-system/leptos/src/menu.rs",
         "reason": "Neo menu, hit target và trạng thái mở.",
-        "families": ".vk-ui-menu .vk-ui-menu__icon .vk-ui-menu__item .vk-ui-menu__label .vk-ui-menu__list .vk-ui-menu__separator"
+        "families": ".vk-ui-menu .vk-ui-menu__caret .vk-ui-menu__check .vk-ui-menu__icon .vk-ui-menu__item .vk-ui-menu__label .vk-ui-menu__leading .vk-ui-menu__list .vk-ui-menu__separator .vk-ui-menu__trigger--text .vk-ui-menu__value"
       },
       {
         "owner": "packages/ui-system/leptos/src/navigation.rs",
