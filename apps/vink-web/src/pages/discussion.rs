@@ -1144,17 +1144,53 @@ fn OwnComments(
             .collect::<Vec<_>>()
     });
     let show_own = move || shows_own(&state.read(), &controller.read());
+    // The writer's own list starts folded to one summary row; the composer receipt already
+    // confirms a fresh send, so the cards open only on request.
+    let open = RwSignal::new(false);
+    let summary = Memo::new(move |_| {
+        let s = state.read();
+        let ids = visible_ids.read();
+        let chips = ids
+            .iter()
+            .filter_map(|id| s.own.comments.get(id))
+            .map(|c| OwnChip::of(c.status))
+            .collect::<Vec<_>>();
+        let count = |chip| chips.iter().filter(|c| **c == chip).count();
+        let parts = [
+            (OwnChip::Pending, "chờ duyệt"),
+            (OwnChip::Rejected, "không được duyệt"),
+            (OwnChip::ApprovedOffPage, "đã duyệt"),
+            (OwnChip::Unavailable, "không còn hiển thị"),
+        ]
+        .into_iter()
+        .filter_map(|(chip, label)| match count(chip) {
+            0 => None,
+            n => Some(format!("{n} {label}")),
+        })
+        .collect::<Vec<_>>()
+        .join(" · ");
+        let total = if s.own.next_cursor.is_some() {
+            format!("{}+", chips.len())
+        } else {
+            chips.len().to_string()
+        };
+        (total, parts)
+    });
     view! {
         <Show when=show_own>
             <section id="own-comments" class="vk-discussion-own grid gap-vk-3 min-w-0" aria-labelledby="own-comments-heading"
-                aria-busy=move || busy.get().to_string()>
-                // #808 A: the privacy disclosure stays visible text, on the heading's row.
+                aria-busy=move || busy.get().to_string() data-open=move || open.get().to_string()>
                 <div class="vk-discussion-own-head">
-                    <Heading level=HeadingLevel::H3 role=TypeRole::Label id="own-comments-heading" attr:tabindex="-1">"Bạn đã gửi"</Heading>
-                    <p class="vk-discussion-own-head__note">
-                        <Icon name=IconName::VisibilityOff size=IconSize::Small />
-                        <span>"Chỉ bạn thấy trước khi được duyệt."</span>
-                    </p>
+                    <Heading level=HeadingLevel::H3 role=TypeRole::Label id="own-comments-heading" attr:tabindex="-1">
+                        <button id="own-comments-toggle" type="button" class="vk-discussion-own-toggle"
+                            aria-expanded=move || open.get().to_string() aria-controls="own-comments-list"
+                            on:click=move |_| open.update(|o| *o = !*o)>
+                            <span class="vk-discussion-own-toggle__label">"Bạn đã gửi"</span>
+                            <span class="vk-discussion-own-toggle__count">{move || summary.get().0}</span>
+                            <span class="vk-discussion-own-toggle__summary">{move || summary.get().1}</span>
+                            <Icon name=IconName::ExpandMore size=IconSize::Small />
+                        </button>
+                    </Heading>
                 </div>
                 <Show when=move || state.read().own.error.is_some() || state.read().own.capability_error.is_some()>
                     <div class="vk-discussion-inline-error flex flex-wrap items-center gap-vk-2" data-tone="adverse">
@@ -1172,6 +1208,12 @@ fn OwnComments(
                         </Show>
                     </div>
                 </Show>
+                <div id="own-comments-list" class="vk-discussion-own-list" hidden=move || !open.get()>
+                // #808 A: the privacy disclosure stays visible text above the writer's cards.
+                <p class="vk-discussion-own-head__note">
+                    <Icon name=IconName::VisibilityOff size=IconSize::Small />
+                    <span>"Chỉ bạn thấy trước khi được duyệt."</span>
+                </p>
                 <Show when=move || state.read().own.loading && visible_ids.with(Vec::is_empty)>
                     <crate::ui::PendingRead label="Đang tải nhận xét của bạn…" shape=vink_ui::SkeletonShape::ListItem />
                 </Show>
@@ -1226,6 +1268,7 @@ fn OwnComments(
                         state=Signal::derive(move || if state.read().own.loading { ActionState::pending("Đang tải…") } else { ActionState::Enabled })
                         on_press=move |_| read_own(state, controller, true)>"Xem thêm nhận xét của bạn"</Button>
                 </Show>
+                </div>
             </section>
         </Show>
     }

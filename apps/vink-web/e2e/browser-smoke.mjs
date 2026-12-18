@@ -6833,11 +6833,13 @@ async function discussionReadingAndWrites(page) {
     check(matches.length === 1 && matches[0].root.comment.visibility === 'own_pending', 'keyed replay persisted exactly one own-pending comment in real PostgreSQL');
     commentId = matches[0].root.comment.comment_id;
     await page.waitFor(`document.querySelector('#own-comments [data-own-comment="${commentId}"]')`, 'the pending item appears in Bạn đã gửi');
+    check(await page.eval(`document.querySelector('#own-comments-list')?.hidden === true && document.querySelector('#own-comments-toggle')?.textContent.includes('chờ duyệt')`), 'Bạn đã gửi starts folded with a per-status summary');
+    await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);
     check(await page.eval(`(() => {
-      const region = document.getElementById('own-comments');
-      const head = region.querySelector('.vk-discussion-own-head').getBoundingClientRect();
-      const card = region.querySelector('[data-own-comment]').getBoundingClientRect();
-      return Math.abs(card.top - head.bottom - parseFloat(getComputedStyle(region).rowGap)) <= 1;
+      const list = document.getElementById('own-comments-list');
+      const note = list.querySelector('.vk-discussion-own-head__note').getBoundingClientRect();
+      const card = list.querySelector('[data-own-comment]').getBoundingClientRect();
+      return Math.abs(card.top - note.bottom - parseFloat(getComputedStyle(list).rowGap)) <= 1;
     })()`), 'empty live regions leave only one grid gap above the first own item');
     const publicHtml = await (await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`)).text();
     check(!publicHtml.includes('D2T-03 [Mẫu] Đọc khổ thơ') && !publicHtml.includes('own_pending') && !publicHtml.includes('own_rejected'), 'public SSR and hydration payload exclude fixture viewer-private comments');
@@ -6970,6 +6972,7 @@ async function discussionReadingAndWrites(page) {
   await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Tắt bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false' && document.querySelector('#remove-comment-${commentId}')`, 'author reopens the same thread');
   check(await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(closingDraft)} && !document.querySelector('#root-composer').readOnly && document.querySelector('#root-composer').selectionStart === 3 && document.querySelector('#root-composer').selectionEnd === 12 && document.querySelector('#root-composer').selectionDirection === 'backward' && document.querySelector('#root-composer-send')?.getAttribute('aria-disabled') !== 'true'`), 'reopening restores draft and selection and ends interrupted composition');
   // VDR-DISCUSSION-R4@r1 §2: asking opens an in-place confirmation; only “Gỡ” sends DELETE.
+  await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);
   await page.click(`#remove-comment-${commentId}`);
   await page.waitFor(`document.activeElement?.id==='cancel-remove-comment-${commentId}' && document.querySelector('#confirm-remove-comment-${commentId}')`, 'removal asks in place and focuses “Giữ lại”');
   check(await page.eval(`!!document.querySelector('[data-own-comment="${commentId}"] .vk-discussion-own-body')?.textContent && !document.querySelector('#remove-comment-${commentId}')`), 'nothing is removed before confirmation');

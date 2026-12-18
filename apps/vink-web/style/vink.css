@@ -962,6 +962,53 @@ a {
   font-weight: var(--vk-type-section-weight);
   color: var(--vk-on-surface);
 }
+/* The writer's list folds to one row: label, count, per-status summary and a chevron. */
+.vk-discussion-own-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  inline-size: 100%;
+  min-block-size: 48px;
+  box-sizing: border-box;
+  padding: 8px 12px 8px 16px;
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container);
+  color: var(--vk-on-surface);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.vk-discussion-own-toggle:hover { background: var(--vk-surface-container-high); }
+.vk-discussion-own-toggle:focus-visible { outline: 2px solid var(--vk-primary); outline-offset: 2px; }
+.vk-discussion-own-toggle__count {
+  min-inline-size: 24px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+  font-size: var(--vk-type-caption-size);
+  line-height: 22px;
+  text-align: center;
+}
+.vk-discussion-own-toggle__summary {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-size: var(--vk-type-caption-size);
+  font-weight: normal;
+  color: var(--vk-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vk-discussion-own-toggle > .vk-ui-icon { flex-shrink: 0; color: var(--vk-on-surface-variant); }
+.vk-discussion-own[data-open="true"] .vk-discussion-own-toggle > .vk-ui-icon { transform: rotate(180deg); }
+/* Display lives here, not in a Tailwind utility, so the `hidden` attribute still folds it. */
+.vk-discussion-own-list { display: grid; gap: var(--vk-space-3); min-inline-size: 0; }
+.vk-discussion-own-list[hidden] { display: none; }
+.vk-discussion-own-head > .vk-ui-heading { flex: 1 1 100%; min-inline-size: 0; }
+.vk-discussion-own-list > .vk-discussion-own-head__note { margin: 0; }
 .vk-discussion-own-head__note {
   display: inline-flex;
   align-items: center;
