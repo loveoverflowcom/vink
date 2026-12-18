@@ -202,10 +202,10 @@ async function markdownPlaceholder(page, { check, id }) {
       })()`);
       check(!geometry.overflow && geometry.hint.left >= geometry.content.left - 1 && geometry.hint.right <= geometry.content.right + 1 &&
         Math.abs(geometry.hint.left - geometry.line.left) <= 1 && Math.abs(geometry.hint.top - geometry.line.top) <= 1 &&
-        geometry.lineHeight >= geometry.fontSize * 1.2 && geometry.lines >= 3 &&
+        geometry.lineHeight >= geometry.fontSize * 1.2 && (scale === 100 ? geometry.lines === 1 : geometry.lines >= 1) &&
         geometry.focused && geometry.empty && geometry.head === 0 && geometry.caret && Math.abs(geometry.caret.left - geometry.line.left) <= 1 &&
         geometry.caret.top >= geometry.line.top - 1 && geometry.caret.bottom <= geometry.line.bottom + 1,
-      `${stem}: #1008 AC-05 the hint wraps inside the paper with room for diacritics and the caret stays at the margin ${JSON.stringify(geometry)}`);
+      `${stem}: #1008 AC-05 the hint fits inside the paper with room for diacritics and the caret stays at the margin ${JSON.stringify(geometry)}`);
       await page.eval(`document.querySelector('${PLACEHOLDER}').scrollIntoView({ block: 'center' })`);
       await page.capture(stem, {
         scenario: 'markdown-placeholder', requiredTargets: ['.cm-content', PLACEHOLDER], textScaleLane: 'dom-override-geometry-only',
