@@ -8,6 +8,14 @@ use time::OffsetDateTime;
 pub struct AuthorWorkList {
     pub works: Vec<AuthorWorkCard>,
     pub next_cursor: Option<String>,
+    /// Bàn viết tab totals on a tabbed head read (VDR-DESK-TABS@r1); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab_counts: Option<AuthorTabCounts>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct AuthorTabCounts {
+    pub published: u64,
+    pub drafts: u64,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthorWorkCard {
@@ -20,6 +28,9 @@ pub struct AuthorWorkCard {
     pub updated_at: OffsetDateTime,
     pub publication: Option<PublicationSummary>,
     pub views: WorkViews,
+    /// The working draft's excerpt, for its author only. Absent = no draft or no visible text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
 }
 /// Work views of one work (#342). Always present, with every key, so a consumer never mistakes
 /// a missing number for zero: `count` is a number only in state `counted` (possibly 0), and
@@ -73,6 +84,10 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
     fn from(page: app::AuthorWorkPage) -> Self {
         Self {
             next_cursor: page.next_cursor,
+            tab_counts: page.tab_counts.map(|c| AuthorTabCounts {
+                published: c.published,
+                drafts: c.drafts,
+            }),
             works: page
                 .works
                 .into_iter()
@@ -105,6 +120,7 @@ impl From<app::AuthorWorkPage> for AuthorWorkList {
                         }),
                     }),
                     views: w.views.into(),
+                    excerpt: w.excerpt,
                 })
                 .collect(),
         }
@@ -124,6 +140,7 @@ mod tests {
         let revision = |s: &str| RevisionId::from_uuid(s.parse().unwrap());
         let page = app::AuthorWorkPage {
             next_cursor: None,
+            tab_counts: None,
             works: vec![app::AuthorWorkSummary {
                 work_id: WorkId::from_uuid("33333333-3333-4333-8333-333333333333".parse().unwrap()),
                 title: Title::parse("Bản nháp riêng ỹ ỷ").unwrap(),
@@ -152,6 +169,7 @@ mod tests {
                     views: 8,
                     since: None,
                 }),
+                excerpt: None,
             }],
         };
         let mut untitled = page.clone();
@@ -241,6 +259,7 @@ mod tests {
             .unwrap(),
             publication: Some(publication),
             views,
+            excerpt: None,
         }
     }
 
@@ -256,6 +275,7 @@ mod tests {
         let after = "2026-12-02T03:00:00Z";
         let started = app::AuthorWorkPage {
             next_cursor: None,
+            tab_counts: None,
             works: vec![
                 card(
                     1,
@@ -280,6 +300,7 @@ mod tests {
         let before = "2026-11-30T03:00:00Z";
         let not_started = app::AuthorWorkPage {
             next_cursor: None,
+            tab_counts: None,
             works: vec![
                 card(
                     1,

@@ -694,7 +694,7 @@ async fn author_work_query_plans_and_fixed_statement_count(pool: PgPool) {
         for sort in [DraftSort::Recent, DraftSort::Title] {
             let sql = format!(
                 "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) {}",
-                vink_app::persistence::author_page_sql(sort, None)
+                vink_app::persistence::author_page_sql(sort, None, None)
             );
             let query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
                 .bind(owner)
@@ -834,5 +834,109 @@ async fn author_work_statement_count_measurement(pool: PgPool) {
             "PostgreSQL server log: page_size={size}, page SELECTs={pages}, metrics SELECTs={metrics}"
         );
         assert_eq!((pages, metrics), (1, 1), "{segment}");
+    }
+}
+
+/// VDR-DESK-TABS@r1: the two tabs partition the active corpus by public lineage; a work that
+/// was public stays in “Đã đăng” after it leaves the public, and the draft excerpt is the
+/// author's own text.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn desk_tabs_partition_by_public_lineage_with_counts_and_draft_excerpt(pool: PgPool) {
+    let vink = seeded(&pool).await;
+    let draft = WorkId::from_uuid(uuid::Uuid::from_u128(
+        0x7ab5_0000_0000_4000_8000_0000_0000_0001,
+    ));
+    sqlx::query("INSERT INTO works(id,owner_id,created_at) VALUES ($1,$2,'2026-12-01')")
+        .bind(draft.as_uuid())
+        .bind(dev_seed::SAMPLE_AUTHOR)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO working_drafts(work_id,version,title,document,updated_at)
+         VALUES ($1,1,'Mưa tháng Chạp','{\"format\":\"default\",\"source\":\"Mưa tháng Chạp không to, chỉ dai dẳng.\"}','2026-12-02')",
+    )
+    .bind(draft.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let read = |tab: Option<&'static str>| {
+        let vink = &vink;
+        async move {
+            vink.search_author_works(
+                author(),
+                SearchDrafts {
+                    tab: tab.map(Into::into),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+        }
+    };
+    let ids = |page: &vink_app::application::author_works::AuthorWorkPage| {
+        page.works.iter().map(|w| w.work_id).collect::<Vec<_>>()
+    };
+    let all = read(None).await;
+    assert!(
+        all.tab_counts.is_none(),
+        "an untabbed read reports no totals"
+    );
+    let published = read(Some("published")).await;
+    let drafts = read(Some("drafts")).await;
+    assert!(ids(&published).contains(&sample_work()) && !ids(&published).contains(&draft));
+    assert!(ids(&drafts).contains(&draft) && !ids(&drafts).contains(&sample_work()));
+    let counts = published
+        .tab_counts
+        .expect("tabbed head read reports totals");
+    assert_eq!(drafts.tab_counts, Some(counts));
+    assert_eq!(
+        (counts.published + counts.drafts) as usize,
+        all.works.len(),
+        "the tabs partition the active corpus"
+    );
+    let excerpt = drafts
+        .works
+        .iter()
+        .find(|w| w.work_id == draft)
+        .and_then(|w| w.excerpt.clone());
+    assert_eq!(
+        excerpt.as_deref(),
+        Some("Mưa tháng Chạp không to, chỉ dai dẳng.")
+    );
+    // Leaving the public (no pointer) keeps the work where its history is.
+    sqlx::query("DELETE FROM publications WHERE work_id=$1")
+        .bind(sample_work().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(ids(&read(Some("published")).await).contains(&sample_work()));
+    assert!(!ids(&read(Some("drafts")).await).contains(&sample_work()));
+    // A later page never reports totals: only the head read does.
+    let head = vink
+        .search_author_works(
+            author(),
+            SearchDrafts {
+                tab: Some("drafts".into()),
+                limit: Some("1".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    if let Some(cursor) = head.next_cursor {
+        let next = vink
+            .search_author_works(
+                author(),
+                SearchDrafts {
+                    tab: Some("drafts".into()),
+                    limit: Some("1".into()),
+                    cursor: Some(cursor),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(next.tab_counts.is_none());
     }
 }

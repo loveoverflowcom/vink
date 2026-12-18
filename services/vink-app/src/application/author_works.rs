@@ -25,6 +25,15 @@ pub struct AuthorWorkSummary {
     /// None means unavailable (the statistics read failed or its facts are inconsistent); it is
     /// never shown as zero.
     pub views: Option<ViewCount>,
+    /// The working draft's excerpt for its author (VDR-DESK-TABS@r1). None when there is no
+    /// draft, no visible text or the stored draft could not be read.
+    pub excerpt: Option<String>,
+}
+/// Active works per Bàn viết tab. Both counts come from one snapshot of the owner's corpus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuthorTabCounts {
+    pub published: u64,
+    pub drafts: u64,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationSummary {
@@ -54,6 +63,8 @@ pub struct CurrentPublicSummary {
 pub struct AuthorWorkPage {
     pub works: Vec<AuthorWorkSummary>,
     pub next_cursor: Option<String>,
+    /// Present on a tabbed head read (no cursor) only.
+    pub tab_counts: Option<AuthorTabCounts>,
 }
 impl<S: AuthorWorkStore> Vink<S> {
     pub async fn search_author_works(
@@ -64,6 +75,7 @@ impl<S: AuthorWorkStore> Vink<S> {
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
         let search = DraftSearch::parse_author_works(
             owner,
+            input.tab.as_deref(),
             input.status.as_deref(),
             input.query.as_deref().unwrap_or_default(),
             input.sort.as_deref(),
@@ -85,6 +97,15 @@ impl<S: AuthorWorkStore> Vink<S> {
                 })
             })
             .flatten();
-        Ok(AuthorWorkPage { works, next_cursor })
+        let tab_counts = if search.tab().is_some() && search.after().is_none() {
+            Some(self.store.count_author_tabs(owner).await?)
+        } else {
+            None
+        };
+        Ok(AuthorWorkPage {
+            works,
+            next_cursor,
+            tab_counts,
+        })
     }
 }

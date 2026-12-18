@@ -9,16 +9,17 @@ use super::{
     postgres::{classify, integrity, label, title},
 };
 use crate::application::{
-    author_works::{AuthorWorkSummary, CurrentPublicSummary, PublicationSummary},
+    author_works::{AuthorTabCounts, AuthorWorkSummary, CurrentPublicSummary, PublicationSummary},
     ports::{AuthorWorkStore, StoreError},
 };
 use crate::domain::{
+    document::{DocumentData, public_excerpt},
     draft::DraftVersion,
-    draft_query::{AuthorWorkStatus, DraftPosition, DraftSearch, DraftSort},
+    draft_query::{AuthorWorkStatus, DeskTab, DraftPosition, DraftSearch, DraftSort},
     ids::{PrincipalId, RevisionId, WorkId},
     work_view::count::{FirstPublic, ViewCount, ViewCountFacts, read_view_count},
 };
-use sqlx::{Acquire, AssertSqlSafe, PgPool};
+use sqlx::{Acquire, AssertSqlSafe, PgPool, types::Json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -30,6 +31,28 @@ const DRAFT_CHANGES: &str = r#"CASE WHEN d.work_id IS NULL OR pr.id IS NULL THEN
              IS DISTINCT FROM
              ARRAY(SELECT slot::text || ':' || tag_id::text FROM work_metadata_snapshot_tags WHERE snapshot_id = pr.metadata_snapshot_id ORDER BY slot)
            END END"#;
+
+/// VDR-DESK-TABS@r1: a work belongs to “Đã đăng” when it is public now, moderation hid it, or
+/// its first-publication history proves it was ever public (`exact`/`legacy`, or a withdrawal
+/// recorded without its time). Everything else that is active is “Bản nháp”. `unknown` with
+/// `incomplete_history` proves no public life, so it stays a draft.
+const PUBLIC_LINEAGE: &str = "(EXISTS (SELECT 1 FROM publications lp WHERE lp.work_id = w.id)
+    OR EXISTS (SELECT 1 FROM work_publications lw WHERE lw.work_id = w.id
+               AND lw.review_withdrawn_revision_id IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM work_first_publications lf WHERE lf.work_id = w.id
+               AND (lf.provenance IN ('exact', 'legacy') OR lf.source = 'withdrawn_without_time')))";
+
+/// The active-corpus predicate shared by the page and the tab counts.
+const ACTIVE_WORK: &str = "NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
+       AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)";
+
+fn tab_filter(tab: Option<DeskTab>) -> String {
+    match tab {
+        None => String::new(),
+        Some(DeskTab::Published) => format!("AND {PUBLIC_LINEAGE}"),
+        Some(DeskTab::Drafts) => format!("AND NOT {PUBLIC_LINEAGE}"),
+    }
+}
 
 /// Only filtered reads need publication facts before LIMIT. All SQL fragments are
 /// closed choices, never the original query text.
@@ -68,8 +91,13 @@ fn status_filter(status: Option<AuthorWorkStatus>) -> (&'static str, String) {
 }
 
 /// Exactly the production page SQL, exposed for reproducible EXPLAIN evidence.
-pub fn author_page_sql(sort: DraftSort, status: Option<AuthorWorkStatus>) -> String {
+pub fn author_page_sql(
+    sort: DraftSort,
+    status: Option<AuthorWorkStatus>,
+    tab: Option<DeskTab>,
+) -> String {
     let (joins, filter) = status_filter(status);
+    let tab = tab_filter(tab);
     let (after, order) = match sort {
         DraftSort::Recent => (
             "($3::timestamptz IS NULL OR updated_at < $3 OR (updated_at = $3 AND work_id > $4::uuid))",
@@ -92,8 +120,8 @@ WITH candidates AS NOT MATERIALIZED (
       {joins}
      WHERE w.owner_id = $1
        {filter}
-       AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = w.id AND p.lifecycle <> 'active')
-       AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+       {tab}
+       AND {ACTIVE_WORK}
 ), page AS MATERIALIZED (
     SELECT * FROM candidates WHERE ($2 = '' OR strpos(title_key, $2) > 0) AND {after}
      ORDER BY {order} LIMIT $5
@@ -108,7 +136,8 @@ SELECT page.work_id, page.version, page.title, page.label, page.updated_at,
            SELECT 1 FROM work_revision_moderation m WHERE m.work_id = page.work_id
         )) AS has_review_context,
        p.revision_id AS public_revision_id, pr.title AS public_title,
-       {DRAFT_CHANGES} AS has_draft_changes
+       {DRAFT_CHANGES} AS has_draft_changes,
+       d.document AS draft_document
   FROM page
   LEFT JOIN working_drafts d ON d.work_id = page.work_id
   LEFT JOIN work_publications wp ON wp.work_id = page.work_id
@@ -203,9 +232,17 @@ struct Row {
     public_revision_id: Option<Uuid>,
     public_title: Option<String>,
     has_draft_changes: Option<bool>,
+    draft_document: Option<Json<DocumentData>>,
 }
 impl Row {
     fn summary(self) -> Result<AuthorWorkSummary, StoreError> {
+        // The excerpt is decoration for the owner: a draft that cannot be read loses only it,
+        // never the card (the editor reports the stored problem when opened).
+        let excerpt = self
+            .draft_document
+            .clone()
+            .and_then(|document| super::postgres::content(document, &self.title).ok())
+            .and_then(|content| public_excerpt(&content));
         let consistent = self.pointer_revision_id == self.public_revision_id
             && (self.public_revision_id.is_none()
                 || (self.audience.as_deref() == Some("public")
@@ -242,6 +279,7 @@ impl Row {
             updated_at: self.updated_at,
             publication,
             views: None,
+            excerpt,
         })
     }
 }
@@ -254,6 +292,24 @@ impl AuthorWorkStore for PgStore {
     ) -> Result<Vec<AuthorWorkSummary>, StoreError> {
         search(self.pool(), owner, query).await
     }
+
+    async fn count_author_tabs(&self, owner: PrincipalId) -> Result<AuthorTabCounts, StoreError> {
+        let sql = format!(
+            "SELECT count(*) FILTER (WHERE lineage), count(*) FILTER (WHERE NOT lineage)
+               FROM (SELECT {PUBLIC_LINEAGE} AS lineage FROM works w
+                      WHERE w.owner_id = $1 AND {ACTIVE_WORK}) counted"
+        );
+        let (published, drafts) = sqlx::query_as::<_, (i64, i64)>(AssertSqlSafe(sql))
+            .bind(owner.as_uuid())
+            .fetch_one(self.pool())
+            .await
+            .map_err(classify)?;
+        let count = |n: i64| u64::try_from(n).map_err(|_| integrity("author tab count", n));
+        Ok(AuthorTabCounts {
+            published: count(published)?,
+            drafts: count(drafts)?,
+        })
+    }
 }
 async fn search(
     pool: &PgPool,
@@ -264,6 +320,7 @@ async fn search(
     let query = sqlx::query_as::<_, Row>(AssertSqlSafe(author_page_sql(
         search.sort(),
         search.status(),
+        search.tab(),
     )))
     .bind(owner.as_uuid())
     .bind(search.query_key());

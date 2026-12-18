@@ -105,10 +105,21 @@ message AuthorWorkCard {
   WorkViews views = 6;
   // Label while untitled (#1106). Absent if named, missing or unknown; empty = no visible text.
   optional string label = 7;
+  // The working draft's excerpt for its author (VDR-DESK-TABS@r1). Absent = no draft, no
+  // visible text or an unreadable stored draft.
+  optional string excerpt = 8;
+}
+
+// Active works per Bàn viết tab (VDR-DESK-TABS@r1), independent of name and status filters.
+message AuthorWorkTabCounts {
+  uint64 published = 1;
+  uint64 drafts = 2;
 }
 
 // Answer of `GET /api/v1/author/works`.
 message AuthorWorkList {
   repeated AuthorWorkCard works = 1;
   optional string next_cursor = 2;
+  // Present on a head read with `tab=published|drafts` (no cursor); absent otherwise.
+  optional AuthorWorkTabCounts tab_counts = 3;
 }
