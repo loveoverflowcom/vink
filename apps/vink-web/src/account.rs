@@ -614,33 +614,29 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
     #[cfg(feature = "browser")]
     if saved {
         Effect::new(move |_| {
-            origin.set(crate::profile_return::push_origin(|href| {
-                origin_label(href).is_some()
-            }))
+            // Leptos mounts the destination before committing its history entry.
+            request_animation_frame(move || {
+                if !origin.is_disposed()
+                    && window().location().pathname().as_deref() == Ok(SAVED_HREF)
+                {
+                    origin.set(crate::profile_return::push_origin(|href| {
+                        origin_label(href).is_some()
+                    }));
+                }
+            });
         });
     }
     let back_link = move || {
         match origin.get() {
-        Some(href) => {
-            let label = origin_label(&href).unwrap_or("Trang trước");
-            view! {
-                <BackLink attr:id="library-back" href label
-                    on:click=move |ev: leptos::ev::MouseEvent| {
-                        #[cfg(feature = "browser")]
-                        if !ev.default_prevented() && ev.button() == 0
-                            && !(ev.meta_key() || ev.ctrl_key() || ev.shift_key() || ev.alt_key())
-                            && window().history().is_ok_and(|h| h.back().is_ok())
-                        {
-                            ev.prevent_default();
-                        }
-                        #[cfg(not(feature = "browser"))]
-                        let _ = ev;
-                    } />
+            Some(href) => {
+                let label = origin_label(&href).unwrap_or("Trang trước");
+                view! {
+                    <BackLink attr:id="library-back" attr:data-pop-origin="true" href label />
+                }
+                .into_any()
             }
-            .into_any()
+            None => view! { <BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /> }.into_any(),
         }
-        None => view! { <BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /> }.into_any(),
-    }
     };
     view! {
         <div id="account-session" data-standing=move || session.standing.with(standing_id) class="grid min-w-0 gap-vk-6">

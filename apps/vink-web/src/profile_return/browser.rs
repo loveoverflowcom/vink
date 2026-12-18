@@ -269,6 +269,17 @@ fn click(event: Event) {
     }
     clear_tasks();
     let href = format!("{}{}{}", link.pathname(), link.search(), link.hash());
+    // Handle this on the document before the router's window listener pushes a second
+    // Reader entry. Modified clicks and links without a matching history entry stay native.
+    if link.has_attribute("data-pop-origin")
+        && read::<Origin>(ORIGIN).is_some_and(|o| o.path == address() && o.href == href)
+        && window()
+            .history()
+            .is_ok_and(|history| history.back().is_ok())
+    {
+        ev.prevent_default();
+        return;
+    }
     let preserve = link.has_attribute("data-profile-return") && !link.id().is_empty();
     let (heading, scroll) = if href == LEGACY_PRIVACY_HREF {
         ("quyen-rieng-tu", FocusScroll::Anchor)
