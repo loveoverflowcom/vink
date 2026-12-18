@@ -428,6 +428,12 @@
       "sha256": "01795b113ea6460b3eb1ad100cb49306800b05a3f5a859dd2cff2e0e7e6ec98f",
       "use": "Bộ sưu tập",
       "path": "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"
+    },
+    "more-horiz": {
+      "upstream": "src/navigation/more_horiz/materialicons/24px.svg",
+      "sha256": "e98c48cbb8a16a5f548ccc43acb78c42e61a3699cc61852d9b16c4a431a86e5f",
+      "use": "Thao tác khác",
+      "path": "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
     }
   }
 }

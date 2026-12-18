@@ -1004,7 +1004,7 @@
       {
         "owner": "apps/vink-web/src/pages/discussion.rs",
         "reason": "Bố cục luồng, nháp, phản hồi và trạng thái theo quyền.",
-        "families": "#discussion-load-retry-note #own-comments-more #own-comments-privacy .vk-discussion .vk-discussion-closed-actions .vk-discussion-composer .vk-discussion-composer-context .vk-discussion-composer-heading .vk-discussion-copy-status .vk-discussion-delivery .vk-discussion-delivery__context .vk-discussion-delivery__head .vk-discussion-draft-recovery__title .vk-discussion-draft-text .vk-discussion-empty .vk-discussion-fixture-note .vk-discussion-head .vk-discussion-inline-error .vk-discussion-live .vk-discussion-load .vk-discussion-load-error .vk-discussion-mode .vk-discussion-mode-action .vk-discussion-mode__detail .vk-discussion-mode__status .vk-discussion-own .vk-discussion-own-body .vk-discussion-own-card .vk-discussion-own-card__meta .vk-discussion-own-chip .vk-discussion-own-chip__status .vk-discussion-own-chip__time .vk-discussion-own-head .vk-discussion-own-list .vk-discussion-own-rejection .vk-discussion-own-rejection__label .vk-discussion-own-toggle .vk-discussion-own-toggle__title .vk-discussion-pagination .vk-discussion-public-head .vk-discussion-readonly-notice .vk-discussion-recovered .vk-discussion-recovered__head .vk-discussion-reply-composer .vk-discussion-reply-kept .vk-discussion-root .vk-discussion-state-card .vk-discussion-state-card__body .vk-discussion-target-lost .vk-discussion-target-lost__actions .vk-discussion-target-lost__head"
+        "families": "#discussion-load-retry-note #own-comments-more #own-comments-privacy .vk-discussion .vk-discussion-closed-actions .vk-discussion-composer .vk-discussion-composer-context .vk-discussion-composer-heading .vk-discussion-copy-status .vk-discussion-delivery .vk-discussion-delivery__context .vk-discussion-delivery__head .vk-discussion-draft-recovery__title .vk-discussion-draft-text .vk-discussion-empty .vk-discussion-fixture-note .vk-discussion-head .vk-discussion-inline-error .vk-discussion-live .vk-discussion-load .vk-discussion-load-error .vk-discussion-mode .vk-discussion-mode__detail .vk-discussion-mode__status .vk-discussion-own .vk-discussion-own-body .vk-discussion-own-card .vk-discussion-own-card__meta .vk-discussion-own-chip .vk-discussion-own-chip__status .vk-discussion-own-chip__time .vk-discussion-own-head .vk-discussion-own-list .vk-discussion-own-rejection .vk-discussion-own-rejection__label .vk-discussion-own-toggle .vk-discussion-own-toggle__title .vk-discussion-pagination .vk-discussion-public-head .vk-discussion-readonly-notice .vk-discussion-recovered .vk-discussion-recovered__head .vk-discussion-reply-composer .vk-discussion-reply-kept .vk-discussion-root .vk-discussion-state-card .vk-discussion-state-card__body .vk-discussion-target-lost .vk-discussion-target-lost__actions .vk-discussion-target-lost__head"
       },
       {
         "owner": "apps/vink-web/src/pages/discussion/auth.rs",
@@ -1159,7 +1159,7 @@
       {
         "owner": "packages/ui-system/leptos/src/menu.rs",
         "reason": "Neo menu, hit target và trạng thái mở.",
-        "families": ".vk-ui-menu .vk-ui-menu__trigger"
+        "families": ".vk-ui-menu .vk-ui-menu__leading .vk-ui-menu__trigger .vk-ui-menu__trigger--text .vk-ui-menu__value"
       },
       {
         "owner": "packages/ui-system/leptos/src/navigation.rs",
@@ -1256,7 +1256,7 @@
       {
         "owner": "packages/ui-system/leptos/src/menu.rs",
         "reason": "Neo menu, hit target và trạng thái mở.",
-        "families": ".vk-ui-menu .vk-ui-menu__caret .vk-ui-menu__check .vk-ui-menu__icon .vk-ui-menu__item .vk-ui-menu__label .vk-ui-menu__leading .vk-ui-menu__list .vk-ui-menu__separator .vk-ui-menu__trigger--text .vk-ui-menu__value"
+        "families": ".vk-ui-menu .vk-ui-menu__caret .vk-ui-menu__check .vk-ui-menu__icon .vk-ui-menu__item .vk-ui-menu__label .vk-ui-menu__leading .vk-ui-menu__list .vk-ui-menu__separator .vk-ui-menu__trigger .vk-ui-menu__trigger--text .vk-ui-menu__value"
       },
       {
         "owner": "packages/ui-system/leptos/src/navigation.rs",

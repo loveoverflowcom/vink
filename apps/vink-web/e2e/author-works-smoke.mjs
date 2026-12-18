@@ -58,7 +58,14 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     })()`), '#1153 a public row reads in the Reader first and keeps Sửa as a sibling link');
     await page.click(`#draft-row-${published.work_id} .vk-draft-row__link`);
     await page.waitFor(`location.pathname==='/w/${published.work_id}' && document.querySelector('#reader-paper')?.dataset.revision===${JSON.stringify(published.publication.current_public.revision_id)}`, '#1153 selecting a public work opens its current public revision in the Reader');
-    await page.waitFor(`document.querySelector('#reader-edit')?.getAttribute('href')==='/desk/${published.work_id}' && document.activeElement?.id!=='reader-edit'`, '#1153 the owner sees Sửa on the Reader without it taking focus');
+    await page.waitFor(`document.querySelector('#reader-author-menu-trigger')?.getAttribute('aria-haspopup')==='menu' && document.querySelector('#reader-author-menu [data-key="edit"]')?.textContent?.trim()==='Sửa bài viết' && document.activeElement?.id!=='reader-author-menu-trigger'`, '#1153 the owner sees the Reader author menu with Sửa bài viết without it taking focus');
+    check(await page.eval(`!document.querySelector('#reader-owner, #reader-owner-desk, #reader-edit, #discussion-mode-toggle')`), '#1153 removed legacy #reader-owner and #discussion-mode-toggle from Reader');
+    await page.click('#reader-author-menu-trigger');
+    await page.waitFor(`document.querySelector('#reader-author-menu-trigger')?.getAttribute('aria-expanded')==='true' && document.querySelector('#reader-author-menu')?.hasAttribute('data-placed')`, '#1153 Reader author menu opens');
+    await page.click('#reader-author-menu [data-key="edit"]');
+    await page.waitFor(`location.pathname==='/desk/${published.work_id}'`, '#1153 choosing Sửa bài viết navigates to the draft editor');
+    await page.eval('history.back()');
+    await page.waitFor(`location.pathname==='/w/${published.work_id}' && document.querySelector('#reader-paper')`, '#1153 Back from editor returns to the Reader');
     check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true]')`), '#1153 reading opens no editor surface');
     await page.eval('history.back()');
     await page.waitFor(`location.pathname==='/desk' && document.querySelector('#draft-row-${published.work_id} .vk-draft-row__link') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`, '#514 browser Back restores the Desk');

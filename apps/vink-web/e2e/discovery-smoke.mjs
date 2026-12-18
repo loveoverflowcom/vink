@@ -689,7 +689,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       const header = document.querySelector('#reader-header'), body = document.querySelector('.vk-document');
       return { gap: body.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
         font: getComputedStyle(body).fontSize, context: !header.textContent.includes('Bản công khai')
-          && header.firstElementChild.matches('h1') && header.lastElementChild.matches('.vk-work-byline') };
+          && header.firstElementChild.matches('h1') && header.lastElementChild.matches('.vk-reader__byline-row') && !!header.lastElementChild.querySelector('.vk-work-byline') };
     })()`);
     check(reader.gap > 0 && reader.gap <= 25 && reader.font === '34px' && reader.context,
       `${width}px / 200%: untagged Reader reaches the full-size text within the header spacing budget (${JSON.stringify(reader)})`);

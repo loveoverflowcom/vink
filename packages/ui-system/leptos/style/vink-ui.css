@@ -348,7 +348,8 @@
 }
 
 /* Opt-in idle container is neutral: it does not claim selection. */
-.vk-ui-icon-button[data-surface="tonal"] {
+.vk-ui-icon-button[data-surface="tonal"],
+.vk-ui-icon-button.vk-ui-menu__trigger[aria-expanded="true"] {
   background-color: var(--vk-action-neutral-container);
   color: var(--vk-action-neutral-content);
 }
@@ -2493,6 +2494,7 @@ a.vk-ui-byline__identity:focus-visible {
   .vk-ui-menu__item:focus-visible { outline-color: Highlight; }
   .vk-ui-menu__separator { background-color: CanvasText; }
   .vk-ui-menu__trigger--text { border: 1px solid ButtonText; }
+  .vk-ui-menu__trigger--text:focus-visible { outline-color: Highlight; }
   .vk-ui-menu__item[aria-checked="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
   .vk-ui-supporting-details > summary:focus-visible { outline-color: Highlight; }
 }

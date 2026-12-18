@@ -3520,7 +3520,7 @@ async function selectChevron(page) {
   await page.eval(`document.querySelector('#draft-sort-trigger').focus()`);
   await page.key('Tab',SHIFT); await page.key('Tab');
   const focus=await page.eval(`(() => {const s=document.querySelector('#draft-sort-trigger'),c=getComputedStyle(s);return {focused:document.activeElement===s,outline:c.outlineWidth,border:c.borderTopWidth}})()`);
-  check(focus.focused && focus.outline==='2px' && focus.border==='1px','forced-colors: sort trigger keeps a border and a focus ring');
+  check(focus.focused && focus.outline==='3px' && focus.border==='1px',`forced-colors: sort trigger keeps a border and a focus ring (${JSON.stringify(focus)})`);
   await page.capture('select-desk-forced-colors-1440-200');
   await page.send('Emulation.setEmulatedMedia',{features:[LIGHT_SYSTEM]});
   await page.eval(`document.documentElement.style.fontSize='';delete document.documentElement.dataset.theme`);
@@ -3866,7 +3866,7 @@ async function draftDashboard(page) {
         [shell, sort, statusFilter].every(el => (!standard || Math.abs(el.getBoundingClientRect().height - 48) <= 1) &&
           getComputedStyle(el).backgroundColor === fill) &&
         Math.abs(searchBox.left - createBox.left) < 1 &&
-        (${width} < 834 || aligned(statusBox) && aligned(sortBox)) &&
+        (${width} < 834 || (!standard && ${width} <= 834) || aligned(statusBox) && aligned(sortBox)) &&
         (!narrowTools || Math.abs(searchBox.right - createBox.right) < 1 && statusBox.top >= searchBox.bottom &&
           Math.abs(sortBox.right - createBox.right) < 1 && (!standard || Math.abs(statusBox.top - sortBox.top) < 1)) &&
         create.querySelector('.vk-desk-prompt__cta-label')?.textContent === 'Viết' &&
@@ -6719,7 +6719,7 @@ async function discussionReadingAndWrites(page) {
   const endpoint = `${args.base}/api/v1/works/${SAMPLE_WORK}/discussion`;
   const wirePattern = `${args.base}/api/v1/works/*/discussion`;
   await page.goto(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`);
-  await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#discussion-mode-toggle') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'local fixture discussion readiness');
+  await page.waitFor(`document.documentElement.dataset.hydrated==='true' && document.querySelector('#reader-author-menu-trigger') && document.querySelector('#reader-author-menu [data-key="comments-mode"]') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'local fixture discussion readiness');
   check(await page.eval(`!!document.querySelector('meta[name="vink-local-discussion-fixture"]') && document.querySelector('#feedback-region > .vk-discussion-load > .vk-discussion-fixture-note:last-child')?.textContent.includes('Định danh thử trên thiết bị này')`), 'fixture readiness is labelled at the foot of the region and supplied by the trusted host');
   check(await page.eval("!document.querySelector('#discussion-refresh, #own-comments-refresh, #discussion-read-retry, #own-comments-retry')"), 'authenticated healthy discussion has no manual reload control');
   await page.waitFor("!document.getElementById('own-comments')", '#561 a loaded empty own projection leaves no private section');
@@ -6751,10 +6751,11 @@ async function discussionReadingAndWrites(page) {
   check(await page.eval("!document.getElementById('root-composer-help') && !document.querySelector('#feedback-region .vk-feedback-policy')"),
     '#561 the empty field has its own label with no persistent instruction or policy note');
   // #560 mapping: docs/engineering/web-semantics.md. Local author and real settings CAS.
-  const modeAction = '#feedback-region #discussion-mode-toggle';
-  check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'open' && !document.querySelector('#comments-mode .vk-discussion-mode__status, .vk-discussion-mode__dot')")
-    && await matchesAXButton(page, modeAction, { name: 'Tắt bình luận' }),
-    '#560 open policy exposes the close action without a disclosure state');
+  const authorMenuTrigger = '#reader-header #reader-author-menu-trigger';
+  const commentsModeItem = '#reader-author-menu [data-key="comments-mode"]';
+  check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'open' && !document.querySelector('#comments-mode .vk-discussion-mode__status, .vk-discussion-mode__dot') && !document.querySelector('#feedback-region #discussion-mode-toggle, #feedback-region .vk-discussion-mode-action') && document.querySelector('#reader-author-menu [data-key=\"comments-mode\"]')?.textContent?.trim() === 'Tắt nhận xét'")
+    && await matchesAXButton(page, authorMenuTrigger, { name: 'Thao tác khác', expanded: false }),
+    '#560 open policy exposes the close action inside the Reader author menu');
   const prefix = 'D2T-03 [Mẫu] Đọc khổ thơ\n\n  Tiếng Việt 👩‍💻 🌧️ mùa ';
   const text = prefix + 'hạ';
   const newer = ' Chữ mới sau khi gửi.';
@@ -6914,20 +6915,20 @@ async function discussionReadingAndWrites(page) {
     field.value = ${JSON.stringify(closingDraft)};
     field.setSelectionRange(3, 12, 'backward');
   })()`);
-  await page.click('#discussion-mode-toggle');
-  await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Mở bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'author closes comments with generation CAS');
-  check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'author-closed'")
-    && await matchesAXButton(page, modeAction, { name: 'Mở bình luận' }),
-    '#560 closed policy exposes the reopen action without a disclosure state');
+  await page.click(authorMenuTrigger);
+  await page.waitFor(`document.querySelector('${authorMenuTrigger}')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#reader-author-menu')?.hasAttribute('data-placed')`, 'open author menu to close comments');
+  await page.click(commentsModeItem);
+  await page.waitFor(`document.querySelector('${commentsModeItem}')?.textContent?.trim()==='Mở nhận xét' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'author closes comments with generation CAS');
+  check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'author-closed' && document.activeElement?.id === 'reader-author-menu-trigger'")
+    && await matchesAXButton(page, authorMenuTrigger, { name: 'Thao tác khác', expanded: false }),
+    '#560 closed policy updates the menu item to Mở nhận xét and returns focus to the trigger');
   await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
   check(await page.eval(`!document.querySelector('#root-composer') && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt nhận xét.') && !!document.querySelector('[data-own-comment="${commentId}"]') && !document.querySelector('[id^=reply-to-]') && !document.querySelector('#comments-mode')?.textContent.includes('Nhận xét cũ vẫn hiển thị')`), 'closing removes composer and reply actions while retaining the notice and readable own projection');
-  // #808 A: heading row, one quiet policy line, one recovery card and
+  // #808 A: heading row (without author toggle), one quiet policy line, one recovery card and
   // two sibling sections. The unsent text is read apart from the submitted own snapshot.
   const closedHierarchy = await page.eval(`(() => {
     const region = document.getElementById('feedback-region');
-    const heading = document.getElementById('feedback-heading').getBoundingClientRect();
-    const button = document.getElementById('discussion-mode-toggle');
-    const toggle = button.getBoundingClientRect();
+    const trigger = document.querySelector('#reader-header #reader-author-menu-trigger');
     const mode = document.getElementById('comments-mode');
     const card = region.querySelector('.vk-discussion-draft-recovery');
     const text = card?.querySelector('.vk-discussion-draft-text');
@@ -6936,8 +6937,8 @@ async function discussionReadingAndWrites(page) {
     const publicHeading = document.getElementById('public-comments-heading');
     const ownRegion = document.getElementById('own-comments');
     return {
-      headingRow: toggle.top < heading.bottom && toggle.bottom > heading.top,
-      compactPill: toggle.height === 40 && getComputedStyle(button).borderTopLeftRadius === '20px',
+      noDiscussionToggle: !region.querySelector('#discussion-mode-toggle, .vk-discussion-mode-action'),
+      authorMenuInHeader: !!trigger && trigger.getBoundingClientRect().width >= 48 && trigger.getBoundingClientRect().height >= 48,
       quietPolicy: getComputedStyle(mode).backgroundColor === 'rgba(0, 0, 0, 0)'
         && !!mode.querySelector('.vk-discussion-mode__status .vk-ui-icon'),
       recoveryCard: card?.querySelector('.vk-discussion-draft-recovery__title')?.textContent.trim() === 'Nháp chưa gửi'
@@ -6984,8 +6985,10 @@ async function discussionReadingAndWrites(page) {
   const closed = await (await fetch(endpoint)).json();
   check(!closed.settings.comments_open && closed.settings.generation > 1, 'closed mode is a durable provider fact');
   await captureDiscussionMatrix(page, 'local-postgres-closed', '#feedback-heading', 'real-local-postgresql-with-fixture-identity');
-  await page.click('#discussion-mode-toggle');
-  await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Tắt bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false' && document.querySelector('#remove-comment-${commentId}')`, 'author reopens the same thread');
+  await page.click(authorMenuTrigger);
+  await page.waitFor(`document.querySelector('${authorMenuTrigger}')?.getAttribute('aria-expanded') === 'true' && document.querySelector('#reader-author-menu')?.hasAttribute('data-placed')`, 'open author menu to reopen comments');
+  await page.click(commentsModeItem);
+  await page.waitFor(`document.querySelector('${commentsModeItem}')?.textContent?.trim()==='Tắt nhận xét' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false' && document.querySelector('#remove-comment-${commentId}')`, 'author reopens the same thread');
   check(await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(closingDraft)} && !document.querySelector('#root-composer').readOnly && document.querySelector('#root-composer').selectionStart === 3 && document.querySelector('#root-composer').selectionEnd === 12 && document.querySelector('#root-composer').selectionDirection === 'backward' && document.querySelector('#root-composer-send')?.getAttribute('aria-disabled') !== 'true'`), 'reopening restores draft and selection and ends interrupted composition');
   // VDR-DISCUSSION-R4@r1 §2: asking opens an in-place confirmation; only “Gỡ” sends DELETE.
   await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);

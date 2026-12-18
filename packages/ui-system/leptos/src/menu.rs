@@ -326,15 +326,9 @@ where
     };
 
     let row = move |item: MenuItem<T>| {
-        let MenuItem {
-            key,
-            icon,
-            tone,
-            separated,
-            ..
-        } = item;
+        let MenuItem { key, tone, .. } = item;
         // Rows are keyed, so a caller's later list (an edge reached, a write pending, a new
-        // label) reaches an existing row through these reads, never through a stale copy.
+        // label, icon or separator) reaches an existing row through these reads, never a stale copy.
         let key = StoredValue::new(key);
         let disabled = Signal::derive(move || {
             items.with(|list| {
@@ -352,6 +346,24 @@ where
                         .find(|item| &item.key == key)
                         .map(|item| item.label.clone())
                         .unwrap_or_default()
+                })
+            })
+        });
+        let icon = Signal::derive(move || {
+            items.with(|list| {
+                key.with_value(|key| {
+                    list.iter()
+                        .find(|item| &item.key == key)
+                        .and_then(|item| item.icon)
+                })
+            })
+        });
+        let separated = Signal::derive(move || {
+            items.with(|list| {
+                key.with_value(|key| {
+                    list.iter()
+                        .find(|item| &item.key == key)
+                        .is_some_and(|item| item.separated)
                 })
             })
         });
@@ -374,9 +386,9 @@ where
             on_select.run(intent);
         };
         view! {
-            {separated.then(|| view! {
+            <Show when=move || separated.get()>
                 <div role="separator" class="vk-ui-menu__separator"></div>
-            })}
+            </Show>
             <button
                 type="button"
                 role=if checked.is_some() { "menuitemradio" } else { "menuitem" }
@@ -393,7 +405,7 @@ where
                         <Show when=move || on.get()><Icon name=IconName::Check size=IconSize::Small /></Show>
                     </span>
                 })}
-                {icon.map(|name| view! {
+                {move || icon.get().map(|name| view! {
                     <span class="vk-ui-menu__icon"><Icon name /></span>
                 })}
                 <span class="vk-ui-menu__label">{move || label.get()}</span>

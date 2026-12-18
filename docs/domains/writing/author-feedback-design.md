@@ -6,12 +6,15 @@
 > “Đọc bản công khai” (`D-02`), bài riêng tư/ẩn giữ số Lượt xem lịch sử (`OQ-1 = A`), và nút giải
 > thích “Cách tính lượt xem” mở sheet ở đầu danh sách. Phần dưới đây giữ lịch sử LayoutSpec r1 của #214.
 
-> **Cập nhật 17/12/2026 (#1153, CHOICE-01 = A):** thẻ đọc trước, sửa sau. Liên kết chính của
+> **Cập nhật 17/12/2026 (#1153, CHOICE-01 = A) & 18/12/2026 (menu tác giả trên Reader):** thẻ đọc trước, sửa sau. Liên kết chính của
 > thẻ mở bản đang công khai trong Reader; bài chưa công khai mở `/desk/:id/read` (nháp chỉ đọc,
 > không có Thấm hay Nhận xét) hoặc bản đã gửi khi không còn nháp. `Sửa` là liên kết anh em, không
-> lồng trong liên kết chính, đứng trước `Xem kiểm duyệt`. Reader hiện `Bàn viết` và `Sửa` cho chủ
-> bài chỉ sau khi trình duyệt đọc được nháp riêng của đúng phiên. Gửi duyệt thành công trả tác giả
-> về Bàn viết. Dòng “link editor khi có draft” và “điểm chính vẫn là mở bản nháp” ở bên dưới là lịch sử.
+> lồng trong liên kết chính, đứng trước `Xem kiểm duyệt`. Trên Reader công khai, nút `⋯`
+> (“Thao tác khác”, `#reader-author-menu-trigger`) đặt ở mép phải hàng tác giả của `#reader-header`
+> chỉ hiện sau khi trình duyệt xác nhận tác giả có ít nhất một hành động hợp lệ (“Sửa bài viết”
+> khi đọc được nháp riêng của đúng phiên; “Tắt nhận xét” / “Mở nhận xét” từ chủ sở hữu thảo luận).
+> Phía trên tiêu đề không còn hàng `Bàn viết · Sửa` nên không dịch chuyển `H1` sau hydrate. Gửi duyệt
+> thành công trả tác giả về Bàn viết. Dòng “link editor khi có draft” và “điểm chính vẫn là mở bản nháp” ở bên dưới là lịch sử.
 
 ```text
 Row #work — liên kết chính: tên, trạng thái, số liệu → Reader | /desk/:id/read | bản đã gửi
@@ -23,11 +26,13 @@ Screen #draft-read — Xem bản nháp (#1171, CHOICE-01 = A)
     Meta #draft-read-meta — khóa · Chỉ mình tôi · Cập nhật <Timestamp tương đối như Bàn viết>
   Article #draft-read-content — chỉ đọc, không Thấm, Nhận xét, lượt xem hay ô nhập
     Nội dung Reader hoặc “Bản nháp chưa có nội dung.” (#draft-read-empty) khi thân rỗng
-Reader #reader-owner (chủ bài, sau khi đọc được nháp) — Bàn viết · [Sửa]
+Reader #reader-header (chủ bài, sau hydrate) — hàng tác giả: avatar · tên · @handle · thời gian | [⋯] (#reader-author-menu-trigger, đích ≥48px)
+  Menu #reader-author-menu — Sửa bài viết (khi có nháp) · ─ · Tắt nhận xét / Mở nhận xét (khi được phép)
 ```
 
 Không tự focus vùng viết khi xem. Trên thẻ Bàn viết, Sửa và Xem kiểm duyệt là mục Tab riêng, đích ≥48px.
-Khi xem nháp, Tab đi từ Bàn viết đến Sửa rồi tới nội dung. Hàng trên cách tiêu đề 24px,
+Trên Reader công khai, nút `⋯` nằm cuối hàng tác giả sau ngày giờ, mở bằng Enter/Space/↓, đóng bằng Esc và trả focus về nút; không chèn hàng trên tiêu đề.
+Khi xem nháp (`/desk/:id/read`), Tab đi từ Bàn viết đến Sửa rồi tới nội dung. Hàng trên cách tiêu đề 24px,
 tiêu đề cách trạng thái 8px, trạng thái cách nội dung 32px. Nếu tiêu đề nằm trong thân bài,
 trạng thái ở ngay dưới hàng trên. Cho phép trạng thái xuống dòng khi phóng to chữ.
 

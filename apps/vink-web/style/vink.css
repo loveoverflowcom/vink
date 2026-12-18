@@ -775,24 +775,10 @@ a {
 /* Discussion keeps its live announcement region available when empty. */
 .vk-discussion [role="status"]:empty:not(.vk-discussion-live) { display: none; }
 
-/* #808 A — one content-aligned lane. The region is a wrapping flex row: the heading and the
- * author's pill share the first row while they fit (320 px / 200% text drops the pill below),
- * every other block takes a full row in DOM order. `.vk-discussion-load` is `display: contents`. */
+/* #808 A — one content-aligned lane. Every block takes a full row in DOM order;
+ * `.vk-discussion-load` is `display: contents`. */
 .vk-discussion > *, .vk-discussion-load > * { flex: 1 1 100%; min-inline-size: 0; }
 .vk-discussion > .vk-discussion-head { order: -2; flex: 1 1 auto; }
-.vk-discussion-load > .vk-discussion-mode-action { order: -1; flex: 0 1 auto; display: flex; }
-.vk-discussion-mode-action .vk-ui-button {
-  --vk-ui-control-radius: var(--vk-radius-lg);
-  min-block-size: 40px;
-  padding-block: var(--vk-space-1);
-  padding-inline: var(--vk-space-4);
-}
-/* A 40 px pill keeps the shared 44 px hit target. */
-.vk-discussion-mode-action .vk-ui-button::before {
-  content: "";
-  position: absolute;
-  inset: calc((40px - var(--vk-size-hit-target)) / 2) 0;
-}
 
 /* The policy is a quiet line under the heading; conflict needs an action and keeps a surface. */
 .vk-discussion-mode { display: grid; gap: var(--vk-space-2); justify-items: start; color: var(--vk-on-surface-variant); }
@@ -1404,7 +1390,14 @@ a {
 /* Stacked filters at large text leave room for the first work above the bottom bar.
  * Keep the grid gap and the 48px minimum target, without scaling the inset twice. */
 @container vk-desk-index (max-width: 18rem) {
+  .vk-desk-heading { margin-block: 8px 12px; }
+  .vk-desk-heading .vk-ui-button { padding-block: 0; }
+  .vk-desk-prompt { gap: 8px; }
   .vk-draft-rows:not(:empty) { margin-block-start: 0; }
+  .vk-draft-tools .vk-ui-menu__trigger--text { padding-block: 0; }
+  .vk-draft-tools .vk-ui-menu__value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vk-desk-create + .vk-draft-controls { margin-block-start: 0; }
+  .vk-desk-create .vk-ui-button { padding-block: 8px; }
 }
 .vk-draft-tools .vk-ui-field__label,
 .vk-draft-search #draft-search-help {
@@ -1414,6 +1407,10 @@ a {
 .vk-draft-tools > .vk-draft-search { flex: 1 1 min(12rem, 216px); margin: 0; }
 @container vk-desk-index (max-width: 480px) {
   .vk-draft-tools > .vk-draft-search { flex-basis: 100%; }
+}
+@container vk-desk-index (max-width: 300px) {
+  .vk-draft-tools .vk-ui-menu__trigger--text { gap: var(--vk-space-1); padding-inline: var(--vk-space-3) var(--vk-space-2); }
+  .vk-draft-tools .vk-ui-menu__leading { display: none; }
 }
 .vk-draft-search > .vk-ui-field { margin: 0; }
 /* The name search shares the pill surface of the Trạng thái and Sắp xếp menus. The shared shell keeps its
