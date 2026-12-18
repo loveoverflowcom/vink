@@ -61,7 +61,8 @@ function measureR7Profile() {
     const bounds = rect(header);
     return [...range.getClientRects()].every(r => r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
   };
-  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const aligned = (metric, caption) => Math.abs(rect(metric).top - rect(score).top) > 1 ||
+    Math.abs(rect(caption).top - rect(label).top) <= 1;
   return {
     singleHeader: document.querySelectorAll('.vk-author-public .vk-profile-surface').length === 1 &&
       score.parentElement === header.querySelector('.vk-author-social__facts') &&
@@ -75,12 +76,12 @@ function measureR7Profile() {
     termAndRank: Boolean(!score.querySelector('.vk-ui-shape-mark, .vk-ui-icon') &&
       help.tagName === 'BUTTON' && help.textContent.trim() === 'Ấn' &&
       getComputedStyle(help).textDecorationStyle === 'dotted' &&
-      (!followerLabel || Math.abs(rect(followerLabel).top - rect(label).top) <= 1) &&
+      (!followerLabel || aligned(followerLabel.closest('.vk-rel-stat'), followerLabel)) &&
       (!rank || (rank.parentElement === score.parentElement && rank.pathname === '/' &&
         rank.search === '?mode=ranking' && /^#\d{1,3}$/.test(rank.querySelector('strong').textContent.trim()) &&
         rank.getAttribute('aria-label').startsWith('Hạng ') && rect(rank).height >= 44 &&
         getComputedStyle(rank).textDecorationLine === 'none' &&
-        Math.abs(rect(rank.querySelector('.vk-profile-metric__label')).top - rect(label).top) <= 1))),
+        aligned(rank, rank.querySelector('.vk-profile-metric__label'))))),
     sectionRhythm: Boolean(type(works) === type(collections) && rect(works).right <= rect(collections).left + 1 &&
       worksEmpty.getClientRects().length && !collectionsEmpty.getClientRects().length &&
       !worksEmpty.querySelector('img') && worksEmpty.querySelector('svg[data-illustration=works][aria-hidden="true"]') && collectionsEmpty.querySelector('svg[data-illustration=collections][aria-hidden="true"]')),
@@ -621,12 +622,14 @@ async function scoreFixtures(page, check) {
     await page.eval(burst);
     await page.waitFor("document.querySelector('#profile-rank strong')?.textContent === '#12'", 'fixture rank renders as the third metric');
     check(await page.eval("document.querySelector('#profile-rank').getAttribute('aria-label') === 'Hạng 12 trên bảng Đánh giá cao'"), 'rank has a full accessible name');
+    await page.eval("document.querySelector('#profile-rank').focus()");
     payload = {score: 1010, rating_rank: {state: 'unranked'}};
     await page.eval(burst);
     await page.waitFor("!document.querySelector('#profile-rank')", 'outside the top 100 the rank is absent');
-    payload = {score: 1010, rating_rank: {state: 'unavailable'}};
+    check(await page.eval("document.activeElement.id === 'profile-an-help'"), 'focus returns to Ấn when the rank disappears');
+    payload = {score: 1011, rating_rank: {state: 'unavailable'}};
     await page.eval(burst);
-    await new Promise(resolve => setTimeout(resolve, 350));
+    await page.waitFor(value + " === '1.011'", 'unavailable rank still updates the score');
     check(await page.eval("!document.querySelector('#profile-rank') && !document.body.textContent.includes('ngoài top')"), 'an unproven board shows no rank and no claim');
     payload = {score: 0};
     await page.eval(burst);
@@ -1109,7 +1112,7 @@ export async function reputation(page, { args, check }) {
     const tipPoint = await page.eval(`(() => { const r = document.querySelector('${tooltip}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', ...tipPoint});
     check(await page.eval(`!document.querySelector('${tooltip}').hidden`), 'pointer can enter tooltip');
-    check(await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-profile-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
+    check(await page.eval(`(() => { const l=document.querySelector('#profile-rank'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`), 'ranking link remains independently hittable while help is open');
     await page.send('Input.dispatchMouseEvent', {type:'mouseMoved', x:1, y:1});
     // Native DOM activation is a separate input path: no synthetic hover or prior focus.
     // It does not claim physical touch or a named screen reader.
@@ -1162,10 +1165,10 @@ export async function reputation(page, { args, check }) {
       await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, 'normal viewport help positioned');
       const geometry = await page.eval(`(() => {
-        const box=s=>document.querySelector(s).getBoundingClientRect(), t=box('${tooltip}'), h=box('${help}'), v=box('.vk-profile-score__number'), l=box('.vk-profile-score__ranking');
+        const box=s=>document.querySelector(s).getBoundingClientRect(), t=box('${tooltip}'), h=box('${help}'), v=box('.vk-profile-score__number'), l=box('#profile-rank');
         const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
         const hit=(s,r)=>{const e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2), target=document.querySelector(s);return !!e&&(e===target||target.contains(e));};
-        return {tip:{left:t.left,right:t.right,top:t.top,bottom:t.bottom},score:{left:v.left,right:v.right,top:v.top,bottom:v.bottom},trigger:{left:h.left,right:h.right,top:h.top,bottom:h.bottom},link:{left:l.left,right:l.right,top:l.top,bottom:l.bottom},scoreClear:!overlap(t,v),triggerClear:!overlap(t,h),linkClear:!overlap(t,l),triggerHit:hit('${help}',h),linkHit:hit('.vk-profile-score__ranking',l)};
+        return {tip:{left:t.left,right:t.right,top:t.top,bottom:t.bottom},score:{left:v.left,right:v.right,top:v.top,bottom:v.bottom},trigger:{left:h.left,right:h.right,top:h.top,bottom:h.bottom},link:{left:l.left,right:l.right,top:l.top,bottom:l.bottom},scoreClear:!overlap(t,v),triggerClear:!overlap(t,h),linkClear:!overlap(t,l),triggerHit:hit('${help}',h),linkHit:hit('#profile-rank',l)};
       })()`);
       console.log('profile preferred placement '+width+'/'+scale+' '+JSON.stringify(geometry));
       const {data} = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false});
@@ -1228,7 +1231,7 @@ export async function reputation(page, { args, check }) {
       }
       await page.waitFor(`!document.querySelector('${tooltip}').hidden && getComputedStyle(document.querySelector('${tooltip}')).visibility === 'visible'`, placement + ' viewport help positioned');
       measurements[placement] = await page.eval(`(() => {
-        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-an .vk-profile-score__ranking'), nav=document.querySelector('.vk-ui-bottom-nav');
+        const t=document.querySelector('${tooltip}'), h=document.querySelector('${help}'), l=document.querySelector('#profile-rank'), nav=document.querySelector('.vk-ui-bottom-nav');
         const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
         const tip=box(t), trigger=box(h), link=box(l), navBox=box(nav), center={x:(trigger.left+trigger.right)/2,y:(trigger.top+trigger.bottom)/2};
         const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
@@ -1244,10 +1247,10 @@ export async function reputation(page, { args, check }) {
       measurements[placement].closedHit = await page.eval(`(() => { const h=document.querySelector('${help}'), r=h.getBoundingClientRect(), e=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return {trigger:!!e&&(e===h||h.contains(e)), owner:e?.closest('[class]')?.className?.toString() ?? e?.tagName ?? null}; })()`);
     }
     await page.key('Escape');
-    await page.eval(`document.querySelector('#profile-an .vk-profile-score__ranking').scrollIntoView({block:'center'})`);
-    const rankingHit = await page.eval(`(() => { const l=document.querySelector('#profile-an .vk-profile-score__ranking'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`);
+    await page.eval(`document.querySelector('#profile-rank').scrollIntoView({block:'center'})`);
+    const rankingHit = await page.eval(`(() => { const l=document.querySelector('#profile-rank'), r=l.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); return !!hit && (hit===l||l.contains(hit)); })()`);
     console.log('profile 320x320/200 geometry ' + JSON.stringify({scoreGeometry, measurements, rankingHit}));
-    await page.click('#profile-an .vk-profile-score__ranking');
+    await page.click('#profile-rank');
     await page.waitFor(`location.search.includes('ranking') && ${rows} >= 20`, 'ranking link navigates independently');
     check(rankingHit, 'ranking link receives independent hit after help dismissal');
     check(scoreGeometry.lines===1 && scoreGeometry.left>=scoreGeometry.cardLeft && scoreGeometry.right<=scoreGeometry.cardRight, 'score remains on one line inside the facts at 320/200');

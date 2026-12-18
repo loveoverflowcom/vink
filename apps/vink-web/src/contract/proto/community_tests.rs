@@ -349,3 +349,29 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
     .unwrap();
     assert_eq!(decoded, read_json::<WorkList>("works.list.json"));
 }
+
+#[test]
+fn profile_rank_only_accepts_proven_positions_and_supports_older_servers() {
+    for (state, position, expected) in [
+        ("ranked", Some(1), Some(1)),
+        ("ranked", Some(100), Some(100)),
+        ("ranked", Some(0), None),
+        ("ranked", Some(101), None),
+        ("ranked", None, None),
+        ("unavailable", Some(5), None),
+        ("unranked", None, None),
+        ("unknown", Some(2), None),
+        ("", None, None),
+    ] {
+        let wire = reputation_pb::CurrentScore {
+            score: 1000,
+            rating_rank: (!state.is_empty()).then(|| reputation_pb::RatingRank {
+                state: state.into(),
+                position,
+            }),
+            ..Default::default()
+        };
+        let score = ReputationScore::try_from(wire).unwrap();
+        assert_eq!((score.score, score.rank), (1000, expected));
+    }
+}

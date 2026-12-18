@@ -40,7 +40,10 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
                         crate::shell::focus_without_scroll(
                             document().get_element_by_id("author-profile-heading"),
                         );
-                    } else if active.id() == "profile-an-retry" && result.is_ok() {
+                    } else if (active.id() == "profile-an-retry" && result.is_ok())
+                        || (active.id() == "profile-rank"
+                            && matches!(result, Ok(Score { rank: None, .. })))
+                    {
                         crate::shell::focus_without_scroll(
                             document().get_element_by_id("profile-an-help"),
                         );
@@ -91,16 +94,16 @@ pub(super) fn ProfileScore(handle: String) -> impl IntoView {
                         dialog_title="Giới thiệu về Ấn" touch_disclosure=true compact=true fallback_dialog=true />
                 </span>
             </div>
-            {move || rank().map(|n| view! {
+            <Show when=move || rank().is_some()>
                 <a id="profile-rank" class="vk-profile-rank"
                     href=crate::discovery::ExploreMode::RANKING_HREF
-                    aria-label=format!("Hạng {n} trên bảng Đánh giá cao")>
-                    <strong class="vk-profile-metric__number vk-profile-rank__number tabular-nums">{format!("#{n}")}</strong>
+                    aria-label=move || rank().map(|n| format!("Hạng {n} trên bảng Đánh giá cao"))>
+                    <strong class="vk-profile-metric__number vk-profile-rank__number tabular-nums">{move || rank().map(|n| format!("#{n}"))}</strong>
                     <span class="vk-profile-metric__label vk-profile-rank__label">
                         "Hạng"<Icon name=IconName::ExpandMore size=IconSize::Small />
                     </span>
                 </a>
-            })}
+            </Show>
         </Show>
     }
 }

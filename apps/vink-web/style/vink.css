@@ -3798,11 +3798,12 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   gap: var(--vk-space-3) var(--vk-space-6);
   min-inline-size: 0;
 }
-/* Profile header A (Ấn #12): each metric after the first starts with a hairline divider. */
-.vk-author-social__facts > * + :is(.vk-profile-score, .vk-profile-rank),
-.vk-profile-relationships > .vk-rel-stat + .vk-rel-stat {
-  border-inline-start: 1px solid var(--vk-outline-variant);
-  padding-inline-start: var(--vk-space-6);
+/* A flex gap only exists between neighbours on the same line. Older engines
+   keep the spacing without painting a divider at the start of a wrapped row. */
+.vk-author-social__facts,
+.vk-author-social__facts .vk-profile-relationships {
+  column-gap: clamp(var(--vk-space-3), 5vw, calc(2 * var(--vk-space-6)));
+  column-rule: 1px solid var(--vk-outline-variant);
 }
 .vk-author-social__facts:not(:has(> *)) { display: none; }
 .vk-author-social > .vk-follow-mutual { justify-self: start; }
@@ -4143,7 +4144,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-rel-stat .vk-rel-label { min-block-size: 0; gap: var(--vk-space-1); }
 #profile-following-visibility-indicator { display: inline-flex; align-items: center; }
 #profile-following-visibility-indicator svg { inline-size: 1em; block-size: 1em; }
-.vk-profile-score__term { justify-self: start; }
+.vk-profile-score__term { display: flex; justify-self: start; }
 /* Every metric label sits on one line under its number, so labels share a baseline. */
 :is(.vk-profile-score, .vk-profile-rank) .vk-profile-metric__label { min-block-size: 0; }
 .vk-profile-score__term .vk-ui-button {
@@ -4161,7 +4162,10 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-profile-score__term .vk-ui-button::before {
   content: "";
   position: absolute;
-  inset: -12px -8px;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  inline-size: max(100%, var(--vk-size-hit-target));
+  block-size: max(100%, var(--vk-size-hit-target));
 }
 .vk-profile-rank {
   color: var(--vk-on-surface);
