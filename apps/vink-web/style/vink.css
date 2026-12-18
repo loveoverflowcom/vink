@@ -3218,7 +3218,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   font: var(--vk-type-label-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-font-ui);
 }
 .vk-library-eyebrow time { color: inherit; }
-#recent-works .vk-library-meta { padding-block-start: var(--vk-space-1); }
+#recent-works .vk-library-meta { margin-block-start: 0; }
 .vk-library-meta {
   container: library-meta / inline-size;
   display: grid; grid-template-columns: minmax(0, max-content) auto;

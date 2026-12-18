@@ -4,8 +4,8 @@ use vink_patterns::{
     NotificationGroup, NotificationLeading, NotificationRow, NotificationRowFacts,
 };
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ExpressiveShape, IconButton, IconName,
-    Person, ShapeTone, TooltipIconButton,
+    ActionState, Button, ButtonVariant, ExpressiveShape, IconButton, IconName, Person, ShapeTone,
+    TooltipIconButton,
 };
 
 use super::contract::{Item, Target, segment};

@@ -111,7 +111,7 @@ async function libraryPages(page, { base, check, principal, records }) {
         : time.bottom <= title.top + 1 && card.querySelector('.vk-library-eyebrow')?.textContent.startsWith('Đã đọc');
       const nameStyle = getComputedStyle(card.querySelector('.vk-library-byline'));
       const titleStyle = getComputedStyle(card.querySelector('strong'));
-      return layout && author.top >= title.bottom + 3
+      return layout && author.top >= title.bottom + 3 && (saved || author.top <= title.bottom + 7)
         && nameStyle.color === titleStyle.color && nameStyle.fontFamily !== titleStyle.fontFamily
         && nameStyle.color !== getComputedStyle(card.querySelector('time')).color
         && time.right <= card.getBoundingClientRect().right + 1

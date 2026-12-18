@@ -68,6 +68,14 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
       && document.querySelector('#saved-tail').textContent.trim()==='' && !document.querySelector('#saved-privacy-note')`),
     '#389 owner list response is no-store and has no total, and navigation marks the current page');
 
+  const readerBack = `${q('#library-back')}?.getAttribute('href') === '${READER}' &&
+    ${q('#library-back')}.textContent.includes('Tác phẩm')`;
+  await page.waitFor(readerBack, 'Saved remembers the Reader entry');
+  await page.click('#library-back');
+  await page.waitFor(`location.pathname === '${READER}' && ${q('#reader-paper')}`, 'Saved pops to Reader');
+  await page.eval('history.forward()');
+  await page.waitFor(`${q(open)} && ${readerBack}`, 'Forward restores the Saved entry and its origin');
+
   // Replace only published_at on the real membership response to distinguish calendar zones.
   // The row shows when the work was published, not when it was saved.
   const sample = structuredClone(list.body);

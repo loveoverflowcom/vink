@@ -564,7 +564,7 @@ fn origin_label(href: &str) -> Option<&'static str> {
     if under(crate::routes::ME_PATH) || under(crate::routes::SETTINGS_PATH) {
         return None;
     }
-    Some(if path.starts_with("/w/") {
+    Some(if path.starts_with(crate::routes::WORK_PREFIX) {
         "Tác phẩm"
     } else if path == crate::routes::HOME_PATH {
         "Khám phá"
@@ -619,7 +619,8 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
             }))
         });
     }
-    let back_link = move || match origin.get() {
+    let back_link = move || {
+        match origin.get() {
         Some(href) => {
             let label = origin_label(&href).unwrap_or("Trang trước");
             view! {
@@ -639,6 +640,7 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
             .into_any()
         }
         None => view! { <BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /> }.into_any(),
+    }
     };
     view! {
         <div id="account-session" data-standing=move || session.standing.with(standing_id) class="grid min-w-0 gap-vk-6">
@@ -675,11 +677,20 @@ mod tests {
 
     #[test]
     fn saved_back_pops_only_to_pages_outside_the_account() {
-        for href in ["/me", "/me#saved-profile-link", "/me/saved", "/settings", "/settings/account"] {
+        for href in [
+            "/me",
+            "/me#saved-profile-link",
+            "/me/saved",
+            "/settings",
+            "/settings/account",
+        ] {
             assert_eq!(origin_label(href), None, "{href}");
         }
         for (href, label) in [
-            ("/w/0190a7c2-0000-7000-8000-000000000001/tieu-de", "Tác phẩm"),
+            (
+                "/w/0190a7c2-0000-7000-8000-000000000001/tieu-de",
+                "Tác phẩm",
+            ),
             ("/?mode=ranking", "Khám phá"),
             ("/@an", "Hồ sơ"),
             ("/desk/collections", "Bàn viết"),

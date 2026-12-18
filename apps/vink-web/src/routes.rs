@@ -9,6 +9,7 @@ pub use vink_public_url::{MAX_SLUG_BYTES, Page, ascii_slug, canonical_uuid, enco
 
 use crate::follow_state::safe_profile_return;
 
+pub(crate) const WORK_PREFIX: &str = "/w/";
 pub const HOME_PATH: &str = "/";
 pub const ME_PATH: &str = "/me";
 pub const ME_SAVED_PATH: &str = "/me/saved";

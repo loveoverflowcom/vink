@@ -140,7 +140,14 @@ pub(crate) fn push_origin(keep: impl Fn(&str) -> bool) -> Option<String> {
     if !usable(&href) {
         return None;
     }
-    put(ORIGIN, &Origin { path, href: href.clone() }).ok()?;
+    put(
+        ORIGIN,
+        &Origin {
+            path,
+            href: href.clone(),
+        },
+    )
+    .ok()?;
     Some(href)
 }
 fn hide_main() {
