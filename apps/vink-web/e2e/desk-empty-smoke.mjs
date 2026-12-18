@@ -544,9 +544,19 @@ async function sessionFence(page, {args,check,gate,settled}) {
   await page.send('Fetch.enable',{patterns:['/api/v1/auth/session','/api/v1/auth/session/account','/api/v1/author/works*','/api/v1/drafts'].map(path=>({urlPattern:args.base+path,requestStage:'Request'}))});
   try {
     gate.holdGets=true;
-    await page.eval(`window.__emptySearch.focus();window.__emptySearch.value='PRIVATE-OLD-QUERY';window.__emptySearch.dispatchEvent(new InputEvent('input',{bubbles:true}))`);
+    // First-use hides the tools. Refresh with a work before typing as the old author.
+    await wakeDesk(page);
+    await gate.fulfill(await gate.next('gets'), 200, {drafts:[{
+      work_id:'99999999-9999-4999-8999-000000000258', title:'PRIVATE-OLD-WORK',
+      version:1, updated_at:'2026-11-16T00:00:00Z',
+    }]});
+    await settled();
+    await page.waitFor(`window.__emptySearch.checkVisibility()`, '#1173 old author can search their work');
+    await page.typeAtEnd('#draft-search', 'PRIVATE-OLD-QUERY');
     await page.key('Enter');
     const old=await gate.next('gets');
+    check(new URL(gate.getURLs.get(old)).searchParams.get('q') === 'PRIVATE-OLD-QUERY',
+      '#1173 the old author submitted the private query before switching');
     await announce();
     const fresh=await gate.next('gets');
     check(new URL(gate.getURLs.get(fresh)).searchParams.get('q')==='' && await page.eval(`!window.__emptySearch.isConnected && document.querySelector('#draft-search')?.value==='' && document.querySelector('#draft-sort').value==='recent' && !document.querySelector('#drafts img')`), '#308 confirmed account change replaces the previous private input and clears query/artwork');
