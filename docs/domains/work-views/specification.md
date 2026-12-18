@@ -14,7 +14,7 @@ Tác giả biết bài của mình được mở đọc ở mức nào, qua mộ
 chốt. Con số không cản người đọc, không lộ ai đã đọc và không lưu nhiều hơn mức cần để chống
 trùng.
 
-<!-- vdr: active VDR-WORK-VIEWS@r5 -->
+<!-- vdr: active VDR-WORK-VIEWS@r6 -->
 
 **Lời chốt.** Ngày 21/11/2026, trong phiên làm #340, chủ sản phẩm trả lời “Theo khuyến nghị”
 cho bộ khuyến nghị r1 (`P-01..P-11`, [VDR-WORK-VIEWS@r1](../../decisions/proposals/work-views/VDR-WORK-VIEWS.r1.toml),
@@ -30,11 +30,13 @@ revision/SHA-256 theo `VDR-DECISION-SIGNOFF@r1`). Ngày 18/12/2026, chủ sản 
 ([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml), trả lời “Duyệt r5”): thẻ Khám phá
 hiện số Lượt xem công khai (VIEW-07), còn mọi luật khác giữ như r4. Vì r5 nêu “VIEW-01..06 và
 VIEW-08..12 giữ như r4”, các delta r2..r4 có hiệu lực qua r5; bản thân r2..r4 vẫn `PENDING` trong kho.
-Marker active trỏ `@r5`.
+Cùng ngày, chủ sản phẩm duyệt [VDR-WORK-VIEWS@r6](../../decisions/proposals/work-views/VDR-WORK-VIEWS.r6.toml)
+([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r6.toml), “Duyệt r6”), chốt Q1..Q5 của r5:
+cách hiện số trên thẻ công khai, thêm thẻ hồ sơ và độ trễ khoảng 5 phút. Marker active trỏ `@r6`.
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Quyết định sản phẩm | `r1` (`P-01..P-11`, `VIEW-01..12`): `PRODUCT_CONFIRMED` ngày 21/11/2026 ([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml)). Delta 25/11/2026 (`#323`/`#340`: ngưỡng 5s cấu hình chung, `OQ-1=A`, `OQ-2`, `OQ-3A/B`, `OQ-4`, `UX-01..10`, `D-01`/`D-02`, 2 PR) được chủ sản phẩm chốt trên issue; proposal [VDR-WORK-VIEWS@r2](../../decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) `PENDING` chờ signoff đúng payload/SHA-256. `r5` (VIEW-07: số công khai trên thẻ Khám phá, giữ các luật khác như r4): `PRODUCT_CONFIRMED` ngày 18/12/2026 ([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml)); Q1..Q5 của r5 còn `OPEN`. |
+| Quyết định sản phẩm | `r1` (`P-01..P-11`, `VIEW-01..12`): `PRODUCT_CONFIRMED` ngày 21/11/2026 ([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r1.toml)). Delta 25/11/2026 (`#323`/`#340`: ngưỡng 5s cấu hình chung, `OQ-1=A`, `OQ-2`, `OQ-3A/B`, `OQ-4`, `UX-01..10`, `D-01`/`D-02`, 2 PR) được chủ sản phẩm chốt trên issue; proposal [VDR-WORK-VIEWS@r2](../../decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) `PENDING` chờ signoff đúng payload/SHA-256. `r5` (VIEW-07: số công khai trên thẻ Khám phá, giữ các luật khác như r4): `PRODUCT_CONFIRMED` ngày 18/12/2026 ([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml)). `r6` (Q1..Q5: số rút gọn, số 0 chỉ icon, “tính từ” trong tooltip, thẻ hồ sơ, trễ ~5 phút): `PRODUCT_CONFIRMED` cùng ngày ([signoff](../../decisions/signoffs/work-views/VDR-WORK-VIEWS.r6.toml)); định dạng theo ngôn ngữ để sau. |
 | Quyết định kiến trúc | #341 đề xuất CHOICE-02 A, CHOICE-03 và CHOICE-06 A (`DESIGN_PROPOSED`, [registry §7](implementation.md#7-đường-ghi-341)); #342 đề xuất CHOICE-05 A ([registry §9.1](implementation.md#91-choice-05-design_proposed)); #343 đề xuất CHOICE-01, CHOICE-04 và CHOICE-POLICY ([registry §10](implementation.md#10-thu-nhận-http-và-tín-hiệu-reader-343--pr1)); #514 ghi [LayoutSpec r3](design.md) (`DESIGN_PROPOSED`, `DQ-05`/`DQ-10` giữ `OPEN`). Chưa lựa chọn nào `Accepted`. |
 | Mức triển khai | Xem [registry phát triển](implementation.md) cho mức hiện tại của `#341`, `#342`, `#343` và `#514`. |
 | Bằng chứng | Xem [registry phát triển](implementation.md). |
@@ -99,7 +101,7 @@ và `OQ-1..4`.
 | VIEW-04 | P-04 A | **A** | Có. Chống trùng bằng mã ngẫu nhiên first-party, thời hạn cố định = cửa sổ P-03 (không làm mới). Không IP thô, không fingerprint. | Chấp nhận đếm lại khi xóa cookie, đổi trình duyệt/máy, hoặc khách đăng nhập giữa cửa sổ. |
 | VIEW-05 | P-05 B | **B** | Không tính khi phiên là tác giả của bài. Màn kiểm duyệt, preview, nháp không bao giờ tính. Admin mở Reader công khai như độc giả thì tính. | Tác giả đã đăng xuất được tính như khách; không hứa nhận diện. Luật theo bề mặt: moderator ở Reader công khai cũng như độc giả. |
 | VIEW-06 | P-06 A | **A** | Cộng dồn theo `WorkId` qua sửa, đăng lại, revision mới. | Khác Thấm (gắn `RevisionId`): revision mới không reset Lượt xem. Đổi revision thực sự giữa chừng khi chưa đạt 5s thì hủy bộ đếm hiện tại (VIEW-01). |
-| VIEW-07 | P-07 A + D-01/D-02 + r5 | **A + D-01/D-02; Khám phá công khai (r5)** | Tác giả thấy tại Bàn viết. Từ `VDR-WORK-VIEWS@r5` (18/12/2026), thẻ Khám phá hiện số công khai của tác phẩm đang được cho đọc; Reader và hồ sơ chưa hiện. Không danh sách người xem, không xếp hạng theo Lượt xem. Hàng Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`, không nút/icon/menu/placeholder/click số liệu; giữ link mở bản thảo/editor). | Thiết kế thị giác và triển khai UI Bàn viết nằm ở `#514` (PR2). |
+| VIEW-07 | P-07 A + D-01/D-02 + r5 | **A + D-01/D-02; Khám phá công khai (r5)** | Tác giả thấy tại Bàn viết. Từ `VDR-WORK-VIEWS@r5` (18/12/2026), thẻ Khám phá hiện số công khai của tác phẩm đang được cho đọc; từ `@r6`, thẻ hồ sơ cũng hiện, số rút gọn kiểu Việt, số 0 chỉ còn icon, trễ tối đa ~5 phút. Reader chưa hiện. Không danh sách người xem, không xếp hạng theo Lượt xem. Hàng Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`, không nút/icon/menu/placeholder/click số liệu; giữ link mở bản thảo/editor). | Thiết kế thị giác và triển khai UI Bàn viết nằm ở `#514` (PR2). |
 | VIEW-08 | P-08 A + OQ-1 A + OQ-4 | **A** | Bài bị ẩn, chuyển “Chỉ mình tôi” (`PUB-07`), bị rút sau kiểm duyệt (`O-17@r2`), hay bị admin gỡ cả bài (`PUB-05 C`, OQ-4): tác giả vẫn thấy số Lượt xem cũ nếu còn quyền, số không tăng thêm (dù Thấm/Nhận xét ẩn khi riêng tư, OQ-1 A). Công khai lại thì đếm tiếp. Mở trang thay thế không tính. | Xóa tác phẩm thì xóa số liệu theo OQ-2 / VIEW-11. |
 | VIEW-09 | P-09 A | **A** | Bắt đầu từ ngày bật. Bài đăng trước mốc (`counted_since != null`) có nhãn “Tính từ dd/mm/yyyy” theo `Asia/Ho_Chi_Minh`. Không backfill. | Chưa từng có nguồn ([#214](https://github.com/loveoverflowcom/vink/issues/214) loại tracking). Không suy từ Thấm/Nhận xét hay log truy cập. |
 | VIEW-10 | P-10 A | **A** | Số tham khảo; kỳ vọng tác giả thấy trong khoảng 1 phút, không phải SLA. Khi đủ ngưỡng, gửi một mã UUIDv7 và retry hữu hạn trong tab cùng mã sự kiện. | Đóng tab hoặc offline có thể mất lượt; không bao giờ cộng trùng. Lỗi thống kê không bao giờ cản người đọc. |
@@ -129,7 +131,7 @@ Ngày 25/11/2026, chủ sản phẩm chốt toàn bộ `OQ-1..OQ-4`, giữ số 
 | Admin, moderator ở màn kiểm duyệt, ca duyệt, bản gửi duyệt | Sinh lượt | — | Không bao giờ | Các bề mặt này không phát tín hiệu lượt xem. |
 | Admin, moderator ở Reader công khai | Sinh lượt | Như người đọc | Như người đọc | Như người đọc. Nếu chính họ là tác giả của bài thì luật tác giả thắng. |
 | Tác giả | Đọc số của tác phẩm mình | Mọi trạng thái còn tác phẩm (VIEW-08) | Chủ tác phẩm lấy từ phiên | Quyền hiện tại tại lúc đọc; phản hồi `no-store`; không vào HTML SSR, cache công khai hay JSON Reader công khai. |
-| Người khác, khách | Đọc số tổng trên thẻ Khám phá | Tác phẩm đang được cho đọc | Theo `VDR-WORK-VIEWS@r5` (VIEW-07) | Chỉ số tổng theo `WorkId`, qua read-model công khai của Khám phá; không mốc, trạng thái riêng hay số của bài không còn công khai. Chưa triển khai: hiện chưa có API công khai. |
+| Người khác, khách | Đọc số tổng trên thẻ Khám phá và hồ sơ | Tác phẩm đang được cho đọc | Theo `VDR-WORK-VIEWS@r5` (VIEW-07) | Chỉ số tổng theo `WorkId`, qua read-model công khai (trễ tối đa ~5 phút); không mốc, trạng thái riêng hay số của bài không còn công khai. Chưa triển khai: hiện chưa có API công khai. |
 | Hệ thống | Xóa mã chống trùng hết hạn; xóa số liệu khi xóa tài khoản tác giả (runtime từ #550, OQ-2) hoặc xóa tác phẩm (`CONDITIONAL_DEFERRED`, OQ-2) | — | Hết cửa sổ; sự kiện xóa | Xóa theo `WorkId` trong giao dịch xóa; không cần dữ liệu theo người. Quyết định đến sau fence xóa tài khoản không ghi gì. |
 
 ## 6. Bảng ví dụ (AC-02)

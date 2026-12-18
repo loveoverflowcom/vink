@@ -48,8 +48,8 @@ statement = "Số lượt cộng dồn theo `WorkId` qua sửa, đăng lại và
 [[section.requirement]]
 id = "VIEW-07"
 title = "Người được xem số liệu"
-source_note = "P-07 A + D-01/D-02 25/11 + VDR-WORK-VIEWS@r5 18/12"
-statement = "Tác giả thấy số Lượt xem của tác phẩm mình tại Bàn viết, kể cả khi bài không còn công khai (VIEW-08). Hàng tác phẩm Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`: không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai). **Delta 18/12/2026 (`VDR-WORK-VIEWS@r5`):** thẻ tác phẩm ở Khám phá hiện số Lượt xem công khai, cùng con số tổng theo `WorkId` mà tác giả thấy, trên dòng số liệu Thấm → Nhận xét → Lượt xem chỉ có icon (tên số liệu cho trình đọc màn hình và tooltip). Chỉ tác phẩm đang được publication owner cho đọc mới hiện số công khai; bài ẩn, “Chỉ mình tôi”, bị rút hay bị gỡ không lộ số. Số tổng công khai được vào read-model và cache công khai của Khám phá, chấp nhận trễ. Reader và trang hồ sơ chưa hiện số công khai. Không có danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem. Định dạng số, bài trước mốc thống kê, số 0, Reader/hồ sơ và độ trễ tối đa (Q1..Q5 của r5) còn mở."
+source_note = "P-07 A + D-01/D-02 25/11 + VDR-WORK-VIEWS@r5/r6 18/12"
+statement = "Tác giả thấy số Lượt xem của tác phẩm mình tại Bàn viết, kể cả khi bài không còn công khai (VIEW-08). Hàng tác phẩm Bàn viết cố định thứ tự **Thấm → Nhận xét → Lượt xem** (`D-01`) và **bỏ hẳn nút/link “Đọc” / “Đọc bản công khai”** (`D-02`: không thay bằng icon, menu, CTA khác, click số liệu hay vùng giữ chỗ; giữ liên kết mở bản thảo/editor của hàng/nhan đề và giữ nguyên Reader công khai). **Delta 18/12/2026 (`VDR-WORK-VIEWS@r5`):** thẻ tác phẩm ở Khám phá và trong danh sách tác phẩm của hồ sơ công khai (r6) hiện số Lượt xem công khai, cùng con số tổng theo `WorkId` mà tác giả thấy, trên dòng số liệu Thấm → Nhận xét → Lượt xem chỉ có icon (tên số liệu cho trình đọc màn hình và tooltip). Chỉ tác phẩm đang được publication owner cho đọc mới hiện số công khai; bài ẩn, “Chỉ mình tôi”, bị rút hay bị gỡ không lộ số. Số tổng công khai được vào read-model và cache công khai, trễ tối đa khoảng 5 phút so với Bàn viết (kỳ vọng, không phải SLA). Reader chưa hiện số. Không có danh sách người đã xem; không xếp hạng, sắp xếp hay lọc theo Lượt xem. **Cách hiện trên thẻ công khai (`VDR-WORK-VIEWS@r6`):** số rút gọn kiểu Việt, làm tròn xuống (dưới 1.000 viết đủ; 1.234 → “1,2 N”; từ 10.000 bỏ thập phân, 12.500 → “12 N”; từ 1.000.000 theo “Tr”), tên trợ năng và tooltip đọc số đầy đủ; số 0 không viết, giữ icon, trợ năng đọc “Chưa có …” (áp dụng cho cả Thấm, Nhận xét, Lượt xem trên thẻ); bài có `counted_since` vẫn hiện số, tooltip và tên trợ năng thêm “tính từ dd/mm/yyyy”. Bàn viết giữ số đầy đủ và “0” theo VIEW-12. Định dạng theo ngôn ngữ giao diện (Việt/English) để sau."
 
 [[section.requirement]]
 id = "VIEW-08"
@@ -129,7 +129,7 @@ limitations = "Mọi bảng khóa theo `WorkId`; revision chỉ là căn cứ gh
 requirement_id = "VIEW-07"
 implemented_scope = "`persistence-api` (#342) + `web` (#514)"
 issue_ownership = "#342, #514"
-limitations = "Chỉ `GET /api/v1/author/works` của phiên chủ; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. Số công khai trên thẻ Khám phá theo `VDR-WORK-VIEWS@r5`: `NOT_IMPLEMENTED`, chưa có API hay read-model công khai; chờ chốt Q1..Q5 của r5."
+limitations = "Chỉ `GET /api/v1/author/works` của phiên chủ; D-01 thứ tự Thấm → Nhận xét → Lượt xem; D-02 bỏ hẳn nút “Đọc” trên Bàn viết. Số công khai trên thẻ Khám phá và hồ sơ theo `VDR-WORK-VIEWS@r5`/`r6`: `NOT_IMPLEMENTED`, chưa có API hay read-model công khai."
 
 [[implementation]]
 requirement_id = "VIEW-08"
@@ -196,3 +196,9 @@ revision = "VDR-WORK-VIEWS@r5"
 payload_sha256 = "4da4d8b61562704087afd68b71dca210332d14d4e99f4dd57e019deb6796fb64"
 requirement_id = "VIEW-07"
 explanation = "Signoff 18/12/2026 mở số Lượt xem công khai trên thẻ Khám phá, chỉ cho tác phẩm đang được cho đọc; Reader, hồ sơ và xếp hạng không đổi. Q1..Q5 còn mở."
+
+[[decision_reading]]
+revision = "VDR-WORK-VIEWS@r6"
+payload_sha256 = "133ed35f080fdb762fdcf2ef8f70a5f526d5281b1ef8359ba015a37de074674d"
+requirement_id = "VIEW-07"
+explanation = "Signoff 18/12/2026 chốt cách hiện số công khai: rút gọn kiểu Việt làm tròn xuống, số 0 chỉ còn icon, “tính từ” trong tooltip, thêm thẻ hồ sơ, trễ tối đa khoảng 5 phút."

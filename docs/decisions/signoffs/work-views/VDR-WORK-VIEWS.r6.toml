@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-WORK-VIEWS"
+revision = 6
+sha256 = "133ed35f080fdb762fdcf2ef8f70a5f526d5281b1ef8359ba015a37de074674d"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-18"
+source = """
+Chủ sản phẩm duyệt trong phiên thiết kế Bàn viết và Khám phá ngày 18/12/2026 (nhánh docs/public-work-views). Câu hỏi: “Duyệt VDR-WORK-VIEWS@r6 (SHA 133ed35f…) để mình ghi signoff?”. Trả lời nguyên văn: “Duyệt r6”. Phạm vi: đúng revision r6, SHA-256 133ed35f080fdb762fdcf2ef8f70a5f526d5281b1ef8359ba015a37de074674d (Q1..Q5 của r5: số rút gọn kiểu Việt làm tròn xuống, bỏ thập phân từ 10.000; số 0 chỉ còn icon trên thẻ công khai; bài trước mốc có “tính từ” trong tooltip và tên trợ năng; thẻ hồ sơ hiện cùng luật, Reader chưa hiện; trễ tối đa khoảng 5 phút). Định dạng theo ngôn ngữ giao diện (Việt/English) để sau.
+"""
