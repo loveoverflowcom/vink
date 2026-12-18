@@ -58,17 +58,20 @@ Screen #author — /@handle
   khi rỗng dùng minh hoạ trang viết và chồng sách. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
 - **Bố cục.** Trên màn rộng, đặt Chỉnh hồ sơ và Cài đặt bên phải thông tin cá nhân.
   Đọc gần đây xem trước tối đa 15 trong 16 bài, chia trang 2, 3 hoặc 4 thẻ theo bề rộng.
-  Mỗi thẻ có nhan đề tối đa hai dòng. Cụm tác giả và thời gian cách nhan đề ít nhất
-  12 px ở Đọc gần đây và 8 px ở phần xem trước Đã lưu khi cỡ chữ là 100%.
+  Mỗi thẻ có nhan đề tối đa hai dòng. Thẻ Đọc gần đây mở đầu bằng “Đã đọc” và thời gian
+  tương đối màu `primary`, rồi nhan đề, cuối thẻ là bút danh. Thẻ xem trước Đã lưu có
+  nhan đề, rồi bút danh và thời gian đăng (`published_at`, như Reader) cùng hàng, ngăn
+  bằng dấu chấm giữa; không hiện thời điểm lưu. Cụm tác giả cách nhan đề khoảng 4–6 px.
   Bút danh dùng chữ sans màu `on-surface`, thời gian dùng `on-surface-variant`.
-  Khi cụm rộng từ 11 rem, đặt bút danh một dòng và thời gian tương đối cùng hàng,
-  ngăn bằng dấu chấm giữa. Rút gọn tên dài bằng dấu ba chấm và giữ tên đầy đủ trong
-  liên kết. Khi hẹp hơn, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.
+  Rút gọn tên dài bằng dấu ba chấm và giữ tên đầy đủ trong liên kết. Khi cụm hẹp hơn
+  11 rem, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.
   Chỉ khi tràn mới hiện nút Trước và Sau không viền. Bấm nút hoặc vuốt để chuyển trang.
   Không tự chạy, không có Xem tất cả ở Đọc gần đây. Đã lưu là danh sách
   dọc ngay dưới, có lối Xem tất cả khi có bài. Không hiển thị tổng. Mỗi bài có một liên kết
   chính với tên truy cập đầy đủ. Tách Bỏ lưu khỏi liên kết bài trên màn đầy đủ.
-- **Tiêu đề và trạng thái trống (#1152).** Hai H2 Đọc gần đây và Đã lưu dùng cỡ tương đối
+- **Tiêu đề và trạng thái trống (#1152).** Hai H2 có icon đầu (đồng hồ lịch sử, dấu trang)
+  màu `primary` và chữ `on-primary-container`, để khác chữ thường mà không giống liên kết
+  Xem tất cả. Hai H2 Đọc gần đây và Đã lưu dùng cỡ tương đối
   với cỡ chữ người đọc chọn: 16 px dưới 760 px và 17 px từ 760 px ở cỡ mặc định, gọn hơn
   bản đề xuất 18–20 px. Giữ H2, focus trả về, Xem tất cả và nút cuộn. Chỉ khi đọc thành công
   mà rỗng, mục mới hiện một SVG nét đơn sắc 40 px (sách có đồng hồ hoặc sổ có dấu trang), ẩn với
@@ -101,6 +104,10 @@ Screen #author — /@handle
 ### Liên kết Đã lưu
 
 Tài khoản và thao tác “Mở Đã lưu” của Reader dẫn thẳng tới danh sách của phiên hiện tại.
+Nút quay lại của màn Đã lưu trả về đúng trang đã mở nó. Mở từ trang ngoài Tài khoản
+(như “Mở Đã lưu” trên Reader) thì nút mang tên trang đó, ví dụ “Tác phẩm”, và lùi một
+bước lịch sử thay vì đẩy thêm Tài khoản. Trang gốc được ghi vào chính mục lịch sử nên
+Back/Forward về sau vẫn đúng. Mở từ Tài khoản hoặc mở trực tiếp URL thì vẫn về Tài khoản.
 Sửa [lời mời đăng nhập của Reader](../../../apps/vink-web/src/pages/discussion/auth.rs) thành
 “Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.” Sau đăng nhập, trả focus để người
 đọc tự bấm Lưu. Dùng lại [hợp đồng Lưu bài](../../../services/vink-app/contracts/http/v1/saved-works.md).

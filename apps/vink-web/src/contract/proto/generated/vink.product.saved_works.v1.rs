@@ -23,6 +23,9 @@ pub struct ReadableSavedWork {
     pub form: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "6")]
     pub author: ::core::option::Option<super::super::common::v1::AuthorProjection>,
+    /// The served publication's time, the date the Reader shows. Absent from an older App.
+    #[prost(string, optional, tag = "7")]
+    pub published_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// A saved work that is no longer readable, without metadata.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]

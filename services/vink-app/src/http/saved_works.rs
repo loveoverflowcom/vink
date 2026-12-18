@@ -64,6 +64,8 @@ enum Item {
         saved_at: OffsetDateTime,
         title: String,
         form: Option<String>,
+        #[serde(with = "time::serde::rfc3339")]
+        published_at: OffsetDateTime,
         author: AuthorProjection,
     },
     Hidden {
@@ -85,6 +87,7 @@ impl From<ListItem> for Item {
                 saved_at,
                 title,
                 form,
+                published_at,
                 author,
             } => Self::Readable {
                 work_id,
@@ -92,6 +95,7 @@ impl From<ListItem> for Item {
                 saved_at,
                 title,
                 form,
+                published_at,
                 author: AuthorProjection::from(&author),
             },
             ListItem::Hidden {
@@ -142,6 +146,7 @@ impl ToProto for Page {
                             saved_at,
                             title,
                             form,
+                            published_at,
                             author,
                         } => Kind::Readable(saved_works_pb::ReadableSavedWork {
                             work_id: work_id.to_string(),
@@ -149,6 +154,7 @@ impl ToProto for Page {
                             saved_at_rfc3339: super::proto::rfc3339(*saved_at),
                             title: title.clone(),
                             form: form.clone(),
+                            published_at_rfc3339: Some(super::proto::rfc3339(*published_at)),
                             author: Some(common_pb::AuthorProjection::from(author)),
                         }),
                         Item::Hidden {
@@ -466,6 +472,7 @@ mod tests {
                     title: "Mưa trên phố cũ".into(),
                     form: Some("Thơ".into()),
                     saved_at: datetime!(2026-11-25 08:00 UTC),
+                    published_at: datetime!(2026-11-20 07:30 UTC),
                     author: AuthorAttribution::project(
                         "Nhật Ánh".into(),
                         Some("ngay-nang".into()),

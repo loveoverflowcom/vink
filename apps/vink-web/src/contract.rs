@@ -950,6 +950,9 @@ pub enum SavedWorkRow {
         saved_at: String,
         title: String,
         form: Option<String>,
+        /// The served publication's time; absent from an App older than this field.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        published_at: Option<String>,
         author: AuthorProjection,
     },
     Hidden {
@@ -1566,6 +1569,8 @@ mod tests {
         let page: SavedWorksPage = round_trip("saved-works.page.json");
         assert_eq!(page.items.len(), 3);
         assert!(matches!(page.items[1], SavedWorkRow::Hidden { .. }));
+        assert!(matches!(&page.items[0],
+            SavedWorkRow::Readable { published_at: Some(at), .. } if at == "2026-11-20T07:30:00Z"));
         let feed: FeedResponse = round_trip("following-feed.page.json");
         assert!(matches!(
             feed,

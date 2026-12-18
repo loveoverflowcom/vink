@@ -22,6 +22,8 @@ message ReadableSavedWork {
   string title = 4;
   optional string form = 5;
   vink.product.common.v1.AuthorProjection author = 6;
+  // The served publication's time, the date the Reader shows. Absent from an older App.
+  optional string published_at_rfc3339 = 7;
 }
 
 // A saved work that is no longer readable, without metadata.

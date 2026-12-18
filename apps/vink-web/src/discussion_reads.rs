@@ -384,7 +384,11 @@ mod tests {
             })
             .collect();
         s.apply_list(&t, page, false);
-        assert_eq!(s.private_ids(), ["own-1", "own-0"], "rejected before pending");
+        assert_eq!(
+            s.private_ids(),
+            ["own-1", "own-0"],
+            "rejected before pending"
+        );
         assert_eq!(s.summary(), "1 chờ duyệt · 1 bị từ chối");
         s.comments.get_mut("own-0").unwrap().status = CommentStatus::Approved;
         assert_eq!(s.private_ids(), ["own-1"]);

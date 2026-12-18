@@ -532,7 +532,8 @@ fn saved_works_match_the_provider() {
     let state: SavedWorkState = twin("saved-work.state");
     assert!(state.saved);
     let page: SavedWorksPage = twin("saved-works.page");
-    assert!(matches!(page.items[0], SavedWorkRow::Readable { .. }));
+    assert!(matches!(&page.items[0],
+        SavedWorkRow::Readable { published_at: Some(at), .. } if at == "2026-11-20T07:30:00Z"));
     for (stem, status) in [
         ("error.saved-work-conflict", 409),
         ("error.saved-works-limit", 409),
