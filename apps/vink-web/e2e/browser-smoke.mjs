@@ -3704,6 +3704,54 @@ async function draftR6Hierarchy(page) {
   await page.eval(`document.documentElement.style.fontSize=''`); await gate.disable();
 }
 
+async function draftReadLayout(page) {
+  await page.waitFor(`document.querySelector('#draft-read-meta time')?.textContent === 'Vừa xong'`, '#1171 fresh draft uses social time');
+  check(await page.eval(`(() => {
+    const root = document.querySelector('#draft-read');
+    const time = root.querySelector('#draft-read-meta time');
+    return !root.querySelector('#draft-read-banner, .vk-submitted-banner, a a, a button, button a')
+      && !/Chưa có bản công khai|Chỉ bạn xem được trang này/.test(root.textContent)
+      && root.querySelector('#draft-read-header h1')?.textContent === 'Bản nháp mới'
+      && root.querySelector('#draft-read-empty')?.textContent === 'Bản nháp chưa có nội dung.'
+      && root.querySelector('#draft-read-bar #draft-read-edit')?.ariaLabel === 'Sửa Bản nháp mới'
+      && root.querySelector('#draft-read-meta svg[aria-hidden=true]')
+      && root.querySelector('#draft-read-meta > span:first-child').textContent === 'Chỉ mình tôi'
+      && root.querySelector('#draft-read-meta > span:last-child').textContent.startsWith('· Cập nhật ')
+      && time.dateTime && time.title;
+  })()`), '#1171 private metadata, exact time and empty state replace the draft banner');
+  const previous = await page.eval('({ theme: document.documentElement.dataset.theme ?? null, size: document.documentElement.style.fontSize })');
+  for (const theme of ['light', 'dark']) {
+    for (const width of [320, 390, 834, 1440]) {
+      await page.viewport(width);
+      for (const scale of [100, 200]) {
+        await page.eval(`document.documentElement.dataset.theme = '${theme}'; document.documentElement.style.fontSize = '${scale}%';`);
+        await page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+        check(await page.eval(`(() => {
+          const back = document.querySelector('#draft-read-back'), edit = document.querySelector('#draft-read-edit');
+          const a = back.getBoundingClientRect(), b = edit.getBoundingClientRect();
+          return document.documentElement.scrollWidth <= innerWidth + 1 && a.left >= 0 && b.right <= innerWidth + 1
+            && Math.min(a.height, a.width, b.height, b.width) >= 44 && a.right <= b.left
+            && Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1
+            && back.innerText.includes('Bàn viết') && edit.scrollWidth <= edit.clientWidth + 1;
+        })()`), `#1171 visible actions in one row at ${width}/${scale}% ${theme}`);
+        await page.capture(`draft-read-${width}-${scale}-${theme}`, {
+          requestedScene: { width, height: 900, scale, theme },
+          requiredTargets: ['#draft-read-back', '#draft-read-edit', '#draft-read-meta'],
+        });
+      }
+    }
+  }
+  await page.eval(`(() => {
+    const { theme, size } = ${JSON.stringify(previous)}, root = document.documentElement;
+    if (theme === null) delete root.dataset.theme; else root.dataset.theme = theme;
+    root.style.fontSize = size;
+  })()`);
+  await page.viewport(390, 844);
+  await page.eval("document.querySelector('#draft-read-back').focus()");
+  await page.key('Tab');
+  check(await page.eval("document.activeElement.id === 'draft-read-edit'"), '#1171 Tab goes from Bàn viết to Sửa');
+}
+
 async function draftDashboard(page) {
   console.log('private dashboard: explicit list fixtures, search, states and non-idempotent creation:');
   const gate = new DraftGate(page);
@@ -4198,6 +4246,7 @@ async function draftDashboard(page) {
   // #1153 AC-04/05: the row reads the real private draft first; Sửa opens the same draft.
   await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content') && document.querySelector('#draft-read-edit')?.getAttribute('href') === '/desk/${created[0]}'`, '#1153 row opens the real draft read-only');
   check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true], #publication') && !document.querySelector('#work-endorsement, #discussion') && document.activeElement?.closest('#draft-read-content') === null && document.querySelector('meta[name=robots]')?.content.includes('noindex')`), '#1153 the draft view has no editor, public feedback or focused field');
+  await draftReadLayout(page);
   await page.click('#draft-read-edit');
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'Sửa opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
@@ -4220,6 +4269,14 @@ async function draftDashboard(page) {
   check(rowAX.some(node => node.role?.value === 'link' && node.name?.value.includes(renamed)), 'recent row accessibility name retains the complete title');
   await page.key('Enter');
   await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content h1, #draft-read-content')?.textContent.includes(${JSON.stringify(renamed)})`, 'keyboard opens the same real row to read');
+  check(await page.eval(`document.querySelectorAll('#draft-read-content h1').length === 1
+    && !document.querySelector('#draft-read-header h1, #draft-read-empty')
+    && !!document.querySelector('#draft-read-header #draft-read-meta')
+    && !document.title.includes(${JSON.stringify(renamed)})`), '#1171 Markdown title stays in the body once and out of the page title');
+  const draftFrame = await fetch(args.base + '/desk/' + created[0] + '/read');
+  check(draftFrame.ok && draftFrame.headers.get('cache-control')?.includes('no-store')
+    && !(await draftFrame.text()).includes(renamed), '#1171 private SSR frame excludes the draft title and is never stored');
+  await page.capture('draft-read-markdown', { requiredTargets: ['#draft-read-meta', '#draft-read-content h1'] });
   await page.click('#draft-read-back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return to the same recent row');
   const point = await page.eval(`(() => {
