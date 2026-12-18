@@ -6741,10 +6741,12 @@ async function discussionReadingAndWrites(page) {
   check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'open' && !document.querySelector('#comments-mode .vk-discussion-mode__status, .vk-discussion-mode__dot')")
     && await matchesAXButton(page, modeAction, { name: 'Tắt bình luận' }),
     '#560 open policy exposes the close action without a disclosure state');
-  const text = 'D2T-03 [Mẫu] Đọc khổ thơ\n\n  Tiếng Việt 👩‍💻 🌧️';
+  const prefix = 'D2T-03 [Mẫu] Đọc khổ thơ\n\n  Tiếng Việt 👩‍💻 🌧️ mùa ';
+  const text = prefix + 'hạ';
   const newer = ' Chữ mới sau khi gửi.';
   await page.eval(`window.discussionComposerNode = document.querySelector('#root-composer')`);
-  await page.typeAtEnd('#root-composer', text);
+  await page.typeAtEnd('#root-composer', prefix);
+  await page.send('Input.imeSetComposition', { text: 'hạ', selectionStart: 2, selectionEnd: 2 });
   const held = [];
   const waitHeld = async count => {
     const deadline = Date.now() + 10_000;

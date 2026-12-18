@@ -2381,6 +2381,11 @@ fn commit_composition_then(
             .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok());
         let scope = controller.with_untracked(|c| c.scope.clone());
         let Some(field) = field else { return };
+        // A timer runs outside the click handler's Leptos owner. Restore the reader
+        // context before submit looks up Session and starts its scoped transport.
+        let Some(owner) = use_context::<TransportOwner>() else {
+            return;
+        };
         if field.blur().is_err() {
             return;
         }
@@ -2394,8 +2399,11 @@ fn commit_composition_then(
                 {
                     return;
                 }
+                let Some(owner) = owner.0.upgrade() else {
+                    return;
+                };
                 controller.update(|c| c.commit_composition(&key));
-                then();
+                owner.with(then);
                 let idle = document()
                     .active_element()
                     .is_none_or(|active| document().body().is_some_and(|body| *body == active));
