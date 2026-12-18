@@ -49,11 +49,12 @@ impl OwnState {
                 CommentStatus::Removed | CommentStatus::Approved => {}
             }
         }
+        // The section title itself (owner choice 18/12/2026): counts only, no “Nhận xét của bạn”.
         match (pending, rejected) {
             (0, 0) => String::new(),
-            (n, 0) => format!(" ({n} chờ duyệt)"),
-            (0, n) => format!(" ({n} không được duyệt)"),
-            (n, m) => format!(" ({n} chờ duyệt · {m} không được duyệt)"),
+            (n, 0) => format!("{n} chờ duyệt"),
+            (0, n) => format!("{n} bị từ chối"),
+            (n, m) => format!("{n} chờ duyệt · {m} bị từ chối"),
         }
     }
 
@@ -211,16 +212,25 @@ impl OwnState {
         }
         confirmed
     }
-    /// Listing order first, then items only known from an exact ACK lookup.
+    /// Rejected first — the only items asking something of the writer — then pending; within
+    /// each, listing order, then items only known from an exact ACK lookup.
     /// Approved comments belong only to the public timeline, even when off page.
     pub fn private_ids(&self) -> Vec<String> {
         let listed: BTreeSet<_> = self.listed.iter().collect();
-        self.listed
+        let mut ids: Vec<String> = self
+            .listed
             .iter()
             .chain(self.comments.keys().filter(|id| !listed.contains(id)))
             .filter(|id| self.comments.get(*id).is_some_and(is_private))
             .cloned()
-            .collect()
+            .collect();
+        // Stable: only the status partition changes the provider's order.
+        ids.sort_by_key(|id| {
+            self.comments
+                .get(id)
+                .is_none_or(|c| c.status != CommentStatus::Rejected)
+        });
+        ids
     }
 }
 
@@ -374,11 +384,11 @@ mod tests {
             })
             .collect();
         s.apply_list(&t, page, false);
-        assert_eq!(s.private_ids(), ["own-0", "own-1"]);
-        assert_eq!(s.summary(), " (1 chờ duyệt · 1 không được duyệt)");
+        assert_eq!(s.private_ids(), ["own-1", "own-0"], "rejected before pending");
+        assert_eq!(s.summary(), "1 chờ duyệt · 1 bị từ chối");
         s.comments.get_mut("own-0").unwrap().status = CommentStatus::Approved;
         assert_eq!(s.private_ids(), ["own-1"]);
-        assert_eq!(s.summary(), " (1 không được duyệt)");
+        assert_eq!(s.summary(), "1 bị từ chối");
         s.comments.get_mut("own-1").unwrap().status = CommentStatus::Removed;
         assert!(!s.has_private_items());
         assert_eq!(s.summary(), "");
