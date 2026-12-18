@@ -3822,6 +3822,9 @@ async function draftDashboard(page) {
       const heading = document.querySelector('#heading').getBoundingClientRect();
       const standard = ${scale} === 100;
       const searchStyle = getComputedStyle(search);
+      const shell = search.querySelector('.vk-ui-search__shell');
+      const fill = getComputedStyle(shell).backgroundColor;
+      const narrowTools = ${width} <= 390;
       const createStyle = getComputedStyle(create);
       const title = document.querySelector('#desk-title').getBoundingClientRect();
       const lock = document.querySelector('.vk-desk-heading__privacy').getBoundingClientRect();
@@ -3830,6 +3833,12 @@ async function draftDashboard(page) {
       return [searchBox, ctaBox, sortBox, statusBox].every(box => box.width >= 48 && box.height >= 48 && box.left >= 0 && box.right <= innerWidth) &&
         createBox.left >= 0 && createBox.right <= innerWidth && Math.abs(createBox.left - heading.left) < 1 &&
         searchStyle.boxShadow === 'none' &&
+        [shell, sort, statusFilter].every(el => Math.abs(el.getBoundingClientRect().height - 48) <= 1 &&
+          getComputedStyle(el).backgroundColor === fill) &&
+        Math.abs(searchBox.left - createBox.left) < 1 &&
+        (${width} < 834 || aligned(statusBox) && aligned(sortBox)) &&
+        (!narrowTools || Math.abs(searchBox.right - createBox.right) < 1 && statusBox.top >= searchBox.bottom &&
+          Math.abs(sortBox.right - createBox.right) < 1 && (!standard || Math.abs(statusBox.top - sortBox.top) < 1)) &&
         create.querySelector('.vk-desk-prompt__cta-label')?.textContent === 'Viết' &&
         create.querySelector('[data-testid=desk-prompt-text]')?.textContent === ${JSON.stringify(deskVisitPrompt)} &&
         !!cta.querySelector('[data-icon=edit]') && !create.querySelector('[data-icon=add]') &&
@@ -3844,7 +3853,6 @@ async function draftDashboard(page) {
         searchBox.top >= createBox.bottom + 12 && searchBox.left >= createBox.left - 1 &&
         (!standard || [searchBox, ctaBox, sortBox, statusBox].every(box => Math.abs(box.height - 48) <= 1) &&
           (${width} < 834 || createBox.height >= 72) &&
-          (${width} < 834 || aligned(statusBox) && aligned(sortBox) && Math.abs(searchBox.left - createBox.left) < 1) &&
           createBox.top >= heading.bottom - 1 && sortBox.top >= createBox.bottom + 12);
     })()`), `Desk ${theme} ${width}/${scale}: prompt bar above one tool row that starts with search`);
     check(await page.eval(DIRECT_WRITE), `#1010 Desk ${theme} ${width}/${scale}: direct write action`);
@@ -3984,6 +3992,26 @@ async function draftDashboard(page) {
     'clear the applied filter');
   check(gate.requests.length === filteredReads + 1 && !new URL(gate.requests.at(-1)).searchParams.get('q'),
     '#531 editing issues no reads, clear issues one unfiltered read');
+  await search('mưa');
+  await page.waitFor(`document.querySelector('#draft-scope').textContent.trim() === 'Hiển thị 1 tác phẩm'`,
+    'one Vietnamese title matches mưa');
+  for (const width of [1440, 390]) {
+    await page.viewport(width);
+    check(await page.eval(`(() => {
+      const tools = document.querySelector('#draft-tools'), filter = document.querySelector('#draft-filter');
+      const count = document.querySelector('#draft-scope');
+      return filter.textContent.includes('Đang lọc theo “mưa”') &&
+        filter.querySelector('#clear-draft-filter').textContent.trim() === 'Bỏ lọc tên' &&
+        filter.getBoundingClientRect().top >= tools.getBoundingClientRect().bottom &&
+        filter.nextElementSibling === count && count.checkVisibility() &&
+        count.getBoundingClientRect().bottom >= filter.getBoundingClientRect().top &&
+        document.documentElement.scrollWidth <= innerWidth;
+    })()`), `#1173 filter and count below the tools at ${width}px`);
+    await page.capture(`desk-mua-${width}`, {
+      scenario: 'desk-search-tools-row', requiredTargets: ['#draft-search', '#draft-filter', '#draft-scope'],
+    });
+  }
+  await page.viewport(1440);
   await search('ĐƯỜNG VỀ CÓ NẮNG'.normalize('NFD'));
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 1`, 'combining accented results');
   await search('không có tên này');
@@ -4090,6 +4118,15 @@ async function draftDashboard(page) {
   check(gate.postCount === latePosts && await page.eval(`location.pathname==='/desk' && !document.querySelector('#draft-results, #create-draft')`), 'F-17 a late create acknowledgement cannot restore or navigate a denied session');
   gate.holdGets = true;
   gate.list = { body: { drafts: [] } };
+  await page.reload();
+  const typedEmpty = await gate.next('gets');
+  await page.typeAtEnd('#draft-search', ' ');
+  await gate.answerGet(typedEmpty);
+  await page.waitFor(`document.querySelector('[data-testid=draft-empty]') && document.activeElement.id === 'draft-search'`,
+    '#1173 whitespace is still editable before submission');
+  await page.key('Backspace');
+  await page.waitFor(`document.querySelector('#draft-tools').hidden && document.activeElement.id === 'desk-title'`,
+    '#1173 native deletion of the last character returns focus to the heading');
   await page.reload();
   const initialEmpty = await gate.next('gets');
   await page.typeAtEnd('#draft-search', 'duong ve');

@@ -312,7 +312,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
     await page.waitFor(`document.querySelector('.vk-desk-loading__placeholder:not([hidden]) .vk-ui-skeleton')`, '#411 a held read shows the UIS-03 skeleton');
     await page.capture('desk-loading-held-390', {scenario:'#411-initial-load',target:'.vk-desk-loading',boundary:'intercepted-private-summary-transport'});
     check(network.length === 0 && await page.eval(`!document.querySelector('[data-testid=draft-empty], [data-testid=draft-no-results], #create-draft')`), '#259 loading requests no artwork and claims no empty corpus');
-    await watchNodes(page, 'searchRemoved', '#draft-search', 'removedNodes', '#heading');
+    await watchNodes(page, 'searchRemoved', '#draft-search', 'removedNodes');
     await page.eval(`window.__emptySearch=document.querySelector('#draft-search'); window.__emptySearch.focus(); window.__emptySearch.value='không khớp'; window.__emptySearch.dispatchEvent(new InputEvent('input',{bubbles:true})); window.__emptySearch.setSelectionRange(2,5)`);
     gate.holdGets = false;
     await gate.answerGet(initial);
@@ -488,6 +488,9 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       check(await page.eval(`document.querySelector('[data-testid=draft-empty]') && document.querySelector('#draft-search').checkVisibility() &&
         document.activeElement === window.__emptySearch`), '#1014 an empty response cannot close search during composition');
       await page.eval(`window.__emptySearch.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))`);
+      await page.waitFor(`document.querySelector('#draft-tools').hidden &&
+        document.activeElement.id === 'desk-title' && document.querySelector('#draft-search') === window.__emptySearch`,
+        '#1173 cancelling empty composition returns focus to the heading without replacing search');
       await refresh({drafts:[]});
       await gate.disable();
       let corrupt = 0;

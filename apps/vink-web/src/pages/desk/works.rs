@@ -44,7 +44,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let access_error = Memo::new(move |_| list.with(|s| s.access_error.clone()));
     // Typed or composing text keeps the tools (and the focused input) on an empty library.
     let show_tools = Signal::derive(move || {
-        !first_use.get() || composing.get() || query.with(|text| !text.trim().is_empty())
+        !first_use.get() || composing.get() || query.with(|text| !text.is_empty())
     });
     let focus_search_or_heading = move || {
         #[cfg(feature = "browser")]
@@ -307,8 +307,19 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     value=query variant=SearchVariant::Bar
                     help="Theo tên bản thảo; gồm cả tác phẩm đã đăng" on_clear=clear
                     on_input=move |input: vink_ui::TextInput| {
-                        composing.set(input.composing);
+                        // Deleting the last character or cancelling composition can hide
+                        // the tools without a read. Capture focus before changing visibility.
+                        #[cfg(feature = "browser")]
+                        let focused = (!input.composing && input.value.is_empty())
+                            .then(|| document().active_element())
+                            .flatten()
+                            .filter(|el| el.id() == "draft-search");
                         query.set(input.value);
+                        composing.set(input.composing);
+                        #[cfg(feature = "browser")]
+                        if let Some(tool) = focused.filter(|_| !show_tools.get_untracked()) {
+                            recover_hidden_tool_focus(tool, show_tools);
+                        }
                     } />
             </form>
         }
@@ -461,7 +472,7 @@ fn AuthorWorkListView(
                 <CreateDraftControls creation can_create create prompt session />
             </Show>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-vk-2 ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
+                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
                     {search.run()}
                     <Select id="draft-status" label="Trạng thái" required=true variant=SelectVariant::Inset16
                         options=StatusFilter::OPTIONS.into_iter().map(|item| ChoiceOption::new(item.value, item.label)).collect()

@@ -98,7 +98,7 @@ Tham chiếu là hướng bố cục đã chọn trong #521. LayoutSpec R4.3 gi�
   thành viên đăng xuất hoặc hết phiên đã xác nhận, các hàng riêng tư bị gỡ ngay rồi trang về Tất cả.
   Trong lúc Session kiểm lại phiên của thành viên, vùng giữ H2 Đang theo dõi và “Đang kiểm tra
   phiên…”, không hàng nào. H2 của vùng vẫn làm nhãn và đích focus khi quay từ Reader.
-- Theo [#522](https://github.com/loveoverflowcom/vink/issues/522), nút mở tìm ở Khám phá và Bàn viết
+- Theo [#522](https://github.com/loveoverflowcom/vink/issues/522), nút mở tìm ở Khám phá
   dùng `IconButton` Standard. Khi nghỉ, icon nằm trực tiếp trên nền cha. Khám phá giữ vùng bấm
   56 px trên desktop và 48 px trên mobile. Nút quay lại và xóa chữ dùng nền của ô tìm đang mở.
   Giữ mặt nền ô nhập và các trạng thái hover, pressed, focus-visible,
@@ -136,7 +136,9 @@ có tên.
 **Tìm trong kho riêng (hướng B, thay dock #531).** Header chỉ giữ H1, khóa và “Bộ sưu tập”; không có
 nút mở hay đóng ô tìm. `#draft-search` là công cụ đầu của `#draft-tools`, đứng trước
 [Trạng thái và Sắp xếp](../domains/writing/desk-pagination-design.md), dưới thanh gợi mở. Ô giãn chiếm phần còn lại
-của hàng (cơ sở 12rem); khi hẹp hoặc tăng cỡ chữ, ô giữ cả một hàng và hai Select xuống hàng sau, căn cuối.
+của hàng (cơ sở 12rem, tối đa 216 px cho phần cơ sở). Ở 834 và 1440 px, ba công cụ mặc định cùng hàng.
+Ở 320 và 390 px, ô tìm chiếm trọn hàng đầu. Hai Select căn cuối ở hàng sau và có thể
+tách dòng khi phóng chữ để giữ nguyên nhãn.
 Dưới hàng công cụ là dòng trạng thái: “Đang lọc theo …” kèm “Bỏ lọc tên”, rồi số kết quả.
 Ô dùng cùng pill tonal với hai Select: cao 48 px, bán kính `radius.full`, nền `surface-container-low`.
 Focus vẽ viền 2 px quanh cả pill (shell dùng chung của SearchField), viền hệ thống khi forced colors.
@@ -261,7 +263,7 @@ Region #drafts — Tác phẩm của bạn
 | --- | --- | --- |
 | Bàn viết | Đổi phiên/401/403, lỗi trước và sau khi tải, lần tạo mất phản hồi, cursor hết hiệu lực, clear/retry làm gì với focus và query | #408/#411, cùng [registry tác giả](../domains/writing/author-feedback-implementation.md) |
 | Khám phá | SSR `/?q=…` ở Tất cả rồi đóng bằng nút/Esc, Back khỏi Reader, chỉ một bộ link có trong Tab/AX, logo + hai nút một hàng ở 320/390 px tại 100%/150%, GET filter và cursor lỗi | #404/#406 và phần còn lại #427 |
-| Header Bàn viết và nút mở tìm | #522 kiểm rect, nền khi nghỉ, tên truy cập và focus ở Desk/Khám phá. Hai theme, 320/390/834/1440, 100%/150% và stress 200% riêng | [#522](https://github.com/loveoverflowcom/vink/issues/522) |
+| Ô tìm Bàn viết và nút mở tìm Khám phá | Kiểm vị trí theo §5.1, nền khi nghỉ, tên truy cập và focus. Hai theme, 320/390/834/1440, 100%/150% và stress 200% riêng | [#522](https://github.com/loveoverflowcom/vink/issues/522) |
 | Shell/cỡ chữ | 320/390/834/1440, cả hai theme, 100/150 theo #413 và stress 200 riêng. Kiểm keyboard, focus và AX đúng bề mặt | #403/#413/#427 |
 
 Ghi kết quả Functional, Geometry, Visual, Accessibility–Responsive và Interaction theo từng
