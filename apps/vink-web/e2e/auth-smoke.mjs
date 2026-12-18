@@ -591,7 +591,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.waitStatus('unsaved');
   const desk = await openPage();
   const gate = new ListGate(desk);
-  await desk.goto(`${base}/desk`);
+  await desk.goto(`${base}/desk?tab=drafts`);
   await desk.waitFor(`${q('[data-testid=draft-row]')} && document.body.textContent.includes(${JSON.stringify(TITLE_A)})`, "A's desk in a third tab");
   await gate.enable();
   await wakeDesk(desk);

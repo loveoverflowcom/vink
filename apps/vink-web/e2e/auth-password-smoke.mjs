@@ -171,7 +171,8 @@ async function expiredDesk(page, {base, check, openPage}) {
     await chooseAppearance(desk, 'theme', 'dark');
     await desk.waitFor("document.documentElement.dataset.theme === 'dark'", 'active Desk fixture saves a member theme');
     const reads = captureRequest(desk, 'GET', '/api/v1/author/works');
-    await desk.goto(base+'/desk');
+    // VDR-DESK-TABS@r1: a never-public draft lists under “Bản nháp”.
+    await desk.goto(base+'/desk?tab=drafts');
     await desk.waitFor(q('[data-testid=draft-row]'), '#308 active scope loads its own draft');
     await desk.waitFor("document.documentElement.dataset.theme === 'dark'", 'the scoped member theme reaches Desk');
     check(reads.count()===1, '#308 active scope starts exactly one initial read');
@@ -197,7 +198,7 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   const rows = (title) => `[...document.querySelectorAll('[data-testid=draft-row]')].some(row =>
     row.textContent.includes(${JSON.stringify(title)}))`;
   const only = (shown, hidden) => `${rows(shown)} && !${rows(hidden)}`;
-  await page.goto(base + '/desk');
+  await page.goto(base + '/desk?tab=drafts');
   await page.waitFor(rows(titleA), 'A’s own list after a document load');
   const chain = await page.eval(`performance.getEntriesByType('resource')
     .map(r => ({path: new URL(r.name).pathname, start: r.startTime, end: r.responseEnd}))
@@ -220,7 +221,7 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   const bCookie = (await cookies(other, base))[sessionCookie];
   const tab = await openPage();
   try {
-    await tab.goto(base + '/desk');
+    await tab.goto(base + '/desk?tab=drafts');
     await tab.waitFor(rows(titleA), 'same-profile second tab lists A’s works');
     const late = await holdAnswer(tab, 'GET', '/api/v1/auth/session');
     await tab.eval("window.dispatchEvent(new Event('focus'))");
@@ -2257,8 +2258,11 @@ export async function standalone(page, {args, check, openPage}) {
   await chooseAudience(page, 'public');
   await page.waitFor(q('#publication-primary'), 'request review of the saved revision');
   await page.eval("document.querySelector('#publication-primary').click()");
-  // #1153: an acknowledged submission returns to Bàn viết, where the row shows it waiting.
-  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#draft-row-${id} .vk-author-work__status')?.innerText.includes('chờ duyệt')`, 'pending review');
+  // #1153: an acknowledged submission returns to Bàn viết. The editor was reloaded, so the
+  // return opens the default tab; a never-public work waiting for review lists under “Bản nháp”.
+  await page.waitFor(`location.pathname === '/desk' && ${q('#desk-tab-drafts')}`, 'submission returns to Bàn viết');
+  await page.click('#desk-tab-drafts');
+  await page.waitFor(`document.querySelector('#draft-row-${id} .vk-author-work__status')?.innerText.includes('chờ duyệt')`, 'pending review');
   const publication = await read(page, '/api/v1/works/' + id + '/publication/state');
   check(publication.data?.revisions.length === 1 && publication.data.revisions[0].moderation === 'pending' && publication.data.intent?.revision_id === publication.data.revisions[0].revision_id && !publication.data.pointer,
     'author submission records one pending revision without publishing it');

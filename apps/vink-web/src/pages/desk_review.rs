@@ -119,6 +119,9 @@ fn trigger_id(work_id: &str) -> String {
 pub(super) fn ReviewTrigger(
     work_id: String,
     title: Signal<String>,
+    /// VDR-DESK-TABS@r1: the icon-only shield says what is waiting in its name and tooltip.
+    #[prop(optional, into)]
+    review: Signal<crate::ui::patterns::AuthorWorkReview>,
     open: Callback<ReviewTarget>,
     review_pointer: RwSignal<Option<bool>>,
 ) -> impl IntoView {
@@ -147,10 +150,19 @@ pub(super) fn ReviewTrigger(
                 variant=ButtonVariant::Text
                 leading=IconName::VerifiedUserOutline
                 has_popup="dialog"
-                accessible_label=Signal::derive(move || format!("Xem kiểm duyệt của {}", title.get()))
+                accessible_label=Signal::derive(move || {
+                    use crate::ui::patterns::AuthorWorkReview;
+                    let state = match review.get() {
+                        AuthorWorkReview::Quiet => "",
+                        AuthorWorkReview::Waiting => ": có bản đang chờ",
+                        AuthorWorkReview::Rejected => ": có bản không được duyệt",
+                    };
+                    format!("Xem kiểm duyệt của {}{state}", title.get())
+                })
                 on_press=Callback::new(move |()| open.run(target.get_value()))
+                attr:title=move || review.get().label()
             >
-                "Xem kiểm duyệt"
+                <span class="vk-ui-visually-hidden">"Xem kiểm duyệt"</span>
             </Button>
         </div>
     }
@@ -176,7 +188,7 @@ pub(super) fn ExactDeskDecision(session: Session) -> impl IntoView {
     });
     view! {
         <section class="vk-notif-page vk-notif-decision" aria-label="Kết quả kiểm duyệt">
-            <vink_ui::BackLink attr:id="desk-decision-back" href=crate::routes::DESK_PATH label="Bàn viết" />
+            <vink_ui::BackLink attr:id="desk-decision-back" href=crate::pages::DeskReturn::current().href() label="Bàn viết" />
             <For each=move || session.profile_scope.get().zip(target.with(exact_target)) key=Clone::clone
                 children=move |(scope, target)| view! { <ReviewDetails target session scope /> } />
             <Show when=move || session.profile_scope.with(Option::is_none)>
@@ -208,6 +220,8 @@ pub(super) fn DeskReview(
     let close = Callback::new({
         #[cfg(feature = "browser")]
         let navigate = leptos_router::hooks::use_navigate();
+        #[cfg(feature = "browser")]
+        let desk_return = crate::pages::DeskReturn::current();
         move |()| {
             #[cfg(feature = "browser")]
             {
@@ -225,7 +239,7 @@ pub(super) fn DeskReview(
                     closing.set_value(false);
                 }
                 navigate(
-                    crate::routes::DESK_PATH,
+                    &desk_return.href(),
                     leptos_router::NavigateOptions {
                         replace: true,
                         scroll: false,

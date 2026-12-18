@@ -70,6 +70,25 @@ impl AuthorWorkStatus {
     }
 }
 
+/// Bàn viết tabs (VDR-DESK-TABS@r1): split by public lineage, not by the current status. A work
+/// that is or was ever public, or that moderation hid, belongs to `Published`; every other active
+/// work to `Drafts`. The two tabs partition the active corpus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeskTab {
+    Published,
+    Drafts,
+}
+
+impl DeskTab {
+    fn parse(value: &str) -> Result<Self, DraftQueryError> {
+        match value {
+            "published" => Ok(Self::Published),
+            "drafts" => Ok(Self::Drafts),
+            _ => Err(DraftQueryError::Tab),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DraftPosition {
     Recent {
@@ -90,6 +109,8 @@ pub enum DraftQueryError {
     Sort,
     #[error("invalid author work status")]
     Status,
+    #[error("tab must be published or drafts")]
+    Tab,
     #[error("limit must be an integer between 1 and 100")]
     Limit,
     #[error("cursor is invalid or belongs to another search; start from the first page")]
@@ -102,6 +123,7 @@ impl DraftQueryError {
             Self::Query => "q",
             Self::Sort => "sort",
             Self::Status => "status",
+            Self::Tab => "tab",
             Self::Limit => "limit",
             Self::Cursor => "cursor",
         }
@@ -114,6 +136,7 @@ pub struct DraftSearch {
     sort: DraftSort,
     size: usize,
     status: Option<AuthorWorkStatus>,
+    tab: Option<DeskTab>,
     scope: [u8; 32],
     after: Option<DraftPosition>,
 }
@@ -133,12 +156,13 @@ impl DraftSearch {
             limit,
             cursor,
             b"vink-private-drafts-v1",
-            None,
+            (None, None),
         )
     }
 
     pub fn parse_author_works(
         owner: PrincipalId,
+        tab: Option<&str>,
         status: Option<&str>,
         query: &str,
         sort: Option<&str>,
@@ -156,7 +180,10 @@ impl DraftSearch {
             } else {
                 b"vink-private-author-works-v1"
             },
-            status.map(AuthorWorkStatus::parse).transpose()?,
+            (
+                status.map(AuthorWorkStatus::parse).transpose()?,
+                tab.map(DeskTab::parse).transpose()?,
+            ),
         )
     }
 
@@ -167,7 +194,7 @@ impl DraftSearch {
         limit: Option<&str>,
         cursor: Option<&str>,
         namespace: &[u8],
-        status: Option<AuthorWorkStatus>,
+        (status, tab): (Option<AuthorWorkStatus>, Option<DeskTab>),
     ) -> Result<Self, DraftQueryError> {
         if query.len() > MAX_QUERY_BYTES
             || query.contains('\0')
@@ -196,6 +223,10 @@ impl DraftSearch {
         if let Some(status) = status {
             digest.update([0, status as u8]);
         }
+        // A cursor read in one tab never continues the other (or the untabbed list).
+        if let Some(tab) = tab {
+            digest.update([1, tab as u8]);
+        }
         digest.update(owner.as_uuid().as_bytes());
         digest.update([sort as u8, size as u8]);
         digest.update(query_key.as_bytes());
@@ -206,6 +237,7 @@ impl DraftSearch {
             size,
             scope,
             status,
+            tab,
             after: None,
         };
         if let Some(raw) = cursor {
@@ -219,6 +251,9 @@ impl DraftSearch {
     }
     pub fn status(&self) -> Option<AuthorWorkStatus> {
         self.status
+    }
+    pub fn tab(&self) -> Option<DeskTab> {
+        self.tab
     }
     pub fn sort(&self) -> DraftSort {
         self.sort

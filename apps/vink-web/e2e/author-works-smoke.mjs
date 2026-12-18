@@ -158,9 +158,23 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         review.getAttribute('aria-haspopup') === 'dialog' && review.textContent.trim() === 'Xem kiểm duyệt';
     })`), '#1153 card controls are the read link, a sibling Sửa and conditional review, without disclosure, delete or Read');
     await page.eval(`document.querySelector('#draft-row-${works[0].work_id} button').focus()`);
+    // VDR-DESK-TABS@r1: a pending edit of a published work adds the foot strip's way on.
+    check(await page.eval(`(() => {
+      const row = document.querySelector('#draft-row-${works[0].work_id}');
+      const card = row.querySelector('.vk-author-work'), note = row.querySelector('[data-testid=author-work-note]');
+      const shield = row.querySelector('button');
+      return card.dataset.review === 'waiting' && note?.dataset.tone === 'waiting' &&
+        note.textContent.startsWith('Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.') &&
+        note.querySelector('a')?.getAttribute('href') === '/desk?review=${works[0].work_id}' &&
+        !row.querySelector('.vk-author-work__status').textContent.includes('Bản mới chờ duyệt') &&
+        shield.getAttribute('aria-label').endsWith(': có bản đang chờ') && shield.getBoundingClientRect().width >= 48;
+    })()`), 'VDR-DESK-TABS Q1: the pending edit reads in the strip and on the shield, not as a badge');
+    await page.key('Tab');
+    check(await page.eval(`document.activeElement?.matches('#draft-row-${works[0].work_id} .vk-author-work__note-link')`),
+      'VDR-DESK-TABS Tab moves from the shield to the strip link');
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} .vk-draft-row__link')`),
-      '#810 Tab moves directly from review to the next read link');
+      '#810 Tab then moves to the next read link');
     await page.key('Tab');
     check(await page.eval(`document.activeElement?.matches('#draft-row-${works[1].work_id} [data-testid=author-work-edit]')`),
       '#1153 Sửa follows its read link');
@@ -200,7 +214,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         tham.querySelector('[data-icon=pen-flight]').getBoundingClientRect().width===22 &&
         comments.querySelector('[data-icon=chat-bubble-outline]').getBoundingClientRect().width===20 &&
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
-        labels.length===3 && labels.map(l=>l.dataset.tone).join(',')==='ok,quiet,attn';
+        // VDR-DESK-TABS@r1: the waiting revision of a published work is the note strip, not a third label.
+        labels.length===2 && labels.map(l=>l.dataset.tone).join(',')==='ok,quiet';
     })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 16–24px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
 
     // #1011: measure the same seven representative rows at the same viewport and font.
@@ -261,8 +276,8 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     })()`), '#706 shared semantics replaces the visible explainer without an extra control');
     const ax = await page.send('Accessibility.getFullAXTree');
     check(ax.nodes.some(node => !node.ignored && node.role?.value === 'button' &&
-      node.name?.value?.normalize('NFC') === 'Xem kiểm duyệt của ' + title.normalize('NFC')),
-      '#810 review retains an accessible name with the work title');
+      node.name?.value?.normalize('NFC') === 'Xem kiểm duyệt của ' + title.normalize('NFC') + ': có bản đang chờ'),
+      '#810 review retains an accessible name with the work title and its waiting revision');
     check(!ax.nodes.some(node => !node.ignored && /^(Tùy chọn|Xóa tác phẩm)/.test(node.name?.value ?? '')),
       '#810 accessibility tree has no list disclosure or delete action');
     const worksRegion = ax.nodes.find(node => node.role?.value === 'region' && node.name?.value === 'Tác phẩm của bạn');

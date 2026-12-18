@@ -165,6 +165,7 @@ impl From<&AuthorWorkCard> for writing_pb::AuthorWorkCard {
             updated_at_rfc3339: rfc3339(card.updated_at),
             publication: card.publication.as_ref().map(Into::into),
             views: Some((&card.views).into()),
+            excerpt: card.excerpt.clone(),
         }
     }
 }
@@ -175,6 +176,10 @@ impl ToProto for AuthorWorkList {
         writing_pb::AuthorWorkList {
             works: self.works.iter().map(Into::into).collect(),
             next_cursor: self.next_cursor.clone(),
+            tab_counts: self.tab_counts.map(|c| writing_pb::AuthorWorkTabCounts {
+                published: c.published,
+                drafts: c.drafts,
+            }),
         }
     }
 }

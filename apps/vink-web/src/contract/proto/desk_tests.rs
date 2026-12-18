@@ -191,6 +191,7 @@ fn author_works_review_context_presence_across_codecs_and_legacy_bytes() {
         writing_pb::AuthorWorkList {
             works: vec![card],
             next_cursor: None,
+            tab_counts: None,
         }
         .encode_to_vec()
     };

@@ -360,6 +360,8 @@ object VinkDensityDimens {
 object VinkTextRoles {
     val Body = VinkTextRole("type.body", FontRole.Ui, size = 16.sp, maxSize = null, weight = 400, lineHeight = 26.4.sp, trackingEm = 0.0f)
     val Caption = VinkTextRole("type.caption", FontRole.Ui, size = 13.sp, maxSize = null, weight = 400, lineHeight = 19.5.sp, trackingEm = 0.0f)
+    val CardExcerpt = VinkTextRole("type.card-excerpt", FontRole.Reading, size = 15.sp, maxSize = null, weight = 400, lineHeight = 23.25.sp, trackingEm = 0.0f)
+    val CardTitle = VinkTextRole("type.card-title", FontRole.Reading, size = 21.sp, maxSize = null, weight = 600, lineHeight = 28.35.sp, trackingEm = 0.0f)
     val Code = VinkTextRole("type.code", FontRole.Code, size = 14.sp, maxSize = null, weight = 400, lineHeight = 21.sp, trackingEm = 0.0f)
     val Display = VinkTextRole("type.display", FontRole.Reading, size = 36.sp, maxSize = 44.sp, weight = 500, lineHeight = 41.4.sp, trackingEm = 0.0f)
     val Excerpt = VinkTextRole("type.excerpt", FontRole.Reading, size = 17.sp, maxSize = null, weight = 400, lineHeight = 27.2.sp, trackingEm = 0.0f)
@@ -371,7 +373,7 @@ object VinkTextRoles {
     val Section = VinkTextRole("type.section", FontRole.Ui, size = 18.sp, maxSize = null, weight = 600, lineHeight = 25.2.sp, trackingEm = 0.0f)
     val Title = VinkTextRole("type.title", FontRole.Reading, size = 22.sp, maxSize = null, weight = 500, lineHeight = 28.6.sp, trackingEm = 0.0f)
 
-    val all: List<VinkTextRole> = listOf(Body, Caption, Code, Display, Excerpt, Headline, Label, ModeratorBadge, PageTitle, Reading, Section, Title)
+    val all: List<VinkTextRole> = listOf(Body, Caption, CardExcerpt, CardTitle, Code, Display, Excerpt, Headline, Label, ModeratorBadge, PageTitle, Reading, Section, Title)
 }
 
 /** Motion tokens. Reduced finite transitions become instant; loops stop, never spin at 0 ms. */

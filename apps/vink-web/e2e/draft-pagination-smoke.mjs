@@ -3,6 +3,9 @@ import { wakeDesk } from './desk-lifecycle.mjs';
 
 // #201. The corpus and paging checks use real HTTP/PostgreSQL. DraftGate is used only
 // for explicit delayed/error transport cases. No private text is persisted by the UI.
+// VDR-DESK-TABS@r1: the never-public corpus pages under “Bản nháp”, which sorts but never
+// searches or filters. Search and the status filter belong to “Đã đăng”: their browser query
+// scopes run there on a transport fixture of the same summaries.
 export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   console.log('private draft pagination: real corpus, bounded pages, search and delayed intents:');
   const corpus = [];
@@ -37,22 +40,15 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.waitFor(`document.querySelector('#draft-status [data-key="${value}"]')?.checkVisibility()`, 'status menu opens');
     await page.click(`#draft-status [data-key="${value}"]`);
   };
-  await page.goto(args.base + '/desk');
+  const totals = async () => (await (await fetch(args.base + '/api/v1/author/works?tab=drafts&limit=1')).json()).tab_counts;
+  const { drafts: total } = await totals();
+  check(total >= 250, 'the “Bản nháp” count includes the whole real corpus');
+  await page.goto(args.base + '/desk?tab=drafts');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
-  // A status-only miss must leave the filter usable, even before a title search.
-  await pickStatus('hidden');
-  await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'no hidden works in the seed');
-  check(await page.eval(`document.activeElement.id==='draft-status-trigger' &&
-    !document.querySelector('[data-testid=draft-empty]') && document.querySelector('#draft-status-trigger').checkVisibility()`),
-    '#1080 a status miss is not an empty library and keeps keyboard focus');
-  await page.click('#clear-draft-search');
-  await page.waitFor(`document.querySelector('#draft-status-trigger').dataset.value==='all' &&
-    document.querySelectorAll('[data-testid=draft-row]').length===24`, 'show all clears the status');
-  await search('  Đường  về xa  '.normalize('NFD'));
-  check(JSON.stringify(await rows()) === JSON.stringify([corpus[0].work_id]), 'browser finds the old draft without loading intermediate pages');
-  check(await page.eval(`!document.querySelector('#resume') && !!document.querySelector('#create-draft')`), 'filtered result keeps create available with no resume');
-  await search('[Paging201]');
+  check(await page.eval(`document.querySelector('#desk-tab-drafts')?.getAttribute('aria-selected')==='true' &&
+    !document.querySelector('#draft-search, #draft-status-trigger') && !!document.querySelector('#draft-sort-trigger')`),
+    'VDR-DESK-TABS “Bản nháp” sorts but has no search or status filter');
   for (const width of [390,1440]) for (const scale of [100,200]) {
     await page.viewport(width);
     await page.eval(`document.documentElement.style.fontSize='${scale}%'; document.querySelector('#load-more-drafts').scrollIntoView({block:'center'})`);
@@ -76,18 +72,39 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     }
     check(await page.eval(`document.querySelector('#load-more-drafts').textContent.includes('Xem phần tiếp theo')`), 'ten pages offer an explicit next part');
     await page.click('#load-more-drafts'); await settled();
-    const tail = await rows();
-    check(tail.length === 10 && tail.every(id => !seen.has(id)), 'next part releases the old 240 summaries and retains only the next ten');
+    let tail = await rows();
+    check(tail.length === Math.min(24, total - 240) && tail.every(id => !seen.has(id)), 'next part releases the old 240 summaries and retains only its own rows');
+    while (await page.eval(`!!document.querySelector('#load-more-drafts')`)) { await page.click('#load-more-drafts'); await settled(); tail = await rows(); }
     tail.forEach(id => seen.add(id));
-    check(seen.size === 250 && corpus.every(d => seen.has(d.work_id)), `${sort}: static traversal has no missing/duplicate IDs`);
+    check(seen.size === total && corpus.every(d => seen.has(d.work_id)), `${sort}: static traversal has no missing/duplicate IDs`);
     check(await page.eval(`!!document.querySelector('#draft-end') && !document.querySelector('#load-more-drafts')`), 'exhaustion is distinct from unavailable');
   }
   check(await page.eval(`!document.querySelector('#resume') && !document.querySelector('#draft-results').textContent.includes('Phiên bản')`), 'Title traversal retains the compact list contract');
 
   await page.click('#first-draft-page'); await settled();
   const gate = new DraftGate(page); gate.holdWhen = url => new URL(url).searchParams.get('limit') === '24';
+  // A transport/geometry fixture of the same summaries, now shown under “Đã đăng”.
+  const fixture = { body: { drafts: corpus.map(d => ({ work_id: d.work_id, title: d.title, version: 2,
+    updated_at: '2026-11-01T08:30:00Z', status: 'private' })) } };
+  gate.list = fixture;
   await gate.enable();
   try {
+    await page.click('#desk-tab-published'); await settled();
+    await page.waitFor(`location.search === '' && document.querySelectorAll('[data-testid=draft-row]').length === 24 &&
+      document.querySelector('#draft-search')`, '“Đã đăng” brings back search and the status filter');
+    // A status-only miss must leave the filter usable, even before a title search.
+    await pickStatus('hidden');
+    await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'no hidden works in the fixture');
+    check(await page.eval(`document.activeElement.id==='draft-status-trigger' &&
+      !document.querySelector('[data-testid=draft-empty]') && document.querySelector('#draft-status-trigger').checkVisibility()`),
+      '#1080 a status miss is not an empty library and keeps keyboard focus');
+    await page.click('#clear-draft-search');
+    await page.waitFor(`document.querySelector('#draft-status-trigger').dataset.value==='all' &&
+      document.querySelectorAll('[data-testid=draft-row]').length===24`, 'show all clears the status');
+    await search('  Đường  về xa  '.normalize('NFD'));
+    check(JSON.stringify(await rows()) === JSON.stringify([corpus[0].work_id]), 'browser finds the old work without loading intermediate pages');
+    check(await page.eval(`!document.querySelector('#resume') && !!document.querySelector('#create-draft')`), 'filtered result keeps create available with no resume');
+    await search('[Paging201]');
     // Switch status while the filtered append is pending, then deliver it last.
     await type('Chữ chưa gửi');
     gate.holdGets = true;
@@ -102,9 +119,9 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     const oldPage = await gate.next('gets');
     check(params(oldPage).get('status') === 'private' && params(oldPage).has('cursor'),
       '#1080 append retains status');
-    await pickStatus('published');
+    await pickStatus('hidden');
     const miss = await gate.next('gets');
-    check(!params(miss).has('cursor') && params(miss).get('status') === 'published',
+    check(!params(miss).has('cursor') && params(miss).get('status') === 'hidden',
       '#1080 changing status discards cursor');
     gate.holdGets = false;
     await gate.answerGet(miss); await settled();
@@ -112,7 +129,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await sleep(150);
     check((await rows()).length === 0 && await page.eval(`!!document.querySelector('[data-testid=draft-no-results]') &&
       document.querySelector('#draft-search').value==='Chữ chưa gửi' && !document.querySelector('#draft-page-error')`),
-      '#1080 late private page cannot replace a published miss or unsubmitted text');
+      '#1080 late private page cannot replace a hidden miss or unsubmitted text');
     await pickStatus('all'); await settled();
     check((await rows()).length === 24, '#1080 clearing only status restores the applied title results');
 
@@ -130,7 +147,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     const retry = await gate.next('gets');
     check(new URL(gate.getURLs.get(retry)).searchParams.get('cursor') === cursor, 'retry submits the unadvanced cursor');
     gate.holdGets = false; await gate.answerGet(retry); await settled();
-    check((await rows()).length === 48, 'retry appends the real next page once');
+    check((await rows()).length === 48, 'retry appends the next page once');
 
     await pagedWake(page, check, 'desk-fresh', '[data-testid=draft-row]:nth-child(27) .vk-draft-row__link', "document.querySelectorAll('[data-testid=draft-row]').length", 48);
     // A persisted hint on a still-mounted scope must bypass freshness.
@@ -220,6 +237,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await gate.fulfill(emptyPart,200,{drafts:[]}); await settled();
     check(await page.eval(`!document.querySelector('[data-testid=draft-empty], [data-testid=draft-no-results]') && !!document.querySelector('#draft-end') && !!document.querySelector('#create-draft')`), 'empty next part is terminal, never first-use or a filtered miss');
     gate.list = null;
+    const { published } = await totals();
     await page.eval(`window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))`);
     await page.waitFor("!document.querySelector('[data-testid=draft-row], #draft-search')", 'full simulated pagehide fences the previous private projection');
     await page.eval(`window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))`);
@@ -228,7 +246,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     check(!requested.has('cursor') && requested.get('sort') === 'recent', 'new Desk session starts from a clean head');
     gate.holdGets = false;
     await gate.answerGet(current); await settled();
-    check((await rows()).length===24 && gate.postCount===0, 'newly authorized Desk uses fresh server results without a write');
+    check((await rows()).length===Math.min(24, published) && gate.postCount===0, 'newly authorized Desk uses fresh server results without a write');
   } finally {
     await gate.disable();
     await page.viewport(1440);

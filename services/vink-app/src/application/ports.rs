@@ -90,6 +90,11 @@ pub trait AuthorWorkStore: Send + Sync {
         owner: PrincipalId,
         search: &crate::domain::draft_query::DraftSearch,
     ) -> impl Future<Output = Result<Vec<super::author_works::AuthorWorkSummary>, StoreError>> + Send;
+    /// Active works per Bàn viết tab (VDR-DESK-TABS@r1), independent of name and status.
+    fn count_author_tabs(
+        &self,
+        owner: PrincipalId,
+    ) -> impl Future<Output = Result<super::author_works::AuthorTabCounts, StoreError>> + Send;
 }
 
 pub trait DraftStore: Send + Sync {

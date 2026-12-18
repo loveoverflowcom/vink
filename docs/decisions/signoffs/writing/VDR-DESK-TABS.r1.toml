@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-DESK-TABS"
+revision = 1
+sha256 = "3956574d0525b48c8f1a35f03d7c66c74558e55052ff3899d44627ea37cac826"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-18"
+source = """
+Chủ sản phẩm duyệt trong phiên Claude Code ngày 18/12/2026 (nhánh feat/810-desk-tabs-work-card), sau khi chốt “Chốt theo đề xuất” cho canvas “Bàn viết và Thông báo — phương án sửa” (PA2, Q1–Q5 theo đề xuất) và trả lời ba câu bổ sung: “Bản nháp không cần lọc / tìm kiếm. 2 nút này chỉ dùng cho bài đã đăng”; bài từng công khai rồi chuyển về Chỉ mình tôi: “Đã đăng, nhãn Chỉ mình tôi”. Câu hỏi: “Duyệt VDR-DESK-TABS@r1 (SHA 3956574d…cac826) để mình ghi signoff?”. Trả lời nguyên văn: “Duyệt r1”. Phạm vi: đúng revision r1, SHA-256 3956574d0525b48c8f1a35f03d7c66c74558e55052ff3899d44627ea37cac826.
+"""

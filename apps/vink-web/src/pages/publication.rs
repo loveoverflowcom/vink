@@ -527,6 +527,8 @@ pub fn PublicationPanel(
     // and the author leaves (or keeps writing) through the editor's own guard.
     #[cfg(feature = "browser")]
     let navigate = leptos_router::hooks::use_navigate();
+    #[cfg(feature = "browser")]
+    let desk_return = crate::pages::DeskReturn::current();
     let on_submitted = Callback::new(move |()| {
         #[cfg(feature = "browser")]
         {
@@ -539,7 +541,7 @@ pub fn PublicationPanel(
                 })
             });
             if on_this_editor && unchanged == Some(true) && !is_composing.run(()) {
-                navigate(crate::routes::DESK_PATH, Default::default());
+                navigate(&desk_return.href(), Default::default());
                 return true;
             }
         }

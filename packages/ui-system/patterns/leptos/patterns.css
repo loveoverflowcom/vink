@@ -707,6 +707,57 @@
   line-height: var(--vk-type-caption-line-height);
 }
 .vk-author-work__context { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); }
+/* Card v3 (VDR-DESK-TABS@r1, PA2 tonal): eyebrow → title → excerpt → metrics, actions centred
+   in the right column on wide cards, the moderation strip flush with the card's foot. */
+.vk-author-work .vk-draft-row__text { row-gap: var(--vk-space-2); }
+.vk-author-work .vk-draft-row__title {
+  font-family: var(--vk-type-card-title-font);
+  font-size: var(--vk-type-card-title-size);
+  font-weight: var(--vk-type-card-title-weight);
+  line-height: var(--vk-type-card-title-line-height);
+}
+.vk-author-work__excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-line;
+  color: var(--vk-on-surface);
+  font-family: var(--vk-type-card-excerpt-font);
+  font-size: var(--vk-type-card-excerpt-size);
+  font-weight: var(--vk-type-card-excerpt-weight);
+  line-height: var(--vk-type-card-excerpt-line-height);
+}
+.vk-author-work__metrics { margin-block-start: var(--vk-space-1); }
+.vk-author-work__metrics--zero { color: var(--vk-on-surface-variant); }
+.vk-author-work__note {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--vk-space-1) var(--vk-space-3);
+  padding: 10px calc(var(--vk-space-4) + var(--vk-space-1));
+  border-end-start-radius: var(--vk-radius-card);
+  border-end-end-radius: var(--vk-radius-card);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+}
+.vk-author-work__note[data-tone="waiting"] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-author-work__note[data-tone="rejected"] { background: var(--vk-tertiary-container); color: var(--vk-on-tertiary-container); }
+.vk-author-work__note[data-tone="hidden"],
+.vk-author-work__note[data-tone="quiet"] { background: var(--vk-surface-container-high); color: var(--vk-on-surface-variant); }
+.vk-author-work__note-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  color: inherit;
+  font-weight: var(--vk-type-label-weight);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+@media (forced-colors: active) {
+  .vk-author-work__note { border-block-start: 1px solid CanvasText; }
+}
 @media (forced-colors: active) {
   .vk-author-work__label[data-tone="ok"],
   .vk-author-work__label[data-tone="attn"],

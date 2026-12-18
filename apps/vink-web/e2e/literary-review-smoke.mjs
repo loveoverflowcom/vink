@@ -70,7 +70,7 @@ async function createPrivateDraft(page, call, fixture) {
   return id;
 }
 
-async function verifyDesk(page, base, call, fixtures, published, pending) {
+async function verifyDesk(page, base, call, fixtures, published, pending, check) {
   await page.goto(base + '/desk');
   await page.waitFor(DESK_READY, 'the authenticated Desk finished loading');
   const head = await authorWorks(page, call);
@@ -82,20 +82,27 @@ async function verifyDesk(page, base, call, fixtures, published, pending) {
   }
   strictEqual(head.get(published)?.publication?.current_public?.revision_id != null, true, 'public pointer is present in Desk head');
   strictEqual(head.get(pending)?.publication?.intent_moderation, 'pending', 'another Desk item is pending review');
-  await page.waitFor(`[${[...fixtures.keys(), published, pending].map(id => JSON.stringify(row(id))).join(',')}]
+  // VDR-DESK-TABS@r1: the public work lists under “Đã đăng”; private drafts and a work waiting
+  // for its first review list under “Bản nháp”.
+  const visible = ids => `[${ids.map(id => JSON.stringify(row(id))).join(',')}]
     .every(selector => document.querySelector(selector)?.checkVisibility()) &&
-    !document.querySelector('[data-testid=draft-empty], [data-testid=desk-error], [data-testid=author-work-stale]')`,
-  'the expected real Desk rows are visible and the list is current');
+    !document.querySelector('[data-testid=draft-empty], [data-testid=desk-error], [data-testid=author-work-stale]')`;
+  await page.waitFor(visible([published]), 'the public work is visible under “Đã đăng” and the list is current');
+  check(await page.eval(`![${[...fixtures.keys(), pending].map(id => JSON.stringify(row(id))).join(',')}]
+    .some(selector => document.querySelector(selector))`), 'VDR-DESK-TABS “Đã đăng” holds no never-public work');
+  strictEqual(await page.eval(`document.querySelector('${row(published)} .vk-author-work__status')?.textContent.includes('Đã đăng')`),
+    true, 'Desk renders the observed Đã đăng state');
+  await page.click('#desk-tab-drafts');
+  await page.waitFor(`${DESK_READY} && ${visible([...fixtures.keys(), pending])}`,
+    'the expected real draft rows are visible under “Bản nháp” and the list is current');
   for (const [id, fixture] of fixtures) {
     const title = await page.eval(`document.querySelector('${row(id)} .vk-draft-row__title')?.textContent.trim()`);
     strictEqual(title, fixture.title, `${fixture.id} title in its rendered Desk row`);
     strictEqual(await page.eval(`document.querySelector('${rowLink(id)}')?.getAttribute('href')`),
       `/desk/${id}`, `${fixture.id} row opens its own saved editor`);
   }
-  for (const [id, label] of [[published, 'Đã đăng'], [pending, 'Bản mới chờ duyệt']]) {
-    strictEqual(await page.eval(`document.querySelector('${row(id)} .vk-author-work__status')?.textContent.includes(${JSON.stringify(label)})`),
-      true, `Desk renders the observed ${label} state`);
-  }
+  strictEqual(await page.eval(`document.querySelector('${row(pending)} .vk-author-work__status')?.textContent.includes('Bản mới chờ duyệt')`),
+    true, 'Desk renders the observed Bản mới chờ duyệt state');
 }
 
 async function assertEditor(page, call, fixtures, id, fixture) {
@@ -150,12 +157,12 @@ export async function seedLiteraryDrafts(page, call) {
 export async function literaryPopulated(page, { base, call, check, fixtures, published, pending, principal }) {
   await page.send('Page.bringToFront');
   strictEqual((await account(page)).body?.principal_id, principal, 'the corpus uses the first-use author');
-  await verifyDesk(page, base, call, fixtures, published, pending);
+  await verifyDesk(page, base, call, fixtures, published, pending, check);
   for (const scene of [DESKTOP, MOBILE]) {
     await setScene(page, scene);
-    await capture(page, 'desk-populated', 'private drafts, a pending work and a public work', scene,
-      [...fixtures.keys(), published, pending].map(row), 'desk-populated',
-      { privateDrafts: [...fixtures.values()].map(fixture => fixture.id), pending: true, published: true });
+    await capture(page, 'desk-populated', 'private drafts and a pending first submission under “Bản nháp”', scene,
+      [...fixtures.keys(), pending].map(row), 'desk-populated',
+      { privateDrafts: [...fixtures.values()].map(fixture => fixture.id), pending: true, published: false, tab: 'drafts' });
   }
 
   for (const [id, fixture] of fixtures) {
@@ -204,7 +211,7 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
     } else {
       await captureEditor(page, call, fixtures, id, fixture, firstScene);
     }
-    await page.goto(base + '/desk');
+    await page.goto(base + '/desk?tab=drafts');
     await page.waitFor(`${DESK_READY} && document.querySelector('${rowLink(id)}')`, 'return to the populated Desk');
   }
   await page.send('Emulation.clearDeviceMetricsOverride');

@@ -122,6 +122,14 @@
   --text-vk-caption--line-height: var(--vk-type-caption-line-height);
   --text-vk-caption--letter-spacing: var(--vk-type-caption-tracking);
   --text-vk-caption--font-weight: var(--vk-type-caption-weight);
+  --text-vk-card-excerpt: var(--vk-type-card-excerpt-size);
+  --text-vk-card-excerpt--line-height: var(--vk-type-card-excerpt-line-height);
+  --text-vk-card-excerpt--letter-spacing: var(--vk-type-card-excerpt-tracking);
+  --text-vk-card-excerpt--font-weight: var(--vk-type-card-excerpt-weight);
+  --text-vk-card-title: var(--vk-type-card-title-size);
+  --text-vk-card-title--line-height: var(--vk-type-card-title-line-height);
+  --text-vk-card-title--letter-spacing: var(--vk-type-card-title-tracking);
+  --text-vk-card-title--font-weight: var(--vk-type-card-title-weight);
   --text-vk-code: var(--vk-type-code-size);
   --text-vk-code--line-height: var(--vk-type-code-line-height);
   --text-vk-code--letter-spacing: var(--vk-type-code-tracking);
@@ -167,6 +175,8 @@
   --font-weight-bold: bold;
   --font-weight-vk-role-body: var(--vk-type-body-weight);
   --font-weight-vk-role-caption: var(--vk-type-caption-weight);
+  --font-weight-vk-role-card-excerpt: var(--vk-type-card-excerpt-weight);
+  --font-weight-vk-role-card-title: var(--vk-type-card-title-weight);
   --font-weight-vk-role-code: var(--vk-type-code-weight);
   --font-weight-vk-role-display: var(--vk-type-display-weight);
   --font-weight-vk-role-excerpt: var(--vk-type-excerpt-weight);

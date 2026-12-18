@@ -1,0 +1,35 @@
+version = 1
+id = "VDR-DESK-TABS"
+revision = 1
+
+[content]
+kind = "product"
+domain = "writing"
+title = "Bàn viết chia hai tab Đã đăng / Bản nháp và thẻ tác phẩm v3 dùng chung với Khám phá"
+resolution = """
+Phạm vi: Bàn viết Web (/ban-viet) và thẻ tác phẩm ở Khám phá, hồ sơ. Nguồn thiết kế: canvas “Bàn viết và Thông báo — phương án sửa” (artboard D1 · Hai tab, Thẻ tác phẩm v3 · ba phương án, Thẻ dùng chung · Khám phá và Bàn viết), chọn PA2.
+
+1. Hai tab, “Đã đăng” đứng trước “Bản nháp”. Mỗi tab hiện tổng số tác phẩm của tab. Tab đang mở ghi vào URL (?tab=published|drafts). Mở /ban-viet không có tham số thì vào “Đã đăng” (Q4). Nút tạo bài mới dùng icon bút.
+2. Chia tab theo việc tác phẩm đã từng công khai hay chưa (lineage), không theo trạng thái hiện tại:
+   - “Đã đăng”: đang có bản công khai; hoặc đã từng công khai (lịch sử công khai đầu tiên exact/legacy, hoặc unknown do gỡ mà không rõ thời điểm); hoặc bị ẩn sau kiểm duyệt.
+   - “Bản nháp”: mọi tác phẩm còn hoạt động khác, gồm bài chưa từng công khai nhưng đã gửi duyệt, đang chờ hay bị từ chối (Q2).
+   - Q1: bài đã đăng có bản sửa đang chờ duyệt hoặc không được duyệt ở tab “Đã đăng”, thêm một dòng ghi chú kiểm duyệt ở đáy thẻ.
+   - Q3: bài bị ẩn ở tab “Đã đăng” với nhãn “Đã ẩn”; không có tab thứ ba.
+   - Bài từng công khai rồi tác giả chuyển về “Chỉ mình tôi” ở tab “Đã đăng”, nhãn “Chỉ mình tôi”, giữ số liệu lịch sử.
+3. Lọc trạng thái và ô tìm theo tên chỉ có ở tab “Đã đăng”. Tab “Bản nháp” không có lọc và không có tìm. Ô tìm giữ dạng ô luôn hiện trong hàng công cụ (#1173), lọc khi gửi, tôn trọng IME. Lựa chọn lọc trong “Đã đăng”: Mọi trạng thái, Chỉ mình tôi, Chờ duyệt, Không được duyệt, Đã ẩn. Chuyển tab không mang lọc hay từ khoá sang tab “Bản nháp”.
+4. Bấm thẻ ở “Đã đăng” mở trang đọc của tác phẩm, nơi có nút Sửa (#1153); bấm thẻ ở “Bản nháp” mở trang xem bản thảo như hiện tại (Q5).
+5. Thẻ tác phẩm v3 kiểu tonal (PA2): dòng đầu gồm trạng thái · thể loại · ngày; tiêu đề; trích đoạn tối đa 2 dòng, giữ xuống dòng của thơ; dòng số liệu Thấm → Nhận xét → Lượt xem (D-01), chỉ icon, chữ dành cho trình đọc màn hình và tooltip, dãy toàn số 0 làm mờ; cụm thao tác gồm nút “Sửa” và nút khiên chỉ icon “Xem kiểm duyệt”, nền và chấm báo đổi theo tình trạng kiểm duyệt (chờ: primary-container, từ chối: tertiary-container), aria-label và tooltip nói rõ tình trạng. Ghi chú kiểm duyệt là dải liền mép ở đáy thẻ, có liên kết đi tiếp (“Xem kiểm duyệt”, “Xem lý do”). Không có menu ⋮ trên thẻ (#810). Tím chỉ dùng cho nút, liên kết và tín hiệu chờ; thể loại và ngày dùng màu trung tính.
+6. Thẻ dùng chung: tiêu đề (Literata 21/600, liên kết duy nhất mở bài, tô chữ khớp khi tìm), trích đoạn và dòng số liệu là cùng một phần ở Khám phá, hồ sơ và Bàn viết. Khám phá và hồ sơ dùng danh sách phẳng, byline (avatar, tên, thời gian) ở đầu, thẻ chủ đề ở cuối, số theo luật VDR-WORK-VIEWS@r6. Bàn viết giữ số đầy đủ và số 0 (VIEW-12).
+"""
+rationale = """
+Chủ sản phẩm thấy cùng một tác phẩm có bốn cách trình bày ở Bàn viết, Khám phá, Đọc gần đây và Đã lưu, và các PR #1046, #1166, #1167, #1173, #1179 chỉ sửa từng phần. Canvas đặt ba phương án thẻ; PA2 gần Bàn viết hiện tại nhất, hai mép cân và không lồng hộp. Chia theo lineage giữ bài cùng một chỗ khi bản sửa đổi trạng thái kiểm duyệt. Lọc và tìm chỉ cần ở tab “Đã đăng” vì bản nháp ít và tác giả quét được bằng mắt. Không đổi quyền, API công khai, kiểm duyệt, ý định xuất bản hay thuật toán lượt xem. Cần tham số tab và tổng số theo tab trên /api/v1/author/works, cùng trích đoạn riêng của tác giả trên thẻ Bàn viết.
+"""
+requires = [
+    "VDR-DESK-PAGINATION@r1",
+    "VDR-WORK-VIEWS@r6",
+]
+related_ids = [
+    "D-01",
+    "D-02",
+    "WR-01",
+]

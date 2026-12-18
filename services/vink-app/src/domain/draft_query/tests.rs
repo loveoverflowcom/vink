@@ -127,3 +127,26 @@ fn draft_query_limits_validate_before_store() {
         Err(DraftQueryError::Sort)
     );
 }
+
+#[test]
+fn a_desk_tab_is_a_closed_choice_and_its_cursor_never_continues_another_tab() {
+    // VDR-DESK-TABS@r1: tab cursors are separate scopes from each other and from the old list.
+    let parse = |tab: Option<&str>, cursor: Option<&str>| {
+        DraftSearch::parse_author_works(owner(), tab, None, "", None, Some("1"), cursor)
+    };
+    assert_eq!(parse(Some("archive"), None), Err(DraftQueryError::Tab));
+    assert_eq!(DraftQueryError::Tab.field(), "tab");
+    let published = parse(Some("published"), None).unwrap();
+    assert_eq!(published.tab(), Some(DeskTab::Published));
+    assert_eq!(
+        parse(Some("drafts"), None).unwrap().tab(),
+        Some(DeskTab::Drafts)
+    );
+    assert_eq!(parse(None, None).unwrap().tab(), None);
+    let work = WorkId::generate();
+    let cursor = published.cursor_after(work, "mua", datetime!(2026-12-18 00:00 UTC));
+    assert!(parse(Some("published"), Some(&cursor)).is_ok());
+    for other in [Some("drafts"), None] {
+        assert_eq!(parse(other, Some(&cursor)), Err(DraftQueryError::Cursor));
+    }
+}

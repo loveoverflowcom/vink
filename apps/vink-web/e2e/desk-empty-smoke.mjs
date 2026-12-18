@@ -204,13 +204,19 @@ const watchNodes = (page, name, selector, kind, owner = '#drafts') => page.eval(
 
 // Visual cluster (artwork top → actions bottom) against the free region: from the last visible
 // control above the slot (after its margin) to the end of `.vk-main`'s content box.
-// Document coordinates, so the result does not depend on the scroll position.
+// Document coordinates, so the result does not depend on the scroll position. A `display: contents`
+// wrapper (the Desk tab panel, VDR-DESK-TABS@r1) has no box: look through it to the list.
 const PLACEMENT = `(() => {
   const box = el => el.getBoundingClientRect(), state = root.querySelector('.vk-empty-state');
-  let prev = root.previousElementSibling; while (prev && !box(prev).height) prev = prev.previousElementSibling;
+  let node = root, prev = null;
+  for (;;) {
+    prev = node.previousElementSibling; while (prev && !box(prev).height) prev = prev.previousElementSibling;
+    if (prev || !node.parentElement || getComputedStyle(node.parentElement).display !== 'contents') break;
+    node = node.parentElement;
+  }
   const main = document.querySelector('.vk-main'), privacy = document.querySelector('.vk-desk-privacy');
   const top = (prev ? box(prev).bottom + parseFloat(getComputedStyle(prev).marginBlockEnd)
-    : box(root.parentElement).top) + scrollY;
+    : box(node.parentElement).top) + scrollY;
   const bottom = box(main).bottom + scrollY - parseFloat(getComputedStyle(main).paddingBottom) - (privacy ? privacy.offsetHeight + parseFloat(getComputedStyle(privacy).marginTop) + parseFloat(getComputedStyle(privacy).marginBottom) : 0);
   const groupTop = box(state.querySelector('img')).top + scrollY, groupBottom = box(state.querySelector('.vk-empty-state__actions')).bottom + scrollY;
   const round = n => Math.round(n * 10) / 10;

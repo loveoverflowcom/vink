@@ -9,8 +9,8 @@ use serde::de::DeserializeOwned;
 use super::{collections_pb, publication_pb, saved_works_pb, tags_pb, writing_pb};
 use crate::api::wire::{WireDecode, WireEncode};
 use crate::contract::author_works::{
-    AuthorWorkCard, AuthorWorkList, CurrentPublicSummary, PublicationSummary, WorkViewsState,
-    WorkViewsSummary,
+    AuthorTabCounts, AuthorWorkCard, AuthorWorkList, CurrentPublicSummary, PublicationSummary,
+    WorkViewsState, WorkViewsSummary,
 };
 use crate::contract::collections::{
     Command, Listing, Member, Metadata, OwnerCollection, OwnerMember, Page, PublicCollection,
@@ -206,10 +206,15 @@ impl TryFrom<writing_pb::AuthorWorkList> for AuthorWorkList {
                         updated_at: card.updated_at_rfc3339,
                         publication: card.publication.map(TryInto::try_into).transpose()?,
                         views: card.views.and_then(views),
+                        excerpt: card.excerpt.filter(|text| !text.is_empty()),
                     })
                 })
                 .collect::<Result<_, Refusal>>()?,
             next_cursor: pb.next_cursor,
+            tab_counts: pb.tab_counts.map(|c| AuthorTabCounts {
+                published: c.published,
+                drafts: c.drafts,
+            }),
         })
     }
 }

@@ -8,6 +8,8 @@ use crate::domain::ids::PrincipalId;
 pub struct SearchDrafts {
     pub query: Option<String>,
     pub status: Option<String>,
+    /// Bàn viết tab (`published` | `drafts`), author works only.
+    pub tab: Option<String>,
     pub sort: Option<String>,
     pub limit: Option<String>,
     pub cursor: Option<String>,
@@ -20,7 +22,7 @@ impl<S: DraftStore> Vink<S> {
         input: SearchDrafts,
     ) -> Result<DraftPage, DraftError> {
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
-        if input.status.is_some() {
+        if input.status.is_some() || input.tab.is_some() {
             return Err(DraftError::Query(
                 crate::domain::draft_query::DraftQueryError::Status,
             ));

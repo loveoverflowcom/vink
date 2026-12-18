@@ -44,6 +44,7 @@ pub(super) fn query(raw: Option<&str>) -> Result<SearchDrafts, ApiError> {
         let slot = match key.as_str() {
             "q" => &mut search.query,
             "status" => &mut search.status,
+            "tab" => &mut search.tab,
             "sort" => &mut search.sort,
             "limit" => &mut search.limit,
             "cursor" => &mut search.cursor,

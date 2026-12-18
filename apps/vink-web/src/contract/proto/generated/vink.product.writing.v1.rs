@@ -144,6 +144,18 @@ pub struct AuthorWorkCard {
     /// Label while untitled (#1106). Absent if named, missing or unknown; empty = no visible text.
     #[prost(string, optional, tag = "7")]
     pub label: ::core::option::Option<::prost::alloc::string::String>,
+    /// The working draft's excerpt for its author (VDR-DESK-TABS@r1). Absent = no draft, no
+    /// visible text or an unreadable stored draft.
+    #[prost(string, optional, tag = "8")]
+    pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Active works per Bàn viết tab (VDR-DESK-TABS@r1), independent of name and status filters.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct AuthorWorkTabCounts {
+    #[prost(uint64, tag = "1")]
+    pub published: u64,
+    #[prost(uint64, tag = "2")]
+    pub drafts: u64,
 }
 /// Answer of `GET /api/v1/author/works`.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -152,4 +164,7 @@ pub struct AuthorWorkList {
     pub works: ::prost::alloc::vec::Vec<AuthorWorkCard>,
     #[prost(string, optional, tag = "2")]
     pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
+    /// Present on a head read with `tab=published|drafts` (no cursor); absent otherwise.
+    #[prost(message, optional, tag = "3")]
+    pub tab_counts: ::core::option::Option<AuthorWorkTabCounts>,
 }

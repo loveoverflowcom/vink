@@ -289,7 +289,15 @@ async function submissionStructure(author, base, check) {
 /** #1153 AC-01: a submission the server acknowledged returns the author to Bàn viết once, without
  * opening Kiểm duyệt or waiting for review. Returns what the row and page show there. */
 export async function returnedToDesk(page, work, what = 'the submission') {
-  await page.waitFor(`location.pathname === '/desk' && !location.search && document.querySelector('#draft-row-${work}') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, `${what} returns to Bàn viết`, 30000);
+  // VDR-DESK-TABS@r1: the way back opens the tab the author last had in this page (the default
+  // after a reload). A work never public lists under “Bản nháp”, a public one under “Đã đăng”.
+  const settled = `document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false' &&
+    document.querySelector('#draft-row-${work}, [data-testid=draft-row], [data-testid=desk-tab-empty]')`;
+  await page.waitFor(`location.pathname === '/desk' && ['', '?tab=drafts'].includes(location.search) && ${settled}`, `${what} returns to Bàn viết`, 30000);
+  if (!await page.eval(`Boolean(document.querySelector('#draft-row-${work}'))`)) {
+    await page.click(await page.eval(`document.querySelector('#desk-tab-drafts')?.getAttribute('aria-selected') === 'true' ? '#desk-tab-published' : '#desk-tab-drafts'`));
+    await page.waitFor(`document.querySelector('#draft-row-${work}') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'`, `${what} lists under its tab`);
+  }
   return page.eval(`({
     review: Boolean(document.querySelector('#desk-review[open]')),
     editor: Boolean(document.querySelector('.cm-editor, #publication')),
@@ -1092,7 +1100,7 @@ async function rest(env) {
   }
   await author.waitFor(`document.querySelector('#desk-review-content')?.textContent.includes('Đang xem xét lại') && !document.querySelector('[id^="file-appeal-"],[id^="start-appeal-"],[id^="appeal-reason-"]')`, 'the receipt shows the appeal and removes the duplicate action');
   await author.click('#desk-review-close');
-  await author.waitFor(`location.pathname === '/desk' && location.search === '' && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
+  await author.waitFor(`location.pathname === '/desk' && ['', '?tab=drafts'].includes(location.search) && !document.querySelector('#desk-review').open`, 'closing the Editor entry leaves the Desk list');
   const wire = new Wire(author);
   try {
     const trigger = `#desk-review-trigger-${work}`;

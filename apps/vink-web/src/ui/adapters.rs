@@ -500,7 +500,8 @@ pub fn author_work_summary(
     work: &crate::contract::author_works::AuthorWorkCard,
 ) -> super::patterns::AuthorWorkSummary {
     use super::patterns::{
-        AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkPublic, AuthorWorkViews,
+        AuthorWorkLabel, AuthorWorkLabelTone, AuthorWorkNote, AuthorWorkNoteTone, AuthorWorkPublic,
+        AuthorWorkReview, AuthorWorkViews,
     };
     use crate::contract::author_works::WorkViewsState;
     use crate::contract::publication::{Audience, Decision, Lifecycle};
@@ -513,6 +514,8 @@ pub fn author_work_summary(
         AuthorWorkLabelTone::Quiet,
     )];
     let mut public = None;
+    let mut review = AuthorWorkReview::Quiet;
+    let mut note: Option<(AuthorWorkNoteTone, String, Option<&'static str>)> = None;
     if let Some(p) = &work.publication
         && p.audience != Audience::Unknown
         && p.lifecycle != Lifecycle::Unknown
@@ -580,10 +583,58 @@ pub fn author_work_summary(
                 (&p.latest_revision_id, p.latest_moderation)
             };
             // An on-record decision for the current public revision is not a newer revision.
-            if p.current_public
+            let newer = p
+                .current_public
                 .as_ref()
-                .is_none_or(|published| revision.as_ref() != Some(&published.revision_id))
-            {
+                .is_none_or(|published| revision.as_ref() != Some(&published.revision_id));
+            review = match decision {
+                Some(Decision::Pending | Decision::NeedsAdmin) if newer => {
+                    AuthorWorkReview::Waiting
+                }
+                Some(Decision::Rejected) if newer => AuthorWorkReview::Rejected,
+                _ => AuthorWorkReview::Quiet,
+            };
+            // VDR-DESK-TABS@r1 Q1: an edit of a published work reads in the foot strip, not as a
+            // second badge; the readers' version is unchanged meanwhile.
+            let public_now = current_public.is_some();
+            let public_name = public
+                .as_ref()
+                .and_then(|p: &AuthorWorkPublic| p.title.clone())
+                .map(|title| format!(" Người đọc đang thấy “{title}”."))
+                .unwrap_or_default();
+            note = match (public_now, review) {
+                (true, AuthorWorkReview::Waiting) => Some((
+                    AuthorWorkNoteTone::Waiting,
+                    format!(
+                        "Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.{public_name}"
+                    ),
+                    Some("Xem kiểm duyệt"),
+                )),
+                (true, AuthorWorkReview::Rejected) => Some((
+                    AuthorWorkNoteTone::Rejected,
+                    format!(
+                        "Bản sửa không được duyệt — người đọc vẫn thấy bản đang đăng.{public_name}"
+                    ),
+                    Some("Xem lý do"),
+                )),
+                (true, _) if !public_name.is_empty() => Some((
+                    AuthorWorkNoteTone::Quiet,
+                    public_name.trim_start().to_owned(),
+                    None,
+                )),
+                (false, _) if p.review_withdrawn => Some((
+                    AuthorWorkNoteTone::Hidden,
+                    "Đang ẩn khỏi Khám phá và hồ sơ — chỉ bạn thấy.".to_owned(),
+                    None,
+                )),
+                (false, AuthorWorkReview::Rejected) => Some((
+                    AuthorWorkNoteTone::Rejected,
+                    "Bản gửi không được duyệt — sửa rồi gửi lại được.".to_owned(),
+                    Some("Xem lý do"),
+                )),
+                _ => None,
+            };
+            if newer && !(public_now && review != AuthorWorkReview::Quiet) {
                 status.extend(match decision {
                     Some(Decision::Pending) => Some(label(
                         "Bản mới chờ duyệt",
@@ -654,5 +705,15 @@ pub fn author_work_summary(
         status,
         public,
         views,
+        excerpt: work.excerpt.clone().filter(|text| !text.trim().is_empty()),
+        // The strip's way on opens the same review as the shield, only where it is offered.
+        note: note.map(|(tone, text, link)| AuthorWorkNote {
+            tone,
+            text,
+            link: link
+                .filter(|_| work.shows_review_action())
+                .map(|label| (label, crate::routes::desk_review_href(&work.work_id))),
+        }),
+        review,
     }
 }
