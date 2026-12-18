@@ -65,7 +65,7 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   đang chờ duyệt lấy từ máy chủ, chỉ thay đổi qua hành động riêng hiện có. Bảng gập vẫn báo Chờ duyệt.
 - Tác giả thử lưu lại tại thanh lưu. Xử lý xung đột chữ mở dialog có “Ở lại viết” và “Lưu đè bản
   của tôi”. Guard rời hai bước và các lựa chọn xử lý xung đột thẻ tiếp tục dùng các owner hiện có.
-  Màu và cỡ chữ (100%/150%) chỉnh tại `/toi`; 200% dùng cho kiểm stress.
+  Màu và cỡ chữ (100%/125%) chỉnh tại `/toi`; 200% dùng cho kiểm stress.
 
 ## Viết tập trung trên Web ([#1077](https://github.com/loveoverflowcom/vink/issues/1077))
 

@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use crate::account::Session;
 
 /// Stored and root (\`data-text\`) value of Lớn. Mặc định is the absent value.
-const LARGE_TEXT: &str = "150";
+const LARGE_TEXT: &str = "125";
 
 // Runs before CSS in both builds. The document uses system defaults until the tab confirms an
 // active account. Observe the root so member choices and OS changes also update the head links.
@@ -50,7 +50,7 @@ impl Preferences {
         Self {
             theme: Theme::parse(get("theme").as_deref().unwrap_or_default()),
             rail: Rail::parse(get("rail").as_deref().unwrap_or_default()),
-            large_text: matches!(get("text").as_deref(), Some(LARGE_TEXT | "200")),
+            large_text: matches!(get("text").as_deref(), Some(LARGE_TEXT | "150" | "200")),
         }
     }
 }
@@ -561,5 +561,15 @@ mod tests {
         );
         assert_eq!(read("account-b"), Preferences::default());
         assert!(!member_key("account-a", "theme").contains("account-a"));
+    }
+
+    #[test]
+    fn earlier_large_text_values_still_read_as_large() {
+        for stored in [LARGE_TEXT, "150", "200"] {
+            assert!(Preferences::read(|name| (name == "text").then(|| stored.into())).large_text);
+        }
+        for stored in ["100", "175", ""] {
+            assert!(!Preferences::read(|name| (name == "text").then(|| stored.into())).large_text);
+        }
     }
 }

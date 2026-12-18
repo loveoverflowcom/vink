@@ -33,6 +33,9 @@ message CurrentAccount {
   string display_name = 3;
   optional vink.product.common.v1.AvatarRef avatar = 4;
   optional string notification_scope = 5;
+  // The App admits this member to Web Push in this environment, canary cohort included.
+  // false also when the App runs without Web Push; Web then hides the device switch.
+  bool web_push_available = 6;
 }
 
 // Returned by POST /auth/sign-in/complete when a brand-new mailbox verified in native mode

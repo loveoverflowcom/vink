@@ -934,7 +934,7 @@
       {
         "owner": "apps/vink-web/src/notifications/device.rs",
         "reason": "Trạng thái đọc và bố cục mục thông báo.",
-        "families": "#device-push-recheck .vk-notif-device .vk-notif-device__guide .vk-notif-device__status .vk-notif-settings"
+        "families": "#device-push-recheck #device-push-switch .vk-notif-device .vk-notif-device__guide .vk-notif-device__status .vk-notif-settings"
       },
       {
         "owner": "apps/vink-web/src/notifications/inbox.rs",
@@ -1204,7 +1204,7 @@
       {
         "owner": "apps/vink-web/src/appearance.rs",
         "reason": "Cỡ chữ gốc và icon theo thiết lập giao diện.",
-        "families": ":root[data-text=\"150\"] :root[data-text=\"200\"] [data-appearance-icon=\"palette\"]"
+        "families": ":root[data-text=\"125\"] :root[data-text=\"200\"] [data-appearance-icon=\"palette\"]"
       },
       {
         "owner": "apps/vink-web/src/account.rs",
@@ -1428,15 +1428,15 @@
     },
     {
       "path": "apps/vink-web/style/vink.css",
-      "declaration": "font-size: 150%",
-      "owner": "Web appearance preference (#413)",
-      "reason": "User-selected Large (150%) root text scale relative to the browser default. Component typography still resolves through the shared tokens."
+      "declaration": "font-size: 125%",
+      "owner": "Web appearance preference (#413, #521)",
+      "reason": "User-selected Large (125%) root text scale relative to the browser default. Component typography still resolves through the shared tokens."
     },
     {
       "path": "apps/vink-web/style/vink.css",
       "declaration": "font-size: 200%",
       "owner": "Web 200% reflow stress harness",
-      "reason": "Retained for isolated 200% geometry/stress verification (dom-override-geometry-only) after #413 changed the Web appearance setting to 150%."
+      "reason": "Retained for isolated 200% geometry/stress verification (dom-override-geometry-only) after #413 and #521 set the Web appearance setting to 125%."
     },
     {
       "path": "apps/vink-web/style/vink.css",

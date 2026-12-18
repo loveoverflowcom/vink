@@ -48,7 +48,7 @@ Vạch đáy 1 px tăng lên 2 px khi focus. Lỗi giữ vạch màu lỗi và d
 Forced colors dùng outline `Highlight` khi focus. AuthTonal giữ công thức riêng.
 Giới thiệu tăng chiều cao khoảng 3–8 dòng
 và bỏ tay kéo khi hỗ trợ `field-sizing`.
-Desktop/mobile dùng 100% và 150% từ Giao diện. 200% dùng root-font stress riêng.
+Desktop/mobile dùng 100% và 125% từ Giao diện. 200% dùng root-font stress riêng.
 
 [#602](https://github.com/loveoverflowcom/vink/issues/602) cập nhật cách trình bày của A2 theo
 [concept R1](https://drive.google.com/file/d/1wRQ9W1kNWNrRi6fdqioGqxsl-BKqLrgT/view).

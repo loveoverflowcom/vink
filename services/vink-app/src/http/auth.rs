@@ -224,6 +224,9 @@ pub struct CurrentAccount {
     avatar: Option<crate::application::profile::AvatarRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     notification_scope: Option<String>,
+    /// This member may register Web Push in this environment (canary admission included).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    web_push_available: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -985,6 +988,7 @@ async fn account(
         display_name: identity.display_name,
         avatar: identity.avatar,
         notification_scope,
+        web_push_available: state.push_socket.is_some() && state.push_admits(principal),
     })
 }
 
@@ -1210,6 +1214,7 @@ impl ToProto for CurrentAccount {
             display_name: self.display_name.clone(),
             avatar: self.avatar.as_ref().map(Into::into),
             notification_scope: self.notification_scope.clone(),
+            web_push_available: self.web_push_available,
         }
     }
 }
@@ -1315,6 +1320,7 @@ mod tests {
                         moderation: None,
                         avatar: None,
                         notification_scope: None,
+                        web_push_available: false,
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
                     }),
@@ -1335,6 +1341,7 @@ mod tests {
                         }),
                         avatar: None,
                         notification_scope: Some("Sk0yXVvhXl4tW0kQ2c8n1g".into()),
+                        web_push_available: false,
                         principal_id: "11111111-1111-4111-8111-111111111111".into(),
                         display_name: "An Nhiên".into(),
                     }),
@@ -1348,6 +1355,7 @@ mod tests {
                     moderation: None,
                     avatar: None,
                     notification_scope: None,
+                    web_push_available: false,
                     principal_id: "11111111-1111-4111-8111-111111111111".into(),
                     display_name: "An Nhiên".into(),
                 })
@@ -1496,6 +1504,7 @@ mod tests {
             moderation,
             avatar: None,
             notification_scope: scope.map(str::to_owned),
+            web_push_available: false,
             principal_id: principal.into(),
             display_name: "An Nhiên".into(),
         };

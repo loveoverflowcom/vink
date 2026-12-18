@@ -228,10 +228,11 @@ này giữ `DESIGN_PROPOSED` và `NO_APPROVED_REFERENCE`. Quyền Notification d
 công tắc chỉ bật khi Gateway đã ghi nhận binding của phiên hiện tại.
 
 ```text
-Section #notification-settings — trong Cài đặt (/settings), chỉ khi phiên có notification_scope (#1152)
+Section #notification-settings — trong Cài đặt (/settings), chỉ khi phiên có notification_scope
+  và tài khoản có `web_push_available` (App nhận đăng ký Web Push ở môi trường này, gồm canary); thiếu thì ẩn cả nhóm (#1152)
   H2 #notification-settings-title "Thông báo" (biểu tượng chuông, cùng nhịp nhóm Giao diện)
-  Switch #device-push-switch "Thông báo đẩy trên thiết bị này" (role=switch, nhãn Bật/Tắt hiển thị; label là vùng chạm)
-  Text #device-push-status (role=status, aria-busy khi đang kiểm/bật/tắt)
+  Switch #device-push-switch "Thông báo đẩy trên thiết bị này" (role=switch, công tắc nằm cuối hàng, rãnh tắt tonal nền sáng không viền; không hiện chữ Bật/Tắt; label là vùng chạm)
+  Text #device-push-status (role=status, aria-busy khi đang kiểm/bật/tắt; câu đang xử lý chỉ đọc cho trình đọc màn hình)
   Text .vk-notif-device__guide (chỉ iOS/iPadOS chưa mở từ Màn hình chính)
   Button #device-push-recheck "Kiểm tra lại" khi chưa trả lời, quyền bị chặn hoặc không thể đăng ký
 Hierarchy: sau nhóm Giao diện, trước Đăng xuất. Hộp thư /notifications và popover không có công tắc.
@@ -256,8 +257,8 @@ Invariants: không báo Bật khi Gateway chưa ACK; permission granted không b
 
 | Trạng thái | Câu trong `#device-push-status` |
 | --- | --- |
-| Tắt | Báo trên thiết bị này khi có thông báo mới, kể cả lúc đã đóng Vink. Hộp thư vẫn hoạt động khi tắt. |
-| Bật | Đang bật trên trình duyệt này. Màn khóa chỉ hiện “Bạn có thông báo mới”. |
+| Tắt | Báo cả khi đã đóng Vink. |
+| Bật | Màn khóa chỉ hiện “Bạn có thông báo mới”. |
 | Chưa trả lời | Chưa có quyền thông báo. Thử bật lại. Nếu không thấy lời nhắc, hãy cho phép thông báo trong cài đặt trang web của trình duyệt. |
 | Bị chặn | Trình duyệt đang chặn thông báo của Vink. Cho phép trong cài đặt trang web của trình duyệt, rồi bật lại. |
 | Không hỗ trợ | Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy thử trình duyệt khác hoặc mở Hộp thư để đọc thông báo. |

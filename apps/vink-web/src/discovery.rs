@@ -403,6 +403,7 @@ mod tests {
             principal_id: "p".into(),
             display_name: "Lan".into(),
             notification_scope: None,
+            web_push_available: false,
         });
         let access = |enabled, standing: &Standing, scope, checking| {
             FollowingAccess::resolve(enabled, standing, scope, checking)
