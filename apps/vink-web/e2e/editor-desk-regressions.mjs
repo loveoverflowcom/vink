@@ -106,6 +106,9 @@ export async function firstDraftFormat(page, { args, check }) {
   };
 
   await page.click('.vk-editor-heading__back');
+  // The editor was reloaded, so the way back opens the default tab; a new work is a draft.
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#desk-tab-drafts')`, 'back on Bàn viết');
+  await page.click('#desk-tab-drafts');
   await expectPrivate('Bản nháp mới', 1, 'created');
   await page.click(link);
   await page.waitFor(CM, 'opens the private work from its Desk row');

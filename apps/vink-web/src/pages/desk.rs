@@ -40,6 +40,42 @@ use works::DeskWorks;
 const DESK_UNAVAILABLE_SSR: &str = "Bàn viết cần JavaScript để mở bản nháp riêng.";
 const DESK_SIGN_IN: &str = "/me?next=%2Fdesk";
 
+#[derive(Clone, Copy)]
+struct LastDeskTab(RwSignal<crate::author_works::DeskTab>);
+
+/// The Bàn viết tab this page last showed (VDR-DESK-TABS@r1). Leaving the editor, a submission,
+/// a deletion or a review return there. Nothing is stored: a reload opens the default tab.
+#[derive(Clone, Copy)]
+pub(crate) struct DeskReturn(Option<RwSignal<crate::author_works::DeskTab>>);
+
+impl DeskReturn {
+    pub(crate) fn provide() {
+        provide_context(LastDeskTab(RwSignal::new(
+            crate::author_works::DeskTab::Published,
+        )));
+    }
+
+    /// Read while a component is set up: event handlers run outside the owner of the context.
+    pub(crate) fn current() -> Self {
+        Self(use_context::<LastDeskTab>().map(|last| last.0))
+    }
+
+    pub(crate) fn remember(self, tab: crate::author_works::DeskTab) {
+        if let Some(last) = self.0 {
+            last.try_set(tab);
+        }
+    }
+
+    /// `/desk` or `/desk?tab=drafts`.
+    pub(crate) fn href(self) -> String {
+        crate::routes::desk_tab_href(
+            self.0
+                .and_then(|last| last.try_get_untracked())
+                .unwrap_or(crate::author_works::DeskTab::Published),
+        )
+    }
+}
+
 #[component]
 pub fn DeskIndex() -> impl IntoView {
     super::ResponseStatus::capture().set_private_headers();
@@ -369,7 +405,7 @@ fn FormatNotEditable(reason: NotEditable) -> impl IntoView {
                 actions: vec![],
                 code: None,
             }>
-                <vink_ui::Link href=crate::routes::DESK_PATH variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
+                <vink_ui::Link href=DeskReturn::current().href() variant=vink_ui::LinkVariant::Standalone>"Về Bàn viết"</vink_ui::Link>
             </StatePanel>
         </div>
     }
@@ -470,7 +506,7 @@ const EDITOR_HEADING: &str = "Chỉnh sửa bài viết";
 fn EditorHeading() -> impl IntoView {
     view! {
         <div class="vk-editor-heading flex items-center gap-x-vk-3 gap-y-vk-2 m-0">
-            <a id="back-to-desk" class="vk-editor-heading__back" href=crate::routes::DESK_PATH>
+            <a id="back-to-desk" class="vk-editor-heading__back" href=DeskReturn::current().href()>
                 <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                 <span>"Bàn viết"</span>
             </a>
@@ -1170,12 +1206,13 @@ fn Editor(draft: Draft) -> impl IntoView {
     let leave = RwSignal::new(LeaveGuard::<DraftTicket>::default());
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
+    let desk_return = DeskReturn::current();
     let author_session = crate::account::Session::current();
     let deletion = WorkDeletion::new(author_session, WORK_ACTIONS_TRIGGER);
     let on_deleted = Callback::new(move |_: String| {
         // The author already confirmed deletion, including any unsaved editor text.
         if let Some(navigation) = navigation {
-            navigation.go(crate::routes::DESK_PATH);
+            navigation.go(&desk_return.href());
             super::focus_recovery("desk-title");
         }
     });
@@ -1979,7 +2016,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             <h1 id="editor-heading" class="vk-ui-visually-hidden">{EDITOR_HEADING}</h1>
             <header class="vk-editor-topbar" id="editor-toolbar" data-testid="editor-toolbar">
                 <div class="vk-editor-topbar__left">
-                    <a id="back-to-desk" class="vk-editor-heading__back" href=crate::routes::DESK_PATH>
+                    <a id="back-to-desk" class="vk-editor-heading__back" href=DeskReturn::current().href()>
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                         <span>"Bàn viết"</span>
                     </a>
@@ -4154,5 +4191,25 @@ mod editor_presentation_tests {
         assert!(!mobile_html.contains("Phím tắt"), "{mobile_html}");
         assert!(!mobile_html.contains("editor-delete-work"), "{mobile_html}");
         assert!(mobile_html.contains("v2 · Đã lưu"), "{mobile_html}");
+    }
+
+    #[test]
+    fn the_way_back_to_the_desk_opens_the_last_tab_and_defaults_to_published() {
+        use crate::author_works::DeskTab;
+        let owner = Owner::new();
+        owner.with(|| {
+            assert_eq!(
+                DeskReturn::current().href(),
+                "/desk",
+                "no context: the default tab"
+            );
+            DeskReturn::provide();
+            let back = DeskReturn::current();
+            assert_eq!(back.href(), "/desk");
+            back.remember(DeskTab::Drafts);
+            assert_eq!(DeskReturn::current().href(), "/desk?tab=drafts");
+            back.remember(DeskTab::Published);
+            assert_eq!(back.href(), "/desk");
+        });
     }
 }

@@ -5,6 +5,15 @@ use serde::{Deserialize, Serialize};
 pub struct AuthorWorkList {
     pub works: Vec<AuthorWorkCard>,
     pub next_cursor: Option<String>,
+    /// Bàn viết tab totals on a tabbed head read (VDR-DESK-TABS@r1). `None` = not asked or
+    /// not reported, never zero.
+    #[serde(default)]
+    pub tab_counts: Option<AuthorTabCounts>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthorTabCounts {
+    pub published: u64,
+    pub drafts: u64,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthorWorkCard {
@@ -19,6 +28,9 @@ pub struct AuthorWorkCard {
     pub publication: Option<PublicationSummary>,
     #[serde(default, deserialize_with = "read_views")]
     pub views: Option<WorkViewsSummary>,
+    /// The author's draft excerpt (VDR-DESK-TABS@r1); `None` = no visible text or unknown.
+    #[serde(default)]
+    pub excerpt: Option<String>,
 }
 impl AuthorWorkCard {
     pub(crate) fn shows_review_action(&self) -> bool {
@@ -165,10 +177,19 @@ mod tests {
             Some(0)
         );
         let facts = crate::ui::adapters::author_work_summary(&page.works[0]);
-        assert_eq!(
-            labels(&facts),
-            ["Đã đăng", "Có bản sửa", "Bản mới chờ duyệt"]
+        // VDR-DESK-TABS@r1 Q1: the pending edit of a published work reads in the foot strip
+        // (and on the shield), not as a third badge; the strip names the readers' version.
+        assert_eq!(labels(&facts), ["Đã đăng", "Có bản sửa"]);
+        assert_eq!(facts.review, crate::ui::patterns::AuthorWorkReview::Waiting);
+        let note = facts.note.clone().expect("pending edit strip");
+        assert_eq!(note.tone, crate::ui::patterns::AuthorWorkNoteTone::Waiting);
+        assert!(
+            note.text
+                .starts_with("Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.")
+                && note.text.contains("“Tên bản đang công khai”"),
+            "{note:?}"
         );
+        assert_eq!(note.link.map(|(label, _)| label), Some("Xem kiểm duyệt"));
         let public = facts.public.unwrap();
         assert_eq!((public.tham, public.comments), (Some(0), Some(12)));
         assert_eq!(public.title.as_deref(), Some("Tên bản đang công khai"));

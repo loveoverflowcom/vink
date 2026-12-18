@@ -236,9 +236,11 @@ mod tests {
                     publication: None,
                     views: None,
                     updated_at: "2026-12-09T00:00:00Z".into(),
+                    excerpt: None,
                 })
                 .collect(),
             next_cursor: more.then(|| format!("cursor-{}", start + len)),
+            tab_counts: None,
         }
     }
 

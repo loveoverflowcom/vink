@@ -47,6 +47,22 @@ họ vẫn xem được kết quả trước đó trong cùng phiên và có cá
    Hai trạng thái có tác phẩm và kho rỗng dùng chung thanh gợi mở này, luôn tạo bản thảo Markdown.
    Khi mất ACK, “Tải lại danh sách” và “Viết thêm” giữ thứ tự đối soát của luồng tạo.
 
+## Hai tab và thẻ v3
+
+[`VDR-DESK-TABS@r1`](../../decisions/signoffs/writing/VDR-DESK-TABS.r1.toml) (`PRODUCT_CONFIRMED`, 18/12/2026)
+chia danh sách thành “Đã đăng” và “Bản nháp” theo lịch sử công khai, chỉ cho lọc và tìm ở “Đã đăng”,
+và đổi thẻ sang v3 PA2. LayoutSpec ở [§5.5](../../design-system/application-layout.md#55-hai-tab-và-thẻ-tác-phẩm-v3-vdr-desk-tabsr1).
+
+| Phần | Hiện trạng |
+| --- | --- |
+| `tab=published\|drafts`, `tab_counts` (chỉ ở trang đầu có tab) và cursor riêng theo tab trên `/api/v1/author/works` | `persistence-api`: [lineage](../../../services/vink-app/src/persistence/author_works.rs) dùng `publications`, `review_withdrawn_revision_id` và `work_first_publications`; proto `AuthorWorkTabCounts` |
+| Trích đoạn riêng của tác giả trên thẻ | `persistence-api` + `web`: `public_excerpt` trên bản nháp; nháp đọc lỗi chỉ mất trích đoạn |
+| Tablist, lọc/tìm chỉ ở “Đã đăng”, `/desk?tab=drafts` | `web`: [DeskTabs](../../../apps/vink-web/src/pages/desk/works.rs); URL giữ tab, hộp kiểm duyệt (`?review=`) không đổi tab bên dưới |
+| Quay về đúng tab | `web`: nút “Bàn viết” của trình soạn và trang đọc nháp, lối về sau khi gửi duyệt, xoá bài hay đóng kiểm duyệt mở tab tác giả vừa xem trong phiên trang ([`DeskReturn`](../../../apps/vink-web/src/pages/desk.rs)); bài mới tạo về “Bản nháp”. Tải lại trang thì mở tab mặc định. r1 không nói về lối về; đây là lựa chọn triển khai, chờ chủ sản phẩm xem lại |
+| Thẻ v3: dòng đầu, khiên theo tone, dải ghi chú | `web`: [AuthorWorkRow](../../../packages/ui-system/patterns/leptos/src/lib.rs), [adapter](../../../apps/vink-web/src/ui/adapters.rs) |
+| Thể loại trên dòng đầu | `NOT_IMPLEMENTED`: danh sách riêng chưa đọc thẻ chủ đề của bản nháp |
+| Phần dùng chung ở Khám phá và hồ sơ | `NOT_IMPLEMENTED`, lát sau |
+
 ## Mở chi tiết kiểm duyệt (#477)
 
 Từ hàng có ngữ cảnh, “Xem kiểm duyệt” mở `/ban-viet?review={WorkId}`. [Tín hiệu ngữ cảnh](author-feedback-implementation.md#ngữ-cảnh-kiểm-duyệt-614)

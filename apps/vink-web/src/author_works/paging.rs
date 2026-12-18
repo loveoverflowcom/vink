@@ -77,9 +77,11 @@ mod tests {
                     publication: None,
                     views: None,
                     updated_at: "2026-11-15T00:00:00Z".into(),
+                    excerpt: None,
                 })
                 .collect(),
             next_cursor: more.then(|| format!("cursor-{}", start + PAGE_SIZE)),
+            tab_counts: None,
         }
     }
     #[test]

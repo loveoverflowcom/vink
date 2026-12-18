@@ -226,7 +226,6 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                         status: vec![
                             AuthorWorkLabel::new("Đã đăng", "Đã đăng", IconName::Check, AuthorWorkLabelTone::Ok),
                             AuthorWorkLabel::new("Có bản sửa", "Đã đăng · Có bản sửa", IconName::Edit, AuthorWorkLabelTone::Quiet),
-                            AuthorWorkLabel::new("Bản mới chờ duyệt", "Bản mới đang chờ duyệt", IconName::Schedule, AuthorWorkLabelTone::Attn),
                         ],
                         public: Some(AuthorWorkPublic {
                             title: Some("[Dữ liệu mẫu] Bản đang công khai".into()),
@@ -234,6 +233,13 @@ fn ScreenRecipe(id: String, scenario: String) -> impl IntoView {
                             comments: Some(12),
                         }),
                         views,
+                        excerpt: Some("[Dữ liệu mẫu] Sân ga cũ còn chiếc ghế đá\ntàu đi rồi gió vẫn chưa đi…".into()),
+                        note: Some(AuthorWorkNote {
+                            tone: AuthorWorkNoteTone::Waiting,
+                            text: "Bản sửa đang chờ duyệt — người đọc vẫn thấy bản đang đăng.".into(),
+                            link: Some(("Xem kiểm duyệt", "#sample-review".into())),
+                        }),
+                        review: AuthorWorkReview::Waiting,
                     } /> }).collect_view()}
                 </Surface>
             }.into_any(),

@@ -105,6 +105,7 @@ fn editor_context(path: &str) -> NavContext {
 #[component]
 pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
     let session = crate::account::Session::provide();
+    crate::pages::DeskReturn::provide();
     let appearance = Appearance::provide(session);
     #[cfg(feature = "browser")]
     {

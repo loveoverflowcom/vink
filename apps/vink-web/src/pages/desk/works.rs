@@ -10,10 +10,11 @@ use vink_ui::{
 };
 
 use super::{CreateDraftControls, CreateNotice, DeskAccess, DeskHeading, DeskLoading, blocked};
-use crate::author_works::{StatusFilter, read_state::AuthorWorkReads};
+use crate::author_works::{DeskTab, StatusFilter, read_state::AuthorWorkReads};
 #[cfg(feature = "browser")]
 use crate::author_works::{paging::PAGE_SIZE, read_state::Settled};
 use crate::contract::ApiError;
+use crate::contract::author_works::AuthorTabCounts;
 use crate::draft_list::{CreateState, DraftSort, search_key};
 use crate::pages::desk_review::{self, DeskReview, ReviewTarget, ReviewTrigger};
 use crate::read_lifecycle::{Intent, ReadOwner};
@@ -32,14 +33,46 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let applied = RwSignal::new(String::new());
     let status = RwSignal::new(StatusFilter::ALL);
     let sort = RwSignal::new(DraftSort::Recent);
+    // VDR-DESK-TABS@r1: the URL (`?tab=`) owns the tab; a switch replaces it. Name and status
+    // stay with “Đã đăng” and come back when the author returns to it.
+    let page_query = leptos_router::hooks::use_query_map();
+    let tab =
+        RwSignal::new(page_query.with_untracked(|q| DeskTab::from_query(q.get("tab").as_deref())));
+    let desk_return = super::DeskReturn::current();
+    desk_return.remember(tab.get_untracked());
+    // A review dialog (`?review=`) sits on top of the list and leaves its tab alone; any other
+    // change of the URL, such as closing that dialog, Back or a link, says which tab shows.
+    #[cfg(feature = "browser")]
+    Effect::new(move |_| {
+        let wanted = page_query.with(|q| {
+            q.get("review")
+                .is_none()
+                .then(|| DeskTab::from_query(q.get("tab").as_deref()))
+        });
+        if let Some(wanted) = wanted
+            && tab.get_untracked() != wanted
+        {
+            tab.set(wanted);
+            desk_return.remember(wanted);
+        }
+    });
+    let tab_counts = RwSignal::new(None::<AuthorTabCounts>);
     let composing = RwSignal::new(false);
     let creation = RwSignal::new(CreateState::Ready);
     let recovery_focus = RwSignal::new(false);
     let list = RwSignal::new(AuthorWorkReads::new());
     let prompt = StoredValue::new(super::prompts::select_for_visit());
-    let has_title = Signal::derive(move || applied.with(|q| !search_key(q).is_empty()));
-    let filtered = Signal::derive(move || has_title.get() || status.get() != StatusFilter::ALL);
-    let first_use = Signal::derive(move || list.with(|s| s.first_use(filtered.get())));
+    let has_title =
+        Signal::derive(move || tab.get().filters() && applied.with(|q| !search_key(q).is_empty()));
+    let filtered = Signal::derive(move || {
+        has_title.get() || (tab.get().filters() && status.get() != StatusFilter::ALL)
+    });
+    // An unfiltered empty tab is a true empty library only when the other tab is empty too.
+    let empty_tab = Signal::derive(move || list.with(|s| s.first_use(filtered.get())));
+    let first_use = Signal::derive(move || {
+        empty_tab.get() && tab_counts.with(|c| c.is_none_or(|c| c.published + c.drafts == 0))
+    });
+    let tab_empty = Signal::derive(move || empty_tab.get() && !first_use.get());
     let no_results = Signal::derive(move || list.with(|s| s.no_results(filtered.get())));
     let access_error = Memo::new(move |_| list.with(|s| s.access_error.clone()));
     // Typed or composing text keeps the tools (and the focused input) on an empty library.
@@ -55,6 +88,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         String::new(),
         DraftSort::Recent,
         StatusFilter::ALL,
+        DeskTab::Published,
     )));
     let wake = StoredValue::new(crate::read_events::WakePolicy::default());
     #[cfg(feature = "browser")]
@@ -93,10 +127,12 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         &ticket.scope.0,
                         ticket.scope.1,
                         ticket.scope.2,
+                        Some(ticket.scope.3),
                         PAGE_SIZE,
                         ticket.cursor.as_deref(),
                     )
                     .await;
+                    let counts = answer.as_ref().ok().and_then(|page| page.tab_counts);
                     if reads.try_with_value(|r| r.accepts(&ticket)) != Some(true) || !in_scope() {
                         return;
                     }
@@ -127,6 +163,10 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     let Some(Some(settled)) = settled else {
                         return;
                     };
+                    // Only a committed head page reports totals; an append keeps the last ones.
+                    if settled.loaded() && counts.is_some() {
+                        tab_counts.try_set(counts);
+                    }
                     wake.try_update_value(|w| {
                         w.settled(crate::read_events::now(), settled.loaded())
                     });
@@ -170,7 +210,12 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     #[cfg(feature = "browser")]
     {
         Effect::new(move |_| {
-            let requested = (applied.get(), sort.get(), status.get());
+            let current = tab.get();
+            let requested = if current.filters() {
+                (applied.get(), sort.get(), status.get(), current)
+            } else {
+                (String::new(), sort.get(), StatusFilter::ALL, current)
+            };
             reads.update_value(|r| r.change_scope(requested));
             list.update(AuthorWorkReads::change_scope);
             read_list.run(Intent::Initial);
@@ -270,10 +315,14 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     return;
                 }
                 match outcome {
-                    Ok(draft) => navigate(
-                        &crate::routes::desk_draft_href(&draft.work_id),
-                        Default::default(),
-                    ),
+                    Ok(draft) => {
+                        // A new work belongs to “Bản nháp”: leaving its editor returns there.
+                        desk_return.remember(DeskTab::Drafts);
+                        navigate(
+                            &crate::routes::desk_draft_href(&draft.work_id),
+                            Default::default(),
+                        );
+                    }
                     Err(ApiError::Unauthenticated) => {
                         list.update(|s| s.deny(ApiError::Unauthenticated));
                     }
@@ -324,6 +373,28 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             </form>
         }
     });
+    #[cfg(feature = "browser")]
+    let navigate_tab = leptos_router::hooks::use_navigate();
+    let select_tab = Callback::new(move |picked: DeskTab| {
+        if tab.get_untracked() == picked {
+            return;
+        }
+        tab.set(picked);
+        desk_return.remember(picked);
+        // The tab is a view of the same page: replace, so Back leaves Bàn viết.
+        #[cfg(feature = "browser")]
+        navigate_tab(
+            &crate::routes::desk_tab_href(picked),
+            leptos_router::NavigateOptions {
+                replace: true,
+                scroll: false,
+                ..Default::default()
+            },
+        );
+    });
+    let tabs = ViewFn::from(
+        move || view! { <DeskTabs tab=tab.into() counts=tab_counts.into() select=select_tab /> },
+    );
     // The applied name reads with the result status, under the tools that changed it.
     let name_filter = ViewFn::from(move || {
         view! {
@@ -357,6 +428,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                     <CreateNotice creation=creation.into() loading=loading.into() refresh />
                     // The tools/input retain one owner through loading, empty, query and error.
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
+                        tab=tab.into() tab_empty counts=tab_counts.into() select_tab tabs=tabs.clone()
                         status=status.into() on_status=Callback::new(move |picked: StatusFilter| {
                             if status.get_untracked() != picked {
                                 status.set(picked);
@@ -404,9 +476,16 @@ fn recover_desk_search_focus(show_tools: Signal<bool>) {
         } else {
             "desk-title"
         };
+        // “Bản nháp” has no search (VDR-DESK-TABS@r1): its first tool is the sort menu.
         if let Some(control) = doc
             .get_element_by_id(id)
             .filter(available)
+            .or_else(|| {
+                (id == "draft-search")
+                    .then(|| doc.get_element_by_id("draft-sort-trigger"))
+                    .flatten()
+                    .filter(available)
+            })
             .or_else(|| doc.get_element_by_id("desk-title"))
             .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
         {
@@ -436,6 +515,57 @@ fn recover_hidden_tool_focus(tool: web_sys::Element, show_tools: Signal<bool>) {
     });
 }
 
+/// VDR-DESK-TABS@r1: “Đã đăng” then “Bản nháp”, each with its total. A WAI tablist with roving
+/// focus: arrows and Home/End select and focus; the panel keeps its own content.
+#[component]
+fn DeskTabs(
+    tab: Signal<DeskTab>,
+    counts: Signal<Option<AuthorTabCounts>>,
+    select: Callback<DeskTab>,
+) -> impl IntoView {
+    let keys = move |event: leptos::ev::KeyboardEvent| {
+        let current = tab.get_untracked();
+        let next = match event.key().as_str() {
+            "ArrowLeft" | "ArrowRight" => match current {
+                DeskTab::Published => DeskTab::Drafts,
+                DeskTab::Drafts => DeskTab::Published,
+            },
+            "Home" => DeskTab::Published,
+            "End" => DeskTab::Drafts,
+            _ => return,
+        };
+        event.prevent_default();
+        select.run(next);
+        #[cfg(feature = "browser")]
+        crate::shell::focus_without_scroll(document().get_element_by_id(&tab_id(next)));
+    };
+    view! {
+        <div id="desk-tabs" class="vk-desk-tabs" role="tablist" aria-label="Loại tác phẩm" on:keydown=keys>
+            {DeskTab::ALL.into_iter().map(|item| {
+                let count = move || counts.get().map(|c| match item {
+                    DeskTab::Published => c.published,
+                    DeskTab::Drafts => c.drafts,
+                });
+                view! {
+                    <Button id=tab_id(item) variant=ButtonVariant::Text role="tab"
+                        selected=Signal::derive(move || tab.get() == item) controls="desk-panel".to_owned()
+                        tab_index=Signal::derive(move || if tab.get() == item { 0 } else { -1 })
+                        on_press=Callback::new(move |()| select.run(item))>
+                        {item.label()}
+                        {move || count().map(|n| view! {
+                            <span class="vk-desk-tabs__count" data-testid="desk-tab-count">{vink_intl::format_vi_count(i64::try_from(n).unwrap_or(i64::MAX))}</span>
+                        })}
+                    </Button>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
+fn tab_id(tab: DeskTab) -> String {
+    format!("desk-tab-{}", tab.value())
+}
+
 /// Renders read-only projections of the list and reports intents through callbacks.
 #[component]
 fn AuthorWorkListView(
@@ -444,6 +574,11 @@ fn AuthorWorkListView(
     no_results: Signal<bool>,
     show_tools: Signal<bool>,
     filtered: Signal<bool>,
+    tab: Signal<DeskTab>,
+    tab_empty: Signal<bool>,
+    counts: Signal<Option<AuthorTabCounts>>,
+    select_tab: Callback<DeskTab>,
+    tabs: ViewFn,
     status: Signal<StatusFilter>,
     on_status: Callback<StatusFilter>,
     sort: Signal<DraftSort>,
@@ -487,15 +622,21 @@ fn AuthorWorkListView(
             <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
             <Show when=move || ready.get() && !first_use.get()>
                 <CreateDraftControls creation can_create create prompt session />
+                {tabs.run()}
             </Show>
+            <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
+                aria-labelledby=move || tab_id(tab.get())>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
                 <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
-                    {search.run()}
-                    <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
-                        text=Signal::derive(move || status.get().label.to_string())
-                        selected=Signal::derive(move || status.get().value.to_string())
-                        items=status_items
-                        on_select=on_status />
+                    // Name search and the status filter belong to “Đã đăng” only (VDR-DESK-TABS@r1).
+                    <Show when=move || tab.get().filters()>
+                        {search.run()}
+                        <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
+                            text=Signal::derive(move || status.get().label.to_string())
+                            selected=Signal::derive(move || status.get().value.to_string())
+                            items=status_items.clone()
+                            on_select=on_status />
+                    </Show>
                     <Menu id="draft-sort" label="Sắp xếp"
                         text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
                         selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
@@ -506,7 +647,7 @@ fn AuthorWorkListView(
                     <p class="vk-draft-sort-help vk-muted basis-full text-end">"Bỏ qua dấu khi sắp xếp."</p>
                 </Show>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
-                    {name_filter.run()}
+                    <Show when=move || tab.get().filters()>{name_filter.run()}</Show>
                     <p id="draft-scope" class="vk-muted" class:vk-ui-visually-hidden=move || first_use.get() || (!stale() && !loading.get() && !no_results.get() && !filtered.get() && list.with(|s| s.pages.chain.pages <= 1 && s.pages.chain.next_cursor.is_none() && s.pages.part <= 1))
                         hidden=move || opening() || (load_error.with(Option::is_some) && !loaded.get())
                         role=move || (!opening()).then_some("status") aria-atomic="true" data-testid="draft-result-count">
@@ -530,6 +671,29 @@ fn AuthorWorkListView(
                         <CreateDraftControls creation can_create create prompt session />
                     </EmptyState>
                 </div>
+            </Show>
+            <Show when=move || tab_empty.get()>
+                {move || {
+                    let (here, other) = match tab.get() {
+                        DeskTab::Published => ("Chưa có tác phẩm đã đăng", DeskTab::Drafts),
+                        DeskTab::Drafts => ("Chưa có bản nháp nào", DeskTab::Published),
+                    };
+                    let elsewhere = counts.get().map_or(0, |c| match other {
+                        DeskTab::Published => c.published,
+                        DeskTab::Drafts => c.drafts,
+                    });
+                    view! {
+                        <div data-testid="desk-tab-empty">
+                            <EmptyState compact=true title=here message=if other == DeskTab::Drafts { "Tác phẩm bạn đăng sẽ hiện ở đây." } else { "Bản nháp mới sẽ hiện ở đây cho đến khi bạn đăng." }>
+                                {(elsewhere > 0).then(|| view! {
+                                    <Button variant=ButtonVariant::Tonal id="desk-tab-elsewhere" on_press=move |_| select_tab.run(other)>
+                                        {format!("Xem {} {}", vink_intl::format_vi_count(i64::try_from(elsewhere).unwrap_or(i64::MAX)), other.label().to_lowercase())}
+                                    </Button>
+                                })}
+                            </EmptyState>
+                        </div>
+                    }
+                }}
             </Show>
             <Show when=move || no_results.get()>
                 <div data-testid="draft-no-results">
@@ -576,7 +740,9 @@ fn AuthorWorkListView(
                                 <AuthorWorkRow work=summary review_action=Box::new(move || view! {
                                     <Show when=move || row.with(|(_, show_review)| *show_review)>
                                         <ReviewTrigger work_id=review_work_id.clone()
-                                            title=Signal::derive(move || row.with(|(w, _)| w.title.clone())) open=open_review review_pointer />
+                                            title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))
+                                            review=Signal::derive(move || row.with(|(w, _)| w.review))
+                                            open=open_review review_pointer />
                                     </Show>
                                 }.into_any()) />
                             </li>
@@ -607,6 +773,7 @@ fn AuthorWorkListView(
                     <Button variant=ButtonVariant::Text id="first-draft-page" on_press=move |_| refresh.run(())
                         state=Signal::derive(move || blocked(refresh_disabled.get()))>"Về phần đầu"</Button>
                 </Show>
+            </div>
             </div>
         </div>
     }.into_any()

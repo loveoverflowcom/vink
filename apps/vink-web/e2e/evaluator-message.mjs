@@ -897,7 +897,8 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       const unavailable = (await get(page, '/api/v1/author/works')).body.works.find(row => row.work_id === humanWork)?.views;
       assert.equal(unavailable?.state, 'unavailable');
       assert.equal(unavailable.count, null);
-      await page.goto(base + '/desk');
+      // VDR-DESK-TABS@r1: a work never public lists under “Bản nháp”.
+      await page.goto(base + '/desk?tab=drafts');
       await page.waitFor(`document.querySelector('#draft-row-${humanWork} [data-views-state=unavailable] [aria-hidden=true]:not(svg)')?.textContent === '—'`,
         '#810 an unavailable total reaches the actual Desk as a dash');
     } finally {
@@ -988,7 +989,9 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       assert.equal(reviewAfterCapture.body.decisions.some(item => item.revision_id === unsent), false);
       assert.ok(reviewAfterCapture.body.decisions.some(item => item.revision_id === revision && item.decision_version === version && item.reason_message === message));
       console.log('  #706 real newer unsubmitted snapshot has no decision and preserves the exact recorded decision');
-      await page.goto(`${base}/desk`);
+      // VDR-DESK-TABS@r1: an approved work lists under “Đã đăng”, a refused first one under “Bản nháp”.
+      const deskSearch = rejected ? '?tab=drafts' : '';
+      await page.goto(`${base}/desk${deskSearch}`);
       const trigger = `#desk-review-trigger-${work}`;
       await page.waitFor(`document.querySelector('${trigger}')`, 'work card in Desk');
       if (!rejected) {
@@ -1035,7 +1038,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       await page.capture(`evaluator-${outcome}-desk`);
       if (matrix) await reflow(page,message,title,'desk',outcome,textContrast);
       await page.key('Escape');
-      await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');
+      await page.waitFor(`location.search === ${JSON.stringify(deskSearch)} && document.activeElement?.matches('${trigger}')`, 'Escape restores work card focus');
       await page.click(trigger);
       await page.waitFor(`document.querySelector('#desk-review[open] #desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'pointer opens the same revision');
       const pointerFocus = await page.eval(`(() => { const dlg=document.querySelector('#desk-review'); const title=document.querySelector('#desk-review-title'); return {modality:dlg.dataset.openModality, outline:getComputedStyle(title).outlineStyle}; })()`);
@@ -1059,11 +1062,11 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         await page.eval(`document.querySelectorAll('#desk-review .vk-ui-dialog__header-action, #desk-review .vk-ui-dialog__content, #desk-review .vk-ui-dialog__actions').forEach(element => element.removeAttribute('inert'))`);
       }
       await page.key('Escape');
-      await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'pointer-opened dialog restores work card focus');
+      await page.waitFor(`location.search === ${JSON.stringify(deskSearch)} && document.activeElement?.matches('${trigger}')`, 'pointer-opened dialog restores work card focus');
       await page.click(trigger);
       await page.waitFor(`document.querySelector('#desk-review[open] #desk-review-content')?.innerText.includes(${JSON.stringify(message)})`, 'Desk review reopens for history Back');
       await page.eval('history.back()');
-      await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'browser Back closes review and restores row focus');
+      await page.waitFor(`location.search === ${JSON.stringify(deskSearch)} && document.activeElement?.matches('${trigger}')`, 'browser Back closes review and restores row focus');
       if (rejected) {
         const focusedTitle = () => page.eval(`(() => {
           const dialog = document.querySelector('#desk-review');
@@ -1075,7 +1078,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         await page.waitFor("document.querySelector('#desk-review')?.open", 'Forward reopens the review route without a pointer activation');
         assert.deepEqual(await focusedTitle(), {modality:'keyboard', focused:true, outline:'solid'}, 'Forward does not inherit the earlier pointer activation');
         await page.eval('history.back()');
-        await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Back restores the row again');
+        await page.waitFor(`location.search === ${JSON.stringify(deskSearch)} && document.activeElement?.matches('${trigger}')`, 'Back restores the row again');
         await page.eval(`(() => {
           const button = document.querySelector('${trigger}');
           for (const type of ['pointerdown', 'pointercancel']) {
@@ -1086,7 +1089,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
         await page.waitFor("document.querySelector('#desk-review')?.open", 'DOM activation opens the review after an abandoned pointer gesture');
         assert.deepEqual(await focusedTitle(), {modality:'keyboard', focused:true, outline:'solid'}, 'DOM activation does not inherit an abandoned pointer gesture');
         await page.key('Escape');
-        await page.waitFor(`location.search === '' && document.activeElement?.matches('${trigger}')`, 'Escape returns focus after DOM activation');
+        await page.waitFor(`location.search === ${JSON.stringify(deskSearch)} && document.activeElement?.matches('${trigger}')`, 'Escape returns focus after DOM activation');
         await page.key('Enter');
         await page.waitFor("document.querySelector('#desk-review')?.open", 'keyboard reopens the review after Back and Escape');
         assert.deepEqual(await focusedTitle(), {modality:'keyboard', focused:true, outline:'solid'}, 'Enter keeps title focus and its visible cue');

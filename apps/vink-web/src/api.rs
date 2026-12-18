@@ -1037,6 +1037,7 @@ fn author_works_path(
     q: &str,
     sort: crate::draft_list::DraftSort,
     status: crate::author_works::StatusFilter,
+    tab: Option<crate::author_works::DeskTab>,
     limit: usize,
     cursor: Option<&str>,
 ) -> String {
@@ -1046,6 +1047,10 @@ fn author_works_path(
         path.push_str("&status=");
         path.push_str(status.value);
     }
+    if let Some(tab) = tab {
+        path.push_str("&tab=");
+        path.push_str(tab.value());
+    }
     path
 }
 
@@ -1054,10 +1059,11 @@ pub async fn search_author_works(
     q: &str,
     sort: crate::draft_list::DraftSort,
     status: crate::author_works::StatusFilter,
+    tab: Option<crate::author_works::DeskTab>,
     limit: usize,
     cursor: Option<&str>,
 ) -> Result<crate::contract::author_works::AuthorWorkList, ApiError> {
-    let path = author_works_path(q, sort, status, limit, cursor);
+    let path = author_works_path(q, sort, status, tab, limit, cursor);
     product_get(
         &crate::contract::proto::operations::PRODUCT_DRAFTS_LIST_AUTHOR_WORKS,
         &path,
@@ -1089,6 +1095,7 @@ mod private_draft_paths {
                 "&status=private",
                 DraftSort::Recent,
                 status,
+                None,
                 24,
                 Some("abc"),
             )
@@ -1098,6 +1105,22 @@ mod private_draft_paths {
         for filter in &StatusFilter::OPTIONS[1..] {
             assert_eq!(path(*filter), format!("{base}&status={}", filter.value));
         }
+    }
+
+    #[test]
+    fn a_desk_tab_is_its_own_closed_parameter() {
+        use crate::author_works::{DeskTab, StatusFilter};
+        use crate::draft_list::DraftSort;
+        let path =
+            |tab| super::author_works_path("", DraftSort::Recent, StatusFilter::ALL, tab, 24, None);
+        assert_eq!(
+            path(Some(DeskTab::Published)),
+            "/api/v1/author/works?q=&sort=recent&limit=24&tab=published"
+        );
+        assert_eq!(
+            path(Some(DeskTab::Drafts)),
+            "/api/v1/author/works?q=&sort=recent&limit=24&tab=drafts"
+        );
     }
 
     #[test]

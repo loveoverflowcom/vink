@@ -155,7 +155,7 @@ fn DraftReadScope(work: String, session: Session, scope: String) -> impl IntoVie
 #[component]
 fn DraftBack() -> impl IntoView {
     view! {
-        <vink_ui::BackLink attr:id="draft-read-back" href=crate::routes::DESK_PATH.to_string() label="Bàn viết" />
+        <vink_ui::BackLink attr:id="draft-read-back" href=crate::pages::DeskReturn::current().href() label="Bàn viết" />
     }
 }
 

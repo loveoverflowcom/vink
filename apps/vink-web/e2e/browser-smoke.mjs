@@ -1254,6 +1254,9 @@ class DraftGate {
       const q = key(params.get('q') ?? '');
       const name = d => d.title || d.label || 'Bản nháp mới';
       let rows = body.drafts.filter(d => key(name(d)).includes(q));
+      // Rows that name a status answer the status filter; rows without one answer every filter.
+      const status = params.get('status');
+      if (status && status !== 'all') rows = rows.filter(d => d.status === undefined || d.status === status);
       if (params.get('sort') === 'title') rows = [...rows].sort((a,b) => {
         const x = key(name(a)), y = key(name(b));
         return x < y ? -1 : x > y ? 1 : a.work_id.localeCompare(b.work_id);
@@ -3809,12 +3812,14 @@ async function draftDashboard(page) {
   check(await page.eval(`document.querySelector('#draft-scope').textContent.trim()==='Hiển thị 24 tác phẩm' && document.querySelector('#draft-search-help').textContent === 'Theo tên bản thảo; gồm cả tác phẩm đã đăng'`), 'scope counts the visible page while search retains its description');
   check(await page.eval(`[...document.querySelectorAll('[data-testid=draft-row]')].every((row, i) => row.querySelector('a').getAttribute('href') === '/desk/' + ${JSON.stringify(cards)}[i].work_id + '/read' && row.querySelector('[data-testid=author-work-edit]').getAttribute('href') === '/desk/' + ${JSON.stringify(cards)}[i].work_id && !row.textContent.includes('Phiên bản') && row.querySelector('time').dateTime === '2026-11-01T08:30:00Z')`), 'every row keeps the provider work_id and raw update instant, with no visible version');
   check(manuscriptRequests === 0, 'list never fetches full manuscripts (no N+1)');
-  // “Đã đăng” is a filter choice, not a claim about any row in this private fixture.
+  // “Đã đăng” names a tab (VDR-DESK-TABS@r1), not a claim about any row in this private fixture.
   check(await page.eval(`(() => {
     const desk = document.querySelector('#desk').cloneNode(true);
-    const published = desk.querySelector('#draft-status [data-key="published"]');
-    if (published?.textContent.trim() !== 'Đã đăng' || document.querySelector('#draft-status-trigger').dataset.value !== 'all') return false;
-    published.remove();
+    const tab = desk.querySelector('#desk-tab-published');
+    if (!tab?.textContent.trim().startsWith('Đã đăng') || tab.getAttribute('aria-selected') !== 'true' ||
+      desk.querySelector('#draft-status [data-key="published"]') ||
+      document.querySelector('#draft-status-trigger').dataset.value !== 'all') return false;
+    desk.querySelector('#desk-tabs').remove();
     return !desk.textContent.match(/Chưa đăng|Đã đăng|góp ý|thể loại|D-05|VINK_DEV_PRINCIPAL/);
   })()`), 'no invented publication/profile/feedback state or implementation copy');
   await page.eval(`document.querySelector('#draft-search').focus()`);
@@ -3895,15 +3900,16 @@ async function draftDashboard(page) {
       const range = document.createRange();
       range.selectNodeContents(title);
       const text = range.getBoundingClientRect();
+      // Card v3 (VDR-DESK-TABS@r1): the eyebrow (status · time) sits above the title.
       const titleFits = narrow
         ? style.webkitLineClamp === 'none' && style.overflow === 'visible' &&
-          text.top >= r.top && text.bottom <= m.top && text.left >= r.left && text.right <= r.right
+          text.top >= m.bottom - 1 && text.bottom <= r.bottom && text.left >= r.left && text.right <= r.right
         : style.webkitLineClamp === '2' && t.height <= 2 * parseFloat(style.lineHeight) + 1;
       return !document.querySelector('#resume') && document.documentElement.scrollWidth<=innerWidth &&
-        title.textContent===${JSON.stringify(cards[0].title)} && titleFits && m.top>=t.bottom-1 && m.bottom<=r.bottom &&
+        title.textContent===${JSON.stringify(cards[0].title)} && titleFits && t.top>=m.bottom-1 && m.top>=r.top &&
         !row.textContent.includes('Phiên bản') && row.getAttribute('href')===${JSON.stringify(firstHref)} && row.querySelectorAll('a,button,input').length===0 &&
         ['#drafts','.vk-draft-controls','#draft-results'].every(s=>Math.abs(document.querySelector(s).getBoundingClientRect().left-h.left)<1);
-    })()`), `#213/#1011 ${theme} ${width}/${scale}: full title up to 24rem, two lines above, metadata and common list/search axis`);
+    })()`), `#213/#1011 ${theme} ${width}/${scale}: full title up to 24rem, eyebrow above two lines and common list/search axis`);
     await page.eval(`document.querySelector('#draft-search').focus()`);
     await searchBarGeometry(page,'#draft-search',`Desk ${width}/${scale}/${theme}`);
     if (width === 390 && scale === 100) await draftSearchPill(page, theme);
@@ -3958,15 +3964,17 @@ async function draftDashboard(page) {
   for (const [width,height] of [[320,800],[390,844]]) {
     await page.viewport(width,height);
     await page.eval(`document.documentElement.style.fontSize=''; document.documentElement.dataset.text='200'; scrollTo(0,0); document.fonts.ready`);
+    // VDR-DESK-TABS@r1 adds the tablist above the list: at 200% the list starts with it, and the
+    // first card follows below the fold.
     const layout = await page.eval(`(() => {
-      const row = document.querySelector('.vk-draft-row').getBoundingClientRect();
-      return { top:row.top, left:row.left, nav:document.querySelector('#bottom-navigation').getBoundingClientRect().top,
+      const tabs = document.querySelector('#desk-tabs').getBoundingClientRect(), row = document.querySelector('.vk-draft-row').getBoundingClientRect();
+      return { top:tabs.top, bottom:tabs.bottom, row:row.top, left:row.left, nav:document.querySelector('#bottom-navigation').getBoundingClientRect().top,
         font:getComputedStyle(document.documentElement).fontSize, overflow:document.documentElement.scrollWidth>innerWidth };
     })()`);
-    check(layout.font==='32px' && !layout.overflow && Math.abs(layout.left-16)<=1 && layout.top>=0 && layout.top<layout.nav,
-      `#408 first row at ${width}×${height}/200%: ${JSON.stringify(layout)}`);
+    check(layout.font==='32px' && !layout.overflow && Math.abs(layout.left-16)<=1 && layout.top>=0 && layout.bottom<=layout.nav && layout.row>layout.bottom,
+      `#408 the Desk tablist fits above the bottom bar at ${width}×${height}/200%: ${JSON.stringify(layout)}`);
     await page.capture(`desk-header-${width}-text200`, {
-      requestedScene: { width,height,theme:'dark',scale:200 }, requiredTargets:['#heading','.vk-draft-row','#bottom-navigation'],
+      requestedScene: { width,height,theme:'dark',scale:200 }, requiredTargets:['#heading','#desk-tabs','#bottom-navigation'],
       boundary:'Chrome-CDP viewport and in-app root text scale',
     });
   }
@@ -4193,12 +4201,13 @@ async function draftDashboard(page) {
   await page.waitFor(`document.querySelector('[data-testid=create-notice]')?.textContent.includes('bị từ chối')`, 'explicit create rejection');
   check(await page.eval(`!document.querySelector('[data-testid=create-notice]').textContent.includes('có thể đã')`), 'pre-write rejection stays distinct from an uncertain outcome');
   check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true'`), 'permission rejection requires an access recheck before another create');
-  // Return to the real store for the commit + lost response case.
+  // Return to the real store for the commit + lost response case. A new work lists under
+  // “Bản nháp” (VDR-DESK-TABS@r1), and the Desk remembers that tab for the ways back.
   gate.list = null;
-  await page.goto(`${args.base}/desk`);
-  await page.waitFor(`document.querySelector('.vk-draft-row__link')`, 'real authorized list');
+  await page.goto(`${args.base}/desk?tab=drafts`);
+  await page.waitFor(`document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false' && document.querySelector('#create-draft')`, 'real authorized list');
   const before = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
-  const priorSnapshot = await page.eval(`fetch('/api/v1/author/works?limit=24').then(r=>r.json())`);
+  const priorSnapshot = await page.eval(`fetch('/api/v1/author/works?tab=drafts&limit=24').then(r=>r.json())`);
   gate.holdGets = true;
   await wakeDesk(page);
   const earlierRead = await gate.next('gets');
@@ -4228,7 +4237,7 @@ async function draftDashboard(page) {
   gate.list = null;
   await page.click('#reconcile-drafts');
   await page.waitFor(`document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết thêm'`, 'successful list reconciliation');
-  await page.waitFor(`document.activeElement?.id === 'draft-search'`, 'GET reconciliation restores focus to the search');
+  await page.waitFor(`document.activeElement?.id === 'draft-sort-trigger'`, 'GET reconciliation restores focus to the first tool of “Bản nháp”');
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
   check(created.length === 1 && gate.postCount === postsBefore, 'GET reconciliation found the committed draft without retrying POST');
@@ -5594,7 +5603,10 @@ async function editorPhase(page) {
   console.log('confirmed text leaves without asking; reopening through the app:');
   const editorPath = `/desk/${workId}`;
   await page.click('.vk-editor-heading__back');
-  await page.waitFor(`location.pathname === '/desk' && document.querySelector('a[href="${editorPath}"]')`, 'desk list');
+  // The editor was reloaded, so the way back opens the default tab; the new work is a draft.
+  await page.waitFor(`location.pathname === '/desk' && document.querySelector('#desk-tab-drafts')`, 'desk list');
+  await page.click('#desk-tab-drafts');
+  await page.waitFor(`document.querySelector('a[href="${editorPath}"]')`, 'the new draft lists under “Bản nháp”');
   check(!(await page.dialogOpen('leave-editor')), 'no leave dialog for server-confirmed text');
   await page.click(`a[href="${editorPath}"]`);
   await page.waitFor(`location.pathname === '${editorPath}' && ${EDITOR_READY}`, 'editor reopened');

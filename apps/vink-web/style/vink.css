@@ -1227,8 +1227,90 @@ a {
   max-inline-size: 100%;
 }
 
-.vk-desk-review-action .vk-ui-button { padding-inline: min(var(--vk-space-6), 24px); }
-.vk-desk-review-action .vk-ui-button__label { overflow-wrap: anywhere; }
+/* VDR-DESK-TABS@r1: an icon-only shield; its surface and dot say what waits. */
+.vk-desk-review-action .vk-ui-button {
+  position: relative;
+  inline-size: 48px;
+  min-inline-size: 48px;
+  block-size: 48px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--vk-radius-full);
+}
+.vk-desk-review-action .vk-ui-button > .vk-ui-icon { margin: 0; }
+.vk-author-work[data-review="waiting"] .vk-desk-review-action .vk-ui-button {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+}
+.vk-author-work[data-review="rejected"] .vk-desk-review-action .vk-ui-button {
+  background: var(--vk-tertiary-container);
+  color: var(--vk-on-tertiary-container);
+}
+.vk-author-work:is([data-review="waiting"], [data-review="rejected"]) .vk-desk-review-action .vk-ui-button::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 9px;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--vk-primary);
+  box-shadow: 0 0 0 2px var(--vk-bg-content);
+}
+.vk-author-work[data-review="rejected"] .vk-desk-review-action .vk-ui-button::after { background: var(--vk-tertiary); }
+@media (forced-colors: active) {
+  .vk-author-work:is([data-review="waiting"], [data-review="rejected"]) .vk-desk-review-action .vk-ui-button::after { background: Highlight; }
+}
+
+/* VDR-DESK-TABS@r1: Đã đăng / Bản nháp. Underline indicator as on the profile, left-aligned. */
+.vk-desk-tabs {
+  display: flex;
+  gap: var(--vk-space-6);
+  margin-block: var(--vk-space-4) 0;
+  box-shadow: inset 0 -1px var(--vk-outline-variant);
+}
+.vk-desk-tabs .vk-ui-action { min-inline-size: 0; }
+.vk-desk-tabs [role="tab"] {
+  min-block-size: 48px;
+  padding: var(--vk-space-2) var(--vk-space-1);
+  border: 0;
+  border-radius: 0;
+  gap: var(--vk-space-2);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  color: var(--vk-on-surface-variant);
+}
+.vk-desk-tabs [role="tab"]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--vk-primary);
+  transform: scaleX(0);
+  transition: transform var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-desk-tabs [aria-selected="true"] { color: var(--vk-on-surface); }
+.vk-desk-tabs [aria-selected="true"]::before { transform: scaleX(1); }
+.vk-desk-tabs__count {
+  min-inline-size: 1.5rem;
+  padding: 0 var(--vk-space-2);
+  border-radius: var(--vk-radius-full);
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.vk-desk-tabs [aria-selected="true"] .vk-desk-tabs__count {
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+@media (forced-colors: active) {
+  .vk-desk-tabs [aria-selected="true"] { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vk-desk-tabs [role="tab"]::before { transition: none; }
+}
 #desk-review-content :is(p, ol) { margin-block: 0; }
 #desk-review-feedback:empty { margin-block-end: calc(-1 * var(--vk-space-3)); }
 
@@ -3634,10 +3716,12 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-refresh-progress { position: absolute; inset: 0 0 auto; pointer-events: none; }
 /* Auto inline margins disable flex stretch, so keep each owner's measure instead of shrinking to content. */
 .vk-main:has(.vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region), .vk-desk-loading) > :is(.vk-desk--index, .vk-discovery, .vk-state-page) { inline-size: 100%; }
-.vk-main :is(#public-results, .vk-draft-list) > :has(> .vk-empty-state) { margin-block: auto; }
+.vk-main :is(#public-results, .vk-draft-list, .vk-desk-panel) > :has(> .vk-empty-state) { margin-block: auto; }
 .vk-main :is(.vk-state-page, .vk-state-page > .vk-state-slot) > .vk-empty-state:not(.vk-empty-state--compact, .vk-empty-state--region) { margin-block: auto; }
 .vk-desk--index > :is(.vk-desk-access, .vk-desk-loading),
-.vk-draft-list > .vk-desk-loading { margin-block: auto; }
+:is(.vk-draft-list, .vk-desk-panel) > .vk-desk-loading { margin-block: auto; }
+/* The tab panel lays its children out in the list's own grid (VDR-DESK-TABS@r1). */
+.vk-desk-panel { display: contents; }
 .vk-desk-access--guest {
   inline-size: min(100%, 28rem, 480px);
   align-self: center;
@@ -3663,7 +3747,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   padding-inline: min(var(--vk-space-4), 16px);
 }
 /* Only real rows need room below the error. Empty retained results still center the state. */
-.vk-draft-list:has(> #draft-results:not(:empty)) > .vk-desk-list-error--retained { margin-block: 0; }
+.vk-desk-panel:has(> #draft-results:not(:empty)) > .vk-desk-list-error--retained { margin-block: 0; }
 /* Flex keeps the margins block layout used to collapse, so a nav without links must not offset it. */
 .vk-main:has(.vk-empty-state, .vk-desk-loading) .vk-public-pagination:empty { display: none; }
 .vk-empty-state {

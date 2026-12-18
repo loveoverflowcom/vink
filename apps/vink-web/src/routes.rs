@@ -34,6 +34,14 @@ pub fn desk_draft_read_href(work_id: &str) -> String {
     format!("{DESK_PATH}/{}/read", encode_segment(work_id))
 }
 
+/// Bàn viết tab URL (VDR-DESK-TABS@r1): “Đã đăng” is the default and keeps the bare path.
+pub fn desk_tab_href(tab: crate::author_works::DeskTab) -> String {
+    match tab {
+        crate::author_works::DeskTab::Published => DESK_PATH.to_owned(),
+        tab => format!("{DESK_PATH}?tab={}", tab.value()),
+    }
+}
+
 pub fn desk_review_href(work_id: &str) -> String {
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query.append_pair("review", work_id);
@@ -196,6 +204,10 @@ fn parse_valid_decision_pair(query: &str) -> Option<(String, i64)> {
 pub fn desk_return_href(next: &str) -> Option<String> {
     if next == DESK_PATH || next == "/ban-viet" {
         return Some(DESK_PATH.to_owned());
+    }
+    let drafts = desk_tab_href(crate::author_works::DeskTab::Drafts);
+    if next == drafts {
+        return Some(drafts);
     }
     let query = next
         .strip_prefix("/desk?")
@@ -589,6 +601,11 @@ mod tests {
         let rev = "44444444-4444-4444-8444-444444444444";
         assert_eq!(safe_internal_next("/ban-viet").as_deref(), Some("/desk"));
         assert_eq!(safe_internal_next("/desk").as_deref(), Some("/desk"));
+        assert_eq!(
+            safe_internal_next("/desk?tab=drafts").as_deref(),
+            Some("/desk?tab=drafts")
+        );
+        assert_eq!(safe_internal_next("/desk?tab=other"), None);
         assert_eq!(
             safe_internal_next(&format!("/ban-viet?review={work}")).as_deref(),
             Some(format!("/desk?review={work}").as_str())

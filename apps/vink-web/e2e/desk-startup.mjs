@@ -4,7 +4,7 @@
 //     [--latency 180] [--runs 10] [--cpu 1]
 // Each sample prints one DESK_STARTUP line: milestones in ms and every API request of the
 // journey (path only, no query values, headers, cookies or bodies).
-const ROW = "document.querySelector('[data-testid=draft-row], [data-testid=draft-empty]')";
+const ROW = "document.querySelector('[data-testid=draft-row], [data-testid=draft-empty], [data-testid=desk-tab-empty]')";
 const HYDRATED = `(document.documentElement?.dataset.hydrated === 'true' ||
   (document.documentElement?.dataset.renderMode === 'csr' && document.querySelector('#noi-dung')))`;
 

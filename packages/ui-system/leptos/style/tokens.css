@@ -144,6 +144,16 @@
   --vk-type-caption-weight: 400;
   --vk-type-caption-line-height: 1.5;
   --vk-type-caption-tracking: 0;
+  --vk-type-card-excerpt-font: var(--vk-font-reading);
+  --vk-type-card-excerpt-size: 0.9375rem;
+  --vk-type-card-excerpt-weight: 400;
+  --vk-type-card-excerpt-line-height: 1.55;
+  --vk-type-card-excerpt-tracking: 0;
+  --vk-type-card-title-font: var(--vk-font-reading);
+  --vk-type-card-title-size: 1.3125rem;
+  --vk-type-card-title-weight: 600;
+  --vk-type-card-title-line-height: 1.35;
+  --vk-type-card-title-tracking: 0;
   --vk-type-code-font: var(--vk-font-code);
   --vk-type-code-size: 0.875rem;
   --vk-type-code-weight: 400;

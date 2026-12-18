@@ -1824,6 +1824,24 @@ pub mod text {
         line_height: 1.5,
         tracking_em: 0.0,
     };
+    pub const CARD_EXCERPT: TextRole = TextRole {
+        token: "type.card-excerpt",
+        css_prefix: "--vk-type-card-excerpt",
+        family: font::READING,
+        size: TextSize::Fixed(15.0),
+        weight: 400,
+        line_height: 1.55,
+        tracking_em: 0.0,
+    };
+    pub const CARD_TITLE: TextRole = TextRole {
+        token: "type.card-title",
+        css_prefix: "--vk-type-card-title",
+        family: font::READING,
+        size: TextSize::Fixed(21.0),
+        weight: 600,
+        line_height: 1.35,
+        tracking_em: 0.0,
+    };
     pub const CODE: TextRole = TextRole {
         token: "type.code",
         css_prefix: "--vk-type-code",
@@ -1921,9 +1939,11 @@ pub mod text {
         tracking_em: 0.0,
     };
 
-    pub const ALL: [TextRole; 12] = [
+    pub const ALL: [TextRole; 14] = [
         BODY,
         CAPTION,
+        CARD_EXCERPT,
+        CARD_TITLE,
         CODE,
         DISPLAY,
         EXCERPT,
