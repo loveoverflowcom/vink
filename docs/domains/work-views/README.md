@@ -21,7 +21,8 @@ Làm rõ khi nào độc giả mở bài được tính và ai được xem số
 | [Lượt xem tác phẩm: ngưỡng hiển thị 5 giây, OQ-1..4, UX-01..10 và D-01/D-02 Bàn viết](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r2.toml) · `VDR-WORK-VIEWS@r2` | Sản phẩm | PENDING | Lịch sử |
 | [Lượt xem tác phẩm: mô tả ngữ nghĩa thay màn giải thích riêng](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r3.toml) · `VDR-WORK-VIEWS@r3` | Sản phẩm | PENDING | Lịch sử |
 | [Lượt xem tác phẩm: hiển thị số 0 khi chưa bắt đầu thống kê](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r4.toml) · `VDR-WORK-VIEWS@r4` | Sản phẩm | PENDING | Lịch sử |
-| [Lượt xem tác phẩm: hiện số công khai trên thẻ Khám phá](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r5.toml) · `VDR-WORK-VIEWS@r5` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml) | Hiệu lực · mới nhất |
+| [Lượt xem tác phẩm: hiện số công khai trên thẻ Khám phá](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r5.toml) · `VDR-WORK-VIEWS@r5` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/work-views/VDR-WORK-VIEWS.r5.toml) | Hiệu lực |
+| [Lượt xem tác phẩm: chốt cách hiện số công khai trên thẻ Khám phá và hồ sơ](../../../docs/decisions/proposals/work-views/VDR-WORK-VIEWS.r6.toml) · `VDR-WORK-VIEWS@r6` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 17. Lượt xem tác phẩm (Work views)
 
