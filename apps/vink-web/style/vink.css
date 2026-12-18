@@ -3153,39 +3153,25 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   color: var(--vk-on-primary-container);
 }
 .vk-library-head h2 > svg { inline-size: 1.25em; block-size: 1.25em; flex: none; color: var(--vk-primary); }
-/* A successful empty read: a centred placeholder in the section's own space. The 56 px line
- * drawing sits in a 104 px tonal circle above the sentence and a quieter hint, so the empty
- * section reads as a deliberate state rather than a stray list row. Decoration stays hidden
- * from assistive tech; the section H2 remains the only heading. */
+/* A successful empty read: a centred placeholder on the page's own background, without a card.
+ * A 56 px line drawing sits above one 18 px sentence; the decoration stays hidden from assistive
+ * tech and the section H2 remains the only heading. */
 .vk-library-empty.vk-empty-state--compact {
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  align-content: center;
-  gap: var(--vk-space-4);
-  min-block-size: 15rem;
-  padding: var(--vk-space-8) var(--vk-space-4);
-  border-radius: var(--vk-radius-xl);
-  background: var(--vk-surface-container-low);
+  gap: var(--vk-space-3);
+  padding-block: var(--vk-space-6);
   text-align: center;
 }
 .vk-library-empty.vk-empty-state--compact .vk-empty-state__text { justify-items: center; }
 .vk-library-empty.vk-empty-state--compact .vk-empty-state__message {
-  max-inline-size: 32ch;
-  text-wrap: balance;
-  color: var(--vk-on-surface);
-  font: var(--vk-type-title-weight) var(--vk-type-body-size)/var(--vk-type-section-line-height) var(--vk-font-ui);
-}
-/* The hint belongs to the sentence above it, not to a separate action row. */
-.vk-library-empty .vk-empty-state__actions { margin-block-start: calc(-1 * var(--vk-space-3)); }
-.vk-library-empty__hint {
-  margin: 0;
-  max-inline-size: 40ch;
+  max-inline-size: 36ch;
   text-wrap: balance;
   color: var(--vk-on-surface-variant);
-  font: var(--vk-type-body-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-body-font);
+  font: var(--vk-type-label-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-font-ui);
 }
 @media (max-width: 759px) {
-  .vk-library-empty.vk-empty-state--compact { min-block-size: 12rem; padding-block: var(--vk-space-6); }
+  .vk-library-empty.vk-empty-state--compact { padding-block: var(--vk-space-4); }
 }
 #saved-profile-link { display: inline-flex; align-items: center; gap: var(--vk-space-1); min-block-size: var(--vk-size-hit-target); }
 #recent-prev svg { transform: rotate(90deg); }
@@ -3715,12 +3701,8 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-empty-state--compact > svg[data-illustration] { inline-size: min(96px, 100%); }
 .vk-empty-state--compact > .vk-empty-state__art { inline-size: min(120px, 100%); }
 .vk-library-empty.vk-empty-state--compact > svg[data-illustration] {
-  box-sizing: content-box;
   inline-size: 56px;
   block-size: 56px;
-  padding: 24px;
-  border-radius: var(--vk-radius-full);
-  background: var(--vk-secondary-container);
   color: var(--vk-primary);
   stroke-width: 1.4;
 }

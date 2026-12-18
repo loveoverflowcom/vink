@@ -218,12 +218,12 @@ const sectionState = key => `(() => {
     list: !!section.querySelector('ul.vk-library-list'),
     empty: !!empty && empty.matches('${EMPTY[key][0]}'),
     svg: !!svg && svg.getAttribute('aria-hidden') === 'true' && svg.dataset.illustration === '${EMPTY[key][2]}'
-      && box.width >= 96 && box.width <= 112 && Math.abs(box.width - box.height) < 1
+      && box.width >= 52 && box.width <= 60 && Math.abs(box.width - box.height) < 1
       && Math.abs(box.left + box.width / 2 - (section.querySelector('.vk-library-empty').getBoundingClientRect().left
         + section.querySelector('.vk-library-empty').getBoundingClientRect().width / 2)) <= 1,
-    message: message?.textContent === '${EMPTY[key][1]}' && Math.abs(parseFloat(getComputedStyle(message).fontSize) - 16) < 0.1
+    message: message?.textContent === '${EMPTY[key][1]}' && Math.abs(parseFloat(getComputedStyle(message).fontSize) - 18) < 0.1
       && getComputedStyle(message.parentElement).justifyItems === 'center' && getComputedStyle(empty).textAlign === 'center'
-      && !!empty.querySelector('.vk-library-empty__hint')?.textContent.trim(),
+      && getComputedStyle(empty).backgroundColor === 'rgba(0, 0, 0, 0)' && !empty.querySelector('.vk-empty-state__actions'),
     once: section.textContent.split('${EMPTY[key][1]}').length - 1,
     quiet: !!empty && !empty.querySelector('h1,h2,h3,h4,[role],[aria-live]') && !!empty.querySelector(':scope > svg[aria-hidden=true][focusable=false]'),
     more: !!section.querySelector('#saved-profile-link'),
@@ -297,7 +297,7 @@ async function libraryStates(page, check, base) {
       const both = [await state('recent'), await state('saved')];
       check(both.every(s => s.empty && s.svg && s.message && s.once === 1 && s.quiet && !s.list && !s.more)
         && await page.eval(headingFacts(width >= 760 ? 17 : 16)),
-        `#1152 AC-01/02 both empty at ${width}px ${theme}: centred 104px tonal hidden mark, one 16px sentence and a hint ` + JSON.stringify(both));
+        `#1152 AC-01/02 both empty at ${width}px ${theme}: centred 56px hidden mark and one 18px sentence, no card ` + JSON.stringify(both));
       await page.capture(`account-library-empty-${width}-${theme}`, { scenario: '#1152', boundary: 'Chrome-CDP-fixture-empty',
         requestedScene: { width, height, scale: 100, theme },
         requiredTargets: ['#recent-empty', '#saved-preview-empty'] });

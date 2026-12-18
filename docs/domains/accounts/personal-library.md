@@ -26,10 +26,10 @@ Screen #account — /me
     Row #profile-actions — bút và Chỉnh hồ sơ, Xem hồ sơ khi có địa chỉ
     Region #recent — Đọc gần đây (H2)
       List #recent-works — tối đa 15 bài, mỗi thẻ có nhan đề và tác giả
-      State #recent-empty — sách có đồng hồ, “Bạn chưa đọc bài nào gần đây.” và gợi ý
+      State #recent-empty — sách có đồng hồ, “Bạn chưa đọc bài nào gần đây.”
     Region #saved-preview — Đã lưu (H2), Xem tất cả
       List #saved-sample — tối đa 3 dòng đầu theo thứ tự danh sách đầy đủ
-      State #saved-preview-empty — sổ có dấu trang, “Bạn chưa lưu bài nào.” và gợi ý
+      State #saved-preview-empty — sổ có dấu trang, “Bạn chưa lưu bài nào.”
 
 Screen #saved — /me/saved (về Tài khoản, Đã lưu)
   List #saved-list — bài mới lưu trước, Bỏ lưu trên từng dòng
@@ -74,14 +74,13 @@ Screen #author — /@handle
   Xem tất cả. Hai H2 Đọc gần đây và Đã lưu dùng cỡ tương đối
   với cỡ chữ người đọc chọn: 16 px dưới 760 px và 17 px từ 760 px ở cỡ mặc định, gọn hơn
   bản đề xuất 18–20 px. Giữ H2, focus trả về, Xem tất cả và nút cuộn. Chỉ khi đọc thành công
-  mà rỗng, mục mới hiện một khối căn giữa trên nền `surface-container-low`: SVG nét 56 px
-  (sách có đồng hồ hoặc sổ có dấu trang) trong vòng tròn tông `secondary-container` 104 px,
-  ẩn với trình đọc màn hình, rồi câu hiện hành 16 px và một dòng gợi ý 14 px màu
-  `on-surface-variant` (“Những bài bạn mở đọc sẽ xuất hiện ở đây.” hoặc “Bấm Lưu ở cuối một
-  tác phẩm để đọc lại sau ở đây.”). Trạng thái trống không có tiêu đề riêng và không phải
-  live region, để tránh lặp lại tiêu đề hoặc câu mô tả. Đang tải và lỗi không có biểu tượng
-  này. Bản căn giữa thay CHOICE-01 (hàng minh hoạ 40 px căn đầu dòng) theo góp ý của chủ sản
-  phẩm ngày 18/12/2026; vẫn là đề xuất triển khai chưa có thiết kế duyệt.
+  mà rỗng, mục mới hiện một khối căn giữa ngay trên nền trang, không có thẻ hay nền riêng: SVG
+  nét 56 px màu `primary` (sách có đồng hồ hoặc sổ có dấu trang), ẩn với trình đọc màn hình,
+  rồi đúng một câu 18 px (cỡ `section`) màu `on-surface-variant`. Trạng thái trống không có
+  tiêu đề riêng, không có dòng gợi ý và không phải live region, để tránh lặp lại tiêu đề hoặc
+  câu mô tả. Đang tải và lỗi không có biểu tượng này. Bản căn giữa thay CHOICE-01 (hàng minh
+  hoạ 40 px căn đầu dòng) theo góp ý của chủ sản phẩm ngày 18/12/2026; vẫn là đề xuất triển
+  khai chưa có thiết kế duyệt.
 - **Màn hẹp và chữ lớn.** Cho tên và hàng thao tác xuống dòng, giữ nút Cài đặt dễ thấy.
   Thẻ vừa vùng đọc, cho phép ngắt nhan đề dài. Khi phóng to 200%, chỉ dải thẻ cuộn ngang.
   Thẻ cuối vẫn mở được bằng bàn phím.

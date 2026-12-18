@@ -89,12 +89,11 @@ fn Section(
     on_denied: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
-    let (heading, title, empty, hint, key, empty_id, artwork) = if recent {
+    let (heading, title, empty, key, empty_id, artwork) = if recent {
         (
             "recent-heading",
             "Đọc gần đây",
             "Bạn chưa đọc bài nào gần đây.",
-            "Những bài bạn mở đọc sẽ xuất hiện ở đây.",
             "recent",
             "recent-empty",
             EmptyArtwork::RecentPreview,
@@ -104,7 +103,6 @@ fn Section(
             "saved-preview-heading",
             "Đã lưu",
             "Bạn chưa lưu bài nào.",
-            "Bấm Lưu ở cuối một tác phẩm để đọc lại sau ở đây.",
             "preview",
             "saved-preview-empty",
             EmptyArtwork::SavedPreview,
@@ -152,9 +150,7 @@ fn Section(
                     <Button id=if recent {"recent-retry"} else {"preview-retry"} variant=ButtonVariant::Tonal leading=IconName::Refresh on_press=move |_| retry.update(|n|*n+=1)>"Thử lại"</Button>
                 }.into_any(),
                 Some(Ok(rows)) if rows.is_empty() => view! {
-                    <EmptyState compact=true id=empty_id hook="vk-library-empty" artwork message=empty>
-                        <p class="vk-library-empty__hint">{hint}</p>
-                    </EmptyState>
+                    <EmptyState compact=true id=empty_id hook="vk-library-empty" artwork message=empty />
                 }.into_any(),
                 Some(Ok(rows)) => view! {
                     <ul id=if recent {"recent-works"} else {"saved-preview"} class="vk-library-list"
