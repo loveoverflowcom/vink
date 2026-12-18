@@ -280,11 +280,9 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await page.eval(`document.documentElement.dataset.theme='dark';document.documentElement.style.fontSize='100%'`);
     await page.capture('author-works-semantics-390-dark-100',{boundary:'fabricated-author-summary-real-hydration',scenario:'#706-views-semantics'});
 
-    // Search remains usable without an explainer overlay; Back is covered in desk lifecycle.
-    await page.click('#open-draft-search');
-    await page.waitFor(`document.activeElement.id === 'draft-search'`, 'search opened');
-    await page.click('#close-draft-search');
-    await page.waitFor(`document.querySelector('#desk-search-form')?.inert && document.activeElement?.id==='open-draft-search'`, 'search closes and restores focus');
+    // Search remains usable without an explainer overlay.
+    await page.click('#draft-search');
+    await page.waitFor(`document.activeElement.id === 'draft-search'`, 'search focused in the list tools');
 
     for (const width of [320,390,834,1024,1280,1440]) for (const theme of ['light','dark']) for (const scale of [100,150,200]) {
       await page.viewport(width, width === 834 ? 1112 : 900);
@@ -315,7 +313,6 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
     await page.capture('author-works-metrics-390-dark-200',{boundary:'fabricated-author-summary-real-hydration',scenario:'#514-readable-public-metrics'});
     await page.eval(`[...document.querySelectorAll('#draft-results .vk-desk-review-action button')].at(-1).focus();[...document.querySelectorAll('#draft-results .vk-desk-review-action button')].at(-1).scrollIntoView({block:'center'})`);
     check(await page.eval(`(()=>{const r=document.activeElement.getBoundingClientRect(),bar=document.querySelector('.vk-ui-bottom-nav');return r.height>=44&&r.top>=0&&r.bottom<=(bar?.getClientRects().length?bar.getBoundingClientRect().top:innerHeight)&&r.right<=innerWidth;})()`),'last row review target is reachable above bottom navigation at 390/text200');
-    await page.click('#open-draft-search');
     await page.viewport(390);await page.eval(`document.documentElement.style.fontSize='100%';document.querySelector('#draft-search').focus();document.querySelector('#draft-search').setSelectionRange(0,0);window.__authorInput=document.querySelector('#draft-search');window.__authorEditor=document.querySelector('.vk-draft-row__link')`);
     gate.list={raw:true,body:{works:[{...works[0],publication:{...state,current_public:{revision_id:'r2',title:'Bản mới công khai',tham:8,comments:2},has_draft_changes:false,intent_revision_id:'r2',intent_moderation:'approved'},views:countedViews(1235,'2026-12-01T01:00:00Z')}],next_cursor:null}};
     await wakeDesk(page);await settled();

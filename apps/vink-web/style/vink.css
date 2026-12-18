@@ -1193,17 +1193,6 @@ a {
 #desk-review-content :is(p, ol) { margin-block: 0; }
 #desk-review-feedback:empty { margin-block-end: calc(-1 * var(--vk-space-3)); }
 
-/* Keep display in legacy so the Desk [hidden] rule below can hide the action row. */
-.vk-desk-heading__actions {
-  display: flex;
-  justify-content: end;
-}
-.vk-desk-heading .vk-search-launcher .vk-ui-icon-button {
-  inline-size: 48px;
-  block-size: 48px;
-}
-.vk-desk-heading :is(.vk-search-launcher, .vk-search-close) { --vk-ui-control-radius: var(--vk-radius-control-48); }
-.vk-desk-heading .vk-search-launcher, .vk-desk-heading .vk-search-close { display: inline-flex; }
 .vk-desk-heading [hidden], .vk-draft-controls [hidden] { display: none; }
 .vk-draft-tools:not([hidden]) { display: flex; }
 /* Creation belongs with list tools; the heading keeps its stable search launcher. */
@@ -1382,47 +1371,16 @@ a {
   position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.vk-draft-search {
-  display: grid;
-  grid-template-rows: 1fr;
-  /* The field supplies the header gap, so a collapsed row takes no space. */
-  margin-block-start: -8px;
-  transition: grid-template-rows var(--vk-duration-short) var(--vk-ease-emphasized), opacity var(--vk-duration-short);
-}
-.vk-draft-search[inert] { grid-template-rows: 0fr; opacity: 0; }
-.vk-draft-search__clip { min-block-size: 0; overflow: clip; }
-.vk-draft-search__clip > .vk-ui-field {
-  inline-size: min(100%, 32rem);
-  margin: 8px 0 0;
-  margin-inline-start: auto;
-}
+.vk-draft-tools > .vk-draft-search { flex: 1 1 12rem; margin: 0; }
+.vk-draft-search > .vk-ui-field { margin: 0; }
+/* The name search shares the tonal pill of Trạng thái and Sắp xếp. The shared shell keeps its
+ * full-perimeter focus outline, so the stroke never stops short of the search icon. */
 .vk-draft-search .vk-ui-search__shell {
-  --vk-draft-search-line: var(--vk-field-outline);
-  min-block-size: max(48px, var(--vk-density-control-height));
-  padding: 0;
-  border-radius: 0;
-  background: linear-gradient(var(--vk-draft-search-line), var(--vk-draft-search-line)) bottom / 100% 1px no-repeat;
+  min-block-size: 48px;
+  padding-block: 0;
+  background: var(--vk-surface-container-low);
 }
-.vk-draft-search .vk-ui-search__shell:hover {
-  --vk-draft-search-line: var(--vk-on-surface);
-}
-.vk-draft-search .vk-ui-input { padding-block: 0; }
-/* The query focus stroke covers the shell's idle line on the same bottom edge. */
-.vk-draft-search .vk-ui-search__shell:has(.vk-ui-input:focus) { outline: 0; }
-.vk-draft-search .vk-ui-search__query:focus-within {
-  box-shadow: inset 0 -2px var(--vk-primary);
-}
-@media (prefers-reduced-motion: reduce) {
-  .vk-draft-search { transition: none; }
-}
-@media (forced-colors: active) {
-  .vk-draft-search .vk-ui-search__shell {
-    background: transparent;
-    border: 0;
-    border-block-end: 1px solid ButtonText;
-  }
-  .vk-draft-search .vk-ui-search__query:focus-within { outline: 2px solid Highlight; outline-offset: -2px; }
-}
+.vk-draft-search .vk-ui-input { min-block-size: 48px; padding-block: 0; }
 #draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 .vk-desk--index .vk-empty-state__actions:has(> .vk-desk-create) { inline-size: 100%; }
 .vk-empty-state__actions > .vk-desk-create { inline-size: min(100%, 40rem); justify-content: center; text-align: start; }

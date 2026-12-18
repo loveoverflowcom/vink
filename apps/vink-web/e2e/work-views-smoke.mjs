@@ -479,9 +479,9 @@ export async function workViewsE2E(_rootPage, { cdp, openPage, args, check }) {
     const deskPage = await openPage(browserContextId);
     try {
       await deskPage.goto(`${authorBase}/desk`);
-      await deskPage.waitFor(`document.querySelector('#open-draft-search') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`,
+      await deskPage.waitFor(`document.querySelector('#draft-search') && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy')==='false'`,
         'author Desk ready to search the real draft corpus');
-      await deskPage.click('#open-draft-search');
+      await deskPage.click('#draft-search');
       await deskPage.waitFor(`document.activeElement?.id === 'draft-search'`, 'author Desk search input ready');
       await deskPage.typeAtEnd('#draft-search', title);
       await deskPage.key('Enter');

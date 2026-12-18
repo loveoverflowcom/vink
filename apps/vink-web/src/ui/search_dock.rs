@@ -1,4 +1,4 @@
-//! Shared controls for the discovery and private Desk search docks.
+//! Shared controls for the discovery search dock.
 use leptos::prelude::*;
 use vink_ui::{IconButton, IconName};
 
