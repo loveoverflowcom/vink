@@ -471,6 +471,20 @@ pub(super) fn ActiveFollowRegion(
         })
     });
 
+    let unavailable = Signal::derive(move || {
+        !is_owner.get()
+            && controller.with(|c| {
+                matches!(
+                    c.phase(),
+                    FollowPhase::Unavailable
+                        | FollowPhase::Gone
+                        | FollowPhase::Ready {
+                            can_follow: false,
+                            ..
+                        }
+                )
+            })
+    });
     let show_reconcile = Memo::new(move |_| reconcile_cmd_id.with(Option::is_some));
     let reconcile_state = Signal::derive(move || {
         if reconcile_in_flight.with(Option::is_some) {
@@ -556,8 +570,14 @@ pub(super) fn ActiveFollowRegion(
           <Show when=move || !is_owner.get() && controller.with(|c| matches!(c.phase(), FollowPhase::Loading))>
               <crate::ui::PendingRead label="Đang kiểm tra trạng thái theo dõi…" />
           </Show>
+          // With nothing to offer, the note stands beside the avatar with an info glyph
+          // (owner choice 18/12/2026) instead of floating where an action would be.
           <p id="follow-status" role="status" aria-atomic="true"
-              data-error=move || status_info.get().0.then_some("true")>
+              data-error=move || status_info.get().0.then_some("true")
+              data-unavailable=move || unavailable.get().then_some("true")>
+              <Show when=move || unavailable.get()>
+                  <Icon name=IconName::InfoOutline size=IconSize::Small />
+              </Show>
               {move || status_info.get().1}
           </p>
           <Show when=move || show_reconcile.get()>

@@ -161,7 +161,9 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   Back về query/mode và đúng link đã mở nếu còn hợp lệ; thiếu anchor về heading của vùng nguồn.
 - **Nội dung và hành động.** LayoutSpec R7 theo [#805](https://github.com/loveoverflowcom/vink/issues/805)
   giữ danh tính và hành động theo vai của R6 ([#714](https://github.com/loveoverflowcom/vink/issues/714)).
-  Avatar khoảng 80 CSS px đứng cạnh hành động ở hàng trên. Bút danh, địa chỉ, giới thiệu được phép
+  Avatar khoảng 80 CSS px đứng cạnh hành động ở hàng trên. Khi không có hành động theo dõi
+  (“Hiện không thể theo dõi tác giả này.”), câu đó kèm icon thông tin đứng ngay cạnh avatar, căn
+  trái theo trục chữ, không đẩy về mép phải (chủ sản phẩm chọn theo mock ngày 18/12/2026). Bút danh, địa chỉ, giới thiệu được phép
   đọc và cụm chỉ số cùng trục trái trong một header tonal. Chỉ số dùng chung chữ số lớn trước,
   nhãn nhỏ phía dưới. Các nhãn cùng hàng thẳng nhau. Dưới 760 CSS px, khi đủ bốn chỉ số, chia hai cột bằng nhau.
   Hàng trên gồm Người theo dõi và Đang theo dõi, hàng dưới gồm Ấn và Hạng. Khi ít hơn bốn

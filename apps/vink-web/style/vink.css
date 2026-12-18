@@ -3878,6 +3878,14 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-author-identity__top :is(#follow-sign-in, #follow-action) {
   padding-inline: min(var(--vk-space-6), 24px);
+/* Owner choice 18/12/2026: with no action to offer, the note joins the text axis beside the avatar. */
+.vk-author-identity__top > .vk-follow-region:has(#follow-status[data-unavailable]) {
+  flex: 1 1 12rem;
+  margin-inline-start: 0;
+}
+.vk-author-social .vk-follow-controls:has(#follow-status[data-unavailable]) { justify-items: start; text-align: start; }
+#follow-status[data-unavailable] { display: flex; align-items: flex-start; gap: var(--vk-space-2); }
+#follow-status[data-unavailable] > .vk-ui-icon { flex-shrink: 0; }
 }
 .vk-author-identity__top #follow-sign-in .vk-ui-button__label { overflow-wrap: normal; }
 .vk-author-social .vk-follow-controls { justify-items: end; text-align: end; }
