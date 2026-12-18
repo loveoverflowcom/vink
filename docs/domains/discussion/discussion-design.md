@@ -123,6 +123,18 @@ nằm ở [brief #120](submission-design.md); brief không đổi phần đã tr
 
 Discussion HTTP có deadline 30 giây cho mỗi transport attempt. Timeout/abort giữ outcome chưa rõ và snapshot/key; timer bị hủy cùng feature owner. Thu ô trả lời chỉ đổi trình bày, không hủy transport. Scope đã được kiểm ở controller; production chưa có luồng đổi account/session để nghiệm thu runtime.
 
+## Trạng thái sau khi gửi trên Reader Web
+
+Theo hướng chủ sản phẩm ngày 18/12/2026, Web triển khai [VDR-DISCUSSION-R4@r2](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) (`PENDING`). Bản đã ký vẫn là r1. Các mô tả cũ về “Bạn đã gửi” và dòng biên nhận chờ duyệt dưới đây ghi lại thiết kế trước r2.
+
+| Tình huống | Kết quả quan sát được |
+| --- | --- |
+| Gửi khi bộ gõ đang ghép chữ | Kết thúc ghép chữ, kiểm tra lại phiên, quyền và nội dung. Khách mở đăng nhập và giữ nháp. Thành viên gửi đúng chữ đã chốt một lần. |
+| Máy chủ xác nhận đã lưu | Không thêm dòng dưới ô soạn, kể cả khi đóng bình luận. Không dựng thẻ phục hồi cho một phản hồi chỉ còn biên nhận. Giữ chữ mới gõ trong lúc chờ. |
+| Chờ duyệt hoặc không được duyệt | Chỉ người viết thấy trong “Nhận xét của bạn”. Mở hàng tóm tắt để đọc thời gian, trạng thái, nội dung và lý do nếu có. Sau khi tải lại, người viết vẫn có thể mở lại mục bị từ chối. |
+| Đã duyệt hoặc đã gỡ | Bỏ khỏi số đếm và danh sách riêng. Mục đã duyệt chỉ xuất hiện theo phân trang công khai, mục đã gỡ không hiện nội dung. |
+| Gửi bị chặn, đổi phiên hoặc chưa rõ kết quả | Giữ nháp và thông báo tại ô soạn. “Kiểm tra lần gửi” dùng lại khóa và nội dung cũ. Không tự gửi lại. |
+
 ## Delta public/own Reader Web (10/11/2026)
 
 SSR và browser dùng public projection; vùng “Nhận xét của bạn” (R4: “Bạn đã gửi”) sau root composer giữ own
@@ -143,7 +155,7 @@ và `VDR-DISCUSSION-R4@r1` (`PRODUCT_CONFIRMED`, signoff 20/11/2026).
 
 <!-- vdr: active VDR-DISCUSSION-R4@r1 -->
 
-| Facts / quy tắc | Owner | Trình bày tối thiểu hiện nay |
+| Facts / quy tắc | Owner | Trình bày ở r1 |
 | --- | --- | --- |
 | `ComposerStatus` một trạng thái chính: `Sending` > `Uncertain` > `Closed` > khách (`SignInAvailable`/`SignInClosed`) > biên nhận (`CommittedPending`, `Refused`) > `Draft`; focus thuộc trình bày | `discussion_state` | `data-status` trên `.vk-discussion-composer` |
 | `Receipt` có kiểu (Pending/Approved/Rejected/Removed/Uncertain/Refused(mã)/SessionChanged) + `NoticeTone` (waiting hổ phách, unknown xanh, adverse đỏ, neutral) thay chuỗi | `discussion_state` | `data-tone` trên `.vk-discussion-delivery`, copy cũ giữ nguyên |
@@ -177,9 +189,9 @@ Delta [#328](https://github.com/loveoverflowcom/vink/issues/328) ngày 26/11/202
   - **`.vk-discussion-composer` (`Root` / `Reply`)**: một mặt filled tonal bo `--vk-radius-xl`, theo [delta #849](#849-ô-soạn-filled-tonal-và-danh-sách-công-khai-rỗng). Khi tác giả đóng nhận xét, không mount ô soạn; controller giữ nháp và trạng thái gửi theo phiên/đích để phục hồi khi mở lại. Với nháp có chữ, chỉ hiện “Sao chép nháp”; nếu clipboard thất bại, hiện chữ có thể chọn để sao chép. Khi `Sending`, textarea vẫn nhận chữ mới. Lần gửi dùng snapshot cố định, nút Gửi khóa đến khi có kết quả.
     - Hàng đích (chỉ ô trả lời): chip `"Trả lời bình luận gốc"` hoặc chip tonal `--vk-primary-container` `"Đang trả lời X"` + nút `×` (`>=44px` vùng chạm) + nút `"Thu ô · Giữ chữ"`; khi thu ô hiện pill `.vk-discussion-reply-kept` `"Bản trả lời được giữ lại"` + `"Mở lại"`. Ô nhập đã mở vẫn giữ cùng node và vùng chọn khi thu. Mở lại đưa focus về đúng ô đó.
     - Đích không còn hiển thị: khối cảnh báo `--vk-warning-container` (`"Bình luận được trả lời không còn hiển thị"`, `"Sao chép nháp"` dùng `navigator.clipboard.writeText`, `"Chọn bình luận khác"` Filled), không suy `"đã xóa"`.
-    - Vùng biên nhận / từ chối: `CommittedPending` (hổ phách `--vk-warning-container`), `Uncertain` (xanh `--vk-info-container` + `"Kiểm tra lần gửi"` Filled + lý do khóa `Gửi` qua `aria-describedby`), `Refused` (đỏ `--vk-error-container`), `SignInAvailable` và `SignInClosed` (cùng nút Gửi, kể cả khi nháp trống. Auth chỉ mở sau khi kích hoạt, rồi hiển thị form hoặc lý do gate đóng), `Closed` (notice khóa ngắn theo `viewer_is_author`; ẩn ô soạn và hành động Trả lời; biên nhận hoặc lần gửi chưa rõ vẫn độc lập, nháp thật có thể sao chép).
-    - Chân ô soạn có đúng một nút `Gửi`. Sau khi máy chủ nhận bài chờ duyệt, vùng biên nhận hiện “Chờ duyệt · Chưa công khai”. Nút Gửi dùng `SendEmphasis::Tonal` khi trống, `Filled` khi có chữ; chặn kích hoạt khi toàn khoảng trắng hoặc đang composition; khi `Sending`, `.vk-ui-button__status` `LoadingIndicator` thay chỗ icon `send` tại vị trí leading để không nhảy bề rộng.
-  - **`#own-comments` (“Bạn đã gửi”)** có tiêu đề và “Chỉ bạn thấy trước khi được duyệt”. Chip Pending, Rejected, ApprovedOffPage và Unavailable giữ nghĩa R4. ApprovedOffPage cho biết bình luận đã duyệt nằm ngoài phần công khai đang tải. Chỉ hiện “Gỡ” khi máy chủ cấp quyền. Lỗi đọc riêng hoặc lỗi xác nhận quyền tạm thời có một “Thử lại” tại vùng này.
+    - Thông báo cần xử lý ở r2 gồm `Uncertain` (xanh `--vk-info-container` + `"Kiểm tra lần gửi"` Filled + lý do khóa `Gửi` qua `aria-describedby`), `Refused` (đỏ `--vk-error-container`), `SignInAvailable` và `SignInClosed` (cùng nút Gửi, kể cả khi nháp trống. Auth chỉ mở sau khi kích hoạt, rồi hiển thị form hoặc lý do gate đóng), `Closed` (notice khóa ngắn theo `viewer_is_author`; ẩn ô soạn và hành động Trả lời; lần gửi chưa rõ vẫn có thể đối soát, nháp thật có thể sao chép).
+    - Chân ô soạn có đúng một nút `Gửi`. Khi máy chủ nhận bài, trạng thái được đọc trong danh sách riêng. Nút Gửi dùng `SendEmphasis::Tonal` khi trống, `Filled` khi có chữ; chặn gửi toàn khoảng trắng và chốt IME trước khi gửi; khi `Sending`, `.vk-ui-button__status` `LoadingIndicator` thay chỗ icon `send` tại vị trí leading để không nhảy bề rộng.
+  - **`#own-comments` (“Nhận xét của bạn”, [VDR-DISCUSSION-R4@r2](../../decisions/proposals/discussion/VDR-DISCUSSION-R4.r2.toml) `PENDING`)** mặc định thu gọn thành một hàng có tóm tắt theo trạng thái, số lượng và dòng “Chỉ hiển thị với bạn cho đến khi được duyệt”. Danh sách chỉ giữ Pending và Rejected (lý do chỉ người viết thấy); nhận xét đã duyệt thuộc danh sách công khai kể cả khi ở trang chưa tải, nhận xét đã gỡ không còn hiện. Chỉ hiện “Gỡ” khi máy chủ cấp quyền. Lỗi đọc riêng hoặc lỗi xác nhận quyền tạm thời có một “Thử lại” tại vùng này, hiện cả khi thu gọn.
   - **`.vk-discussion-remove` (`OwnRemoveAction`)**: khi mở xác nhận, chuyển thành khung cảnh báo viền `2px solid var(--vk-error)` tại chỗ với `"Gỡ nhận xét này? Sau khi gỡ, bạn không thể khôi phục."`, `"Giữ lại"` (nhận focus) và `"Gỡ"` (`ButtonVariant::Danger`), không thêm modal hay toast hoàn tác.
   - **Đọc / Skeleton / Lỗi / Phân trang**:
     - Skeleton tĩnh (`use_loading_gate`: trễ `300 ms`, hiện tối thiểu `500 ms`; không dùng pulse/shimmer, không mang class `.vk-discussion-comment`) + `role="status"` cho screen reader.
@@ -324,20 +336,22 @@ premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự
     closed + có nháp: .vk-discussion-draft-recovery (surface-container, bo 28px)
       “Nháp chưa gửi” | “Bản trả lời chưa gửi” · pre#<editor>-draft (Literata, nền bg-content, bo 16px)
       .vk-discussion-closed-actions: Sao chép nháp + trạng thái; thất bại → chọn sẵn chữ, viền primary 2px
-    .vk-discussion-delivery-slot · khi closed có nhãn “Lần gửi trước”
-      .vk-discussion-delivery[data-layout=chip] Pending/Approved/Removed (bo 8px)
-      .vk-discussion-delivery[data-layout=block] Uncertain/Refused/Rejected/SessionChanged (bo 20px, hành động)
-  #own-comments · h3 “Bạn đã gửi” + VisibilityOff “Chỉ bạn thấy trước khi được duyệt.” cùng hàng
-    .vk-discussion-own-card surface-container bo 20px · chip R4 · thân · lý do Rejected · Gỡ (can_remove)
-    nhãn vị trí chỉ cho phản hồi
-  .vk-discussion-public-head h3 “Công khai” · chỉ khi có tầng riêng (Bạn đã gửi hoặc phục hồi gốc khi đóng)
+    .vk-discussion-delivery-slot · chỉ Uncertain/Refused/SessionChanged, khi closed có nhãn “Lần gửi trước”
+      .vk-discussion-delivery[data-layout=block] · hành động đối soát khi chưa rõ kết quả
+  #own-comments · h3 chứa nút thu gọn “Nhận xét của bạn (N chờ duyệt)” + số lượng + chevron,
+    dòng LockOutline “Chỉ hiển thị với bạn cho đến khi được duyệt” (VDR-DISCUSSION-R4@r2, PENDING)
+    #own-comments-list (mặc định ẩn) · chỉ pending và rejected
+    .vk-discussion-own-card surface-container-low viền outline-variant bo 16px, padding 16, cách 12
+      thời điểm · trạng thái (chữ màu tone) + Gỡ thùng rác · thân · lý do Rejected · xác nhận gỡ
+    nhãn vị trí chỉ cho phản hồi · cuối danh sách “Nhận xét sẽ hiển thị công khai sau khi được duyệt.”
+  .vk-discussion-public-head h3 “Công khai” · chỉ khi có tầng riêng (Nhận xét của bạn hoặc phục hồi gốc khi đóng)
   EmptyState compact / #root-list / #root-pagination như R5, #616
   .vk-discussion-recovered · nhánh ngoài trang: thẻ surface-container + tiêu đề “Bản trả lời được giữ lại”
   .vk-discussion-fixture-note · chân vùng, chỉ với định danh thử cục bộ
 ```
 
 - Khoảng cách: 12px giữa khối, dòng trạng thái cách tiêu đề 4px, hai mục riêng/công khai thêm 16px.
-  Không đường kẻ giữa mục. Tiêu đề mục dùng font UI 16px/600, dưới h2 Literata.
+  Hàng thu gọn có viền mảnh phía trên, nhãn UI 14px/600 và thời gian dùng cỡ chú thích.
 - Responsive giữ #615/#616. Ở 320px hoặc chữ 200%, pill xuống hàng dưới tiêu đề; nút, chip và
   trạng thái sao chép tự xuống dòng, `scrollWidth <= innerWidth + 1`.
 - Light/Dark dùng token hiện hành (`surface-container`, `bg-content`, `warning-container`,
@@ -345,21 +359,21 @@ premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự
 
 | Trạng thái | Trình bày |
 | --- | --- |
-| Ca khó: tác giả, đóng, nháp mới, biên nhận chờ duyệt, clipboard bị chặn, công khai rỗng | Dòng khóa · thẻ nháp chọn sẵn chữ · “Lần gửi trước” + chip · Bạn đã gửi · Công khai + EmptyState |
-| Mở lại | Ô soạn nhận đúng nháp, selection và đích; Gửi bật nhưng không tự gửi; biên nhận giữ cạnh ô |
+| Ca khó: tác giả, đóng, nháp mới, biên nhận chờ duyệt, clipboard bị chặn, công khai rỗng | Dòng khóa · thẻ nháp chọn sẵn chữ · Nhận xét của bạn · Công khai + EmptyState |
+| Mở lại | Ô soạn nhận đúng nháp, selection và đích; Gửi bật nhưng không tự gửi; trạng thái đã lưu chỉ hiện trong danh sách |
 | Người khác/khách khi đóng | Dòng “Tác giả đã tắt nhận xét.”, không pill, composer hay Trả lời; Ưng theo quyền |
 | Read-only (`ReplacementView`) | Một dòng “Trang này chỉ đọc”; không lặp “Hệ thống đang khóa bình luận” |
 | Đang đổi mode | Dòng LoadingIndicator “Đang cập nhật thiết lập bình luận…”, pill pending |
 | Xung đột / lỗi đọc nền | Khối info với lý do và một hành động đọc lại |
 | Mất ACK | Khối Unknown “Chưa rõ kết quả gửi” + “Kiểm tra lần gửi” (cùng key) |
 | Skeleton / lỗi tải đầu | Giữ skeleton tĩnh và thẻ lỗi R4 |
-| Phản hồi ngoài trang | Thẻ “Bản trả lời được giữ lại” chứa composer bị chặn hoặc biên nhận |
+| Phản hồi ngoài trang | Thẻ “Bản trả lời được giữ lại” chỉ khi còn nháp, đang gửi hoặc có thông báo cần xử lý |
 
-Khác r02, có chủ đích: giữ nguyên chữ biên nhận “Chờ duyệt · Chưa công khai” và biên nhận khi
+Ở mốc #808 trước r2, Web giữ chữ biên nhận “Chờ duyệt · Chưa công khai” và biên nhận khi
 đóng (VDR-DISCUSSION-R4@r1 §3), câu đóng của #722, chip R4, câu xác nhận gỡ, disclosure kiểm duyệt dưới ô soạn và chữ “Chỉ bạn thấy…” (không thu về icon). Nhãn
 fixture giữ chữ cũ, chỉ chuyển xuống chân vùng. EmptyState compact giữ căn giữa theo #558.
 
-Bằng chứng hiện hành (03/12/2026, base `develop@4a0ecd08`): `cargo xtask verify web` cho
+Bằng chứng lịch sử (03/12/2026, base `develop@4a0ecd08`): `cargo xtask verify web` cho
 discussion, endorsement, review, auth, notifications PASS trên App + Identity + PostgreSQL thật và
 Chrome; `verify unit web --filter discussion` PASS (41). Ảnh runtime before/after cùng fixture,
 viewport, theme và cỡ chữ ở [run Drive](https://drive.google.com/drive/folders/1lwaNJpDK4Bz85dBQPfWypPxbm3Kx8Gus)
@@ -378,8 +392,8 @@ này. Kích thước, theme và SHA của ảnh crop chưa được xác định
 #feedback-region — Nhận xét
   Ô soạn gốc → mặt tonal [ô nhập · Aa · Gửi] khi nghỉ
     Khi mở: [ô nhập 3–8 dòng] → [định dạng khi cần] → [Aa · Gửi]
-    Lý do chặn gửi, lỗi định dạng và biên nhận ở luồng đọc
-  Bạn đã gửi (khi có tier riêng)
+    Lý do chặn gửi, lỗi định dạng và thao tác đối soát
+  Nhận xét của bạn (khi có mục riêng)
   Công khai (khi có tier riêng)
     Danh sách hoặc EmptyState → hai tách trà → tiêu đề → lời mời tùy quyền đọc/viết
   Luồng trả lời → đích trả lời → cùng mặt tonal
@@ -415,7 +429,7 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
     mở: ô nhập tự tăng đến 8 dòng, viền focus 2px primary
       [Aa] [B · I · Liên kết · ⋯] ………… [Hủy] [Gửi]
       lý do chặn gửi · lỗi định dạng
-  biên nhận · Bạn đã gửi · Công khai · #root-list như #808/#849
+  lỗi hoặc đối soát nếu cần · Nhận xét của bạn · Công khai · #root-list
   #thread-[id] · container vk-discussion-thread
     gốc: [avatar 44] | Tên 600 · thời gian caption → ngữ cảnh → thân Literata → Ưng · Trả lời · Gỡ
     trục phản hồi: rail 1px --vk-outline-variant qua tâm avatar gốc
@@ -431,7 +445,7 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
   lề chữ 20 px, bo góc 16 px, dòng chữ nằm giữa theo chiều dọc. Bấm vào không dời tiêu đề hay dòng
   chữ; chỉ thêm hàng thao tác bên dưới. Ô trả lời cùng cấu trúc, cao 48 px và lề 12 px vì thuộc nhánh.
 - **Thao tác ô soạn.** Aa mở định dạng. Hủy thu gọn, giữ nháp và editor của cùng phiên,
-  không gửi hoặc xóa. Khi đang ghép chữ, chờ IME kết thúc. Gửi mở Auth theo quyền hiện có
+  không gửi hoặc xóa. Bấm Gửi khi đang ghép chữ sẽ chốt IME, sau đó mở Auth theo quyền hiện có
   hoặc gửi nội dung hợp lệ. Từ 32rem trở xuống thanh định dạng xuống hàng. Từ 14rem trở
   xuống nút Gửi có hàng riêng.
 - **Phân tầng.** Khi nhánh rộng từ 20rem, thân, ngữ cảnh, trạng thái và thao tác nằm trong cột
@@ -449,7 +463,7 @@ thứ tự provider, copy và hai tầng phẳng giữ nguyên.
 | Focus chuột, chạm hoặc Tab | Viền 2px primary, ô trống một dòng, hiện Aa · Hủy · Gửi |
 | Có chữ / định dạng | Gửi Filled; thanh B · I · Liên kết · ⋯ ngay sau Aa |
 | Lỗi định dạng / gửi bị chặn | Lý do hiện dưới hàng thao tác, kể cả khi ô không có focus |
-| Đang gửi / chưa rõ / biên nhận | Gửi pending; khối biên nhận và đối soát như #808 |
+| Đang gửi / chưa rõ / biên nhận | Gửi bận trong khi chờ. Chỉ hiện khối đối soát khi chưa rõ kết quả. Không lặp trạng thái đã lưu dưới ô soạn. |
 | Trả lời | Đích và ô trả lời có đoạn rail 2px primary; Trả lời gốc mở dùng secondary-container |
 | Đóng / chỉ đọc | Như #722/#808: không ô soạn, thẻ nháp giữ nguyên |
 

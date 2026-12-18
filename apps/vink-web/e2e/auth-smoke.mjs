@@ -927,12 +927,14 @@ async function discussionSessionRaces(other, ctx, mailA, mailB, openPage, check)
   reader.cdp.listeners.push(removeListener);
   await reader.send('Fetch.enable',{patterns:[{urlPattern:`*${endpoint}/comments/*`,requestStage:'Response'}]});
   const waitRemoves = async count => { const until = Date.now()+10000; while (removes.length<count) { if (Date.now()>until) throw new Error('held remove ACK missing'); await sleep(30); } };
+  await reader.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`); // “Nhận xét của bạn” starts folded.
   await reader.click(`#remove-comment-${createdB.body.comment_id}`);
   await reader.waitFor(`document.querySelector('#confirm-remove-comment-${createdB.body.comment_id}')`, 'B removal asks for confirmation in place');
   await reader.click(`#confirm-remove-comment-${createdB.body.comment_id}`);
   await waitRemoves(1);
   await select(cookieA);
   await reader.waitFor(`document.querySelector('#remove-comment-${createdA.body.comment_id}') && ${settled}`, 'A loads while obsolete B removal ACK is held');
+  await reader.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);
   await reader.click(`#remove-comment-${createdA.body.comment_id}`);
   await reader.waitFor(`document.querySelector('#confirm-remove-comment-${createdA.body.comment_id}')`, 'A removal asks for confirmation in place');
   await reader.click(`#confirm-remove-comment-${createdA.body.comment_id}`);
@@ -1014,9 +1016,22 @@ async function discussionOwnFixtures(page, endpoint, check) {
   await wakeDiscussion(page);
   const rejected=fixture.comments[2];
   await page.waitFor(`document.querySelector('#own-comments-more') && document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'independent own cursor');
+  check(await page.eval(`document.querySelector('#own-comments-toggle')?.getAttribute('aria-expanded') === 'false' && document.querySelector('#own-comments-list')?.hidden === true`), 'Nhận xét của bạn starts folded to one summary row');
+  await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);
   await page.click('#own-comments-more');
-  await page.waitFor(`document.querySelector('#own-comments')?.textContent.includes(${JSON.stringify(rejected.rejection_reason)}) && document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'own rejected fixture');
-  check(await page.eval(`document.querySelector('[data-own-comment="${rejected.comment_id}"] .vk-discussion-own-chip')?.dataset.tone==='adverse' && document.querySelector('[data-own-comment="${rejected.comment_id}"] .vk-discussion-own-rejection')?.textContent.includes('Lý do chỉ bạn thấy')`), 'rejected own item uses adverse tone chip and writer-only reason box');
+  await page.waitFor("!document.querySelector('#own-comments-more') && document.querySelector('#own-comments')?.getAttribute('aria-busy') === 'false'", 'own cursor exhausted');
+  check(await page.eval(`document.querySelector('[data-own-comment="${rejected.comment_id}"] .vk-discussion-own-chip')?.dataset.tone === 'adverse' &&
+    document.querySelector('[data-own-comment="${rejected.comment_id}"] .vk-discussion-own-rejection')?.textContent.includes(${JSON.stringify(rejected.rejection_reason)}) &&
+    !document.querySelector('#root-list').textContent.includes(${JSON.stringify(rejected.rejection_reason)}) &&
+    document.querySelectorAll('[data-own-comment="${fixture.comments[0].comment_id}"]').length === 1`),
+    'only the writer sees the rejection reason, alongside their pending comments');
+  check(await page.eval(`(() => {
+    const label = document.querySelector('#remove-comment-${rejected.comment_id} .vk-ui-button__label');
+    if (!label || label.textContent.trim() !== 'Gỡ') return false;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getClientRects().length === 1;
+  })()`), 'compact remove label fits on one line');
   check(ownCursors.includes('fixture-own-next') && ownBatches.every(b=>b.length<=20 && b.length===new Set(b).size) && ownBatches.some(b=>b.length>1), 'labelled own fixtures: separate own cursor and deduplicated multi-ID lookup batches <=20');
   check(await page.eval(`document.querySelector('#own-comments').textContent.includes('Nhánh chưa có trong danh sách công khai') && !document.querySelector('#root-list').textContent.includes(${JSON.stringify(rejected.body)})`), 'labelled own fixtures: off-page pending, unlisted-root reply and own rejection remain outside the public timeline');
   const beforeInput = await page.eval(`document.querySelector('#root-composer').value`);
@@ -1051,7 +1066,7 @@ async function discussionOwnFixtures(page, endpoint, check) {
     await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'z',code:'KeyZ',modifiers});
     check(await page.eval(`window.__discussionInput.value === ${JSON.stringify(expected)}`), `own refresh keeps native ${command} history (CDP editing command)`);
   }
-  await page.eval(`window.__discussionInput.focus(); window.__discussionInput.setSelectionRange(2,5)`);
+  await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click(); window.__discussionInput.focus(); window.__discussionInput.setSelectionRange(2,5)`);
   for (const width of [320,390,834,1280,1440]) for (const theme of ['light','dark']) for (const scale of [100,200]) {
     await page.viewport(width);
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='${scale}%'; document.querySelector('#own-comments').scrollIntoView({block:'start'})`);
@@ -1060,13 +1075,13 @@ async function discussionOwnFixtures(page, endpoint, check) {
   }
   own.comments[0].status='approved';
   await wakeDiscussion(page);
-  await page.waitFor(`document.querySelector('[data-own-comment="${own.comments[0].comment_id}"]')?.textContent.includes('Đã được duyệt')`, 'off-page approval confirmed by lookup');
-  check(await page.eval(`document.querySelector('[data-own-comment="${own.comments[0].comment_id}"] .vk-discussion-own-chip')?.dataset.tone==='success' && [...document.querySelectorAll('[data-own-comment="${own.comments[0].comment_id}"] button')].every(b=>!b.textContent.includes('Tải lại nhận xét'))`), 'approved off-page chip uses green success tone without a reload control');
-  check(await page.eval(`document.querySelectorAll('[data-own-comment="${own.comments[0].comment_id}"]').length === 1`),'labelled fixture pending→approved off-page has one representation');
+  // VDR-DISCUSSION-R4@r2 (PENDING): approved belongs to the public list, even off-page.
+  await page.waitFor(`!document.querySelector('[data-own-comment="${own.comments[0].comment_id}"]') && document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'off-page approval leaves Nhận xét của bạn');
+  own.comments[1].status='removed'; own.comments[1].body=null; own.comments[1].can_remove=false;
   own.comments[0].status='removed'; own.comments[0].body=null; own.comments[0].can_remove=false;
   await wakeDiscussion(page);
-  await page.waitFor(`document.querySelector('[data-own-comment="${own.comments[0].comment_id}"]')?.textContent.includes('không còn hiển thị')`, 'removed fixture');
-  check(await page.eval(`!document.querySelector('[data-own-comment="${own.comments[0].comment_id}"]').textContent.includes(${JSON.stringify(fixture.comments[0].body)})`),'labelled fixture removed strips body and capability');
+  await page.waitFor(`!document.querySelector('[data-own-comment="${own.comments[1].comment_id}"]') && document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'pending item removed by a fresh lookup');
+  check(await page.eval(`!document.querySelector('[data-own-comment="${own.comments[0].comment_id}"]') && !document.body.textContent.includes(${JSON.stringify(fixture.comments[0].body)})`),'labelled fixture removed stays out of Nhận xét của bạn and strips body');
   await page.capture('discussion-own-removed',{boundary:'intercepted-provider-own-fixture-real-auth-session',textScale:200});
   page.cdp.listeners.splice(page.cdp.listeners.indexOf(listener),1);
   await page.send('Fetch.disable');

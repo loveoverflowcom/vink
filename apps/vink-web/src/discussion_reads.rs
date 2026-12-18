@@ -24,50 +24,39 @@ pub struct OwnState {
     pub capability_loading: bool,
     /// The one own comment whose removal waits for an explicit “Gỡ” (VDR-DISCUSSION-R4@r1).
     confirming: Option<String>,
+    pub expanded: bool,
 }
 
-/// The chip “Bạn đã gửi” shows for one own comment (R4 image 06): text plus icon, never colour
-/// alone. Placement and the writer-only rejection reason stay separate facts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum OwnChip {
-    Pending,
-    Rejected,
-    /// Approved, yet not in the public pages loaded so far.
-    ApprovedOffPage,
-    Unavailable,
-}
-
-impl OwnChip {
-    pub const fn of(status: CommentStatus) -> Self {
-        match status {
-            CommentStatus::Pending => Self::Pending,
-            CommentStatus::Rejected => Self::Rejected,
-            CommentStatus::Approved => Self::ApprovedOffPage,
-            CommentStatus::Removed => Self::Unavailable,
-        }
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Pending => "Chờ duyệt · Chưa công khai",
-            Self::Rejected => "Không được duyệt · Chưa công khai",
-            Self::ApprovedOffPage => "Đã được duyệt · Ngoài phần công khai đang tải",
-            Self::Unavailable => "Nhận xét không còn hiển thị",
-        }
-    }
-
-    pub const fn tone(self) -> crate::discussion_state::NoticeTone {
-        use crate::discussion_state::NoticeTone;
-        match self {
-            Self::Pending => NoticeTone::Waiting,
-            Self::Rejected => NoticeTone::Adverse,
-            Self::ApprovedOffPage => NoticeTone::Success,
-            Self::Unavailable => NoticeTone::Neutral,
-        }
-    }
+fn is_private(comment: &OwnComment) -> bool {
+    matches!(
+        comment.status,
+        CommentStatus::Pending | CommentStatus::Rejected
+    )
 }
 
 impl OwnState {
+    pub fn has_private_items(&self) -> bool {
+        self.comments.values().any(is_private)
+    }
+
+    pub fn summary(&self) -> String {
+        let mut pending = 0;
+        let mut rejected = 0;
+        for c in self.comments.values() {
+            match c.status {
+                CommentStatus::Pending => pending += 1,
+                CommentStatus::Rejected => rejected += 1,
+                CommentStatus::Removed | CommentStatus::Approved => {}
+            }
+        }
+        match (pending, rejected) {
+            (0, 0) => String::new(),
+            (n, 0) => format!(" ({n} chờ duyệt)"),
+            (0, n) => format!(" ({n} không được duyệt)"),
+            (n, m) => format!(" ({n} chờ duyệt · {m} không được duyệt)"),
+        }
+    }
+
     pub fn new(scope: Scope) -> Self {
         Self {
             reads: ReadOwner::new(scope.clone()),
@@ -82,6 +71,7 @@ impl OwnState {
             capability_error: None,
             capability_loading: false,
             confirming: None,
+            expanded: false,
         }
     }
     pub fn change_scope(&mut self, scope: Scope) {
@@ -221,18 +211,14 @@ impl OwnState {
         }
         confirmed
     }
-    pub fn visible_items(&self, public: &BTreeSet<String>) -> Vec<OwnComment> {
-        // Approved off-page is still recoverable after an ACK/lookup; never duplicate a
-        // public row and never display a body/reason for removed items.
-        let mut ids = self.listed.clone();
-        for id in self.comments.keys() {
-            if !ids.contains(id) {
-                ids.push(id.clone());
-            }
-        }
-        ids.into_iter()
-            .filter_map(|id| self.comments.get(&id))
-            .filter(|c| c.status != CommentStatus::Approved || !public.contains(&c.comment_id))
+    /// Listing order first, then items only known from an exact ACK lookup.
+    /// Approved comments belong only to the public timeline, even when off page.
+    pub fn private_ids(&self) -> Vec<String> {
+        let listed: BTreeSet<_> = self.listed.iter().collect();
+        self.listed
+            .iter()
+            .chain(self.comments.keys().filter(|id| !listed.contains(id)))
+            .filter(|id| self.comments.get(*id).is_some_and(is_private))
             .cloned()
             .collect()
     }
@@ -314,16 +300,8 @@ mod tests {
         );
         s.apply_list(&t, page.clone(), false); // older listing snapshot cannot downgrade lookup
         assert_eq!(s.comments[&id].status, CommentStatus::Approved);
-        assert!(
-            s.visible_items(&BTreeSet::from([id.clone()]))
-                .iter()
-                .all(|c| c.comment_id != id)
-        );
-        assert!(
-            s.visible_items(&BTreeSet::new())
-                .iter()
-                .any(|c| c.comment_id == id)
-        );
+        // Approved belongs to the public list, loaded or not: never in the private tier.
+        assert!(!s.private_ids().contains(&id));
         s.apply_lookup(
             &t,
             std::slice::from_ref(&id),
@@ -371,6 +349,43 @@ mod tests {
             s.finish(&t, Some(error));
             assert!(s.comments.is_empty() && s.listed.is_empty() && !s.author && !s.loading);
         }
+    }
+    #[test]
+    fn private_tier_keeps_pending_and_rejected_and_resets_on_session_change() {
+        let mut s = OwnState::new(scope("a/0"));
+        let t = s.begin().unwrap();
+        let mut page = list();
+        let statuses = [
+            CommentStatus::Pending,
+            CommentStatus::Rejected,
+            CommentStatus::Approved,
+            CommentStatus::Removed,
+        ];
+        page.comments.truncate(1);
+        let template = page.comments[0].clone();
+        page.comments = statuses
+            .iter()
+            .enumerate()
+            .map(|(n, status)| {
+                let mut c = template.clone();
+                c.comment_id = format!("own-{n}");
+                c.status = *status;
+                c
+            })
+            .collect();
+        s.apply_list(&t, page, false);
+        assert_eq!(s.private_ids(), ["own-0", "own-1"]);
+        assert_eq!(s.summary(), " (1 chờ duyệt · 1 không được duyệt)");
+        s.comments.get_mut("own-0").unwrap().status = CommentStatus::Approved;
+        assert_eq!(s.private_ids(), ["own-1"]);
+        assert_eq!(s.summary(), " (1 không được duyệt)");
+        s.comments.get_mut("own-1").unwrap().status = CommentStatus::Removed;
+        assert!(!s.has_private_items());
+        assert_eq!(s.summary(), "");
+        s.expanded = true;
+        s.change_scope(scope("b/0"));
+        assert!(!s.expanded);
+        assert!(s.private_ids().is_empty());
     }
     #[test]
     fn fixtures_include_unlisted_roots_rejections_and_removed_without_body() {
@@ -450,38 +465,5 @@ mod tests {
         // Another principal starts without any pending confirmation.
         s.change_scope(scope("b/1"));
         assert!(!s.confirming(&first));
-    }
-
-    #[test]
-    fn r4_own_chips_name_each_status_in_words_with_their_own_tone() {
-        use crate::discussion_state::NoticeTone;
-        let chips = [
-            CommentStatus::Pending,
-            CommentStatus::Rejected,
-            CommentStatus::Approved,
-            CommentStatus::Removed,
-        ]
-        .map(OwnChip::of);
-        assert_eq!(
-            chips,
-            [
-                OwnChip::Pending,
-                OwnChip::Rejected,
-                OwnChip::ApprovedOffPage,
-                OwnChip::Unavailable
-            ]
-        );
-        assert_eq!(OwnChip::Pending.tone(), NoticeTone::Waiting);
-        assert_eq!(OwnChip::Rejected.tone(), NoticeTone::Adverse);
-        assert_eq!(OwnChip::ApprovedOffPage.tone(), NoticeTone::Success);
-        assert_eq!(OwnChip::Unavailable.tone(), NoticeTone::Neutral);
-        let labels = chips.map(OwnChip::label);
-        assert!(labels.iter().all(|l| !l.is_empty()));
-        assert_eq!(
-            labels.iter().collect::<BTreeSet<_>>().len(),
-            4,
-            "distinct words, not colour alone"
-        );
-        assert!(!OwnChip::Unavailable.label().contains("xóa"));
     }
 }

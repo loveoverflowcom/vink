@@ -824,6 +824,9 @@ pub fn OwnRemoveAction(
     #[prop(into)] on_ask: Callback<()>,
     #[prop(into)] on_confirm: Callback<()>,
     #[prop(into)] on_cancel: Callback<()>,
+    /// A trash icon and the short “Gỡ” for a status row; the name stays “Gỡ nhận xét của tôi”.
+    #[prop(optional)]
+    compact: bool,
 ) -> impl IntoView {
     let ask_id = format!("remove-comment-{comment_id}");
     let confirm_id = format!("confirm-remove-comment-{comment_id}");
@@ -845,8 +848,17 @@ pub fn OwnRemoveAction(
             }
             .into_any()
         } else {
-            view! { <Button id=ask_id.clone() variant=ButtonVariant::Text state on_press=on_ask>"Gỡ nhận xét của tôi"</Button> }
+            if compact {
+                view! {
+                    <Button id=ask_id.clone() variant=ButtonVariant::Text state on_press=on_ask
+                        leading=IconName::DeleteOutline
+                        accessible_label=Signal::stored("Gỡ nhận xét của tôi".to_string())>"Gỡ"</Button>
+                }
                 .into_any()
+            } else {
+                view! { <Button id=ask_id.clone() variant=ButtonVariant::Text state on_press=on_ask>"Gỡ nhận xét của tôi"</Button> }
+                    .into_any()
+            }
         }
     }
 }

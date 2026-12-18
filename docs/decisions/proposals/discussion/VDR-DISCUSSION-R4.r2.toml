@@ -1,0 +1,30 @@
+version = 1
+id = "VDR-DISCUSSION-R4"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "37d2f1d111c888fd9cdcb981861bf6a5275a19b7148b3a15439dffd3db1cf9c8"
+
+[content]
+kind = "product"
+domain = "discussion"
+title = "Nhận xét R4: vùng Nhận xét của bạn chỉ giữ bài chờ duyệt và bị từ chối, xác nhận gỡ, nơi hiện phản hồi chờ duyệt và câu tắt bình luận của tác giả"
+resolution = """
+Áp cho Reader Web; không đổi API, SQL, admission hay moderation. Thay mục 1, nhãn nút gỡ riêng ở mục 2 và vị trí trạng thái ở mục 3 của r1. Giữ mục 4.
+1. Vùng riêng của người viết (own-overlay) mang tên “Nhận xét của bạn” và chỉ chứa nhận xét của chính người viết chưa công khai: đang chờ duyệt và không được duyệt. Nhận xét đã duyệt không nằm trong vùng này mà ở danh sách Công khai (kể cả khi nằm ở trang công khai chưa tải); nhận xét đã gỡ hoặc không còn hiển thị cũng không nằm trong vùng này. Vùng mặc định thu gọn thành một hàng gồm tên, tóm tắt theo trạng thái (ví dụ “3 chờ duyệt”, “2 chờ duyệt · 1 không được duyệt”), số lượng và chevron; dòng “Chỉ hiển thị với bạn cho đến khi được duyệt” đi kèm biểu tượng khóa. Bấm hàng để mở danh sách. Mỗi mục ghi thời điểm gửi tương đối và trạng thái bằng chữ + icon (“Đang chờ duyệt” hoặc “Không được duyệt”); mục không được duyệt hiện lý do chỉ người viết thấy. Cuối danh sách có câu “Nhận xét sẽ hiển thị công khai sau khi được duyệt.”
+2. Gỡ không gửi DELETE ngay: nút “Gỡ” (icon thùng rác) nằm trên hàng trạng thái của mục; bấm mở xác nhận tại chỗ ở đúng mục đó, gồm hành động phá hủy “Gỡ” và “Giữ lại”. Mỗi lúc chỉ một mục đang xác nhận; đổi phiên, tải lại hay mất quyền gỡ thì xác nhận bị hủy. Danh sách công khai giữ nhãn “Gỡ nhận xét của tôi” và cùng bước xác nhận. Quyền gỡ vẫn chỉ theo `can_remove` từ API và được server kiểm lại.
+3. Khi máy chủ đã xác nhận lưu nhận xét gốc hoặc phản hồi, không hiện thêm dòng biên nhận dưới ô soạn, kể cả khi đóng bình luận hoặc nhánh ở ngoài trang. Giữ mã nhận xét để đối soát. Chỉ hiện trạng thái chờ duyệt và lý do không được duyệt trong “Nhận xét của bạn”. Không chèn hàng tạm vào nhánh công khai. Giữ thông báo lỗi, đổi phiên và thao tác “Kiểm tra lần gửi” khi chưa rõ kết quả.
+4. Khi bình luận đã tắt, chỉ người xem mà API trả `viewer_is_work_author = true` thấy “Bạn đã tắt bình luận cho bài viết này”; người khác vẫn thấy “Tác giả đã tắt bình luận cho bài viết này”. Không suy vai trò tác giả từ tên hay ID.
+"""
+rationale = "Chủ sản phẩm yêu cầu trong phiên ngày 18/12/2026 kèm thiết kế mobile: vùng riêng tốn chỗ khi bày mọi thẻ, và nhận xét đã duyệt thuộc danh sách công khai chứ không thuộc vùng riêng; bị từ chối vẫn ở vùng riêng vì lý do chỉ người viết thấy. Chủ sản phẩm yêu cầu bỏ dòng biên nhận để tiết kiệm chỗ và giữ cả nhận xét bị từ chối để đọc lại lý do sau khi tải lại. Tên quay lại “Nhận xét của bạn”. Revision này ở PENDING đến khi chủ sản phẩm duyệt đúng revision và SHA-256."
+requires = [
+    "O-17@r2",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "COM-04",
+    "COM-07",
+    "COM-08",
+    "COM-11",
+]

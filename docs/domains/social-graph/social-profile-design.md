@@ -187,7 +187,9 @@ Mỗi vùng dùng sizing, theme, thứ tự focus, overlay và các trạng thá
   chữ 100/200%, với focus nhìn thấy rõ trên cả nền sáng và tối. Khách dùng CTA Theo dõi từ SSR,
   `needs_principal` dùng luồng hoàn tất bút danh.
   Chủ vào Chỉnh hồ sơ; thành viên khác dùng `#follow`. Tác giả không bài vẫn mở được
-  hồ sơ và nhận Follow nếu hợp lệ. Đặt loading/rỗng/lỗi của bài ngay dưới tab
+  hồ sơ và nhận Follow nếu hợp lệ. Khi không có nút Theo dõi, thông báo được xuống dòng
+  theo từ và có thể nằm dưới ảnh đại diện, tránh co thành cột từng ký tự.
+  Đặt loading/rỗng/lỗi của bài ngay dưới tab
   Tác phẩm, giữ danh tính công khai còn quyền. Reader Back về thẻ bài hoặc tab
   Tác phẩm nếu bài mất quyền. Focus tới H1 khi đến bằng điều hướng trong app.
 - **Owner UI.** Dùng Heading, Avatar, Link, StatePanel, WorkCard. Cần trang hồ sơ và

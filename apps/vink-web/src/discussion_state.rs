@@ -46,9 +46,19 @@ impl Draft {
         !self.body.is_empty() || !matches!(self.delivery, Delivery::Editing)
     }
 
-    /// `holds_work`, or a receipt the writer has not seen settle yet.
+    /// A stored result belongs in the private or public list. Keep only notices
+    /// that require attention beside the composer, including an uncertain send.
+    pub fn send_notice(&self) -> Option<&Receipt> {
+        match self.receipt.as_ref()? {
+            notice @ (Receipt::Uncertain | Receipt::Refused(_) | Receipt::SessionChanged) => {
+                Some(notice)
+            }
+            Receipt::Pending | Receipt::Rejected | Receipt::Approved | Receipt::Removed => None,
+        }
+    }
+
     pub fn needs_recovery(&self) -> bool {
-        self.holds_work() || self.receipt.is_some()
+        self.holds_work() || self.send_notice().is_some()
     }
 }
 
@@ -60,7 +70,7 @@ pub enum Receipt {
     Pending,
     /// Stored and already public; the loaded public list may not show it yet.
     Approved,
-    /// Stored and not approved; the reason is only the writer's, in “Bạn đã gửi”.
+    /// Stored and not approved; the reason is only the writer's.
     Rejected,
     /// Stored, then no longer shown.
     Removed,
@@ -109,14 +119,14 @@ impl Receipt {
         match self {
             Self::Pending => "Chờ duyệt · Chưa công khai",
             Self::Approved => "Lần gửi này đã được duyệt.",
-            Self::Rejected => "Lần gửi này không được duyệt. Xem chi tiết trong mục Bạn đã gửi.",
+            Self::Rejected => "Lần gửi này không được duyệt.",
             Self::Removed => "Nhận xét của lần gửi này không còn hiển thị.",
             Self::Uncertain => {
                 "Chưa rõ máy chủ đã nhận hay chưa. Đối soát dùng lại đúng nội dung và mã của lần gửi trước; chữ mới vẫn được giữ."
             }
             Self::Refused(error) => error_message(error),
             Self::SessionChanged => {
-                "Phiên đăng nhập đã thay đổi trước khi lần gửi trước được xác nhận. Kiểm tra mục Bạn đã gửi trước khi gửi lại. Chữ vẫn được giữ."
+                "Phiên đăng nhập đã thay đổi trước khi lần gửi trước được xác nhận. Kiểm tra nhận xét đã gửi trước khi gửi lại. Chữ vẫn được giữ."
             }
         }
     }
@@ -430,9 +440,8 @@ impl DiscussionController {
                 "Chọn lại bình luận được phép trả lời; ngữ cảnh cũ chưa khả dụng. Chữ được giữ lại.",
             );
         }
-        if draft.is_some_and(|d| d.composing) {
-            return Some("Hoàn tất nhập chữ trước khi gửi.");
-        }
+        // An open IME composition does not block the action: the press commits it first
+        // (`commit_composition`), and `begin` still refuses a body that is mid-syllable.
         if draft.is_none_or(|d| d.body.trim().is_empty()) {
             return Some(EMPTY_DRAFT);
         }
@@ -491,8 +500,16 @@ impl DiscussionController {
         }
     }
 
+    /// The field left focus, so its IME can no longer write: what it shows is the final text.
+    pub fn commit_composition(&mut self, key: &ComposerKey) {
+        if let Some(draft) = self.drafts.get(key).filter(|d| d.composing) {
+            let body = draft.body.clone();
+            self.edit(key, body, false);
+        }
+    }
+
     pub fn begin(&mut self, key: &ComposerKey, command_key: String) -> Option<Submission> {
-        if self.reason(key).is_some() {
+        if self.reason(key).is_some() || self.drafts.get(key).is_some_and(|d| d.composing) {
             return None;
         }
         self.sequence += 1;
@@ -856,11 +873,12 @@ mod tests {
                 SendIntent::Authenticate
             );
             assert!(c.begin(&root, "empty-guest".into()).is_none());
+            // A guest mid-syllable is still invited to sign in; the draft is kept.
             c.edit(&root, "Chữ đang soạn".into(), true);
-            assert!(matches!(
+            assert_eq!(
                 c.send_intent(&root, &standing, false),
-                SendIntent::Blocked(_)
-            ));
+                SendIntent::Authenticate
+            );
             c.edit(&root, "Chữ đã soạn".into(), false);
             assert_eq!(
                 c.send_intent(&root, &standing, false),
@@ -919,6 +937,16 @@ mod tests {
             c.send_intent(&root, &Standing::Unknown, true),
             SendIntent::Submit
         );
+        // A member mid-syllable can press Gửi; only the committed text is ever sent.
+        c.edit(&root, "Quá là hay họ".into(), true);
+        assert_eq!(
+            c.send_intent(&root, &Standing::Unknown, true),
+            SendIntent::Submit
+        );
+        assert!(c.begin(&root, "composing".into()).is_none());
+        c.commit_composition(&root);
+        assert!(!c.draft(&root).composing);
+        assert_eq!(c.draft(&root).body, "Quá là hay họ");
         assert!(c.begin(&root, "member".into()).is_some());
         assert_eq!(
             c.send_intent(&root, &Standing::Unknown, true),

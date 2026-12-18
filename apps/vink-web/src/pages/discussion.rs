@@ -5,7 +5,7 @@ mod compact;
 
 use crate::account::Session;
 use crate::contract::{CommentStatus, OwnPlacement};
-use crate::discussion_reads::{OwnChip, OwnState};
+use crate::discussion_reads::OwnState;
 pub(crate) use auth::{ReaderAuth, ReaderAuthDialog};
 #[cfg(feature = "browser")]
 pub(crate) use auth::{ReaderAuthPurpose, ReaderAuthReady, ReaderAuthSettled};
@@ -355,17 +355,17 @@ fn has_more_roots(state: &ViewState) -> bool {
     state.page.next_cursor.is_some()
 }
 
-/// “Bạn đã gửi” appears for a signed-in viewer once the private read has something to show.
+/// “Nhận xét của bạn” appears for a signed-in viewer when a pending or rejected item, private cursor or retry exists.
 fn shows_own(state: &ViewState, controller: &DiscussionController) -> bool {
     !state.unavailable
         && controller.scope.session.is_some()
         && (state.own.error.is_some()
             || state.own.capability_error.is_some()
             || state.own.next_cursor.is_some()
-            || !state.own.visible_items(&state.public_ids()).is_empty())
+            || state.own.has_private_items())
 }
 
-/// A private tier — “Bạn đã gửi” or the closed root recovery — is on screen (#808 A).
+/// A private tier — “Nhận xét của bạn” or the closed root recovery — is on screen (#808 A).
 fn shows_private_tier(
     state: &ViewState,
     controller: &DiscussionController,
@@ -378,31 +378,12 @@ fn shows_private_tier(
             && (!root.body.is_empty() || delivery_tone(&root).is_some()))
 }
 
-/// Decorative icon of an own-comment chip; the label carries the meaning.
-fn own_chip_icon(chip: OwnChip) -> IconName {
-    match chip {
-        OwnChip::Pending => IconName::Schedule,
-        OwnChip::Rejected => IconName::Cancel,
-        OwnChip::ApprovedOffPage => IconName::Check,
-        OwnChip::Unavailable => IconName::VisibilityOff,
-    }
-}
-
 /// The tone of the last send's notice, or `None` when there is nothing to report.
 fn delivery_tone(draft: &Draft) -> Option<NoticeTone> {
     if matches!(draft.delivery, Delivery::Uncertain(_)) {
         Some(NoticeTone::Unknown)
     } else {
-        draft.receipt.as_ref().map(Receipt::tone)
-    }
-}
-
-/// #808: a settled, non-adverse receipt is a compact chip; a notice that needs reading or an
-/// action (unknown result, refusal, rejection) keeps its block.
-fn delivery_layout(tone: NoticeTone) -> &'static str {
-    match tone {
-        NoticeTone::Unknown | NoticeTone::Adverse => "block",
-        NoticeTone::Waiting | NoticeTone::Neutral | NoticeTone::Success => "chip",
+        draft.send_notice().map(Receipt::tone)
     }
 }
 
@@ -1038,7 +1019,7 @@ fn DiscussionLoaded(
         </Show>
         <Show when=move || !state.read().unavailable>
             // #808 A: once a private tier is on screen, the public list gets its own heading at
-            // the same level as “Bạn đã gửi”; alone, it simply follows “Nhận xét”.
+            // the same level as “Nhận xét của bạn”; alone, it simply follows “Nhận xét”.
             <Show when=move || shows_private_tier(&state.read(), &controller.read(), read_only)>
                 <div class="vk-discussion-public-head">
                     <Heading level=HeadingLevel::H3 role=TypeRole::Label id="public-comments-heading">"Công khai"</Heading>
@@ -1135,26 +1116,46 @@ fn OwnComments(
         let s = state.read();
         s.loading || s.own.loading || s.own.capability_loading || s.mutation.is_some()
     });
-    let visible_ids = Memo::new(move |_| {
-        let s = state.read();
-        s.own
-            .visible_items(&s.public_ids())
-            .into_iter()
-            .map(|comment| comment.comment_id)
-            .collect::<Vec<_>>()
-    });
+    let visible_ids = Memo::new(move |_| state.read().own.private_ids());
+    let summary = Memo::new(move |_| state.read().own.summary());
     let show_own = move || shows_own(&state.read(), &controller.read());
+    let open = Signal::derive(move || state.read().own.expanded);
     view! {
         <Show when=show_own>
             <section id="own-comments" class="vk-discussion-own grid gap-vk-3 min-w-0" aria-labelledby="own-comments-heading"
-                aria-busy=move || busy.get().to_string()>
-                // #808 A: the privacy disclosure stays visible text, on the heading's row.
+                aria-busy=move || busy.get().to_string() data-open=move || open.get().to_string()>
                 <div class="vk-discussion-own-head">
-                    <Heading level=HeadingLevel::H3 role=TypeRole::Label id="own-comments-heading" attr:tabindex="-1">"Bạn đã gửi"</Heading>
-                    <p class="vk-discussion-own-head__note">
-                        <Icon name=IconName::VisibilityOff size=IconSize::Small />
-                        <span>"Chỉ bạn thấy trước khi được duyệt."</span>
-                    </p>
+                    <Heading level=HeadingLevel::H3 role=TypeRole::Label id="own-comments-heading" attr:tabindex="-1">
+                        <Button id="own-comments-toggle" variant=ButtonVariant::Text
+                            expanded=open controls="own-comments-list"
+                            on_press=move |_| state.update(|s| {
+                                s.own.expanded = !s.own.expanded;
+                                if !s.own.expanded { s.own.cancel_remove(); }
+                            })>
+                            <span class="vk-discussion-own-toggle">
+                                <span class="vk-discussion-own-toggle__text">
+                                    <span class="vk-discussion-own-toggle__title">
+                                        <span class="vk-discussion-own-toggle__label">"Nhận xét của bạn"</span>
+                                        <Show when=move || !visible_ids.with(Vec::is_empty)>
+                                            <span class="vk-discussion-own-toggle__summary">{move || summary.get()}</span>
+                                        </Show>
+                                    </span>
+                                    // #808 A: the privacy disclosure stays visible text, folded or open.
+                                    <span class="vk-discussion-own-toggle__note">
+                                        <Icon name=IconName::LockOutline size=IconSize::Small />
+                                        <span>"Chỉ hiển thị với bạn cho đến khi được duyệt"</span>
+                                    </span>
+                                </span>
+                                <Show when=move || !visible_ids.with(Vec::is_empty)>
+                                    <span class="vk-discussion-own-toggle__count">{move || {
+                                        let count = visible_ids.with(Vec::len);
+                                        if state.read().own.next_cursor.is_some() { format!("{count}+") } else { count.to_string() }
+                                    }}</span>
+                                </Show>
+                                <Icon name=IconName::ExpandMore size=IconSize::Small />
+                            </span>
+                        </Button>
+                    </Heading>
                 </div>
                 <Show when=move || state.read().own.error.is_some() || state.read().own.capability_error.is_some()>
                     <div class="vk-discussion-inline-error flex flex-wrap items-center gap-vk-2" data-tone="adverse">
@@ -1172,51 +1173,64 @@ fn OwnComments(
                         </Show>
                     </div>
                 </Show>
+                <div id="own-comments-list" class="vk-discussion-own-list" hidden=move || !open.get()>
                 <Show when=move || state.read().own.loading && visible_ids.with(Vec::is_empty)>
                     <crate::ui::PendingRead label="Đang tải nhận xét của bạn…" shape=vink_ui::SkeletonShape::ListItem />
                 </Show>
                 <For each=move || visible_ids.get() key=|id| id.clone()
                     children=move |id| {
                         let id = StoredValue::new(id);
+                        let confirming = Signal::derive(move || state.read().own.confirming(&id.get_value()));
+                        let remove_state = Signal::derive(move || if state.read().mutation.is_some() { ActionState::pending("Đang gỡ…") } else { ActionState::Enabled });
+                        let can_remove = move || state.read().own.can_remove(&id.get_value());
                         view! {
-                            <article class="vk-discussion-own-card grid justify-items-start gap-vk-2 [padding:14px_16px] rounded-vk-lg min-w-0" data-own-comment=move || id.get_value()>
-                                <div class="vk-discussion-own-card__meta flex flex-wrap items-center justify-between gap-vk-2 [inline-size:100%]">
-                                    {move || state.read().own.comments.get(&id.get_value()).map(|c| OwnChip::of(c.status)).map(|chip| view! {
-                                        <p role="status" class="vk-discussion-own-chip items-center gap-[6px] m-0 [padding:4px_10px_4px_8px] rounded-vk-full" data-tone=chip.tone().id()>
-                                            <Icon name=own_chip_icon(chip) size=IconSize::Small />
-                                            <span>{chip.label()}</span>
-                                        </p>
+                            <article class="vk-discussion-own-card grid gap-vk-2 min-w-0" data-own-comment=move || id.get_value()>
+                                <div class="vk-discussion-own-card__meta">
+                                    {move || state.read().own.comments.get(&id.get_value()).and_then(|c| {
+                                        let (icon, tone, label) = match c.status {
+                                            CommentStatus::Pending => (IconName::Schedule, "waiting", "Đang chờ duyệt"),
+                                            CommentStatus::Rejected => (IconName::Cancel, "adverse", "Không được duyệt"),
+                                            _ => return None,
+                                        };
+                                        Some(view! {
+                                            <p role="status" class="vk-discussion-own-chip" data-tone=tone>
+                                                <Icon name=icon size=IconSize::Small />
+                                                <span><vink_patterns::Timestamp instant=c.created_at.clone() />" · "{label}</span>
+                                            </p>
+                                        })
                                     })}
-                                    // A root needs no caption; a reply names its place (#808 fewer words).
-                                    {move || state.read().own.comments.get(&id.get_value()).and_then(|c| match &c.placement {
-                                        OwnPlacement::Root => None,
-                                        OwnPlacement::Reply { root_listed: false, .. } => Some("Phản hồi của bạn · Nhánh chưa có trong danh sách công khai"),
-                                        OwnPlacement::Reply { .. } => Some("Phản hồi của bạn"),
-                                    }).map(|placement| view! { <p class="vk-muted">{placement}</p> })}
+                                    <Show when=move || can_remove() && !confirming.get()>
+                                        <OwnRemoveAction comment_id=id.get_value() compact=true confirming state=remove_state
+                                            on_ask=move |_| ask_remove(state, id.get_value())
+                                            on_confirm=move |_| remove_own(state, controller, lve, id.get_value())
+                                            on_cancel=move |_| cancel_remove(state, id.get_value()) />
+                                    </Show>
                                 </div>
+                                // A root needs no caption; a reply names its place (#808 fewer words).
+                                {move || state.read().own.comments.get(&id.get_value()).and_then(|c| match &c.placement {
+                                    OwnPlacement::Root => None,
+                                    OwnPlacement::Reply { root_listed: false, .. } => Some("Phản hồi của bạn · Nhánh chưa có trong danh sách công khai"),
+                                    OwnPlacement::Reply { .. } => Some("Phản hồi của bạn"),
+                                }).map(|placement| view! { <p class="vk-discussion-own-card__place vk-muted">{placement}</p> })}
                                 <div class="vk-discussion-own-body">{move || state.read().own.comments.get(&id.get_value())
-                                    .filter(|c| c.status != CommentStatus::Removed)
                                     .and_then(|c| c.body.clone().map(|source| match c.body_format {
                                         crate::contract::CommentFormat::Markdown => crate::document::render_comment(source),
                                         crate::contract::CommentFormat::Plain => source.into_any(),
                                     }))}</div>
                                 {move || state.read().own.comments.get(&id.get_value())
-                                    .and_then(|c| (c.status == CommentStatus::Rejected).then(|| c.rejection_reason.clone()).flatten())
+                                    .filter(|c| c.status == CommentStatus::Rejected)
+                                    .and_then(|c| c.rejection_reason.clone())
                                     .map(|reason| view! {
                                         <div class="vk-discussion-own-rejection [inline-size:100%] box-border [padding:10px_12px] rounded-vk-md" data-tone="adverse">
                                             <span class="vk-discussion-own-rejection__label">"Lý do chỉ bạn thấy"</span>
                                             <p>{reason}</p>
                                         </div>
                                     })}
-                                <Show when=move || state.read().own.can_remove(&id.get_value())>
-                                    <div class="vk-discussion-own-card__actions flex flex-wrap items-center gap-vk-2 [inline-size:100%]">
-                                        <OwnRemoveAction comment_id=id.get_value()
-                                            confirming=Signal::derive(move || state.read().own.confirming(&id.get_value()))
-                                            state=Signal::derive(move || if state.read().mutation.is_some() { ActionState::pending("Đang gỡ…") } else { ActionState::Enabled })
-                                            on_ask=move |_| ask_remove(state, id.get_value())
-                                            on_confirm=move |_| remove_own(state, controller, lve, id.get_value())
-                                            on_cancel=move |_| cancel_remove(state, id.get_value()) />
-                                    </div>
+                                <Show when=move || can_remove() && confirming.get()>
+                                    <OwnRemoveAction comment_id=id.get_value() confirming state=remove_state
+                                        on_ask=move |_| ask_remove(state, id.get_value())
+                                        on_confirm=move |_| remove_own(state, controller, lve, id.get_value())
+                                        on_cancel=move |_| cancel_remove(state, id.get_value()) />
                                 </Show>
                             </article>
                         }
@@ -1226,6 +1240,13 @@ fn OwnComments(
                         state=Signal::derive(move || if state.read().own.loading { ActionState::pending("Đang tải…") } else { ActionState::Enabled })
                         on_press=move |_| read_own(state, controller, true)>"Xem thêm nhận xét của bạn"</Button>
                 </Show>
+                <Show when=move || !visible_ids.with(Vec::is_empty)>
+                <p class="vk-discussion-own-foot">
+                    <Icon name=IconName::InfoOutline size=IconSize::Small />
+                    <span>"Nhận xét sẽ hiển thị công khai sau khi được duyệt."</span>
+                </p>
+                </Show>
+                </div>
             </section>
         </Show>
     }
@@ -1694,10 +1715,19 @@ fn DiscussionComposer(
                 field_description=is_reply.then_some(context_id.clone())
                 field_mode send_variant
                 on_input=edit
-                on_submit=move |_| match untrack(send_intent) {
-                    SendIntent::Authenticate => host.open_for_comment(editor_id.get_value(), controller, state),
-                    SendIntent::Submit => submit(controller, state, key.get_value(), refresh, false),
-                    _ => {}
+                on_submit=move |_| {
+                    let act = move || match untrack(send_intent) {
+                        SendIntent::Authenticate => host.open_for_comment(editor_id.get_value(), controller, state),
+                        SendIntent::Submit => submit(controller, state, key.get_value(), refresh, false),
+                        _ => {}
+                    };
+                    // Gửi pressed while the IME still holds the last syllable: commit it first,
+                    // then act on the text the reader actually sees.
+                    if controller.with_untracked(|c| c.draft(&key.get_value()).composing) {
+                        commit_composition_then(editor_id.get_value(), controller, key.get_value(), act);
+                    } else {
+                        act();
+                    }
                 } >
                 {is_reply.then(|| {
                     let recovery_context_id = context_id.clone();
@@ -1779,17 +1809,15 @@ fn DiscussionComposer(
             <Show when=move || is_closed.get() && !value.get().is_empty()>
                 {closed_recovery.run()}
             </Show>
-            // The receipt of the last send stays beside its composer or recovery card
-            // (VDR-DISCUSSION-R4@r1 §3), independent of the projection in “Bạn đã gửi”.
-            <div class="vk-discussion-delivery-slot flex flex-wrap items-center gap-x-vk-2 gap-y-vk-1 min-w-0"
-                hidden=move || delivery_tone(&controller.read().draft(&key.get_value())).is_none()>
+            // The lists own settled outcomes. Only failures or uncertain sends need space here.
+            <Show when=move || delivery_tone(&controller.read().draft(&key.get_value())).is_some()>
+            <div class="vk-discussion-delivery-slot flex flex-wrap items-center gap-x-vk-2 gap-y-vk-1 min-w-0">
             <Show when=move || is_closed.get()>
                 <span class="vk-discussion-delivery__context">"Lần gửi trước"</span>
             </Show>
             <div class="vk-discussion-delivery justify-items-start gap-vk-2 min-w-0"
-                hidden=move || delivery_tone(&controller.read().draft(&key.get_value())).is_none()
                 data-tone=move || delivery_tone(&controller.read().draft(&key.get_value())).unwrap_or(NoticeTone::Neutral).id()
-                data-layout=move || delivery_layout(delivery_tone(&controller.read().draft(&key.get_value())).unwrap_or(NoticeTone::Neutral))>
+                data-layout="block">
             <div class="vk-discussion-delivery__head flex items-start gap-[8px] min-w-0">
                 {move || {
                     let tone = delivery_tone(&controller.read().draft(&key.get_value())).unwrap_or(NoticeTone::Neutral);
@@ -1797,7 +1825,7 @@ fn DiscussionComposer(
                 }}
                 <p role="status" data-testid="discussion-receipt">{move || {
                     let draft = controller.read().draft(&key.get_value());
-                    if matches!(draft.delivery, Delivery::Uncertain(_)) { "Chưa rõ kết quả gửi" } else { draft.receipt.map(|r| r.message()).unwrap_or_default() }
+                    if matches!(draft.delivery, Delivery::Uncertain(_)) { "Chưa rõ kết quả gửi" } else { draft.send_notice().map(Receipt::message).unwrap_or_default() }
                 }}</p>
             </div>
             <Show when=move || matches!(controller.read().draft(&key.get_value()).delivery, Delivery::Uncertain(_))>
@@ -1810,6 +1838,7 @@ fn DiscussionComposer(
             </Show>
             </div>
             </div>
+            </Show>
         </div>
     }
 }
@@ -2336,6 +2365,63 @@ fn read_replies(
     }
 }
 
+/// Leaving the field ends its IME composition; the commit events run synchronously during
+/// `blur`, so the next task sees the final text. Focus returns only if nothing else took it
+/// (the sign-in dialog does).
+fn commit_composition_then(
+    id: String,
+    controller: RwSignal<DiscussionController>,
+    key: ComposerKey,
+    then: impl FnOnce() + 'static,
+) {
+    #[cfg(feature = "browser")]
+    {
+        use wasm_bindgen::JsCast;
+        let field = compact::focus_target(&document(), &id)
+            .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok());
+        let scope = controller.with_untracked(|c| c.scope.clone());
+        let Some(field) = field else { return };
+        // A timer runs outside the click handler's Leptos owner. Restore the reader
+        // context before submit looks up Session and starts its scoped transport.
+        let Some(owner) = use_context::<TransportOwner>() else {
+            return;
+        };
+        if field.blur().is_err() {
+            return;
+        }
+        set_timeout(
+            move || {
+                if !field.is_connected()
+                    || controller.try_with_untracked(|c| c.scope == scope) != Some(true)
+                    || document()
+                        .active_element()
+                        .is_some_and(|active| active == *field)
+                {
+                    return;
+                }
+                let Some(owner) = owner.0.upgrade() else {
+                    return;
+                };
+                controller.update(|c| c.commit_composition(&key));
+                owner.with(then);
+                let idle = document()
+                    .active_element()
+                    .is_none_or(|active| document().body().is_some_and(|body| *body == active));
+                if idle && field.is_connected() {
+                    let _ = field.focus();
+                }
+            },
+            std::time::Duration::ZERO,
+        );
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = id;
+        controller.update(|c| c.commit_composition(&key));
+        then();
+    }
+}
+
 fn submit(
     controller: RwSignal<DiscussionController>,
     state: RwSignal<ViewState>,
@@ -2574,7 +2660,7 @@ mod tests {
             retained.receipt,
             Some(crate::discussion_state::Receipt::Pending)
         );
-        assert!(retained.needs_recovery());
+        assert!(!retained.needs_recovery());
         assert!(!retained.holds_work());
         controller.edit(&key, "Một lần gửi khác".into(), false);
         assert!(
@@ -2805,18 +2891,23 @@ mod separated_read_regressions {
         }
     }
     #[test]
-    fn receipts_keep_their_place_and_only_settled_ones_become_chips() {
-        // #808 A: the receipt stays beside its composer whatever “Bạn đã gửi” shows.
+    fn only_unsettled_or_failed_sends_take_space_at_the_composer() {
         let mut draft = Draft::default();
-        assert_eq!(delivery_tone(&draft), None);
-        draft.receipt = Some(Receipt::Pending);
-        assert_eq!(delivery_tone(&draft), Some(NoticeTone::Waiting));
-        assert_eq!(delivery_layout(NoticeTone::Waiting), "chip");
-        assert_eq!(delivery_layout(NoticeTone::Neutral), "chip");
+        for stored in [
+            Receipt::Pending,
+            Receipt::Approved,
+            Receipt::Rejected,
+            Receipt::Removed,
+        ] {
+            draft.receipt = Some(stored);
+            assert_eq!(delivery_tone(&draft), None);
+            assert!(!draft.needs_recovery());
+        }
         draft.receipt = Some(Receipt::Refused(ApiError::Forbidden));
         assert_eq!(delivery_tone(&draft), Some(NoticeTone::Adverse));
-        assert_eq!(delivery_layout(NoticeTone::Adverse), "block");
-        assert_eq!(delivery_layout(NoticeTone::Unknown), "block");
+        draft.receipt = Some(Receipt::Uncertain);
+        assert_eq!(delivery_tone(&draft), Some(NoticeTone::Unknown));
+        assert!(draft.needs_recovery());
     }
     #[test]
     fn the_public_heading_only_separates_a_visible_private_tier() {
@@ -2838,7 +2929,7 @@ mod separated_read_regressions {
             .entry(ComposerKey::Root)
             .or_default()
             .receipt = Some(Receipt::Pending);
-        assert!(shows_private_tier(&state, &controller, false));
+        assert!(!shows_private_tier(&state, &controller, false));
         let mut loading = state.clone();
         controller.settings.comments_open = true;
         controller.drafts.clear();

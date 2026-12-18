@@ -6741,10 +6741,12 @@ async function discussionReadingAndWrites(page) {
   check(await page.eval("document.querySelector('#comments-mode').dataset.modeKind === 'open' && !document.querySelector('#comments-mode .vk-discussion-mode__status, .vk-discussion-mode__dot')")
     && await matchesAXButton(page, modeAction, { name: 'Tắt bình luận' }),
     '#560 open policy exposes the close action without a disclosure state');
-  const text = 'D2T-03 [Mẫu] Đọc khổ thơ\n\n  Tiếng Việt 👩‍💻 🌧️';
+  const prefix = 'D2T-03 [Mẫu] Đọc khổ thơ\n\n  Tiếng Việt 👩‍💻 🌧️ mùa ';
+  const text = prefix + 'hạ';
   const newer = ' Chữ mới sau khi gửi.';
   await page.eval(`window.discussionComposerNode = document.querySelector('#root-composer')`);
-  await page.typeAtEnd('#root-composer', text);
+  await page.typeAtEnd('#root-composer', prefix);
+  await page.send('Input.imeSetComposition', { text: 'hạ', selectionStart: 2, selectionEnd: 2 });
   const held = [];
   const waitHeld = async count => {
     const deadline = Date.now() + 10_000;
@@ -6826,18 +6828,22 @@ async function discussionReadingAndWrites(page) {
     const first = requestBody(held[0].request, SCHEMAS.submitComment), replay = requestBody(held[1].request, SCHEMAS.submitComment);
     check(JSON.stringify(first) === JSON.stringify(replay) && held[1].responseStatusCode === 200, 'reconciliation replays exactly the same key/body/target; server returns the original receipt');
     await page.send('Fetch.continueRequest', { requestId: held[1].requestId });
-    await page.waitFor(`document.querySelector('[data-testid=discussion-receipt]')?.textContent.includes('Chờ duyệt') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'accepted-for-review receipt');
+    await page.waitFor(`document.querySelector('#own-comments [data-own-comment]') && !document.querySelector('.vk-discussion-delivery-slot') && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false'`, 'accepted review appears in the private list only');
     check(await page.eval(`document.querySelector('#root-composer').value===${JSON.stringify(text + newer)}`), 'late success keeps all newly typed text');
     const own = await (await fetch(endpoint)).json();
     const matches = own.roots.filter(root => root.root.kind === 'comment' && root.root.comment.body === text.trim());
     check(matches.length === 1 && matches[0].root.comment.visibility === 'own_pending', 'keyed replay persisted exactly one own-pending comment in real PostgreSQL');
     commentId = matches[0].root.comment.comment_id;
-    await page.waitFor(`document.querySelector('#own-comments [data-own-comment="${commentId}"]')`, 'the pending item appears in Bạn đã gửi');
+    await page.waitFor(`document.querySelector('#own-comments [data-own-comment="${commentId}"]')`, 'the pending item appears in Nhận xét của bạn');
+    check(await page.eval(`document.querySelector('#own-comments-list')?.hidden === true && document.querySelector('#own-comments-toggle')?.textContent.includes('chờ duyệt')`), 'Nhận xét của bạn starts folded with a per-status summary');
+    await page.click('#own-comments-toggle');
+    await page.waitFor("document.querySelector('#own-comments-toggle[aria-expanded=true]') && document.querySelector('#own-comments-list')?.getClientRects().length", 'pending list expands');
     check(await page.eval(`(() => {
+      const list = document.getElementById('own-comments-list');
+      const card = list.querySelector('[data-own-comment]').getBoundingClientRect();
       const region = document.getElementById('own-comments');
       const head = region.querySelector('.vk-discussion-own-head').getBoundingClientRect();
-      const card = region.querySelector('[data-own-comment]').getBoundingClientRect();
-      return Math.abs(card.top - head.bottom - parseFloat(getComputedStyle(region).rowGap)) <= 1;
+      return card.height > 0 && Math.abs(card.top - head.bottom - parseFloat(getComputedStyle(region).rowGap)) <= 1;
     })()`), 'empty live regions leave only one grid gap above the first own item');
     const publicHtml = await (await fetch(`${args.base}/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu`)).text();
     check(!publicHtml.includes('D2T-03 [Mẫu] Đọc khổ thơ') && !publicHtml.includes('own_pending') && !publicHtml.includes('own_rejected'), 'public SSR and hydration payload exclude fixture viewer-private comments');
@@ -6901,7 +6907,7 @@ async function discussionReadingAndWrites(page) {
     '#560 closed policy exposes the reopen action without a disclosure state');
   await page.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
   check(await page.eval(`!document.querySelector('#root-composer') && !document.querySelector('#root-composer-send') && document.querySelector('#comments-mode [role=status]')?.textContent.includes('Bạn đã tắt nhận xét.') && !!document.querySelector('[data-own-comment="${commentId}"]') && !document.querySelector('[id^=reply-to-]') && !document.querySelector('#comments-mode')?.textContent.includes('Nhận xét cũ vẫn hiển thị')`), 'closing removes composer and reply actions while retaining the notice and readable own projection');
-  // #808 A: heading row, one quiet policy line, one recovery card, the receipt beside it and
+  // #808 A: heading row, one quiet policy line, one recovery card and
   // two sibling sections. The unsent text is read apart from the submitted own snapshot.
   const closedHierarchy = await page.eval(`(() => {
     const region = document.getElementById('feedback-region');
@@ -6912,7 +6918,6 @@ async function discussionReadingAndWrites(page) {
     const card = region.querySelector('.vk-discussion-draft-recovery');
     const text = card?.querySelector('.vk-discussion-draft-text');
     const slot = region.querySelector('.vk-discussion-composer > .vk-discussion-delivery-slot');
-    const receipt = slot?.querySelector('.vk-discussion-delivery');
     const own = document.querySelector('[data-own-comment="${commentId}"] .vk-discussion-own-body');
     const publicHeading = document.getElementById('public-comments-heading');
     const ownRegion = document.getElementById('own-comments');
@@ -6925,23 +6930,21 @@ async function discussionReadingAndWrites(page) {
         && !!card.querySelector('.vk-discussion-closed-actions button'),
       unsentDraft: text?.textContent === ${JSON.stringify(closingDraft)}
         && text !== own && own?.textContent.trim() !== text.textContent.trim(),
-      receiptContext: slot?.querySelector('.vk-discussion-delivery__context')?.textContent === 'Lần gửi trước',
-      pendingReceipt: receipt?.dataset.layout === 'chip' && receipt.dataset.tone === 'waiting'
-        && receipt.querySelector('[data-testid=discussion-receipt]')?.textContent === 'Chờ duyệt · Chưa công khai',
-      privateSection: ownRegion?.querySelector('.vk-discussion-own-head__note')?.textContent.includes('Chỉ bạn thấy trước khi được duyệt.') ?? false,
+      noDuplicateReceipt: !slot,
+      privateSection: ownRegion?.querySelector('.vk-discussion-own-toggle__note')?.textContent.includes('Chỉ hiển thị với bạn cho đến khi được duyệt') ?? false,
       publicSectionFollows: !!publicHeading && !!ownRegion
         && !!(ownRegion.compareDocumentPosition(publicHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
   })()`);
   check(Object.values(closedHierarchy).every(Boolean),
-    '#808 closed hierarchy: heading, policy, draft, receipt and private/public sections ' + JSON.stringify(closedHierarchy));
+    '#808 closed hierarchy: heading, policy, draft and private/public sections ' + JSON.stringify(closedHierarchy));
   check(await page.eval(`(() => {
     const empty = document.querySelector('.vk-discussion-empty');
     return empty?.querySelector('h3')?.textContent === 'Chưa có nhận xét công khai'
       && empty.querySelector('.vk-empty-state__message').textContent === ''
       && !empty.querySelector('button, a')
       && !!document.querySelector('#own-comments [data-own-comment="${commentId}"]');
-  })()`), '#849 closed public empty uses neutral copy while the pending item stays in Bạn đã gửi');
+  })()`), '#849 closed public empty uses neutral copy while the pending item stays in Nhận xét của bạn');
   await page.eval("document.querySelector('.vk-discussion-empty').scrollIntoView({block:'center'})");
   await page.capture('849-public-empty-closed', {target:'.vk-discussion-empty', boundary:'real-local-postgresql-with-fixture-identity'});
   await page.eval(`[...document.querySelectorAll('.vk-discussion-closed-actions button')].find(b=>b.textContent.includes('Sao chép nháp'))?.click()`);
@@ -6970,6 +6973,7 @@ async function discussionReadingAndWrites(page) {
   await page.waitFor(`document.querySelector('#discussion-mode-toggle')?.textContent==='Tắt bình luận' && document.querySelector('#comments-mode')?.getAttribute('aria-busy') === 'false' && document.querySelector('#remove-comment-${commentId}')`, 'author reopens the same thread');
   check(await page.eval(`document.querySelector('#root-composer')?.value === ${JSON.stringify(closingDraft)} && !document.querySelector('#root-composer').readOnly && document.querySelector('#root-composer').selectionStart === 3 && document.querySelector('#root-composer').selectionEnd === 12 && document.querySelector('#root-composer').selectionDirection === 'backward' && document.querySelector('#root-composer-send')?.getAttribute('aria-disabled') !== 'true'`), 'reopening restores draft and selection and ends interrupted composition');
   // VDR-DISCUSSION-R4@r1 §2: asking opens an in-place confirmation; only “Gỡ” sends DELETE.
+  await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);
   await page.click(`#remove-comment-${commentId}`);
   await page.waitFor(`document.activeElement?.id==='cancel-remove-comment-${commentId}' && document.querySelector('#confirm-remove-comment-${commentId}')`, 'removal asks in place and focuses “Giữ lại”');
   check(await page.eval(`!!document.querySelector('[data-own-comment="${commentId}"] .vk-discussion-own-body')?.textContent && !document.querySelector('#remove-comment-${commentId}')`), 'nothing is removed before confirmation');
@@ -7354,7 +7358,7 @@ async function discussionReadingAndWrites(page) {
       responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
       body: Buffer.from(JSON.stringify({ comment_id: '0192f3a1-0000-7000-8000-000000000099', status: 'pending', replayed: false })).toString('base64'),
     });
-    await page.waitFor(`document.querySelector('#reply-composer-${rootId}')?.value==='' && document.querySelector('.vk-discussion-reply-composer [data-testid=discussion-receipt]')?.textContent.includes('Chờ duyệt')`, 'unchanged reply clears only when its pending receipt arrives after reopening');
+    await page.waitFor(`document.querySelector('#reply-composer-${rootId}')?.value==='' && !document.querySelector('.vk-discussion-reply-composer .vk-discussion-delivery-slot')`, 'unchanged reply clears only when its pending receipt arrives after reopening');
     await page.typeAtEnd(`#reply-composer-${rootId}`, 'Giữ nguyên bản trả lời mới 👩‍💻');
     check(await page.eval("!document.getElementById('comment-0192f3a1-0000-7000-8000-000000000099')"),
       '#616 a pending receipt stays outside the public reply list');
