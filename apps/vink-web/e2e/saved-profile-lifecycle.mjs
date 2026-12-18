@@ -105,12 +105,13 @@ async function libraryPages(page, { base, check, principal, records }) {
       const box = selector => card.querySelector(selector).getBoundingClientRect();
       const title = box('strong'), author = box('.vk-library-byline'), time = box('time');
       const saved = !!card.closest('#saved-preview');
-      const inline = time.left > author.right && time.top < author.bottom;
-      const stacked = time.top >= author.bottom + 3 && time.top <= author.bottom + 5;
-      const layout = saved || ${width} === 1440 ? inline : ${width} === 390 ? stacked : inline || stacked;
+      // Đọc gần đây opens with “Đã đọc …” above the title; Đã lưu ends its author line with
+      // the publication time.
+      const layout = saved ? time.left > author.right && time.top < author.bottom
+        : time.bottom <= title.top + 1 && card.querySelector('.vk-library-eyebrow')?.textContent.startsWith('Đã đọc');
       const nameStyle = getComputedStyle(card.querySelector('.vk-library-byline'));
       const titleStyle = getComputedStyle(card.querySelector('strong'));
-      return layout && author.top >= title.bottom + (saved ? 7 : 11)
+      return layout && author.top >= title.bottom + 3
         && nameStyle.color === titleStyle.color && nameStyle.fontFamily !== titleStyle.fontFamily
         && nameStyle.color !== getComputedStyle(card.querySelector('time')).color
         && time.right <= card.getBoundingClientRect().right + 1

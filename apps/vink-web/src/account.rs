@@ -557,6 +557,28 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
     }
 }
 
+/// The Back label for a page that pushed Đã lưu; `None` keeps Tài khoản's own return.
+fn origin_label(href: &str) -> Option<&'static str> {
+    let path = href.split(['?', '#']).next().unwrap_or_default();
+    let under = |root: &str| path == root || path.starts_with(&format!("{root}/"));
+    if under(crate::routes::ME_PATH) || under(crate::routes::SETTINGS_PATH) {
+        return None;
+    }
+    Some(if path.starts_with("/w/") {
+        "Tác phẩm"
+    } else if path == crate::routes::HOME_PATH {
+        "Khám phá"
+    } else if path.starts_with("/@") {
+        "Hồ sơ"
+    } else if under(crate::routes::DESK_PATH) {
+        "Bàn viết"
+    } else if under(crate::routes::NOTIFICATIONS_PATH) {
+        "Thông báo"
+    } else {
+        "Trang trước"
+    })
+}
+
 #[component]
 pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
     let session = Session::current();
@@ -586,9 +608,41 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
     } else {
         ("/me#settings-link", "account-settings-title", "Cài đặt")
     };
+    // Đã lưu opened from another page (Reader's “Mở Đã lưu”) pops back to that page instead
+    // of pushing Tài khoản on top of it. Account entries keep their own return and focus.
+    let origin = RwSignal::new(None::<String>);
+    #[cfg(feature = "browser")]
+    if saved {
+        Effect::new(move |_| {
+            origin.set(crate::profile_return::push_origin(|href| {
+                origin_label(href).is_some()
+            }))
+        });
+    }
+    let back_link = move || match origin.get() {
+        Some(href) => {
+            let label = origin_label(&href).unwrap_or("Trang trước");
+            view! {
+                <BackLink attr:id="library-back" href label
+                    on:click=move |ev: leptos::ev::MouseEvent| {
+                        #[cfg(feature = "browser")]
+                        if !ev.default_prevented() && ev.button() == 0
+                            && !(ev.meta_key() || ev.ctrl_key() || ev.shift_key() || ev.alt_key())
+                            && window().history().is_ok_and(|h| h.back().is_ok())
+                        {
+                            ev.prevent_default();
+                        }
+                        #[cfg(not(feature = "browser"))]
+                        let _ = ev;
+                    } />
+            }
+            .into_any()
+        }
+        None => view! { <BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /> }.into_any(),
+    };
     view! {
         <div id="account-session" data-standing=move || session.standing.with(standing_id) class="grid min-w-0 gap-vk-6">
-            <div><BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /></div>
+            <div>{back_link}</div>
             <Heading id=heading level=HeadingLevel::H1 role=TypeRole::Title attr:tabindex="-1">{title}</Heading>
             {move || {
                 let epoch=session.epoch.get();
@@ -618,6 +672,24 @@ fn AccountAppearance() -> impl IntoView {
 mod tests {
     use super::*;
     use crate::contract::CurrentAccount;
+
+    #[test]
+    fn saved_back_pops_only_to_pages_outside_the_account() {
+        for href in ["/me", "/me#saved-profile-link", "/me/saved", "/settings", "/settings/account"] {
+            assert_eq!(origin_label(href), None, "{href}");
+        }
+        for (href, label) in [
+            ("/w/0190a7c2-0000-7000-8000-000000000001/tieu-de", "Tác phẩm"),
+            ("/?mode=ranking", "Khám phá"),
+            ("/@an", "Hồ sơ"),
+            ("/desk/collections", "Bàn viết"),
+            ("/notifications", "Thông báo"),
+            ("/tags/tho", "Trang trước"),
+            ("/messages", "Trang trước"),
+        ] {
+            assert_eq!(origin_label(href), Some(label), "{href}");
+        }
+    }
 
     #[test]
     fn account_summary_names_every_standing_without_inventing_an_identity() {

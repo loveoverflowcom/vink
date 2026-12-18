@@ -133,6 +133,7 @@ struct PageRow {
     revision_id: Option<Uuid>,
     title: Option<String>,
     form: Option<String>,
+    published_at: Option<OffsetDateTime>,
     display_name: Option<String>,
     handle: Option<String>,
     avatar_id: Option<String>,
@@ -170,6 +171,7 @@ impl PageRow {
                 saved_at,
                 title: self.title.ok_or_else(invalid_row)?,
                 form: self.form,
+                published_at: self.published_at.ok_or_else(invalid_row)?,
                 author: AuthorAttribution::project_with_avatar(
                     self.display_name.ok_or_else(invalid_row)?,
                     self.handle,

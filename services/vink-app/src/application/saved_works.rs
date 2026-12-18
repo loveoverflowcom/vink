@@ -29,6 +29,8 @@ pub enum ListItem {
         saved_at: OffsetDateTime,
         title: String,
         form: Option<String>,
+        /// The served pointer's publication time, the same date the Reader shows.
+        published_at: OffsetDateTime,
         author: AuthorAttribution,
     },
     Hidden {

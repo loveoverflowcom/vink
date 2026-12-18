@@ -537,12 +537,11 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
             <div class="vk-public-row__card vk-saved-card">
                 <div class="vk-saved-row__body">
                     {move || match row.get() {
-                        Some(SavedWorkRow::Readable { title, form, saved_at, author, .. }) => {
+                        Some(SavedWorkRow::Readable { title, form, published_at, author, .. }) => {
                             let work = id.get_value();
                             let image = crate::ui::adapters::author_image(Some(&author));
-                            let (byline, profile) = author_name("", Some(&author));
-                            let handle = profile.map(|profile| format!("@{}", profile.handle));
-                            let initials = (!crate::ui::adapters::neutral_label(Some(&author), false)).then(|| byline.clone());
+                            let (byline, _) = author_name("", Some(&author));
+                            let neutral = crate::ui::adapters::neutral_label(Some(&author), false);
                             view! {
                                 <h3 class="vk-public-row__title m-0 wrap-anywhere">
                                     <a id=format!("saved-open-{work}") class="vk-public-row__link"
@@ -555,19 +554,19 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                             }
                                         }>{title.clone()}</a>
                                 </h3>
-                                <p class="vk-public-row__byline vk-saved-byline">
-                                    <vink_ui::Avatar name=initials.unwrap_or_default() image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
-                                    <span class="vk-saved-byline__text">
-                                        <span>{byline}</span>
-                                        {handle.map(|handle| view! { <span class="vk-saved-byline__handle vk-ui-identity-handle">{handle}</span> })}
-                                    </span>
-                                </p>
+                                // One line: who wrote it, its form and when it was published. When the
+                                // membership was made is the list's order, not a fact worth a line.
                                 <p class="vk-saved-row__meta">
-                                    {form.map(|form| view! { <span>{form}</span> })}
-                                    <span class="vk-saved-row__event">
-                                        <span class="vk-saved-row__event-label">"Đã lưu"</span>
-                                        <vink_patterns::Timestamp instant=saved_at class="vk-feed-date" context="Đã lưu" />
+                                    <span class="vk-saved-byline" data-neutral=neutral.then_some("true")>
+                                        <vink_ui::Avatar name=if neutral { String::new() } else { byline.clone() }
+                                            image=Signal::stored(image) size=vink_ui::AvatarSize::Small decorative=true />
+                                        <span class="vk-saved-byline__name">{byline}</span>
                                     </span>
+                                    {form.map(|form| view! { <span class="vk-saved-row__fact"><span aria-hidden="true">"·"</span>{form}</span> })}
+                                    {published_at.map(|at| view! {
+                                        <span class="vk-saved-row__fact"><span aria-hidden="true">"·"</span>
+                                            <vink_patterns::Timestamp instant=at class="vk-feed-date" context="Đăng" /></span>
+                                    })}
                                 </p>
                             }.into_any()
                         }

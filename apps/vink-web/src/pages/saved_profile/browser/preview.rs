@@ -37,7 +37,8 @@ enum Card {
         work: String,
         title: String,
         author: AuthorProjection,
-        at: String,
+        /// Đọc gần đây: when it was opened. Đã lưu: when the work was published, if known.
+        at: Option<String>,
     },
     Neutral(&'static str),
 }
@@ -53,7 +54,7 @@ async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
                 work: r.work_id,
                 title: r.title,
                 author: r.author,
-                at: r.opened_at,
+                at: Some(r.opened_at),
             })
             .collect());
     }
@@ -67,13 +68,13 @@ async fn cards(principal: &str, recent: bool) -> Result<Vec<Card>, ApiError> {
                 work_id,
                 title,
                 author,
-                saved_at,
+                published_at,
                 ..
             } => Card::Work {
                 work: work_id,
                 title,
                 author,
-                at: saved_at,
+                at: published_at,
             },
             SavedWorkRow::Hidden { .. } => Card::Neutral("Nội dung đã được ẩn"),
             SavedWorkRow::AuthorDeleted { .. } => Card::Neutral("Nội dung đã được tác giả xoá"),
@@ -133,7 +134,9 @@ fn Section(
     view! {
         <section class="min-w-0" aria-labelledby=heading>
             <div class="vk-library-head">
-                <h2 id=heading class="vk-profile-section__heading" tabindex="-1">{title}</h2>
+                <h2 id=heading class="vk-profile-section__heading" tabindex="-1">
+                    <Icon name=if recent { IconName::History } else { IconName::Bookmark } />{title}
+                </h2>
                 <Show when=move || !recent && result.with(|r|matches!(r,Some(Ok(rows)) if !rows.is_empty()))>
                     <Link attr:id="saved-profile-link" attr:data-profile-return="true"
                         variant=LinkVariant::Standalone href=SAVED_HREF>"Xem tất cả"<Icon name=IconName::ExpandMore /></Link>
@@ -159,7 +162,6 @@ fn Section(
                                     let (name,_)=author_name("",Some(&author));
                                     let image=author_image(Some(&author));
                                     let neutral=neutral_label(Some(&author),false);
-                                    let label=if recent {"Đã đọc"} else {"Đã lưu"};
                                     view! {
                                         <a class="vk-library-card" id=format!("{key}-open-{work}") href=crate::routes::Page::Work.href(&work,Some(&title))
                                             on:click=move |ev| {
@@ -167,6 +169,12 @@ fn Section(
                                                     remember_return(key,&owner.get_value().scope,&work,1);
                                                 }
                                             }>
+                                            // Đọc gần đây leads with when it was read; Đã lưu ends with
+                                            // the work's own publication time, not the membership's.
+                                            {recent.then(|| at.clone().map(|at| view! {
+                                                <span class="vk-library-eyebrow">"Đã đọc "
+                                                    <vink_patterns::Timestamp instant=at class="vk-feed-date" context="Đã đọc" /></span>
+                                            })).flatten()}
                                             <strong>{title.clone()}</strong>
                                             <span class="vk-library-meta">
                                                 <span class="vk-library-byline" data-neutral=neutral.then_some("true")>
@@ -174,10 +182,12 @@ fn Section(
                                                         image=Signal::stored(image) size=AvatarSize::Small decorative=true />
                                                     <span>{name}</span>
                                                 </span>
-                                                <span class="vk-library-time">
-                                                    <span aria-hidden="true">"·"</span>
-                                                    <vink_patterns::Timestamp instant=at class="vk-feed-date" context=label />
-                                                </span>
+                                                {(!recent).then(|| at.clone().map(|at| view! {
+                                                    <span class="vk-library-time">
+                                                        <span aria-hidden="true">"·"</span>
+                                                        <vink_patterns::Timestamp instant=at class="vk-feed-date" context="Đăng" />
+                                                    </span>
+                                                })).flatten()}
                                             </span>
                                             {(!recent).then(|| view! { <Icon name=IconName::Bookmark /> })}
                                         </a>

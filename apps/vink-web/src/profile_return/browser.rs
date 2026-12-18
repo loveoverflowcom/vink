@@ -113,6 +113,33 @@ pub(crate) fn feed_return_scope(work: &str) -> Option<String> {
 }
 
 thread_local! {static DESTINATION: RefCell<Option<Locator>> = const {RefCell::new(None)};}
+
+const ORIGIN: &str = "vinkPushOrigin";
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Origin {
+    path: String,
+    href: String,
+}
+/// The in-app page whose link pushed the current entry, kept on this entry so a later
+/// visit by Back or Forward still pops to it. `None` for a direct load, a traversal into a
+/// fresh entry and any source `keep` rejects; only then may a caller fall back to a push.
+pub(crate) fn push_origin(keep: impl Fn(&str) -> bool) -> Option<String> {
+    let path = window().location().pathname().ok()?;
+    let usable = |href: &str| href.starts_with('/') && !href.starts_with("//") && keep(href);
+    if let Some(origin) = read::<Origin>(ORIGIN).filter(|o| o.path == path) {
+        return usable(&origin.href).then_some(origin.href);
+    }
+    let href = DESTINATION.with_borrow(|d| {
+        d.as_ref()
+            .filter(|d| d.href.split('#').next() == Some(path.as_str()))
+            .map(|d| d.source.clone())
+    })?;
+    if !usable(&href) {
+        return None;
+    }
+    put(ORIGIN, &Origin { path, href: href.clone() }).ok()?;
+    Some(href)
+}
 fn hide_main() {
     if let Some(node) = document()
         .get_element_by_id("noi-dung")

@@ -660,6 +660,7 @@ impl TryFrom<saved_works_pb::SavedWorksPage> for SavedWorksPage {
                             saved_at: work.saved_at_rfc3339,
                             title: work.title,
                             form: work.form,
+                            published_at: work.published_at_rfc3339,
                             author: work
                                 .author
                                 .map_or(AuthorProjection::Unsupported, AuthorProjection::from),

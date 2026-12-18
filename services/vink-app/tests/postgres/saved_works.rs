@@ -107,6 +107,21 @@ async fn api_ack_aba_and_private_cache(pool: PgPool) {
     let first = page(&app, OWNER, None).await;
     assert_eq!(first["items"].as_array().unwrap().len(), 1);
     assert_eq!(first["items"][0]["title"], dev_seed::SAMPLE_TITLE);
+    // The row carries the served publication's own time, the date the Reader shows.
+    let published: OffsetDateTime =
+        sqlx::query_scalar("SELECT published_at FROM publications WHERE work_id = $1")
+            .bind(WORK)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        OffsetDateTime::parse(
+            first["items"][0]["published_at"].as_str().unwrap(),
+            &time::format_description::well_known::Rfc3339
+        )
+        .unwrap(),
+        published
+    );
     assert_eq!(
         change(&app, "PUT", WORK, 2).await.1,
         json!({"saved":true,"generation":3})
@@ -340,6 +355,10 @@ async fn publication_lifecycle_projects_only_live_metadata(pool: PgPool) {
     let restored = page(&app, OWNER, None).await["items"][0].clone();
     assert_eq!(restored["title"], "Bản công khai mới");
     assert_eq!(restored["saved_at"], original["saved_at"]);
+    assert_ne!(
+        restored["published_at"], original["published_at"],
+        "the date follows the newly served publication"
+    );
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("DELETE FROM publications WHERE work_id=$1")
         .bind(WORK)

@@ -4,7 +4,7 @@ use vink_patterns::{
     NotificationGroup, NotificationLeading, NotificationRow, NotificationRowFacts,
 };
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ExpressiveShape, HeadingLevel, IconButton, IconName,
+    ActionState, Button, ButtonVariant, ExpressiveShape, IconButton, IconName,
     Person, ShapeTone, TooltipIconButton,
 };
 
@@ -108,11 +108,6 @@ fn ReadAll(owner: Notifications) -> impl IntoView {
 
 #[component]
 fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl IntoView {
-    let empty_heading = if compact {
-        HeadingLevel::H3
-    } else {
-        HeadingLevel::H2
-    };
     #[cfg(feature = "browser")]
     let navigation = crate::navigation::use_navigation_guard();
     let date_group = vink_patterns::inbox_day_group();
@@ -200,9 +195,8 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     (false, _, _) => view! { <Loading /> }.into_any(),
                     (true, Load::Failed, _) => view! { <ReadFailure inline=true message="Chưa cập nhật được thông báo." retry=refresh /> }.into_any(),
                     (true, Load::Idle, false) if inbox.items.is_empty() => view! {
-                        <EmptyState compact hook="vk-notif-empty" heading=empty_heading title="Chưa có thông báo."
-                            artwork=EmptyArtwork::Inbox
-                            message="Tương tác và kết quả kiểm duyệt sẽ xuất hiện ở đây." />
+                        <EmptyState compact hook="vk-notif-empty" artwork=EmptyArtwork::Inbox
+                            message="Chưa có thông báo." />
                     }.into_any(),
                     _ => ().into_any(),
                 })

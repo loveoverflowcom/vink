@@ -68,9 +68,10 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
       && document.querySelector('#saved-tail').textContent.trim()==='' && !document.querySelector('#saved-privacy-note')`),
     '#389 owner list response is no-store and has no total, and navigation marks the current page');
 
-  // Replace only saved_at on the real membership response to distinguish calendar zones.
+  // Replace only published_at on the real membership response to distinguish calendar zones.
+  // The row shows when the work was published, not when it was saved.
   const sample = structuredClone(list.body);
-  sample.items.find(r => r.work_id === WORK).saved_at = '2026-11-27T18:30:00Z';
+  sample.items.find(r => r.work_id === WORK).published_at = '2026-11-27T18:30:00Z';
   const release = await fabricate(page, 'GET', LIST, 200, sample);
   const frozen = await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"Date.now = () => Date.parse('2026-11-28T08:00:00Z')"});
   try {
@@ -78,8 +79,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
       await page.send('Emulation.setTimezoneOverride',{timezoneId:zone});
       await page.goto(base + path);
       const time = `document.querySelector('#saved-row-${WORK} time')`;
-      await page.waitFor(`${time}?.textContent === ${JSON.stringify(label)}`, 'saved_at in viewer calendar');
-      check(await page.eval(`${time}.dateTime==='2026-11-27T18:30:00Z' && !${time}.closest('a')`), zone + ' Saved keeps its own authoritative instant');
+      await page.waitFor(`${time}?.textContent === ${JSON.stringify(label)}`, 'published_at in viewer calendar');
+      check(await page.eval(`${time}.dateTime==='2026-11-27T18:30:00Z' && !${time}.closest('a')`), zone + ' Saved shows the publication instant');
     }
   } finally {
     await release();
@@ -343,30 +344,26 @@ async function geometry(page, check) {
           const a = ${q(open)}.getBoundingClientRect(), b = ${q(remove)}.getBoundingClientRect();
           const row = ${q(open)}.closest('li');
           const title = row.querySelector('h3'), author = row.querySelector('.vk-saved-byline');
-          const time = row.querySelector('time'), label = row.querySelector('.vk-saved-row__event-label');
+          const time = row.querySelector('time');
           const modes = document.querySelector('#saved-heading').getBoundingClientRect();
-          const timeBox = time.getBoundingClientRect(), eventBox = label?.getBoundingClientRect();
-          const authorBox = author.getBoundingClientRect();
-          const handle = author.querySelector('.vk-saved-byline__handle');
-          const handleFits = !handle || (handle.clientHeight <= parseFloat(getComputedStyle(handle).lineHeight) + 1
-            && handle.getBoundingClientRect().right <= authorBox.right + 1);
+          const card = row.querySelector('.vk-saved-card').getBoundingClientRect();
+          const timeBox = time.getBoundingClientRect(), authorBox = author.getBoundingClientRect();
           const timeStyle = getComputedStyle(time), titleStyle = getComputedStyle(title);
-          const separated = eventBox && (timeBox.left >= eventBox.right + 4 || timeBox.top >= eventBox.bottom);
+          // Option A (#1117 follow-up): the title over one meta line of author, form and the
+          // publication time; the stretched title link makes the whole card the target.
           return {fits:document.scrollingElement.scrollWidth <= innerWidth + 1 && b.right <= innerWidth + 1,
-            sizing:a.height >= 43.5 && Math.abs(b.height - 48) < 0.5 && Math.abs(b.width - 48) < 0.5,
+            sizing:card.height >= 47.5 && a.closest('.vk-saved-card') && Math.abs(b.height - 48) < 0.5 && Math.abs(b.width - 48) < 0.5,
             avatar:author.querySelector('.vk-ui-avatar').getBoundingClientRect().width <= 36,
             groupGap:row.getBoundingClientRect().top - modes.bottom,
-            readingOrder:title.getBoundingClientRect().bottom <= authorBox.top && timeBox.top > authorBox.bottom,
-            handleFits,
+            readingOrder:title.getBoundingClientRect().bottom <= authorBox.top + 1 && timeBox.top >= title.getBoundingClientRect().bottom - 1,
             titleLarger:parseFloat(titleStyle.fontSize) > parseFloat(timeStyle.fontSize),
             metadataColors:{foreground:timeStyle.color, background:getComputedStyle(time.closest('.vk-saved-card')).backgroundColor},
-            metadataSplit:!!separated && label.textContent === 'Đã lưu' &&
-              Number(getComputedStyle(label).fontWeight) > Number(timeStyle.fontWeight),
-            eventContext:time.getAttribute('aria-description')?.startsWith('Đã lưu: ') &&
+            noSavedLabel:!row.textContent.includes('Đã lưu'),
+            eventContext:time.getAttribute('aria-description')?.startsWith('Đăng: ') &&
               !time.closest('a, button') && !time.hasAttribute('tabindex')};
         })()`);
         if (!(facts.fits && facts.sizing && facts.avatar && facts.groupGap >= 16 &&
-            facts.readingOrder && facts.handleFits && facts.titleLarger && facts.metadataSplit && facts.eventContext)) {
+            facts.readingOrder && facts.titleLarger && facts.noSavedLabel && facts.eventContext)) {
           bad.push([width, theme, scale, facts]);
         }
         if ((width === 1440 && theme === 'light' && scale === 100) || (width === 390 && scale === 100) || (width === 320 && theme === 'dark' && scale === 200) ||

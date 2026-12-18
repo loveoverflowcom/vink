@@ -41,7 +41,7 @@ Mỗi request kiểm lại publication và quyền hiện hành trước khi đ�
 
 | `items[].kind` | Các trường được phép ngoài `kind` | Khi nào trả |
 | --- | --- | --- |
-| `readable` | `work_id`, `generation`, `saved_at` (RFC 3339 UTC), `title`, `form` (nhãn hiện hành hoặc null), `author` theo [attribution v1](social-graph.md) | Publication hiện tại đọc được. Mở Reader theo WorkId; chỉ byline được phép mới có handle/link. |
+| `readable` | `work_id`, `generation`, `saved_at` (RFC 3339 UTC), `title`, `form` (nhãn hiện hành hoặc null), `published_at` (RFC 3339 UTC, thời điểm đăng của publication đang phục vụ, cùng ngày Reader hiển thị; App cũ có thể bỏ trống), `author` theo [attribution v1](social-graph.md) | Publication hiện tại đọc được. Mở Reader theo WorkId; chỉ byline được phép mới có handle/link. |
 | `hidden` | `work_id`, `generation` | Tác giả chuyển riêng tư sau công khai; DTO đủ cho Bỏ lưu. |
 | `author_deleted` | `work_id`, `generation` | Tombstone do tác giả xóa bài/tài khoản tác giả bị xóa. |
 | Gone (nội bộ) | — | Admin gỡ hoặc không tìm thấy: loại hẳn khỏi JSON. Quan hệ có thể khôi phục giữ saved_at. |
