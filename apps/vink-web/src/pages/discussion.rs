@@ -1694,10 +1694,19 @@ fn DiscussionComposer(
                 field_description=is_reply.then_some(context_id.clone())
                 field_mode send_variant
                 on_input=edit
-                on_submit=move |_| match untrack(send_intent) {
-                    SendIntent::Authenticate => host.open_for_comment(editor_id.get_value(), controller, state),
-                    SendIntent::Submit => submit(controller, state, key.get_value(), refresh, false),
-                    _ => {}
+                on_submit=move |_| {
+                    let act = move || match untrack(send_intent) {
+                        SendIntent::Authenticate => host.open_for_comment(editor_id.get_value(), controller, state),
+                        SendIntent::Submit => submit(controller, state, key.get_value(), refresh, false),
+                        _ => {}
+                    };
+                    // Gửi pressed while the IME still holds the last syllable: commit it first,
+                    // then act on the text the reader actually sees.
+                    if controller.with_untracked(|c| c.draft(&key.get_value()).composing) {
+                        commit_composition_then(editor_id.get_value(), controller, key.get_value(), act);
+                    } else {
+                        act();
+                    }
                 } >
                 {is_reply.then(|| {
                     let recovery_context_id = context_id.clone();
@@ -2333,6 +2342,45 @@ fn read_replies(
     #[cfg(not(feature = "browser"))]
     {
         let _ = (state, controller, lve, root);
+    }
+}
+
+/// Leaving the field ends its IME composition; the commit events run synchronously during
+/// `blur`, so the next task sees the final text. Focus returns only if nothing else took it
+/// (the sign-in dialog does).
+fn commit_composition_then(
+    id: String,
+    controller: RwSignal<DiscussionController>,
+    key: ComposerKey,
+    then: impl FnOnce() + 'static,
+) {
+    #[cfg(feature = "browser")]
+    {
+        use wasm_bindgen::JsCast;
+        let field = compact::focus_target(&document(), &id)
+            .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok());
+        if let Some(field) = &field {
+            let _ = field.blur();
+        }
+        set_timeout(
+            move || {
+                controller.try_update(|c| c.commit_composition(&key));
+                then();
+                let idle = document()
+                    .active_element()
+                    .is_none_or(|active| document().body().is_some_and(|body| *body == active));
+                if let Some(field) = field.filter(|field| idle && field.is_connected()) {
+                    let _ = field.focus();
+                }
+            },
+            std::time::Duration::ZERO,
+        );
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = id;
+        controller.update(|c| c.commit_composition(&key));
+        then();
     }
 }
 
