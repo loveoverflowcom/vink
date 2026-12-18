@@ -51,13 +51,14 @@ fn status_filter(status: Option<AuthorWorkStatus>) -> (&'static str, String) {
         Changed => format!("EXISTS (SELECT 1 FROM revisions pr
             WHERE pr.work_id = w.id AND pr.id = p.revision_id AND ({DRAFT_CHANGES}))"),
         Pending | NeedsAdmin | Rejected => {
+            // An author waits on both an evaluator and a reviewer: `pending` covers both.
             let decision = match status {
-                Pending => "pending",
-                NeedsAdmin => "needs_admin",
-                _ => "rejected",
+                Pending => "('pending', 'needs_admin')",
+                NeedsAdmin => "('needs_admin')",
+                _ => "('rejected')",
             };
             format!("EXISTS (SELECT 1 FROM work_revision_moderation m
-                WHERE m.work_id = w.id AND m.moderation = '{decision}'
+                WHERE m.work_id = w.id AND m.moderation IN {decision}
                   AND m.revision_id IS DISTINCT FROM p.revision_id
                   AND m.revision_id = coalesce(wp.intent_revision_id,
                       (SELECT id FROM revisions WHERE work_id = w.id ORDER BY created_at DESC, id DESC LIMIT 1)))")

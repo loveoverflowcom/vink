@@ -31,23 +31,23 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.send('Input.insertText', { text: q });
   };
   const search = async q => { await type(q); await page.key('Enter'); await settled(); };
-  const pickStatus = value => page.eval(`(() => {
-    const select = document.querySelector('#draft-status');
-    select.focus();
-    select.value = ${JSON.stringify(value)};
-    select.dispatchEvent(new Event('change', {bubbles: true}));
-  })()`);
+  // The status filter is a single-choice menu; picking returns focus to its trigger.
+  const pickStatus = async value => {
+    await page.click('#draft-status-trigger');
+    await page.waitFor(`document.querySelector('#draft-status [data-key="${value}"]')?.checkVisibility()`, 'status menu opens');
+    await page.click(`#draft-status [data-key="${value}"]`);
+  };
   await page.goto(args.base + '/desk');
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
   // A status-only miss must leave the filter usable, even before a title search.
   await pickStatus('hidden');
   await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'no hidden works in the seed');
-  check(await page.eval(`document.activeElement.id==='draft-status' &&
-    !document.querySelector('[data-testid=draft-empty]') && document.querySelector('#draft-status').checkVisibility()`),
+  check(await page.eval(`document.activeElement.id==='draft-status-trigger' &&
+    !document.querySelector('[data-testid=draft-empty]') && document.querySelector('#draft-status-trigger').checkVisibility()`),
     '#1080 a status miss is not an empty library and keeps keyboard focus');
   await page.click('#clear-draft-search');
-  await page.waitFor(`document.querySelector('#draft-status').value==='all' &&
+  await page.waitFor(`document.querySelector('#draft-status-trigger').dataset.value==='all' &&
     document.querySelectorAll('[data-testid=draft-row]').length===24`, 'show all clears the status');
   await search('  Đường  về xa  '.normalize('NFD'));
   check(JSON.stringify(await rows()) === JSON.stringify([corpus[0].work_id]), 'browser finds the old draft without loading intermediate pages');
@@ -62,7 +62,9 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   await page.viewport(1440); await page.eval(`document.documentElement.style.fontSize=''`);
   for (const sort of ['recent', 'title']) {
     if (sort === 'title') {
-      await page.eval(`const s = document.querySelector('#draft-sort'); s.value='title'; s.dispatchEvent(new Event('change',{bubbles:true}))`);
+      await page.click('#draft-sort-trigger');
+      await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+      await page.click('#draft-sort [data-key="title"]');
       await settled();
     }
     const seen = new Set();

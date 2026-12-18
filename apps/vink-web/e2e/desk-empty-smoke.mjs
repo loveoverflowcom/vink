@@ -27,7 +27,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
       'Trong lúc này, bạn có thể đọc các tác phẩm công khai.';
     const explore = '.vk-desk-access .vk-empty-state__actions a[href="/"]';
     check(await page.eval(`document.querySelector('.vk-desk-access h2').textContent===${JSON.stringify(title)}
-      && !document.querySelector('#draft-search, #draft-status, #draft-sort, #retry-drafts, #create-draft')
+      && !document.querySelector('#draft-search, #draft-status-trigger, #draft-sort-trigger, #retry-drafts, #create-draft')
       && !document.querySelector('#draft-list-title') && document.querySelectorAll('#desk h1').length===1
       && Boolean(document.querySelector('#desk-sign-in'))===${signInOpen}
       && document.querySelector('.vk-desk-access .vk-empty-state__message')?.textContent===${JSON.stringify(description)}
@@ -259,8 +259,8 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       await settled();
       check(await page.eval(`document.querySelectorAll('[data-testid=desk-error][role=alert]').length===1 &&
         !document.querySelector('#draft-scope').checkVisibility() &&
-        document.querySelector('#draft-status').checkVisibility() &&
-        document.querySelector('#draft-sort').checkVisibility() &&
+        document.querySelector('#draft-status-trigger').checkVisibility() &&
+        document.querySelector('#draft-sort-trigger').checkVisibility() &&
         document.querySelector('#draft-search').checkVisibility()`),
         '#593 initial failure has one error owner while stable search/sort remain available');
       const { nodes: errorAx } = await page.send('Accessibility.getFullAXTree');
@@ -282,7 +282,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         '#593 retry clears the error and restores the settled live status');
       await page.reload();
       const rail = '#navigation-primary a[href="/desk"]';
-      for (const selector of ['#draft-search', '#draft-status', '#draft-sort', rail]) {
+      for (const selector of ['#draft-search', '#draft-status-trigger', '#draft-sort-trigger', rail]) {
         const held = await gate.next('gets');
         const target = JSON.stringify(selector);
         await page.eval(`window.__heldSearch = document.querySelector('#draft-search');
@@ -324,7 +324,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       check(await page.eval(`document.activeElement === window.__emptySearch &&
         document.querySelector('#draft-search') === window.__emptySearch &&
         window.__emptySearch.value === 'không khớp' && !window.__searchRemoved.length &&
-        document.querySelector('#draft-sort')?.checkVisibility()`),
+        document.querySelector('#draft-sort-trigger')?.checkVisibility()`),
         '#411 Escape keeps the typed text, the search node and the tools on first-use');
     }
     await page.key('Enter');
@@ -359,10 +359,10 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
         check(await page.eval(`document.querySelector('#draft-search')===window.__emptySearch && window.__emptySearch.value===''`), '#259 clear keeps the same blank input');
         if (!baseline) {
           await page.waitFor(`document.activeElement?.id === 'desk-title' &&
-            ['#draft-search', '#draft-status', '#draft-sort'].every(selector => !document.querySelector(selector).checkVisibility())`,
+            ['#draft-search', '#draft-status-trigger', '#draft-sort-trigger'].every(selector => !document.querySelector(selector).checkVisibility())`,
             '#1014 clearing the miss focuses the heading and hides search, status and sort');
           const { nodes } = await page.send('Accessibility.getFullAXTree');
-          check(!nodes.some(node => !node.ignored && ['Tìm tác phẩm', 'Trạng thái', 'Sắp xếp'].includes(node.name?.value)),
+          check(!nodes.some(node => !node.ignored && /^(Tìm tác phẩm|Trạng thái|Sắp xếp)\b/.test(node.name?.value ?? '')),
             '#411 hidden tools are absent from the accessibility tree');
           await tabFromDeskHeadingToWrite(page, check, 'after clearing the blank search');
           check(await page.eval(`document.querySelector('#draft-search') === window.__emptySearch &&
@@ -435,7 +435,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       await settled();
       check(await page.eval(`document.querySelector('[data-testid=desk-error]') && document.querySelector('[data-testid=author-work-stale]') && !document.querySelector('#drafts img')`), '#259 load error preserves warning and is not artwork empty');
       check(await page.eval(`document.querySelector('#draft-search')?.checkVisibility() &&
-        document.querySelector('#draft-sort')?.checkVisibility() &&
+        document.querySelector('#draft-sort-trigger')?.checkVisibility() &&
         document.querySelector('#draft-search') === window.__emptySearch &&
         window.__searchRemoved.length === 0`), '#411 a transient error keeps tools reachable and retains search');
       for (const [width, theme, scale] of [[320, 'dark', 200], [1440, 'light', 100]]) {
@@ -559,7 +559,7 @@ async function sessionFence(page, {args,check,gate,settled}) {
       '#1173 the old author submitted the private query before switching');
     await announce();
     const fresh=await gate.next('gets');
-    check(new URL(gate.getURLs.get(fresh)).searchParams.get('q')==='' && await page.eval(`!window.__emptySearch.isConnected && document.querySelector('#draft-search')?.value==='' && document.querySelector('#draft-sort').value==='recent' && !document.querySelector('#drafts img')`), '#308 confirmed account change replaces the previous private input and clears query/artwork');
+    check(new URL(gate.getURLs.get(fresh)).searchParams.get('q')==='' && await page.eval(`!window.__emptySearch.isConnected && document.querySelector('#draft-search')?.value==='' && document.querySelector('#draft-sort-trigger').dataset.value==='recent' && !document.querySelector('#drafts img')`), '#308 confirmed account change replaces the previous private input and clears query/artwork');
     await gate.fulfill(fresh,200,{drafts:[]}); await settled();
     await gate.fulfill(old,200,{drafts:[{work_id:'99999999-9999-4999-8999-000000000258',title:'PRIVATE-OLD-REPLY',version:1,updated_at:'2026-11-16T00:00:00Z'}]}).catch(()=>{});
     await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);

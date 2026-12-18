@@ -325,8 +325,7 @@ premoderation, CAS, đối soát mất ACK, xác nhận gỡ, cursor, thứ tự
 
 ```text
 #feedback-region · flex wrap, mọi khối một hàng trừ hàng đầu
-  .vk-discussion-head h2 “Nhận xét”  ⟷  .vk-discussion-mode-action (chỉ tác giả, không read-only)
-                                         pill Tonal 40px, bo 20px, vùng chạm 44px; xuống hàng khi thiếu chỗ
+  .vk-discussion-head h2 “Nhận xét” (thao tác Tắt/Mở nhận xét của tác giả nằm trong menu ⋯ ở hàng tác giả của Reader)
   .vk-discussion-readonly-notice · read-only: một dòng khóa + giải thích, không hộp
   #comments-mode · ẩn khi open/system-locked; author-closed/changing là một dòng có icon, không nền;
                    conflict giữ khối info + lý do + “Kiểm tra trạng thái bình luận”/“Thử lại”

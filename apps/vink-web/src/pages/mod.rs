@@ -389,17 +389,22 @@ fn PublicationContent(
     endorsement::Endorsements::provide(publication.work_id.clone(), on_superseded);
     // One sign-in dialog for the composers (#328) and “Lưu” (#388); it returns to its caller.
     let reader_auth = discussion::ReaderAuth::provide();
+    // Discussion owns comment-mode state and CAS writes; the header menu only reads/triggers it.
+    let discussion_mode = discussion::DiscussionModeSlot::provide();
     let work_summary = api::work_endorsement_resource(publication.work_id.clone());
     let endorsement_title = StoredValue::new(publication.title.clone());
     let endorsement_search = leptos_router::hooks::use_location().search;
     let revision = publication.revision_id.clone();
+    let author_menu = view! {
+        <ReaderAuthorMenu work_id=publication.work_id.clone() discussion_mode />
+    }
+    .into_any();
     view! {
         {metadata}
         <div id="reader" class=READER_PAGE_CLASS>
         <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
             <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
         </vink_ui::Link>
-        <ReaderOwnerActions work_id=publication.work_id.clone() title=publication.title.clone() />
         <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" data-refreshing=move || refreshing.get().to_string()>
             <Show when=move || cached.get() && !failed.get() && !update.get()>
                 <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">"Đang đọc bản đã tải trước đó."</p>
@@ -428,7 +433,7 @@ fn PublicationContent(
             </Show>
         </div>
         <article id="reader-paper" class="vk-reader min-w-0" data-revision=publication.revision_id>
-            <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body />
+            <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
             {body}
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
             // header leads straight into the text and Nhận xét starts as a separate surface.
@@ -458,27 +463,76 @@ fn PublicationContent(
     }
 }
 
-/// #1153 AC-05: the author reading their public work gets “Sửa” for the current draft, beside a
-/// way back to Bàn viết. Only the owner's private draft read proves both the authority and that
-/// a draft exists, so the server HTML and every other reader get nothing. The read runs from an
-/// effect (browser, after hydration) into a plain signal: a resource here would suspend the
-/// Reader's boundary and remount the text it already shows. Each answer belongs to the confirmed
-/// session scope that asked; a later scope starts hidden again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReaderAuthorIntent {
+    Edit,
+    ToggleComments,
+}
+
+/// Author action menu at the inline-end of the Reader byline row.
+/// Renders nothing on SSR, for guests, or for other readers: "Sửa bài viết" appears only after
+/// the browser confirms an editable private draft in the current session scope, and
+/// "Tắt nhận xét" / "Mở nhận xét" follows `ReaderDiscussion`'s authoritative slot.
 #[component]
-fn ReaderOwnerActions(work_id: String, title: String) -> impl IntoView {
+fn ReaderAuthorMenu(
+    work_id: String,
+    discussion_mode: discussion::DiscussionModeSlot,
+) -> impl IntoView {
     let editable = editable_draft(&work_id);
-    let edit_href = crate::routes::desk_draft_href(&work_id);
-    let edit_label = format!("Sửa {title}");
-    move || {
-        editable.get().then(|| view! {
-            <div id="reader-owner" data-nosnippet="" class="vk-reader-owner flex flex-wrap items-center gap-vk-2" role="group" aria-label="Tác phẩm của bạn">
-                <vink_ui::Link attr:id="reader-owner-desk" variant=vink_ui::LinkVariant::Standalone href=crate::routes::DESK_PATH>"Bàn viết"</vink_ui::Link>
-                <a id="reader-edit" class=vink_ui::ButtonVariant::Tonal.classes() href=edit_href.clone() aria-label=edit_label.clone()>
-                    <Icon name=IconName::Edit size=vink_ui::IconSize::Small />
-                    <span class="vk-ui-button__label">"Sửa"</span>
-                </a>
-            </div>
-        })
+    let edit_href = StoredValue::new(crate::routes::desk_draft_href(&work_id));
+    let navigate = leptos_router::hooks::use_navigate();
+    let items = Signal::derive(move || {
+        let mut list = Vec::new();
+        if editable.get() {
+            list.push(
+                vink_ui::MenuItem::new("edit", "Sửa bài viết", ReaderAuthorIntent::Edit)
+                    .icon(IconName::Edit),
+            );
+        }
+        if discussion_mode.visible.get() {
+            let open = discussion_mode.comments_open.get();
+            let mut item = vink_ui::MenuItem::new(
+                "comments-mode",
+                if open {
+                    "Tắt nhận xét"
+                } else {
+                    "Mở nhận xét"
+                },
+                ReaderAuthorIntent::ToggleComments,
+            )
+            .icon(if open {
+                IconName::LockOutline
+            } else {
+                IconName::ChatBubbleOutline
+            })
+            .disabled(discussion_mode.disabled.get());
+            if !list.is_empty() {
+                item = item.separated();
+            }
+            list.push(item);
+        }
+        list
+    });
+    let on_select = Callback::new(move |intent: ReaderAuthorIntent| match intent {
+        ReaderAuthorIntent::Edit => {
+            navigate(&edit_href.get_value(), Default::default());
+        }
+        ReaderAuthorIntent::ToggleComments => {
+            if let Some(toggle) = discussion_mode.toggle.get_untracked() {
+                toggle.run(());
+            }
+        }
+    });
+    view! {
+        <Show when=move || !items.with(Vec::is_empty)>
+            <vink_ui::Menu
+                id="reader-author-menu"
+                label="Thao tác khác"
+                icon=IconName::MoreHoriz
+                items=items
+                on_select=on_select
+            />
+        </Show>
     }
 }
 

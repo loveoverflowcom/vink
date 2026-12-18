@@ -623,7 +623,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         rendered.querySelector('#root-list')?.dataset.order === 'oldest-first' &&
         rendered.querySelector('#root-list')?.dataset.hasMore === 'false' &&
         !!rendered.querySelector('#root-composer-send') &&
-        !rendered.querySelector('#discussion-mode-toggle, .vk-discussion-guest-banner, #root-composer-auth');
+        !rendered.querySelector('#reader-author-menu-trigger, #reader-owner, #discussion-mode-toggle, .vk-discussion-guest-banner, #root-composer-auth');
     })()`), '#328 initial SSR and hydrated guest share public policy and pagination facts');
     async function checkQuietOpen(send, viewer) {
       const facts = await page.eval(`(() => {
@@ -634,7 +634,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
           noRow: mode.getClientRects().length === 0,
           noAnnouncement: [...mode.querySelectorAll('[role=status]')].every(status => !status.textContent.trim()),
           quiet: !document.querySelector('.vk-discussion-guest-banner, .vk-discussion-mode__dot, .vk-discussion-order, .vk-discussion-tools-note, #feedback-region .vk-ui-list-end'),
-          noToggle: !document.querySelector('#discussion-mode-toggle'),
+          noToggle: !document.querySelector('#discussion-mode-toggle, #reader-owner, #reader-author-menu-trigger, #reader-author-menu [data-key="comments-mode"]'),
           order: list.dataset.order === 'oldest-first',
           complete: list.dataset.hasMore === 'false',
         };

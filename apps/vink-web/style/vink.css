@@ -775,24 +775,10 @@ a {
 /* Discussion keeps its live announcement region available when empty. */
 .vk-discussion [role="status"]:empty:not(.vk-discussion-live) { display: none; }
 
-/* #808 A — one content-aligned lane. The region is a wrapping flex row: the heading and the
- * author's pill share the first row while they fit (320 px / 200% text drops the pill below),
- * every other block takes a full row in DOM order. `.vk-discussion-load` is `display: contents`. */
+/* #808 A — one content-aligned lane. Every block takes a full row in DOM order;
+ * `.vk-discussion-load` is `display: contents`. */
 .vk-discussion > *, .vk-discussion-load > * { flex: 1 1 100%; min-inline-size: 0; }
 .vk-discussion > .vk-discussion-head { order: -2; flex: 1 1 auto; }
-.vk-discussion-load > .vk-discussion-mode-action { order: -1; flex: 0 1 auto; display: flex; }
-.vk-discussion-mode-action .vk-ui-button {
-  --vk-ui-control-radius: var(--vk-radius-lg);
-  min-block-size: 40px;
-  padding-block: var(--vk-space-1);
-  padding-inline: var(--vk-space-4);
-}
-/* A 40 px pill keeps the shared 44 px hit target. */
-.vk-discussion-mode-action .vk-ui-button::before {
-  content: "";
-  position: absolute;
-  inset: calc((40px - var(--vk-size-hit-target)) / 2) 0;
-}
 
 /* The policy is a quiet line under the heading; conflict needs an action and keeps a surface. */
 .vk-discussion-mode { display: grid; gap: var(--vk-space-2); justify-items: start; color: var(--vk-on-surface-variant); }
@@ -1398,25 +1384,20 @@ a {
 .vk-desk-create + .vk-draft-controls {
   margin-block-start: var(--vk-space-1);
 }
-.vk-draft-tools > .vk-ui-field { position: relative; margin: 0; }
-.vk-draft-tools .vk-ui-select {
-  min-block-size: 48px;
-  padding-block: 0;
-  border-radius: var(--vk-radius-full);
-  background-color: var(--vk-surface-container-low);
-  color: var(--vk-on-surface-variant);
-}
-.vk-draft-tools .vk-ui-select:disabled {
-  background-color: var(--vk-disabled-container);
-  color: var(--vk-disabled-content);
-}
 .vk-draft-rows { margin: 0; }
 /* The grid supplies one space-3 gap (12px) before the first row; add space-2 (8px) for 20px total. */
 .vk-draft-rows:not(:empty) { margin-block-start: var(--vk-space-2); }
 /* Stacked filters at large text leave room for the first work above the bottom bar.
  * Keep the grid gap and the 48px minimum target, without scaling the inset twice. */
 @container vk-desk-index (max-width: 18rem) {
+  .vk-desk-heading { margin-block: 8px 12px; }
+  .vk-desk-heading .vk-ui-button { padding-block: 0; }
+  .vk-desk-prompt { gap: 8px; }
   .vk-draft-rows:not(:empty) { margin-block-start: 0; }
+  .vk-draft-tools .vk-ui-menu__trigger--text { padding-block: 0; }
+  .vk-draft-tools .vk-ui-menu__value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vk-desk-create + .vk-draft-controls { margin-block-start: 0; }
+  .vk-desk-create .vk-ui-button { padding-block: 8px; }
 }
 .vk-draft-tools .vk-ui-field__label,
 .vk-draft-search #draft-search-help {
@@ -1427,16 +1408,12 @@ a {
 @container vk-desk-index (max-width: 480px) {
   .vk-draft-tools > .vk-draft-search { flex-basis: 100%; }
 }
-@container vk-desk-index (max-width: 900px) {
-  /* Size the closed native field to the selection, not the longest menu entry. */
-  .vk-draft-tools #draft-status { field-sizing: content; }
-}
-@container vk-desk-index (max-width: 280px) {
-  /* Override the Select inset utility only in the narrowest column. */
-  .vk-draft-tools #draft-status { padding-inline-start: 10px !important; }
+@container vk-desk-index (max-width: 300px) {
+  .vk-draft-tools .vk-ui-menu__trigger--text { gap: var(--vk-space-1); padding-inline: var(--vk-space-3) var(--vk-space-2); }
+  .vk-draft-tools .vk-ui-menu__leading { display: none; }
 }
 .vk-draft-search > .vk-ui-field { margin: 0; }
-/* The name search shares the tonal pill of Trạng thái and Sắp xếp. The shared shell keeps its
+/* The name search shares the pill surface of the Trạng thái and Sắp xếp menus. The shared shell keeps its
  * full-perimeter focus outline, so the stroke never stops short of the search icon. */
 .vk-draft-search .vk-ui-search__shell {
   min-block-size: 48px;

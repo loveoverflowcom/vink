@@ -348,7 +348,8 @@
 }
 
 /* Opt-in idle container is neutral: it does not claim selection. */
-.vk-ui-icon-button[data-surface="tonal"] {
+.vk-ui-icon-button[data-surface="tonal"],
+.vk-ui-icon-button.vk-ui-menu__trigger[aria-expanded="true"] {
   background-color: var(--vk-action-neutral-container);
   color: var(--vk-action-neutral-content);
 }
@@ -2400,6 +2401,76 @@ a.vk-ui-byline__identity:focus-visible {
 .vk-ui-menu__icon { display: inline-grid; flex: none; place-items: center; }
 .vk-ui-menu__label { flex: 1 1 auto; min-inline-size: 0; }
 .vk-ui-menu__separator { block-size: 1px; margin-block: var(--vk-space-2); background-color: var(--vk-outline-variant); }
+/* Dropdown trigger: a pill that names its current value, then a caret. */
+.vk-ui-menu__trigger--text {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vk-space-2);
+  box-sizing: border-box;
+  min-inline-size: 48px;
+  max-inline-size: 100%;
+  min-block-size: 48px;
+  margin: 0;
+  padding-block: var(--vk-space-2);
+  padding-inline: var(--vk-space-4) var(--vk-space-3);
+  border: 0;
+  border-radius: var(--vk-radius-full);
+  background-color: var(--vk-surface-container-low);
+  color: var(--vk-on-surface);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-label-line-height);
+  letter-spacing: var(--vk-type-label-tracking);
+  text-align: start;
+  cursor: pointer;
+  transition: border-radius var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-ui-menu__trigger--text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-ui-menu__trigger--text:hover::after { opacity: 0.08; }
+.vk-ui-menu__trigger--text:active::after { opacity: 0.12; }
+.vk-ui-menu__trigger--text:focus-visible {
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
+}
+/* Expressive shape morph: the open trigger squares off toward its list. */
+.vk-ui-menu__trigger--text[aria-expanded="true"] {
+  border-radius: var(--vk-radius-md);
+  background-color: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+}
+.vk-ui-menu__leading, .vk-ui-menu__caret { display: inline-grid; flex: none; place-items: center; }
+.vk-ui-menu__caret { transition: transform var(--vk-duration-short) var(--vk-ease-emphasized); }
+.vk-ui-menu__trigger--text[aria-expanded="true"] .vk-ui-menu__caret { transform: rotate(180deg); }
+.vk-ui-menu__value { min-inline-size: 0; overflow-wrap: anywhere; }
+/* Single choice: inset rounded items; the checked one is a tonal container with a check. */
+.vk-ui-menu__list[data-variant="choice"] {
+  padding: var(--vk-space-1);
+  border-radius: var(--vk-radius-lg);
+}
+.vk-ui-menu__list[data-variant="choice"] .vk-ui-menu__item {
+  gap: var(--vk-space-2);
+  padding-inline: var(--vk-space-3);
+  border-radius: var(--vk-radius-md);
+}
+.vk-ui-menu__list[data-variant="choice"] .vk-ui-menu__item + .vk-ui-menu__item { margin-block-start: 2px; }
+.vk-ui-menu__item::after { border-radius: inherit; }
+.vk-ui-menu__item[aria-checked="true"] {
+  background-color: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+  font-weight: var(--vk-type-label-weight);
+}
+.vk-ui-menu__check { display: inline-grid; flex: none; place-items: center; inline-size: 20px; }
 .vk-ui-supporting-details { min-inline-size: 0; }
 .vk-ui-supporting-details > summary {
   display: flex;
@@ -2422,6 +2493,9 @@ a.vk-ui-byline__identity:focus-visible {
   .vk-ui-menu__list { outline: 1px solid CanvasText; }
   .vk-ui-menu__item:focus-visible { outline-color: Highlight; }
   .vk-ui-menu__separator { background-color: CanvasText; }
+  .vk-ui-menu__trigger--text { border: 1px solid ButtonText; }
+  .vk-ui-menu__trigger--text:focus-visible { outline-color: Highlight; }
+  .vk-ui-menu__item[aria-checked="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
   .vk-ui-supporting-details > summary:focus-visible { outline-color: Highlight; }
 }
 

@@ -9,6 +9,35 @@ use crate::discussion_reads::OwnState;
 pub(crate) use auth::{ReaderAuth, ReaderAuthDialog};
 #[cfg(feature = "browser")]
 pub(crate) use auth::{ReaderAuthPurpose, ReaderAuthReady, ReaderAuthSettled};
+
+/// Narrow seam exposed by `ReaderDiscussion` for the Reader header's author menu.
+/// Discussion remains the sole owner of settings, author projection, action state and CAS writes.
+#[derive(Clone, Copy)]
+pub(crate) struct DiscussionModeSlot {
+    pub visible: RwSignal<bool>,
+    pub comments_open: RwSignal<bool>,
+    pub disabled: RwSignal<bool>,
+    pub toggle: RwSignal<Option<Callback<()>>>,
+}
+
+impl DiscussionModeSlot {
+    pub(crate) fn provide() -> Self {
+        let slot = Self {
+            visible: RwSignal::new(false),
+            comments_open: RwSignal::new(true),
+            disabled: RwSignal::new(true),
+            toggle: RwSignal::new(None),
+        };
+        provide_context(slot);
+        slot
+    }
+
+    fn clear(self) {
+        let _ = self.visible.try_set(false);
+        let _ = self.disabled.try_set(true);
+        let _ = self.toggle.try_set(None);
+    }
+}
 use std::collections::{BTreeMap, BTreeSet};
 
 use leptos::prelude::*;
@@ -953,15 +982,26 @@ fn DiscussionLoaded(
             write_state.get()
         }
     });
+    if let Some(slot) = use_context::<DiscussionModeSlot>() {
+        let owner = Owner::current();
+        let change = Callback::new(move |()| {
+            if let Some(owner) = owner.as_ref() {
+                owner.with(|| change_mode(state, controller, lve));
+            } else {
+                change_mode(state, controller, lve);
+            }
+        });
+        slot.toggle.set(Some(change));
+        Effect::new(move |_| {
+            slot.visible.set(show_mode_action());
+            slot.comments_open
+                .set(controller.read().settings.comments_open);
+            slot.disabled
+                .set(!matches!(mode_action_state.get(), ActionState::Enabled));
+        });
+        on_cleanup(move || slot.clear());
+    }
     view! {
-        // Shares the heading row through the region's wrapping flex order (`vink.css`).
-        <Show when=show_mode_action>
-            <div class="vk-discussion-mode-action">
-                <Button id="discussion-mode-toggle" variant=ButtonVariant::Tonal state=mode_action_state on_press=move |_| change_mode(state, controller, lve)>
-                    {move || if controller.read().settings.comments_open { "Tắt bình luận" } else { "Mở bình luận" }}
-                </Button>
-            </div>
-        </Show>
         <div id="comments-mode" class="vk-discussion-mode min-w-0"
             hidden=move || !show_mode_surface()
             data-mode-kind=move || mode_kind.get()

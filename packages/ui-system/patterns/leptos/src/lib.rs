@@ -143,11 +143,17 @@ pub fn ReaderHeader(
     #[prop(optional_no_strip)]
     title_id: Option<String>,
     #[prop(optional)] title_in_body: bool,
+    /// Optional trailing action view placed at the inline-end of the byline row.
+    #[prop(optional_no_strip)]
+    byline_action: Option<AnyView>,
 ) -> impl IntoView {
     view! {
         <header id="reader-header" class="vk-reader__header grid justify-items-start">
             {(!title_in_body).then(|| view! { <Heading level=HeadingLevel::H1 role=TypeRole::Display attr:id=title_id>{title}</Heading> })}
-            {move || view! { <WorkByline author=author.get() profile_id=Some("reader-author".into()) size=AvatarSize::Reader /> }}
+            <div class="vk-reader__byline-row">
+                {move || view! { <WorkByline author=author.get() profile_id=Some("reader-author".into()) size=AvatarSize::Reader /> }}
+                {byline_action.map(|action| view! { <div class="vk-reader__byline-action">{action}</div> })}
+            </div>
         </header>
     }
 }

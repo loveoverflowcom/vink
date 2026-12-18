@@ -334,7 +334,6 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/web-request-ledger.mjs", &[S::Reader], &[]),
         ("apps/vink-web/e2e/web-split-performance.mjs", &[S::Standalone, S::Collections], &[]),
         ("apps/vink-web/e2e/work-views-smoke.mjs", &[S::Reader, S::Standalone], &[]),
-        ("packages/ui-system/leptos/e2e/select-geometry.mjs", &[S::Desk], &[]),
     ]
 };
 pub const BROWSER_DISPATCHER: &str = "apps/vink-web/e2e/browser-smoke.mjs";

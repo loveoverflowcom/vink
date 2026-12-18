@@ -13,7 +13,10 @@
 /* Reader rhythm: title → byline → text. */
 .vk-reader__header { row-gap: var(--vk-space-6); }
 .vk-reader__header > .vk-ui-heading { margin: 0; overflow-wrap: anywhere; }
-.vk-reader__header > .vk-work-byline { justify-self: stretch; margin: 0; }
+.vk-reader__byline-row { justify-self: stretch; display: flex; align-items: center; gap: var(--vk-space-2); min-inline-size: 0; }
+.vk-reader__byline-row > .vk-work-byline { flex: 1 1 auto; min-inline-size: 0; margin: 0; }
+.vk-reader__byline-action { flex: 0 0 auto; }
+.vk-reader__byline-action:empty { display: none; }
 /* The Reader puts the date beside @handle. The date stays outside the profile link: the link
    spans both text rows as a subgrid and the date sits on the second one. Below 14rem the
    stacked byline above applies; enlarged text reaches it first. */

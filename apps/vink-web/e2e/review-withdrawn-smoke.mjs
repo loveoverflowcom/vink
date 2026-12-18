@@ -146,7 +146,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     check(await page.eval(`document.querySelector('${notice}').textContent.includes('Trang này chỉ đọc') &&
       document.querySelector('${label}').textContent.trim() === 'Ưng' &&
       !document.querySelector('${label}').closest('button, a, [role=button]') &&
-      !document.querySelector('#root-composer, [id^="reply-composer-"], [id^="reply-to-"], [id^="endorse-comment-"], [id^="remove-comment-"], #discussion-mode-toggle')`),
+      !document.querySelector('#root-composer, [id^="reply-composer-"], [id^="reply-to-"], [id^="endorse-comment-"], [id^="remove-comment-"], #discussion-mode-toggle, #reader-author-menu-trigger, #reader-author-menu [data-key="comments-mode"]')`),
       `${state}: another reader sees the static Ưng label without a count or write actions`);
     const summaries = await api(admin, `/api/v1/works/${work}/endorsements?comment_ids=${id}`);
     check(summaries.status === 404, `${state}: the hidden work's endorsement summary stays private`);
