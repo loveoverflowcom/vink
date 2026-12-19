@@ -22,6 +22,21 @@ val syncFontProbeSources by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("generated/font-probe/vink-web-fonts"))
 }
 
+// Sync original Reader Protobuf contract fixtures at build time into Preview only (never copied
+// into Git or product artifacts); changing any source fixture reruns resource sync and tests.
+val readerFixturesSource = rootProject.layout.projectDirectory.dir("../../../services/vink-app/contracts/http/v1/fixtures")
+val syncReaderFixtures by tasks.registering(Sync::class) {
+    from(readerFixturesSource) {
+        include(
+            "reader.published.pb",
+            "reader.hidden.pb",
+            "reader.author_deleted.pb",
+            "reader.review_withdrawn.pb",
+        )
+    }
+    into(layout.buildDirectory.dir("generated/reader-fixtures/vink-reader-fixtures"))
+}
+
 kotlin {
     jvm("desktop") {
         compilerOptions {
@@ -34,9 +49,12 @@ kotlin {
                 implementation(project(":ui"))
                 implementation(project(":patterns"))
                 implementation(project(":diagnostics"))
+                implementation(project(":shared"))
+                implementation(project(mapOf("path" to ":shared", "configuration" to "desktopPreviewBridgeElements")))
                 implementation(compose.desktop.currentOs)
             }
             resources.srcDir(files(layout.buildDirectory.dir("generated/preview-fonts")).builtBy(syncPreviewFonts))
+            resources.srcDir(files(layout.buildDirectory.dir("generated/reader-fixtures")).builtBy(syncReaderFixtures))
         }
         val desktopTest by getting {
             resources.srcDir(files(layout.buildDirectory.dir("generated/font-probe")).builtBy(syncFontProbeSources))
