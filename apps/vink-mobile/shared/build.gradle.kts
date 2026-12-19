@@ -1,5 +1,8 @@
+import java.util.zip.ZipFile
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.Attribute
+import org.gradle.api.tasks.bundling.Jar
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // `:shared` — the mobile product's adapters (`vink.mobile.shared.data`), runtime
@@ -43,7 +46,15 @@ val generateReaderProtos by tasks.registering(JavaExec::class) {
 }
 
 kotlin {
-    jvm("desktop") { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+    jvm("desktop") {
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        // Desktop-only verification compilation exposing internal decoder/runtime hooks solely
+        // to `:preview` without widening `:shared`'s public API or product jars (#1183, CHOICE-01 = A).
+        val mainCompilation = compilations.getByName("main")
+        compilations.create("previewBridge") {
+            associateWith(mainCompilation)
+        }
+    }
     if (nativeTargets) {
         androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
         iosArm64()
@@ -144,7 +155,65 @@ val verifyDependencyGraph by tasks.registering {
     }
 }
 
-tasks.named("check") { dependsOn(verifyDependencyGraph) }
+val desktopPreviewBridge = kotlin.targets.getByName("desktop").compilations.getByName("previewBridge")
+val desktopPreviewBridgeJar by tasks.registering(Jar::class) {
+    group = "verification"
+    description = "Packages Desktop-only PreviewReaderBridge classes without modifying :shared product jars."
+    archiveClassifier.set("preview-bridge")
+    from(desktopPreviewBridge.output.allOutputs)
+}
+
+val previewBridgeAttribute = Attribute.of("vink.desktop.previewBridge", Boolean::class.javaObjectType)
+val desktopPreviewBridgeElements by configurations.creating {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+    attributes {
+        attribute(previewBridgeAttribute, true)
+    }
+    outgoing.artifact(desktopPreviewBridgeJar)
+}
+
+val verifyProductArtifacts by tasks.registering {
+    group = "verification"
+    description = "Fails when :shared's production Desktop jar contains Preview bridge, diagnostics or Protobuf fixtures."
+    val productJar = tasks.named<Jar>("desktopJar")
+    val bridgeJar = desktopPreviewBridgeJar
+    dependsOn(productJar, bridgeJar)
+    doLast {
+        fun entriesOf(file: java.io.File): Set<String> =
+            ZipFile(file).use { zip -> zip.entries().asSequence().map { it.name }.toSet() }
+
+        val productEntries = entriesOf(productJar.get().archiveFile.get().asFile)
+        val required = listOf(
+            "vink/mobile/shared/ui/reader/ReaderRouteKt.class",
+            "vink/mobile/shared/ui/reader/ReaderScreenKt.class",
+            "vink/mobile/shared/runtime/ReaderRuntime.class",
+            "vink/mobile/shared/data/ReaderDecoderKt.class",
+        )
+        required.forEach { entry ->
+            check(entry in productEntries) { "desktopJar misses expected product class $entry" }
+        }
+        val leaked = productEntries.filter { entry ->
+            entry.contains("PreviewReaderBridge") ||
+                entry.startsWith("vink/ui/preview/") ||
+                entry.contains("diagnostics", ignoreCase = true) ||
+                entry.endsWith(".pb")
+        }
+        check(leaked.isEmpty()) { "desktopJar leaked Preview/fixture entries: $leaked" }
+
+        val bridgeEntries = entriesOf(bridgeJar.get().archiveFile.get().asFile)
+        check("vink/mobile/shared/runtime/PreviewReaderBridge.class" in bridgeEntries) {
+            "desktopPreviewBridgeJar misses PreviewReaderBridge.class"
+        }
+        val bridgeFixtures = bridgeEntries.filter { it.endsWith(".pb") || it.startsWith("vink/ui/preview/") }
+        check(bridgeFixtures.isEmpty()) { "desktopPreviewBridgeJar leaked fixtures/Preview UI: $bridgeFixtures" }
+        logger.lifecycle(
+            ":shared product artifact guard: desktopJar has ${productEntries.size} entries, no bridge/Preview/diagnostics/fixtures",
+        )
+    }
+}
+
+tasks.named("check") { dependsOn(verifyDependencyGraph, verifyProductArtifacts) }
 
 tasks.named<Test>("desktopTest") {
     // A real App changes between runs even when the test classes do not.
