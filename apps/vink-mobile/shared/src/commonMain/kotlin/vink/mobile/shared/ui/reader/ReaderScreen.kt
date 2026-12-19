@@ -106,13 +106,15 @@ fun ReaderScreen(
     val initialLoading = state.content == null && state.inFlight != null
     val gate = rememberLoadingGate(initialLoading, resolvedClock, loadingPolicy)
     val articleFocus = remember { FocusRequester() }
-    val activeScroll = scrollState ?: remember(state.work) { ScrollState(0) }
+    val scopeKey = state.work to state.generation
+    val activeScroll = scrollState ?: remember(scopeKey) { ScrollState(0) }
 
-    // Keep this owner across the loading gap when navigating to another work.
-    var shownWork by remember { mutableStateOf(state.work) }
-    LaunchedEffect(state.work, state.content != null) {
-        if (state.content != null && shownWork != state.work) {
-            shownWork = state.work
+    // Keep this owner across the loading gap when navigating to another work; including the owner
+    // generation also resets scroll and focus when A → B → A coalesces within one Compose frame.
+    var shownScope by remember { mutableStateOf(scopeKey) }
+    LaunchedEffect(scopeKey, state.content != null) {
+        if (state.content != null && shownScope != scopeKey) {
+            shownScope = scopeKey
             activeScroll.scrollTo(0)
             articleFocus.requestFocus()
         }

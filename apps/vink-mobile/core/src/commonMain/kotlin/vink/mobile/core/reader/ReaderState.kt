@@ -30,6 +30,7 @@ class ReaderState private constructor(
     private val pending: ReaderOutcome.Published? = null,
 ) {
     val work: WorkId get() = owner.scope
+    val generation: Long get() = owner.generation
     val inFlight: ReadIntent? get() = owner.flight?.intent
     val update: RevisionId? get() = pending?.publication?.revisionId
 

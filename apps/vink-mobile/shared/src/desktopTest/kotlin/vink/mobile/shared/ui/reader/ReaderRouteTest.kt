@@ -1,0 +1,757 @@
+package vink.mobile.shared.ui.reader
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withContext
+import vink.mobile.core.Document
+import vink.mobile.core.DocumentFormat
+import vink.mobile.core.RevisionId
+import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AuthorProjection
+import vink.mobile.core.reader.LinkRejection
+import vink.mobile.core.reader.PublicAuthorRef
+import vink.mobile.core.reader.PublicTag
+import vink.mobile.core.reader.Publication
+import vink.mobile.core.reader.ReadFailure
+import vink.mobile.core.reader.ReaderIntent
+import vink.mobile.core.reader.ReaderOutcome
+import vink.mobile.core.reader.ReaderResult
+import vink.mobile.shared.runtime.LinkOpenResult
+import vink.mobile.shared.runtime.ReaderLaunchResult
+import vink.mobile.shared.runtime.ReaderLinkEntry
+import vink.mobile.shared.runtime.openLink
+import vink.ui.ColorRole
+import vink.ui.LocalVink
+import vink.ui.MotionPreference
+import vink.ui.ThemePreference
+import vink.ui.VinkPreferences
+import vink.ui.VinkTheme
+
+@OptIn(ExperimentalTestApi::class)
+class ReaderRouteTest {
+    private val workA = WorkId("33333333-3333-4333-8333-333333333333")
+    private val workB = WorkId("44444444-4444-4444-8444-444444444444")
+
+    private fun publication(
+        workId: WorkId = workA,
+        revision: String = "rev-1",
+        title: String = "Mưa trên phố cũ",
+        body: String = "Phố cũ mưa giăng sợi mỏng,\n  mái ngói rêu xanh.\n\nKhổ hai Vie\u0323\u0302t.",
+        format: DocumentFormat = DocumentFormat.Markdown,
+        tags: List<PublicTag> = listOf(PublicTag("t1", "form", "Thơ", "tho")),
+        childTags: List<PublicTag> = listOf(PublicTag("t2", "theme", "Mưa", "mua")),
+        authorName: String = "Nhật Ánh",
+    ): ReaderOutcome.Published = ReaderOutcome.Published(
+        Publication(
+            workId = workId,
+            revisionId = RevisionId(revision),
+            title = title,
+            authorDisplayName = authorName,
+            author = AuthorProjection.Linked(
+                PublicAuthorRef(
+                    penName = authorName,
+                    handle = "nhat-anh",
+                    href = "/@nhat-anh",
+                    avatar = null,
+                    isModerator = true,
+                ),
+            ),
+            publishedAtRfc3339 = "2026-10-30T08:00:00Z",
+            document = Document(
+                format,
+                if (format == DocumentFormat.Markdown) "# $title\n\n$body" else body,
+            ),
+            tags = tags,
+            childTags = childTags,
+        ),
+    )
+
+    @Test
+    fun coldLinkReadsOnceIgnoresAppearanceChangesUsesLatestCallbacksAndIsolatesBadUrls() = runComposeUiTest {
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val reads = mutableListOf<WorkId>()
+        val webUrls = mutableListOf<String>()
+        val calls = mutableListOf<String>()
+        var closes = 0
+
+        try {
+            // Cold rejected and Web fallback links never create a runtime or call Reader.
+            for (bad in listOf(
+                "http://vink.forum/w/${workA.value}",
+                "https://vınk.forum/w/${workA.value}",
+                "https://evil.vink.forum/w/${workA.value}",
+                "https://vink.forum/me",
+                "https://vink.forum/w/${workA.value}%2f..",
+            )) {
+                val rejected = assertIs<ReaderLaunchResult.Rejected>(
+                    ReaderLinkEntry.open(
+                        rawUrl = bad,
+                        scope = scope,
+                        read = {
+                            reads += it
+                            ReadFailure.NotFound
+                        },
+                        close = { closes++ },
+                        openWeb = { webUrls += it },
+                    ),
+                )
+                assertTrue(rejected.reason != LinkRejection.InvalidWorkId || bad.contains("not"))
+            }
+            val coldWeb = assertIs<ReaderLaunchResult.Web>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/collections/${workA.value}/tuyen-tap",
+                    scope = scope,
+                    read = {
+                        reads += it
+                        ReadFailure.NotFound
+                    },
+                    close = { closes++ },
+                    openWeb = { webUrls += it },
+                ),
+            )
+            assertEquals("https://vink.forum/collections/${workA.value}/tuyen-tap", coldWeb.safeWebUrl)
+            assertEquals(emptyList(), reads)
+            assertEquals(0, closes)
+            assertEquals(listOf("https://vink.forum/collections/${workA.value}/tuyen-tap"), webUrls)
+            webUrls.clear()
+
+            val launch = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/tac-pham/${workA.value}",
+                    scope = scope,
+                    read = { id ->
+                        reads += id
+                        when (id) {
+                            workA -> publication(
+                                workId = workA,
+                                title = "Bài A",
+                                body = "Xem [ngoài](https://example.org/bai) và Vie\u0323\u0302t.",
+                            )
+                            else -> publication(workId = workB, title = "Bài B", body = "Nội dung B")
+                        }
+                    },
+                    close = { closes++ },
+                    openWeb = { webUrls += it },
+                ),
+            )
+            val runtime = launch.runtime
+
+            var dark by mutableStateOf(false)
+            var fontScale by mutableStateOf(1f)
+            var host by mutableStateOf("old")
+            var hasBack by mutableStateOf(true)
+            var surfaceArgb = 0L
+
+            setContent {
+                val label = host
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
+                    VinkTheme(
+                        VinkPreferences(
+                            theme = if (dark) ThemePreference.Dark else ThemePreference.Light,
+                            motion = if (dark) MotionPreference.Reduce else MotionPreference.System,
+                        ),
+                        systemDark = dark,
+                    ) {
+                        surfaceArgb = LocalVink.current.colors.argb(ColorRole.Surface)
+                        Box(Modifier.size(360.dp, 640.dp)) {
+                            ReaderRoute(
+                                runtime = runtime,
+                                onBack = if (hasBack) ({ calls += "$label:back" }) else null,
+                                onOpenHref = { calls += "$label:href:$it" },
+                                onOpenAuthor = { calls += "$label:author:${it.handle}" },
+                                onOpenTag = { calls += "$label:tag:${it.slug}" },
+                            )
+                        }
+                    }
+                }
+            }
+
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            assertEquals(listOf(workA), reads)
+            onNodeWithText("Bài A").assertIsDisplayed()
+            assertEquals(ColorRole.Surface.light, surfaceArgb)
+
+            // Recompose with Dark, reduced motion, 200% font scale, and new callbacks: still one read.
+            dark = true
+            fontScale = 2f
+            host = "new"
+            waitForIdle()
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            assertEquals(listOf(workA), reads)
+            assertEquals(ColorRole.Surface.dark, surfaceArgb)
+            onNodeWithText("Bài A").assertIsDisplayed()
+
+            onNodeWithContentDescription("Quay lại").performClick()
+            onNodeWithText("ngoài", substring = true).performScrollTo().performFirstLinkClick()
+            onNodeWithText("Nhật Ánh").performScrollTo().performClick()
+            onNodeWithText("Thơ").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(
+                listOf("new:back", "new:href:https://example.org/bai", "new:author:nhat-anh", "new:tag:tho"),
+                calls,
+            )
+
+            // Toggling onBack to null removes the Back button without re-reading.
+            hasBack = false
+            waitForIdle()
+            onNodeWithContentDescription("Quay lại").assertDoesNotExist()
+            assertEquals(listOf(workA), reads)
+
+            // Warm rejected & Web links do not call Reader; warm Reader link reads once.
+            assertIs<LinkOpenResult.Rejected>(
+                runtime.openLink("https://vink.forum/w/${workB.value}%2f..") { webUrls += it },
+            )
+            assertIs<LinkOpenResult.OpenedWeb>(
+                runtime.openLink("https://vink.forum/@nhat-anh/followers") { webUrls += it },
+            )
+            dispatcher.scheduler.runCurrent()
+            assertEquals(listOf(workA), reads)
+            assertEquals(listOf("https://vink.forum/@nhat-anh/followers"), webUrls)
+
+            assertIs<LinkOpenResult.OpenedReader>(
+                runtime.openLink("https://vink.forum/w/${workB.value}/slug-moi") { webUrls += it },
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            assertEquals(listOf(workA, workB), reads)
+            onNodeWithText("Bài B").assertIsDisplayed()
+            assertEquals(0, closes)
+        } finally {
+            scope.cancel()
+            dispatcher.scheduler.runCurrent()
+        }
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun refreshDeduplicatesRetriesAfter503PreservesScrollAndResetsOnUpdateAndWorkSwitch() = runComposeUiTest {
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val longParagraphs = (1..60).joinToString("\n\n") { i ->
+            "Đoạn văn thứ $i của tác phẩm dài để kiểm vị trí cuộn."
+        }
+        val reads = mutableListOf<WorkId>()
+        val gates = mutableListOf<CompletableDeferred<ReaderResult>>()
+        var closes = 0
+
+        fun nextAnswer(): CompletableDeferred<ReaderResult> =
+            CompletableDeferred<ReaderResult>().also { gates += it }
+
+        try {
+            val launch = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}/ban-mot",
+                    scope = scope,
+                    read = { id ->
+                        reads += id
+                        nextAnswer().await()
+                    },
+                    close = { closes++ },
+                ),
+            )
+            val runtime = launch.runtime
+
+            setContent {
+                VinkTheme(VinkPreferences(), systemDark = false) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        ReaderRoute(runtime = runtime)
+                    }
+                }
+            }
+
+            // Initial 503 -> focus Retry -> click Retry keeps panel focused while pending -> loads rev-1.
+            dispatcher.scheduler.runCurrent()
+            assertEquals(listOf(workA), reads)
+            gates[0].complete(ReadFailure.Unavailable)
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            val initialRetry = onNode(hasText("Thử lại") and hasClickAction())
+            initialRetry.performSemanticsAction(SemanticsActions.RequestFocus)
+            initialRetry.assertIsFocused()
+            initialRetry.performClick()
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            assertEquals(2, reads.size)
+            initialRetry.assertIsFocused()
+            onNodeWithText("Đang tải…").assertExists()
+
+            gates[1].complete(
+                publication(
+                    workId = workA,
+                    revision = "rev-1",
+                    title = "Bản một",
+                    body = "$longParagraphs\n\nMở [tác phẩm B](/w/${workB.value}/b).",
+                ),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-title").assertIsFocused()
+
+            // Scroll deep into the article so the title leaves the viewport; track a mid-viewport
+            // paragraph so a pinned inline notice shrinking the viewport height keeps it visible.
+            val scrollTarget = onNodeWithText("Đoạn văn thứ 40", substring = true)
+            val targetParagraph = onNodeWithText("Đoạn văn thứ 35", substring = true)
+            scrollTarget.performScrollTo()
+            waitForIdle()
+            targetParagraph.assertIsDisplayed()
+            onNodeWithText("Bản một").assertIsNotDisplayed()
+
+            // Click Refresh and fire extra Refresh intents: only one read starts, button disabled.
+            onNodeWithContentDescription("Làm mới").performClick()
+            repeat(4) { runtime.dispatch(ReaderIntent.Refresh) }
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            assertEquals(3, reads.size)
+            onNodeWithContentDescription("Làm mới")
+                .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Đang làm mới…"))
+            onNodeWithTag("region-progress").assertExists()
+            targetParagraph.assertIsDisplayed()
+
+            // Refresh fails with 503: body and scroll stay, inline warning + Retry appear.
+            gates[2].complete(ReadFailure.Unavailable)
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-refresh-failed").assertExists()
+            targetParagraph.assertIsDisplayed()
+            onNodeWithText("Bản một").assertIsNotDisplayed()
+
+            // Retry after 503 delivers rev-2: rev-1 and scroll stay until "Xem bản mới" is tapped.
+            onNode(hasText("Thử lại") and hasClickAction()).performClick()
+            dispatcher.scheduler.runCurrent()
+            assertEquals(4, reads.size)
+            gates[3].complete(
+                publication(
+                    workId = workA,
+                    revision = "rev-2",
+                    title = "Bản hai",
+                    body = "Mở đầu bản hai.\n\n$longParagraphs\n\nMở [tác phẩm B](/w/${workB.value}/b).",
+                ),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            onNodeWithTag("reader-update").assertExists()
+            targetParagraph.assertIsDisplayed()
+            onNodeWithText("Bản hai").assertDoesNotExist()
+
+            // Only "Xem bản mới" applies rev-2, resets scroll to top, and focuses the heading.
+            onNode(hasText("Xem bản mới") and hasClickAction()).performClick()
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bản hai").assertIsDisplayed()
+            onNodeWithText("Mở đầu bản hai.").assertIsDisplayed()
+            targetParagraph.assertIsNotDisplayed()
+            onNodeWithTag("reader-title").assertIsFocused()
+
+            // Scroll again and open B via internal link: resets scroll and focuses B's title.
+            scrollTarget.performScrollTo()
+            waitForIdle()
+            onNodeWithText("tác phẩm B", substring = true).performScrollTo().performFirstLinkClick()
+            dispatcher.scheduler.runCurrent()
+            assertEquals(workB, reads[4])
+            gates[4].complete(
+                publication(workId = workB, revision = "rev-b", title = "Bài B", body = "Thân bài B.\n\n$longParagraphs"),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài B").assertIsDisplayed()
+            onNodeWithTag("reader-title").assertIsFocused()
+
+            // Switch B -> A (still pending) -> B (loads): scroll and focus still reset when B returns.
+            onNodeWithText("Đoạn văn thứ 40", substring = true).performScrollTo()
+            waitForIdle()
+            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workA.value}"))
+            dispatcher.scheduler.runCurrent()
+            assertEquals(workA, reads[5])
+            // Return to B before A resolves.
+            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
+            dispatcher.scheduler.runCurrent()
+            assertEquals(workB, reads[6])
+            gates[6].complete(
+                publication(workId = workB, revision = "rev-b", title = "Bài B", body = "Thân bài B.\n\n$longParagraphs"),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài B").assertIsDisplayed()
+            onNodeWithTag("reader-title").assertIsFocused()
+            onNodeWithText("Đoạn văn thứ 40", substring = true).assertIsNotDisplayed()
+        } finally {
+            scope.cancel()
+            dispatcher.scheduler.runCurrent()
+        }
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun abaIgnoresLate404ReplacementsAnd404ClearBodyAndUpdateAnd503StaysScoped() = runComposeUiTest {
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val reads = mutableListOf<WorkId>()
+        val lateA404 = CompletableDeferred<Unit>()
+        val nextReads = mutableListOf<CompletableDeferred<ReaderResult>>()
+        var cancelledB = false
+        var closes = 0
+
+        try {
+            val launch = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}",
+                    scope = scope,
+                    read = { id ->
+                        reads += id
+                        when (reads.size) {
+                            1 -> {
+                                withContext(NonCancellable) { lateA404.await() }
+                                ReadFailure.NotFound
+                            }
+                            2 -> try {
+                                awaitCancellation()
+                            } finally {
+                                cancelledB = true
+                            }
+                            else -> CompletableDeferred<ReaderResult>().also { nextReads += it }.await()
+                        }
+                    },
+                    close = { closes++ },
+                ),
+            )
+            val runtime = launch.runtime
+
+            setContent {
+                VinkTheme(VinkPreferences(), systemDark = false) {
+                    ReaderRoute(runtime = runtime)
+                }
+            }
+
+            // A (late 404) -> B (cancelled) -> A (published rev-1).
+            dispatcher.scheduler.runCurrent()
+            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
+            dispatcher.scheduler.runCurrent()
+            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workA.value}"))
+            dispatcher.scheduler.runCurrent()
+            assertTrue(cancelledB)
+            assertEquals(listOf(workA, workB, workA), reads)
+
+            nextReads[0].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài A").assertExists()
+
+            // Late 404 from initial A never alters the current screen.
+            lateA404.complete(Unit)
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài A").assertExists()
+            onNodeWithText("Không tìm thấy trang này.").assertDoesNotExist()
+            assertNull(runtime.state.value.failure)
+
+            // Queue pending rev-2, then verify 503 keeps rev-1 + pending update of A.
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[1].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-update").assertExists()
+
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[2].complete(ReadFailure.Unavailable)
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài A").assertExists()
+            onNodeWithTag("reader-update").assertExists()
+
+            // Current Hidden removes prior title, body, author, tags and pending update notice.
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[3].complete(ReaderOutcome.Hidden(workA))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-hidden").assertExists()
+            onNodeWithTag("reader-paper").assertDoesNotExist()
+            onNodeWithTag("reader-update").assertDoesNotExist()
+            onNodeWithText("Bài A").assertDoesNotExist()
+            onNodeWithText("Thân bài A").assertDoesNotExist()
+            onNodeWithText("Nhật Ánh").assertDoesNotExist()
+            onNodeWithText("Thơ").assertDoesNotExist()
+            onNodeWithText("Xem bản mới").assertDoesNotExist()
+
+            // Republish + pending update, then ReviewWithdrawn keeps authorName only.
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[4].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
+            dispatcher.scheduler.runCurrent()
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[5].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
+            dispatcher.scheduler.runCurrent()
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[6].complete(ReaderOutcome.ReviewWithdrawn(workA, "Nhật Ánh"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-review-withdrawn").assertExists()
+            onNodeWithText("Nhật Ánh").assertExists()
+            onNodeWithText("Bài A").assertDoesNotExist()
+            onNodeWithTag("reader-update").assertDoesNotExist()
+
+            // Republish + pending update, then AuthorDeleted clears everything.
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[7].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
+            dispatcher.scheduler.runCurrent()
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[8].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
+            dispatcher.scheduler.runCurrent()
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[9].complete(ReaderOutcome.AuthorDeleted(workA))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-author-deleted").assertExists()
+            onNodeWithText("Bài A").assertDoesNotExist()
+            onNodeWithText("Nhật Ánh").assertDoesNotExist()
+            onNodeWithTag("reader-update").assertDoesNotExist()
+
+            // Republish + pending update, then 404 clears everything.
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[10].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
+            dispatcher.scheduler.runCurrent()
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[11].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
+            dispatcher.scheduler.runCurrent()
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[12].complete(ReadFailure.NotFound)
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Không tìm thấy trang này.").assertExists()
+            onNodeWithText("Bài A").assertDoesNotExist()
+            onNodeWithTag("reader-update").assertDoesNotExist()
+            onNodeWithText("Xem bản mới").assertDoesNotExist()
+
+            // Republish A, then switch to B and fail with 503: A's content must NOT stay under B.
+            runtime.dispatch(ReaderIntent.Refresh)
+            dispatcher.scheduler.runCurrent()
+            nextReads[13].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài A").assertExists()
+
+            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
+            dispatcher.scheduler.runCurrent()
+            nextReads[14].complete(ReadFailure.Unavailable)
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Tạm thời chưa đọc được nội dung.").assertExists()
+            onNodeWithTag("reader-paper").assertDoesNotExist()
+            onNodeWithText("Bài A").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            dispatcher.scheduler.runCurrent()
+        }
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun leaveCancelsAndClosesOnceAndReopenOrReplaceSameWorkReadsFreshWithoutFlash() = runComposeUiTest {
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        var readCount = 0
+        var r1Cancelled = false
+        var r1Closes = 0
+        var r2Closes = 0
+        var r3Closes = 0
+        var r4Cancelled = false
+        var r4Closes = 0
+        val r2Gate = CompletableDeferred<ReaderResult>()
+        val r3Gate = CompletableDeferred<ReaderResult>()
+
+        try {
+            // 1. Leave while initial load is in flight: cancels read and closes once with no error.
+            val r1 = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}",
+                    scope = scope,
+                    read = {
+                        readCount++
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            r1Cancelled = true
+                        }
+                    },
+                    close = { r1Closes++ },
+                ),
+            ).runtime
+
+            var mounted by mutableStateOf(true)
+            var active by mutableStateOf(r1)
+
+            setContent {
+                VinkTheme(VinkPreferences(), systemDark = false) {
+                    if (mounted) {
+                        ReaderRoute(runtime = active)
+                    }
+                }
+            }
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            assertEquals(1, readCount)
+
+            mounted = false
+            waitForIdle()
+            dispatcher.scheduler.runCurrent()
+            assertTrue(r1Cancelled)
+            assertEquals(1, r1Closes)
+            assertNull(r1.state.value.inFlight)
+            assertNull(r1.state.value.failure)
+            assertNull(r1.state.value.content)
+
+            // 2. Reopen same WorkId with r2: loads fresh, shows A cũ, then leave closes r2 once.
+            val r2 = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}",
+                    scope = scope,
+                    read = {
+                        readCount++
+                        r2Gate.await()
+                    },
+                    close = { r2Closes++ },
+                ),
+            ).runtime
+            active = r2
+            mounted = true
+            waitForIdle()
+            dispatcher.scheduler.runCurrent()
+            assertEquals(2, readCount)
+            onNodeWithText("Không tìm thấy trang này.").assertDoesNotExist()
+            onNodeWithText("Tạm thời chưa đọc được nội dung.").assertDoesNotExist()
+
+            r2Gate.complete(publication(workId = workA, revision = "rev-1", title = "Bài A cũ", body = "Cũ"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài A cũ").assertExists()
+
+            // 3. Replace runtime in-place with r3 for the SAME WorkId:
+            // r2 closes once immediately, "Bài A cũ" never flashes while r3 loads, r3 reads fresh.
+            val r3 = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}",
+                    scope = scope,
+                    read = {
+                        readCount++
+                        r3Gate.await()
+                    },
+                    close = { r3Closes++ },
+                ),
+            ).runtime
+            active = r3
+            waitForIdle()
+            dispatcher.scheduler.runCurrent()
+            assertEquals(1, r2Closes)
+            assertEquals(3, readCount)
+            onNodeWithText("Bài A cũ").assertDoesNotExist()
+            onNodeWithTag("reader-paper").assertDoesNotExist()
+            onNodeWithText("Tạm thời chưa đọc được nội dung.").assertDoesNotExist()
+
+            r3Gate.complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Mới"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithText("Bài A mới").assertExists()
+
+            mounted = false
+            waitForIdle()
+            dispatcher.scheduler.runCurrent()
+            assertEquals(1, r3Closes)
+            assertEquals(1, r2Closes)
+            assertEquals(1, r1Closes)
+
+            // 4. External scope cancellation while mounted: neutral Cancelled state, no error copy, close once.
+            val cancelScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val r4 = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}",
+                    scope = cancelScope,
+                    read = {
+                        readCount++
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            r4Cancelled = true
+                        }
+                    },
+                    close = { r4Closes++ },
+                ),
+            ).runtime
+            active = r4
+            mounted = true
+            waitForIdle()
+            dispatcher.scheduler.runCurrent()
+            assertEquals(4, readCount)
+
+            cancelScope.cancel()
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            assertTrue(r4Cancelled)
+            assertEquals(1, r4Closes)
+            assertNull(r4.state.value.failure)
+            onNodeWithText("Đã dừng tải").assertExists()
+            onNodeWithText("Tạm thời chưa đọc được nội dung.").assertDoesNotExist()
+            onNodeWithText("Không tìm thấy trang này.").assertDoesNotExist()
+            onNodeWithText("Chưa thể hiển thị tác phẩm này.").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            dispatcher.scheduler.runCurrent()
+        }
+    }
+}
