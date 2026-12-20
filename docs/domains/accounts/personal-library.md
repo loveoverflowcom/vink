@@ -69,7 +69,7 @@ Screen #author — /@handle
   thuốc tonal `secondary-container`) khi có, rồi nhan đề, trích đoạn với độ đo tối đa 65 ký
   tự, rồi bút danh và thời gian đăng (`published_at`, như Reader) cùng hàng, ngăn bằng dấu
   chấm giữa; không hiện thời điểm lưu. Dấu trang nằm ở mép phải của thẻ, không bám theo
-  khối chữ. Ảnh tác giả 24 px; bút danh 14 px chữ sans màu `on-surface`, thời gian 13 px
+  khối chữ. Màn Đã lưu đầy đủ cũng hiện trích đoạn hai dòng giữa nhan đề và dòng phụ. Ảnh tác giả 24 px; bút danh 14 px chữ sans màu `on-surface`, thời gian 13 px
   màu `on-surface-variant`.
   Rút gọn tên dài bằng dấu ba chấm và giữ tên đầy đủ trong liên kết. Khi cụm hẹp hơn
   11 rem, đưa thời gian xuống ngay dưới bút danh và bỏ dấu ngăn.

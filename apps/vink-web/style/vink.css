@@ -3421,6 +3421,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-saved-byline .vk-ui-avatar { --vk-ui-avatar-size: var(--vk-size-icon-sm); flex: none; }
 .vk-saved-byline__name { overflow-wrap: anywhere; }
 .vk-saved-row__fact { display: inline-flex; align-items: center; gap: 6px; }
+.vk-saved-row__excerpt { margin: 0; max-inline-size: 65ch; }
 #saved-tail { text-align: center; }
 .vk-saved-row__neutral { display: flex; align-items: center; gap: var(--vk-space-2); margin: 0; }
 .vk-saved-row__neutral svg { flex-shrink: 0; }
