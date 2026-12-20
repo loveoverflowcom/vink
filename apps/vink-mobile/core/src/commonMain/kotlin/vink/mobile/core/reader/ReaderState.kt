@@ -68,19 +68,24 @@ class ReaderState private constructor(
     /** Only the current flight can change visibility, even for a 404 or a malformed answer. */
     fun complete(ticket: ReadTicket<WorkId>, result: ReaderResult): ReaderState {
         val finished = owner.finish(ticket) ?: return this
-        if (result is ReaderOutcome && !ticket.isAnsweredBy(result)) {
-            return ReaderState(finished, failure = ReadFailure.Unreadable)
+        val answer = if (result is ReaderOutcome && !ticket.isAnsweredBy(result)) ReadFailure.Unreadable else result
+        // A different outcome or a terminal failure ends the previous content's lifetime.
+        // Preserve that boundary even if observers only see the same revision republished later.
+        val next = when {
+            content == null || answer == ReadFailure.Unavailable -> finished
+            content::class == answer::class -> finished
+            else -> finished.invalidate()
         }
-        return when (result) {
-            is ReadFailure.Unavailable -> ReaderState(finished, content, result, pending)
-            is ReadFailure -> ReaderState(finished, failure = result)
-            is ReaderOutcome.Replacement -> ReaderState(finished, result)
+        return when (answer) {
+            is ReadFailure.Unavailable -> ReaderState(next, content, answer, pending)
+            is ReadFailure -> ReaderState(next, failure = answer)
+            is ReaderOutcome.Replacement -> ReaderState(next, answer)
             is ReaderOutcome.Published -> {
                 val shown = (content as? ReaderOutcome.Published)?.publication
-                if (shown != null && shown.revisionId != result.publication.revisionId) {
-                    ReaderState(finished, content, pending = result)
+                if (shown != null && shown.revisionId != answer.publication.revisionId) {
+                    ReaderState(next, content, pending = answer)
                 } else {
-                    ReaderState(finished, result)
+                    ReaderState(next, answer)
                 }
             }
         }

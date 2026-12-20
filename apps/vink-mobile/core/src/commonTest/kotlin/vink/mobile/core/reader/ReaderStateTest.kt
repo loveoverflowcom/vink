@@ -83,13 +83,17 @@ class ReaderStateTest {
     fun currentRemovalDropsBothRevisionsAndOnlyANewFlightCanRepublish() {
         val opening = ReaderState.mount(a)
         val old = published("old")
-        val offered = opening.answer(old).refresh().answer(published("next"))
+        val reading = opening.answer(old)
+        val offered = reading.refresh().answer(published("next"))
+        assertEquals(reading.generation, offered.generation)
+        assertEquals(reading.generation, offered.refresh().answer(ReadFailure.Unavailable).generation)
         for (control in listOf(
             ReaderOutcome.Hidden(a), ReaderOutcome.AuthorDeleted(a),
             ReaderOutcome.ReviewWithdrawn(a, "Nhật Ánh"), ReadFailure.NotFound,
         )) {
             val check = offered.refresh()
             val removed = check.answer(control)
+            assertNotEquals(offered.generation, removed.generation)
             assertEquals(control as? ReaderOutcome.Replacement, removed.content)
             assertEquals(control as? ReadFailure, removed.failure)
             assertNull(removed.update)
@@ -98,6 +102,7 @@ class ReaderStateTest {
             val fresh = published("fresh")
             val back = removed.refresh().answer(fresh)
             assertSame(fresh, back.content)
+            assertNotEquals(reading.generation, back.generation)
             assertNull(back.failure)
             assertSame(back, back.complete(assertNotNull(check.load), control))
         }

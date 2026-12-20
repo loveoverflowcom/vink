@@ -507,6 +507,10 @@ class ReaderRouteTest {
             onNodeWithText("Bài A").assertExists()
             onNodeWithTag("reader-update").assertExists()
 
+            val removedText = listOf(
+                "Bài A", "Thân bài A", "Thân mới", "Thơ", "Mưa", "Xem bản mới", "Tác phẩm vừa có bản cập nhật.",
+            )
+            val removedArticle = removedText + "Nhật Ánh"
             // Current Hidden removes prior title, body, author, tags and pending update notice.
             runtime.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
@@ -514,13 +518,9 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithTag("reader-hidden").assertExists()
+            assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithTag("reader-paper").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
-            onNodeWithText("Bài A").assertDoesNotExist()
-            onNodeWithText("Thân bài A").assertDoesNotExist()
-            onNodeWithText("Nhật Ánh").assertDoesNotExist()
-            onNodeWithText("Thơ").assertDoesNotExist()
-            onNodeWithText("Xem bản mới").assertDoesNotExist()
 
             // Republish + pending update, then ReviewWithdrawn keeps authorName only.
             runtime.dispatch(ReaderIntent.Refresh)
@@ -537,8 +537,8 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithTag("reader-review-withdrawn").assertExists()
+            assertAbsentFromReaderSemantics(removedText)
             onNodeWithText("Nhật Ánh").assertExists()
-            onNodeWithText("Bài A").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then AuthorDeleted clears everything.
@@ -556,8 +556,7 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithTag("reader-author-deleted").assertExists()
-            onNodeWithText("Bài A").assertDoesNotExist()
-            onNodeWithText("Nhật Ánh").assertDoesNotExist()
+            assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then 404 clears everything.
@@ -575,18 +574,20 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithText("Không tìm thấy trang này.").assertExists()
-            onNodeWithText("Bài A").assertDoesNotExist()
+            assertAbsentFromReaderSemantics(removedArticle)
+            onNodeWithText("Thử lại").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
-            onNodeWithText("Xem bản mới").assertDoesNotExist()
 
-            // Republish A, then switch to B and fail with 503: A's content must NOT stay under B.
-            runtime.dispatch(ReaderIntent.Refresh)
+            // Exercise a host retry after 404. There is no Retry action in that panel.
+            runtime.dispatch(ReaderIntent.Retry)
             dispatcher.scheduler.runCurrent()
             nextReads[13].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithText("Bài A").assertExists()
+            onNodeWithTag("reader-title").assertIsFocused()
 
+            // After switching to B, its 503 must not retain A's content.
             assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
             dispatcher.scheduler.runCurrent()
             nextReads[14].complete(ReadFailure.Unavailable)

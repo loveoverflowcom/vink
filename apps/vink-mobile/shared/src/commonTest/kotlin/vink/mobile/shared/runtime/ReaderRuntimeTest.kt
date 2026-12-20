@@ -1,11 +1,15 @@
 package vink.mobile.shared.runtime
 
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
@@ -78,6 +82,31 @@ class ReaderRuntimeTest {
             assertTrue(cancelled)
             assertNull(runtime.state.value.failure)
             assertNull(runtime.state.value.inFlight)
+        }
+    }
+
+    @Test
+    fun disposeBeforeActorStartsNeverOpensTransport() {
+        // Delay the actor, then run its children immediately to exercise the race deterministically.
+        var actor: Runnable? = null
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (actor == null) actor = block else block.run()
+            }
+        }
+        val scope = CoroutineScope(dispatcher)
+        var reads = 0
+        var closes = 0
+        try {
+            val runtime = ReaderRuntime(a, scope, { reads++; ReaderOutcome.Hidden(it) }, { closes++ })
+            runtime.dispatch(ReaderIntent.Dispose)
+            actor!!.run()
+            assertEquals(0, reads)
+            assertEquals(1, closes)
+            assertNull(runtime.state.value.inFlight)
+            assertNull(runtime.state.value.content)
+        } finally {
+            scope.cancel()
         }
     }
 }

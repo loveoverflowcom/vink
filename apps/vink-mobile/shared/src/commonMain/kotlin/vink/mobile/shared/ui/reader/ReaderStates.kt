@@ -85,7 +85,7 @@ internal fun replacementCopy(outcome: ReaderOutcome.Replacement): ReplacementCop
         badge = "Đã xóa",
         authorName = null,
         heading = "Tác phẩm đã bị xóa",
-        detail = "Bạn vẫn có thể đọc các nhận xét còn hiển thị.",
+        detail = "Tác giả đã xóa tác phẩm này.",
         tag = "reader-author-deleted",
     )
     is ReaderOutcome.ReviewWithdrawn -> ReplacementCopy(
@@ -97,35 +97,28 @@ internal fun replacementCopy(outcome: ReaderOutcome.Replacement): ReplacementCop
     )
 }
 
-internal fun failureProblem(failure: ReadFailure, canReturn: Boolean): Problem {
-    val base = when (failure) {
-        ReadFailure.NotFound -> Problem(
-            kind = ProblemKind.NotFound,
-            title = "Không tìm thấy trang này.",
-            message = "Hãy kiểm tra lại đường dẫn.",
-        )
-        ReadFailure.Unavailable -> Problem(
-            kind = ProblemKind.Unavailable,
-            title = "Tạm thời chưa đọc được nội dung.",
-            message = "Chưa thể tải nội dung lúc này.",
-        ).withAction(RecoveryIntent.Retry, "Thử lại")!!
-        ReadFailure.Unreadable -> Problem(
-            kind = ProblemKind.Unknown,
-            title = "Chưa thể hiển thị tác phẩm này.",
-            message = "Phiên bản ứng dụng hiện tại chưa đọc được dữ liệu trả về.",
-        )
-    }
-    return if (canReturn) {
-        base.withAction(RecoveryIntent.Return, "Quay lại") ?: base
-    } else {
-        base
-    }
+internal fun failureProblem(failure: ReadFailure): Problem = when (failure) {
+    ReadFailure.NotFound -> Problem(
+        kind = ProblemKind.NotFound,
+        title = "Không tìm thấy trang này.",
+        message = "Hãy kiểm tra lại đường dẫn.",
+    )
+    ReadFailure.Unavailable -> Problem(
+        kind = ProblemKind.Unavailable,
+        title = "Tạm thời chưa đọc được nội dung.",
+        message = "Chưa thể tải nội dung lúc này.",
+    ).withAction(RecoveryIntent.Retry, "Thử lại")!!
+    ReadFailure.Unreadable -> Problem(
+        kind = ProblemKind.Unknown,
+        title = "Chưa thể hiển thị tác phẩm này.",
+        message = "Phiên bản ứng dụng hiện tại chưa đọc được dữ liệu trả về.",
+    )
 }
 
 internal fun regionStateFor(state: ReaderState, slow: Boolean): RegionState = if (state.content == null) {
     val phase = when {
         state.inFlight != null -> Phase.Loading(slow = slow)
-        state.failure != null -> Phase.Failed(failureProblem(state.failure!!, canReturn = false).kind)
+        state.failure != null -> Phase.Failed(failureProblem(state.failure!!).kind)
         else -> Phase.Cancelled
     }
     RegionState(Content.Absent, phase)
