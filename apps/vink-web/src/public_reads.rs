@@ -1515,6 +1515,7 @@ mod tests {
             first_published_at: None,
             child_tags: vec![],
             tags: vec![],
+            stats: None,
         }
     }
 
@@ -3105,6 +3106,7 @@ mod tests {
                                 slug: "ky-uc".into(),
                             },
                         ],
+                        stats: None,
                     })
                     .collect(),
                 filters: WorkFilters {

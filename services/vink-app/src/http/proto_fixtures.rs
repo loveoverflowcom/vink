@@ -391,6 +391,7 @@ mod product {
                                     "ký-ức",
                                 ),
                             ],
+                            stats: None,
                         },
                         ProfileWork {
                             work_id: "33333333-3333-4333-8333-000000000002".parse().unwrap(),
@@ -398,6 +399,7 @@ mod product {
                             excerpt: None,
                             first_published_at: None,
                             tags: vec![],
+                            stats: None,
                         },
                     ],
                     next_cursor: None,
@@ -1148,6 +1150,7 @@ mod community {
             first_published_at: Some(datetime!(2026-10-29 08:00 UTC)),
             tags: vec![],
             child_tags: vec![],
+            stats: None,
         }
     }
 
@@ -1193,6 +1196,7 @@ mod community {
                             pub_tag(11, "theme", "Ký ức", "ký-ức"),
                         ],
                         child_tags: vec![],
+                        stats: None,
                     },
                     WorkCard {
                         work_id: "33333333-3333-4333-8333-000000000002".into(),
@@ -1204,6 +1208,7 @@ mod community {
                         first_published_at: None,
                         tags: vec![pub_tag(11, "theme", "Ký ức", "ký-ức")],
                         child_tags: vec![],
+                        stats: None,
                     },
                 ],
                 filters: WorkFilters {
@@ -1250,6 +1255,7 @@ mod community {
                         pub_tag(21, "theme", "Tình mẹ", "tình-mẹ"),
                         pub_tag(31, "theme", "Tuổi thơ", "tuổi-thơ"),
                     ],
+                    stats: None,
                 }],
                 filters: WorkFilters {
                     q: None,

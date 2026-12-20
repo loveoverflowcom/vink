@@ -86,6 +86,22 @@ message PublicTag {
   string slug = 4;
 }
 
+// Public numbers of one work card (DISC-CARD-01, VIEW-07): Thấm of the current public revision,
+// public comments and, when counted, the per-work views. Absent on the card when unavailable;
+// never a zero standing for a missing number.
+message PublicWorkStats {
+  int64 tham = 1;
+  int64 comments = 2;
+  optional PublicWorkViews views = 3;
+}
+
+// Present only once counting has started. `counted_since_date` (`YYYY-MM-DD`, Asia/Ho_Chi_Minh)
+// is set when the total starts later than the work's public life.
+message PublicWorkViews {
+  int64 count = 1;
+  optional string counted_since_date = 2;
+}
+
 // Author attribution label of a deleted or unavailable account.
 message AuthorLabel {
   string label = 1;

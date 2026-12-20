@@ -302,9 +302,11 @@ Card .vk-author-work[data-tab]
   Note .vk-author-work__note — dải đáy liền mép (khi có bản sửa chờ/bị từ chối, bị ẩn)
 ```
 
-- **Dòng đầu:** trạng thái giữ nhãn và tone của §5.3 (ok, attn, bad, quiet). Thể loại và thời gian dùng
+- **Dòng đầu:** trạng thái giữ nhãn và tone của §5.3 (attn, bad, quiet). Bài đang công khai không có chip:
+  tab “Đã đăng” đã nói điều đó, chữ chỉ còn cho trình đọc màn hình (20/12/2026). Thể loại và thời gian dùng
   `on-surface-variant`; tím chỉ cho nút, liên kết và tín hiệu chờ.
-- **Số liệu:** icon 20 px (Thấm 22 px), số 14 px chữ số đều cột, cách nhau 20 px; tên đầy đủ cho trình
+- **Số liệu:** icon 20 px (Thấm 22 px), số 14 px chữ số đều cột, icon cách số 8 px, các số cách nhau 24 px
+  (nới từ 6/20 px theo yêu cầu ngày 20/12/2026), cách trích đoạn 16 px; tên đầy đủ cho trình
   đọc màn hình và tooltip. Bàn viết giữ số đầy đủ và “0” (VIEW-12); khi cả ba là 0, cả dòng dùng
   `on-surface-variant` (không giảm độ mờ, giữ tương phản 4.5:1) và vẫn đọc “0 Thấm, 0 nhận xét, 0 lượt xem”.
   Lượt xem chưa có số giữ quy tắc R7.
@@ -326,8 +328,11 @@ Card .vk-author-work[data-tab]
 - Kiểm ở 320/390/834/1440 px, Light/Dark, chữ 100/150/200%: không tràn ngang, khiên và Sửa ≥48 px,
   thứ tự Tab: liên kết chính → Sửa → khiên → liên kết trong dải ghi chú.
 
-Phần dùng chung `WorkTitle`, `WorkExcerpt`, `WorkStats` cũng áp cho thẻ Khám phá và hồ sơ ở §4
-(danh sách phẳng, byline ở đầu, chủ đề ở cuối, số theo `VDR-WORK-VIEWS@r6`); lát đó triển khai sau Bàn viết.
+Phần dùng chung `WorkTitle`, `WorkExcerpt`, `WorkStats` cũng áp cho thẻ Khám phá và hồ sơ ở §4, số theo
+`VDR-WORK-VIEWS@r6`. Hiện trạng (#810, 20/12/2026): thẻ Khám phá và Đang theo dõi dùng tiêu đề 21/600, trích
+đoạn 15 tối đa 2 dòng, dòng chủ đề · ngày ở trên tiêu đề ở mọi bề rộng, rồi `.vk-work-stats` (bên trái hàng
+tác giả khi thẻ rộng từ 32 rem, ở trên hàng tác giả khi hẹp). Hồ sơ thêm dòng số dưới trích đoạn. Danh sách
+phẳng có byline và avatar 40 px ở đầu của artboard WorkShared chưa làm.
 
 ## 6. Interaction và kiểm lại theo owner
 

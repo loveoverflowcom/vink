@@ -61,7 +61,8 @@ và đổi thẻ sang v3 PA2. LayoutSpec ở [§5.5](../../design-system/applica
 | Quay về đúng tab | `web`: nút “Bàn viết” của trình soạn và trang đọc nháp, lối về sau khi gửi duyệt, xoá bài hay đóng kiểm duyệt mở tab tác giả vừa xem trong phiên trang ([`DeskReturn`](../../../apps/vink-web/src/pages/desk.rs)); bài mới tạo về “Bản nháp”. Tải lại trang thì mở tab mặc định. r1 không nói về lối về; đây là lựa chọn triển khai, chờ chủ sản phẩm xem lại |
 | Thẻ v3: dòng đầu, khiên theo tone, dải ghi chú | `web`: [AuthorWorkRow](../../../packages/ui-system/patterns/leptos/src/lib.rs), [adapter](../../../apps/vink-web/src/ui/adapters.rs) |
 | Thể loại trên dòng đầu | `NOT_IMPLEMENTED`: danh sách riêng chưa đọc thẻ chủ đề của bản nháp |
-| Phần dùng chung ở Khám phá và hồ sơ | `NOT_IMPLEMENTED`, lát sau |
+| Không có chip “Đã đăng” | `web`: tab đã nói trạng thái nên bài đang công khai chỉ giữ chữ “Đã đăng” cho trình đọc màn hình; theo yêu cầu của chủ sản phẩm ngày 20/12/2026, khớp artboard DeskTabs |
+| Phần dùng chung ở Khám phá và hồ sơ | `persistence-api` + `web`: [PublicWorkStats](../../../packages/ui-system/patterns/leptos/src/lib.rs) (số rút gọn, số 0 chỉ còn icon) trên thẻ Khám phá, Đang theo dõi và hồ sơ; thẻ Khám phá dùng chung cỡ tiêu đề 21/600 và trích đoạn 15 tối đa 2 dòng. Thẻ Khám phá giữ khung hiện có (chủ đề · ngày ở trên, tác giả ở cuối), chưa chuyển sang danh sách phẳng có avatar 40 px của artboard WorkShared; hồ sơ giữ cỡ chữ và số dòng trích đoạn của #587 |
 
 ## Mở chi tiết kiểm duyệt (#477)
 

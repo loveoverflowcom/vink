@@ -349,7 +349,9 @@ async fn profile_items_carry_current_public_metadata_and_never_private_text(pool
     for key in ["author", "author_display_name", "published_at", "views"] {
         assert!(rich_item.get(key).is_none(), "{key} is not a profile field");
     }
-    // No byline, counter or view number: an item holds exactly the public fields it was given.
+    // No byline: an item holds exactly the public fields it was given. Its numbers come only as
+    // the card's `stats` (DISC-CARD-01, VDR-WORK-VIEWS@r6), never as loose counters.
+    assert_eq!(rich_item["stats"], json!({"tham": 0, "comments": 0}));
     let mut keys: Vec<&str> = rich_item
         .as_object()
         .unwrap()
@@ -359,7 +361,7 @@ async fn profile_items_carry_current_public_metadata_and_never_private_text(pool
     keys.sort_unstable();
     assert_eq!(
         keys,
-        ["excerpt", "first_published_at", "tags", "title", "work_id"]
+        ["excerpt", "first_published_at", "stats", "tags", "title", "work_id"]
     );
 
     // Legacy: no snapshot, no exact fact, no text after the title: facts omitted, tags empty.

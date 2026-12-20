@@ -97,7 +97,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Kh
 Thẻ Khám phá và thẻ trong danh sách tác phẩm của hồ sơ công khai cùng hiện **Thấm → Nhận xét → Lượt xem**. Lấy tổng của bản văn hiện hành theo [LVE-FR-02](../literary-endorsement/README.md#lve-fr-02), tổng thảo luận theo [COM-01](../discussion/README.md#com-01) và tổng lượt theo tác phẩm. Cả dòng dùng quy tắc định dạng, số 0 và trợ năng của [VIEW-07](../work-views/README.md#view-07).
 
 - **Nghiệm thu** — Khi đổi bản công khai, không mang Thấm của bản cũ sang bản mới. Giữ luồng Nhận xét và tổng Lượt xem của tác phẩm. Nếu bài mất quyền đọc, cả hai danh sách đều ngừng trả thẻ kể cả khi bộ nhớ đệm còn hạn. Lượt xem không tham gia xếp hạng, sắp xếp hay lọc.
-- **Phạm vi lát triển khai gốc** — NOT_IMPLEMENTED
+- **Phạm vi lát triển khai gốc** — persistence-api + web (#810): `stats` trên thẻ `/api/v1/works`, Đang theo dõi và danh sách tác phẩm của hồ sơ, đọc cùng snapshot với thẻ; thẻ đệm chưa được máy chủ xác nhận không hiện số
 - **Mốc truy vết trong nguồn** — VDR-WORK-VIEWS@r5 và @r6 · VIEW-07
 
 ## 13. Phân loại tác phẩm (TAG)

@@ -119,6 +119,27 @@ pub struct WorkCard {
     /// V2 #737, additive; absent when none). `tags` stays the author's own choice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub child_tags: Vec<PublicTagDto>,
+    /// Thấm → Nhận xét → Lượt xem (DISC-CARD-01, additive); absent when the server could not
+    /// read them, so the card shows no numbers rather than zeros.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<PublicWorkStatsDto>,
+}
+
+/// The public numbers of one card. `views` is absent before counting started (never “0”).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicWorkStatsDto {
+    pub tham: i64,
+    pub comments: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub views: Option<PublicWorkViewsDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicWorkViewsDto {
+    pub count: i64,
+    /// `YYYY-MM-DD` in Asia/Ho_Chi_Minh, when the total starts after the first publication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted_since: Option<String>,
 }
 
 #[cfg(any(test, feature = "browser"))]
@@ -1400,6 +1421,9 @@ pub struct ProfileWork {
     /// Form first, then themes, as on a discovery card.
     #[serde(default)]
     pub tags: Vec<PublicTagDto>,
+    /// The same public numbers as a discovery card (DISC-CARD-01).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<PublicWorkStatsDto>,
 }
 
 pub mod follow;

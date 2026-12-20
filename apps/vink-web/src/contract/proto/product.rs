@@ -33,6 +33,19 @@ fn visibility_pb(visibility: Visibility) -> i32 {
     }
 }
 
+impl From<common_pb::PublicWorkStats> for crate::contract::PublicWorkStatsDto {
+    fn from(pb: common_pb::PublicWorkStats) -> Self {
+        Self {
+            tham: pb.tham,
+            comments: pb.comments,
+            views: pb.views.map(|views| crate::contract::PublicWorkViewsDto {
+                count: views.count,
+                counted_since: views.counted_since_date,
+            }),
+        }
+    }
+}
+
 impl From<common_pb::PublicTag> for PublicTagDto {
     fn from(pb: common_pb::PublicTag) -> Self {
         Self {
@@ -299,6 +312,7 @@ impl From<profile_pb::ProfileWork> for ProfileWork {
             excerpt: pb.excerpt,
             first_published_at: pb.first_published_at_rfc3339,
             tags: pb.tags.into_iter().map(Into::into).collect(),
+            stats: pb.stats.map(Into::into),
         }
     }
 }

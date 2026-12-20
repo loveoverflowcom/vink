@@ -2710,6 +2710,11 @@ fn WorkCardRow(
                 let author = adapters::card_author(&work, cached_unverified.get());
                 let primary_tag = work.tags.first().map(|tag| tag.label.clone());
                 let excerpt = work.excerpt.clone();
+                let stats = adapters::card_stats(work.stats.as_ref(), cached_unverified.get())
+                    .map(|(tham, comments, views)| match views {
+                        Some(views) => view! { <vink_patterns::PublicWorkStats tham comments views /> }.into_any(),
+                        None => view! { <vink_patterns::PublicWorkStats tham comments /> }.into_any(),
+                    });
                 #[cfg(feature = "browser")]
                 let following = context.mode == ExploreMode::Following;
                 let date = work.first_published_at.as_ref()
@@ -2756,6 +2761,7 @@ fn WorkCardRow(
                                 </p>
                             })}
                             {excerpt.map(|text| view! { <p class="[max-inline-size:58ch] wrap-anywhere whitespace-pre-wrap vk-public-row__excerpt">{text}</p> })}
+                            {stats}
                             {byline}
                         </div>
                     </div>
@@ -3102,6 +3108,7 @@ mod tests {
             first_published_at: None,
             child_tags: vec![],
             tags: vec![],
+            stats: None,
         };
         let tail = WorkList {
             works: vec![card.clone()],
@@ -3246,6 +3253,7 @@ mod tests {
                 label: "Thơ".into(),
                 slug: "tho".into(),
             }],
+            stats: None,
         };
         let list = WorkList {
             works: vec![card],

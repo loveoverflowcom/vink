@@ -183,6 +183,7 @@ pub(crate) fn summaries(
                 first_published_at: card.first_published_at,
                 tags,
                 children,
+                stats: card.stats,
             })
         })
         .collect()

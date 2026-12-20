@@ -115,6 +115,9 @@ pub struct WorkCard {
     /// none, so a card without children keeps its V1 bytes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub child_tags: Vec<PublicTag>,
+    /// DISC-CARD-01 (additive): Thấm → Nhận xét → Lượt xem; absent when unavailable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stats: Option<crate::application::PublicWorkStats>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1199,6 +1202,7 @@ impl From<&PublicWorkSummary> for WorkCard {
             first_published_at: work.first_published_at,
             tags: work.tags.iter().map(PublicTag::from).collect(),
             child_tags: work.children.iter().map(PublicTag::from).collect(),
+            stats: work.stats,
         }
     }
 }
@@ -2204,6 +2208,7 @@ mod tests {
                 first_published_at: Some(AT - time::Duration::days(1)),
                 tags: vec![],
                 children: vec![],
+                stats: None,
             }],
             next: None,
         };
@@ -3255,6 +3260,7 @@ mod tests {
                 first_published_at: first,
                 tags,
                 children: vec![],
+                stats: None,
             };
             let works = vec![
                 card(
@@ -3324,6 +3330,7 @@ mod tests {
                 first_published_at: None,
                 tags,
                 children: vec![],
+                stats: None,
             };
             let mut featured = card(
                 1,
