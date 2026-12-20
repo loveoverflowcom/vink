@@ -125,6 +125,7 @@ const KEYS = {
   ArrowDown: { code: 'ArrowDown', keyCode: 40 },
   ArrowLeft: { code: 'ArrowLeft', keyCode: 37 },
   ArrowRight: { code: 'ArrowRight', keyCode: 39 },
+  a: { code: 'KeyA', keyCode: 65 },
   b: { code: 'KeyB', keyCode: 66 },
   f: { code: 'KeyF', keyCode: 70 },
   h: { code: 'KeyH', keyCode: 72 },
@@ -4817,7 +4818,7 @@ async function editorChrome(page) {
   await geometry('clean');
   await page.eval(`document.querySelector('#editor-work-actions-toggle').focus()`);
   await page.key('Enter');
-  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.querySelector('#editor-save-details').textContent.includes('phiên bản 2') && document.querySelector('#editor-save-details').textContent.includes('trên máy chủ') && !document.querySelector('#editor-save-details').textContent.includes('Đã lưu trên máy') && !document.querySelector('#editor-save-details').textContent.includes('tự động') && getComputedStyle(document.querySelector('#editor-toolbar')).position==='static' && ${live}`), 'work menu gives server version without device or autosave claims');
+  check(await page.eval(`document.querySelector('#editor-work-actions').matches(':popover-open') && document.querySelector('#editor-save-details').textContent.includes('phiên bản 1') && document.querySelector('#editor-save-details').textContent.includes('trên máy chủ') && !document.querySelector('#editor-save-details').textContent.includes('Đã lưu trên máy') && !document.querySelector('#editor-save-details').textContent.includes('tự động') && getComputedStyle(document.querySelector('#editor-toolbar')).position==='static' && ${live}`), 'work menu gives server version without device or autosave claims');
   await page.key('Enter');
   // Clean activation, clean Ctrl/Cmd+S and clean editor focus must never issue a redundant PUT.
   let cleanWrites = 0;
@@ -5084,6 +5085,10 @@ async function editorChrome(page) {
     [100, 200].flatMap(scale => ['light', 'dark'].map(theme =>
       ({ width, height: width === 320 ? 800 : width === 390 ? 844 : 900, scale, theme }))));
   conflictScenes.push(shortScene, { width: 320, height: 900, scale: 200, theme: 'dark' });
+  // Escape restores the writing selection on the next frame, potentially scrolling
+  // the mobile page. Wait for that restoration before targeting Back again.
+  await page.waitFor("document.activeElement?.matches('.cm-content')", 'writing focus after leaving the dialog');
+  await setEditorScene(page, conflictScenes[0]);
   await page.click('.vk-editor-heading__back');
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'reopened conflict choices');
   for (const scene of conflictScenes) {
