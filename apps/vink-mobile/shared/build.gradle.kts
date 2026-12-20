@@ -221,6 +221,27 @@ tasks.named<Test>("desktopTest") {
     inputs.property("readerSmokeOrigin", smokeOrigin.orElse(""))
     outputs.upToDateWhen { !smokeOrigin.isPresent }
     outputs.doNotCacheIf("Uses a live Reader endpoint") { smokeOrigin.isPresent }
+    addTestListener(object : org.gradle.api.tasks.testing.TestListener {
+        override fun beforeSuite(suite: org.gradle.api.tasks.testing.TestDescriptor) = Unit
+        override fun beforeTest(testDescriptor: org.gradle.api.tasks.testing.TestDescriptor) = Unit
+        override fun afterTest(
+            testDescriptor: org.gradle.api.tasks.testing.TestDescriptor,
+            result: org.gradle.api.tasks.testing.TestResult,
+        ) = Unit
+        override fun afterSuite(
+            suite: org.gradle.api.tasks.testing.TestDescriptor,
+            result: org.gradle.api.tasks.testing.TestResult,
+        ) {
+            if (suite.parent == null) {
+                logger.lifecycle(
+                    ":shared:desktopTest summary — total=${result.testCount}, " +
+                        "passed=${result.successfulTestCount}, " +
+                        "failed=${result.failedTestCount}, " +
+                        "skipped=${result.skippedTestCount}",
+                )
+            }
+        }
+    })
     val fixtures = contract.dir("fixtures")
     inputs.files(fixtures.asFileTree.matching { include("reader.*.pb") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
