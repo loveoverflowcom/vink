@@ -1100,7 +1100,7 @@
       {
         "owner": "apps/vink-web/src/pages/draft_read.rs",
         "reason": "Hàng thao tác, tiêu đề, trạng thái riêng tư và nội dung trống khi xem nháp.",
-        "families": "#draft-read-back #draft-read-bar #draft-read-edit #draft-read-empty #draft-read-header #draft-read-meta"
+        "families": "#draft-read-back #draft-read-bar #draft-read-empty #draft-read-header #draft-read-meta"
       },
       {
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",

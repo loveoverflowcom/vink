@@ -52,7 +52,7 @@ async function accepted(page, path, init, expected = 200) {
 }
 
 async function draft(page, title) {
-  const created = await accepted(page, '/api/v1/drafts', { method: 'POST' }, 201);
+  const created = await accepted(page, '/api/v1/drafts', { method: 'POST', body: {work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}} }, 201);
   const saved = await accepted(page, '/api/v1/drafts/' + created.work_id, {
     method: 'PUT', body: { expected_version: created.version, document:{format:'markdown',source:'# '+title+'\n\nĐây là nội dung mẫu đi qua quyền đọc thật.'} },
   });

@@ -234,7 +234,12 @@ pub struct Draft {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CreateDraftRequest {}
+pub struct CreateDraftRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_author: Option<String>,
+    pub work_id: String,
+    pub document: DocumentDto,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveDraftRequest {

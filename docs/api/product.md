@@ -330,7 +330,7 @@ Phiên tác giả; ghi qua Origin Product; no-store.
 
 - `product.drafts.create_draft` · drafts · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/api.rs)
 - Bộ lọc test: `http::catalog_tests::`
-- Fixture: [draft.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.json)
+- Fixture: [draft.create.request.json](../../services/vink-app/contracts/http/v1/fixtures/draft.create.request.json), [draft.get.json](../../services/vink-app/contracts/http/v1/fixtures/draft.get.json)
 
 ## `GET /api/v1/drafts/{work_id}`
 

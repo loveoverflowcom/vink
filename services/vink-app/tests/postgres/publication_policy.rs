@@ -25,7 +25,10 @@ async fn policy_ledger(pool: &PgPool) -> Vec<i64> {
 }
 
 async fn submit(vink: &Vink<PgStore>) -> (WorkId, RevisionId) {
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(
         author(),
         save(work, 1, "Theo policy", doc(&[&["Bản cần kiểm lại"]])),

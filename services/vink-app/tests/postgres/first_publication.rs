@@ -65,7 +65,10 @@ async fn capture(vink: &Vink<PgStore>, work: WorkId, version: i64) -> RevisionId
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn only_a_committed_first_pointer_dates_the_work(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     let never = fact(&pool, work.as_uuid()).await;
     assert_eq!(never.provenance, "never_public");
     assert_eq!(never.first_published_at, None);
@@ -219,7 +222,10 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
             .fetch_one(&pool)
             .await
             .unwrap();
-    let withdrawn = vink.create_draft(author()).await.unwrap().work_id;
+    let withdrawn = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     let withdrawn_revision = capture(&vink, withdrawn, 1).await;
     // Reproduce a legacy pointer and its paired approval on the old schema. The current
     // worker also writes evaluator_message, a column this staged database cannot have.
@@ -238,9 +244,15 @@ async fn backfill_and_old_writer_preserve_the_source_across_republication(pool: 
     vink.set_private(author(), withdrawn, "withdraw-old", 2)
         .await
         .unwrap();
-    let uncertain = vink.create_draft(author()).await.unwrap().work_id;
+    let uncertain = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     capture(&vink, uncertain, 1).await;
-    let draft = vink.create_draft(author()).await.unwrap().work_id;
+    let draft = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     sqlx::query("ALTER TABLE working_drafts DROP COLUMN label")
         .execute(&pool)
         .await

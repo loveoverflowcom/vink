@@ -110,10 +110,7 @@ pub struct PublicWorkStats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct PublicViews {
     pub count: u64,
-    #[serde(
-        serialize_with = "public_day",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(serialize_with = "public_day", skip_serializing_if = "Option::is_none")]
     pub counted_since: Option<time::Date>,
 }
 
@@ -121,7 +118,12 @@ impl PublicViews {
     /// `YYYY-MM-DD`: the day only, as the card may show it.
     pub fn counted_since_day(&self) -> Option<String> {
         self.counted_since.map(|day| {
-            format!("{:04}-{:02}-{:02}", day.year(), u8::from(day.month()), day.day())
+            format!(
+                "{:04}-{:02}-{:02}",
+                day.year(),
+                u8::from(day.month()),
+                day.day()
+            )
         })
     }
 }
@@ -167,6 +169,8 @@ pub enum ReadError {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum InvalidInput {
+    #[error("draft needs a title or body text")]
+    EmptyDraft,
     #[error("expected_version must be >= 1")]
     ExpectedVersion,
     /// The explicit default title is invalid.
@@ -177,6 +181,17 @@ pub enum InvalidInput {
     TitleAuthority(TitleAuthorityError),
     #[error("document: {0}")]
     Document(#[from] DocumentError),
+}
+
+fn draft_content(data: DocumentData, title: Option<&str>) -> Result<TitledDocument, InvalidInput> {
+    if data.format != DocumentFormat::Markdown.as_str() {
+        return Err(DocumentError::UnsupportedFormat(data.format).into());
+    }
+    let content = TitledDocument::author(Document::parse(data)?, title)?;
+    if !vink_markdown_text::name::has_draft_text(content.document().source()) {
+        return Err(InvalidInput::EmptyDraft);
+    }
+    Ok(content)
 }
 
 impl From<TitleAuthorityError> for InvalidInput {
@@ -193,7 +208,7 @@ impl InvalidInput {
         match self {
             Self::ExpectedVersion => "expected_version",
             Self::Title(_) | Self::TitleAuthority(_) => "title",
-            Self::Document(_) => "document",
+            Self::EmptyDraft | Self::Document(_) => "document",
         }
     }
 }
@@ -278,9 +293,15 @@ where
     pub async fn create_draft(
         &self,
         actor: Option<PrincipalId>,
+        work_id: WorkId,
+        document: DocumentData,
     ) -> Result<WorkingDraft, DraftError> {
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
-        Ok(self.store.create_draft(owner, WorkId::generate()).await?)
+        let content = draft_content(document, None)?;
+        self.store
+            .create_draft(owner, work_id, &content)
+            .await?
+            .ok_or(DraftError::NotFound)
     }
 
     pub async fn load_draft(
@@ -305,15 +326,7 @@ where
         let owner = actor.ok_or(DraftError::Unauthenticated)?;
         let expected =
             DraftVersion::new(command.expected_version).ok_or(InvalidInput::ExpectedVersion)?;
-        if command.document.format != DocumentFormat::Markdown.as_str() {
-            return Err(InvalidInput::Document(DocumentError::UnsupportedFormat(
-                command.document.format,
-            ))
-            .into());
-        }
-        let document = Document::parse(command.document).map_err(InvalidInput::from)?;
-        let content = TitledDocument::author(document, command.title.as_deref())
-            .map_err(InvalidInput::from)?;
+        let content = draft_content(command.document, command.title.as_deref())?;
         let change = DraftChange::new(expected, content);
         match self
             .store

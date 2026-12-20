@@ -50,9 +50,17 @@ pub struct Draft {
     #[prost(string, optional, tag = "6")]
     pub label: ::core::option::Option<::prost::alloc::string::String>,
 }
-/// POST /drafts always creates empty Markdown. Reject nonempty requests including legacy tag 1.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct CreateDraftRequest {}
+/// POST /drafts writes version 1 atomically. Retries keep the same UUID and source.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateDraftRequest {
+    #[prost(string, tag = "2")]
+    pub work_id: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub document: ::core::option::Option<Document>,
+    /// Web binds its local buffer to the principal shown when writing began.
+    #[prost(string, optional, tag = "4")]
+    pub expected_author: ::core::option::Option<::prost::alloc::string::String>,
+}
 /// PUT /drafts accepts only Markdown. The leading H1 owns the title. A supplied title is refused.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SaveDraftRequest {

@@ -33,10 +33,21 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.key('Enter');
   await page.waitFor(CM, 'first draft opens through the hydrated CTA');
   await page.waitFor("document.activeElement?.matches('.cm-content')", 'Enter on Viết puts the caret in Markdown');
+  check(await page.eval("location.pathname === '/desk/new'"), 'the blank editor is local');
+  await page.reload();
+  await page.waitFor(CM, 'blank editor can reload without creating a work');
+  await markdownPlaceholder(page, { check });
+  await markdownPlaceholderComposition(page, { check });
+  await page.typeInBody('#  ');
+  await new Promise(r => setTimeout(r, 1800));
+  check(await page.eval("fetch('/api/v1/drafts').then(r=>r.json()).then(d=>d.drafts.length===0)"),
+    '#1189 neither the placeholder nor an empty H1 creates a draft');
+  await page.eval(`${CM}.dispatch({changes:{from:0,to:${CM}.state.doc.length,insert:'# Mưa đầu mùa'}})`);
+  await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
   const created = await page.draft(id);
-  check(created.version === 1 && created.title === '' && created.document.format === format && created.document.source === '',
-    `#262 actual POST created one empty ${format} draft`);
+  check(created.version === 1 && created.title === 'Mưa đầu mùa' && created.document.source === '# Mưa đầu mùa',
+    '#1189 version one already has the authored title');
   await page.reload();
   await page.waitFor(CM, 'first draft reloads from PostgreSQL');
   check(await page.eval(`document.querySelector('.vk-editor').dataset.format === '${format}' &&
@@ -60,11 +71,9 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.key('Escape');
   await page.waitFor("!document.querySelector('#editor-panel-content').open", 'Escape closes options bottom sheet');
   await page.viewport(320, 900);
-  await markdownPlaceholder(page, { check, id });
   const row = '#draft-row-' + id;
   // #1153: the card reads first; Sửa is the editor's entry.
   const link = row + ' [data-testid=author-work-edit]';
-  const status = row + ' .vk-author-work__label';
   const title = 'Bài viết đầu tiên';
   const body = 'Bài viết của tôi — tiếng Việt.';
   const expectPrivate = async (label, version, stage) => {
@@ -82,15 +91,14 @@ export async function firstDraftFormat(page, { args, check }) {
       !nodes.some(node => /Định dạng bản thảo|AsciiDoc|Đổi định dạng/.test(node.name?.value ?? '')),
       '#1141 populated Desk exposes a single direct write action');
     check(nodes.some(node => node.role?.value === 'link' &&
-      node.name?.value?.includes(label) && node.name.value.includes('Chỉ mình tôi')),
+      node.name?.value?.includes(label) && node.name.value.includes('Bản nháp')),
       '#842 the Vietnamese visibility status reaches the Editor link accessible name ' + stage);
     check(await page.eval(`(() => {
-      const status = document.querySelector('${status}');
-      return status.querySelector('svg[data-icon=lock][aria-hidden=true]') &&
-        status.querySelector('[aria-hidden=true]:not(svg)')?.textContent === 'Chỉ mình tôi' &&
-        document.querySelector('${link}')?.getAttribute('href') === '/desk/${id}' &&
-        !document.querySelector('${row} button, ${row} [tabindex]');
-    })()`), '#842 Desk shows a passive lock, keeps the Editor target and offers no review for a never-submitted draft ' + stage);
+      const card = document.querySelector('${row}'), pen = document.querySelector('${link}');
+      return card.querySelector('[title="Bản nháp"]') && !card.querySelector('[data-icon=lock], .vk-author-work__metrics') &&
+        pen.getAttribute('href') === '/desk/${id}' && !pen.innerText.trim() &&
+        pen.title === 'Sửa ' + ${JSON.stringify(label)} && pen.title === pen.ariaLabel;
+    })()`), '#1189 the draft has an accessible pen and no lock or metrics ' + stage);
     const stamp = await page.eval(`(() => {
       const time = document.querySelector('${row} time');
       return { visible: document.visibilityState, label: time.textContent, instant: time.dateTime,
@@ -109,22 +117,35 @@ export async function firstDraftFormat(page, { args, check }) {
   // The editor was reloaded, so the way back opens the default tab; a new work is a draft.
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#desk-tab-drafts')`, 'back on Bàn viết');
   await page.click('#desk-tab-drafts');
-  await expectPrivate('Bản nháp mới', 1, 'created');
+  await expectPrivate('Mưa đầu mùa', 1, 'created');
   await page.click(link);
   await page.waitFor(CM, 'opens the private work from its Desk row');
-  await markdownPlaceholderComposition(page, { check });
   const typed = `# ${title}\n\n${body}`;
-  await page.typeInBody(typed);
-  await page.click(SAVE);
+  await page.eval(`${CM}.dispatch({changes:{from:0,to:${CM}.state.doc.length,insert:${JSON.stringify(typed)}}})`);
+  await page.waitStatus('unsaved');
   await page.waitStatus('saved');
   const firstSave = await page.draft(id);
-  check(firstSave.title === title, '#842 first explicit save persists the title');
+  check(firstSave.title === title, '#842 version-one autosave persists the renamed H1');
   check(firstSave.document.source === typed && !PLACEHOLDER_WORDS.some(word => firstSave.document.source.includes(word)),
     `#1008 AC-01 the saved ${format} source is exactly the typed text, never the hint`);
   await page.eval('history.back()');
   const saved = await expectPrivate(title, 2, 'saved-back');
   await page.reload();
   deepStrictEqual(await expectPrivate(title, 2, 'reloaded'), saved, '#1015 reload preserves the same update instant and label');
+  await page.click(link);
+  await page.waitFor(CM, 'reopen a persisted work before clearing it');
+  await page.eval(`${CM}.dispatch({changes:{from:0,to:${CM}.state.doc.length,insert:''}})`);
+  await page.waitFor("document.body.innerText.includes('Hãy nhập tiêu đề hoặc nội dung')", 'empty buffer is visibly unsaved');
+  check((await page.draft(id)).version === 2 && (await page.draft(id)).document.source === typed,
+    '#1189 clearing the buffer keeps the last server version intact');
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('#leave-editor[open]')", 'leaving an empty edit requires a decision');
+  await page.click('#leave-close');
+  await page.waitFor("!document.querySelector('#leave-editor[open]')", 'staying protects the local edit');
+  check(await page.eval(`${CM}.state.doc.length === 0`), '#1189 no server text silently replaces the empty buffer');
+  await page.click('.vk-editor-heading__back');
+  await page.click('#leave-discard');
+  await expectPrivate(title, 2, 'discard-empty');
   check(await page.eval(`(async () => {
     const reader = await fetch('/api/v1/works/${id}/reader');
     const deskHtml = await fetch('/desk').then(response => response.text());
@@ -139,7 +160,7 @@ const PLACEHOLDER_WORDS = ['Tiêu đề bài viết'];
 
 // #1008: an empty Markdown body shows how the first H1 names the work. The hint is CodeMirror's
 // aria-hidden placeholder: never source, never saved, never a title, and gone while composing.
-async function markdownPlaceholder(page, { check, id }) {
+async function markdownPlaceholder(page, { check }) {
   const fixture = await page.eval(`(() => {
     const hint = document.querySelector('${PLACEHOLDER}');
     const probe = document.createElement('span');
@@ -157,14 +178,6 @@ async function markdownPlaceholder(page, { check, id }) {
   check(fixture.text === '# Tiêu đề bài viết' && fixture.hidden === 'true' && fixture.shown && fixture.color === fixture.role &&
     fixture.font === fixture.reading && fixture.outsideEditable && fixture.empty,
   `#1008 AC-01 an empty Markdown body shows the H1 hint in on-surface-variant reading type outside the source ${JSON.stringify(fixture)}`);
-  const stored = await page.draft(id);
-  const snapshot = await write(page, `/api/v1/works/${id}/snapshots`, 'POST', {
-    command_key: 'placeholder-missing-h1', expected_draft_version: stored.version,
-    expected_metadata_version: (await page.eval(`fetch('/api/v1/drafts/${id}/tags').then(r => r.json())`)).version,
-  });
-  check(stored.document.source === '' && stored.title === '' && snapshot.status === 422 &&
-    snapshot.body.error?.issues?.some(issue => issue.field === 'title' && issue.code === 'missing_title'),
-  '#1008 AC-01 the visible hint is not stored and MISSING_H1 still refuses the submission');
   const { nodes } = await page.send('Accessibility.getFullAXTree');
   const box = nodes.find(node => node.role?.value === 'textbox' && node.name?.value === 'Nội dung bài viết');
   const reads = nodes.filter(node => !node.ignored && PLACEHOLDER_WORDS.some(word =>
@@ -254,7 +267,7 @@ async function write(page, path, method, body) {
 }
 
 async function openDraft(page, base, check, document) {
-  const created = await write(page, '/api/v1/drafts', 'POST', {});
+  const created = await write(page, '/api/v1/drafts', 'POST', {work_id: crypto.randomUUID(), document: {format: 'markdown',source: 'Bản mẫu'}});
   check(created.status === 201, `scratch ${document.format} fixture created through the API`);
   const id = created.body.work_id;
   const saved = await write(page, '/api/v1/drafts/' + id, 'PUT', { expected_version: 1, document });

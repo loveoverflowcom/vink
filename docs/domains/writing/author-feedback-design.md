@@ -17,13 +17,17 @@
 > thành công trả tác giả về Bàn viết. Dòng “link editor khi có draft” và “điểm chính vẫn là mở bản nháp” ở bên dưới là lịch sử.
 
 ```text
-Row #work — liên kết chính: tên, trạng thái, số liệu → Reader | /desk/:id/read | bản đã gửi
+Row #work — AuthorWorkRow (#1189)
+  Bản nháp → /desk/:id/read · biểu tượng có tên “Bản nháp”, thời gian, tên, trích đoạn thơ tối đa hai dòng
+  Đã đăng → Reader | /desk/:id/read | bản đã gửi · giữ phạm vi, trạng thái và số liệu
+  Bút sửa nhanh ở nháp là liên kết riêng, tooltip và tên truy cập “Sửa [tên bài]”
   Actions — Sửa (chỉ khi có nháp) · Xem kiểm duyệt (khi có ngữ cảnh; từ VDR-DESK-TABS@r1 là khiên chỉ icon theo tone, xem application-layout §5.5)
 Screen #draft-read — Xem bản nháp (#1171, CHOICE-01 = A)
-  Row #draft-read-bar — ← Bàn viết (BackLink) | [Sửa] (#draft-read-edit, Tonal, ≥44px)
+  Row #draft-read-bar — ← Bàn viết (BackLink) | [⋯] (#draft-read-actions, “Thao tác bản nháp”, ≥48px)
+    Menu — bút Sửa | thùng rác Xóa (màu cảnh báo) → xác nhận #delete-work-dialog
   Header #draft-read-header
-    H1 Display — tên, nhãn hoặc “Bản nháp mới”. Bỏ H1 riêng nếu tiêu đề nằm trong thân bài.
-    Meta #draft-read-meta — khóa · Chỉ mình tôi · Cập nhật <Timestamp tương đối như Bàn viết>
+    H1 Display — tên, nhãn hoặc “Bản nháp mới”. Đưa H1 mở đầu lên trước thời gian và giữ neo. H1 muộn giữ vị trí trong thân bài.
+    Meta #draft-read-meta — riêng tư (chỉ trình đọc màn hình) · Cập nhật <Timestamp tương đối như Bàn viết>
   Article #draft-read-content — chỉ đọc, không Thấm, Nhận xét, lượt xem hay ô nhập
     Nội dung Reader hoặc “Bản nháp chưa có nội dung.” (#draft-read-empty) khi thân rỗng
 Reader #reader-header (chủ bài, sau hydrate) — hàng tác giả: avatar · tên · @handle · thời gian | [⋯] (#reader-author-menu-trigger, đích ≥48px)
@@ -32,7 +36,8 @@ Reader #reader-header (chủ bài, sau hydrate) — hàng tác giả: avatar · 
 
 Không tự focus vùng viết khi xem. Trên thẻ Bàn viết, Sửa và Xem kiểm duyệt là mục Tab riêng, đích ≥48px.
 Trên Reader công khai, nút `⋯` nằm cuối hàng tác giả sau ngày giờ, mở bằng Enter/Space/↓, đóng bằng Esc và trả focus về nút; không chèn hàng trên tiêu đề.
-Khi xem nháp (`/desk/:id/read`), Tab đi từ Bàn viết đến Sửa rồi tới nội dung. Hàng trên cách tiêu đề 24px,
+Khi xem nháp (`/desk/:id/read`), Tab đi từ Bàn viết đến nút menu. Enter hoặc chạm mở, Escape hoặc chạm ngoài đóng. Khi hủy xóa hay thoát menu bằng Escape, focus về nút mở. Xác nhận kiểm lại tác phẩm, phiên bản và phạm vi, khóa gửi đúp. Thành công về Bản nháp, lỗi giữ thông báo trong hộp thoại.
+Ở 320px và chữ 200%, tên dài xuống dòng, giữ nút trong màn hình, dùng màu theo giao diện sáng/tối. Hàng trên cách tiêu đề 24px,
 tiêu đề cách trạng thái 8px, trạng thái cách nội dung 32px. Nếu tiêu đề nằm trong thân bài,
 trạng thái ở ngay dưới hàng trên. Cho phép trạng thái xuống dòng khi phóng to chữ.
 

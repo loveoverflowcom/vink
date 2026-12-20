@@ -348,6 +348,24 @@ where
         .await
     }
 
+    pub async fn delete_draft(
+        &self,
+        actor: Option<PrincipalId>,
+        work_id: WorkId,
+        command_key: &str,
+        expected_generation: i64,
+        version: crate::domain::draft::DraftVersion,
+    ) -> Result<AuthorWithdrawalOutcome, AuthorPublicationError> {
+        self.withdraw_author_publication(
+            actor,
+            work_id,
+            command_key,
+            expected_generation,
+            AuthorWithdrawal::DeleteDraft(version),
+        )
+        .await
+    }
+
     async fn withdraw_author_publication(
         &self,
         actor: Option<PrincipalId>,

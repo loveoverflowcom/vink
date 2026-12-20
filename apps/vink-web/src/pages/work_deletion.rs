@@ -13,6 +13,7 @@ struct Target {
     title: String,
     scope: String,
     trigger: String,
+    draft_version: Option<i64>,
 }
 
 #[derive(Clone)]
@@ -67,6 +68,14 @@ impl WorkDeletion {
     }
 
     pub(super) fn show(self, work: String, title: String, trigger: String) {
+        self.open_target(work, title, trigger, None);
+    }
+
+    pub(super) fn show_draft(self, work: String, title: String, trigger: String, version: i64) {
+        self.open_target(work, title, trigger, Some(version));
+    }
+
+    fn open_target(self, work: String, title: String, trigger: String, draft_version: Option<i64>) {
         let Some(scope) = self.session.profile_scope.get_untracked() else {
             return;
         };
@@ -78,10 +87,13 @@ impl WorkDeletion {
             title,
             scope,
             trigger,
+            draft_version,
         };
         let recovering = self.target.with_untracked(|previous| {
             previous.as_ref().is_some_and(|previous| {
-                previous.scope == target.scope && previous.work == target.work
+                previous.scope == target.scope
+                    && previous.work == target.work
+                    && previous.draft_version == target.draft_version
             })
         }) && self
             .phase
@@ -165,6 +177,12 @@ impl WorkDeletion {
                 }
                 self.phase.set(match result {
                     Ok(state)
+                        if state.work_id != target.work
+                            || (target.draft_version.is_some() && state.pointer.is_some()) =>
+                    {
+                        Phase::Unavailable("Bài viết đã thay đổi. Hãy tải lại Bàn viết.")
+                    }
+                    Ok(state)
                         if state.lifecycle == crate::contract::publication::Lifecycle::Active =>
                     {
                         Phase::Ready(state.generation)
@@ -191,6 +209,7 @@ impl WorkDeletion {
                         return;
                     };
                     SetPrivateRequest {
+                        draft_version: target.draft_version,
                         command_key: crate::endorsement_state::uuid_v4(bytes),
                         expected_generation,
                     }
@@ -219,6 +238,13 @@ impl WorkDeletion {
                     return;
                 }
                 self.phase.set(match result {
+                    Err(ApiError::GenerationConflict { .. } | ApiError::WorkUnavailable)
+                        if target.draft_version.is_some() =>
+                    {
+                        Phase::Unavailable(
+                            "Bản nháp đã thay đổi hoặc không còn khả dụng. Hãy tải lại Bàn viết.",
+                        )
+                    }
                     Err(ApiError::GenerationConflict { .. }) => Phase::ReadAgain(
                         "Trạng thái công khai đã thay đổi. Hãy kiểm tra rồi xác nhận lại.",
                     ),
@@ -266,10 +292,11 @@ pub(super) fn DeleteWorkDialog(
         <Dialog id="delete-work-dialog" open=deletion.open title="Xóa bài viết?" focus_title=true
             role=DialogRole::AlertDialog kind=DialogKind::Sheet on_dismiss=move |_| deletion.dismiss()
             context=Signal::derive(move || deletion.target.with(|t| {
-                t.as_ref().map(|target| format!(
-                    "Bản nháp và nội dung đang công khai của “{}” sẽ bị xóa. Bạn không thể hoàn tác.",
-                    target.title
-                )).unwrap_or_default()
+                t.as_ref().map(|target| if target.draft_version.is_some() {
+                    format!("Bạn sẽ xóa bản nháp “{}” và các bản đã gửi của bài này. Bạn không thể hoàn tác.", target.title)
+                } else {
+                    format!("Bản nháp và nội dung đang công khai của “{}” sẽ bị xóa. Bạn không thể hoàn tác.", target.title)
+                }).unwrap_or_default()
             }))
             actions=move || view! {
                 <Button variant=ButtonVariant::Tonal id="cancel-work-deletion"

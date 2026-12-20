@@ -9,8 +9,8 @@ use leptos::prelude::*;
 use leptos_meta::{Meta, Title};
 use leptos_router::hooks::use_params_map;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
-    PanelContent, PanelKind, ProblemKind, StatePanel, TypeRole,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize, Menu,
+    MenuItem, PanelContent, PanelKind, ProblemKind, StatePanel, TypeRole,
 };
 
 use crate::account::Session;
@@ -164,24 +164,59 @@ fn DraftBack() -> impl IntoView {
 fn DraftContent(draft: Draft) -> impl IntoView {
     let title = crate::draft_list::display_name(&draft.title, draft.label.as_deref());
     let edit_href = crate::routes::desk_draft_href(&draft.work_id);
-    let edit_label = format!("Sửa {title}");
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Action {
+        Edit,
+        Delete,
+    }
+    let navigation = use_context::<crate::navigation::NavigationGuard>();
+    let deletion =
+        super::work_deletion::WorkDeletion::new(Session::current(), "draft-read-actions-trigger");
+    let target = (draft.work_id.clone(), title.clone(), draft.version);
+    let items = Signal::stored(vec![
+        MenuItem::new("edit", "Sửa", Action::Edit).icon(IconName::Edit),
+        MenuItem::new("delete", "Xóa", Action::Delete)
+            .icon(IconName::DeleteOutline)
+            .danger(),
+    ]);
+    let on_select = Callback::new(move |action| match action {
+        Action::Edit => {
+            if let Some(nav) = navigation {
+                nav.go(&edit_href);
+            }
+        }
+        Action::Delete => deletion.show_draft(
+            target.0.clone(),
+            target.1.clone(),
+            "draft-read-actions-trigger".into(),
+            target.2,
+        ),
+    });
+    let on_deleted = Callback::new(move |_: String| {
+        if let Some(nav) = navigation {
+            nav.go(&crate::routes::desk_tab_href(
+                crate::author_works::DeskTab::Drafts,
+            ));
+            super::focus_recovery("desk-title");
+        }
+    });
     let empty = draft.document.source.trim().is_empty();
-    let (body, title_in_body) = super::submitted_revision::reading_body(&draft.document, &title);
+    let mut reading = crate::document::ReadingDocument::new(&draft.document);
+    let title_id = reading.take_leading_title();
+    let title_in_body = reading.title_in_body();
+    let body = reading.render(&title);
     view! {
         <div id="draft-read-bar">
             <DraftBack />
-            <a id="draft-read-edit" class=ButtonVariant::Tonal.classes() href=edit_href aria-label=edit_label>
-                <Icon name=IconName::Edit size=IconSize::Small />
-                <span class="vk-ui-button__label">"Sửa"</span>
-            </a>
+            <Menu id="draft-read-actions" label="Thao tác bản nháp" icon=IconName::MoreHoriz items on_select />
         </div>
         <header id="draft-read-header" class="vk-reader__header grid justify-items-start">
             {(!title_in_body).then(|| view! {
-                <Heading level=HeadingLevel::H1 role=TypeRole::Display>{title}</Heading>
+                <Heading level=HeadingLevel::H1 role=TypeRole::Display attr:id=title_id>{title}</Heading>
             })}
             <p id="draft-read-meta">
-                <span><Icon name=IconName::Lock size=IconSize::Small />"Chỉ mình tôi"</span>
-                <span><span aria-hidden="true">"· "</span>"Cập nhật "
+                <span class="vk-ui-visually-hidden">"Bản nháp riêng tư. "</span>
+                <span>"Cập nhật "
                     <vink_patterns::Timestamp instant=draft.updated_at mode=vink_patterns::TimeMode::Social context="Cập nhật" />
                 </span>
             </p>
@@ -193,6 +228,7 @@ fn DraftContent(draft: Draft) -> impl IntoView {
                 body
             }}
         </article>
+        <super::work_deletion::DeleteWorkDialog deletion on_deleted />
     }
 }
 
@@ -265,17 +301,20 @@ mod tests {
             ("", true, true),
             ("  \n", true, true),
             ("Một câu.", false, true),
-            ("# Mưa", false, false),
+            ("# Mưa", false, true),
             ("Mở đầu.\n\n# Mưa", false, false),
         ] {
             let mut draft = draft("w1");
             draft.document.source = source.into();
-            let html = Owner::new().with(|| view! { <DraftContent draft /> }.to_html());
+            let html = Owner::new().with(|| {
+                Session::provide();
+                view! { <DraftContent draft /> }.to_html()
+            });
             assert_eq!(html.contains("draft-read-empty"), empty, "{source:?}");
             let (header, _) = html.split_once("</header>").unwrap();
             assert_eq!(header.contains("<h1"), separate_heading, "{source:?}");
             assert!(header.contains("draft-read-meta"));
-            assert!(html.contains("Sửa Mưa"));
+            assert!(html.contains("Thao tác bản nháp"));
         }
     }
 

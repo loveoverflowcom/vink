@@ -232,7 +232,11 @@ async fn raw(pool: &PgPool, sql: &str) -> Result<(), String> {
 async fn the_database_alone_enforces_endorsement_structure(pool: PgPool) {
     let vink = setup(&pool).await;
     let root = public_comment(&vink, other(), None, "Gốc để ghi nhận").await;
-    let foreign = vink.create_draft(author()).await.unwrap().work_id.as_uuid();
+    let foreign = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id
+        .as_uuid();
     let (work, rev, actor, ghost, c) = (
         dev_seed::SAMPLE_WORK,
         R1,
@@ -671,7 +675,10 @@ async fn comment_endorsements_follow_visibility_scope_and_ignore_comments_close(
     .await;
 
     // Another work's public comment, addressed through the sample work's route.
-    let foreign_work = vink.create_draft(author()).await.unwrap().work_id;
+    let foreign_work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     sqlx::query(
         "INSERT INTO revisions (id, work_id, title, document, content_hash, created_by)
          SELECT $1, $2, title, document, md5('x') || md5('y'), created_by FROM revisions WHERE id = $3",

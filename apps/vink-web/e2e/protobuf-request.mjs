@@ -77,7 +77,7 @@ export const SCHEMAS = {
   // vink.product.notifications.v1.ReadCommandRequest
   readCommand: { 1: ['command_key', 'string'], 2: ['group_id', 'string'], 3: ['observed_group_version', 'int'] },
   // vink.product.writing.v1.CreateDraftRequest (#889)
-  createDraft: {},
+  createDraft: { 4: ['expected_author', 'string'], 2: ['work_id', 'string'], 3: ['document', { 1: ['format', 'string'], 2: ['source', 'string'] }] },
   // vink.product.writing.v1.SaveDraftRequest (#889)
   saveDraft: {
     1: ['expected_version', 'int'], 2: ['title', 'string'],

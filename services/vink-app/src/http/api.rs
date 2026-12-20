@@ -1,4 +1,3 @@
-use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, RawQuery, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -40,7 +39,9 @@ pub fn routes(state: AppState) -> Router<AppState> {
     let drafts = Router::new()
         .route(
             "/drafts",
-            get(list_drafts).merge(post(create_draft).layer(DefaultBodyLimit::max(4096))),
+            get(list_drafts).merge(post(create_draft).layer(DefaultBodyLimit::max(
+                super::contract::MAX_SAVE_DRAFT_BODY_BYTES,
+            ))),
         )
         .route("/author/works", get(list_author_works))
         .route(
@@ -453,39 +454,24 @@ async fn create_draft(
     request: Request,
 ) -> Result<(StatusCode, Wired<Draft>), ApiError> {
     let owner = actor.ok_or(ApiError::Unauthenticated)?;
-    let protobuf = super::wire::is_protobuf_request(request.headers())?;
-    if protobuf {
-        super::wire::parse_content_type(request.headers())?;
+    let body = wire_body(WireBody::<CreateDraftRequest>::from_request(request, &state).await)?;
+    if body
+        .expected_author
+        .as_deref()
+        .is_some_and(|id| PrincipalId::parse(id) != Some(owner))
+    {
+        return Err(ApiError::Forbidden);
     }
-    let bytes = Bytes::from_request(request, &state)
-        .await
-        .map_err(|rejection| ApiError::Validation {
-            field: "body",
-            message: rejection.body_text(),
+    let id = WorkId::parse(&body.work_id)
+        .filter(|id| !id.as_uuid().is_nil())
+        .ok_or_else(|| ApiError::Validation {
+            field: "work_id",
+            message: "expected UUID".into(),
         })?;
-    if protobuf {
-        // Prost would silently discard retired field 1. This command takes no input.
-        if !bytes.is_empty() {
-            return Err(ApiError::Validation {
-                field: "body",
-                message: "expected empty draft request".into(),
-            });
-        }
-    } else if !bytes.iter().all(u8::is_ascii_whitespace) {
-        // An empty Serde struct can also deserialize from []. Require the JSON object.
-        if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
-            return Err(ApiError::Validation {
-                field: "body",
-                message: "expected empty JSON object".into(),
-            });
-        }
-        let _: CreateDraftRequest =
-            serde_json::from_slice(&bytes).map_err(|err| ApiError::Validation {
-                field: "body",
-                message: err.to_string(),
-            })?;
-    }
-    let draft = state.vink.create_draft(Some(owner)).await?;
+    let draft = state
+        .vink
+        .create_draft(Some(owner), id, body.document)
+        .await?;
     Ok((StatusCode::CREATED, Wired(Draft::from(&draft))))
 }
 
@@ -598,6 +584,12 @@ async fn set_private(
 ) -> Result<Wired<SetPrivateResponse>, ApiError> {
     let work = work_id(&raw)?;
     let request = wire_body(body)?;
+    if request.draft_version.is_some() {
+        return Err(ApiError::Validation {
+            field: "draft_version",
+            message: "delete only".into(),
+        });
+    }
     let outcome = state
         .vink
         .set_private(
@@ -623,15 +615,33 @@ async fn delete_work(
     let actor = actor.ok_or(ApiError::Unauthenticated)?;
     let work = work_id(&raw)?;
     let request = wire_body(body)?;
-    let outcome = state
-        .vink
-        .delete_work(
-            Some(actor),
-            work,
-            &request.command_key,
-            request.expected_generation,
-        )
-        .await?;
+    let outcome = if let Some(raw) = request.draft_version {
+        let version =
+            crate::domain::draft::DraftVersion::new(raw).ok_or_else(|| ApiError::Validation {
+                field: "draft_version",
+                message: "expected positive version".into(),
+            })?;
+        state
+            .vink
+            .delete_draft(
+                Some(actor),
+                work,
+                &request.command_key,
+                request.expected_generation,
+                version,
+            )
+            .await?
+    } else {
+        state
+            .vink
+            .delete_work(
+                Some(actor),
+                work,
+                &request.command_key,
+                request.expected_generation,
+            )
+            .await?
+    };
     Ok(Wired(SetPrivateResponse {
         outcome: outcome.outcome.as_str(),
         generation: outcome.generation.get(),

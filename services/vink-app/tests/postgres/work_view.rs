@@ -669,7 +669,10 @@ async fn retention_skips_a_window_a_decision_holds(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn erasing_a_work_removes_only_its_view_rows(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let draft = vink.create_draft(author()).await.unwrap().work_id;
+    let draft = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     view(&vink, guest(), sample_work(), &event_at(t0()), t0())
         .await
         .unwrap();
@@ -763,7 +766,10 @@ async fn unknown_works_and_invalid_events_write_nothing(pool: PgPool) {
     view(&vink, guest(), sample_work(), &reused, t0())
         .await
         .unwrap();
-    let other_work = vink.create_draft(author()).await.unwrap().work_id;
+    let other_work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     let clash = view(&vink, guest(), other_work, &reused, t0())
         .await
         .unwrap();
@@ -778,7 +784,10 @@ async fn unknown_works_and_invalid_events_write_nothing(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn the_schema_refuses_rows_no_decision_produces(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let draft = vink.create_draft(author()).await.unwrap().work_id;
+    let draft = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     let author_view = view(
         &vink,
         member(dev_seed::SAMPLE_AUTHOR),

@@ -36,7 +36,7 @@ const DRAFT_CHANGES: &str = r#"CASE WHEN d.work_id IS NULL OR pr.id IS NULL THEN
 /// its first-publication history proves it was ever public (`exact`/`legacy`, or a withdrawal
 /// recorded without its time). Everything else that is active is “Bản nháp”. `unknown` with
 /// `incomplete_history` proves no public life, so it stays a draft.
-const PUBLIC_LINEAGE: &str = "(EXISTS (SELECT 1 FROM publications lp WHERE lp.work_id = w.id)
+pub(super) const PUBLIC_LINEAGE: &str = "(EXISTS (SELECT 1 FROM publications lp WHERE lp.work_id = w.id)
     OR EXISTS (SELECT 1 FROM work_publications lw WHERE lw.work_id = w.id
                AND lw.review_withdrawn_revision_id IS NOT NULL)
     OR EXISTS (SELECT 1 FROM work_first_publications lf WHERE lf.work_id = w.id

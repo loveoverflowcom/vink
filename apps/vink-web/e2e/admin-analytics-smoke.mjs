@@ -557,7 +557,7 @@ export async function adminAnalyticsPhase(page, { args, check, openPage, serving
 // Use the same Reader, first-page search and CAS draft writes for load and fault tests.
 async function productOperations(product, work) {
   const draft = await call(product, '/api/v1/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}) });
+    body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}) });
   assert.equal(draft.status, 201);
   let version = draft.body.version;
   const operations = {

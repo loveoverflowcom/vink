@@ -542,8 +542,7 @@ async fn library(pool: &PgPool) -> Library {
 
     // Unpublished: a private draft titled and tagged like a match.
     let vink = Vink::new(PgStore::new(pool.clone()));
-    let draft = vink
-        .create_draft(Some(PrincipalId::from_uuid(author)))
+    let draft = crate::create_test_draft(&vink, Some(PrincipalId::from_uuid(author)))
         .await
         .unwrap();
     vink.save_draft(
@@ -584,7 +583,7 @@ async fn library(pool: &PgPool) -> Library {
     // Through the production seam: draft tags [Gia đình] → capture → pointer; then the author
     // changes the draft to [Ký ức] privately.
     let other_actor = Some(PrincipalId::from_uuid(other));
-    let gia_pha = vink.create_draft(other_actor).await.unwrap();
+    let gia_pha = crate::create_test_draft(&vink, other_actor).await.unwrap();
     vink.save_work_tags(
         other_actor,
         SaveWorkTags {
@@ -1453,7 +1452,15 @@ async fn cards_carry_public_stats_of_the_current_revision_and_never_guess_views(
     let owner = dev_seed::SAMPLE_AUTHOR;
     let (counted, quiet) = (work(1), work(2));
     publish(&pool, counted, owner, "Có số", BASE, Meta::Untagged).await;
-    publish(&pool, quiet, owner, "Chưa có số", BASE + Duration::hours(1), Meta::Untagged).await;
+    publish(
+        &pool,
+        quiet,
+        owner,
+        "Chưa có số",
+        BASE + Duration::hours(1),
+        Meta::Untagged,
+    )
+    .await;
     let path = "/api/v1/works";
     let stats = |reply: &Value, id: Uuid| {
         reply["works"]
@@ -1467,34 +1474,50 @@ async fn cards_carry_public_stats_of_the_current_revision_and_never_guess_views(
 
     let before = get(&app, path, None).await.json();
     for id in [counted, quiet] {
-        assert_eq!(stats(&before, id), serde_json::json!({"tham": 0, "comments": 0}));
+        assert_eq!(
+            stats(&before, id),
+            serde_json::json!({"tham": 0, "comments": 0})
+        );
     }
 
-    let revision: Uuid = sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1")
-        .bind(counted)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let revision: Uuid =
+        sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1")
+            .bind(counted)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     sqlx::query("INSERT INTO work_endorsements(work_id,revision_id,actor_id,selected,version,accepted_order) VALUES($1,$2,$3,true,2,2)")
         .bind(counted).bind(revision).bind(dev_seed::OTHER_PRINCIPAL).execute(&pool).await.unwrap();
     let thread = Uuid::now_v7();
     sqlx::query("INSERT INTO discussion_threads(id,work_id,comments_open) VALUES($1,$2,true)")
-        .bind(thread).bind(counted).execute(&pool).await.unwrap();
+        .bind(thread)
+        .bind(counted)
+        .execute(&pool)
+        .await
+        .unwrap();
     for review in ["approved", "pending"] {
         let comment = Uuid::now_v7();
         sqlx::query("INSERT INTO comments(id,thread_id,kind,replied_to_reply,author_id,body,review,moderation_version,admission_policy,admission_reason) VALUES($1,$2,'root',false,$3,'comment fixture','pending',1,'premoderation.v1','policy_premoderation')")
             .bind(comment).bind(thread).bind(dev_seed::OTHER_PRINCIPAL).execute(&pool).await.unwrap();
         if review == "approved" {
             sqlx::query("UPDATE comments SET review='approved',moderation_version=2 WHERE id=$1")
-                .bind(comment).execute(&pool).await.unwrap();
+                .bind(comment)
+                .execute(&pool)
+                .await
+                .unwrap();
         }
     }
     // Counting started after both works were first public (their first publications are
     // recorded at insert time): the “tính từ” day is public, as a day in Asia/Ho_Chi_Minh.
     sqlx::query("INSERT INTO work_view_counting(started_at) VALUES(clock_timestamp())")
-        .execute(&pool).await.unwrap();
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO work_view_totals(work_id,views,updated_at) VALUES($1,12500,now())")
-        .bind(counted).execute(&pool).await.unwrap();
+        .bind(counted)
+        .execute(&pool)
+        .await
+        .unwrap();
     let since: String = sqlx::query_scalar(
         "SELECT to_char(started_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') FROM work_view_counting",
     )
@@ -1512,7 +1535,15 @@ async fn cards_carry_public_stats_of_the_current_revision_and_never_guess_views(
     );
 
     // A new public revision starts its own Thấm; comments and views stay with the work.
-    publish(&pool, counted, owner, "Bản mới", BASE + Duration::hours(2), Meta::Untagged).await;
+    publish(
+        &pool,
+        counted,
+        owner,
+        "Bản mới",
+        BASE + Duration::hours(2),
+        Meta::Untagged,
+    )
+    .await;
     let revised = get(&app, path, None).await.json();
     assert_eq!(
         stats(&revised, counted),

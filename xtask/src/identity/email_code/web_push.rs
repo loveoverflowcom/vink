@@ -494,7 +494,7 @@ impl Run<'_> {
             None,
         )?
         .expect("inbox count during provider outage", 200, "")?;
-        flow.call("POST", "/api/v1/drafts", Some(&a.cookie()), None)?
+        flow.call("POST", "/api/v1/drafts", Some(&a.cookie()), Some(r#"{"work_id":"41897898-1189-4497-a234-120000000001","document":{"format":"markdown","source":"Mưa"}}"#))?
             .expect("App mutation during provider outage", 201, "work_id")?;
         expect_status(
             "Notifications readiness during provider outage",
@@ -596,7 +596,7 @@ impl Run<'_> {
         if response.0 != 200 || int(&response.2, 2)? != 3 {
             return Err("opening the inbox gate also opened the old push epoch".into());
         }
-        flow.call("POST", "/api/v1/drafts", Some(&a_again.cookie()), None)?
+        flow.call("POST", "/api/v1/drafts", Some(&a_again.cookie()), Some(r#"{"work_id":"41897898-1189-4497-a234-120000000002","document":{"format":"markdown","source":"Mưa"}}"#))?
             .expect("App mutation with the push epoch fenced", 201, "work_id")?;
         let counts = sql(
             &notifications.admin_notifications,

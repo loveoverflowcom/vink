@@ -35,6 +35,30 @@ pub fn markdown_label(source: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A draft needs only one visible block, including a title alone. Never compare
+/// against a UI placeholder: the author may have written those same words.
+pub fn has_draft_text(source: &str) -> bool {
+    first_markdown_candidate(source).is_some()
+}
+
+#[test]
+fn draft_admission_uses_visible_text_from_either_part() {
+    for empty in [
+        "",
+        " \n\t",
+        "#",
+        " #  \n",
+        "# ###",
+        "\u{200b}",
+        "<!-- tên -->",
+    ] {
+        assert!(!has_draft_text(empty), "{empty:?}");
+    }
+    for valid in ["# Mưa", "Mưa", "#\n\nMưa", "# Tên\n\nThơ", "Bản nháp mới"] {
+        assert!(has_draft_text(valid), "{valid:?}");
+    }
+}
+
 /// Label of a literal (Mặc định) body: the same reading order, without any markup.
 pub fn literal_label(text: &str) -> String {
     let mut lines = text

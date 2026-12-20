@@ -112,6 +112,11 @@ pub struct RequestPublicReceipt {
 /// Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AudienceCommandRequest {
+    /// Draft-only deletion uses this pair instead of field 2 so older servers fail closed.
+    #[prost(int64, optional, tag = "3")]
+    pub draft_version: ::core::option::Option<i64>,
+    #[prost(int64, optional, tag = "4")]
+    pub draft_generation: ::core::option::Option<i64>,
     #[prost(string, optional, tag = "1")]
     pub command_key: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(int64, optional, tag = "2")]

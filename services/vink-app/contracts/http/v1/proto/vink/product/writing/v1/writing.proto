@@ -41,10 +41,14 @@ message Draft {
   optional string label = 6;
 }
 
-// POST /drafts always creates empty Markdown. Reject nonempty requests including legacy tag 1.
+// POST /drafts writes version 1 atomically. Retries keep the same UUID and source.
 message CreateDraftRequest {
   reserved 1;
   reserved "format";
+  string work_id = 2;
+  Document document = 3;
+  // Web binds its local buffer to the principal shown when writing began.
+  optional string expected_author = 4;
 }
 
 // PUT /drafts accepts only Markdown. The leading H1 owns the title. A supplied title is refused.

@@ -76,7 +76,10 @@ fn draft_reads_and_writes_match_the_provider() {
     let _: SavedDraft = twin("draft.save.response");
     let request: SaveDraftRequest = json("draft.save.request.json");
     encodes("draft.save.request.pb", &request);
-    encodes("draft.create.request.pb", &CreateDraftRequest {});
+    encodes(
+        "draft.create.request.pb",
+        &json::<CreateDraftRequest>("draft.create.request.json"),
+    );
     // NFC and NFD Vietnamese, blank lines and indentation survive byte for byte.
     let source = "Phố cũ mưa giăng,\n\n\n    Mưa\u{0300} rơi \u{1EF9} — e\u{0301}m.\n";
     encodes(

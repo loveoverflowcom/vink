@@ -224,9 +224,11 @@ export async function newDraft(page, base, title, body) {
   await page.goto(`${base}/desk`);
   await page.waitFor(`${HYDRATED} && ${q('#create-draft')}`, 'the desk');
   await page.click('#create-draft');
-  await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY} && document.querySelector('${PUBLICATION}')`, 'the editor with its publication region');
-  const work = await page.eval(`location.pathname.split('/').pop()`);
+  await page.waitFor(EDITOR_READY, 'local editor');
   await page.typeInBody('# ' + title + '\n\n' + body);
+  await page.waitFor(`location.pathname !== '/desk/new' && document.querySelector('${PUBLICATION}')`, 'publication region after first draft');
+  const work = await page.eval(`location.pathname.split('/').pop()`);
+
   return work;
 }
 
@@ -238,6 +240,10 @@ async function submissionStructure(author, base, check) {
     await author.goto(base + '/desk');
     await author.waitFor(HYDRATED + " && document.querySelector('#create-draft')", 'draft format');
     await author.click('#create-draft');
+    await author.waitFor(EDITOR_READY, 'local editor');
+    await author.typeInBody('Mưa');
+    await author.waitStatus('saved');
+    await author.eval("document.querySelector('.cm-content').cmTile.root.view.dispatch({changes:{from:0,to:3}})");
     await author.waitFor(EDITOR_READY + " && document.querySelector('#publication')?.dataset.phase === 'ready'", 'new editor and publication facts');
     const work = await author.eval("location.pathname.split('/').pop()");
     await openPanel(author);

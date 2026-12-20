@@ -585,7 +585,7 @@ async fn reports_work_actioned_links_the_exact_public_revision(pool: PgPool) {
     appoint(&pool, moderator).await;
     let vink = Vink::new(PgStore::new(pool.clone()));
     let owner = Some(PrincipalId::from_uuid(OWNER));
-    let draft = vink.create_draft(owner).await.unwrap();
+    let draft = crate::create_test_draft(&vink, owner).await.unwrap();
     vink.save_draft(
         owner,
         save(

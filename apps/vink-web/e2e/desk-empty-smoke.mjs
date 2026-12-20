@@ -570,14 +570,10 @@ async function sessionFence(page, {args,check,gate,settled}) {
     await gate.fulfill(old,200,{drafts:[{work_id:'99999999-9999-4999-8999-000000000258',title:'PRIVATE-OLD-REPLY',version:1,updated_at:'2026-11-16T00:00:00Z'}]}).catch(()=>{});
     await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
     check(await page.eval(`document.querySelector('[data-testid=draft-empty]') && !document.querySelector('#desk').textContent.includes('PRIVATE-OLD-REPLY') && document.querySelectorAll('#create-draft').length===1`), '#259 late old-session read cannot replace new-session first-use');
+    const count=gate.postCount;
     await page.click('#create-draft');
-    const post=await gate.next('posts'),count=gate.postCount;
-    principal='99999999-9999-4999-8999-000000000260';
-    await announce();
-    await gate.fulfill(await gate.next('gets'),200,{drafts:[]}); await settled();
-    await gate.fulfill(post,201,{work_id:'99999999-9999-4999-8999-000000000258',title:'',version:1,document:{format:'markdown',source:''},updated_at:'2026-11-16T00:00:00Z'});
-    await page.eval(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
-    check(gate.postCount===count && await page.eval(`location.pathname==='/desk' && document.querySelectorAll('#create-draft').length===1 && document.querySelector('#create-draft').getAttribute('aria-disabled')!=='true' && document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent==='Viết'`), '#259 late successful create from old session cannot navigate, retry POST or change new first-use state');
+    await page.waitFor("location.pathname==='/desk/new' && document.querySelector('.cm-content')", 'new editor');
+    check(gate.postCount===count, '#1189 a new session opens a local editor without a POST');
     if(error) throw error;
   } finally {
     await page.send('Fetch.disable');

@@ -190,7 +190,11 @@ pub struct Draft {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CreateDraftRequest {}
+pub struct CreateDraftRequest {
+    pub expected_author: Option<String>,
+    pub work_id: String,
+    pub document: DocumentData,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -787,6 +791,8 @@ pub struct RequestPublicResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetPrivateRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_version: Option<i64>,
     pub command_key: String,
     pub expected_generation: i64,
 }
@@ -2304,7 +2310,7 @@ mod tests {
                 .is_err()
         );
         assert!(serde_json::from_str::<CreateDraftRequest>(r#"{"format":"markdown"}"#).is_err());
-        assert!(serde_json::from_str::<CreateDraftRequest>(r#"{}"#).is_ok());
+        assert!(serde_json::from_str::<CreateDraftRequest>(r#"{}"#).is_err());
     }
 
     #[test]

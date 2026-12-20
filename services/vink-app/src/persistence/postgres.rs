@@ -154,30 +154,41 @@ impl DraftStore for PgStore {
         &self,
         owner: PrincipalId,
         work_id: WorkId,
-    ) -> Result<WorkingDraft, StoreError> {
-        let empty = Document::empty(DocumentFormat::Markdown);
+        content: &TitledDocument,
+    ) -> Result<Option<WorkingDraft>, StoreError> {
         let mut tx = self.pool.begin().await.map_err(classify)?;
         // Standing fence first: nothing else is locked and `works.owner_id` references the actor.
         require_active(&mut tx, owner).await?;
-        sqlx::query("INSERT INTO works (id, owner_id) VALUES ($1, $2)")
-            .bind(work_id.as_uuid())
-            .bind(owner.as_uuid())
-            .execute(&mut *tx)
-            .await
-            .map_err(classify)?;
+        let inserted = sqlx::query(
+            "INSERT INTO works (id, owner_id) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(work_id.as_uuid())
+        .bind(owner.as_uuid())
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+        if inserted.rows_affected() == 0 {
+            // A lost POST may already have committed. Never overwrite or revive that work.
+            tx.rollback().await.map_err(classify)?;
+            return Ok(self.load_draft(owner, work_id).await?.filter(|draft| {
+                draft.version == DraftVersion::FIRST && draft.content == *content
+            }));
+        }
         let row: DraftRow = sqlx::query_as(
             "INSERT INTO working_drafts (work_id, version, title, label, document)
-             VALUES ($1, $2, '', '', $3)
+             VALUES ($1, $2, $4, $5, $3)
              RETURNING work_id, version, title, document, updated_at",
         )
         .bind(work_id.as_uuid())
         .bind(DraftVersion::FIRST.get())
-        .bind(Json(empty.to_data()))
+        .bind(Json(content.document().to_data()))
+        .bind(content.title().as_str())
+        .bind(content.label().as_str())
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
         tx.commit().await.map_err(classify)?;
-        row.try_into()
+        row.try_into().map(Some)
     }
 
     async fn load_draft(

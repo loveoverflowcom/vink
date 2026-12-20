@@ -1,7 +1,7 @@
 //! Presentation rules for private drafts and draft creation; no authority or manuscript reads.
 //! The author's work list and its paging live in `crate::author_works`.
 
-use crate::contract::{ApiError, DraftCard};
+use crate::contract::DraftCard;
 pub use crate::search::search_key;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -58,53 +58,6 @@ pub const UNTITLED_DRAFT: &str = "Bản nháp mới";
 
 pub use vink_intl::updated_at_label;
 
-/// A failed non-idempotent POST must not turn into an automatic replay. Even 503/500 can
-/// follow an uncertain transaction commit. Only explicit pre-write rejections are certain.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum CreateState {
-    #[default]
-    Ready,
-    Pending,
-    Rejected(ApiError),
-    Uncertain,
-    Reconciled,
-}
-
-impl CreateState {
-    pub fn can_begin(&self) -> bool {
-        matches!(
-            self,
-            Self::Ready | Self::Rejected(ApiError::Invalid { .. }) | Self::Reconciled
-        )
-    }
-
-    pub fn begin(&mut self) -> bool {
-        if !self.can_begin() {
-            return false;
-        }
-        *self = Self::Pending;
-        true
-    }
-
-    pub fn failed(&mut self, error: ApiError) {
-        *self = match error {
-            ApiError::Unauthenticated | ApiError::Forbidden | ApiError::Invalid { .. } => {
-                Self::Rejected(error)
-            }
-            _ => Self::Uncertain,
-        };
-    }
-
-    /// A successful GET permits a deliberate extra create; it cannot prove which POST wrote.
-    pub fn reconciled(&mut self) {
-        match self {
-            Self::Uncertain => *self = Self::Reconciled,
-            Self::Rejected(ApiError::Unauthenticated | ApiError::Forbidden) => *self = Self::Ready,
-            _ => {}
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,42 +110,5 @@ mod tests {
             visible_drafts(&drafts, "", DraftSort::Title)[0].work_id,
             "c"
         );
-    }
-
-    #[test]
-    fn uncertain_create_needs_reconciliation_and_a_new_intent() {
-        for error in [
-            ApiError::Network,
-            ApiError::Unavailable,
-            ApiError::Unexpected { status: 201 },
-            ApiError::Unexpected { status: 500 },
-        ] {
-            let mut state = CreateState::Ready;
-            assert!(state.begin());
-            assert!(!state.begin());
-            state.failed(error);
-            assert_eq!(state, CreateState::Uncertain);
-            assert!(!state.begin());
-            state.reconciled();
-            assert_eq!(state, CreateState::Reconciled);
-            assert!(state.begin());
-        }
-    }
-
-    #[test]
-    fn explicit_pre_write_rejections_remain_distinct() {
-        for error in [
-            ApiError::Unauthenticated,
-            ApiError::Forbidden,
-            ApiError::Invalid { field: None },
-        ] {
-            let mut state = CreateState::Pending;
-            state.failed(error.clone());
-            assert_eq!(state, CreateState::Rejected(error));
-            let invalid = matches!(state, CreateState::Rejected(ApiError::Invalid { .. }));
-            assert_eq!(state.can_begin(), invalid);
-            state.reconciled();
-            assert!(state.can_begin());
-        }
     }
 }

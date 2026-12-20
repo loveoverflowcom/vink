@@ -10,7 +10,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   console.log('private draft pagination: real corpus, bounded pages, search and delayed intents:');
   const corpus = [];
   for (let i = 0; i < 250; i++) {
-    const created = await fetch(args.base + '/api/v1/drafts', { method: 'POST', headers: { Origin: args.base } });
+    const created = await fetch(args.base + '/api/v1/drafts', { method: 'POST', headers: { Origin: args.base, 'Content-Type': 'application/json' }, body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}) });
     if (created.status !== 201) throw new Error('paging corpus create: ' + created.status);
     const draft = await created.json();
     const title = i === 0 ? '[Paging201] ĐƯỜNG   VỀ xa' : `[Paging201] Trang ${String(i).padStart(3, '0')}`;

@@ -544,7 +544,7 @@ pub const PRODUCT_DRAFTS_CREATE_DRAFT: OperationMeta = OperationMeta {
     proto_request: Some("vink.product.writing.v1.CreateDraftRequest"),
     proto_response: "vink.product.writing.v1.Draft",
     proto_error: "vink.product.common.v1.ErrorEnvelope",
-    max_request_bytes: Some(4096),
+    max_request_bytes: Some(8388608),
     cacheable: false,
 };
 

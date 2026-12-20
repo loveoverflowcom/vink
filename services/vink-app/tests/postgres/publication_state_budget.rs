@@ -23,7 +23,10 @@ async fn publication_state_budget(pool: PgPool) {
         let document = Document::parse(corpus::corpus(shape, size))
             .unwrap()
             .to_data();
-        let work = vink.create_draft(author()).await.unwrap().work_id;
+        let work = crate::create_test_draft(&vink, author())
+            .await
+            .unwrap()
+            .work_id;
         let mut version = 1;
         for n in 1..=limit {
             let title = format!("[Mẫu #230] {shape} {size} {n:04}");

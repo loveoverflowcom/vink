@@ -81,6 +81,9 @@ message RequestPublicReceipt {
 
 // Request of `POST …/publication/set-private` and `POST /api/v1/works/{work_id}/delete`.
 message AudienceCommandRequest {
+  // Draft-only deletion uses this pair instead of field 2 so older servers fail closed.
+  optional int64 draft_version = 3;
+  optional int64 draft_generation = 4;
   optional string command_key = 1;
   optional int64 expected_generation = 2;
 }

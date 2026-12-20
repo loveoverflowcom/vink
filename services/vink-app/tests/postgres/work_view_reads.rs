@@ -205,7 +205,10 @@ async fn author_reads_the_states_the_write_path_produces(pool: PgPool) {
     let vink = seeded(&pool).await;
     let app = app(&pool).await;
     let w = sample_work();
-    let n = vink.create_draft(author()).await.unwrap().work_id;
+    let n = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
 
     // Nothing decided yet on this installation: no number at all (VIEW-09), and a draft never
     // public says so (L-01).
@@ -433,7 +436,10 @@ async fn only_the_owner_reads_private_views_and_only_public_cards_show_the_total
             .is_none_or(|day| day.as_str().is_some_and(|day| day.len() == 10)),
         "only the day is public: {list}"
     );
-    assert!(!list.contains("\"state\""), "no private view state on a public card: {list}");
+    assert!(
+        !list.contains("\"state\""),
+        "no private view state on a public card: {list}"
+    );
     for path in [reader.as_str(), publication.as_str()] {
         for actor in [None, Some(dev_seed::SAMPLE_AUTHOR)] {
             let (status, _, body) = get(&app, path, actor, &[]).await;
@@ -505,7 +511,10 @@ async fn a_views_failure_is_independent_of_the_rest_of_the_row(pool: PgPool) {
     let vink = seeded(&pool).await;
     let app = app(&pool).await;
     let w = sample_work();
-    let n = vink.create_draft(author()).await.unwrap().work_id;
+    let n = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     count_one(&vink, w).await;
     let rename = |from: &'static str, to: &'static str| {
         let pool = pool.clone();

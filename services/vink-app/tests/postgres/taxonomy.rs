@@ -871,7 +871,10 @@ async fn catalog_refusals_and_suspension_write_nothing(pool: PgPool) {
     assert_eq!(kept.version.get(), 3);
     let view = vink.work_tags(author(), sample_work()).await.unwrap();
     assert!(!view.shown[1].status().is_active());
-    let other_work = vink.create_draft(author()).await.unwrap().work_id;
+    let other_work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     assert_eq!(
         vink.save_work_tags(
             author(),

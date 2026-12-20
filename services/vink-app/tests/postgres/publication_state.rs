@@ -189,7 +189,10 @@ async fn state_is_not_a_body_integrity_or_publication_capability(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn state_rejects_job_digest_and_database_rejects_cross_work_bindings(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(
         author(),
         save(work, 1, "Bản mới", doc(&[&["Giữ đúng bản"]])),
@@ -324,7 +327,10 @@ async fn state_observes_stale_policy_and_private_fences_late_approval(pool: PgPo
     use vink_app::domain::publication::Moderation;
     use vink_app::persistence::evaluation::{JobOutcome, claim_job, finish_job};
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(
         author(),
         save(work, 1, "Theo policy", doc(&[&["Bản cần kiểm lại"]])),
@@ -427,7 +433,10 @@ async fn state_keeps_distinct_metadata_bindings_when_only_tags_change(pool: PgPo
     .await
     .unwrap();
 
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(
         author(),
         save(work, 1, "Cùng nội dung", doc(&[&["Chỉ đổi metadata"]])),

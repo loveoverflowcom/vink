@@ -177,7 +177,7 @@ fn long_document_sample_rejects_change_labeled_as_noop() {
 async fn long_document_samples_are_independent_durable_transitions(pool: PgPool) {
     let vink = seeded(&pool).await;
     for shape in ["poem_tabs", "tiny_blocks"] {
-        let draft = vink.create_draft(author()).await.unwrap();
+        let draft = crate::create_test_draft(&vink, author()).await.unwrap();
         let baseline = Document::parse(markdown_corpus(shape, 30_000))
             .unwrap()
             .to_data();
@@ -506,7 +506,7 @@ async fn long_document_budget(pool: PgPool) {
             let doc = Document::parse(raw.clone()).unwrap().to_data();
             let title = format!("[Mẫu #229] {name}");
             let pure = pure_measurements(&raw);
-            let draft = vink.create_draft(author()).await.unwrap();
+            let draft = crate::create_test_draft(&vink, author()).await.unwrap();
             let work = draft.work_id;
             let wal = wal_position(&pool).await;
             let start = Instant::now();
@@ -746,7 +746,7 @@ async fn draft_http_budget_browser(pool: PgPool) {
         let document = Document::parse(markdown_corpus(shape, size - 64))
             .unwrap()
             .to_data();
-        let draft = vink.create_draft(author()).await.unwrap();
+        let draft = crate::create_test_draft(&vink, author()).await.unwrap();
         let title = format!("[Mẫu #273] {shape}");
         let input = save(draft.work_id, 1, &title, document);
         let document = input.document.clone();
@@ -825,7 +825,10 @@ async fn reader_long_document_budget(pool: PgPool) {
 
     let mut fixtures = Vec::new();
     for (idx, (category, name, title, raw)) in specs.into_iter().enumerate() {
-        let work = vink.create_draft(author()).await.unwrap().work_id;
+        let work = crate::create_test_draft(&vink, author())
+            .await
+            .unwrap()
+            .work_id;
         let header = if raw.format == "markdown" { "" } else { &title };
         let save_input = save(work, 1, header, raw);
         let doc = save_input.document.clone();

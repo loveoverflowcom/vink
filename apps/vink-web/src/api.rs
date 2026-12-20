@@ -1138,8 +1138,16 @@ mod private_draft_paths {
 }
 
 #[cfg(feature = "browser")]
-pub async fn create_draft() -> Result<Draft, ApiError> {
-    let body = crate::contract::CreateDraftRequest {};
+pub async fn create_draft(
+    work_id: String,
+    expected_author: String,
+    document: crate::contract::DocumentDto,
+) -> Result<Draft, ApiError> {
+    let body = crate::contract::CreateDraftRequest {
+        work_id,
+        expected_author: Some(expected_author),
+        document,
+    };
     product_send(
         &crate::contract::proto::operations::PRODUCT_DRAFTS_CREATE_DRAFT,
         "/api/v1/drafts",

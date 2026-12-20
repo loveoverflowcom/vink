@@ -10,8 +10,10 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
   await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft')`, 'Paper First desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'Paper First editor');
+  await page.typeInBody('Bản thử');
+  await page.waitFor("location.pathname !== '/desk/new'", 'persisted work for the subsequent GET probes');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
-  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa bài viết' && document.title==='Chỉnh sửa bài viết — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href')==='/desk'`;
+  const context = `document.querySelectorAll('.vk-desk--editor h1').length===1 && document.querySelector('#editor-heading').textContent==='Chỉnh sửa bài viết' && document.title==='Chỉnh sửa bài viết — Bàn viết — Vink' && document.querySelector('.vk-editor-heading__back').getAttribute('href').split('?')[0]==='/desk'`;
   check(await page.eval(context), '#894 WorkId has its functional heading immediately after creation');
   let heldRead;
   const hold = event => {
@@ -47,6 +49,7 @@ export async function editorPaperFirst(page, { args, check, editorTarget, fitsEd
     '#575 opening a missing draft never mounts the editor');
   await page.goto(`${args.base}/desk/${workId}`);
   await page.waitFor(ready,'editor after load/no-JS probes');
+  await page.eval(`${view}.dispatch({changes:{from:0,to:${view}.state.doc.length}})`);
   await writingFocus(page, { check, setEditorScene, shift, format: 'markdown' });
   await page.typeInBody('# ' + title + '\n\n' + poem);
   await page.click('#save'); await page.waitStatus('saved');

@@ -53,7 +53,7 @@ async function createPrivateDraft(page, call, fixture) {
   const created = await call(page, '/api/v1/drafts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
+    body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}),
   });
   strictEqual(created.status, 201, `${fixture.id} draft created through App`);
   const id = created.body.work_id;

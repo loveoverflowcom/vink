@@ -190,7 +190,7 @@ async fn owner_reads_each_submitted_revision_exactly_and_nothing_else(pool: PgPo
     let (status, cache, _) = read(&app, None, &revision_path(work, r1)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(cache.as_deref(), Some("no-store"));
-    let (status, body) = author_post(&app, "/api/v1/drafts", json!({})).await;
+    let (status, body) = author_post(&app, "/api/v1/drafts", crate::create_input("Mưa")).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let other_work = json(&body)["work_id"].as_str().unwrap().to_string();
     let title = r1_view["title"].as_str().unwrap();
@@ -258,7 +258,7 @@ async fn a_markdown_revision_reads_through_the_stored_content_reader(pool: PgPoo
     // its first H1, kept as submitted while the draft moves on.
     let vink = seeded(&pool).await;
     let app = app_router(&pool);
-    let (status, body) = author_post(&app, "/api/v1/drafts", json!({})).await;
+    let (status, body) = author_post(&app, "/api/v1/drafts", crate::create_input("Mưa")).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let work = WorkId::parse(json(&body)["work_id"].as_str().unwrap()).unwrap();
     let text = "# Mưa trên *Việt* phố\n\nKhổ một,\ndòng hai.\n\n\nKhổ hai.\n";
