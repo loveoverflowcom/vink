@@ -1,5 +1,7 @@
 package vink.ui.preview
 
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -85,8 +87,10 @@ class FontTest {
         println(diagnostics.joinToString("\n"))
     }
 
+    // Initialize Compose text here even if this is the first test in a fresh JVM.
+    @OptIn(ExperimentalTestApi::class)
     @Test
-    fun composeMeasuresWithTheLoadedFacesAtBothWeights() {
+    fun composeMeasuresWithTheLoadedFacesAtBothWeights() = runComposeUiTest {
         val loaded = PreviewFonts.load()
         assertEquals(expectedDesktopFontFiles, loaded.loaded.sorted(), loaded.status)
         val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr)

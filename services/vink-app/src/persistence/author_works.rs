@@ -184,7 +184,7 @@ SELECT w.id AS work_id, t.views, f.provenance, f.first_published_at, c.started_a
   LEFT JOIN work_view_counting c ON true
 "#;
 
-type ViewRow = (
+pub(super) type ViewRow = (
     Uuid,
     Option<i64>,
     Option<String>,
@@ -194,7 +194,7 @@ type ViewRow = (
 
 /// The read rule's facts from one row, or `None` when the stored history is not one the schema
 /// allows (the work's number is then unavailable, never guessed).
-fn view_count(
+pub(super) fn view_count(
     (_, total, provenance, first_published_at, started_at): &ViewRow,
 ) -> Option<ViewCount> {
     let first_public = match (provenance.as_deref(), first_published_at) {

@@ -1442,3 +1442,90 @@ async fn protobuf_discovery_preserves_order_etag_vary_and_withdraw_visibility(po
     assert_eq!(h_auth[header::VARY], "Accept");
     let _authors = discovery_pb::AuthorPage::decode(b_auth.as_slice()).unwrap();
 }
+
+/// DISC-CARD-01 (VDR-WORK-VIEWS@r5/@r6): a card carries Thấm of the current public revision,
+/// public comments of the work and, once counting started, its views with the public “tính từ”
+/// day; never a views “0” before counting, and a failed numbers read keeps the cards without
+/// numbers rather than with zeros.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn cards_carry_public_stats_of_the_current_revision_and_never_guess_views(pool: PgPool) {
+    let app = setup(&pool).await;
+    let owner = dev_seed::SAMPLE_AUTHOR;
+    let (counted, quiet) = (work(1), work(2));
+    publish(&pool, counted, owner, "Có số", BASE, Meta::Untagged).await;
+    publish(&pool, quiet, owner, "Chưa có số", BASE + Duration::hours(1), Meta::Untagged).await;
+    let path = "/api/v1/works";
+    let stats = |reply: &Value, id: Uuid| {
+        reply["works"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|card| card["work_id"] == id.to_string())
+            .unwrap_or_else(|| panic!("{id} listed: {reply}"))["stats"]
+            .clone()
+    };
+
+    let before = get(&app, path, None).await.json();
+    for id in [counted, quiet] {
+        assert_eq!(stats(&before, id), serde_json::json!({"tham": 0, "comments": 0}));
+    }
+
+    let revision: Uuid = sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1")
+        .bind(counted)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO work_endorsements(work_id,revision_id,actor_id,selected,version,accepted_order) VALUES($1,$2,$3,true,2,2)")
+        .bind(counted).bind(revision).bind(dev_seed::OTHER_PRINCIPAL).execute(&pool).await.unwrap();
+    let thread = Uuid::now_v7();
+    sqlx::query("INSERT INTO discussion_threads(id,work_id,comments_open) VALUES($1,$2,true)")
+        .bind(thread).bind(counted).execute(&pool).await.unwrap();
+    for review in ["approved", "pending"] {
+        let comment = Uuid::now_v7();
+        sqlx::query("INSERT INTO comments(id,thread_id,kind,replied_to_reply,author_id,body,review,moderation_version,admission_policy,admission_reason) VALUES($1,$2,'root',false,$3,'comment fixture','pending',1,'premoderation.v1','policy_premoderation')")
+            .bind(comment).bind(thread).bind(dev_seed::OTHER_PRINCIPAL).execute(&pool).await.unwrap();
+        if review == "approved" {
+            sqlx::query("UPDATE comments SET review='approved',moderation_version=2 WHERE id=$1")
+                .bind(comment).execute(&pool).await.unwrap();
+        }
+    }
+    // Counting started after both works were first public (their first publications are
+    // recorded at insert time): the “tính từ” day is public, as a day in Asia/Ho_Chi_Minh.
+    sqlx::query("INSERT INTO work_view_counting(started_at) VALUES(clock_timestamp())")
+        .execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO work_view_totals(work_id,views,updated_at) VALUES($1,12500,now())")
+        .bind(counted).execute(&pool).await.unwrap();
+    let since: String = sqlx::query_scalar(
+        "SELECT to_char(started_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') FROM work_view_counting",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let after = get(&app, path, None).await.json();
+    assert_eq!(
+        stats(&after, counted),
+        serde_json::json!({"tham": 1, "comments": 1, "views": {"count": 12500, "counted_since": since}})
+    );
+    assert_eq!(
+        stats(&after, quiet),
+        serde_json::json!({"tham": 0, "comments": 0, "views": {"count": 0, "counted_since": since}})
+    );
+
+    // A new public revision starts its own Thấm; comments and views stay with the work.
+    publish(&pool, counted, owner, "Bản mới", BASE + Duration::hours(2), Meta::Untagged).await;
+    let revised = get(&app, path, None).await.json();
+    assert_eq!(
+        stats(&revised, counted),
+        serde_json::json!({"tham": 0, "comments": 1, "views": {"count": 12500, "counted_since": since}})
+    );
+
+    sqlx::query("ALTER TABLE work_endorsements RENAME TO unavailable_work_endorsements")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let degraded = get(&app, path, None).await;
+    assert_eq!(degraded.ids().len(), 2);
+    for id in [counted, quiet] {
+        assert!(stats(&degraded.json(), id).is_null());
+    }
+}

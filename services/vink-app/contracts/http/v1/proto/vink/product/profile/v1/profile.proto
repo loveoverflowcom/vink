@@ -100,6 +100,7 @@ message ProfileWork {
   optional string excerpt = 3;
   optional string first_published_at_rfc3339 = 4;
   repeated vink.product.common.v1.PublicTag tags = 5;
+  optional vink.product.common.v1.PublicWorkStats stats = 6;
 }
 
 // One page of an author's public works.

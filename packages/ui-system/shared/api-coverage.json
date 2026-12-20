@@ -395,6 +395,12 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/patterns/leptos/src/lib.rs",
+      "symbol": "PublicWorkStats",
+      "entry": "screen.explore"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/patterns/leptos/src/lib.rs",
       "symbol": "EditorToolbar",
       "entry": "screen.editor"
     },
@@ -1184,7 +1190,7 @@
       {
         "owner": "packages/ui-system/patterns/leptos/src/lib.rs",
         "reason": "Kiểu và trạng thái con của component dùng chung giữa các host.",
-        "families": ".vk-action-pair .vk-action-pair__placeholder .vk-author-work .vk-discussion-reply-lane .vk-endorsement .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-save"
+        "families": ".vk-action-pair .vk-action-pair__placeholder .vk-author-work .vk-discussion-reply-lane .vk-endorsement .vk-feedback-composer__compact .vk-feedback-composer__footer .vk-save .vk-work-stats"
       },
       {
         "owner": "packages/ui-system/patterns/leptos/src/tags.rs",

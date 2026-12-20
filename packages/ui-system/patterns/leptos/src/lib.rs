@@ -2,7 +2,7 @@
 #![recursion_limit = "256"]
 
 use leptos::prelude::*;
-use vink_intl::format_vi_count;
+use vink_intl::{format_vi_compact, format_vi_count};
 use vink_ui::*;
 
 pub mod writing_history;
@@ -393,8 +393,8 @@ impl AuthorWorkViews {
     }
 }
 
-const AUTHOR_WORK_LINK_CLASS: &str = "vk-draft-row__link grid items-center min-w-0 py-vk-3 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
-const AUTHOR_WORK_STATIC_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0 py-vk-3 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
+const AUTHOR_WORK_LINK_CLASS: &str = "vk-draft-row__link grid items-center min-w-0 py-vk-4 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
+const AUTHOR_WORK_STATIC_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0 py-vk-4 [padding-inline:calc(var(--vk-space-4)_+_var(--vk-space-1))]";
 const AUTHOR_WORK_TEXT_CLASS: &str = "vk-draft-row__text grid gap-vk-1 min-w-0";
 const AUTHOR_WORK_CONTEXT_CLASS: &str = "vk-author-work__context m-0 wrap-anywhere";
 
@@ -406,7 +406,7 @@ fn AuthorWorkCount(name: &'static str, icon: IconName, count: Option<i64>) -> im
         |n| format!("{n} {name}"),
     );
     view! {
-        <span class="vk-author-work__count inline-flex items-center [gap:6px] wrap-anywhere [max-inline-size:100%]" title=title>
+        <span class="vk-author-work__count inline-flex items-center [gap:8px] wrap-anywhere [max-inline-size:100%]" title=title>
             <Icon name=icon />
             {match formatted {
                 Some(n) => view! { <span>{n}<span class="vk-ui-visually-hidden">" " {name}</span></span> }.into_any(),
@@ -436,7 +436,7 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
                     data-views-state="counted"
                     title=title
                 >
-                    <span class="vk-author-work__views-value inline-flex items-center [gap:6px] [max-inline-size:100%]">
+                    <span class="vk-author-work__views-value inline-flex items-center [gap:8px] [max-inline-size:100%]">
                         <Icon name=IconName::VisibilityOutline />
                         <span class="wrap-anywhere whitespace-normal">
                             {formatted}
@@ -458,7 +458,7 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
             };
             view! {
                 <span
-                    class="vk-author-work__count vk-author-work__views inline-flex items-center [gap:6px] [max-inline-size:100%]"
+                    class="vk-author-work__count vk-author-work__views inline-flex items-center [gap:8px] [max-inline-size:100%]"
                     class:vk-author-work__views--historical=historical
                     class:vk-author-work__views--off=state == "unavailable"
                     data-testid="author-work-views"
@@ -472,6 +472,64 @@ fn AuthorWorkViewsMetric(views: AuthorWorkViews, historical: bool) -> impl IntoV
             .into_any()
         }
         AuthorWorkViews::NeverPublic => ().into_any(),
+    }
+}
+
+/// One number of a public card (VIEW-07, `VDR-WORK-VIEWS@r6`): the short form beside the icon,
+/// the full number and the metric's name in the tooltip and the accessible name. A confirmed zero
+/// keeps only the icon and reads “Chưa có …”; “tính từ” joins both texts when the total starts
+/// after the work was first public.
+#[component]
+fn PublicWorkStat(
+    name: &'static str,
+    zero: &'static str,
+    icon: IconName,
+    count: i64,
+    #[prop(optional)] since: Option<String>,
+) -> impl IntoView {
+    let tail = since.map(|day| format!(", tính từ {day}")).unwrap_or_default();
+    let count = count.max(0);
+    let (shown, full) = if count == 0 {
+        (None, format!("{zero}{tail}"))
+    } else {
+        (
+            Some(format_vi_compact(count.unsigned_abs())),
+            format!("{} {name}{tail}", format_vi_count(count)),
+        )
+    };
+    let title = full.clone();
+    let zero = shown.is_none().then_some("true");
+    view! {
+        <span class="vk-work-stat inline-flex items-center" title=title data-zero=zero>
+            <Icon name=icon />
+            {shown.map(|n| view! { <span aria-hidden="true">{n}</span> })}
+            <span class="vk-ui-visually-hidden">{full}</span>
+        </span>
+    }
+}
+
+/// Thấm → Nhận xét → Lượt xem on a public card (DISC-CARD-01): Khám phá, Đang theo dõi and the
+/// profile list. `views` is `None` before counting started, so no “0” stands for a missing
+/// number; `since` is the display day (dd/mm/yyyy) of the counting start, when it applies.
+#[component]
+pub fn PublicWorkStats(
+    tham: i64,
+    comments: i64,
+    #[prop(optional)] views: Option<(i64, Option<String>)>,
+) -> impl IntoView {
+    view! {
+        <p class="vk-work-stats flex flex-wrap items-center" data-testid="public-work-stats">
+            <PublicWorkStat name="Thấm" zero="Chưa có Thấm" icon=IconName::PenFlight count=tham />
+            <PublicWorkStat name="nhận xét" zero="Chưa có nhận xét" icon=IconName::ChatBubbleOutline count=comments />
+            {views.map(|(count, since)| match since {
+                Some(since) => view! {
+                    <PublicWorkStat name="lượt xem" zero="Chưa có lượt xem" icon=IconName::VisibilityOutline count since />
+                }.into_any(),
+                None => view! {
+                    <PublicWorkStat name="lượt xem" zero="Chưa có lượt xem" icon=IconName::VisibilityOutline count />
+                }.into_any(),
+            })}
+        </p>
     }
 }
 
@@ -492,6 +550,13 @@ pub fn AuthorWorkRow(
             <div class=text_class>
                 <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
                     {move || work.get().status.into_iter().map(|label| {
+                        // The “Đã đăng” tab already says it: a live public work shows no chip and
+                        // keeps the words for assistive technology only.
+                        if label.tone == AuthorWorkLabelTone::Ok {
+                            return view! {
+                                <span class="vk-ui-visually-hidden" data-tone=label.tone.id()>{label.detail}</span>
+                            }.into_any();
+                        }
                         let class = format!(
                             "vk-author-work__label inline-flex items-center gap-vk-1 [max-inline-size:100%] {}",
                             label.tone.classes()
@@ -502,7 +567,7 @@ pub fn AuthorWorkRow(
                                 <span aria-hidden="true">{label.short}</span>
                                 <span class="vk-ui-visually-hidden">{label.detail}</span>
                             </span>
-                        }
+                        }.into_any()
                     }).collect_view()}
                     <span class="vk-author-work__time">"Cập nhật " {move || view! { <Timestamp instant=work.get().updated_at /> }}</span>
                 </div>
@@ -526,7 +591,7 @@ pub fn AuthorWorkRow(
                             let public = current.public.clone();
                             let views = current.views.clone();
                             view! {
-                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:20px] m-0 wrap-anywhere"
+                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:24px] wrap-anywhere"
                                     class:vk-author-work__metrics--zero=zero data-testid="author-work-metrics">
                                     {public.map(|p| view! {
                                         <AuthorWorkCount name="Thấm" icon=IconName::PenFlight count=p.tham />

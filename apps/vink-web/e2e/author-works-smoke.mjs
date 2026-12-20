@@ -214,9 +214,11 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
         tham.querySelector('[data-icon=pen-flight]').getBoundingClientRect().width===22 &&
         comments.querySelector('[data-icon=chat-bubble-outline]').getBoundingClientRect().width===20 &&
         views.querySelector('[data-icon=visibility-outline]').getBoundingClientRect().width===20 &&
-        // VDR-DESK-TABS@r1: the waiting revision of a published work is the note strip, not a third label.
-        labels.length===2 && labels.map(l=>l.dataset.tone).join(',')==='ok,quiet';
-    })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 16–24px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons and selective tonal badges');
+        // VDR-DESK-TABS@r1: the waiting revision of a published work is the note strip, not a third
+        // label; the “Đã đăng” tab already names a live work, so its status is words for AT only.
+        labels.length===1 && labels[0].dataset.tone==='quiet' &&
+        first.querySelector('.vk-author-work__eyebrow > .vk-ui-visually-hidden[data-tone=ok]')?.textContent==='Đã đăng';
+    })()`), '#614 Desk rows: quiet surface, 20px radius, 8px gap (#1011), 16–24px after controls, tabular Vietnamese grouping, D-01 horizontal order, 22/20/20 icons, no visible “Đã đăng” chip');
 
     // #1011: measure the same seven representative rows at the same viewport and font.
     // The temporary baseline restores only the pre-R8 spacing in the live DOM; it

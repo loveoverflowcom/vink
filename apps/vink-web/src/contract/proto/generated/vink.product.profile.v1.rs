@@ -151,6 +151,8 @@ pub struct ProfileWork {
     >,
     #[prost(message, repeated, tag = "5")]
     pub tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
+    #[prost(message, optional, tag = "6")]
+    pub stats: ::core::option::Option<super::super::common::v1::PublicWorkStats>,
 }
 /// One page of an author's public works.
 #[derive(Clone, PartialEq, ::prost::Message)]

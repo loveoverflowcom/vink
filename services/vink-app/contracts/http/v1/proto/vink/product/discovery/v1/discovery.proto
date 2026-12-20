@@ -18,6 +18,7 @@ message WorkCard {
   optional string first_published_at_rfc3339 = 7;
   repeated vink.product.common.v1.PublicTag tags = 8;
   repeated vink.product.common.v1.PublicTag child_tags = 9;
+  optional vink.product.common.v1.PublicWorkStats stats = 10;
 }
 
 // Resolution of one requested tag filter slug. `resolution` is `canonical`, `redirect`,

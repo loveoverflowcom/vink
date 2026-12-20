@@ -491,7 +491,7 @@ private fun ReaderPreviewHeader(
                     variant = ButtonVariant.Tonal,
                     leading = if (controlsOpen) IconName.ExpandMore else IconName.Menu,
                 )
-                if (session.pendingReadIndex != null) {
+                if (!controlsOpen && session.pendingReadIndex != null) {
                     VinkButton(
                         label = "Trả phản hồi",
                         onPress = { session.releasePending() },

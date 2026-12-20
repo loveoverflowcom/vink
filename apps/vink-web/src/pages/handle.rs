@@ -448,7 +448,12 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
         excerpt,
         first_published_at,
         tags,
+        stats,
     } = work;
+    let stats = crate::ui::adapters::card_stats(stats.as_ref(), false).map(|(tham, comments, views)| match views {
+        Some(views) => view! { <vink_patterns::PublicWorkStats tham comments views /> }.into_any(),
+        None => view! { <vink_patterns::PublicWorkStats tham comments /> }.into_any(),
+    });
     let primary_tag = tags.into_iter().next().map(|tag| tag.label);
     let date = first_published_at.filter(|s| vink_intl::timestamp_millis(s).is_some()).map(|instant| {
         view! { <vink_patterns::Timestamp class="vk-feed-date" context="Công khai lần đầu" instant mode=vink_patterns::TimeMode::Date /> }
@@ -480,6 +485,7 @@ fn ProfileWorkItem(work: ProfileWork) -> impl IntoView {
             </h3>
             {meta}
             {excerpt}
+            {stats}
         </li>
     }
 }
@@ -645,6 +651,7 @@ mod tests {
             excerpt: None,
             first_published_at: None,
             tags: vec![],
+            stats: None,
         }
     }
 

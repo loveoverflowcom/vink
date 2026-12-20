@@ -299,7 +299,7 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
       FreshnessSlot (ghim phía trên vùng cuộn để đọc được khi đang ở giữa bài)
         UpdateNotice (state.update != null) — VinkInlineNotice(Info): "Tác phẩm vừa có bản cập nhật." + "Xem bản mới" (chuyển revision, cuộn về 0 và focus tiêu đề)
         RefreshFailureNotice (Unavailable && update == null && inFlight == null) — VinkInlineNotice(Warning): "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó." + "Thử lại"
-      ScrollContainer (ScrollState nhớ theo state.work trong RAM, giữ vị trí qua refresh)
+      ScrollContainer (ScrollState trong RAM theo state.work và state.generation, giữ vị trí khi làm mới cùng bài)
         Article #reader-paper (SelectionContainer cho văn bản thân bài)
           Header #reader-header — H1 có điều kiện → VinkAuthorByline(Reader, narrow, ngày UTC, huy hiệu Điều phối viên nếu isModerator == true)
           Body — khối đọc Default (khổ/dòng/thụt lề) hoặc AST CommonMark lõi an toàn
@@ -328,5 +328,9 @@ Screen #mobile-reader — canvas ColorRole.Surface, max measure VinkDimens.Measu
   ở `fontScale = 2.0`.
 - **Giảm chuyển động & focus:** khi `LocalVink.current.motion.loopsRun == false`, `VinkEdgeProgress`
   và `VinkSkeleton` dừng vòng lặp (`loopRunning == false`) nhưng vẫn giữ nguyên nhãn và trạng thái.
-  Làm mới giữ nguyên `ScrollState` và nội dung đang đọc; ấn `"Xem bản mới"` hoặc đổi sang `WorkId`
-  khác đặt lại vị trí cuộn về `0` và đưa focus vào đầu bài đọc.
+  Mở lần đầu giữ focus của host. Làm mới cùng bài giữ vị trí cuộn cả khi đang tải, gặp 503 hoặc
+  có bản chờ. Chọn “Xem bản mới”, đổi bài hoặc chuyển giữa bài và trang thay thế đưa vị trí cuộn
+  về `0` và focus vào tiêu đề mới. Mất nội dung do 404 cũng kết thúc vị trí đọc cũ, kể cả khi
+  host mở lại cùng bản trước khung hình tiếp theo. Chỉ thanh trên có nút “Quay lại” khi host
+  cung cấp `onBack`. Bảng lỗi cuộn riêng dưới thanh trên để đọc hết thông báo ở chữ 200%
+  và chỉ có nút “Thử lại” khi lỗi tạm thời.

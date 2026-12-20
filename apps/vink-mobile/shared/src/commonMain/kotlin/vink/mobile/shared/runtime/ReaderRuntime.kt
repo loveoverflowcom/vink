@@ -1,5 +1,6 @@
 package vink.mobile.shared.runtime
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -38,7 +39,13 @@ class ReaderRuntime internal constructor(
     private val current = MutableStateFlow(initial.state)
     val state = current.asStateFlow()
 
+    // Dispose may be queued before the actor or a child gets its first time slice.
+    // Only the actor changes the owner, cancels the flight and closes the transport.
+    @Volatile
+    private var disposeRequested = false
+
     fun dispatch(intent: ReaderIntent) {
+        if (intent == ReaderIntent.Dispose) disposeRequested = true
         events.trySend(Event.Intent(intent))
     }
 
@@ -50,7 +57,8 @@ class ReaderRuntime internal constructor(
                 current.value = next.state
                 if (next.cancel != null) flight?.cancel()
                 next.load?.let { ticket ->
-                    flight = launch {
+                    flight = launch load@{
+                        if (disposeRequested) return@load
                         val result = read(ticket.scope)
                         ensureActive()
                         events.trySend(Event.Answer(ticket, result))

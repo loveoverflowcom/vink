@@ -37,4 +37,38 @@ class ReaderLinkTransportTest {
             }
         }
     }
+
+    @Test
+    fun switchingConfiguredHostTargetsOnlyTheNewOrigin() = runBlocking {
+        val work = WorkId("33333333-3333-4333-8333-333333333333")
+        ReaderLinkServer().use { hostA ->
+            ReaderLinkServer().use { hostB ->
+                withTimeout(10_000) {
+                    val launchA = assertIs<ReaderLaunchResult.Native>(
+                        ReaderLinkEntry.open("https://vink.forum/w/${work.value}/slug", hostA.baseUrl, this),
+                    )
+                    try {
+                        val first = launchA.runtime.state.first { it.inFlight == null }
+                        assertIs<ReaderOutcome.Published>(first.content)
+                        assertEquals(listOf("/api/v1/works/${work.value}/reader"), hostA.requests.toList())
+                        assertEquals(emptyList(), hostB.requests.toList())
+                    } finally {
+                        launchA.runtime.dispatch(ReaderIntent.Dispose)
+                    }
+
+                    val launchB = assertIs<ReaderLaunchResult.Native>(
+                        ReaderLinkEntry.open("https://vink.forum/w/${work.value}/slug", hostB.baseUrl, this),
+                    )
+                    try {
+                        val second = launchB.runtime.state.first { it.inFlight == null }
+                        assertIs<ReaderOutcome.Published>(second.content)
+                        assertEquals(listOf("/api/v1/works/${work.value}/reader"), hostA.requests.toList())
+                        assertEquals(listOf("/api/v1/works/${work.value}/reader"), hostB.requests.toList())
+                    } finally {
+                        launchB.runtime.dispatch(ReaderIntent.Dispose)
+                    }
+                }
+            }
+        }
+    }
 }

@@ -23,6 +23,8 @@ pub struct WorkCard {
     pub tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
     #[prost(message, repeated, tag = "9")]
     pub child_tags: ::prost::alloc::vec::Vec<super::super::common::v1::PublicTag>,
+    #[prost(message, optional, tag = "10")]
+    pub stats: ::core::option::Option<super::super::common::v1::PublicWorkStats>,
 }
 /// Resolution of one requested tag filter slug. `resolution` is `canonical`, `redirect`,
 /// `retired` or `not_found`.

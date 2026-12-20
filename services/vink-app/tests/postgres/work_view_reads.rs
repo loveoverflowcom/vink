@@ -375,10 +375,12 @@ impl IdentityResolver for OutageIdentity {
     }
 }
 
-/// AC-01/AC-03 (VIEW-07): only the owner's session reads the number, privately and without a
-/// validator; no public JSON, HTML or validator carries or depends on it.
+/// AC-01/AC-03 (VIEW-07): only the owner's session reads the private number (state, exact
+/// counting start), without a validator. Since `VDR-WORK-VIEWS@r5`/`@r6` the public cards of
+/// `/api/v1/works` carry the work's total and at most the day counting started (DISC-CARD-01);
+/// the Reader, the publication and their validators still never carry or depend on it.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn only_the_owner_reads_views_and_no_public_surface_depends_on_them(pool: PgPool) {
+async fn only_the_owner_reads_private_views_and_only_public_cards_show_the_total(pool: PgPool) {
     let vink = seeded(&pool).await;
     let app = app(&pool).await;
     let w = sample_work();
@@ -414,6 +416,7 @@ async fn only_the_owner_reads_views_and_no_public_surface_depends_on_them(pool: 
     )
     .await;
     assert_eq!(status, StatusCode::NOT_MODIFIED);
+    // The public card does show it (r5/r6): its body, hence its strong validator, changes.
     let (status, _, list) = get(
         &app,
         "/api/v1/works",
@@ -421,8 +424,17 @@ async fn only_the_owner_reads_views_and_no_public_surface_depends_on_them(pool: 
         &[(header::IF_NONE_MATCH, list_etag.as_str())],
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_MODIFIED, "{list}");
-    for path in [reader.as_str(), publication.as_str(), "/api/v1/works"] {
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let public_views = &serde_json::from_str::<Value>(&list).unwrap()["works"][0]["stats"]["views"];
+    assert_eq!(public_views["count"], 1, "{list}");
+    assert!(
+        public_views
+            .get("counted_since")
+            .is_none_or(|day| day.as_str().is_some_and(|day| day.len() == 10)),
+        "only the day is public: {list}"
+    );
+    assert!(!list.contains("\"state\""), "no private view state on a public card: {list}");
+    for path in [reader.as_str(), publication.as_str()] {
         for actor in [None, Some(dev_seed::SAMPLE_AUTHOR)] {
             let (status, _, body) = get(&app, path, actor, &[]).await;
             assert_eq!(status, StatusCode::OK, "{path}: {body}");
