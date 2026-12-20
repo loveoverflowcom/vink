@@ -30,5 +30,6 @@ packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :core:check :shared:che
 ./tools/local-budget run -- cargo xtask verify static repo
 ```
 
-Chạy từ gốc repo với JDK 17+ và Python 3.13+ cho launcher trên macOS. [Kiểm iOS và Android](../../.agents/skills/vink-cmp-mobile/references/product-mobile.md#kiểm-chứng)
-dùng `-Pvink.ui.nativeTargets=true`. Ghi SHA, lệnh, target và kết quả. Thiếu SDK/Xcode ghi `NOT_RUN` cùng điều kiện chạy lại.
+Chạy từ gốc repo với JDK 17+ và Python 3.13+ cho launcher trên macOS. [Kiểm iOS/Android](../../.agents/skills/vink-cmp-mobile/references/product-mobile.md#kiểm-chứng)
+dùng `-Pvink.ui.nativeTargets=true`; [chẩn đoán lỗi & CHOICE-01](../../.agents/skills/vink-cmp-mobile/references/product-mobile.md#chẩn-đoán-test-reader-và-kết-luận-power-assert-1196).
+Ghi SHA, lệnh, target, kết quả; thiếu SDK/Xcode ghi `NOT_RUN` và điều kiện chạy lại.

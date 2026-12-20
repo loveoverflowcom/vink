@@ -356,13 +356,19 @@ internal fun ComposeUiTest.assertAbsentFromReaderSemantics(forbidden: List<Strin
     for (useUnmergedTree in listOf(false, true)) {
         val treeName = if (useUnmergedTree) "unmerged" else "merged"
         val texts = collectAllSemanticsStrings(useUnmergedTree)
-        for (needle in forbidden) {
+        for ((index, needle) in forbidden.withIndex()) {
             val leaked = texts.firstOrNull { it.contains(needle) }
-            assertNull(
-                leaked,
-                "Old article or pending update leaked into $treeName semantics tree: " +
-                    "matched forbidden '$needle' inside '$leaked'",
-            )
+            if (leaked != null) {
+                val report = buildSanitizedUiFailureReport(
+                    caseName = "assertAbsentFromReaderSemantics",
+                    check = "forbidden content absent from $treeName semantics tree",
+                    expected = "0 nodes matching forbidden[$index] (len=${needle.length})",
+                    actual = "Old article or pending update leaked into $treeName semantics tree " +
+                        "(forbidden[$index] len=${needle.length} matched node text len=${leaked.length})",
+                    includeUnmerged = true,
+                )
+                throw vink.mobile.shared.testing.ReaderDiagnosticSanitizer.assertionError(report)
+            }
         }
     }
 }
