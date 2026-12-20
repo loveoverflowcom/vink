@@ -537,7 +537,7 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
             <div class="vk-public-row__card vk-saved-card">
                 <div class="vk-saved-row__body">
                     {move || match row.get() {
-                        Some(SavedWorkRow::Readable { title, form, published_at, author, .. }) => {
+                        Some(SavedWorkRow::Readable { title, form, published_at, excerpt, author, .. }) => {
                             let work = id.get_value();
                             let image = crate::ui::adapters::author_image(Some(&author));
                             let (byline, _) = author_name("", Some(&author));
@@ -554,6 +554,8 @@ fn Row(list: ListOwner, work: String) -> impl IntoView {
                                             }
                                         }>{title.clone()}</a>
                                 </h3>
+                                // The served publication's public excerpt, as on the Account preview.
+                                {excerpt.map(|text| view! { <p class="vk-library-excerpt vk-saved-row__excerpt">{text}</p> })}
                                 // One line: who wrote it, its form and when it was published. When the
                                 // membership was made is the list's order, not a fact worth a line.
                                 <p class="vk-saved-row__meta">

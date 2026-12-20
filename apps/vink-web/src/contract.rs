@@ -983,6 +983,9 @@ pub enum SavedWorkRow {
         /// The served publication's time; absent from an App older than this field.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         published_at: Option<String>,
+        /// The served publication's public excerpt; absent = no visible text or an older App.
+        #[serde(default)]
+        excerpt: Option<String>,
         author: AuthorProjection,
     },
     Hidden {
@@ -1604,6 +1607,8 @@ mod tests {
         assert!(matches!(page.items[1], SavedWorkRow::Hidden { .. }));
         assert!(matches!(&page.items[0],
             SavedWorkRow::Readable { published_at: Some(at), .. } if at == "2026-11-20T07:30:00Z"));
+        assert!(matches!(&page.items[0],
+            SavedWorkRow::Readable { excerpt: Some(text), .. } if text == "Mưa rơi nhẹ qua phố cũ."));
         let feed: FeedResponse = round_trip("following-feed.page.json");
         assert!(matches!(
             feed,
@@ -2501,6 +2506,9 @@ pub struct RecentReads {
 pub struct RecentRead {
     pub work_id: String,
     pub title: String,
+    /// The served publication's public excerpt; absent = no visible text or an older App.
+    #[serde(default)]
+    pub excerpt: Option<String>,
     pub author: AuthorProjection,
     pub opened_at: String,
 }

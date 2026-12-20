@@ -41,7 +41,7 @@ Mỗi request kiểm lại publication và quyền hiện hành trước khi đ�
 
 | `items[].kind` | Các trường được phép ngoài `kind` | Khi nào trả |
 | --- | --- | --- |
-| `readable` | `work_id`, `generation`, `saved_at` (RFC 3339 UTC), `title`, `form` (nhãn hiện hành hoặc null), `published_at` (RFC 3339 UTC, thời điểm đăng của publication đang phục vụ, cùng ngày Reader hiển thị; App cũ có thể bỏ trống), `author` theo [attribution v1](social-graph.md) | Publication hiện tại đọc được. Mở Reader theo WorkId; chỉ byline được phép mới có handle/link. |
+| `readable` | `work_id`, `generation`, `saved_at` (RFC 3339 UTC), `title`, `form` (nhãn hiện hành hoặc null), `published_at` (RFC 3339 UTC, thời điểm đăng của publication đang phục vụ, cùng ngày Reader hiển thị; App cũ có thể bỏ trống), `excerpt` (trích đoạn công khai của publication đang phục vụ, cùng quy tắc với thẻ Khám phá; null khi bài không có chữ hiển thị, App cũ có thể bỏ trống), `author` theo [attribution v1](social-graph.md) | Publication hiện tại đọc được. Mở Reader theo WorkId; chỉ byline được phép mới có handle/link. |
 | `hidden` | `work_id`, `generation` | Tác giả chuyển riêng tư sau công khai; DTO đủ cho Bỏ lưu. |
 | `author_deleted` | `work_id`, `generation` | Tombstone do tác giả xóa bài/tài khoản tác giả bị xóa. |
 | Gone (nội bộ) | — | Admin gỡ hoặc không tìm thấy: loại hẳn khỏi JSON. Quan hệ có thể khôi phục giữ saved_at. |
@@ -82,7 +82,8 @@ header hoặc có query (422). Mọi phản hồi đều `private, no-store`. Kh
 đường dẫn công khai. Schema nằm trong [saved_works.proto](proto/vink/product/saved_works/v1/saved_works.proto).
 
 - GET trả `RecentReads` với tối đa 16 dòng khác WorkId, lần mở mới nhất đứng trước.
-  Mỗi dòng dùng nhan đề và tác giả công khai tại lúc đọc cùng thời điểm mở do máy chủ ghi.
+  Mỗi dòng dùng nhan đề, trích đoạn (`excerpt`, như dòng `readable` của Đã lưu) và tác giả
+  công khai tại lúc đọc cùng thời điểm mở do máy chủ ghi.
   Bài mất quyền đọc bị loại khỏi kết quả.
 - POST kiểm tra Origin Product và nhận `RecordReadRequest` tối đa 1.024 byte, gồm
   `work_id` và `event_id` UUIDv7 tạo cho một lần thân bài hiện trên tab hoạt động.

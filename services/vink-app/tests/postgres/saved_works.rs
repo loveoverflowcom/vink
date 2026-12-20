@@ -107,6 +107,13 @@ async fn api_ack_aba_and_private_cache(pool: PgPool) {
     let first = page(&app, OWNER, None).await;
     assert_eq!(first["items"].as_array().unwrap().len(), 1);
     assert_eq!(first["items"][0]["title"], dev_seed::SAMPLE_TITLE);
+    // The excerpt is the served publication's, never the working draft's.
+    let excerpt = first["items"][0]["excerpt"].as_str().unwrap();
+    assert!(
+        excerpt.starts_with(dev_seed::PUBLISHED_STANZAS[0][0]),
+        "{excerpt}"
+    );
+    assert!(!excerpt.contains(dev_seed::DRAFT_ONLY_LINE), "{excerpt}");
     // The row carries the served publication's own time, the date the Reader shows.
     let published: OffsetDateTime =
         sqlx::query_scalar("SELECT published_at FROM publications WHERE work_id = $1")
@@ -813,6 +820,23 @@ async fn recent_reads_two_devices_order_replay_and_concurrent_limit(pool: PgPool
     assert_eq!(&ordered[..3], &[ids[16], ids[0], ids[15]]);
     assert!(!ordered.contains(&ids[1]));
     assert!(recent_ids(&first, AUTHOR).await.is_empty());
+    // Each visit carries the served publication's public excerpt.
+    let (_, body) = request(
+        &first,
+        "GET",
+        RECENT,
+        Some(OWNER),
+        &[("x-vink-expected-principal", &OWNER.to_string())],
+    )
+    .await;
+    assert!(
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["excerpt"] == "Mây bay"),
+        "{body}"
+    );
     let pair = tokio::join!(
         open_read(&first, ids[17], Uuid::now_v7(), OWNER),
         open_read(&second, ids[18], Uuid::now_v7(), OWNER)

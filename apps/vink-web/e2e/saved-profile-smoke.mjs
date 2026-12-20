@@ -116,8 +116,8 @@ export async function savedProfileJourney(page, { args, check, ssr = false, lost
         new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       check(await page.eval('document.scrollingElement.scrollWidth <= innerWidth + 1'),
         `#1117 library fits ${width}px at ${scale}%`);
-      if (scale === 100) check(await page.eval(headingFacts(width >= 760 ? 17 : 16)),
-        `#1152 AC-01 both H2 are ${width >= 760 ? 17 : 16}px at ${width}px with data`);
+      if (scale === 100) check(await page.eval(headingFacts(width >= 760 ? 20 : 18)),
+        `#1152 AC-01 both H2 are ${width >= 760 ? 20 : 18}px at ${width}px with data`);
       if (scale === 100) await page.capture(`account-library-${width}-${theme}`, {
         boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
       });
@@ -296,7 +296,7 @@ async function libraryStates(page, check, base) {
       await settle();
       const both = [await state('recent'), await state('saved')];
       check(both.every(s => s.empty && s.svg && s.message && s.once === 1 && s.quiet && !s.list && !s.more)
-        && await page.eval(headingFacts(width >= 760 ? 17 : 16)),
+        && await page.eval(headingFacts(width >= 760 ? 20 : 18)),
         `#1152 AC-01/02 both empty at ${width}px ${theme}: centred 56px hidden mark and one 18px sentence, no card ` + JSON.stringify(both));
       await page.capture(`account-library-empty-${width}-${theme}`, { scenario: '#1152', boundary: 'Chrome-CDP-fixture-empty',
         requestedScene: { width, height, scale: 100, theme },

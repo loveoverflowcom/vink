@@ -1,7 +1,7 @@
 use super::{
     PgStore,
     discussion::read_snapshot,
-    postgres::classify,
+    postgres::{classify, decorative_excerpt},
     saved_works::{command_access, require_live_owner},
 };
 use crate::{
@@ -11,10 +11,12 @@ use crate::{
         recent_reads::{RecentRead, RecentReadsStore, RecordError},
     },
     domain::{
+        document::DocumentData,
         ids::{PrincipalId, WorkId},
         saved_work::{SavedWorkAccess, SavedWorkKey},
     },
 };
+use sqlx::types::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -22,6 +24,7 @@ use uuid::Uuid;
 struct Row {
     work_id: Uuid,
     title: String,
+    document: Json<DocumentData>,
     display_name: String,
     handle: Option<String>,
     avatar_id: Option<String>,
@@ -33,7 +36,7 @@ impl RecentReadsStore for PgStore {
         let mut tx = read_snapshot(self.pool()).await?;
         require_live_owner(&mut tx, actor).await?;
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT h.work_id, r.title, a.display_name, a.handle, a.avatar_id, h.opened_at
+            "SELECT h.work_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, h.opened_at
              FROM recent_reads h
              JOIN saved_work_targets t ON t.work_id = h.work_id AND t.kind = 'readable'
              JOIN readable_work_publications p ON p.work_id = t.work_id AND p.revision_id = t.revision_id
@@ -46,6 +49,7 @@ impl RecentReadsStore for PgStore {
             .into_iter()
             .map(|row| RecentRead {
                 work: WorkId::from_uuid(row.work_id),
+                excerpt: decorative_excerpt(row.document, &row.title),
                 title: row.title,
                 author: AuthorAttribution::project_with_avatar(
                     row.display_name,

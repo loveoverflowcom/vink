@@ -26,6 +26,10 @@ pub struct ReadableSavedWork {
     /// The served publication's time, the date the Reader shows. Absent from an older App.
     #[prost(string, optional, tag = "7")]
     pub published_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    /// The served publication's public excerpt, the same text Discovery cards show. Absent when
+    /// that publication has no visible text, or from an older App.
+    #[prost(string, optional, tag = "8")]
+    pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// A saved work that is no longer readable, without metadata.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
@@ -80,6 +84,10 @@ pub struct RecentRead {
     pub author: ::core::option::Option<super::super::common::v1::AuthorProjection>,
     #[prost(string, tag = "4")]
     pub opened_at_rfc3339: ::prost::alloc::string::String,
+    /// The served publication's public excerpt, as on ReadableSavedWork. Absent when that
+    /// publication has no visible text, or from an older App.
+    #[prost(string, optional, tag = "5")]
+    pub excerpt: ::core::option::Option<::prost::alloc::string::String>,
 }
 /// At most sixteen readable works in server order, newest first.
 #[derive(Clone, PartialEq, ::prost::Message)]
