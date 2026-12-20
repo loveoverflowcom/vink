@@ -101,4 +101,10 @@ tasks.named<Test>("jvmTest") {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("vink.readLifecycleVectors", readLifecycleVectors.asFile.absolutePath)
     systemProperty("vink.canonicalUrlFixtures", canonicalUrlFixtures.asFile.absolutePath)
+    listOf("vink.pbt.seed", "vink.pbt.cases", "vink.pbt.maxSteps").forEach { key ->
+        val value = providers.systemProperty(key).orElse(providers.gradleProperty(key)).orNull
+        if (value != null) {
+            systemProperty(key, value)
+        }
+    }
 }
