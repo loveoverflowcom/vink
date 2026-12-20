@@ -1997,39 +1997,8 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   gap: var(--vk-space-4);
 }
 
-@media (forced-colors: none) {
-
-  /* Share the field's grid area so the cue never adds width or height to the text. */
-  .vk-editor-paper .vk-editor-body[data-state="ready"] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .vk-editor-paper .vk-editor-body > .cm-editor {
-    grid-area: 1 / 1;
-  }
-
-  /* Start beside the padded writing line, then stay in the gutter while scrolling. */
-  .vk-editor-paper .vk-editor-body:focus-within:not(:has([role="search"]))::before {
-    content: "";
-    grid-area: 1 / 1;
-    place-self: start;
-    position: sticky;
-    inset-block-start: var(--vk-writing-inset);
-    margin-block-start: var(--vk-writing-inset);
-    margin-inline-start: calc(-1 * var(--vk-writing-inset));
-    inline-size: var(--vk-size-focus-ring);
-    block-size: 1lh;
-    border-radius: var(--vk-radius-full);
-    background: var(--vk-focus-ring);
-    pointer-events: none;
-  }
-
-  /* Markdown decoration varies by line. This cue uses the body's prose line box. */
-  .vk-editor-paper .vk-editor-body::before {
-    font-size: var(--vk-text-reading);
-    line-height: var(--vk-leading-reading);
-  }
-}
+/* The body has no margin mark: the primary caret is its focus cue (a mark beside the first
+   line read as a second caret). Forced-colors keeps the system focus ring. */
 
 .vk-editor-paper .vk-field { min-inline-size: 0; }
 #submission-body-errors { flex-direction: column; }

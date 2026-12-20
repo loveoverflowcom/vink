@@ -174,15 +174,14 @@ Trong `/ban-viet/{id}`, mặt giấy có một vùng nhập Markdown.
 
 | Vùng | Khi đặt con trỏ bằng chuột hoặc bàn phím |
 | --- | --- |
-| Markdown · Nội dung | Một EditorView giữ selection và caret. Vạch lề bắt đầu tại điểm đặt dòng chữ của vùng nội dung và cao một dòng văn xuôi theo leading chữ đọc. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
+| Markdown · Nội dung | Một EditorView giữ selection và caret. Caret là chỉ báo focus duy nhất của vùng nội dung, không có vạch lề. Markdown vẫn lấy tiêu đề từ H1 đầu tiên. |
 | Markdown · Nội dung trống ([#1008](https://github.com/loveoverflowcom/vink/issues/1008)) | Runtime EditorView hiện một dòng gợi ý duy nhất “# Tiêu đề bài viết” (bỏ dòng gợi ý viết thứ hai theo góp ý 18/12/2026), bằng chữ đọc màu `on-surface-variant`, bắt đầu tại line box đầu và tự xuống dòng trong khổ giấy. Gợi ý là lớp phủ `aria-hidden` nằm ngoài vùng contenteditable. Widget placeholder của CodeMirror bị Chrome tính vào value của textbox nên không dùng. Tên truy cập vẫn là “Nội dung”, value rỗng. Gợi ý không vào source, không được lưu, không thành tiêu đề và không vượt `MISSING_H1`. Ký tự đầu, kể cả lúc soạn IME, làm gợi ý ẩn mà caret và composition giữ nguyên; xóa hết chữ thì gợi ý trở lại. Bản Mặc định giữ “Chưa đặt tên” ở tiêu đề, nội dung không có gợi ý. Câu gợi ý là đề xuất, chủ sản phẩm chốt trong PR. |
 
-Vạch dùng token focus và chỉ báo vùng đang có focus. Khoảng đệm đầu vùng xác định điểm neo và
-khoảng cách đến đỉnh viewport khi vạch bám theo vùng đang cuộn. Vạch nằm chồng cùng ô lưới với
-vùng viết nên kích thước text giữ nguyên lúc Tab, chạm hoặc click. Caret gốc theo điểm gõ và
-dùng màu primary của theme. Tiêu đề lỗi giữ viền lỗi cùng thông báo liên kết của textarea. Nội dung
-thiếu vẫn có vạch lề và liên kết đến thông báo lỗi. Forced-colors dùng viền focus hệ thống.
-Delta [#842](https://github.com/loveoverflowcom/vink/issues/842) chỉnh vạch lề giữ khi cuộn từ [#709](https://github.com/loveoverflowcom/vink/issues/709), thay gạch chân được ghi trong [#613](https://github.com/loveoverflowcom/vink/issues/613).
+Vùng nội dung không có vạch lề: theo góp ý của chủ sản phẩm ngày 20/12/2026, vạch cạnh dòng đầu
+dễ bị nhầm với caret. Caret gốc theo điểm gõ, dùng màu primary của theme và là chỉ báo focus; kích
+thước text giữ nguyên lúc Tab, chạm hoặc click. Tiêu đề lỗi giữ viền lỗi cùng thông báo liên kết
+của textarea. Nội dung thiếu giữ liên kết đến thông báo lỗi. Forced-colors dùng viền focus hệ thống.
+Vạch lề của [#613](https://github.com/loveoverflowcom/vink/issues/613), [#709](https://github.com/loveoverflowcom/vink/issues/709) và [#842](https://github.com/loveoverflowcom/vink/issues/842) đã được bỏ.
 
 Ảnh dưới đây ghi lại delta lịch sử của [#526](https://github.com/loveoverflowcom/vink/issues/526).
 [VDR-EDITOR-R4@r2](../../decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) là đề xuất `PENDING`.

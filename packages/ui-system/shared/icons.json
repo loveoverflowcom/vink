@@ -434,6 +434,13 @@
       "sha256": "e98c48cbb8a16a5f548ccc43acb78c42e61a3699cc61852d9b16c4a431a86e5f",
       "use": "Thao tác khác",
       "path": "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+    },
+    "insert-drive-file-outline": {
+      "upstream": "src/editor/insert_drive_file/materialiconsoutlined/24px.svg",
+      "sha256": "d2bd23399ef788a0952085a20c26cd4318ef71ae0d7d6751d257e2042cce9d61",
+      "use": "Bản nháp trên thẻ Bàn viết",
+      "path": "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z",
+      "frame": "M0 0h24v24H0V0z"
     }
   }
 }

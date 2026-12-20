@@ -263,8 +263,8 @@ async function submissionStructure(author, base, check) {
       // Resizing and opening the panel can move focus. Check the cue at the failed submit.
       check(await author.eval(`(() => {
         const body = document.querySelector('.vk-editor-body');
-        return body.matches(':focus-within') && getComputedStyle(body).outlineStyle === 'none' && getComputedStyle(body, '::before').width === '3px';
-      })()`), 'focused invalid Markdown body has a local margin mark');
+        return body.matches(':focus-within') && getComputedStyle(body).outlineStyle === 'none' && getComputedStyle(body, '::before').content === 'none';
+      })()`), 'focused invalid Markdown body keeps focus with only the caret');
       await matrix(author, 'missing-submission', check);
       await author.typeInBody('# Mưa\n\n![ảnh](a.jpg)\n<!-- kín -->');
     }

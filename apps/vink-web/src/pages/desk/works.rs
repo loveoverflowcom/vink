@@ -201,7 +201,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             let requested = if current.filters() {
                 (applied.get(), sort.get(), status.get(), current)
             } else {
-                (String::new(), sort.get(), StatusFilter::ALL, current)
+                // “Bản nháp” has no tools: the newest draft always comes first.
+                (String::new(), DraftSort::Recent, StatusFilter::ALL, current)
             };
             reads.update_value(|r| r.change_scope(requested));
             list.update(AuthorWorkReads::change_scope);
@@ -425,7 +426,7 @@ fn recover_desk_search_focus(show_tools: Signal<bool>) {
         } else {
             "desk-title"
         };
-        // “Bản nháp” has no search (VDR-DESK-TABS@r1): its first tool is the sort menu.
+        // “Bản nháp” has no tools: focus falls back to the desk title.
         if let Some(control) = doc
             .get_element_by_id(id)
             .filter(available)
@@ -575,8 +576,9 @@ fn AuthorWorkListView(
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
                 aria-labelledby=move || tab_id(tab.get())>
             <div class="vk-draft-controls flex flex-wrap items-center justify-between gap-[8px] [min-inline-size:0]">
-                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get()>
-                    // Name search and the status filter belong to “Đã đăng” only (VDR-DESK-TABS@r1).
+                <div id="draft-tools" class="vk-draft-tools grow flex-wrap justify-end gap-[8px] ms-auto [min-inline-size:0] [max-inline-size:100%]" hidden=move || !show_tools.get() || !tab.get().filters()>
+                    // Search, status filter and sort belong to “Đã đăng” only. “Bản nháp” holds a few
+                    // drafts and always lists the newest first.
                     <Show when=move || tab.get().filters()>
                         {search.run()}
                         <Menu id="draft-status" label="Trạng thái" icon=IconName::FilterList
@@ -584,14 +586,14 @@ fn AuthorWorkListView(
                             selected=Signal::derive(move || status.get().value.to_string())
                             items=status_items.clone()
                             on_select=on_status />
+                        <Menu id="draft-sort" label="Sắp xếp"
+                            text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
+                            selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
+                            items=sort_items.clone()
+                            on_select=on_sort />
                     </Show>
-                    <Menu id="draft-sort" label="Sắp xếp"
-                        text=Signal::derive(move || if sort.get() == DraftSort::Title { "Tên A–Z" } else { "Mới nhất" }.to_string())
-                        selected=Signal::derive(move || if sort.get() == DraftSort::Title { "title" } else { "recent" }.to_string())
-                        items=sort_items
-                        on_select=on_sort />
                 </div>
-                <Show when=move || show_tools.get() && sort.get() == DraftSort::Title>
+                <Show when=move || show_tools.get() && tab.get().filters() && sort.get() == DraftSort::Title>
                     <p class="vk-draft-sort-help vk-muted basis-full text-end">"Bỏ qua dấu khi sắp xếp."</p>
                 </Show>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">

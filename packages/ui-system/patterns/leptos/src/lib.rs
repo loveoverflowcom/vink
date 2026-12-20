@@ -554,7 +554,7 @@ pub fn AuthorWorkRow(
                 <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
                     <Show when=move || draft.get()>
                         <span class="inline-flex" title="Bản nháp">
-                            <Icon name=IconName::EditOutline size=IconSize::Small />
+                            <Icon name=IconName::InsertDriveFileOutline size=IconSize::Small />
                             <span class="vk-ui-visually-hidden">"Bản nháp"</span>
                         </span>
                     </Show>
@@ -578,7 +578,12 @@ pub fn AuthorWorkRow(
                             </span>
                         }.into_any()
                     }).collect_view()}
-                    <span class="vk-author-work__time">"Cập nhật " {move || view! { <Timestamp instant=work.get().updated_at /> }}</span>
+                    // In “Bản nháp” the folded-page icon already says what the time is; the word
+                    // stays for assistive technology only.
+                    <span class="vk-author-work__time">
+                        <span class:vk-ui-visually-hidden=move || draft.get()>"Cập nhật "</span>
+                        {move || view! { <Timestamp instant=work.get().updated_at /> }}
+                    </span>
                 </div>
                 <span class=DRAFT_ROW_TITLE_CLASS class:vk-author-work__untitled=move || work.with(|w| w.untitled)>{move || work.get().title}</span>
                 {move || work.get().excerpt.map(|text| view! {

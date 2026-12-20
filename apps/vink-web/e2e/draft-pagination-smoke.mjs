@@ -47,8 +47,8 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   await page.waitFor(`document.querySelectorAll('[data-testid=draft-row]').length === 24`, 'first real page is bounded');
   await settled();
   check(await page.eval(`document.querySelector('#desk-tab-drafts')?.getAttribute('aria-selected')==='true' &&
-    !document.querySelector('#draft-search, #draft-status-trigger') && !!document.querySelector('#draft-sort-trigger')`),
-    'VDR-DESK-TABS “Bản nháp” sorts but has no search or status filter');
+    !document.querySelector('#draft-search, #draft-status-trigger, #draft-sort-trigger')`),
+    '“Bản nháp” has no search, status filter or sort menu (newest first)');
   for (const width of [390,1440]) for (const scale of [100,200]) {
     await page.viewport(width);
     await page.eval(`document.documentElement.style.fontSize='${scale}%'; document.querySelector('#load-more-drafts').scrollIntoView({block:'center'})`);
