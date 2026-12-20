@@ -2,17 +2,23 @@
 //! fence across *different* works; count after acquiring it under READ COMMITTED.
 mod cursor;
 
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction, types::Json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{PgStore, discussion::read_snapshot, postgres::classify, principal::require_active};
+use super::{
+    PgStore,
+    discussion::read_snapshot,
+    postgres::{classify, decorative_excerpt},
+    principal::require_active,
+};
 use crate::application::{
     ports::StoreError,
     profile::AuthorAttribution,
     saved_works::{ListItem, SavedPage, SavedWorksError, SavedWorksStore},
 };
 use crate::domain::{
+    document::DocumentData,
     ids::{PrincipalId, RevisionId, WorkId},
     principal::Standing,
     saved_work::*,
@@ -132,6 +138,7 @@ struct PageRow {
     kind: String,
     revision_id: Option<Uuid>,
     title: Option<String>,
+    document: Option<Json<DocumentData>>,
     form: Option<String>,
     published_at: Option<OffsetDateTime>,
     display_name: Option<String>,
@@ -165,20 +172,26 @@ impl PageRow {
                 generation,
                 saved_at,
                 ..
-            } => ListItem::Readable {
-                work_id: work.as_uuid(),
-                generation: generation.get(),
-                saved_at,
-                title: self.title.ok_or_else(invalid_row)?,
-                form: self.form,
-                published_at: self.published_at.ok_or_else(invalid_row)?,
-                author: AuthorAttribution::project_with_avatar(
-                    self.display_name.ok_or_else(invalid_row)?,
-                    self.handle,
-                    false,
-                    self.avatar_id.as_deref(),
-                ),
-            },
+            } => {
+                let title = self.title.ok_or_else(invalid_row)?;
+                ListItem::Readable {
+                    work_id: work.as_uuid(),
+                    generation: generation.get(),
+                    saved_at,
+                    excerpt: self
+                        .document
+                        .and_then(|document| decorative_excerpt(document, &title)),
+                    title,
+                    form: self.form,
+                    published_at: self.published_at.ok_or_else(invalid_row)?,
+                    author: AuthorAttribution::project_with_avatar(
+                        self.display_name.ok_or_else(invalid_row)?,
+                        self.handle,
+                        false,
+                        self.avatar_id.as_deref(),
+                    ),
+                }
+            }
             SavedRow::Hidden { work, generation } => ListItem::Hidden {
                 work_id: work.as_uuid(),
                 generation: generation.get(),

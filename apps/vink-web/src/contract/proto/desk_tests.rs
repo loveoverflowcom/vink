@@ -535,6 +535,8 @@ fn saved_works_match_the_provider() {
     let page: SavedWorksPage = twin("saved-works.page");
     assert!(matches!(&page.items[0],
         SavedWorkRow::Readable { published_at: Some(at), .. } if at == "2026-11-20T07:30:00Z"));
+    assert!(matches!(&page.items[0],
+        SavedWorkRow::Readable { excerpt: Some(text), .. } if text == "Mưa rơi nhẹ qua phố cũ."));
     for (stem, status) in [
         ("error.saved-work-conflict", 409),
         ("error.saved-works-limit", 409),
@@ -603,6 +605,10 @@ fn recent_reads_match_the_provider() {
     let visit = json::<crate::contract::RecordRead>("record-read.json");
     encodes("record-read.pb", &visit);
     assert_eq!(page.items[0].work_id, visit.work_id);
+    assert_eq!(
+        page.items[0].excerpt.as_deref(),
+        Some("Mưa rơi nhẹ qua phố cũ.")
+    );
     assert_eq!(
         refusal("error.unauthenticated.pb", 401),
         ApiError::Unauthenticated

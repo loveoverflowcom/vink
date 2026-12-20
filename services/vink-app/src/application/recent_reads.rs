@@ -7,6 +7,8 @@ use uuid::Uuid;
 pub struct RecentRead {
     pub work: WorkId,
     pub title: String,
+    /// The served publication's public excerpt. None = no visible text.
+    pub excerpt: Option<String>,
     pub author: AuthorAttribution,
     pub opened_at: OffsetDateTime,
 }

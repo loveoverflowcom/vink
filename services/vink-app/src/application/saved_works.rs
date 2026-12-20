@@ -31,6 +31,8 @@ pub enum ListItem {
         form: Option<String>,
         /// The served pointer's publication time, the same date the Reader shows.
         published_at: OffsetDateTime,
+        /// The served publication's public excerpt. None = no visible text.
+        excerpt: Option<String>,
         author: AuthorAttribution,
     },
     Hidden {

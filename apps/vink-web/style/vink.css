@@ -3228,16 +3228,17 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   display: flex; flex-wrap: wrap; gap: var(--vk-space-2); align-items: center;
   justify-content: space-between; margin-block-end: var(--vk-space-3);
 }
-/* #1152: section headings stay quieter than the page title. 16 px on narrow screens and 17 px
- * from 760 px at the default text size, both relative to the reader's text-size choice. */
+/* Section headings stay quieter than the page title but above the 18 px work titles: 18 px on
+ * narrow screens and 20 px from 760 px at the default text size, both relative to the reader's
+ * text-size choice (#1152, raised with the library cards' direction B). */
 .vk-library-head h2 {
   margin: 0;
-  font-size: var(--vk-type-body-size);
+  font-size: calc(var(--vk-type-body-size) * 1.125);
   line-height: var(--vk-type-section-line-height);
   font-weight: var(--vk-type-section-weight);
 }
 @media (min-width: 760px) {
-  .vk-library-head h2 { font-size: calc(var(--vk-type-body-size) * 1.0625); }
+  .vk-library-head h2 { font-size: calc(var(--vk-type-body-size) * 1.25); }
 }
 /* A leading mark and the primary-container ink tell the two library sections apart from the
  * page's body text without making the heading look like the “Xem tất cả” link beside it. */
@@ -3295,30 +3296,37 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   #recent-works li:nth-child(2n+1) { scroll-snap-align: start; scroll-snap-stop: always; }
   #recent-works:has(li:last-child:nth-child(2n+1))::after { content: ""; }
 }
-@container (39rem <= width < 56rem) {
+/* At most three cards a page: a single recent read keeps a readable card on a wide screen. */
+@container (width >= 39rem) {
   #recent-works { --cards: 3; }
   #recent-works li:nth-child(3n+1) { scroll-snap-align: start; scroll-snap-stop: always; }
   #recent-works:has(li:last-child:nth-child(3n+1))::after { content: ""; --remaining: 2; }
   #recent-works:has(li:last-child:nth-child(3n+2))::after { content: ""; }
 }
-@container (width >= 56rem) {
-  #recent-works { --cards: 4; }
-  #recent-works li:nth-child(4n+1) { scroll-snap-align: start; scroll-snap-stop: always; }
-  #recent-works:has(li:last-child:nth-child(4n+1))::after { content: ""; --remaining: 3; }
-  #recent-works:has(li:last-child:nth-child(4n+2))::after { content: ""; --remaining: 2; }
-  #recent-works:has(li:last-child:nth-child(4n+3))::after { content: ""; }
-}
 @media (prefers-reduced-motion: no-preference) {
   #recent-works { scroll-behavior: smooth; }
 }
 .vk-library-card {
-  display: flex; flex-direction: column; gap: 6px; block-size: 100%;
-  padding: min(var(--vk-space-4), 16px); border-radius: var(--vk-radius-lg); overflow-wrap: anywhere;
+  display: flex; flex-direction: column; gap: var(--vk-space-2); block-size: 100%;
+  padding: min(calc(var(--vk-space-4) + var(--vk-space-1)), 20px); border-radius: var(--vk-radius-lg);
+  overflow-wrap: anywhere;
   text-decoration: none; color: var(--vk-on-surface); background: var(--vk-surface-container-low);
 }
 .vk-library-card strong {
-  font-family: var(--vk-type-title-font); font-size: var(--vk-type-body-size);
+  font-family: var(--vk-type-title-font); font-size: calc(var(--vk-type-body-size) * 1.125);
   font-weight: var(--vk-type-title-weight); line-height: 1.35;
+}
+/* The served publication's public excerpt: two lines, verse keeps its line breaks. */
+.vk-library-excerpt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  white-space: pre-line; color: var(--vk-on-surface-variant);
+  font: var(--vk-type-card-excerpt-weight) var(--vk-type-card-excerpt-size)/var(--vk-type-card-excerpt-line-height) var(--vk-type-card-excerpt-font);
+}
+/* Đã lưu leads with the work's form, a tonal pill above the title. */
+.vk-library-form {
+  align-self: flex-start; padding: 2px var(--vk-space-2); border-radius: var(--vk-radius-full);
+  background: var(--vk-secondary-container); color: var(--vk-on-secondary-container);
+  font: var(--vk-type-label-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-font-ui);
 }
 #recent-works strong {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
@@ -3330,7 +3338,6 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
   font: var(--vk-type-label-weight) var(--vk-type-caption-size)/var(--vk-type-caption-line-height) var(--vk-font-ui);
 }
 .vk-library-eyebrow time { color: inherit; }
-#recent-works .vk-library-meta { margin-block-start: 0; }
 .vk-library-meta {
   container: library-meta / inline-size;
   display: grid; grid-template-columns: minmax(0, max-content) auto;
@@ -3341,8 +3348,11 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-library-byline, .vk-library-time {
   display: flex; gap: 6px; align-items: center; min-inline-size: 0;
 }
-.vk-library-byline:not([data-neutral]) { color: var(--vk-on-surface); font-weight: var(--vk-type-label-weight); }
-.vk-library-byline .vk-ui-avatar { --vk-ui-avatar-size: var(--vk-size-icon-sm); flex: none; }
+.vk-library-byline:not([data-neutral]) {
+  color: var(--vk-on-surface); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight);
+}
+.vk-library-byline { gap: var(--vk-space-2); }
+.vk-library-byline .vk-ui-avatar { --vk-ui-avatar-size: var(--vk-size-icon); flex: none; }
 .vk-library-byline > :last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Reserve the relative time. A full UTC fallback can wrap without squeezing out the author. */
 .vk-library-time { min-inline-size: auto; max-inline-size: 60cqi; width: max-content; }
@@ -3354,8 +3364,20 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 @container (width < 28rem) {
   #recent-works .vk-library-card { padding-inline: min(var(--vk-space-3), 12px); }
 }
-#saved-preview a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--vk-space-3); }
-#saved-preview .vk-library-card > .vk-ui-icon { grid-area: 1 / 2 / 3; align-self: center; color: var(--vk-primary); }
+/* Two cards a page leave too little width for an excerpt: the title and author carry them. */
+@container (width < 39rem) {
+  #recent-works .vk-library-excerpt { display: none; }
+}
+/* Đã lưu: the text column keeps a reading measure while the bookmark holds the trailing edge. */
+#saved-preview a.vk-library-card {
+  flex-direction: row; align-items: center; gap: var(--vk-space-4);
+  padding-inline: min(var(--vk-space-6), 24px);
+}
+.vk-library-body {
+  display: flex; flex-direction: column; flex: 1; gap: var(--vk-space-2); min-inline-size: 0;
+}
+#saved-preview .vk-library-excerpt { max-inline-size: 65ch; }
+#saved-preview .vk-library-card > .vk-ui-icon { flex: none; color: var(--vk-primary); }
 a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hover { background: var(--vk-surface-container-highest); }
 .vk-library :is(a,button):focus-visible {
   outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);

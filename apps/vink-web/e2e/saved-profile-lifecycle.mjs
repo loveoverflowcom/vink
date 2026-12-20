@@ -91,7 +91,7 @@ async function libraryPages(page, { base, check, principal, records }) {
     return hits.length === ${visible} && hits[0] === row.children[${first}] &&
       Math.abs(hits[0].getBoundingClientRect().left - bounds.left) <= 1;
   })()`;
-  for (const [width, height, theme, size] of [[1440,960,'light',4], [834,960,'dark',3], [390,844,'light',2]]) {
+  for (const [width, height, theme, size] of [[1440,960,'light',3], [834,960,'dark',3], [390,844,'light',2]]) {
     await page.viewport(width, height);
     await page.eval(`document.documentElement.dataset.theme = '${theme}';
       scrollTo(0,0); document.fonts.ready`);
@@ -105,18 +105,26 @@ async function libraryPages(page, { base, check, principal, records }) {
       const box = selector => card.querySelector(selector).getBoundingClientRect();
       const title = box('strong'), author = box('.vk-library-byline'), time = box('time');
       const saved = !!card.closest('#saved-preview');
+      // Direction B: the public excerpt sits between title and author, except on the two-card
+      // pages of Đọc gần đây; Đã lưu keeps its bookmark at the card's trailing edge.
+      const excerpt = card.querySelector('.vk-library-excerpt');
+      const shown = !!excerpt && getComputedStyle(excerpt).display !== 'none';
+      const above = shown ? excerpt.getBoundingClientRect() : title;
+      const excerptLayout = shown === (saved || ${size} > 2)
+        && (!shown || (excerpt.textContent === 'Mưa bên bậc cửa rồi lặng.' && above.top >= title.bottom - 1));
+      const trailing = !saved || card.getBoundingClientRect().right - box('.vk-ui-icon').right <= 25;
       // Đọc gần đây opens with “Đã đọc …” above the title; Đã lưu ends its author line with
       // the publication time.
       const layout = saved ? time.left > author.right && time.top < author.bottom
         : time.bottom <= title.top + 1 && card.querySelector('.vk-library-eyebrow')?.textContent.startsWith('Đã đọc');
       const nameStyle = getComputedStyle(card.querySelector('.vk-library-byline'));
       const titleStyle = getComputedStyle(card.querySelector('strong'));
-      return layout && author.top >= title.bottom + 3 && (saved || author.top <= title.bottom + 7)
+      return layout && excerptLayout && trailing && author.top >= above.bottom + 3
         && nameStyle.color === titleStyle.color && nameStyle.fontFamily !== titleStyle.fontFamily
         && nameStyle.color !== getComputedStyle(card.querySelector('time')).color
         && time.right <= card.getBoundingClientRect().right + 1
         && (!saved || time.right < box('.vk-ui-icon').left);
-    })`), 'Library keeps the title clear and timestamps visible at ' + width);
+    })`), 'Library keeps the title, excerpt and timestamps clear at ' + width);
     const capture = suffix => page.capture(`account-pages-${width}-${theme}-${suffix}`, {
       boundary:'real-reader-library', requiredTargets:['#settings-link','#recent-works','#saved-preview'],
     });

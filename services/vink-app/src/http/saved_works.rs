@@ -66,6 +66,7 @@ enum Item {
         form: Option<String>,
         #[serde(with = "time::serde::rfc3339")]
         published_at: OffsetDateTime,
+        excerpt: Option<String>,
         author: AuthorProjection,
     },
     Hidden {
@@ -88,6 +89,7 @@ impl From<ListItem> for Item {
                 title,
                 form,
                 published_at,
+                excerpt,
                 author,
             } => Self::Readable {
                 work_id,
@@ -96,6 +98,7 @@ impl From<ListItem> for Item {
                 title,
                 form,
                 published_at,
+                excerpt,
                 author: AuthorProjection::from(&author),
             },
             ListItem::Hidden {
@@ -147,6 +150,7 @@ impl ToProto for Page {
                             title,
                             form,
                             published_at,
+                            excerpt,
                             author,
                         } => Kind::Readable(saved_works_pb::ReadableSavedWork {
                             work_id: work_id.to_string(),
@@ -155,6 +159,7 @@ impl ToProto for Page {
                             title: title.clone(),
                             form: form.clone(),
                             published_at_rfc3339: Some(super::proto::rfc3339(*published_at)),
+                            excerpt: excerpt.clone(),
                             author: Some(common_pb::AuthorProjection::from(author)),
                         }),
                         Item::Hidden {
@@ -326,6 +331,7 @@ impl FromProto for RecordRead {
 struct RecentItem {
     work_id: String,
     title: String,
+    excerpt: Option<String>,
     author: AuthorProjection,
     #[serde(with = "time::serde::rfc3339")]
     opened_at: OffsetDateTime,
@@ -348,6 +354,7 @@ impl ToProto for RecentPage {
                     title: r.title.clone(),
                     author: Some((&r.author).into()),
                     opened_at_rfc3339: super::proto::rfc3339(r.opened_at),
+                    excerpt: r.excerpt.clone(),
                 })
                 .collect(),
         }
@@ -382,6 +389,7 @@ async fn recent(
         .map(|r| RecentItem {
             work_id: r.work.to_string(),
             title: r.title,
+            excerpt: r.excerpt,
             author: (&r.author).into(),
             opened_at: r.opened_at,
         })
@@ -449,6 +457,7 @@ mod tests {
                 items: vec![RecentItem {
                     work_id: req.work_id,
                     title: "Mưa trên phố cũ".into(),
+                    excerpt: Some("Mưa rơi nhẹ qua phố cũ.".into()),
                     author: (&AuthorAttribution::project(
                         "Nhật Ánh".into(),
                         Some("ngay-nang".into()),
@@ -473,6 +482,7 @@ mod tests {
                     form: Some("Thơ".into()),
                     saved_at: datetime!(2026-11-25 08:00 UTC),
                     published_at: datetime!(2026-11-20 07:30 UTC),
+                    excerpt: Some("Mưa rơi nhẹ qua phố cũ.".into()),
                     author: AuthorAttribution::project(
                         "Nhật Ánh".into(),
                         Some("ngay-nang".into()),

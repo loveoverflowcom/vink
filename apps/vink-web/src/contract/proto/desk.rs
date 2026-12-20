@@ -666,6 +666,7 @@ impl TryFrom<saved_works_pb::SavedWorksPage> for SavedWorksPage {
                             title: work.title,
                             form: work.form,
                             published_at: work.published_at_rfc3339,
+                            excerpt: work.excerpt,
                             author: work
                                 .author
                                 .map_or(AuthorProjection::Unsupported, AuthorProjection::from),
@@ -906,6 +907,7 @@ impl TryFrom<saved_works_pb::RecentReads> for crate::contract::RecentReads {
                     Ok(crate::contract::RecentRead {
                         work_id: r.work_id,
                         title: r.title,
+                        excerpt: r.excerpt,
                         author: required(r.author, "missing recent author")?.into(),
                         opened_at: r.opened_at_rfc3339,
                     })

@@ -1,5 +1,5 @@
 SELECT s.work_id, s.generation, s.saved_at, s.cursor_key, target.kind,
-       target.revision_id, r.title, a.display_name, a.handle, a.avatar_id, t.label AS form,
+       target.revision_id, r.title, r.document, a.display_name, a.handle, a.avatar_id, t.label AS form,
        pub.published_at
 FROM saved_works s
 JOIN saved_work_targets target ON target.work_id = s.work_id

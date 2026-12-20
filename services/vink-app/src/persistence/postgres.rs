@@ -106,6 +106,14 @@ pub(super) fn content(
     TitledDocument::from_stored(document, stored_title).map_err(|e| integrity("stored title", e))
 }
 
+/// A served publication's public excerpt as list decoration: a stored document that cannot be
+/// read loses only its excerpt, never the row that carries it (the Reader reports the problem).
+pub(super) fn decorative_excerpt(raw: Json<DocumentData>, stored_title: &str) -> Option<String> {
+    content(raw, stored_title)
+        .ok()
+        .and_then(|published| crate::domain::document::public_excerpt(&published))
+}
+
 pub(super) fn editable_content(
     raw: Json<DocumentData>,
     title: &str,
