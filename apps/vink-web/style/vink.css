@@ -3533,15 +3533,37 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   border-radius: var(--vk-radius-sm);
 }
 .vk-public-row__main .vk-feed-date { color: var(--vk-on-surface-variant); }
-.vk-public-row__main > .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
-@container discovery-card (width < 32rem) {
-  .vk-public-row__main > .vk-public-row__eyebrow { order: -1; margin-block-end: var(--vk-space-2); }
+/* Shared card parts (VDR-DESK-TABS@r1 WorkShared, DISC-CARD-01): tag · date above the title,
+   the title and a two-line excerpt in the Bàn viết card's type, then Thấm → Nhận xét → Lượt
+   xem and the author. The heading stays first in the DOM (heading navigation; Tab: work →
+   author); the meta line is only drawn above it. */
+.vk-public-row__main > .vk-public-row__eyebrow { order: -1; margin-block-end: var(--vk-space-2); }
+.vk-public-row__main > .vk-public-row__title {
+  font-family: var(--vk-type-card-title-font);
+  font-size: var(--vk-type-card-title-size);
+  font-weight: var(--vk-type-card-title-weight);
+  line-height: var(--vk-type-card-title-line-height);
+  letter-spacing: normal;
 }
+.vk-public-row__main > .vk-public-row__excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-family: var(--vk-type-card-excerpt-font);
+  font-size: var(--vk-type-card-excerpt-size);
+  font-weight: var(--vk-type-card-excerpt-weight);
+  line-height: var(--vk-type-card-excerpt-line-height);
+}
+.vk-public-row__main > .vk-work-stats { margin-block-start: var(--vk-space-3); }
+.vk-public-row__main > .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
 @container discovery-card (width >= 32rem) {
   .vk-public-row__main { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--vk-space-3); }
-  .vk-public-row__main > :is(.vk-public-row__title, .vk-public-row__excerpt) { grid-column: 1 / -1; }
-  .vk-public-row__main > .vk-public-row__eyebrow { grid-column: 1; margin-block-start: var(--vk-space-3); order: 1; }
-  .vk-public-row__main > .vk-public-row__byline { grid-column: 2; justify-self: end; max-inline-size: 100%; order: 1; }
+  .vk-public-row__main > :is(.vk-public-row__title, .vk-public-row__excerpt, .vk-public-row__eyebrow) { grid-column: 1 / -1; }
+  .vk-public-row__main > .vk-work-stats { grid-column: 1; }
+  .vk-public-row__main > .vk-public-row__byline { grid-column: 2; justify-self: end; max-inline-size: 100%; }
+  .vk-public-row__main > .vk-work-stats + .vk-public-row__byline { margin-block-start: var(--vk-space-3); }
+  .vk-public-row__main:not(:has(> .vk-work-stats)) > .vk-public-row__byline { grid-column: 1 / -1; }
 }
 /* Above the title link's overlay, which covers the flat row. */
 .vk-public-row__byline a.vk-ui-byline__identity {
@@ -4181,6 +4203,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
   overflow-wrap: anywhere;
 }
 .vk-profile-work__excerpt--lines { -webkit-line-clamp: 4; }
+.vk-profile-work > .vk-work-stats { margin-block-start: var(--vk-space-2); }
 @container (min-width: 40rem) {
   .vk-author-public .vk-author-identity__name h1 { font-size: var(--vk-text-profile-name-wide); }
 }

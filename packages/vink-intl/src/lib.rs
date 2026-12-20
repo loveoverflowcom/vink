@@ -109,6 +109,29 @@ pub fn exact_utc_label(instant: OffsetDateTime) -> String {
 }
 
 /// Group a signed integer with Vietnamese thousands separators.
+/// A public card number (VIEW-07, `VDR-WORK-VIEWS@r6`): Vietnamese short form, rounded down so it
+/// never shows more than the truth. Below 1.000 in full; N from 1.000, Tr from 1.000.000; one
+/// decimal while the whole part is below 10, without a trailing “,0” (1.234 → “1,2 N”,
+/// 12.500 → “12 N”, 1.234.567 → “1,2 Tr”). The full number belongs in the tooltip and the
+/// accessible name ([`format_vi_count`]).
+pub fn format_vi_compact(count: u64) -> String {
+    let scaled = |unit: u64, suffix: &str| {
+        let whole = count / unit;
+        if whole >= 10 {
+            return format!("{} {suffix}", format_vi_count(i64::try_from(whole).unwrap_or(i64::MAX)));
+        }
+        match (count % unit) / (unit / 10) {
+            0 => format!("{whole} {suffix}"),
+            tenth => format!("{whole},{tenth} {suffix}"),
+        }
+    };
+    match count {
+        0..=999 => count.to_string(),
+        1_000..=999_999 => scaled(1_000, "N"),
+        _ => scaled(1_000_000, "Tr"),
+    }
+}
+
 pub fn format_vi_count(count: i64) -> String {
     let negative = count < 0;
     let digits = count.unsigned_abs().to_string();
@@ -283,6 +306,28 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn format_vi_compact_rounds_down_to_the_card_short_form() {
+        for (count, shown) in [
+            (0, "0"),
+            (310, "310"),
+            (999, "999"),
+            (1_000, "1 N"),
+            (1_099, "1 N"),
+            (1_234, "1,2 N"),
+            (9_999, "9,9 N"),
+            (12_500, "12 N"),
+            (999_999, "999 N"),
+            (1_000_000, "1 Tr"),
+            (1_234_567, "1,2 Tr"),
+            (1_250_000, "1,2 Tr"),
+            (12_000_000, "12 Tr"),
+            (1_234_000_000, "1.234 Tr"),
+        ] {
+            assert_eq!(format_vi_compact(count), shown, "{count}");
+        }
+    }
+
     #[test]
     fn format_vi_count_uses_vietnamese_dot_grouping() {
         assert_eq!(format_vi_count(i64::MIN), "-9.223.372.036.854.775.808");

@@ -70,6 +70,30 @@ fn work_moderator(author: Option<&AuthorProjection>) -> bool {
     matches!(author, Some(AuthorProjection::Linked(author)) if author.is_moderator == Some(true))
 }
 
+/// Thấm, Nhận xét and, once counted, Lượt xem with its display day, as `PublicWorkStats` takes them.
+pub type CardStats = (i64, i64, Option<(i64, Option<String>)>);
+
+/// The card's numbers for `PublicWorkStats` (DISC-CARD-01): Thấm, Nhận xét and, once counted,
+/// Lượt xem with its “tính từ” day as dd/mm/yyyy. A cached card that the server has not
+/// confirmed for this viewer shows none: a work that lost its read right never shows its numbers
+/// (VIEW-07).
+pub fn card_stats(
+    stats: Option<&crate::contract::PublicWorkStatsDto>,
+    unverified: bool,
+) -> Option<CardStats> {
+    let stats = stats.filter(|_| !unverified)?;
+    let views = stats.views.as_ref().map(|views| {
+        let since = views.counted_since.as_deref().and_then(|day| {
+            let mut parts = day.splitn(3, '-');
+            let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
+            let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
+            (digits(y, 4) && digits(m, 2) && digits(d, 2)).then(|| format!("{d}/{m}/{y}"))
+        });
+        (views.count, since)
+    });
+    Some((stats.tham, stats.comments, views))
+}
+
 pub fn card_author(card: &WorkCard, unverified: bool) -> Author {
     byline(
         &card.author_display_name,

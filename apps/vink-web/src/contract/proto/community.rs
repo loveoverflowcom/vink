@@ -54,6 +54,7 @@ impl From<discovery_pb::WorkCard> for WorkCard {
             first_published_at: pb.first_published_at_rfc3339,
             tags: pb.tags.into_iter().map(Into::into).collect(),
             child_tags: pb.child_tags.into_iter().map(Into::into).collect(),
+            stats: pb.stats.map(Into::into),
         }
     }
 }

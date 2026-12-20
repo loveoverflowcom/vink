@@ -480,6 +480,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       const name = row.querySelector('.vk-ui-byline__name');
       const meta = eyebrow.getBoundingClientRect();
       const main = row.querySelector('.vk-public-row__main').getBoundingClientRect();
+      const stats = row.querySelector('[data-testid=public-work-stats]');
+      const statsBox = stats?.getBoundingClientRect();
       const wide = main.width >= 32 * parseFloat(getComputedStyle(document.documentElement).fontSize);
       const expectedDate = time ? new Intl.DateTimeFormat('vi-VN', {}).format(new Date(time.dateTime)) : null;
       return {
@@ -489,11 +491,14 @@ export async function discoveryReading(page, { args, check, textContrast }) {
           && getComputedStyle(list).rowGap === '8px' && row.querySelectorAll('a a').length === 0,
         date: !!time && !time.closest('a') && time.textContent === expectedDate
           && getComputedStyle(eyebrow).color === expectedTertiary,
-        ordered: (wide
-          ? meta.top >= excerpt.bottom + 11 && meta.right <= byline.left
-            && Math.abs((meta.top + meta.bottom) - (byline.top + byline.bottom)) <= 2
-          : meta.bottom + 7 <= title.getBoundingClientRect().top)
+        // WorkShared (VDR-DESK-TABS@r1): tag · date above the title at every width, a two-line
+        // excerpt, then Thấm → Nhận xét → Lượt xem beside (wide) or above (narrow) the author.
+        ordered: meta.bottom + 7 <= title.getBoundingClientRect().top
           && title.getBoundingClientRect().bottom <= excerpt.top + 1 && excerpt.height > 0
+          && excerpt.height <= 2 * parseFloat(getComputedStyle(row.querySelector('.vk-public-row__excerpt')).lineHeight) + 1
+          && (!stats || (statsBox.top >= excerpt.bottom + 11 && (wide
+            ? statsBox.right <= byline.left && Math.abs((statsBox.top + statsBox.bottom) - (byline.top + byline.bottom)) <= 8
+            : statsBox.bottom <= byline.top + 1)))
           && excerpt.bottom + 11 <= byline.top
           && parseFloat(getComputedStyle(name).fontSize) < parseFloat(getComputedStyle(title).fontSize)
           && getComputedStyle(name).fontFamily !== getComputedStyle(title).fontFamily
@@ -506,6 +511,27 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     })()`);
     check(cardLayout.named && cardLayout.card && cardLayout.date && cardLayout.ordered && cardLayout.square && cardLayout.fits && Math.abs(cardLayout.diameter - 28 * scale / 100) < 1,
       '#308/#336/#405 separate bg-content card bo 20 gap 8, tertiary eyebrow with viewer-local first-public date, title and initials fit ' + [theme,width,scale,JSON.stringify(cardLayout)].join('/'));
+    if (width === 390 && scale === 100) {
+      // DISC-CARD-01 / VDR-WORK-VIEWS@r6: icons 22/20/20 in D-01 order; a zero is the icon alone
+      // and its full name lives in the tooltip and the accessible text.
+      const stats = await page.eval(`(() => {
+        const row = document.querySelector('.vk-public-row [data-testid=public-work-stats]');
+        if (!row) return null;
+        return [...row.querySelectorAll('.vk-work-stat')].map(stat => {
+          const icon = stat.querySelector('[data-icon]');
+          const shown = [...stat.querySelectorAll('[aria-hidden=true]')].map(n => n.textContent).join('');
+          return { icon: icon.dataset.icon, width: icon.getBoundingClientRect().width, title: stat.title,
+            said: stat.querySelector('.vk-ui-visually-hidden').textContent, shown, zero: stat.dataset.zero === 'true' };
+        });
+      })()`);
+      check(
+        Array.isArray(stats) && stats.length >= 2
+          && stats.map(s => s.icon).join(',').startsWith('pen-flight,chat-bubble-outline')
+          && stats.every(s => s.width === (s.icon === 'pen-flight' ? 22 : 20) && s.title === s.said
+            && (s.zero ? s.shown === '' && s.title.startsWith('Chưa có') : s.shown !== '')),
+        `${theme}: public card numbers in D-01 order, icon-only zeros named in full (${JSON.stringify(stats)})`,
+      );
+    }
     if (width === 320 && scale === 200) {
       const card = await page.eval(`(() => {
         const row = document.querySelector('.vk-public-row');
