@@ -72,12 +72,9 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
         inset: parseFloat(style.paddingTop), lineHeight: parseFloat(style.lineHeight), viewport: innerHeight};
     })()`);
     const bodyMarker = await focusMarkerRect(page, '.vk-editor-paper .vk-editor-body');
-    check(bodyAtScroll.focused && bodyAtScroll.host.top < 0 && bodyMarker &&
-      Math.abs(bodyMarker.top - bodyAtScroll.inset) <= 1 &&
-      Math.abs(bodyMarker.bottom - bodyMarker.top - bodyAtScroll.lineHeight) <= 1 &&
-      bodyMarker.bottom <= Math.min(bodyAtScroll.viewport, bodyAtScroll.host.bottom) + 1 &&
+    check(bodyAtScroll.focused && bodyAtScroll.host.top < 0 && !bodyMarker &&
       await page.eval(`${same} && JSON.stringify(${view}.state.selection.toJSON()) === ${JSON.stringify(JSON.stringify(bodyBefore))}`),
-      '#842 short viewport keeps the body focus cue visible while scrolling with the same selection ' +
+      'short viewport keeps body focus and selection while scrolling, with no margin mark ' +
         JSON.stringify({bodyAtScroll, bodyMarker}));
     await page.capture('writing-long-body-focus-320-200-dark', {
       scenario: 'long body focus 320x420 text 200', geometry: {...bodyAtScroll, marker: bodyMarker},

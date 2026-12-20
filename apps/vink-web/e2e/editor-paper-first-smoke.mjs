@@ -253,7 +253,6 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
             hostBottom: host.getBoundingClientRect().bottom,
             viewport: { width: innerWidth, height: innerHeight },
             underline: style.backgroundImage.startsWith('linear-gradient'),
-            ink: mark.backgroundColor,
             paper: getComputedStyle(host.closest('.vk-editor-paper')).backgroundColor,
             caret: style.caretColor,
           };
@@ -263,30 +262,26 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         await page.click(selector);
         const active = await measure();
         const name = `writing-${format}-body-${filled ? 'filled' : 'empty'}-${width}-${scale}-${theme}`;
-        const alignFieldStart = async sight => {
+        // The caret is the body's only focus cue: no margin mark beside the first line.
+        const caretOnly = async sight => {
           const mark = await focusMarkerRect(page, host);
-          const { line, hostBottom, viewport } = sight;
-          return { mark, aligned: Boolean(mark && !sight.underline &&
-            mark.right - mark.left >= 2 && mark.left >= 0 && mark.right < line.left &&
-            Math.abs(mark.top - Math.max(line.top, line.inset)) <= 1 &&
-            Math.abs(mark.bottom - mark.top - line.height) <= 1 &&
-            mark.top >= 0 && mark.bottom <= Math.min(viewport.height, hostBottom) + 1) };
+          return { mark, aligned: !mark && !sight.mark && !sight.underline };
         };
-        const pointer = await alignFieldStart(active);
+        const pointer = await caretOnly(active);
         check(active.focused && !idle.mark && !idle.underline && pointer.aligned && active.borderless &&
           JSON.stringify(active.fills) === JSON.stringify(idle.fills) &&
           active.geometry.flat().every((n, i) => Math.abs(n - idle.geometry.flat()[i]) <= 1),
-        name + ': pointer cue matches the writing line box without moving the text ' + JSON.stringify({idle, active, pointer}));
+        name + ': focus shows only the caret, without a margin mark or moving the text ' + JSON.stringify({idle, active, pointer}));
         const luminance = css => css.match(/[\d.]+/g).slice(0, 3).map(Number)
           .map(n => n / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
           .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-        for (const ink of [active.ink, active.caret]) {
-          const [high, low] = [luminance(ink), luminance(active.paper)].sort((a, b) => b - a);
-          check((high + 0.05) / (low + 0.05) >= 3, name + ': mark/caret contrast with paper');
+        {
+          const [high, low] = [luminance(active.caret), luminance(active.paper)].sort((a, b) => b - a);
+          check((high + 0.05) / (low + 0.05) >= 3, name + ': caret contrast with paper');
         }
         await page.key('Tab');
         const blurred = await measure();
-        check(!blurred.focused && !blurred.mark, name + ': Tab leaves writing surface and removes its cue');
+        check(!blurred.focused && !blurred.mark, name + ': Tab leaves the writing surface');
         // On mobile the body is the last tabbable item. A native Tab may
         // leave the document, so test re-entry from the preceding control.
         if (width < 768) {
@@ -297,9 +292,9 @@ export async function writingFocus(page, { check, setEditorScene, shift, format,
         }
         await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         const keyboard = await measure();
-        const keyboardCue = await alignFieldStart(keyboard);
+        const keyboardCue = await caretOnly(keyboard);
         check(keyboard.focused && keyboardCue.aligned && keyboard.borderless,
-          name + ': keyboard re-entry restores an aligned focus cue ' + JSON.stringify(keyboardCue));
+          name + ': keyboard re-entry focuses the body with only the caret ' + JSON.stringify(keyboardCue));
         await page.capture(name, {scenario: 'Writing canvas keyboard focus', target: selector,
           textScaleLane:'dom-override-geometry-only', geometry: {...keyboard, markerRect: keyboardCue.mark}});
       }
