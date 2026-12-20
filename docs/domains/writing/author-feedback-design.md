@@ -28,6 +28,8 @@ Screen #draft-read — Xem bản nháp (#1171, CHOICE-01 = A)
   Header #draft-read-header
     H1 Display — tên, nhãn hoặc “Bản nháp mới”. Đưa H1 mở đầu lên trước thời gian và giữ neo. H1 muộn giữ vị trí trong thân bài.
     Meta #draft-read-meta — riêng tư (chỉ trình đọc màn hình) · Cập nhật <Timestamp tương đối như Bàn viết>
+    Trên thẻ và màn xem nháp, nhãn “Cập nhật” cách mốc thời gian --vk-space-2 như hàng thông tin Khám phá.
+    Khi thiếu chỗ, mốc thời gian xuống dòng cách nhãn --vk-space-1.
   Article #draft-read-content — chỉ đọc, không Thấm, Nhận xét, lượt xem hay ô nhập
     Nội dung Reader hoặc “Bản nháp chưa có nội dung.” (#draft-read-empty) khi thân rỗng
 Reader #reader-header (chủ bài, sau hydrate) — hàng tác giả: avatar · tên · @handle · thời gian | [⋯] (#reader-author-menu-trigger, đích ≥48px)
