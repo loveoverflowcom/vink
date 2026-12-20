@@ -5465,11 +5465,12 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 #draft-read-bar > #draft-read-back > span { display: inline; }
 #draft-read-header { overflow-wrap: anywhere; gap: var(--vk-space-2); margin-block-end: var(--vk-space-8); }
 #draft-read-meta {
-  display: flex; align-items: center; gap: var(--vk-space-1);
-}
-#draft-read-meta {
-  flex-wrap: wrap; margin: 0; color: var(--vk-on-surface-variant);
+  margin: 0; color: var(--vk-on-surface-variant);
   font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
+}
+#draft-read-meta > span:last-child {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--vk-space-1) var(--vk-space-2);
 }
 #draft-read-empty { color: var(--vk-on-surface-variant); }
 
