@@ -17,8 +17,10 @@ Lệnh và yêu cầu công cụ: [docs/engineering](../../docs/engineering/READ
 ## Quy tắc
 
 - Chỉ phụ thuộc thư viện: `vink-ui`, `vink-patterns`, `vink-expressions` (Leptos); `:ui`,
-  `:patterns`, `:diagnostics` (CMP). Không có chiều ngược lại: Web/App, thư viện UI và patterns
-  không phụ thuộc app này.
+  `:patterns`, `:diagnostics` (CMP), riêng host Desktop `:preview` phụ thuộc thêm một chiều vào
+  `:shared` và variant `desktopPreviewBridgeElements` (`#1183`, PR #1187) để chạy `ReaderRoute`
+  sản phẩm bằng fixture Protobuf gốc lúc build. Không có chiều ngược lại: Web/App, thư viện UI,
+  patterns, `:core` và `:shared` không phụ thuộc app này.
 - Stylesheet `vink-preview.css` biên dịch từ entry
   [`packages/ui-system/leptos/tailwind/preview.css`](../../packages/ui-system/leptos/tailwind/preview.css),
   đặt cạnh compiler Tailwind đã pin để `tailwindcss/*` lấy từ `node_modules` của package đó. Entry

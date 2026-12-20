@@ -265,6 +265,20 @@ validator. Chỉ giải mã 200 đúng MIME. Phản hồi 304 đi vào `Unreadab
 OkHttp (Android và Desktop) và Darwin (iOS) tắt cache và kho cookie. Mở lại màn luôn đọc mới.
 Không áp dụng thời hạn cache thử nghiệm của Web.
 
+Trên Android #1062 và iOS #1063, host cấp `baseUrl` HTTP(S) tuyệt đối từ cấu hình tin cậy,
+không kèm thông tin đăng nhập, query hay fragment. Không lấy host API từ liên kết người dùng.
+
+- Mở lạnh gọi [ReaderLinkEntry.open](../../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/runtime/ReaderLinkHandler.kt)
+  một lần ngoài composition với scope của màn và callback mở Web. Chỉ gắn
+  [ReaderRoute](../../../apps/vink-mobile/shared/src/commonMain/kotlin/vink/mobile/shared/ui/reader/ReaderRoute.kt)
+  cho kết quả `Native`. Nếu hủy trước khi gắn, gửi `ReaderIntent.Dispose` cho runtime vừa tạo.
+- Khi màn đang mở, gọi `runtime.openLink` một lần cho mỗi sự kiện. Nhánh Web đã gọi callback,
+  nhánh từ chối giữ nguyên màn. Host xử lý Back hệ thống và truyền `onBack` cho thanh trên.
+- Rời màn hoặc thay runtime sẽ giải phóng phiên cũ. Đổi host, mở lại hay khởi động lại tiến trình
+  đều cần runtime mới. Desktop chỉ kiểm việc thay phiên và mở lại trong cùng tiến trình.
+  App Links và Universal Links thuộc #1126. Kiểm Back, khởi động lại, IME, chữ lớn và trình đọc
+  màn hình trên thiết bị thuộc hai host native.
+
 [Smoke với App](../../../apps/vink-mobile/shared/src/desktopTest/kotlin/vink/mobile/shared/ui/reader/ReaderAppSmokeTest.kt)
 chỉ chạy khi đặt `VINK_READER_SMOKE_ORIGIN=http://127.0.0.1:<port>` cho
 `packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :shared:desktopTest --tests '*ReaderAppSmokeTest' --rerun-tasks`

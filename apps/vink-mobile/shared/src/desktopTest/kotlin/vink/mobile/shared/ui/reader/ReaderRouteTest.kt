@@ -507,6 +507,10 @@ class ReaderRouteTest {
             onNodeWithText("Bài A").assertExists()
             onNodeWithTag("reader-update").assertExists()
 
+            val removedText = listOf(
+                "Bài A", "Thân bài A", "Thân mới", "Thơ", "Mưa", "Xem bản mới", "Tác phẩm vừa có bản cập nhật.",
+            )
+            val removedArticle = removedText + "Nhật Ánh"
             // Current Hidden removes prior title, body, author, tags and pending update notice.
             runtime.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
@@ -514,13 +518,9 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithTag("reader-hidden").assertExists()
+            assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithTag("reader-paper").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
-            onNodeWithText("Bài A").assertDoesNotExist()
-            onNodeWithText("Thân bài A").assertDoesNotExist()
-            onNodeWithText("Nhật Ánh").assertDoesNotExist()
-            onNodeWithText("Thơ").assertDoesNotExist()
-            onNodeWithText("Xem bản mới").assertDoesNotExist()
 
             // Republish + pending update, then ReviewWithdrawn keeps authorName only.
             runtime.dispatch(ReaderIntent.Refresh)
@@ -537,8 +537,8 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithTag("reader-review-withdrawn").assertExists()
+            assertAbsentFromReaderSemantics(removedText)
             onNodeWithText("Nhật Ánh").assertExists()
-            onNodeWithText("Bài A").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then AuthorDeleted clears everything.
@@ -556,8 +556,7 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithTag("reader-author-deleted").assertExists()
-            onNodeWithText("Bài A").assertDoesNotExist()
-            onNodeWithText("Nhật Ánh").assertDoesNotExist()
+            assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then 404 clears everything.
@@ -575,18 +574,20 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithText("Không tìm thấy trang này.").assertExists()
-            onNodeWithText("Bài A").assertDoesNotExist()
+            assertAbsentFromReaderSemantics(removedArticle)
+            onNodeWithText("Thử lại").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
-            onNodeWithText("Xem bản mới").assertDoesNotExist()
 
-            // Republish A, then switch to B and fail with 503: A's content must NOT stay under B.
-            runtime.dispatch(ReaderIntent.Refresh)
+            // Exercise a host retry after 404. There is no Retry action in that panel.
+            runtime.dispatch(ReaderIntent.Retry)
             dispatcher.scheduler.runCurrent()
             nextReads[13].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithText("Bài A").assertExists()
+            onNodeWithTag("reader-title").assertIsFocused()
 
+            // After switching to B, its 503 must not retain A's content.
             assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
             dispatcher.scheduler.runCurrent()
             nextReads[14].complete(ReadFailure.Unavailable)
@@ -749,6 +750,75 @@ class ReaderRouteTest {
             onNodeWithText("Tạm thời chưa đọc được nội dung.").assertDoesNotExist()
             onNodeWithText("Không tìm thấy trang này.").assertDoesNotExist()
             onNodeWithText("Chưa thể hiển thị tác phẩm này.").assertDoesNotExist()
+        } finally {
+            scope.cancel()
+            dispatcher.scheduler.runCurrent()
+        }
+    }
+
+    @Test
+    fun replacementAfterScrolledArticleResetsScrollAndFocusesReplacementHeading() = runComposeUiTest {
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val longParagraphs = (1..40).joinToString("\n\n") { i ->
+            "Đoạn văn thứ $i để kiểm cuộn khi chuyển sang trang thay thế."
+        }
+        val gates = mutableListOf<CompletableDeferred<ReaderResult>>()
+
+        try {
+            val launch = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}/bai-dai",
+                    scope = scope,
+                    read = { CompletableDeferred<ReaderResult>().also { gates += it }.await() },
+                ),
+            )
+            val runtime = launch.runtime
+
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                    VinkTheme(VinkPreferences(motion = MotionPreference.Reduce), systemDark = false) {
+                        Box(Modifier.size(360.dp, 480.dp)) {
+                            ReaderRoute(runtime = runtime)
+                        }
+                    }
+                }
+            }
+            dispatcher.scheduler.runCurrent()
+            gates[0].complete(
+                publication(workId = workA, revision = "rev-1", title = "Bài dài", body = longParagraphs),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            onNodeWithText("Đoạn văn thứ 35", substring = true).performScrollTo()
+            waitForIdle()
+            onNodeWithText("Bài dài").assertIsNotDisplayed()
+
+            onNodeWithContentDescription("Làm mới").performClick()
+            dispatcher.scheduler.runCurrent()
+            gates[1].complete(ReaderOutcome.ReviewWithdrawn(workA, "Nhật Ánh"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            onNodeWithTag("reader-review-withdrawn").assertExists()
+            onNodeWithText("Gỡ sau kiểm duyệt").assertIsDisplayed()
+            onNodeWithTag("reader-replacement-title").assertIsDisplayed().assertIsFocused()
+            onNodeWithText("Bài dài").assertDoesNotExist()
+            onAllNodes(hasText("Bài dài", substring = true), useUnmergedTree = true).fetchSemanticsNodes().let {
+                assertTrue(it.isEmpty(), "Old title leaked into unmerged semantics tree after ReviewWithdrawn")
+            }
+
+            // Returning from Replacement to Published also resets scroll to top and focuses title.
+            onNodeWithContentDescription("Làm mới").performClick()
+            dispatcher.scheduler.runCurrent()
+            gates[2].complete(
+                publication(workId = workA, revision = "rev-1", title = "Bài dài", body = longParagraphs),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-title").assertIsDisplayed().assertIsFocused()
+            onNodeWithText("Đoạn văn thứ 35", substring = true).assertIsNotDisplayed()
         } finally {
             scope.cancel()
             dispatcher.scheduler.runCurrent()

@@ -9,6 +9,7 @@ import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.URLParserException
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.appendPathSegments
@@ -32,14 +33,24 @@ internal fun HttpClientConfig<*>.publicReads(timeoutMillis: Long) {
 
 private val protobuf = ContentType("application", "protobuf")
 
+private fun readerBaseUrl(value: String): Url {
+    val base = try {
+        Url(value)
+    } catch (_: URLParserException) {
+        // Do not include the configured value (possibly containing credentials) in the error.
+        throw IllegalArgumentException("Invalid Reader base URL")
+    }
+    // Ktor accepts relative references and may supply a default origin.
+    require(base.protocol == URLProtocol.HTTP || base.protocol == URLProtocol.HTTPS)
+    require(base.host.isNotEmpty() && base.user == null && base.password == null)
+    require(value.startsWith("${base.protocol.name}://${base.host}", ignoreCase = true))
+    require(value.none { it.isWhitespace() || it in "?#\\" })
+    return base
+}
+
 /** Inject a dedicated anonymous client. Ownership transfers to this mount. */
 internal class ReaderRemote(baseUrl: String, client: HttpClient? = null) {
-    private val base = Url(baseUrl).also {
-        require(it.protocol == URLProtocol.HTTP || it.protocol == URLProtocol.HTTPS)
-        require(it.host.isNotEmpty() && it.user == null && it.password == null)
-        require(it.parameters.isEmpty() && it.fragment.isEmpty())
-    }
-
+    private val base = readerBaseUrl(baseUrl)
     private val transport = client ?: readerClient()
     fun close() = transport.close()
 

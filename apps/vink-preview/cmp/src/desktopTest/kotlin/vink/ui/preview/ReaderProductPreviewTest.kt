@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -28,7 +30,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -417,5 +419,56 @@ class ReaderProductPreviewTest {
         )
         onNode(hasText("loopsRun: false", substring = true))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "dừng"))
+    }
+
+    @Test
+    fun narrowExpandedControlsWithHeldReadShowsSingleReleaseButton() = runDesktopComposeUiTest(360, 800) {
+        val model = PreviewModel(PreviewConfig(systemDark = false, motion = MotionPreference.Reduce))
+        setContent {
+            PreviewApp(
+                model = model,
+                fonts = fonts,
+                readerFixtures = fixtures,
+                initialSurface = PreviewSurface.ProductReader,
+                initialReaderScenario = ReaderPreviewScenario.RetryRecovery,
+                initialHoldMode = true,
+            )
+        }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).assertCountEquals(1)
+
+        onNodeWithTag("reader-preview-release").assertIsDisplayed().assertIsEnabled()
+        // Expanding the narrow drawer while a read is held must not render a duplicate release button.
+        onNodeWithTag("reader-preview-controls-toggle").performClick()
+        waitForIdle()
+        onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).assertCountEquals(1)
+        model.update("chữ lớn") { it.copy(textScale = 2f) }
+        waitForIdle()
+        onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).assertCountEquals(1)
+        // The tagged group includes help text. Target the checkbox itself at large font scales.
+        val hold = onNode(hasText("Giữ phản hồi đang tải") and hasClickAction())
+        hold.performScrollTo().assertIsDisplayed().assertIsOn().performClick()
+        hold.assertIsOff()
+        onNodeWithTag("reader-preview-controls-toggle").performClick()
+        onNodeWithTag("reader-preview-release").assertIsDisplayed().assertIsEnabled()
+        onNodeWithTag("reader-preview-controls-toggle").performClick()
+        onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag("reader-preview-release").performScrollTo().assertIsDisplayed().performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("Tạm thời chưa đọc được nội dung.").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("reader-preview-release").assertIsNotEnabled()
+        onNodeWithTag("reader-preview-controls-toggle").performClick()
+        waitForIdle()
+        onNodeWithTag("reader-preview-release").assertDoesNotExist()
+        val retry = onNode(hasText("Thử lại") and hasClickAction())
+        retry.performScrollTo().assertIsDisplayed().assertIsEnabled()
+        onNodeWithContentDescription("Quay lại").assertIsDisplayed()
+        saveCapture("product-reader--retry--narrow360--text200")
+        retry.performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Mưa trên phố cũ").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("reader-preview-release").assertDoesNotExist()
     }
 }

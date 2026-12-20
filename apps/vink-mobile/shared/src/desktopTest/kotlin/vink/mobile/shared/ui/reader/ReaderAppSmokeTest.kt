@@ -348,6 +348,11 @@ internal fun ComposeUiTest.assertNoOldContentInSemanticsTree(
         addAll(extraForbidden)
     }.distinct()
 
+    assertAbsentFromReaderSemantics(forbidden)
+}
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.assertAbsentFromReaderSemantics(forbidden: List<String>) {
     for (useUnmergedTree in listOf(false, true)) {
         val treeName = if (useUnmergedTree) "unmerged" else "merged"
         val texts = collectAllSemanticsStrings(useUnmergedTree)

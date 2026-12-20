@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -130,6 +131,7 @@ class ReaderScreenTest {
         waitForIdle()
         onNodeWithTag("reader-author-deleted").assertExists()
         onNodeWithText("Đã xóa").assertExists()
+        onNodeWithText("Bạn vẫn có thể đọc các nhận xét còn hiển thị.").assertDoesNotExist()
         onNodeWithText("Tác phẩm đã bị xóa").assertExists()
         onNodeWithText("Nhật Ánh").assertDoesNotExist()
 
@@ -507,5 +509,67 @@ class ReaderScreenTest {
         assertEquals(1, backed)
         assertEquals(listOf("nhat-anh"), authors)
         assertEquals(listOf("tho", "mua"), tags)
+    }
+
+    @Test
+    fun errorPanelLeavesBackToTheTopBarAndOnlyOffersRetryForUnavailable() = runComposeUiTest {
+        val opening = ReaderState.mount(workA)
+        var state by mutableStateOf(opening.state)
+        var backs = 0
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                VinkTheme(VinkPreferences(motion = MotionPreference.Reduce), systemDark = true) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        ReaderScreen(state, onIntent = {}, onBack = { backs++ })
+                    }
+                }
+            }
+        }
+        for (failure in listOf(ReadFailure.NotFound, ReadFailure.Unreadable, ReadFailure.Unavailable)) {
+            state = opening.state.complete(opening.load!!, failure)
+            waitForIdle()
+            onAllNodes((hasContentDescription("Quay lại") or hasText("Quay lại")) and hasClickAction())
+                .assertCountEquals(1)
+            onNodeWithContentDescription("Quay lại").assertIsDisplayed().performClick()
+            onAllNodes(hasText("Thử lại") and hasClickAction())
+                .assertCountEquals(if (failure == ReadFailure.Unavailable) 1 else 0)
+        }
+        assertEquals(3, backs)
+    }
+
+    @Test
+    fun sameRevisionAfterRemovalStartsAtTopEvenWhenFramesCoalesce() = runComposeUiTest {
+        val opening = ReaderState.mount(workA)
+        val document = Document(DocumentFormat.Markdown, "Đoạn văn dài.\n\n".repeat(50))
+        val article = ReaderOutcome.Published(publication(document = document))
+        var state by mutableStateOf(opening.state)
+        val scroll = ScrollState(0)
+        setContent {
+            VinkTheme(VinkPreferences(motion = MotionPreference.Reduce), systemDark = false) {
+                Box(Modifier.size(360.dp, 480.dp)) {
+                    ReaderScreen(state, onIntent = {}, onBack = {}, scrollState = scroll)
+                }
+            }
+        }
+        val back = onNodeWithContentDescription("Quay lại")
+        back.performSemanticsAction(SemanticsActions.RequestFocus)
+        state = opening.state.complete(opening.load!!, article)
+        waitForIdle()
+        back.assertIsFocused()
+
+        for (control in listOf(ReadFailure.NotFound, ReaderOutcome.Hidden(workA))) {
+            back.performSemanticsAction(SemanticsActions.RequestFocus)
+            runBlocking { scroll.scrollTo(600) }
+            waitForIdle()
+            assertTrue(scroll.value > 0)
+            val refresh = state.accept(ReaderIntent.Refresh)
+            val removed = refresh.state.complete(refresh.load!!, control)
+            val retry = removed.accept(ReaderIntent.Retry)
+            // StateFlow can conflate the intermediate removal and the retry in one UI frame.
+            state = retry.state.complete(retry.load!!, article)
+            waitForIdle()
+            assertEquals(0, scroll.value, "Reading position survived $control")
+            onNodeWithTag("reader-title").assertIsDisplayed().assertIsFocused()
+        }
     }
 }

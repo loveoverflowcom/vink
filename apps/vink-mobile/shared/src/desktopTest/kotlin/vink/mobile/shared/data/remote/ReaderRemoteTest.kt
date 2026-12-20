@@ -29,6 +29,22 @@ class ReaderRemoteTest {
         File(System.getProperty("vink.readerFixtures"), "reader.$name.pb").readBytes()
 
     @Test
+    fun configuredHostRequiresAnAbsoluteHttpUrlBeforeOpeningTransport() {
+        for (base in listOf("https://vink.forum", "http://[::1]:8080/prefix", "HTTPS://VINK.FORUM/")) {
+            ReaderRemote(base).close()
+        }
+        for (base in listOf(
+            "", "localhost", "/reader", "//vink.forum", "http:///reader", "https://", "http://:8080",
+            "https://vink.forum?", "https://vink.forum#", "http://not a host", "https://vink.forum:bad",
+            "ftp://vink.forum", "https://user@vink.forum", "https://vink.forum?q=1", "https://vink.forum#x",
+        )) {
+            assertFailsWith<IllegalArgumentException>("Invalid base URL accepted: '$base'") {
+                ReaderRemote(base).close()
+            }
+        }
+    }
+
+    @Test
     fun anonymousUnconditionalReadsAndFailurePolicy() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val requests = LinkedBlockingQueue<HttpExchange>()

@@ -109,18 +109,20 @@ fun ReaderScreen(
     val scopeKey = state.work to state.generation
     val activeScroll = scrollState ?: remember(scopeKey) { ScrollState(0) }
 
-    // Keep this owner across the loading gap when navigating to another work; including the owner
-    // generation also resets scroll and focus when A → B → A coalesces within one Compose frame.
+    // The owner generation survives coalesced navigation and removal/republication.
+    // Initial content and in-place refresh never take focus away from a host control.
     var shownScope by remember { mutableStateOf(scopeKey) }
     LaunchedEffect(scopeKey, state.content != null) {
         if (state.content != null && shownScope != scopeKey) {
             shownScope = scopeKey
             activeScroll.scrollTo(0)
             articleFocus.requestFocus()
+        } else if (state.content == null && state.failure != null && activeScroll.value != 0) {
+            activeScroll.scrollTo(0)
         }
     }
 
-    val problem = state.failure?.let { failureProblem(it, canReturn = onBack != null) }
+    val problem = state.failure?.let(::failureProblem)
     val regionState = regionStateFor(state, slow = initialLoading && gate.slow)
     val pendingRecovery = pendingRecoveryFor(state)
 
@@ -143,13 +145,20 @@ fun ReaderScreen(
                 )
             }
 
+            // The error panel can exceed the viewport at large text sizes. Keep its scroll
+            // separate from the article and stable while a retry is pending.
+            val panelModifier = if (state.content == null && state.failure != null) {
+                Modifier.verticalScroll(remember(scopeKey, state.failure) { ScrollState(0) })
+            } else {
+                Modifier
+            }
+
             VinkContentRegion(
                 state = regionState,
                 label = "tác phẩm",
                 onRecover = { intent ->
                     when (intent) {
                         RecoveryIntent.Retry -> onIntent(ReaderIntent.Retry)
-                        RecoveryIntent.Return -> onBack?.invoke()
                         RecoveryIntent.Reconcile -> state.update?.let { onIntent(ReaderIntent.ShowUpdate(it)) }
                         else -> Unit
                     }
@@ -159,7 +168,7 @@ fun ReaderScreen(
                     .fillMaxWidth()
                     .then(
                         if (state.content == null) {
-                            Modifier.padding(horizontal = horizontalPadding, vertical = VinkDimens.Space4)
+                            panelModifier.padding(horizontal = horizontalPadding, vertical = VinkDimens.Space4)
                         } else {
                             Modifier
                         },
@@ -171,17 +180,19 @@ fun ReaderScreen(
                 pending = pendingRecovery,
                 resultFocus = articleFocus,
             ) {
-                ReaderBodyViewport(
-                    state = state,
-                    narrow = narrow,
-                    horizontalPadding = horizontalPadding,
-                    scrollState = activeScroll,
-                    articleFocus = articleFocus,
-                    onIntent = onIntent,
-                    onOpenHref = onOpenHref,
-                    onOpenAuthor = onOpenAuthor,
-                    onOpenTag = onOpenTag,
-                )
+                key(scopeKey) {
+                    ReaderBodyViewport(
+                        state = state,
+                        narrow = narrow,
+                        horizontalPadding = horizontalPadding,
+                        scrollState = activeScroll,
+                        articleFocus = articleFocus,
+                        onIntent = onIntent,
+                        onOpenHref = onOpenHref,
+                        onOpenAuthor = onOpenAuthor,
+                        onOpenTag = onOpenTag,
+                    )
+                }
             }
         }
     }
