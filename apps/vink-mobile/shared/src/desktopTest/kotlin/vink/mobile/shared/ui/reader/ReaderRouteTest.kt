@@ -754,4 +754,73 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
         }
     }
+
+    @Test
+    fun replacementAfterScrolledArticleResetsScrollAndFocusesReplacementHeading() = runComposeUiTest {
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val longParagraphs = (1..40).joinToString("\n\n") { i ->
+            "Đoạn văn thứ $i để kiểm cuộn khi chuyển sang trang thay thế."
+        }
+        val gates = mutableListOf<CompletableDeferred<ReaderResult>>()
+
+        try {
+            val launch = assertIs<ReaderLaunchResult.Native>(
+                ReaderLinkEntry.open(
+                    rawUrl = "https://vink.forum/w/${workA.value}/bai-dai",
+                    scope = scope,
+                    read = { CompletableDeferred<ReaderResult>().also { gates += it }.await() },
+                ),
+            )
+            val runtime = launch.runtime
+
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                    VinkTheme(VinkPreferences(motion = MotionPreference.Reduce), systemDark = false) {
+                        Box(Modifier.size(360.dp, 480.dp)) {
+                            ReaderRoute(runtime = runtime)
+                        }
+                    }
+                }
+            }
+            dispatcher.scheduler.runCurrent()
+            gates[0].complete(
+                publication(workId = workA, revision = "rev-1", title = "Bài dài", body = longParagraphs),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            onNodeWithText("Đoạn văn thứ 35", substring = true).performScrollTo()
+            waitForIdle()
+            onNodeWithText("Bài dài").assertIsNotDisplayed()
+
+            onNodeWithContentDescription("Làm mới").performClick()
+            dispatcher.scheduler.runCurrent()
+            gates[1].complete(ReaderOutcome.ReviewWithdrawn(workA, "Nhật Ánh"))
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+
+            onNodeWithTag("reader-review-withdrawn").assertExists()
+            onNodeWithText("Gỡ sau kiểm duyệt").assertIsDisplayed()
+            onNodeWithTag("reader-replacement-title").assertIsDisplayed().assertIsFocused()
+            onNodeWithText("Bài dài").assertDoesNotExist()
+            onAllNodes(hasText("Bài dài", substring = true), useUnmergedTree = true).fetchSemanticsNodes().let {
+                assertTrue(it.isEmpty(), "Old title leaked into unmerged semantics tree after ReviewWithdrawn")
+            }
+
+            // Returning from Replacement to Published also resets scroll to top and focuses title.
+            onNodeWithContentDescription("Làm mới").performClick()
+            dispatcher.scheduler.runCurrent()
+            gates[2].complete(
+                publication(workId = workA, revision = "rev-1", title = "Bài dài", body = longParagraphs),
+            )
+            dispatcher.scheduler.runCurrent()
+            waitForIdle()
+            onNodeWithTag("reader-title").assertIsDisplayed().assertIsFocused()
+            onNodeWithText("Đoạn văn thứ 35", substring = true).assertIsNotDisplayed()
+        } finally {
+            scope.cancel()
+            dispatcher.scheduler.runCurrent()
+        }
+    }
 }

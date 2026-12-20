@@ -418,4 +418,32 @@ class ReaderProductPreviewTest {
         onNode(hasText("loopsRun: false", substring = true))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "dừng"))
     }
+
+    @Test
+    fun narrowExpandedControlsWithHeldReadShowsSingleReleaseButton() = runDesktopComposeUiTest(360, 800) {
+        val model = PreviewModel(PreviewConfig(systemDark = false, motion = MotionPreference.Reduce))
+        setContent {
+            PreviewApp(
+                model = model,
+                fonts = fonts,
+                readerFixtures = fixtures,
+                initialSurface = PreviewSurface.ProductReader,
+                initialReaderScenario = ReaderPreviewScenario.RetryRecovery,
+                initialHoldMode = true,
+            )
+        }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).assertCountEquals(1)
+
+        // Expanding the narrow drawer while a read is held must not render a duplicate release button.
+        onNodeWithTag("reader-preview-controls-toggle").performClick()
+        waitForIdle()
+        onAllNodes(hasTestTag("reader-preview-release"), useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithTag("reader-preview-release").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("Tạm thời chưa đọc được nội dung.").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 }

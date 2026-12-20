@@ -108,15 +108,26 @@ fun ReaderScreen(
     val articleFocus = remember { FocusRequester() }
     val scopeKey = state.work to state.generation
     val activeScroll = scrollState ?: remember(scopeKey) { ScrollState(0) }
+    val contentKind = contentKindFor(state.content)
 
     // Keep this owner across the loading gap when navigating to another work; including the owner
     // generation also resets scroll and focus when A → B → A coalesces within one Compose frame.
+    // Switching between Published and Replacement (or replacement kinds) on the same work also
+    // starts at the top and focuses the new heading, while in-place Refresh of Published keeps scroll.
     var shownScope by remember { mutableStateOf(scopeKey) }
-    LaunchedEffect(scopeKey, state.content != null) {
-        if (state.content != null && shownScope != scopeKey) {
+    var shownContentKind by remember { mutableStateOf(contentKind) }
+    LaunchedEffect(scopeKey, contentKind) {
+        if (contentKind != ReaderContentKind.None) {
+            val scopeChanged = shownScope != scopeKey
+            val outcomeChanged = shownContentKind != ReaderContentKind.None && shownContentKind != contentKind
             shownScope = scopeKey
+            shownContentKind = contentKind
+            if (scopeChanged || outcomeChanged) {
+                activeScroll.scrollTo(0)
+                runCatching { articleFocus.requestFocus() }
+            }
+        } else if (state.inFlight == null && state.failure != null && activeScroll.value != 0) {
             activeScroll.scrollTo(0)
-            articleFocus.requestFocus()
         }
     }
 
@@ -508,4 +519,20 @@ private fun ReplacementView(
             VinkText(copy.detail, tone = TextTone.Muted)
         }
     }
+}
+
+private enum class ReaderContentKind {
+    None,
+    Published,
+    Hidden,
+    AuthorDeleted,
+    ReviewWithdrawn,
+}
+
+private fun contentKindFor(content: ReaderOutcome?): ReaderContentKind = when (content) {
+    null -> ReaderContentKind.None
+    is ReaderOutcome.Published -> ReaderContentKind.Published
+    is ReaderOutcome.Hidden -> ReaderContentKind.Hidden
+    is ReaderOutcome.AuthorDeleted -> ReaderContentKind.AuthorDeleted
+    is ReaderOutcome.ReviewWithdrawn -> ReaderContentKind.ReviewWithdrawn
 }
