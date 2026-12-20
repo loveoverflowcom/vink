@@ -74,3 +74,31 @@ PR 05 kiểm thêm codegen từ build sạch, decode trên JVM và compile iOS. 
 khỏi smoke với App thật. Ghi từng AC với SHA, lệnh, target, kết quả. Thiếu điều kiện thì ghi
 `NOT_RUN`, điều kiện thiếu và lệnh chạy lại. Lệnh đã chạy thất bại ghi `FAIL` và task đầu tiên lỗi.
 Compile, test JVM, simulator và thiết bị thật là các bằng chứng riêng.
+
+## Chẩn đoán test Reader và kết luận Power-assert (#1196)
+
+- **Lựa chọn `CHOICE-01 = A` (không dùng Kotlin Power-assert):** giữ `kotlin.test` kèm thông báo
+  có cấu trúc và helper chẩn đoán trong source set test (`commonTest` / `desktopTest`). Bỏ phương án
+  `B` (plugin experimental `org.jetbrains.kotlin.plugin.power-assert`) vì Power-assert in tự động
+  `toString()` của biểu thức trung gian mà không có hook lọc allowlist (dễ làm lọt `Document.source`,
+  thông điệp Wire, cookie, token hoặc URL riêng vào console/XML/HTML), không bổ sung cây semantics
+  Compose hay dấu vết vòng đời `ReaderRuntime`, đồng thời tăng phụ thuộc compiler plugin experimental.
+  Chỉ cân nhắc lại nếu plugin ổn định có cơ chế lọc/allowlist kiểm soát được và không áp dụng trên
+  suite xử lý nội dung bài, Wire, header xác thực hoặc URL riêng.
+- **Cách đọc kết quả khi test lỗi:** `:core:jvmTest` và `:shared:desktopTest` bật `testLogging`
+  chỉ cho `FAILED` (`TestExceptionFormat.FULL`, `showExceptions`, `showCauses`, `showStackTraces`,
+  `showStandardStreams = false`), nên test đạt giữ console gọn và cùng nội dung đã lọc nằm trong
+  JUnit XML (`apps/vink-mobile/shared/build/test-results/desktopTest/`) và HTML
+  (`apps/vink-mobile/shared/build/reports/tests/desktopTest/`).
+  - **Lỗi runtime (`[ReaderRuntime failure]`):** đọc `case`, `check`, `expected`/`actual`, dòng
+    `counts:` (`requests`, `applied`, `cancelled`, `lateIgnored` tách riêng `duplicateLoads` và
+    `joinedIntents`), `state.before` → `state.after`, `lastEvent` và chuỗi `trace` với bí danh
+    `work#*`, `rev#*`, `gen#*`, `ticket#*`.
+  - **Lỗi UI (`[ReaderUI failure]`):** đọc `expected`/`actual` node (`tag`, `role`, `heading`,
+    `focused`, `enabled`, nhãn chrome allowlist), `focusedNode(merged)`, khối `runtime:` đính kèm
+    (nếu có), và cây `semantics (merged)` cùng `semantics (unmerged)` đã thay mọi chữ nội dung bài
+    bằng `<redacted-text len=…>`. Lỗi thu thập cây được ghi `<tree-collection-failed: …>` mà không
+    che lỗi assertion gốc.
+  - **Lọc dữ liệu nhạy cảm:** chỉ xuất trường theo allowlist qua `ReaderDiagnosticSanitizer`,
+    `ReaderRuntimeTrace`, `ReaderUiDiagnostics` và `ReaderWireDiagnostics` (trong `vink.mobile.shared.data`);
+    `:shared:verifyProductArtifacts` chặn toàn bộ helper chẩn đoán/testing khỏi `desktopJar`.

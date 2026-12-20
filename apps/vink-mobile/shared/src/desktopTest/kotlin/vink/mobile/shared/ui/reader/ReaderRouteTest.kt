@@ -18,6 +18,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -58,6 +60,7 @@ import vink.mobile.core.reader.ReaderResult
 import vink.mobile.shared.runtime.LinkOpenResult
 import vink.mobile.shared.runtime.ReaderLaunchResult
 import vink.mobile.shared.runtime.ReaderLinkEntry
+import vink.mobile.shared.runtime.ReaderRuntimeTrace
 import vink.mobile.shared.runtime.openLink
 import vink.ui.ColorRole
 import vink.ui.LocalVink
@@ -268,6 +271,11 @@ class ReaderRouteTest {
 
     @Test
     fun refreshDeduplicatesRetriesAfter503PreservesScrollAndResetsOnUpdateAndWorkSwitch() = runComposeUiTest {
+        val caseName = "refreshDeduplicatesRetriesAfter503PreservesScrollAndResetsOnUpdateAndWorkSwitch"
+        val trace = ReaderRuntimeTrace(caseName).apply {
+            aliases.registerWorkAlias(workA, "A")
+            aliases.registerWorkAlias(workB, "B")
+        }
         val dispatcher = StandardTestDispatcher()
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val longParagraphs = (1..60).joinToString("\n\n") { i ->
@@ -282,7 +290,7 @@ class ReaderRouteTest {
 
         try {
             val launch = assertIs<ReaderLaunchResult.Native>(
-                ReaderLinkEntry.open(
+                trace.openColdLink(
                     rawUrl = "https://vink.forum/w/${workA.value}/ban-mot",
                     scope = scope,
                     read = { id ->
@@ -304,21 +312,40 @@ class ReaderRouteTest {
 
             // Initial 503 -> focus Retry -> click Retry keeps panel focused while pending -> loads rev-1.
             dispatcher.scheduler.runCurrent()
-            assertEquals(listOf(workA), reads)
+            trace.assertRequestedWorks(listOf(workA), "initial load requests workA once")
             gates[0].complete(ReadFailure.Unavailable)
             dispatcher.scheduler.runCurrent()
             waitForIdle()
 
-            val initialRetry = onNode(hasText("Thử lại") and hasClickAction())
+            val retryMatcher = hasText("Thử lại") and hasClickAction()
+            val initialRetry = onNode(retryMatcher)
             initialRetry.performSemanticsAction(SemanticsActions.RequestFocus)
-            initialRetry.assertIsFocused()
+            assertReaderNodeFocused(
+                caseName = caseName,
+                check = "initial 503 Retry button receives focus",
+                matcher = retryMatcher,
+                expected = "role=Button label=\"Thử lại\" focused=true",
+                runtimeTrace = trace,
+            )
             initialRetry.performClick()
             dispatcher.scheduler.runCurrent()
             waitForIdle()
 
-            assertEquals(2, reads.size)
-            initialRetry.assertIsFocused()
-            onNodeWithText("Đang tải…").assertExists()
+            trace.assertRequestCount(2, "Retry starts second request")
+            assertReaderNodeFocused(
+                caseName = caseName,
+                check = "Retry keeps focus while pending",
+                matcher = retryMatcher,
+                expected = "role=Button label=\"Thử lại\" focused=true",
+                runtimeTrace = trace,
+            )
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "pending recovery label shown while retrying",
+                matcher = hasText("Đang tải…"),
+                expected = "label=\"Đang tải…\"",
+                runtimeTrace = trace,
+            )
 
             gates[1].complete(
                 publication(
@@ -330,7 +357,13 @@ class ReaderRouteTest {
             )
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithTag("reader-title").assertIsFocused()
+            assertReaderNodeFocused(
+                caseName = caseName,
+                check = "title receives focus after rev-1 loads",
+                matcher = hasTestTag("reader-title"),
+                expected = "tag=reader-title heading=true focused=true",
+                runtimeTrace = trace,
+            )
 
             // Scroll deep into the article so the title leaves the viewport; track a mid-viewport
             // paragraph so a pinned inline notice shrinking the viewport height keeps it visible.
@@ -343,28 +376,48 @@ class ReaderRouteTest {
 
             // Click Refresh and fire extra Refresh intents: only one read starts, button disabled.
             onNodeWithContentDescription("Làm mới").performClick()
-            repeat(4) { runtime.dispatch(ReaderIntent.Refresh) }
+            repeat(4) { trace.dispatch(ReaderIntent.Refresh) }
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            assertEquals(3, reads.size)
-            onNodeWithContentDescription("Làm mới")
-                .assertIsNotEnabled()
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Đang làm mới…"))
-            onNodeWithTag("region-progress").assertExists()
+            trace.assertRequestCount(3, "extra Refresh intents deduplicate into one flight")
+            assertReaderNode(
+                caseName = caseName,
+                check = "Refresh button disabled with loading stateDescription while refreshing",
+                matcher = hasContentDescription("Làm mới"),
+                expected = "role=Button contentDesc=[\"Làm mới\"] enabled=false stateDesc=\"Đang làm mới…\"",
+                runtimeTrace = trace,
+            ) { node ->
+                node
+                    .assertIsNotEnabled()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Đang làm mới…"))
+            }
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "top edge progress shown while refreshing",
+                matcher = hasTestTag("region-progress"),
+                expected = "tag=region-progress",
+                runtimeTrace = trace,
+            )
             targetParagraph.assertIsDisplayed()
 
             // Refresh fails with 503: body and scroll stay, inline warning + Retry appear.
             gates[2].complete(ReadFailure.Unavailable)
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithTag("reader-refresh-failed").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "inline refresh failure notice appears on 503",
+                matcher = hasTestTag("reader-refresh-failed"),
+                expected = "tag=reader-refresh-failed",
+                runtimeTrace = trace,
+            )
             targetParagraph.assertIsDisplayed()
             onNodeWithText("Bản một").assertIsNotDisplayed()
 
             // Retry after 503 delivers rev-2: rev-1 and scroll stay until "Xem bản mới" is tapped.
             onNode(hasText("Thử lại") and hasClickAction()).performClick()
             dispatcher.scheduler.runCurrent()
-            assertEquals(4, reads.size)
+            trace.assertRequestCount(4, "Retry after refresh 503 starts 4th request")
             gates[3].complete(
                 publication(
                     workId = workA,
@@ -376,7 +429,13 @@ class ReaderRouteTest {
             dispatcher.scheduler.runCurrent()
             waitForIdle()
 
-            onNodeWithTag("reader-update").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "pending update notice appears without replacing rev-1",
+                matcher = hasTestTag("reader-update"),
+                expected = "tag=reader-update",
+                runtimeTrace = trace,
+            )
             targetParagraph.assertIsDisplayed()
             onNodeWithText("Bản hai").assertDoesNotExist()
 
@@ -384,10 +443,17 @@ class ReaderRouteTest {
             onNode(hasText("Xem bản mới") and hasClickAction()).performClick()
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithText("Bản hai").assertIsDisplayed()
-            onNodeWithText("Mở đầu bản hai.").assertIsDisplayed()
-            targetParagraph.assertIsNotDisplayed()
-            onNodeWithTag("reader-title").assertIsFocused()
+            withReaderUiDiagnostics(
+                caseName = caseName,
+                check = "ShowUpdate renders rev-2 at top and focuses title",
+                expected = "rev-2 displayed at top and tag=reader-title focused=true",
+                runtimeTrace = trace,
+            ) {
+                onNodeWithText("Bản hai").assertIsDisplayed()
+                onNodeWithText("Mở đầu bản hai.").assertIsDisplayed()
+                targetParagraph.assertIsNotDisplayed()
+                onNodeWithTag("reader-title").assertIsFocused()
+            }
 
             // Scroll again and open B via internal link: resets scroll and focuses B's title.
             scrollTarget.performScrollTo()
@@ -400,17 +466,24 @@ class ReaderRouteTest {
             )
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithText("Bài B").assertIsDisplayed()
-            onNodeWithTag("reader-title").assertIsFocused()
+            withReaderUiDiagnostics(
+                caseName = caseName,
+                check = "opening workB displays Bài B and focuses reader-title",
+                expected = "Bài B displayed and tag=reader-title focused=true",
+                runtimeTrace = trace,
+            ) {
+                onNodeWithText("Bài B").assertIsDisplayed()
+                onNodeWithTag("reader-title").assertIsFocused()
+            }
 
             // Switch B -> A (still pending) -> B (loads): scroll and focus still reset when B returns.
             onNodeWithText("Đoạn văn thứ 40", substring = true).performScrollTo()
             waitForIdle()
-            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workA.value}"))
+            assertIs<LinkOpenResult.OpenedReader>(trace.openLink("https://vink.forum/w/${workA.value}"))
             dispatcher.scheduler.runCurrent()
             assertEquals(workA, reads[5])
             // Return to B before A resolves.
-            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
+            assertIs<LinkOpenResult.OpenedReader>(trace.openLink("https://vink.forum/w/${workB.value}"))
             dispatcher.scheduler.runCurrent()
             assertEquals(workB, reads[6])
             gates[6].complete(
@@ -418,18 +491,31 @@ class ReaderRouteTest {
             )
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithText("Bài B").assertIsDisplayed()
-            onNodeWithTag("reader-title").assertIsFocused()
-            onNodeWithText("Đoạn văn thứ 40", substring = true).assertIsNotDisplayed()
+            withReaderUiDiagnostics(
+                caseName = caseName,
+                check = "B -> A -> B return resets scroll and focuses reader-title",
+                expected = "Bài B displayed, reader-title focused=true, paragraph 40 off-screen",
+                runtimeTrace = trace,
+            ) {
+                onNodeWithText("Bài B").assertIsDisplayed()
+                onNodeWithTag("reader-title").assertIsFocused()
+                onNodeWithText("Đoạn văn thứ 40", substring = true).assertIsNotDisplayed()
+            }
         } finally {
             scope.cancel()
             dispatcher.scheduler.runCurrent()
         }
+        trace.assertCloseCount(1, "transport closed once on scope cancellation")
         assertEquals(1, closes)
     }
 
     @Test
     fun abaIgnoresLate404ReplacementsAnd404ClearBodyAndUpdateAnd503StaysScoped() = runComposeUiTest {
+        val caseName = "abaIgnoresLate404ReplacementsAnd404ClearBodyAndUpdateAnd503StaysScoped"
+        val trace = ReaderRuntimeTrace(caseName).apply {
+            aliases.registerWorkAlias(workA, "A")
+            aliases.registerWorkAlias(workB, "B")
+        }
         val dispatcher = StandardTestDispatcher()
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val reads = mutableListOf<WorkId>()
@@ -440,7 +526,7 @@ class ReaderRouteTest {
 
         try {
             val launch = assertIs<ReaderLaunchResult.Native>(
-                ReaderLinkEntry.open(
+                trace.openColdLink(
                     rawUrl = "https://vink.forum/w/${workA.value}",
                     scope = scope,
                     read = { id ->
@@ -471,35 +557,61 @@ class ReaderRouteTest {
 
             // A (late 404) -> B (cancelled) -> A (published rev-1).
             dispatcher.scheduler.runCurrent()
-            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
+            assertIs<LinkOpenResult.OpenedReader>(trace.openLink("https://vink.forum/w/${workB.value}"))
             dispatcher.scheduler.runCurrent()
-            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workA.value}"))
+            assertIs<LinkOpenResult.OpenedReader>(trace.openLink("https://vink.forum/w/${workA.value}"))
             dispatcher.scheduler.runCurrent()
-            assertTrue(cancelledB)
-            assertEquals(listOf(workA, workB, workA), reads)
+            trace.assertCondition(cancelledB, "B flight cancelled during A->B->A", "cancelledB=true", "cancelledB=$cancelledB")
+            trace.assertRequestedWorks(listOf(workA, workB, workA), "A -> B -> A request sequence")
 
             nextReads[0].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "Published rev-1 rendered for workA",
+                matcher = hasTestTag("reader-paper"),
+                expected = "tag=reader-paper",
+                runtimeTrace = trace,
+            )
             onNodeWithText("Bài A").assertExists()
 
             // Late 404 from initial A never alters the current screen.
             lateA404.complete(Unit)
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithText("Bài A").assertExists()
-            onNodeWithText("Không tìm thấy trang này.").assertDoesNotExist()
-            assertNull(runtime.state.value.failure)
+            withReaderUiDiagnostics(
+                caseName = caseName,
+                check = "late 404 from initial A never replaces published UI",
+                expected = "Bài A exists and 404 message absent",
+                runtimeTrace = trace,
+            ) {
+                onNodeWithText("Bài A").assertExists()
+                onNodeWithText("Không tìm thấy trang này.").assertDoesNotExist()
+            }
+            trace.assertFailure(null, "late 404 must leave failure=null")
+            trace.assertCondition(
+                trace.lateIgnoredCount == 1 && trace.duplicateLoadCount == 0,
+                check = "late 404 recorded as LATE_IGNORED without duplicate load",
+                expected = "lateIgnored=1, duplicateLoads=0",
+                actual = "lateIgnored=${trace.lateIgnoredCount}, duplicateLoads=${trace.duplicateLoadCount}",
+            )
 
             // Queue pending rev-2, then verify 503 keeps rev-1 + pending update of A.
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[1].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithTag("reader-update").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "pending rev-2 update banner appears",
+                matcher = hasTestTag("reader-update"),
+                expected = "tag=reader-update",
+                runtimeTrace = trace,
+            )
 
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[2].complete(ReadFailure.Unavailable)
             dispatcher.scheduler.runCurrent()
@@ -512,94 +624,132 @@ class ReaderRouteTest {
             )
             val removedArticle = removedText + "Nhật Ánh"
             // Current Hidden removes prior title, body, author, tags and pending update notice.
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[3].complete(ReaderOutcome.Hidden(workA))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithTag("reader-hidden").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "Hidden replacement clears published article and pending update",
+                matcher = hasTestTag("reader-hidden"),
+                expected = "tag=reader-hidden",
+                runtimeTrace = trace,
+            )
             assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithTag("reader-paper").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then ReviewWithdrawn keeps authorName only.
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[4].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[5].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
             dispatcher.scheduler.runCurrent()
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[6].complete(ReaderOutcome.ReviewWithdrawn(workA, "Nhật Ánh"))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithTag("reader-review-withdrawn").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "ReviewWithdrawn replacement renders",
+                matcher = hasTestTag("reader-review-withdrawn"),
+                expected = "tag=reader-review-withdrawn",
+                runtimeTrace = trace,
+            )
             assertAbsentFromReaderSemantics(removedText)
             onNodeWithText("Nhật Ánh").assertExists()
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then AuthorDeleted clears everything.
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[7].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[8].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
             dispatcher.scheduler.runCurrent()
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[9].complete(ReaderOutcome.AuthorDeleted(workA))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithTag("reader-author-deleted").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "AuthorDeleted replacement renders",
+                matcher = hasTestTag("reader-author-deleted"),
+                expected = "tag=reader-author-deleted",
+                runtimeTrace = trace,
+            )
             assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Republish + pending update, then 404 clears everything.
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[10].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[11].complete(publication(workId = workA, revision = "rev-2", title = "Bài A mới", body = "Thân mới"))
             dispatcher.scheduler.runCurrent()
-            runtime.dispatch(ReaderIntent.Refresh)
+            trace.dispatch(ReaderIntent.Refresh)
             dispatcher.scheduler.runCurrent()
             nextReads[12].complete(ReadFailure.NotFound)
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithText("Không tìm thấy trang này.").assertExists()
+            assertReaderNodeExists(
+                caseName = caseName,
+                check = "current 404 replaces published body and pending update",
+                matcher = hasText("Không tìm thấy trang này."),
+                expected = "label=\"Không tìm thấy trang này.\"",
+                runtimeTrace = trace,
+            )
             assertAbsentFromReaderSemantics(removedArticle)
             onNodeWithText("Thử lại").assertDoesNotExist()
             onNodeWithTag("reader-update").assertDoesNotExist()
 
             // Exercise a host retry after 404. There is no Retry action in that panel.
-            runtime.dispatch(ReaderIntent.Retry)
+            trace.dispatch(ReaderIntent.Retry)
             dispatcher.scheduler.runCurrent()
             nextReads[13].complete(publication(workId = workA, revision = "rev-1", title = "Bài A", body = "Thân bài A"))
             dispatcher.scheduler.runCurrent()
             waitForIdle()
             onNodeWithText("Bài A").assertExists()
-            onNodeWithTag("reader-title").assertIsFocused()
+            assertReaderNodeFocused(
+                caseName = caseName,
+                check = "title receives focus after host retry from 404",
+                matcher = hasTestTag("reader-title"),
+                expected = "tag=reader-title heading=true focused=true",
+                runtimeTrace = trace,
+            )
 
             // After switching to B, its 503 must not retain A's content.
-            assertIs<LinkOpenResult.OpenedReader>(runtime.openLink("https://vink.forum/w/${workB.value}"))
+            assertIs<LinkOpenResult.OpenedReader>(trace.openLink("https://vink.forum/w/${workB.value}"))
             dispatcher.scheduler.runCurrent()
             nextReads[14].complete(ReadFailure.Unavailable)
             dispatcher.scheduler.runCurrent()
             waitForIdle()
-            onNodeWithText("Tạm thời chưa đọc được nội dung.").assertExists()
-            onNodeWithTag("reader-paper").assertDoesNotExist()
-            onNodeWithText("Bài A").assertDoesNotExist()
+            withReaderUiDiagnostics(
+                caseName = caseName,
+                check = "workB 503 clears workA content",
+                expected = "Unavailable message exists and reader-paper absent",
+                runtimeTrace = trace,
+            ) {
+                onNodeWithText("Tạm thời chưa đọc được nội dung.").assertExists()
+                onNodeWithTag("reader-paper").assertDoesNotExist()
+                onNodeWithText("Bài A").assertDoesNotExist()
+            }
         } finally {
             scope.cancel()
             dispatcher.scheduler.runCurrent()
         }
+        trace.assertCloseCount(1, "transport closed once after A->B->A test")
         assertEquals(1, closes)
     }
 

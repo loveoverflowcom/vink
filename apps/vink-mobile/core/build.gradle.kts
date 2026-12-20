@@ -1,5 +1,7 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // `:core` — identities, models and state of the mobile product in pure Kotlin. No Compose,
@@ -83,6 +85,14 @@ tasks.named("check") { dependsOn(verifyDependencyGraph) }
 val readLifecycleVectors = layout.projectDirectory.dir("../../vink-web/behavior")
 val canonicalUrlFixtures = layout.projectDirectory.file("../../../docs/architecture/canonical-urls-fixtures.json")
 tasks.named<Test>("jvmTest") {
+    testLogging {
+        events(TestLogEvent.FAILED)
+        exceptionFormat = TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+        showStandardStreams = false
+    }
     inputs.files(readLifecycleVectors.asFileTree.matching { include("read-lifecycle-*.json") })
         .withPropertyName("readLifecycleVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)

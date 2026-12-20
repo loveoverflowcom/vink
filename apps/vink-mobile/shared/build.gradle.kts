@@ -3,6 +3,8 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.tasks.bundling.Jar
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // `:shared` — the mobile product's adapters (`vink.mobile.shared.data`), runtime
@@ -196,10 +198,11 @@ val verifyProductArtifacts by tasks.registering {
         val leaked = productEntries.filter { entry ->
             entry.contains("PreviewReaderBridge") ||
                 entry.startsWith("vink/ui/preview/") ||
-                entry.contains("diagnostics", ignoreCase = true) ||
+                entry.startsWith("vink/mobile/shared/testing/") ||
+                entry.contains("diagnostic", ignoreCase = true) ||
                 entry.endsWith(".pb")
         }
-        check(leaked.isEmpty()) { "desktopJar leaked Preview/fixture entries: $leaked" }
+        check(leaked.isEmpty()) { "desktopJar leaked Preview/diagnostic/fixture entries: $leaked" }
 
         val bridgeEntries = entriesOf(bridgeJar.get().archiveFile.get().asFile)
         check("vink/mobile/shared/runtime/PreviewReaderBridge.class" in bridgeEntries) {
@@ -216,6 +219,14 @@ val verifyProductArtifacts by tasks.registering {
 tasks.named("check") { dependsOn(verifyDependencyGraph, verifyProductArtifacts) }
 
 tasks.named<Test>("desktopTest") {
+    testLogging {
+        events(TestLogEvent.FAILED)
+        exceptionFormat = TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+        showStandardStreams = false
+    }
     // A real App changes between runs even when the test classes do not.
     val smokeOrigin = providers.environmentVariable("VINK_READER_SMOKE_ORIGIN")
     inputs.property("readerSmokeOrigin", smokeOrigin.orElse(""))
