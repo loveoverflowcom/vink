@@ -42,6 +42,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
+use super::author_works::{AUTHOR_METRICS_SQL, ViewRow, view_count};
 use super::discussion::{integrity, read_snapshot};
 use super::postgres::{classify, content};
 use super::taxonomy::{
@@ -52,6 +53,8 @@ use crate::application::ports::{
     ReaderWorkFacts, StoreError,
 };
 use crate::application::profile::AuthorAttribution;
+use crate::application::{PublicViews, PublicWorkStats};
+use crate::domain::work_view::count::ViewCount;
 use crate::domain::discovery::{MAX_FILTER_TAGS, filter_tags};
 use crate::domain::document::{DocumentData, public_excerpt};
 use crate::domain::ids::{RevisionId, TagId, WorkId};
@@ -334,6 +337,79 @@ pub(super) async fn public_catalog<'a>(
     resolution_catalog(conn, &ids).await
 }
 
+/// Facts of the public views of the given works (DISC-CARD-01): the per-`WorkId` total, the
+/// first publication and the counting start. The caller passes only works its own statement
+/// found readable in this snapshot; the read rule (`domain::work_view::count`) decides the number.
+const PUBLIC_VIEWS_SQL: &str = r#"
+SELECT page.work_id, t.views, f.provenance, f.first_published_at, c.started_at
+  FROM unnest($1::uuid[]) AS page(work_id)
+  LEFT JOIN work_view_totals t ON t.work_id = page.work_id
+  LEFT JOIN work_first_publications f ON f.work_id = page.work_id
+  LEFT JOIN work_view_counting c ON true
+"#;
+
+/// Vietnam has kept UTC+7 without daylight saving since 1975: the public “Tính từ” day.
+const HO_CHI_MINH: time::UtcOffset = time::macros::offset!(+7);
+
+/// Thấm, Nhận xét and Lượt xem of the cards' pointed revisions, in two batches inside a savepoint.
+/// A failed read loses only the numbers (logged), never the cards: a card without them shows
+/// none, never zeros. Views never take part in the order or the filter of any list.
+async fn public_stats(
+    conn: &mut PgConnection,
+    anchors: &[(Uuid, Uuid)],
+) -> Result<HashMap<Uuid, PublicWorkStats>, StoreError> {
+    if anchors.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let works: Vec<Uuid> = anchors.iter().map(|a| a.0).collect();
+    let revisions: Vec<Uuid> = anchors.iter().map(|a| a.1).collect();
+    let mut savepoint = sqlx::Connection::begin(&mut *conn).await.map_err(classify)?;
+    let counts = sqlx::query_as::<_, (Uuid, i64, i64)>(AUTHOR_METRICS_SQL)
+        .bind(&works)
+        .bind(&revisions)
+        .fetch_all(&mut *savepoint)
+        .await;
+    let views = match &counts {
+        Ok(_) => Some(
+            sqlx::query_as::<_, ViewRow>(PUBLIC_VIEWS_SQL)
+                .bind(&works)
+                .fetch_all(&mut *savepoint)
+                .await,
+        ),
+        Err(_) => None,
+    };
+    let (Ok(counts), Some(Ok(views))) = (counts, views) else {
+        tracing::warn!("public card stats unavailable");
+        savepoint.rollback().await.map_err(classify)?;
+        return Ok(HashMap::new());
+    };
+    savepoint.commit().await.map_err(classify)?;
+    let views: HashMap<Uuid, Option<PublicViews>> = views
+        .iter()
+        .map(|row| {
+            let shown = match view_count(row) {
+                Some(ViewCount::Counted { views, since }) => Some(PublicViews {
+                    count: views,
+                    counted_since: since.map(|at| at.to_offset(HO_CHI_MINH).date()),
+                }),
+                _ => None,
+            };
+            (row.0, shown)
+        })
+        .collect();
+    Ok(counts
+        .into_iter()
+        .map(|(work, tham, comments)| {
+            let stats = PublicWorkStats {
+                tham: tham.unsigned_abs(),
+                comments: comments.unsigned_abs(),
+                views: views.get(&work).copied().flatten(),
+            };
+            (work, stats)
+        })
+        .collect())
+}
+
 /// Resolve bound public tags and the pointed revisions' overrides in three batches (snapshot
 /// slots, overrides, catalog rows), whatever the number of rows: no statement per card.
 pub(super) async fn project_cards(
@@ -350,6 +426,8 @@ pub(super) async fn project_cards(
     let revisions: Vec<Uuid> = rows.iter().map(|row| row.revision_id).collect();
     let mut overrides = public_overrides(conn, &revisions).await?;
     let catalog = public_catalog(conn, snapshots.values(), overrides.values()).await?;
+    let anchors: Vec<(Uuid, Uuid)> = rows.iter().map(|row| (row.work_id, row.revision_id)).collect();
+    let stats = public_stats(conn, &anchors).await?;
     let works = rows
         .into_iter()
         .map(|row| {
@@ -371,6 +449,7 @@ pub(super) async fn project_cards(
                     .metadata_snapshot_id
                     .and_then(|id| snapshots.get(&id).cloned()),
                 overrides: overrides.remove(&row.revision_id).unwrap_or_default(),
+                stats: stats.get(&row.work_id).copied(),
             })
         })
         .collect::<Result<Vec<_>, StoreError>>()?;

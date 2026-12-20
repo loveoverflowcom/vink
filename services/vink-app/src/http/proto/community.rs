@@ -61,6 +61,7 @@ impl From<&WorkCard> for discovery_pb::WorkCard {
             first_published_at_rfc3339: card.first_published_at.map(rfc3339),
             tags: card.tags.iter().map(Into::into).collect(),
             child_tags: card.child_tags.iter().map(Into::into).collect(),
+            stats: card.stats.as_ref().map(Into::into),
         }
     }
 }

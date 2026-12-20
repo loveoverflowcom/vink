@@ -81,6 +81,7 @@ fn card(n: u128, snapshot: Option<MetadataSnapshot>) -> PublicCardFacts {
         first_published_at: None,
         snapshot,
         overrides: vec![],
+        stats: None,
     }
 }
 

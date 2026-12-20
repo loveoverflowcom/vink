@@ -85,6 +85,57 @@ pub struct PublicWorkSummary {
     pub tags: Vec<CatalogTag>,
     /// As in [`PublicWork::children`].
     pub children: Vec<CatalogTag>,
+    /// The card's public numbers (DISC-CARD-01); `None` when they could not be read, so the
+    /// card shows none rather than zeros.
+    pub stats: Option<PublicWorkStats>,
+}
+
+/// Thấm → Nhận xét → Lượt xem of one public card (DISC-CARD-01, VIEW-07 under
+/// `VDR-WORK-VIEWS@r5`/`@r6`), read in the same snapshot as the card itself, so a work that
+/// lost its read right is never listed with them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct PublicWorkStats {
+    /// Thấm of the current public revision only (LVE-FR-02).
+    pub tham: u64,
+    /// Public comments of the work's discussion (COM-01).
+    pub comments: u64,
+    /// `None`: no number to show (counting has not started, or the stored facts are not ones the
+    /// read rule accepts); never shown as zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub views: Option<PublicViews>,
+}
+
+/// The public views of a work: the per-`WorkId` total and, when it does not cover the whole
+/// public life, the day counting started in `Asia/Ho_Chi_Minh`. The exact instant stays private.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct PublicViews {
+    pub count: u64,
+    #[serde(
+        serialize_with = "public_day",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub counted_since: Option<time::Date>,
+}
+
+impl PublicViews {
+    /// `YYYY-MM-DD`: the day only, as the card may show it.
+    pub fn counted_since_day(&self) -> Option<String> {
+        self.counted_since.map(|day| {
+            format!("{:04}-{:02}-{:02}", day.year(), u8::from(day.month()), day.day())
+        })
+    }
+}
+
+fn public_day<S: serde::Serializer>(day: &Option<time::Date>, out: S) -> Result<S::Ok, S::Error> {
+    let shown = PublicViews {
+        count: 0,
+        counted_since: *day,
+    }
+    .counted_since_day();
+    match shown {
+        Some(day) => out.serialize_str(&day),
+        None => out.serialize_none(),
+    }
 }
 
 /// Untrusted save input. Only `save_draft` turns its raw fields into a [`DraftChange`].

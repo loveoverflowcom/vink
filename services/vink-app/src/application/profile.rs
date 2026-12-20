@@ -192,6 +192,9 @@ pub struct ProfileWork {
     pub first_published_at: Option<OffsetDateTime>,
     /// Active public tags of the bound metadata snapshot: form first, then themes.
     pub tags: Vec<PublicTag>,
+    /// The same public numbers as the discovery card (DISC-CARD-01); absent when unavailable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stats: Option<super::PublicWorkStats>,
 }
 
 impl From<PublicWorkSummary> for ProfileWork {
@@ -203,6 +206,7 @@ impl From<PublicWorkSummary> for ProfileWork {
             excerpt: work.excerpt,
             first_published_at: work.first_published_at,
             tags: work.tags.iter().map(PublicTag::from).collect(),
+            stats: work.stats,
         }
     }
 }

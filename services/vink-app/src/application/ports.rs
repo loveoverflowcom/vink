@@ -140,6 +140,8 @@ pub struct PublicCardFacts {
     pub snapshot: Option<MetadataSnapshot>,
     /// The effective Admin overrides of the pointed revision, read in the same snapshot (#737).
     pub overrides: Vec<Override>,
+    /// The card's public numbers, read in the same snapshot; `None` when unavailable.
+    pub stats: Option<super::PublicWorkStats>,
 }
 
 /// A search of the public library (TAG-PR-04, #98), already validated by the domain.

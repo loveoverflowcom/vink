@@ -113,6 +113,27 @@ pub struct PublicTag {
     #[prost(string, tag = "4")]
     pub slug: ::prost::alloc::string::String,
 }
+/// Public numbers of one work card (DISC-CARD-01, VIEW-07): Thấm of the current public revision,
+/// public comments and, when counted, the per-work views. Absent on the card when unavailable;
+/// never a zero standing for a missing number.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PublicWorkStats {
+    #[prost(int64, tag = "1")]
+    pub tham: i64,
+    #[prost(int64, tag = "2")]
+    pub comments: i64,
+    #[prost(message, optional, tag = "3")]
+    pub views: ::core::option::Option<PublicWorkViews>,
+}
+/// Present only once counting has started. `counted_since_date` (`YYYY-MM-DD`, Asia/Ho_Chi_Minh)
+/// is set when the total starts later than the work's public life.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PublicWorkViews {
+    #[prost(int64, tag = "1")]
+    pub count: i64,
+    #[prost(string, optional, tag = "2")]
+    pub counted_since_date: ::core::option::Option<::prost::alloc::string::String>,
+}
 /// Author attribution label of a deleted or unavailable account.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuthorLabel {

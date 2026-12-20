@@ -197,6 +197,7 @@ mod tests {
             first_published_at: Some(time::macros::datetime!(2026-10-29 08:00 UTC)),
             tags: vec![],
             child_tags: vec![],
+            stats: None,
         };
         for (response, fixture) in [
             (

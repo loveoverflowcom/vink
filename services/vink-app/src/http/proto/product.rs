@@ -51,6 +51,20 @@ fn visibility(raw: i32, field: &'static str) -> Result<Visibility, ApiError> {
     }
 }
 
+impl From<&crate::application::PublicWorkStats> for common_pb::PublicWorkStats {
+    fn from(stats: &crate::application::PublicWorkStats) -> Self {
+        let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+        Self {
+            tham: count(stats.tham),
+            comments: count(stats.comments),
+            views: stats.views.map(|views| common_pb::PublicWorkViews {
+                count: count(views.count),
+                counted_since_date: views.counted_since_day(),
+            }),
+        }
+    }
+}
+
 impl From<&PublicTag> for common_pb::PublicTag {
     fn from(tag: &PublicTag) -> Self {
         Self {
@@ -258,6 +272,7 @@ impl From<&ProfileWork> for profile_pb::ProfileWork {
             excerpt: work.excerpt.clone(),
             first_published_at_rfc3339: work.first_published_at.map(rfc3339),
             tags: work.tags.iter().map(Into::into).collect(),
+            stats: work.stats.as_ref().map(Into::into),
         }
     }
 }
