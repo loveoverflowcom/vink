@@ -728,7 +728,8 @@
   font-weight: var(--vk-type-card-excerpt-weight);
   line-height: var(--vk-type-card-excerpt-line-height);
 }
-.vk-author-work__metrics { margin-block-start: var(--vk-space-2); }
+/* The margin lives here, not in a Tailwind `m-0`: utilities sit above this layer. */
+.vk-author-work__metrics { margin: var(--vk-space-2) 0 0; }
 .vk-author-work__metrics--zero { color: var(--vk-on-surface-variant); }
 .vk-author-work__note {
   flex: 1 1 100%;
@@ -771,6 +772,7 @@
    an icon and its number, 24px between metrics. Each metric sits above a card's title overlay
    so its tooltip (the full number) shows on hover. */
 .vk-work-stats {
+  margin: 0;
   column-gap: 24px;
   row-gap: var(--vk-space-1);
   color: var(--vk-on-surface);

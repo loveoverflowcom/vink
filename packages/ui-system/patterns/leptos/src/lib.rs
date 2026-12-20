@@ -518,7 +518,7 @@ pub fn PublicWorkStats(
     #[prop(optional)] views: Option<(i64, Option<String>)>,
 ) -> impl IntoView {
     view! {
-        <p class="vk-work-stats flex flex-wrap items-center m-0" data-testid="public-work-stats">
+        <p class="vk-work-stats flex flex-wrap items-center" data-testid="public-work-stats">
             <PublicWorkStat name="Thấm" zero="Chưa có Thấm" icon=IconName::PenFlight count=tham />
             <PublicWorkStat name="nhận xét" zero="Chưa có nhận xét" icon=IconName::ChatBubbleOutline count=comments />
             {views.map(|(count, since)| match since {
@@ -591,7 +591,7 @@ pub fn AuthorWorkRow(
                             let public = current.public.clone();
                             let views = current.views.clone();
                             view! {
-                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:24px] m-0 wrap-anywhere"
+                                <p class="vk-author-work__metrics flex flex-wrap items-center gap-y-vk-1 [column-gap:24px] wrap-anywhere"
                                     class:vk-author-work__metrics--zero=zero data-testid="author-work-metrics">
                                     {public.map(|p| view! {
                                         <AuthorWorkCount name="Thấm" icon=IconName::PenFlight count=p.tham />
