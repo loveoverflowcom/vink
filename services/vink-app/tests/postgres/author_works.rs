@@ -293,7 +293,10 @@ async fn author_work_corpus_cursor_privacy_and_legacy_contract(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn author_work_review_context_survives_a_newer_unsent_snapshot(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(
         author(),
         save(

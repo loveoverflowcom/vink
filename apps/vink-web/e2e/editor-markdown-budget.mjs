@@ -173,7 +173,7 @@ function observeInputFrame() {
 async function createBenchmarkDraft(source) {
   const headers = { 'Content-Type': 'application/json' };
   const create = await fetch('/api/v1/drafts', { method: 'POST', headers,
-    body: JSON.stringify({}) });
+    body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}) });
   if (create.status !== 201) throw Error('create benchmark draft ' + create.status);
   const { work_id: id } = await create.json();
   const save = await fetch('/api/v1/drafts/' + id, { method: 'PUT', headers,

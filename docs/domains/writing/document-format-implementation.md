@@ -5,7 +5,7 @@
 Hướng sản phẩm `PRODUCT_DIRECTION_CONFIRMED`. [r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) và r3 `PENDING`, r2 `ACCEPTED`.
 [Quy tắc tên](title-authority.md) và [LayoutSpec](format-picker-design.md).
 
-- App (`core`, `persistence-api`) tạo nháp rỗng, chỉ lưu Markdown qua CAS. H1 mở đầu, nhãn và phiên bản cập nhật cùng nguồn. Không đổi hàm băm.
+- App (`core`, `persistence-api`) tạo phiên bản 1 có chữ cùng tác phẩm trong một giao dịch (#1189), chỉ lưu Markdown qua CAS. H1 mở đầu, nhãn và phiên bản cập nhật cùng nguồn. Không đổi hàm băm.
 - CHOICE-01 B giữ dữ liệu tại chỗ vì chưa kiểm kê DB thật. Mở nháp literal chỉ tạo bản Markdown trong bộ nhớ, escape tên và thân. Chỉ PUT thành công mới thay nháp. Chụp mới dùng cùng phép chiếu. Không chuyển lại Markdown. Không cập nhật revision, kiểm duyệt, URL hoặc cache lịch sử.
 - Khi chuyển không an toàn, giữ hàng gốc, kiểm tra giới hạn sau escape và tên đối chiếu trước khi cho ghi. Khôi phục từ nguồn gốc bằng bản sửa bộ chuyển rồi mở lại. Khi mất ACK, giữ buffer và đối chiếu version trước khi thử lại. Xung đột cần quyết định của tác giả.
 - Web (`web`) mở trực tiếp EditorView, giữ thanh định dạng, Live Preview và mục lục. CMP (`cmp`) đọc nguồn công khai trong RAM qua ReaderDecoder, chưa có trình soạn. Chỉ giữ cách đọc Default cho dữ liệu cũ.

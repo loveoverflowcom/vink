@@ -20,14 +20,20 @@ fn save(work: WorkId, expected_version: i64, title: &str) -> SaveDraft {
 async fn draft_writes_are_refused_at_commit_once_suspended(pool: PgPool) {
     let vink = seeded(&pool).await;
     let me = author().unwrap();
-    let draft = vink.create_draft(author()).await.unwrap();
+    let draft = crate::create_test_draft(&vink, author()).await.unwrap();
     suspend_principal(&pool, me, &reason()).await.unwrap();
     let works_before: i64 = sqlx::query_scalar("SELECT count(*) FROM works")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(
-        vink.create_draft(author()).await.unwrap_err(),
+        vink.create_draft(
+            author(),
+            crate::WorkId::generate(),
+            crate::source("markdown", "Mưa")
+        )
+        .await
+        .unwrap_err(),
         DraftError::Suspended
     );
     assert_eq!(
@@ -76,7 +82,7 @@ async fn draft_writes_are_refused_at_commit_once_suspended(pool: PgPool) {
 async fn draft_saves_and_suspensions_serialize_on_the_principal(pool: PgPool) {
     let vink = Arc::new(seeded(&pool).await);
     let me = author().unwrap();
-    let draft = vink.create_draft(author()).await.unwrap();
+    let draft = crate::create_test_draft(&vink, author()).await.unwrap();
     let saving = |expected: i64, title: &'static str| {
         let vink = Arc::clone(&vink);
         let work = draft.work_id;

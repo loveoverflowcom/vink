@@ -263,6 +263,20 @@ fn stanzas(blocks: &[&[&str]]) -> String {
         .join("\n\n")
 }
 
+fn create_input(text: &str) -> Value {
+    json!({"work_id": Uuid::now_v7(), "document": source("markdown", text)})
+}
+
+/// Version one always has authored content. Tests of the creation contract
+/// supply their own identifier and document directly.
+async fn create_test_draft(
+    vink: &Vink<PgStore>,
+    actor: Option<PrincipalId>,
+) -> Result<vink_app::domain::draft::WorkingDraft, DraftError> {
+    vink.create_draft(actor, WorkId::generate(), source("markdown", "Mưa"))
+        .await
+}
+
 fn source(format: &str, source: &str) -> DocumentData {
     DocumentData {
         format: format.into(),
@@ -511,7 +525,7 @@ async fn fresh_database_migrates_to_current_schema(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn confirmed_save_survives_a_new_connection_pool(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let draft = vink.create_draft(author()).await.unwrap();
+    let draft = crate::create_test_draft(&vink, author()).await.unwrap();
     assert_eq!(draft.version, DraftVersion::FIRST);
     let saved = vink
         .save_draft(
@@ -547,21 +561,20 @@ async fn confirmed_save_survives_a_new_connection_pool(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn empty_untitled_working_draft_can_be_saved_and_loaded(pool: PgPool) {
+async fn empty_save_preserves_the_previous_draft(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let draft = vink.create_draft(author()).await.unwrap();
-    assert!(draft.content.title().is_empty());
-    assert_eq!(draft.content.document().to_data(), source("markdown", ""));
-    let saved = vink
-        .save_draft(author(), save(draft.work_id, 1, "  ", doc(&[])))
+    let draft = vink
+        .create_draft(author(), WorkId::generate(), source("markdown", "Mưa"))
         .await
         .unwrap();
-    assert_eq!(saved.version.get(), 2);
-    let loaded = vink.load_draft(author(), draft.work_id).await.unwrap();
-    assert_eq!(loaded.version.get(), 2);
-    assert_eq!(loaded.content.title().as_str(), "");
-    assert_eq!(loaded.content.document().to_data(), source("markdown", ""));
-    assert_eq!(loaded.updated_at, saved.updated_at);
+    let result = vink
+        .save_draft(author(), save(draft.work_id, 1, "  ", doc(&[])))
+        .await;
+    assert!(matches!(result, Err(DraftError::Invalid(_))));
+    assert_eq!(
+        vink.load_draft(author(), draft.work_id).await.unwrap(),
+        draft
+    );
     assert_eq!(
         vink.publication(draft.work_id).await,
         Err(vink_app::application::ReadError::NotFound)
@@ -596,7 +609,13 @@ async fn another_actor_cannot_read_list_or_write_a_private_draft(pool: PgPool) {
 async fn unknown_principal_is_not_an_authenticated_actor(pool: PgPool) {
     let vink = seeded(&pool).await;
     assert_eq!(
-        vink.create_draft(principal(Uuid::now_v7())).await.err(),
+        vink.create_draft(
+            principal(Uuid::now_v7()),
+            crate::WorkId::generate(),
+            crate::source("markdown", "Mưa")
+        )
+        .await
+        .err(),
         Some(DraftError::Unauthenticated)
     );
 }
@@ -674,7 +693,7 @@ async fn concurrent_saves_of_one_version_have_exactly_one_winner(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn vietnamese_text_lines_and_stanzas_round_trip(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let draft = vink.create_draft(author()).await.unwrap();
+    let draft = crate::create_test_draft(&vink, author()).await.unwrap();
     // "Thuở" with a combining hook above, and indentation inside a stanza.
     let input = doc(&[
         &[
@@ -1138,7 +1157,15 @@ async fn api_distinguishes_outcomes_and_keeps_drafts_private(pool: PgPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(json(&body)["error"]["field"], "document");
 
-    let (status, _, body) = call(&app, "POST", "/api/v1/drafts", author, Some(ORIGIN), None).await;
+    let (status, _, body) = call(
+        &app,
+        "POST",
+        "/api/v1/drafts",
+        author,
+        Some(ORIGIN),
+        Some(create_input("Mưa")),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(json(&body)["version"], 1);
 
@@ -1384,7 +1411,10 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     assert_eq!(json(&body)["works"].as_array().unwrap().len(), 1);
     assert!(body.contains(dev_seed::SAMPLE_TITLE) && !body.contains(private_title));
 
-    let private_work = vink.create_draft(author()).await.unwrap().work_id;
+    let private_work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     for path in [
         format!("/tac-pham/{private_work}"),
         format!("/api/v1/works/{private_work}/publication"),

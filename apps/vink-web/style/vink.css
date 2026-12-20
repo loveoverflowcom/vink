@@ -5463,13 +5463,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font-size: var(--vk-type-label-size); font-weight: var(--vk-type-section-weight);
 }
 #draft-read-bar > #draft-read-back > span { display: inline; }
-#draft-read-edit {
-  flex: none; min-block-size: var(--vk-size-hit-target);
-  padding: var(--vk-space-2) min(var(--vk-space-4), 16px);
-}
-#draft-read-edit > svg { inline-size: 18px; block-size: 18px; }
-#draft-read-header { gap: var(--vk-space-2); margin-block-end: var(--vk-space-8); }
-#draft-read-meta, #draft-read-meta > :first-child {
+#draft-read-header { overflow-wrap: anywhere; gap: var(--vk-space-2); margin-block-end: var(--vk-space-8); }
+#draft-read-meta {
   display: flex; align-items: center; gap: var(--vk-space-1);
 }
 #draft-read-meta {
@@ -5477,7 +5472,6 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
 }
 #draft-read-empty { color: var(--vk-on-surface-variant); }
-#draft-read-meta svg { inline-size: 16px; block-size: 16px; }
 
 /* Bản đã gửi R8 (#1002, PUB-SUBMITTED-READ-01): one calm banner above the Reader's read-only paper.
  * The work title stays the page's largest text; the banner never repeats the content. */

@@ -538,10 +538,10 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.waitFor(`location.pathname === '/desk' && ${q('#create-draft')}`, 'own desk');
   await page.click('#create-draft');
   await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft editor');
-  const workA = await page.eval(`location.pathname.split('/').pop()`);
   await page.typeInBody(BODY_A);
   await page.click('#save');
   await page.waitStatus('saved', 'first save');
+  const workA = await page.eval(`location.pathname.split('/').pop()`);
   await page.reload();
   await page.waitFor(`${EDITOR_READY}`, 'draft read again');
   check((await page.body()) === BODY_A, 'the draft is created, saved and read again with lines and marks intact');

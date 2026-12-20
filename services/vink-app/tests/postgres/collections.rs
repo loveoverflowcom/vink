@@ -240,14 +240,12 @@ async fn collections_crud_membership_cas_and_opposite_retries(pool: PgPool) {
         get(&app, &owner(Uuid::new_v4()), Some(ADMIN)).await
     );
     assert_eq!(get(&app, MINE, None).await.0, StatusCode::UNAUTHORIZED);
-    let draft = Vink::new(PgStore::new(pool.clone()))
-        .create_draft(author())
+    let draft = crate::create_test_draft(&Vink::new(PgStore::new(pool.clone())), author())
         .await
         .unwrap()
         .work_id
         .as_uuid();
-    let foreign = Vink::new(PgStore::new(pool.clone()))
-        .create_draft(other())
+    let foreign = crate::create_test_draft(&Vink::new(PgStore::new(pool.clone())), other())
         .await
         .unwrap()
         .work_id
@@ -399,8 +397,7 @@ async fn collections_owner_titles_are_fenced_and_separate_from_the_public_revisi
     assert_eq!(get(&app, &path, Some(ADMIN)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, &path, None).await.0, StatusCode::UNAUTHORIZED);
 
-    let foreign = Vink::new(PgStore::new(pool.clone()))
-        .create_draft(other())
+    let foreign = crate::create_test_draft(&Vink::new(PgStore::new(pool.clone())), other())
         .await
         .unwrap()
         .work_id
@@ -610,8 +607,7 @@ async fn collections_public_snapshot_cursor_pub02_and_retirement(pool: PgPool) {
     let private = make(&app, "Tên riêng").await;
     add(&app, id, WORK).await;
     add(&app, private, WORK).await;
-    let draft = Vink::new(PgStore::new(pool.clone()))
-        .create_draft(author())
+    let draft = crate::create_test_draft(&Vink::new(PgStore::new(pool.clone())), author())
         .await
         .unwrap()
         .work_id

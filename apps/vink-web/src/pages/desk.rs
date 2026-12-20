@@ -18,7 +18,7 @@ use crate::desk_state::{
     DraftSession, DraftTicket, Failure, LeaveGuard, LeaveNotice, LeaveStage, SaveStatus, SaveTicket,
 };
 use crate::document::NotEditable;
-use crate::draft_list::{CreateState, display_title as untitled};
+use crate::draft_list::display_title as untitled;
 use crate::editor::{
     BODY_HINT_ID, BODY_LABEL_ID, BODY_TITLE_ERROR_ID, BodyEditor, BodySource, BodyState,
     OutlineItem, OutlineStatus,
@@ -215,7 +215,6 @@ fn DeskLoading() -> impl IntoView {
 
 #[component]
 fn CreateDraftControls(
-    creation: Signal<CreateState>,
     can_create: Signal<bool>,
     create: Callback<()>,
     prompt: &'static str,
@@ -238,13 +237,7 @@ fn CreateDraftControls(
                 variant=ButtonVariant::Text
                 id="create-draft"
                 on_press=move |_| create.run(())
-                state=Signal::derive(move || {
-                    if creation.get() == CreateState::Pending {
-                        ActionState::pending("Đang tạo…")
-                    } else {
-                        blocked(!can_create.get())
-                    }
-                })
+                state=Signal::derive(move || blocked(!can_create.get()))
             >
                 <span class="vk-desk-prompt">
                     <span class="vk-desk-prompt__avatar" aria-hidden="true">
@@ -276,70 +269,12 @@ fn CreateDraftControls(
                     <span class="vk-desk-prompt__cta">
                         <Icon name=IconName::Edit size=IconSize::Small />
                         <span class="vk-desk-prompt__cta-label">
-                            {move || match creation.get() {
-                                CreateState::Pending => "Đang tạo…",
-                                CreateState::Reconciled => "Viết thêm",
-                                _ => "Viết",
-                            }}
+                            "Viết"
                         </span>
                     </span>
                 </span>
             </Button>
         </div>
-    }
-}
-
-#[component]
-fn CreateNotice(
-    creation: Signal<CreateState>,
-    loading: Signal<bool>,
-    refresh: Callback<()>,
-) -> impl IntoView {
-    move || {
-        if creation.get() == CreateState::Reconciled {
-            return view! {
-                <div data-testid="create-notice">
-                    <InlineNotice title="Đã tải lại danh sách bản thảo."
-                        message="Hãy kiểm tra bản thảo gần đây. Nếu vẫn muốn tạo bản khác, chọn Viết thêm."
-                        tone=Tone::Info announce=Announce::Polite />
-                </div>
-            }.into_any();
-        }
-        let (title, detail) = match creation.get() {
-            CreateState::Uncertain => (
-                "Chưa xác nhận được việc tạo bản thảo.",
-                "Bản thảo có thể đã được tạo. Hãy tải lại danh sách và kiểm tra trước khi tạo thêm.",
-            ),
-            CreateState::Rejected(ApiError::Unauthenticated) => (
-                "Bạn chưa đăng nhập.",
-                "Cần đăng nhập để tạo bản thảo. Bạn vẫn có thể đọc các tác phẩm công khai.",
-            ),
-            CreateState::Rejected(ApiError::Forbidden) => (
-                "Yêu cầu tạo bản thảo bị từ chối.",
-                "Hãy mở lại Bàn viết để kiểm tra quyền truy cập rồi thử lại.",
-            ),
-            CreateState::Rejected(_) => (
-                "Yêu cầu tạo bản thảo chưa hợp lệ.",
-                "Hãy mở lại Bàn viết rồi thử tạo lại.",
-            ),
-            _ => return ().into_any(),
-        };
-        let kind = match creation.get() {
-            CreateState::Uncertain => ProblemKind::Uncertain,
-            CreateState::Rejected(ApiError::Unauthenticated) => ProblemKind::AuthRequired,
-            CreateState::Rejected(ApiError::Forbidden) => ProblemKind::Forbidden,
-            _ => ProblemKind::Validation,
-        };
-        view! {
-            <div data-testid="create-notice" role="status">
-                <StatePanel content=PanelContent { kind: PanelKind::Error(kind), title: title.into(), message: detail.into(), actions: vec![], code: None }>
-                    <Button variant=ButtonVariant::Filled id="reconcile-drafts"
-                        on_press=move |_| refresh.run(()) state=Signal::derive(move || if loading.get() { ActionState::pending("Đang tải lại…") } else { ActionState::Enabled })>
-                        "Tải lại danh sách"
-                    </Button>
-                </StatePanel>
-            </div>
-        }.into_any()
     }
 }
 
@@ -417,16 +352,40 @@ pub(crate) type DraftResource = LocalResource<Result<Draft, ApiError>>;
 pub fn DraftEditor() -> impl IntoView {
     super::ResponseStatus::capture().set_private_headers();
     let params = use_params_map();
-    let work_id = move || params.read().get("id").unwrap_or_default();
+    // Replacing /desk/new after the first ACK must not remount CodeMirror:
+    // a newer edit or an active composition can already be in its buffer.
+    let local_id = StoredValue::new(None::<String>);
+    let work_id = Memo::new(move |_| {
+        let id = params.read().get("id").unwrap_or_default();
+        if local_id.with_value(|local| local.as_ref() == Some(&id)) {
+            "new".into()
+        } else {
+            id
+        }
+    });
     let reload = RwSignal::new(0_u32);
     let load_failed = StoredValue::new(false);
     let draft: DraftResource = LocalResource::new(move || {
-        let id = work_id();
+        let id = work_id.get();
         reload.track();
         async move {
             #[cfg(feature = "browser")]
             {
-                let result = crate::api::load_draft(id).await;
+                if id == "new" && params.with_untracked(|p| p.get("id")).as_deref() == Some("new") {
+                    let bytes = super::publication::entropy().ok_or(ApiError::Unavailable)?;
+                    let work_id = crate::endorsement_state::uuid_v4(bytes);
+                    local_id.set_value(Some(work_id.clone()));
+                    return Ok(Draft {
+                        work_id,
+                        version: 0,
+                        title: String::new(),
+                        label: None,
+                        document: crate::document::markdown_document(""),
+                        updated_at: String::new(),
+                    });
+                }
+                let actual = params.with_untracked(|p| p.get("id")).unwrap_or_default();
+                let result = crate::api::load_draft(actual).await;
                 load_failed.try_set_value(result.is_err());
                 result
             }
@@ -470,7 +429,7 @@ pub(crate) fn draft_editor_content(draft: DraftResource) -> impl IntoView {
         }>
             {move || Suspend::new(async move {
                 match draft.await {
-                    // The editor saves its buffer verbatim as a default document. A draft it
+                    // The editor saves its buffer verbatim as Markdown. A draft it
                     // could not save back unchanged (Markdown until #256/#262, or CR line
                     // endings that CodeMirror normalizes) is not opened.
                     Ok(draft) => match crate::document::desk_editable(&draft.document) {
@@ -593,6 +552,13 @@ struct WorkSaveDetails {
 
 fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
     let draft = match facts.text {
+        SaveStatus::Saved { version: 0 } => SaveRowView {
+            tone: SaveRowTone::Unsaved,
+            value: "Chưa tạo bản nháp".into(),
+            sr_value: None,
+            note: None,
+            recovery: None,
+        },
         SaveStatus::Saved { version } if !facts.text_pending_newer => SaveRowView {
             tone: SaveRowTone::Ok,
             value: format!("v{version} · Đã lưu"),
@@ -1202,7 +1168,29 @@ fn Editor(draft: Draft) -> impl IntoView {
     let work_id = StoredValue::new(draft.work_id.clone());
     let body = BodySource::new(draft.document.source);
     let session = RwSignal::new(DraftSession::loaded(draft.version));
-    let tag_load = RwSignal::new(TagLoad::Loading);
+    let persisted = Memo::new(move |_| session.with(|s| s.text.acknowledged_version() > 0));
+    let tag_load = RwSignal::new(if draft.version == 0 {
+        TagLoad::Ready
+    } else {
+        TagLoad::Loading
+    });
+    let empty_edit = RwSignal::new(false);
+    #[cfg(feature = "browser")]
+    let first_write = StoredValue::new(None::<crate::contract::DocumentDto>);
+    #[cfg(feature = "browser")]
+    let canonicalize = {
+        let navigate = leptos_router::hooks::use_navigate();
+        Callback::new(move |id: String| {
+            navigate(
+                &crate::routes::desk_draft_href(&id),
+                leptos_router::NavigateOptions {
+                    replace: true,
+                    scroll: false,
+                    ..Default::default()
+                },
+            )
+        })
+    };
     let leave = RwSignal::new(LeaveGuard::<DraftTicket>::default());
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
@@ -1222,6 +1210,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     #[cfg(feature = "browser")]
     let edit_scope = StoredValue::new((None::<String>, false));
     let edited = move || {
+        empty_edit.set(false);
         #[cfg(feature = "browser")]
         edit_scope.set_value((
             tab.profile_scope.get_untracked(),
@@ -1461,6 +1450,13 @@ fn Editor(draft: Draft) -> impl IntoView {
     // this text. The outcome settles the session first; only then may the leave intent go.
     let send_text = move |ticket: SaveTicket, reconcile: bool| {
         let request = save_request(ticket.expected_version, &body.snapshot());
+        if !vink_markdown_text::name::has_draft_text(&request.document.source) {
+            session.update(|s| s.text.skip_empty(ticket));
+            empty_edit.set(true);
+            end_quiet_autosave();
+            settle_leave();
+            return;
+        }
         #[cfg(feature = "browser")]
         {
             let id = work_id.get_value();
@@ -1469,7 +1465,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                 use crate::desk_state::SaveRejection;
                 // A missing response may hide a committed write. Keep the expected version:
                 // an advanced server version needs the existing explicit conflict recovery.
-                let ready = if reconcile {
+                let ready = if reconcile && ticket.expected_version > 0 {
                     match crate::api::load_draft(id.clone()).await {
                         Ok(current) if current.version != ticket.expected_version => {
                             Err(ApiError::VersionConflict {
@@ -1495,7 +1491,61 @@ fn Editor(draft: Draft) -> impl IntoView {
                 }
                 let same_scope = || tab.profile_scope.try_get_untracked() == Some(scope.clone());
                 let outcome = match ready {
-                    Ok(()) if !same_scope() => Err(ApiError::Unauthenticated),
+                    Ok(()) if !same_scope() || scope.is_none() => Err(ApiError::Unauthenticated),
+                    Ok(()) if ticket.expected_version == 0 => {
+                        let first = first_write
+                            .get_value()
+                            .unwrap_or_else(|| request.document.clone());
+                        first_write.set_value(Some(first.clone()));
+                        let result = match tab.principal.get_untracked() {
+                            Some(author) => {
+                                crate::api::create_draft(id.clone(), author, first.clone()).await
+                            }
+                            None => Err(ApiError::Unauthenticated),
+                        };
+                        match result {
+                            Ok(_) if !same_scope() => Err(ApiError::Unauthenticated),
+                            Ok(saved)
+                                if saved.work_id == id
+                                    && saved.version == 1
+                                    && saved.document == first =>
+                            {
+                                if session.try_with_untracked(|s| s.text.in_flight())
+                                    != Some(Some(ticket))
+                                    || leave.try_with_untracked(LeaveGuard::released) != Some(false)
+                                {
+                                    return;
+                                }
+                                first_write.set_value(None);
+                                canonicalize.run(id.clone());
+                                if request.document == first {
+                                    Ok(crate::contract::SavedDraft {
+                                        work_id: id,
+                                        version: 1,
+                                        updated_at: saved.updated_at,
+                                    })
+                                } else {
+                                    // Recovery confirmed the older POST. The newer buffer still needs a CAS.
+                                    session.update(|s| s.text.created_before_retry(ticket));
+                                    crate::api::save_draft(
+                                        id,
+                                        crate::contract::SaveDraftRequest {
+                                            expected_version: 1,
+                                            ..request
+                                        },
+                                    )
+                                    .await
+                                }
+                            }
+                            Ok(_) => Err(ApiError::Unexpected { status: 201 }),
+                            Err(error) => {
+                                if matches!(error, ApiError::Invalid { .. }) {
+                                    first_write.try_set_value(None);
+                                }
+                                Err(error)
+                            }
+                        }
+                    }
                     Ok(()) => crate::api::save_draft(id, request).await,
                     Err(error) => Err(error),
                 };
@@ -1635,11 +1685,14 @@ fn Editor(draft: Draft) -> impl IntoView {
         let candidate = Memo::new(move |_| {
             let edit = session.with(|s| s.text.autosave_edit())?;
             let scope = tab.profile_scope.get()?;
-            let same_draft = params.read().get("id").as_deref() == Some(&work_id.get_value());
+            let route = params.read().get("id");
+            let same_draft = route.as_deref() == Some(&work_id.get_value())
+                || (route.as_deref() == Some("new") && draft.version == 0);
             // The draft read can beat the initial account check. Keep that edit and
             // re-read this private draft under the confirmed account before sending it.
             let (typed_as, needs_readback) = edit_scope.get_value();
             (same_draft
+                && !empty_edit.get()
                 && (needs_readback || typed_as.as_ref() == Some(&scope))
                 && !composing.get()
                 && !leave_open.get()
@@ -1850,7 +1903,15 @@ fn Editor(draft: Draft) -> impl IntoView {
         let quiet = quiet_autosave.get();
         session.with(|s| SaveSlotFacts::from_session(s, tags_read, quiet))
     });
-    let slot_view = Memo::new(move |_| project_save_slot(&slot_facts.get()));
+    let slot_view = Memo::new(move |_| {
+        let mut view = project_save_slot(&slot_facts.get());
+        if empty_edit.get() {
+            view.status_text = "Chưa lưu · Hãy nhập tiêu đề hoặc nội dung".into();
+            view.status_token = "unsaved";
+            view.action = SaveSlotAction::None;
+        }
+        view
+    });
     let work_save_details = Memo::new(move |_| project_work_save_details(&slot_facts.get()));
     let status = move || slot_facts.with(|f| f.text);
     let title_invalid = move || status() == SaveStatus::Failed(Failure::InvalidTitle);
@@ -1889,9 +1950,8 @@ fn Editor(draft: Draft) -> impl IntoView {
     };
     let action_is_recover = move || matches!(slot_action.get(), SaveSlotAction::Recover { .. });
     let md_tools_disabled = move || body.state.get() != BodyState::Ready;
-    let can_delete_work = Signal::derive(move || {
-        !work_id.with_value(String::is_empty) && author_session.profile_scope.get().is_some()
-    });
+    let can_delete_work =
+        Signal::derive(move || persisted.get() && author_session.profile_scope.get().is_some());
     let close_overlay_panel = move || {
         layout.update(|l| l.panel_expanded = false);
         #[cfg(feature = "browser")]
@@ -2562,6 +2622,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 aria-labelledby="editor-tab-options"
                                 hidden=move || panel_tab.get() != EditorPanelTab::Options
                             >
+                                <Show when=move || persisted.get() fallback=|| view! {
+                                    <p class="vk-muted">"Viết tiêu đề hoặc nội dung để thêm thẻ và gửi duyệt."</p>
+                                }>
                                 <div on:focusin=move |_| last_field.set_value(Field::Tags)>
                                     {view! {
                                         <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
@@ -2573,6 +2636,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                         on_save=Callback::new(move |()| save())
                                         is_composing=Callback::new(move |()| body.is_composing()) />
                                 }.into_any()}
+                                </Show>
                             </div>
                             <div
                                 id="editor-panel-outline"
@@ -2629,6 +2693,9 @@ fn Editor(draft: Draft) -> impl IntoView {
                     || matches!(tag_status.get(), Some(TagStatus::Conflict { .. }))
             };
             let leave_context = Signal::derive(move || {
+                if empty_edit.get() {
+                    return "Chưa lưu vì nháp trống. Hãy viết tiếp hoặc bỏ thay đổi.".into();
+                }
                 leave_message(
                     stage(),
                     status(),
@@ -2667,7 +2734,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                             variant=ButtonVariant::Filled
                             id="leave-save"
                             described_by="leave-editor-context"
-                            state=Signal::derive(move || blocked(saving() || conflict()))
+                            state=Signal::derive(move || blocked(saving() || conflict() || empty_edit.get()))
                             on_press=move |_| save_and_leave()
                         >
                             {move || if saving() { "Đang lưu…" } else { "Lưu và rời trang" }}
@@ -2951,6 +3018,7 @@ fn restore_scroll(page_scroll: StoredValue<f64>) {
 /// What the server holds for the text: the save details and the text conflict dialog.
 fn text_detail(status: SaveStatus, pending_newer: bool) -> String {
     match status {
+        SaveStatus::Saved { version: 0 } => "Chưa tạo bản nháp.".into(),
         SaveStatus::Saved { version } => {
             format!("Đã lưu bản nháp phiên bản {version} trên máy chủ.")
         }
@@ -3148,7 +3216,7 @@ impl SaveSlotFacts {
                 .tags
                 .as_ref()
                 .is_some_and(|t| t.has_pending_newer_selection()),
-            first_send: session.text.acknowledged_version() <= 1,
+            first_send: session.text.acknowledged_version() == 0,
             quiet_autosave,
         }
     }
@@ -3328,6 +3396,7 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         (SaveStatus::Unsaved, _) | (_, Some(TagStatus::Unsaved)) => {
             ("Chưa lưu", "unsaved", None, save)
         }
+        (SaveStatus::Saved { version: 0 }, None) => ("", "new", None, SaveSlotAction::None),
         // Success is silent: no readout, icon or announcement; the details keep the version.
         (SaveStatus::Saved { .. }, Some(TagStatus::Saved { .. })) => {
             ("", "saved", None, SaveSlotAction::None)
@@ -3638,7 +3707,7 @@ mod editor_presentation_tests {
     }
 
     #[test]
-    fn first_send_uses_gui_label_until_version_two_is_acknowledged() {
+    fn first_send_uses_gui_label_until_creation_is_acknowledged() {
         let send_idle = project_save_slot(&SaveSlotFacts {
             first_send: true,
             ..facts(SaveStatus::Unsaved, None)

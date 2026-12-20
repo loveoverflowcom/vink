@@ -124,7 +124,11 @@ impl WireDecode for SavedDraft {
 impl WireEncode for CreateDraftRequest {
     type Proto = writing_pb::CreateDraftRequest;
     fn to_proto(&self) -> Self::Proto {
-        writing_pb::CreateDraftRequest {}
+        writing_pb::CreateDraftRequest {
+            expected_author: self.expected_author.clone(),
+            work_id: self.work_id.clone(),
+            document: Some((&self.document).into()),
+        }
     }
 }
 
@@ -468,7 +472,12 @@ impl WireEncode for SetPrivateRequest {
     fn to_proto(&self) -> Self::Proto {
         publication_pb::AudienceCommandRequest {
             command_key: Some(self.command_key.clone()),
-            expected_generation: Some(self.expected_generation),
+            draft_version: self.draft_version,
+            draft_generation: self.draft_version.map(|_| self.expected_generation),
+            expected_generation: self
+                .draft_version
+                .is_none()
+                .then_some(self.expected_generation),
         }
     }
 }

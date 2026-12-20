@@ -720,8 +720,22 @@ pub fn author_work_summary(
         .draft_version
         .filter(|v| *v >= 1)
         .map(|_| crate::routes::desk_draft_href(&work.work_id));
+    let title = crate::draft_list::display_name(&work.title, work.label.as_deref());
+    let excerpt = work
+        .excerpt
+        .as_deref()
+        .map(|text| {
+            // The first line/sentence of an untitled poem can already be its display name.
+            if work.title.is_empty() {
+                text.strip_prefix(&title).unwrap_or(text).trim_start()
+            } else {
+                text
+            }
+        })
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_owned);
     super::patterns::AuthorWorkSummary {
-        title: crate::draft_list::display_name(&work.title, work.label.as_deref()),
+        title,
         untitled: work.title.is_empty(),
         updated_at: work.updated_at.clone(),
         view_href: author_work_view_href(work, public.is_some()),
@@ -729,7 +743,7 @@ pub fn author_work_summary(
         status,
         public,
         views,
-        excerpt: work.excerpt.clone().filter(|text| !text.trim().is_empty()),
+        excerpt,
         // The strip's way on opens the same review as the shield, only where it is offered.
         note: note.map(|(tone, text, link)| AuthorWorkNote {
             tone,

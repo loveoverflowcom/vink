@@ -1,6 +1,5 @@
 //! Bàn viết list for one confirmed private scope. This adapter owns transport, focus, IME and
-//! the name search in the list tools; `author_works` owns paging and read state. Draft creation keeps
-//! `CreateState` and its controls with the page; the editor and publication keep theirs.
+//! the name search in the list tools; `author_works` owns paging and read state. Only the editor writes a draft, after the first edit.
 
 use leptos::prelude::*;
 
@@ -9,13 +8,13 @@ use vink_ui::{
     ProblemKind, SearchField, SearchVariant, StatePanel,
 };
 
-use super::{CreateDraftControls, CreateNotice, DeskAccess, DeskHeading, DeskLoading, blocked};
+use super::{CreateDraftControls, DeskAccess, DeskHeading, DeskLoading, blocked};
 use crate::author_works::{DeskTab, StatusFilter, read_state::AuthorWorkReads};
 #[cfg(feature = "browser")]
 use crate::author_works::{paging::PAGE_SIZE, read_state::Settled};
 use crate::contract::ApiError;
 use crate::contract::author_works::AuthorTabCounts;
-use crate::draft_list::{CreateState, DraftSort, search_key};
+use crate::draft_list::{DraftSort, search_key};
 use crate::pages::desk_review::{self, DeskReview, ReviewTarget, ReviewTrigger};
 use crate::read_lifecycle::{Intent, ReadOwner};
 use crate::ui::{
@@ -58,7 +57,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     });
     let tab_counts = RwSignal::new(None::<AuthorTabCounts>);
     let composing = RwSignal::new(false);
-    let creation = RwSignal::new(CreateState::Ready);
     let recovery_focus = RwSignal::new(false);
     let list = RwSignal::new(AuthorWorkReads::new());
     let prompt = StoredValue::new(super::prompts::select_for_visit());
@@ -104,9 +102,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let read_list = Callback::new(move |intent: Intent| {
         #[cfg(feature = "browser")]
         {
-            if (intent == Intent::Refresh && creation.get_untracked() == CreateState::Pending)
-                || !in_scope()
-            {
+            if !in_scope() {
                 return;
             }
             let Some(Some(cursor)) = list.try_with_untracked(|s| s.request(intent)) else {
@@ -118,7 +114,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             let Some(owner) = transport_owner.get_value().and_then(|o| o.upgrade()) else {
                 return;
             };
-            let creation_at_read_start = creation.get_untracked();
             wake.update_value(|w| w.started());
             list.update(|s| s.begin(intent));
             owner.with(|| {
@@ -171,14 +166,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         w.settled(crate::read_events::now(), settled.loaded())
                     });
                     match settled {
-                        Settled::Loaded { .. } if intent != Intent::Append => {
-                            // A GET started before a failed POST cannot reconcile its outcome.
-                            creation.try_update(|state| {
-                                if *state == creation_at_read_start {
-                                    state.reconciled();
-                                }
-                            });
-                        }
                         // The HTTP adapter already asks the shared session owner to reconcile
                         // a 401 or suspension; the scope is hidden while it checks.
                         Settled::Denied if focus_in_desk => focus_search_or_heading(),
@@ -240,18 +227,14 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     }
     #[cfg(not(feature = "browser"))]
     let _ = (session, scope, reads, wake, recovery_focus);
-    let refresh_disabled = Signal::derive(move || {
-        list.with(AuthorWorkReads::refreshing) || creation.get() == CreateState::Pending
-    });
+    let refresh_disabled = Signal::derive(move || list.with(AuthorWorkReads::refreshing));
     let refresh = Callback::new(move |()| {
         if refresh_disabled.get_untracked() {
             return;
         }
-        recovery_focus.set(
-            list.with_untracked(|s| {
-                s.load_error.is_some() || s.page_error.is_some() || s.pages.part > 1
-            }) || creation.get_untracked() == CreateState::Uncertain,
-        );
+        recovery_focus.set(list.with_untracked(|s| {
+            s.load_error.is_some() || s.page_error.is_some() || s.pages.part > 1
+        }));
         read_list.run(Intent::Refresh);
     });
     let more = Callback::new(move |()| {
@@ -288,49 +271,16 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
             clear.run(());
         }
     });
-    let can_create = Signal::derive(move || {
-        list.with(AuthorWorkReads::may_create) && creation.with(CreateState::can_begin)
-    });
+    let can_create = Signal::derive(move || list.with(AuthorWorkReads::may_create));
     #[cfg(feature = "browser")]
     let navigate = leptos_router::hooks::use_navigate();
     let create = Callback::new(move |()| {
         #[cfg(feature = "browser")]
         {
-            if !in_scope()
-                || !can_create.get_untracked()
-                || !creation.try_update(CreateState::begin).unwrap_or(false)
-            {
-                return;
+            if in_scope() && can_create.get_untracked() {
+                desk_return.remember(DeskTab::Drafts);
+                navigate(crate::routes::DESK_NEW_PATH, Default::default());
             }
-            let navigate = navigate.clone();
-            leptos::task::spawn_local(async move {
-                let outcome = crate::api::create_draft().await;
-                // The route owner disposes this signal. A late reply must not navigate from a
-                // different page (and an uncertain POST is never automatically repeated). A
-                // reply for an earlier session is dropped as well: its draft is not this desk's.
-                if creation.try_get_untracked().is_none()
-                    || !in_scope()
-                    || list.with_untracked(|s| s.access_error.is_some())
-                {
-                    return;
-                }
-                match outcome {
-                    Ok(draft) => {
-                        // A new work belongs to “Bản nháp”: leaving its editor returns there.
-                        desk_return.remember(DeskTab::Drafts);
-                        navigate(
-                            &crate::routes::desk_draft_href(&draft.work_id),
-                            Default::default(),
-                        );
-                    }
-                    Err(ApiError::Unauthenticated) => {
-                        list.update(|s| s.deny(ApiError::Unauthenticated));
-                    }
-                    Err(error) => {
-                        creation.update(|state| state.failed(error));
-                    }
-                }
-            });
         }
     });
     let allowed = move || access_error.with(Option::is_none);
@@ -425,7 +375,6 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 <p id="draft-privacy-description" hidden>"Bản nháp và số liệu chỉ mình bạn xem được. Thấm và Nhận xét thuộc bản đang công khai. " {crate::work_view::VIEWS_DESCRIPTION_VI} " Số cộng dồn theo tác phẩm và cập nhật khi tải lại danh sách."</p>
                 <div class="vk-desk-works gap-vk-3 [min-inline-size:0]" data-testid="draft-content"
                     aria-busy=move || if loading.get() { "true" } else { "false" }>
-                    <CreateNotice creation=creation.into() loading=loading.into() refresh />
                     // The tools/input retain one owner through loading, empty, query and error.
                     <AuthorWorkListView list=list.into() show_tools filtered first_use no_results
                         tab=tab.into() tab_empty counts=tab_counts.into() select_tab tabs=tabs.clone()
@@ -439,7 +388,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                                 sort.set(picked);
                             }
                         })
-                        creation=creation.into() can_create create prompt=prompt.get_value() session
+                        can_create create prompt=prompt.get_value() session
                         clear=clear_all more refresh refresh_disabled open_review review_pointer search=search.clone() name_filter=name_filter.clone() />
                 </div>
             </section>
@@ -583,7 +532,6 @@ fn AuthorWorkListView(
     on_status: Callback<StatusFilter>,
     sort: Signal<DraftSort>,
     on_sort: Callback<DraftSort>,
-    creation: Signal<CreateState>,
     can_create: Signal<bool>,
     create: Callback<()>,
     prompt: &'static str,
@@ -621,7 +569,7 @@ fn AuthorWorkListView(
         <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
             <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
             <Show when=move || ready.get() && !first_use.get()>
-                <CreateDraftControls creation can_create create prompt session />
+                <CreateDraftControls can_create create prompt session />
                 {tabs.run()}
             </Show>
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
@@ -668,7 +616,7 @@ fn AuthorWorkListView(
             <Show when=move || first_use.get()>
                 <div data-testid="draft-empty">
                     <EmptyState artwork=EmptyArtwork::FirstDraft title="Chưa có tác phẩm nào" message="Một trang dành riêng cho những điều bạn muốn viết.">
-                        <CreateDraftControls creation can_create create prompt session />
+                        <CreateDraftControls can_create create prompt session />
                     </EmptyState>
                 </div>
             </Show>
@@ -737,7 +685,7 @@ fn AuthorWorkListView(
                         let review_work_id = work.work_id.clone();
                         view! {
                             <li id=format!("draft-row-{}", work.work_id) class="vk-draft-row [min-inline-size:0]" data-testid="draft-row">
-                                <AuthorWorkRow work=summary review_action=Box::new(move || view! {
+                                <AuthorWorkRow work=summary draft=Signal::derive(move || tab.get() == DeskTab::Drafts) review_action=Box::new(move || view! {
                                     <Show when=move || row.with(|(_, show_review)| *show_review)>
                                         <ReviewTrigger work_id=review_work_id.clone()
                                             title=Signal::derive(move || row.with(|(w, _)| w.title.clone()))

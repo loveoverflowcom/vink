@@ -25,6 +25,8 @@ pub const DESK_COLLECTIONS_PATH: &str = "/desk/collections";
 pub const NOTIFICATIONS_PATH: &str = "/notifications";
 pub const PRIVATE_ROBOTS_CONTENT: &str = "noindex, nofollow";
 
+pub const DESK_NEW_PATH: &str = "/desk/new";
+
 pub fn desk_draft_href(work_id: &str) -> String {
     format!("{DESK_PATH}/{}", encode_segment(work_id))
 }

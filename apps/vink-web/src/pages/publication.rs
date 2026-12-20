@@ -425,6 +425,7 @@ impl Runner {
                     let id = self.work_id.get_value();
                     leptos::task::spawn_local(async move {
                         let request = SetPrivateRequest {
+                            draft_version: None,
                             command_key: command.command_key,
                             expected_generation: command.expected_generation,
                         };

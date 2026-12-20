@@ -348,7 +348,16 @@ async fn account_deletion_retries_atomically_and_keeps_only_neutral_public_proje
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(json(&body)["error"]["code"], "not_found");
-    assert!(Vink::new(store).create_draft(author()).await.is_err());
+    assert!(
+        Vink::new(store)
+            .create_draft(
+                author(),
+                crate::WorkId::generate(),
+                crate::source("markdown", "Mưa")
+            )
+            .await
+            .is_err()
+    );
 
     let now = operation.accepted_at + time::Duration::minutes(1);
     let id = work_view::event_at(now);

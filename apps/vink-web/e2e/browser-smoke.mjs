@@ -1146,14 +1146,14 @@ class SaveGate {
     page.cdp.listeners.push((message) => {
       if (!this.enabled || message.sessionId !== page.sessionId || message.method !== 'Fetch.requestPaused') return;
       const { requestId, request } = message.params;
-      if (request.method === 'PUT' && (stage === 'Request' || message.params.responseStatusCode !== undefined || message.params.responseErrorReason)) this.held.push(requestId);
+      if (['PUT','POST'].includes(request.method) && (stage === 'Request' || message.params.responseStatusCode !== undefined || message.params.responseErrorReason)) this.held.push(requestId);
       else page.send('Fetch.continueRequest', { requestId }).catch(() => {});
     });
   }
 
   enable() {
     this.enabled = true;
-    return this.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/drafts/*', requestStage: this.stage }] });
+    return this.page.send('Fetch.enable', { patterns: ['*/api/v1/drafts', '*/api/v1/drafts/*'].map(urlPattern => ({urlPattern, requestStage:this.stage})) });
   }
 
   disable() {
@@ -1917,7 +1917,7 @@ async function serverHtml() {
   check(JSON.stringify(publicAfter) === JSON.stringify(publicBefore) && afterHtml.includes(PUBLISHED_LINE), 'saving the draft leaves the public API snapshot and SSR text unchanged');
   check([JSON.stringify(publicAfter), afterHtml, afterHome].every(text => !text.includes(privateTitle) && !text.includes(DRAFT_ONLY_LINE)), 'private edits stay out of public DTOs, HTML and hydration data');
 
-  const created = await fetch(`${args.base}/api/v1/drafts`, { method: 'POST', headers: { Origin: args.base } });
+  const created = await fetch(`${args.base}/api/v1/drafts`, { method: 'POST', headers: { Origin: args.base, 'Content-Type': 'application/json' }, body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}) });
   const privateWork = (await created.json()).work_id;
   check(created.status === 201, 'an unpublished work exists for the public access check');
   for (const id of [privateWork, '00000000-0000-4000-8000-000000000000', 'not-a-uuid']) {
@@ -3730,12 +3730,10 @@ async function draftReadLayout(page) {
     const time = root.querySelector('#draft-read-meta time');
     return !root.querySelector('#draft-read-banner, .vk-submitted-banner, a a, a button, button a')
       && !/Chưa có bản công khai|Chỉ bạn xem được trang này/.test(root.textContent)
-      && root.querySelector('#draft-read-header h1')?.textContent === 'Bản nháp mới'
-      && root.querySelector('#draft-read-empty')?.textContent === 'Bản nháp chưa có nội dung.'
-      && root.querySelector('#draft-read-bar #draft-read-edit')?.ariaLabel === 'Sửa Bản nháp mới'
-      && root.querySelector('#draft-read-meta svg[aria-hidden=true]')
-      && root.querySelector('#draft-read-meta > span:first-child').textContent === 'Chỉ mình tôi'
-      && root.querySelector('#draft-read-meta > span:last-child').textContent.startsWith('· Cập nhật ')
+      && root.querySelector('#draft-read-header h1')?.textContent === 'Mưa đầu mùa'
+      && root.querySelector('#draft-read-actions-trigger')?.ariaLabel === 'Thao tác bản nháp'
+      && !root.querySelector('#draft-read-meta svg')
+      && root.querySelector('#draft-read-meta > span:last-child').textContent.startsWith('Cập nhật ')
       && time.dateTime && time.title;
   })()`), '#1171 private metadata, exact time and empty state replace the draft banner');
   const previous = await page.eval('({ theme: document.documentElement.dataset.theme ?? null, size: document.documentElement.style.fontSize })');
@@ -3746,7 +3744,7 @@ async function draftReadLayout(page) {
         await page.eval(`document.documentElement.dataset.theme = '${theme}'; document.documentElement.style.fontSize = '${scale}%';`);
         await page.eval('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
         check(await page.eval(`(() => {
-          const back = document.querySelector('#draft-read-back'), edit = document.querySelector('#draft-read-edit');
+          const back = document.querySelector('#draft-read-back'), edit = document.querySelector('#draft-read-actions-trigger');
           const a = back.getBoundingClientRect(), b = edit.getBoundingClientRect();
           return document.documentElement.scrollWidth <= innerWidth + 1 && a.left >= 0 && b.right <= innerWidth + 1
             && Math.min(a.height, a.width, b.height, b.width) >= 44 && a.right <= b.left
@@ -3755,7 +3753,7 @@ async function draftReadLayout(page) {
         })()`), `#1171 visible actions in one row at ${width}/${scale}% ${theme}`);
         await page.capture(`draft-read-${width}-${scale}-${theme}`, {
           requestedScene: { width, height: 900, scale, theme },
-          requiredTargets: ['#draft-read-back', '#draft-read-edit', '#draft-read-meta'],
+          requiredTargets: ['#draft-read-back', '#draft-read-actions-trigger', '#draft-read-meta'],
         });
       }
     }
@@ -3768,11 +3766,11 @@ async function draftReadLayout(page) {
   await page.viewport(390, 844);
   await page.eval("document.querySelector('#draft-read-back').focus()");
   await page.key('Tab');
-  check(await page.eval("document.activeElement.id === 'draft-read-edit'"), '#1171 Tab goes from Bàn viết to Sửa');
+  check(await page.eval("document.activeElement.id === 'draft-read-actions-trigger'"), '#1171 Tab goes from Bàn viết to the draft menu');
 }
 
 async function draftDashboard(page) {
-  console.log('private dashboard: explicit list fixtures, search, states and non-idempotent creation:');
+  console.log('private dashboard: explicit list fixtures, search, states and retry-safe creation:');
   const gate = new DraftGate(page);
   let manuscriptRequests = 0;
   const countManuscripts = message => {
@@ -4148,14 +4146,11 @@ async function draftDashboard(page) {
   const expiredRefresh = await gate.next('gets');
   await page.click('#draft-search');
   await page.waitFor(`document.activeElement.id === 'draft-search'`, 'private search is focused during refresh');
-  await page.click('#create-draft');
-  const lateCreate = await gate.next('posts');
   const latePosts = gate.postCount;
   await gate.fulfill(expiredRefresh, 401, { error: { code: 'unauthenticated' } });
   await page.waitFor(`document.querySelector('[data-testid=desk-access]') && !document.querySelector('#draft-list-title, #draft-results, #create-draft')`, 'F-17 session loss during refresh immediately clears the private list and create');
-  await gate.fulfill(lateCreate, 201, { ...cards[0], document: { format: 'markdown', source: '' } });
   await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-  check(gate.postCount === latePosts && await page.eval(`location.pathname==='/desk' && !document.querySelector('#draft-results, #create-draft')`), 'F-17 a late create acknowledgement cannot restore or navigate a denied session');
+  check(gate.postCount === latePosts && await page.eval(`location.pathname==='/desk' && !document.querySelector('#draft-results, #create-draft')`), 'F-17 a denied session cannot start writing');
   gate.holdGets = true;
   gate.list = { body: { drafts: [] } };
   await page.reload();
@@ -4195,52 +4190,28 @@ async function draftDashboard(page) {
   }
   check(manuscriptRequests === 0, 'search, sort and refresh never prefetch manuscripts');
   page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== countManuscripts);
-  await page.click('#create-draft');
-  const rejected = await gate.next('posts');
-  await gate.fulfill(rejected, 403, { error: { code: 'forbidden', message: 'test fixture' } });
-  await page.waitFor(`document.querySelector('[data-testid=create-notice]')?.textContent.includes('bị từ chối')`, 'explicit create rejection');
-  check(await page.eval(`!document.querySelector('[data-testid=create-notice]').textContent.includes('có thể đã')`), 'pre-write rejection stays distinct from an uncertain outcome');
-  check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true'`), 'permission rejection requires an access recheck before another create');
-  // Return to the real store for the commit + lost response case. A new work lists under
-  // “Bản nháp” (VDR-DESK-TABS@r1), and the Desk remembers that tab for the ways back.
   gate.list = null;
   await page.goto(`${args.base}/desk?tab=drafts`);
-  await page.waitFor(`document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false' && document.querySelector('#create-draft')`, 'real authorized list');
-  const before = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
-  const priorSnapshot = await page.eval(`fetch('/api/v1/author/works?tab=drafts&limit=24').then(r=>r.json())`);
-  gate.holdGets = true;
-  await wakeDesk(page);
-  const earlierRead = await gate.next('gets');
-  await page.click('#create-draft');
-  const lost = await gate.next('posts');
+  await page.waitFor("document.querySelector('#create-draft')", 'real list');
+  const before = await page.eval(`fetch('/api/v1/drafts').then(r=>r.json()).then(list=>list.drafts.map(d=>d.work_id))`);
   const postsBefore = gate.postCount;
-  await page.eval(`for (let i = 0; i < 5; i++) document.querySelector('#create-draft').click()`);
-  await page.eval(`document.querySelector('#create-draft').focus()`);
-  await page.key('Enter'); await page.key('Space');
-  check(gate.postCount===postsBefore, '#225 pending native Enter/Space cannot dispatch another create POST');
-  check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true'`), 'create is disabled during the single POST');
+  await page.eval("document.querySelector('#create-draft').click(); document.querySelector('#create-draft')?.click()");
+  await page.waitFor(EDITOR_READY, 'local editor opens');
+  check(gate.postCount === postsBefore, 'opening twice creates no server draft');
+  await page.typeInBody('# Mưa đầu mùa');
+  const lost = await gate.next('posts');
   gate.dropAck = true;
   await page.send('Fetch.continueRequest', { requestId: lost });
-  await page.waitFor(`document.querySelector('[data-testid=create-notice]')?.textContent.includes('có thể đã được tạo')`, 'uncertain create after lost 201');
-  await gate.fulfill(earlierRead, 200, priorSnapshot);
-  gate.holdGets = false;
-  await page.waitFor(`document.querySelector('[data-testid=draft-content]').getAttribute('aria-busy') === 'false'`, 'the earlier refresh settles after the lost create response');
-  check(gate.droppedStatus === 201 && gate.postCount === postsBefore, 'one real POST committed and its ack was dropped without duplicate submissions');
-  check(await page.eval(`document.querySelector('#create-draft').getAttribute('aria-disabled') === 'true' && location.pathname === '/desk'`), 'F-17 the earlier read cannot reconcile the uncertain POST or unlock creation');
-  check(await page.eval(`!!document.querySelector('[data-testid=create-notice] [data-panel="error:uncertain"] .vk-ui-panel__actions #reconcile-drafts')`), 'uncertain creation offers GET reconciliation in its own warning panel');
-  await captureRecovery(page, 'desk-uncertain-create', '[data-testid=create-notice]');
-  // Failed reconciliation must keep creation blocked.
-  gate.list = { status: 503, body: { error: { code: 'dependency_unavailable', message: 'test fixture' } } };
-  await page.click('#reconcile-drafts');
-  await page.waitFor(`document.querySelector('[data-testid=desk-error]')`, 'failed reconciliation');
-  check(await page.eval(`document.querySelector('[data-testid=create-notice]').textContent.includes('có thể đã được tạo')`), 'failed reconciliation preserves the unknown outcome');
-  gate.list = null;
-  await page.click('#reconcile-drafts');
-  await page.waitFor(`document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết thêm'`, 'successful list reconciliation');
-  await page.waitFor(`document.activeElement?.id === 'draft-sort-trigger'`, 'GET reconciliation restores focus to the first tool of “Bản nháp”');
+  await page.waitStatus('failed');
+  check(gate.droppedStatus === 201 && gate.postCount === postsBefore + 1, 'the real first write committed but lost its response');
+  await page.click('#save');
+  await page.send('Fetch.continueRequest', { requestId: await gate.next('posts') });
+  await page.waitStatus('saved');
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('.vk-draft-row__link')", 'back to the saved draft');
   const after = await page.eval(`fetch('/api/v1/drafts').then(r => r.json()).then(list => list.drafts.map(d => d.work_id))`);
   const created = after.filter(id => !before.includes(id));
-  check(created.length === 1 && gate.postCount === postsBefore, 'GET reconciliation found the committed draft without retrying POST');
+  check(created.length === 1 && gate.postCount === postsBefore + 2, 'retry reconciles one durable work');
   check(await page.eval(`!!document.querySelector('.vk-draft-row__link[href="/desk/${created[0]}/read"]')`), 'reconciled draft is an ordinary row');
   const editorLink = '.vk-draft-row__link[href="/desk/' + created[0] + '/read"]';
   for (const [width,height] of [[768,1024], [360,800], [390,844]]) {
@@ -4249,14 +4220,20 @@ async function draftDashboard(page) {
   }
   await page.click(editorLink + ' .vk-author-work__status');
   // #1153 AC-04/05: the row reads the real private draft first; Sửa opens the same draft.
-  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content') && document.querySelector('#draft-read-edit')?.getAttribute('href') === '/desk/${created[0]}'`, '#1153 row opens the real draft read-only');
+  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content') && document.querySelector('#draft-read-actions-trigger')`, '#1153 row opens the real draft read-only');
   check(await page.eval(`!document.querySelector('.cm-editor, [contenteditable=true], #publication') && !document.querySelector('#work-endorsement, #discussion') && document.activeElement?.closest('#draft-read-content') === null && document.querySelector('meta[name=robots]')?.content.includes('noindex')`), '#1153 the draft view has no editor, public feedback or focused field');
   await draftReadLayout(page);
-  await page.click('#draft-read-edit');
+  await page.key('Enter');
+  await page.waitFor("document.activeElement?.getAttribute('role') === 'menuitem'", 'menu opens at edit');
+  await page.key('Escape');
+  await page.waitFor("document.activeElement.id === 'draft-read-actions-trigger'", 'Escape restores trigger');
+  await page.key('Enter');
+  await page.waitFor("document.activeElement?.getAttribute('role') === 'menuitem'", 'edit action focused');
+  await page.key('Enter');
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'Sửa opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
-  await page.typeInBody('# '+renamed);
+  await page.typeInBody(''); await page.key('a', page.mod); await page.send('Input.insertText',{text:'# '+renamed});
   await page.click('#save');
   await page.waitStatus('saved', 'Save submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
@@ -4273,15 +4250,15 @@ async function draftDashboard(page) {
   const { nodes: rowAX } = await page.send('Accessibility.getFullAXTree');
   check(rowAX.some(node => node.role?.value === 'link' && node.name?.value.includes(renamed)), 'recent row accessibility name retains the complete title');
   await page.key('Enter');
-  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-content h1, #draft-read-content')?.textContent.includes(${JSON.stringify(renamed)})`, 'keyboard opens the same real row to read');
-  check(await page.eval(`document.querySelectorAll('#draft-read-content h1').length === 1
-    && !document.querySelector('#draft-read-header h1, #draft-read-empty')
+  await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-header h1')?.textContent.includes(${JSON.stringify(renamed)})`, 'keyboard opens the same real row to read');
+  check(await page.eval(`document.querySelectorAll('#draft-read-header h1').length === 1
+    && !document.querySelector('#draft-read-content h1, #draft-read-empty')
     && !!document.querySelector('#draft-read-header #draft-read-meta')
-    && !document.title.includes(${JSON.stringify(renamed)})`), '#1171 Markdown title stays in the body once and out of the page title');
+    && !document.title.includes(${JSON.stringify(renamed)})`), '#1171 Markdown title appears once before the timestamp and out of the page title');
   const draftFrame = await fetch(args.base + '/desk/' + created[0] + '/read');
   check(draftFrame.ok && draftFrame.headers.get('cache-control')?.includes('no-store')
     && !(await draftFrame.text()).includes(renamed), '#1171 private SSR frame excludes the draft title and is never stored');
-  await page.capture('draft-read-markdown', { requiredTargets: ['#draft-read-meta', '#draft-read-content h1'] });
+  await page.capture('draft-read-markdown', { requiredTargets: ['#draft-read-meta', '#draft-read-header h1'] });
   await page.click('#draft-read-back');
   await page.waitFor(`document.querySelector(${JSON.stringify(realRow)})`, 'return to the same recent row');
   const point = await page.eval(`(() => {
@@ -4308,17 +4285,21 @@ async function draftDashboard(page) {
   check(opened && await page.eval(`location.pathname === '/desk'`), 'modifier-click opens the same draft view in a new tab, leaving the Desk in place');
   await page.cdp.send('Target.closeTarget', { targetId: opened.targetId });
   await page.viewport(1440);
-  await page.click('#create-draft');
-  const late = await gate.next('posts');
-  const finishedBefore = gate.finishedPosts;
-  await page.click('#navigation-primary a[href="/"]');
-  await page.waitFor(`location.pathname === '/'`, 'leave while create is pending');
-  await page.send('Fetch.continueRequest', { requestId: late });
-  const lateDeadline = Date.now() + 10000;
-  while (gate.finishedPosts === finishedBefore && Date.now() < lateDeadline) await sleep(50);
-  await page.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  await page.waitFor(`document.querySelector('#explore')`, 'home after late create reply');
-  check(gate.finishedPosts === finishedBefore + 1 && await page.eval(`location.pathname === '/'`), 'late successful create response does not navigate away from another route');
+  await page.click(realRow);
+  await page.waitFor("document.querySelector('#draft-read-actions-trigger')", 'read to delete');
+  const deleteMenu = async () => {
+    await page.click('#draft-read-actions-trigger');
+    await page.waitFor("document.activeElement?.getAttribute('role') === 'menuitem'", 'menu focused');
+    await page.key('End'); await page.key('Enter');
+    await page.waitFor("document.querySelector('#delete-work-dialog[open] #confirm-work-deletion')?.getAttribute('aria-disabled') !== 'true' && document.querySelector('#delete-work-dialog[open] #confirm-work-deletion')", 'confirm is ready');
+  };
+  await deleteMenu();
+  await page.click('#cancel-work-deletion');
+  await page.waitFor("document.activeElement.id === 'draft-read-actions-trigger'", 'cancel restores menu focus');
+  check((await page.draft(created[0])).title === renamed, 'cancel leaves the named draft intact');
+  await deleteMenu();
+  await page.click('#confirm-work-deletion');
+  await page.waitFor(`location.search === '?tab=drafts' && document.querySelector('#create-draft') && !document.querySelector(${JSON.stringify(realRow)})`, 'deletion returns to drafts without the deleted row');
   await gate.disable();
   await page.viewport(1440);
   await page.eval(`document.documentElement.removeAttribute('data-theme')`);
@@ -4690,7 +4671,7 @@ async function editorChrome(page) {
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'desk for editor chrome');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'chrome draft');
-  const workId = await page.eval(`location.pathname.split('/').pop()`);
+
   const title = 'Những ngày mưa ở khuỷu đường cũ — '.repeat(6).slice(0, 200);
   const poem = Array.from({ length: 8 }, (_, i) => `Khổ ${i + 1} — Sáng nay trời đổ mưa rào,\n  ngõ nhỏ ướt mềm từng viên gạch cũ.\nNgười về còn nhớ tiếng Việt không?`).join('\n\n');
   await page.typeInBody('# ' + title + '\n\n' + poem);
@@ -4703,6 +4684,7 @@ async function editorChrome(page) {
   })()`, 'desktop scrolls the paper alone and keeps the last verse visible');
   await page.click('#save');
   await page.waitStatus('saved');
+  const workId = await page.eval(`location.pathname.split('/').pop()`);
   const live = `window.__chromeEditor === document.querySelector('.cm-editor') && document.querySelectorAll('.cm-editor').length === 1`;
   await page.eval(`window.__chromeEditor = document.querySelector('.cm-editor')`);
   const cleanPositions = new Map();
@@ -5326,6 +5308,7 @@ async function editorChrome(page) {
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'draft for the disposal check');
   // A committed response delivered after disposal cannot move focus in a new draft.
+  await page.typeInBody('Trước khi rời'); await page.waitStatus('saved');
   const disposedGate = new SaveGate(page, 'Response');
   await disposedGate.enable();
   const disposedWork = await page.eval(`location.pathname.split('/').pop()`);
@@ -5522,10 +5505,13 @@ async function editorPhase(page) {
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'desk list');
   check(await page.eval(`window.__vinkNavigation === 'kept'`), 'navigation stayed in the hydrated app (no full reload)');
   await page.click('#create-draft');
-  await page.waitFor(`/^\\/desk\\/[0-9a-f-]{36}$/.test(location.pathname) && ${EDITOR_READY} && ${TAGS_READY}`, 'new draft editor and tags');
+  await page.waitFor(EDITOR_READY, 'new draft editor');
+  await page.typeInBody('Mưa'); await page.waitStatus('saved');
+  await page.waitFor(TAGS_READY, 'tags after creation');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
   check((await page.status()) === 'saved', 'new draft starts saved at version 1');
 
+  await page.eval(`document.querySelector('.cm-content').cmTile.root.view.dispatch({changes:{from:0,to:3}})`);
   console.log('CodeMirror 6 body editor:');
   check(await page.eval(`!document.querySelector('#draft-title,#editor-format-group') && document.querySelectorAll('.cm-editor').length === 1`), 'one Markdown editor with no separate title or format control');
   const runtime = await page.eval(`performance.getEntriesByType('resource').find((e) => e.name.endsWith('/pkg/vink-editor.js'))?.responseStatus ?? null`);
@@ -5813,7 +5799,7 @@ async function deskRefusesLossyOpen(page) {
   {
     const doc = { format: 'markdown', source: '# Mưa đầu mùa\n\nThân bài.\n' };
     const created = await page.eval(`(async () => {
-      const post = await fetch('/api/v1/drafts', { method: 'POST' });
+      const post = await fetch('/api/v1/drafts', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}) });
       const draft = await post.json();
       const put = await fetch('/api/v1/drafts/' + draft.work_id, { method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -5840,7 +5826,7 @@ async function deskRefusesLossyOpen(page) {
   {
     const doc = {format:'markdown',source:'Dòng một\r\nDòng hai'};
     const created = await page.eval(`(async () => {
-      const post = await fetch('/api/v1/drafts', { method: 'POST' });
+      const post = await fetch('/api/v1/drafts', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}}) });
       const draft = await post.json();
       const put = await fetch('/api/v1/drafts/' + draft.work_id, { method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -5871,7 +5857,7 @@ async function markdownLivePreview(page) {
   await page.waitFor(`document.querySelector('#create-draft') && !document.querySelector('#create-draft-format') && document.documentElement.dataset.hydrated === 'true'`, 'direct write on Desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'created markdown draft editor');
-  const workId = await page.eval(`location.pathname.split('/').pop()`);
+  let workId;
   check(await page.eval(`document.querySelector('.vk-editor')?.dataset.format === 'markdown' && Boolean(document.querySelector('#editor-markdown-toolbar')) && !document.querySelector('#draft-title')`), 'created Markdown draft opens directly in Markdown Live Preview');
   await page.eval(`window.__mdView = ${cmView}; true`);
   await writingFocus(page, { check, setEditorScene, shift: SHIFT, format: 'markdown' });
@@ -5914,8 +5900,9 @@ async function markdownLivePreview(page) {
     await gate.release(firstPut);
     await page.waitStatus('saved');
     check(await page.eval(`document.querySelector('[data-testid=save-status]')?.textContent.trim() === '' && !document.querySelector('#save')`), 'clean acknowledgment returns the toolbar to its quiet saved state');
+    workId = await page.eval(`location.pathname.split('/').pop()`);
     const savedV2 = await page.draft(workId);
-    check(savedV2.version === 2 && savedV2.title === 'Tiếng mưa qua hiên' && savedV2.document.format === 'markdown',
+    check(savedV2.version === 1 && savedV2.title === 'Tiếng mưa qua hiên' && savedV2.document.format === 'markdown',
       'v1 Gửi commits Markdown draft and derives title from first H1');
     await writingFocus(page, { check, setEditorScene, shift: SHIFT, format: 'markdown', filled: true });
 
@@ -7936,9 +7923,11 @@ async function prepareRestartPhase(page) {
   await page.goto(`${args.base}/desk`);
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#create-draft')", 'restart fixture Desk');
   await page.click('#create-draft');
-  await page.waitFor(`${EDITOR_READY} && ${TAGS_READY}`, 'new restart fixture draft');
-  const workId = await page.eval("location.pathname.split('/').pop()");
+  await page.waitFor(EDITOR_READY, 'new restart fixture draft');
   await page.typeInBody(BODY);
+  await page.waitStatus('saved');
+  const workId = await page.eval("location.pathname.split('/').pop()");
+  await page.waitFor(TAGS_READY, 'restart fixture tags');
   await page.waitFor("document.querySelector('#editor-panel-content').open", 'restart fixture options');
   await openTopicPicker(page);
   await chooseTopicByKeyboard(page, 'Đô thị');
@@ -7948,7 +7937,7 @@ async function prepareRestartPhase(page) {
   await waitTagStatus(page, 'saved', 'confirmed restart fixture tag');
   const saved = await page.draft(workId);
   const tags = await draftTagsOf(page, workId);
-  check(saved.version === 2 && saved.title === TITLE && saved.document.source === BODY &&
+  check(saved.version === 1 && saved.title === TITLE && saved.document.source === BODY &&
     tags.themes.map(tag => `${tag.label}:${tag.status}`).join() === 'Đô thị:active',
   'restart fixture text and active tag were persisted in real PostgreSQL');
   await page.reload();

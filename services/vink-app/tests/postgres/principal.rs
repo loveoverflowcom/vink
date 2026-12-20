@@ -169,7 +169,9 @@ async fn a_pen_name_change_keeps_the_principal_its_binding_and_its_drafts(pool: 
         .unwrap()
         .bound
         .principal;
-    let draft = vink.create_draft(Some(principal)).await.unwrap();
+    let draft = crate::create_test_draft(&vink, Some(principal))
+        .await
+        .unwrap();
     // No rename command exists yet; the row is changed directly as a labelled fixture.
     sqlx::query("UPDATE principals SET display_name = 'Bút Danh Mới' WHERE id = $1")
         .bind(principal.as_uuid())

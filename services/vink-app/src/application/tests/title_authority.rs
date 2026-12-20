@@ -153,6 +153,11 @@ async fn markdown_title_authority_corpus() {
             assert!(saves.is_empty(), "{} must not write", case.id);
             continue;
         }
+        if !vink_markdown_text::name::has_draft_text(&case.source) {
+            assert_eq!(result, Err(DraftError::Invalid(InvalidInput::EmptyDraft)));
+            assert!(saves.is_empty());
+            continue;
+        }
         assert!(result.is_ok(), "{}: {result:?}", case.id);
         let saved = &saves[0];
         assert_eq!(saved.title, case.expected_title, "{}", case.id);

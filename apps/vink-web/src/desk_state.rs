@@ -89,9 +89,21 @@ impl EditorSession {
         }
     }
 
-    /// The first send is explicit. Only a newer edit of an acknowledged draft can arm a timer.
+    /// Validation is deferred until the timer fires, never on a composing keystroke.
+    pub fn skip_empty(&mut self, ticket: SaveTicket) {
+        if self.in_flight == Some(ticket) {
+            self.in_flight = None;
+        }
+    }
+
+    pub fn created_before_retry(&mut self, ticket: SaveTicket) {
+        if self.in_flight == Some(ticket) && self.base_version == 0 {
+            self.base_version = 1;
+        }
+    }
+
     pub fn autosave_edit(&self) -> Option<u64> {
-        (self.base_version > 1 && self.status() == SaveStatus::Unsaved).then_some(self.edits)
+        (self.status() == SaveStatus::Unsaved).then_some(self.edits)
     }
 
     /// Starts a save of the current edit if its version and title are eligible.
@@ -550,6 +562,28 @@ impl<T: Copy + Eq + std::fmt::Debug> LeaveGuard<T> {
 mod tests {
     use super::*;
     use crate::tag_state::{Selection, TagRejection};
+
+    #[test]
+    fn autosave_starts_locally_and_survives_creation_and_an_empty_edit() {
+        let mut s = EditorSession::loaded(0);
+        assert!(s.autosave_edit().is_none());
+        s.edited();
+        assert!(s.autosave_edit().is_some());
+        let create = s.begin_save().unwrap();
+        s.edited();
+        assert!(s.begin_save().is_none());
+        s.save_succeeded(create, 1);
+        assert!(s.autosave_edit().is_some());
+        let clear = s.begin_save().unwrap();
+        s.skip_empty(clear);
+        assert!(s.has_unsaved_text());
+        assert_eq!(s.status(), SaveStatus::Unsaved);
+        assert_eq!(s.acknowledged_version(), 1);
+        s.edited();
+        let rename = s.begin_save().unwrap();
+        s.save_succeeded(rename, 2);
+        assert!(!s.has_unsaved_text());
+    }
 
     #[test]
     fn saved_only_after_server_confirms_the_sent_edit() {

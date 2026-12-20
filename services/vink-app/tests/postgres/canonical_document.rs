@@ -30,7 +30,10 @@ async fn stored(pool: &PgPool, work: WorkId) -> (String, serde_json::Value, i64)
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn markdown_title_is_materialized_in_the_same_save_and_cas(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     let text = "\r\n\r\n# *Mưa* trên Vie\u{0323}\u{0302}t\r\n\r\n\r\n  thơ\t\n\n# Tên sau\n";
     let saved = vink
         .save_draft(author(), markdown(work, 1, text))
@@ -138,7 +141,10 @@ async fn markdown_title_is_materialized_in_the_same_save_and_cas(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn markdown_publishes_only_the_approved_captured_source(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(author(), markdown(work, 1, "# Mưa đầu mùa\n\nThân."))
         .await
         .unwrap();
@@ -241,7 +247,10 @@ async fn decide_markdown(pool: &PgPool, work: WorkId, scenario: &str) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn database_accepts_only_the_canonical_shape(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     for document in [
         r#"{"schema_version":1,"blocks":[]}"#,
         r#"{"schema_version":2,"format":"default","source":"","line_ending":"lf"}"#,
@@ -575,7 +584,10 @@ async fn backout_refuses_when_it_would_lose_text_or_history(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let work = vink.create_draft(author()).await.unwrap().work_id;
+    let work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     for (text, format) in [
         ("Một\n\n\nHai", "default"),
         ("Một\n   \nHai", "default"),
@@ -617,8 +629,7 @@ async fn backout_refuses_drafts_outside_retired_reader_limits(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let work = Vink::new(PgStore::new(pool.clone()))
-        .create_draft(author())
+    let work = crate::create_test_draft(&Vink::new(PgStore::new(pool.clone())), author())
         .await
         .unwrap()
         .work_id;
@@ -663,37 +674,8 @@ async fn create_draft_has_no_format_option(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // Empty body creates Markdown.
-    let (status, _, body) = call(
-        &router,
-        "POST",
-        "/api/v1/drafts",
-        Some(dev_seed::SAMPLE_AUTHOR),
-        Some(ORIGIN),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(json(&body)["document"]["format"], "markdown");
-    assert_eq!(json(&body)["version"], 1);
-
-    // An empty JSON object is equivalent.
-    let (status, _, body) = call(
-        &router,
-        "POST",
-        "/api/v1/drafts",
-        Some(dev_seed::SAMPLE_AUTHOR),
-        Some(ORIGIN),
-        Some(json!({})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(json(&body)["document"]["format"], "markdown");
-    assert_eq!(json(&body)["document"]["source"], "");
-    assert_eq!(json(&body)["title"], "");
-    assert_eq!(json(&body)["version"], 1);
-
     for invalid in [
+        json!({}),
         json!([]),
         json!({"format":"markdown"}),
         json!({"format":"default"}),

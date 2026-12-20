@@ -170,7 +170,7 @@ export async function markdownReader(page, { args, staff, check, textContrast })
   await page.send('Network.setBlockedURLs', { urls: [`*${networkHost}*`] });
   const geometry = {};
   try {
-    const draft = await post(author, '/api/v1/drafts', {});
+    const draft = await post(author, '/api/v1/drafts', {work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}});
     check(draft.status === 201 && draft.data.document.format === 'markdown', 'the author creates a private Markdown draft');
     const work = draft.data.work_id;
     const draftApi = `/api/v1/drafts/${work}`;

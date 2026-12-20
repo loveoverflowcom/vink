@@ -104,6 +104,17 @@ impl ToProto for SavedDraftResponse {
     }
 }
 
+impl FromProto for super::super::contract::CreateDraftRequest {
+    type Proto = writing_pb::CreateDraftRequest;
+    fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        Ok(Self {
+            expected_author: pb.expected_author,
+            work_id: pb.work_id,
+            document: required(pb.document, "document")?.into(),
+        })
+    }
+}
+
 impl FromProto for SaveDraftRequest {
     type Proto = writing_pb::SaveDraftRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
@@ -410,9 +421,18 @@ impl ToProto for RequestPublicResponse {
 impl FromProto for SetPrivateRequest {
     type Proto = publication_pb::AudienceCommandRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
+        let expected_generation = match (
+            pb.expected_generation,
+            pb.draft_version,
+            pb.draft_generation,
+        ) {
+            (Some(g), None, None) | (None, Some(_), Some(g)) => g,
+            _ => return Err(invalid("expected_generation", "invalid deletion scope")),
+        };
         Ok(Self {
             command_key: required(pb.command_key, "command_key")?,
-            expected_generation: required(pb.expected_generation, "expected_generation")?,
+            draft_version: pb.draft_version,
+            expected_generation,
         })
     }
 }

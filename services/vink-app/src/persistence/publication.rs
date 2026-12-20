@@ -1306,6 +1306,10 @@ impl AuthorPublicationStore for PgStore {
     ) -> impl Future<Output = Result<AuthorWithdrawalResult, StoreError>> + Send {
         let command_key = command_key.to_string();
         async move {
+            let draft_version = match operation {
+                AuthorWithdrawal::DeleteDraft(version) => Some(version),
+                _ => None,
+            };
             let (operation, command) = match operation {
                 AuthorWithdrawal::SetPrivate => (
                     "set_private",
@@ -1313,14 +1317,21 @@ impl AuthorPublicationStore for PgStore {
                         expected: expected_generation,
                     },
                 ),
-                AuthorWithdrawal::Delete => (
+                AuthorWithdrawal::Delete | AuthorWithdrawal::DeleteDraft(_) => (
                     "delete",
                     AuthorCommand::Delete {
                         expected: Some(expected_generation),
                     },
                 ),
             };
-            let payload_bytes = format!("{operation}:{}", expected_generation.get());
+            let payload_bytes = match draft_version {
+                Some(version) => format!(
+                    "delete_draft:{}:{}",
+                    expected_generation.get(),
+                    version.get()
+                ),
+                None => format!("{operation}:{}", expected_generation.get()),
+            };
             let digest = Sha256::digest(payload_bytes.as_bytes());
 
             let mut tx = self.pool().begin().await.map_err(classify)?;
@@ -1383,6 +1394,23 @@ impl AuthorPublicationStore for PgStore {
             }
 
             // 3. Load paired state
+            // Work lock serializes publication changes. Lock the version too: a text save
+            // racing this command must settle before we decide whether the target still matches.
+            if let Some(version) = draft_version {
+                let sql = format!(
+                    "SELECT d.version FROM working_drafts d JOIN works w ON w.id = d.work_id
+                    WHERE w.id = $1 AND NOT {} FOR UPDATE OF d",
+                    super::author_works::PUBLIC_LINEAGE
+                );
+                let current: Option<i64> = query_scalar(sqlx::AssertSqlSafe(sql))
+                    .bind(work_id.as_uuid())
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(classify)?;
+                if current != Some(version.get()) {
+                    return Ok(AuthorWithdrawalResult::WorkUnavailable);
+                }
+            }
             let (pub_state, mod_state, _) = load_paired_state(&mut tx, actor, work_id).await?;
 
             if pub_state.facts().generation != expected_generation {

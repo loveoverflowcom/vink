@@ -50,7 +50,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     const paused = await post(staff, '/api/v1/staff/moderation/automation/mode', { expected_version: automation.body.version, mode: 'paused', reason: 'verify web O-17' });
     check(paused.status === 200 && paused.body.mode === 'paused', 'the admin pauses automation with a reason');
   }
-  const draft = await post(author, '/api/v1/drafts');
+  const draft = await post(author, '/api/v1/drafts', {work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}});
   check(draft.status === 201, 'the author creates a draft');
   const work = draft.body.work_id;
   const saved = await api(author, `/api/v1/drafts/${work}`, { method: 'PUT', body: JSON.stringify({ expected_version: draft.body.version, document: { format: 'markdown', source: SOURCE } }) });

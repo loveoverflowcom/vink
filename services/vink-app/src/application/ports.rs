@@ -104,12 +104,13 @@ pub trait DraftStore: Send + Sync {
         search: &crate::domain::draft_query::DraftSearch,
     ) -> impl Future<Output = Result<Vec<DraftSummary>, StoreError>> + Send;
 
-    /// Creates a work owned by `owner` with an empty working draft at version 1.
+    /// Creates version 1 or replays the identical first write. None hides all other collisions.
     fn create_draft(
         &self,
         owner: PrincipalId,
         work_id: WorkId,
-    ) -> impl Future<Output = Result<WorkingDraft, StoreError>> + Send;
+        content: &TitledDocument,
+    ) -> impl Future<Output = Result<Option<WorkingDraft>, StoreError>> + Send;
 
     fn load_draft(
         &self,
@@ -299,6 +300,7 @@ pub struct AuthorPublicationStateFacts {
 pub enum AuthorWithdrawal {
     SetPrivate,
     Delete,
+    DeleteDraft(DraftVersion),
 }
 
 /// Author publication commands and owner state persistence (PUB-RUNTIME-01, #158).

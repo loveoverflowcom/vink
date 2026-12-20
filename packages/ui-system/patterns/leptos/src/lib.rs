@@ -487,7 +487,9 @@ fn PublicWorkStat(
     count: i64,
     #[prop(optional)] since: Option<String>,
 ) -> impl IntoView {
-    let tail = since.map(|day| format!(", tính từ {day}")).unwrap_or_default();
+    let tail = since
+        .map(|day| format!(", tính từ {day}"))
+        .unwrap_or_default();
     let count = count.max(0);
     let (shown, full) = if count == 0 {
         (None, format!("{zero}{tail}"))
@@ -536,6 +538,7 @@ pub fn PublicWorkStats(
 #[component]
 pub fn AuthorWorkRow(
     #[prop(into)] work: Signal<AuthorWorkSummary>,
+    #[prop(optional, into)] draft: Signal<bool>,
     #[prop(optional)] review_action: Option<Children>,
 ) -> impl IntoView {
     // Card v3 (VDR-DESK-TABS@r1): eyebrow (status · time) → title → excerpt → metrics, inside
@@ -549,7 +552,13 @@ pub fn AuthorWorkRow(
         view! {
             <div class=text_class>
                 <div class="vk-draft-meta vk-author-work__status vk-author-work__eyebrow flex flex-wrap items-center gap-y-vk-1 [column-gap:10px] m-0 wrap-anywhere text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-caption [&>span]:min-w-0 [&>span]:wrap-anywhere">
-                    {move || work.get().status.into_iter().map(|label| {
+                    <Show when=move || draft.get()>
+                        <span class="inline-flex" title="Bản nháp">
+                            <Icon name=IconName::EditOutline size=IconSize::Small />
+                            <span class="vk-ui-visually-hidden">"Bản nháp"</span>
+                        </span>
+                    </Show>
+                    {move || work.get().status.into_iter().filter(|label| !draft.get() || label.icon != IconName::Lock).map(|label| {
                         // The “Đã đăng” tab already says it: a live public work shows no chip and
                         // keeps the words for assistive technology only.
                         if label.tone == AuthorWorkLabelTone::Ok {
@@ -580,9 +589,9 @@ pub fn AuthorWorkRow(
                 </Show>
                 {move || {
                     let current = work.get();
-                    let has_metrics = current.public.is_some() || current.views.shows_in_metrics();
+                    let has_metrics = !draft.get() && (current.public.is_some() || current.views.shows_in_metrics());
                     let historical = current.public.is_none();
-                    let never_public = current.views == AuthorWorkViews::NeverPublic;
+                    let never_public = !draft.get() && current.views == AuthorWorkViews::NeverPublic;
                     // Bàn viết keeps real zeros (VIEW-12); an all-zero row only steps back.
                     let zero = current.public.as_ref().is_none_or(|p| p.tham == Some(0) && p.comments == Some(0))
                         && matches!(current.views, AuthorWorkViews::Counted { count: 0, .. } | AuthorWorkViews::NotStarted);
@@ -626,9 +635,9 @@ pub fn AuthorWorkRow(
                     let label = format!("Sửa {}", work.with(|w| w.title.clone()));
                     view! {
                         <a class=format!("{} vk-author-work__edit", ButtonVariant::Text.classes()) href=href
-                            aria-label=label data-testid="author-work-edit">
+                            title=label.clone() aria-label=label data-testid="author-work-edit">
                             <Icon name=IconName::Edit size=IconSize::Small />
-                            <span class="vk-ui-button__label">"Sửa"</span>
+                            {(!draft.get()).then(|| view! { <span class="vk-ui-button__label">"Sửa"</span> })}
                         </a>
                     }
                 })}

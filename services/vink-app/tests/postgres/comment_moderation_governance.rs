@@ -181,8 +181,7 @@ async fn publish_work(
     owner_id: Uuid,
     title: &str,
 ) -> (WorkId, Uuid) {
-    let draft = vink
-        .create_draft(Some(PrincipalId::from_uuid(owner_id)))
+    let draft = crate::create_test_draft(&vink, Some(PrincipalId::from_uuid(owner_id)))
         .await
         .unwrap();
     vink.save_draft(

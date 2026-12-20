@@ -38,7 +38,13 @@ impl Flow<'_> {
                 body.map(|v| v.to_string()).as_deref(),
             )
         };
-        let draft = authored("POST", "/api/v1/drafts", None)?;
+        let draft = authored(
+            "POST",
+            "/api/v1/drafts",
+            Some(
+                serde_json::json!({"work_id":"41897898-1189-4497-a234-120000000003","document":{"format":"markdown","source":"Mưa"}}),
+            ),
+        )?;
         draft.expect("Author creates a private draft", 201, "work_id")?;
         let draft = draft.json();
         let work = uuid_value(&draft["work_id"])?;

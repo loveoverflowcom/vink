@@ -6267,6 +6267,20 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "3": {
+              "name": "draft_version",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "draft_generation",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -8120,8 +8134,22 @@
         },
         "CreateDraftRequest": {
           "fields": {
-            "1": {
-              "name": "format",
+            "2": {
+              "name": "work_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "document",
+              "wire_type": ".vink.product.writing.v1.Document",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "expected_author",
               "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
@@ -8129,8 +8157,12 @@
             }
           },
           "oneofs": {},
-          "reserved_numbers": [],
-          "reserved_names": []
+          "reserved_numbers": [
+            1
+          ],
+          "reserved_names": [
+            "format"
+          ]
         },
         "CurrentPublicSummary": {
           "fields": {

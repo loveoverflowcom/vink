@@ -13,10 +13,10 @@ export async function editorWriting(page, { args, check, setEditorScene, capture
   await page.goto(`${args.base}/desk`);
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'writing desk');
   await page.click('#create-draft'); await page.waitFor(ready, 'writing editor');
-  const workId = await page.eval(`location.pathname.split('/').pop()`);
   const source = '# ' + title + '\n\n' + body;
   await page.typeInBody(source);
   await page.click('#save'); await page.waitStatus('saved');
+  const workId = await page.eval(`location.pathname.split('/').pop()`);
   const saved = await page.draft(workId);
   await page.eval(`window.__writingView=${view}; __writingView.focus(); __writingView.dispatch({selection:{anchor:24,head:10},scrollIntoView:true})`);
   const selected = await page.eval(selection);

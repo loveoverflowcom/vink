@@ -424,7 +424,7 @@ impl Run<'_> {
                 Some(r#"{"pen_name":"Tên Khác"}"#),
             )?
             .expect("provisioning is idempotent", 200, &principal)?;
-            let created = flow.call("POST", "/api/v1/drafts", Some(&author.cookie()), None)?;
+            let created = flow.call("POST", "/api/v1/drafts", Some(&author.cookie()), Some(r#"{"work_id":"41897898-1189-4497-a234-120000000000","document":{"format":"markdown","source":"Mưa"}}"#))?;
             created.expect("bound principal creates a draft", 201, "work_id")?;
             let work = created.json()["work_id"]
                 .as_str()

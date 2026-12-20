@@ -730,9 +730,16 @@ mod desk {
             },
         );
 
-        assert_bytes(
+        request_twin::<crate::http::contract::CreateDraftRequest>(
             "draft.create.request.pb",
-            &writing_pb::CreateDraftRequest {}.encode_to_vec(),
+            writing_pb::CreateDraftRequest {
+                expected_author: None,
+                work_id: WORK.into(),
+                document: Some(writing_pb::Document {
+                    format: "markdown".into(),
+                    source: "# Mưa trên phố cũ".into(),
+                }),
+            },
         );
     }
 
@@ -869,6 +876,8 @@ mod desk {
             request_twin::<SetPrivateRequest>(
                 name,
                 publication_pb::AudienceCommandRequest {
+                    draft_version: None,
+                    draft_generation: None,
                     command_key: Some(json.command_key.clone()),
                     expected_generation: Some(json.expected_generation),
                 },

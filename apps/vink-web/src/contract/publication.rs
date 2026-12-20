@@ -156,6 +156,8 @@ pub struct RequestPublicReceipt {
 /// `POST …/publication/set-private`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetPrivateRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_version: Option<i64>,
     pub command_key: String,
     pub expected_generation: i64,
 }

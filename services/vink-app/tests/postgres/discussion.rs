@@ -213,7 +213,10 @@ async fn the_database_alone_rejects_a_third_tier_and_cross_scope_references(pool
     );
 
     // Another work's thread (no publication needed for raw SQL).
-    let foreign_work = vink.create_draft(author()).await.unwrap().work_id;
+    let foreign_work = crate::create_test_draft(&vink, author())
+        .await
+        .unwrap()
+        .work_id;
     let foreign_thread = Uuid::now_v7();
     sqlx::query("INSERT INTO discussion_threads (id, work_id) VALUES ($1, $2)")
         .bind(foreign_thread)

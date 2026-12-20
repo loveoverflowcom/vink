@@ -2772,7 +2772,7 @@ surface = "product"
 method = "POST"
 path = "/api/v1/drafts"
 admission = "Phiên tác giả; ghi qua Origin Product; no-store"
-fixtures = ["draft.get.json"]
+fixtures = ["draft.create.request.json", "draft.get.json"]
 test_selector = "http::catalog_tests::"
 disposition = "DOCUMENT"
 provider = "vink-app"
@@ -2784,7 +2784,7 @@ proto_request = "vink.product.writing.v1.CreateDraftRequest"
 proto_response = "vink.product.writing.v1.Draft"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
 proto_fixtures = ["draft.create.request.pb", "draft.get.pb", "error.unauthenticated.pb"]
-max_request_bytes = 4096
+max_request_bytes = 8388608
 cacheable = false
 
 [[operation]]

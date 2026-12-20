@@ -258,7 +258,10 @@ async fn profile_items_carry_current_public_metadata_and_never_private_text(pool
     .await;
 
     // The production seam: published through the evaluator job, so its pointer time is now.
-    let seam = vink.create_draft(Some(actor)).await.unwrap().work_id;
+    let seam = crate::create_test_draft(&vink, Some(actor))
+        .await
+        .unwrap()
+        .work_id;
     vink.save_draft(
         Some(actor),
         save(
@@ -361,7 +364,14 @@ async fn profile_items_carry_current_public_metadata_and_never_private_text(pool
     keys.sort_unstable();
     assert_eq!(
         keys,
-        ["excerpt", "first_published_at", "stats", "tags", "title", "work_id"]
+        [
+            "excerpt",
+            "first_published_at",
+            "stats",
+            "tags",
+            "title",
+            "work_id"
+        ]
     );
 
     // Legacy: no snapshot, no exact fact, no text after the title: facts omitted, tags empty.

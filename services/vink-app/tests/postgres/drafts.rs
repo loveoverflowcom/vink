@@ -681,7 +681,7 @@ async fn draft_query_plans(pool: PgPool) {
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn draft_labels_are_stored_with_each_version_and_r2_titles_still_read(pool: PgPool) {
     let vink = seeded(&pool).await;
-    let created = vink.create_draft(author()).await.unwrap();
+    let created = crate::create_test_draft(&vink, author()).await.unwrap();
     let stored = |work: WorkId| {
         let pool = pool.clone();
         async move {
@@ -696,7 +696,7 @@ async fn draft_labels_are_stored_with_each_version_and_r2_titles_still_read(pool
     };
     assert_eq!(
         stored(created.work_id).await,
-        (String::new(), Some(String::new()), "ban nhap moi".into())
+        (String::new(), Some("Mưa".into()), "mua".into())
     );
 
     let poem = "Mẹ về. Căn nhà lại sáng.\n\n# Chương 1\n";
@@ -814,4 +814,163 @@ async fn draft_labels_are_stored_with_each_version_and_r2_titles_still_read(pool
         .await
         .unwrap();
     assert_eq!(stored(created.work_id).await.2, "ban nhap moi");
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn first_write_and_rename_are_atomic_private_and_retry_safe(pool: PgPool) {
+    let router = app(&pool).await;
+    let owner = Some(dev_seed::SAMPLE_AUTHOR);
+    let other = Some(dev_seed::OTHER_PRINCIPAL);
+    let id = Uuid::now_v7();
+    let input = |text: &str| json!({"work_id":id,"document":source("markdown", text)});
+    let path = format!("/api/v1/drafts/{id}");
+    let counts = || async {
+        sqlx::query_as::<_, (i64,i64,i64)>("SELECT (SELECT count(*) FROM works WHERE id=$1), (SELECT count(*) FROM working_drafts WHERE work_id=$1), (SELECT count(*) FROM revisions WHERE work_id=$1)")
+            .bind(id).fetch_one(&pool).await.unwrap()
+    };
+    for bad in [
+        json!({}),
+        input(""),
+        input(" \t\n"),
+        input("#  \n"),
+        input("\u{200b}"),
+    ] {
+        let (s, _, b) = call(
+            &router,
+            "POST",
+            "/api/v1/drafts",
+            owner,
+            Some(ORIGIN),
+            Some(bad),
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+        assert!(json(&b)["error"]["field"].is_string());
+        assert_eq!(counts().await, (0, 0, 0));
+    }
+    let create = |actor, text| {
+        call(
+            &router,
+            "POST",
+            "/api/v1/drafts",
+            actor,
+            Some(ORIGIN),
+            Some(input(text)),
+        )
+    };
+    let (a, b) = tokio::join!(create(owner, "# Mưa"), create(owner, "# Mưa"));
+    assert_eq!(a.0, StatusCode::CREATED, "{}", a.2);
+    assert_eq!(a, b);
+    assert_eq!(counts().await, (1, 1, 0));
+    assert_eq!(create(other, "# Mưa").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(create(owner, "Khác").await.0, StatusCode::NOT_FOUND);
+    let load = || call(&router, "GET", &path, owner, None, None);
+    let save = |text| {
+        call(
+            &router,
+            "PUT",
+            &path,
+            owner,
+            Some(ORIGIN),
+            Some(json!({"expected_version":1,"document":source("markdown",text)})),
+        )
+    };
+    for bad in ["", "   ", "#  \n", "\u{200b}"] {
+        let (s, _, b) = save(bad).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{b}");
+        assert_eq!(json(&b)["error"]["field"], "document");
+        assert_eq!(load().await.2, a.2);
+    }
+    let text = "# Mùa gió\n\nBên hiên\nMột cánh chim";
+    let saved = save(text).await;
+    assert_eq!(saved.0, StatusCode::OK, "{}", saved.2);
+    assert_eq!(json(&saved.2)["version"], 2);
+    assert_eq!(create(owner, "# Mưa").await.0, StatusCode::NOT_FOUND);
+    let detail = json(&load().await.2);
+    let list = json(
+        &call(
+            &router,
+            "GET",
+            "/api/v1/author/works?tab=drafts",
+            owner,
+            None,
+            None,
+        )
+        .await
+        .2,
+    );
+    let row = list["works"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["work_id"] == id.to_string())
+        .unwrap();
+    assert_eq!(detail["title"], "Mùa gió");
+    assert_eq!(detail["document"]["source"], text);
+    assert_eq!(row["title"], detail["title"]);
+    assert_eq!(row["draft_version"], detail["version"]);
+    assert_eq!(counts().await, (1, 1, 0));
+    assert_eq!(
+        call(&router, "GET", &path, other, None, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let delete_path = format!("/api/v1/works/{id}/delete");
+    let delete = |actor, version| {
+        call(
+            &router,
+            "POST",
+            &delete_path,
+            actor,
+            Some(ORIGIN),
+            Some(json!({
+                "command_key":"draft-only-delete","expected_generation":row["publication"]["generation"],"draft_version":version
+            })),
+        )
+    };
+    assert!(!delete(other, 2).await.0.is_success());
+    assert!(!delete(owner, 1).await.0.is_success());
+    assert_eq!(load().await.0, StatusCode::OK);
+    let result = delete(owner, 2).await;
+    assert_eq!(result.0, StatusCode::OK, "{}", result.2);
+    assert_eq!(json(&delete(owner, 2).await.2)["replayed"], true);
+    assert_eq!(load().await.0, StatusCode::NOT_FOUND);
+    assert_eq!(create(owner, text).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn draft_only_deletion_never_retires_a_public_work(pool: PgPool) {
+    let router = app(&pool).await;
+    let id = dev_seed::SAMPLE_WORK;
+    let owner = Some(dev_seed::SAMPLE_AUTHOR);
+    let state = json(
+        &call(
+            &router,
+            "GET",
+            &format!("/api/v1/works/{id}/publication/state"),
+            owner,
+            None,
+            None,
+        )
+        .await
+        .2,
+    );
+    let generation = state["generation"].as_i64().unwrap();
+    let (status, _, body) = call(
+        &router,
+        "POST",
+        &format!("/api/v1/works/{id}/delete"),
+        owner,
+        Some(ORIGIN),
+        Some(json!({
+            "command_key":"never-retire-public","expected_generation":generation,"draft_version":1
+        })),
+    )
+    .await;
+    assert!(!status.is_success(), "{body}");
+    assert!(
+        Vink::new(PgStore::new(pool))
+            .publication(sample_work())
+            .await
+            .is_ok()
+    );
 }
