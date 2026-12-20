@@ -265,12 +265,21 @@ validator. Chỉ giải mã 200 đúng MIME. Phản hồi 304 đi vào `Unreadab
 OkHttp (Android và Desktop) và Darwin (iOS) tắt cache và kho cookie. Mở lại màn luôn đọc mới.
 Không áp dụng thời hạn cache thử nghiệm của Web.
 
-[Smoke với App](../../../apps/vink-mobile/shared/src/desktopTest/kotlin/vink/mobile/shared/runtime/ReaderAppSmokeTest.kt)
+[Smoke với App](../../../apps/vink-mobile/shared/src/desktopTest/kotlin/vink/mobile/shared/ui/reader/ReaderAppSmokeTest.kt)
 chỉ chạy khi đặt `VINK_READER_SMOKE_ORIGIN=http://127.0.0.1:<port>` cho
-`packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :shared:desktopTest --tests '*ReaderAppSmokeTest' --rerun-tasks`.
-Dùng PostgreSQL tạm mới, `VINK_PROFILE=local`, `vink-app migrate`, `dev-seed` và `serve-api` với
-`VINK_DEV_PRINCIPAL=11111111-1111-4111-8111-111111111111`. Test chuyển bài mẫu sang riêng tư
-qua `set-private`, kiểm tra `hidden` và `no-store`, rồi mở lại bằng client mới.
+`packages/ui-system/cmp/gradlew -p packages/ui-system/cmp :shared:desktopTest --tests '*ReaderAppSmokeTest' --rerun-tasks`
+(tự động bỏ qua khi không đặt biến, từ chối origin ngoài loopback và từ chối seed không khớp trước khi
+ghi, in tổng số ca chạy/bỏ qua và tắt cache Gradle khi có biến). Dùng PostgreSQL tạm mới,
+`VINK_PROFILE=local`, `VINK_PUBLIC_ORIGIN=http://127.0.0.1:<port>`, `vink-app migrate`, `dev-seed` và
+`serve-api` với `VINK_DEV_PRINCIPAL=11111111-1111-4111-8111-111111111111`. Test kiểm đối chứng HTTP
+độc lập (`GET /reader` 200 `application/protobuf`, `WorkId`, `revision`, `source`), mở liên kết chuẩn
+qua `ReaderLinkEntry.open` và gắn `ReaderRoute` trong `VinkTheme`, kiểm tiêu đề và đoạn thơ trong
+semantics trước khi ẩn, chuyển bài mẫu sang riêng tư đúng một lần qua `set-private`, xác nhận HTTP 200
+`hidden` kèm `Cache-Control: no-store`, bấm nút **Làm mới** qua semantics của `ReaderRoute` (không gọi
+`dispatch` thay nút), kiểm chữ cũ/bản chờ biến mất khỏi UI lẫn cây trợ năng, rồi tháo route và mở lại
+cùng URL bằng `ReaderRuntime` mới (chứng minh không giữ cache giữa các lần mở lại màn, không coi là
+process death của hệ điều hành thuộc `#1062`/`#1063`). Vì `set-private` đổi trạng thái bài mẫu, mỗi lần
+chạy lại phải khởi tạo lại PostgreSQL tạm và chạy `migrate` + `dev-seed` mới.
 
 - Một request cho mỗi owner hiện hành. Đổi bài hay hủy phải chặn phản hồi cũ. Không polling khi ẩn.
 - Lỗi tạm có thể giữ bản còn được phép hiển thị với trạng thái lỗi riêng. Control hoặc 404 hiện hành
