@@ -54,13 +54,13 @@ use crate::application::ports::{
 };
 use crate::application::profile::AuthorAttribution;
 use crate::application::{PublicViews, PublicWorkStats};
-use crate::domain::work_view::count::ViewCount;
 use crate::domain::discovery::{MAX_FILTER_TAGS, filter_tags};
 use crate::domain::document::{DocumentData, public_excerpt};
 use crate::domain::ids::{RevisionId, TagId, WorkId};
 use crate::domain::taxonomy::{
     CatalogTag, MetadataSnapshot, Override, resolve_slug, through_merges,
 };
+use crate::domain::work_view::count::ViewCount;
 
 /// One filter condition (Q12) as the search binds it, five parameters:
 ///
@@ -363,7 +363,9 @@ async fn public_stats(
     }
     let works: Vec<Uuid> = anchors.iter().map(|a| a.0).collect();
     let revisions: Vec<Uuid> = anchors.iter().map(|a| a.1).collect();
-    let mut savepoint = sqlx::Connection::begin(&mut *conn).await.map_err(classify)?;
+    let mut savepoint = sqlx::Connection::begin(&mut *conn)
+        .await
+        .map_err(classify)?;
     let counts = sqlx::query_as::<_, (Uuid, i64, i64)>(AUTHOR_METRICS_SQL)
         .bind(&works)
         .bind(&revisions)
@@ -426,7 +428,10 @@ pub(super) async fn project_cards(
     let revisions: Vec<Uuid> = rows.iter().map(|row| row.revision_id).collect();
     let mut overrides = public_overrides(conn, &revisions).await?;
     let catalog = public_catalog(conn, snapshots.values(), overrides.values()).await?;
-    let anchors: Vec<(Uuid, Uuid)> = rows.iter().map(|row| (row.work_id, row.revision_id)).collect();
+    let anchors: Vec<(Uuid, Uuid)> = rows
+        .iter()
+        .map(|row| (row.work_id, row.revision_id))
+        .collect();
     let stats = public_stats(conn, &anchors).await?;
     let works = rows
         .into_iter()
