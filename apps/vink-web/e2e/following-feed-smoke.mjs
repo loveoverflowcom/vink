@@ -101,7 +101,7 @@ async function focusEvidence(page, selector, check, name, {capture = true} = {})
 
 async function setFeedAppearance(page, theme, text) {
   await page.eval(`document.documentElement.dataset.theme = '${theme}';
-    if (${text} === 150) document.documentElement.dataset.text = '150';
+    if (${text} === 125) document.documentElement.dataset.text = '125';
     else delete document.documentElement.dataset.text;
     document.documentElement.style.fontSize = ${text} === 200 ? '200%' : '';
     scrollTo(0, 0); document.fonts.ready.then(() => true)`);
@@ -145,7 +145,7 @@ async function noFollowsLayout(page, check, textContrast) {
   for (const width of [320, 390, 834]) {
     await page.viewport(width, 900);
     for (const theme of ['light', 'dark']) {
-      for (const text of [100, 150, 200]) {
+      for (const text of [100, 125, 200]) {
         const name = `feed-355-r1-after-${width}-${theme}-${text}`;
         await setFeedAppearance(page, theme, text);
         const got = await page.eval(measure);
@@ -164,7 +164,7 @@ async function noFollowsLayout(page, check, textContrast) {
             action.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         })()`);
         check(inView, `${name}: the full link can scroll clear of the bottom bar`);
-        if (text !== 150 || width === 320) {
+        if (text !== 125 || width === 320) {
           await page.capture(name, {requiredTargets: [EMPTY_HEADING, DISCOVER_AUTHORS],
             textScaleLane: text === 200 ? 'dom-override-geometry-only' : 'app-text-scale'});
         }
@@ -218,7 +218,7 @@ async function layout(page, check, textContrast) {
   for (const width of [320, 390, 834, 1024, 1440]) {
     await page.viewport(width, 900);
     for (const theme of ['light', 'dark']) {
-      for (const text of [100, 150, 200]) {
+      for (const text of [100, 125, 200]) {
         await setFeedAppearance(page, theme, text);
         const got = await page.eval(measure);
         const scaleLabel = text === 200 ? 'stress 200% (root font-size override)' : `app CSS ${text}%`;

@@ -1301,18 +1301,18 @@ export async function collections(author, { args, check, openPage }) {
   await author.goto(base + '/me');
   await openSettings(author);
   await author.click('#page-theme label:has([value="dark"])');
-  await author.click('#page-text label:has([value="150"])');
-  await author.waitFor("document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.text === '150'", 'dark theme and large text set through Tài khoản');
+  await author.click('#page-text label:has([value="125"])');
+  await author.waitFor("document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.text === '125'", 'dark theme and large text set through Tài khoản');
   await author.viewport(320, 850);
   await author.goto(base + DESK);
   await openCollection(author, NAME);
   await choose(author, 'Sửa tên và mô tả');
-  await author.waitFor("document.querySelector('#edit-collection-name') && document.documentElement.dataset.text === '150'", 'large text persists on the owner route');
-  check(await author.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'owner form and controls reflow at the real 150% setting');
+  await author.waitFor("document.querySelector('#edit-collection-name') && document.documentElement.dataset.text === '125'", 'large text persists on the owner route');
+  check(await author.eval('document.documentElement.scrollWidth <= innerWidth + 1'), 'owner form and controls reflow at the real 125% setting');
   await author.eval("document.querySelector('#edit-collection-heading').scrollIntoView()");
-  await author.capture('collections-owner-mobile-dark-150', {
+  await author.capture('collections-owner-mobile-dark-125', {
     scenario:'collections-owner', boundary:'Product Web, App, Identity, PostgreSQL; real appearance controls',
-    textScaleLane:'app-appearance-control', textScale:150,
+    textScaleLane:'app-appearance-control', textScale:125,
   });
   await author.eval("document.documentElement.style.fontSize = '200%'");
   await author.waitFor("getComputedStyle(document.documentElement).fontSize === '32px'", '200% geometry stress');

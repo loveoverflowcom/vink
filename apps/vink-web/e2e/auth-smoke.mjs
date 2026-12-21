@@ -976,7 +976,10 @@ async function discussionSessionRaces(other, ctx, mailA, mailB, openPage, check)
   await reader.click('#own-comments-retry');
   await reader.waitFor(`${ownText}.includes(${JSON.stringify(textB)}) && !${ownText}.includes('Chưa làm mới được') && ${settled}`, 'private retry recovers with real B data');
   check(await reader.eval(`(() => { const stored=JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]); return !stored.includes(${JSON.stringify(textA)}) && !stored.includes(${JSON.stringify(textB)}) && !stored.includes('B đang viết sau đổi phiên') && !stored.includes('Chờ duyệt'); })()`), 'Reader/Auth: own bodies, draft and receipt never enter localStorage/sessionStorage');
-  await discussionOwnFixtures(reader, endpoint, check);
+  const previous = await reader.eval(`fetch('${endpoint}/me').then(r => r.json()).then(page => page.comments)`);
+  check(previous.length === 1 && previous[0].body === textB && previous[0].status === 'pending',
+    'Reader/Auth: the real B comment is the sole pending item before the fixture');
+  await discussionOwnFixtures(reader, endpoint, check, previous[0]);
   await openAccount(other, base, 'active'); // B remains selected for the existing limiter test.
   return reader;
 }
@@ -988,7 +991,10 @@ async function wakeDiscussion(page) {
 
 /** Labelled provider fixtures for off-page/unlisted/rejected and reconciliation, separate
  * from the real-session race evidence above. No fixture is claimed as database mutation. */
-async function discussionOwnFixtures(page, endpoint, check) {
+async function discussionOwnFixtures(page, endpoint, check, previous) {
+  // An omitted lookup ID preserves its last known status. Explicitly retire B's
+  // item in this fixture only. The real logout/history case still needs it.
+  const removed = {...previous, status: 'removed', body: null, can_remove: false};
   const fixture = JSON.parse(readFileSync(new URL('../../../services/vink-app/contracts/http/v1/fixtures/discussion.me.get.json', import.meta.url),'utf8'));
   let own = structuredClone(fixture);
   const ownCursors = [], ownBatches = [];
@@ -1005,7 +1011,7 @@ async function discussionOwnFixtures(page, endpoint, check) {
     const ids = u.searchParams.get('ids')?.split(',');
     const cursor = u.searchParams.get('cursor');
     if (ids) ownBatches.push(ids); else ownCursors.push(cursor);
-    const body = {...own, comments: ids ? own.comments.filter(c=>ids.includes(c.comment_id)) : cursor ? own.comments.slice(2) : own.comments.slice(0,2), next_cursor: ids || cursor ? null : 'fixture-own-next'};
+    const body = {...own, comments: ids ? [...own.comments, removed].filter(c=>ids.includes(c.comment_id)) : cursor ? own.comments.slice(2) : own.comments.slice(0,2), next_cursor: ids || cursor ? null : 'fixture-own-next'};
     page.send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Cache-Control',value:'no-store'}],body:Buffer.from(JSON.stringify(body)).toString('base64')}).catch(()=>{});
   };
   page.cdp.listeners.push(listener);
@@ -1016,6 +1022,10 @@ async function discussionOwnFixtures(page, endpoint, check) {
   await wakeDiscussion(page);
   const rejected=fixture.comments[2];
   await page.waitFor(`document.querySelector('#own-comments-more') && document.querySelector('#own-comments')?.getAttribute('aria-busy') !== 'true'`, 'independent own cursor');
+  check(ownBatches.some(ids => ids.includes(previous.comment_id)) &&
+    await page.eval(`!document.querySelector('[data-own-comment="${previous.comment_id}"]') &&
+      !document.querySelector('#own-comments').textContent.includes(${JSON.stringify(previous.body)})`),
+    'exact removed lookup clears the previous real item from the simulated list');
   check(await page.eval(`document.querySelector('#own-comments-toggle')?.getAttribute('aria-expanded') === 'false' && document.querySelector('#own-comments-list')?.hidden === true`), 'Nhận xét của bạn starts folded to one summary row');
   await page.eval(`document.querySelector('#own-comments-toggle[aria-expanded="false"]')?.click()`);
   await page.click('#own-comments-more');

@@ -297,6 +297,10 @@ export async function discoveryReading(page, { args, check, textContrast }) {
   check(await page.eval("!document.querySelector('.vk-empty-state__art') && performance.getEntriesByType('resource').filter(r=>r.name.includes('/pkg/empty/')).every(r=>r.name.endsWith('vink-empty-no-results.webp'))"), '#258 ready branch mounts no artwork and never fetches unrelated illustrations');
   await page.waitFor("document.querySelector('#open-tag-filters')", 'public tag catalog ready');
 
+  // VIEW-07 hides numbers on the retained list after clearing search. Start the
+  // DISC-CARD-01 layout matrix with a server-confirmed list, including its stats.
+  await goto('/');
+  await page.waitFor("document.querySelector('#open-tag-filters') && document.querySelector('.vk-public-row [data-testid=public-work-stats]')", 'confirmed public cards and catalog ready');
   await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:5});
   for (const theme of ['light', 'dark']) {
     await page.eval("document.documentElement.dataset.theme="+JSON.stringify(theme));
@@ -304,7 +308,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     await textContrast(page, theme, 'explore');
   }
   const expectedModeIds = expectedExploreModes(true).map(([id]) => id);
-  for (const theme of ['light', 'dark']) for (const width of [320,374,390,834,1024,1200,1440]) for (const scale of [100,150,200]) {
+  for (const theme of ['light', 'dark']) for (const width of [320,374,390,834,1024,1200,1440]) for (const scale of [100,125,200]) {
     await page.viewport(width, width === 320 ? 800 : width === 390 ? 844 : 900);
     await page.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)};
       if (${scale} !== 100) document.documentElement.dataset.text = '${scale}';
@@ -361,7 +365,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         };
       })()`);
       const label = [theme,width,scale].join('/');
-      if (scale <= 150 || width === 320) {
+      if (scale <= 125 || width === 320) {
         check(mobile.visible && mobile.oneRow,
           '#427 search and logo are visible on the same row ' + label + '/' + JSON.stringify(mobile));
       }
@@ -447,7 +451,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       && modes.intrinsic && modes.packed && modes.aligned && modes.targetsWithinViewport
       && modes.endSpace >= -1 && modes.height >= 48 && modes.indicator && modes.icons === 0,
       '#566 first label aligns with the Explore column and intrinsic tabs keep a local 3px underline ' + [theme,width,scale,JSON.stringify(modes)].join('/'));
-    if (theme === 'light' && ([320,390,1440].includes(width) && [100,150].includes(scale) ||
+    if (theme === 'light' && ([320,390,1440].includes(width) && [100,125].includes(scale) ||
         [320,390].includes(width) && scale === 200)) {
       await checkExploreModesTabAndAx(page, {check, label: `${width}px/${scale}%`});
     }
@@ -1715,7 +1719,7 @@ export async function searchR5(page, {base, check, textContrast}) {
   await page.waitFor(ready + " && document.querySelector('[data-testid=public-no-results]')", 'applied guest query hydrates');
   for (const [width, height] of [[320, 800], [390, 844], [834, 900], [1440, 900]]) {
     await page.viewport(width, height);
-    for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
+    for (const theme of ['light', 'dark']) for (const scale of [100, 125, 200]) {
       const scene = [width + 'x' + height, theme, scale].join('-');
       const facts = await page.eval(`(async () => {
         const root = document.documentElement;

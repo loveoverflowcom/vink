@@ -97,8 +97,11 @@ fun ReaderScreen(
     clockMillis: (() -> Long)? = null,
     loadingPolicy: LoadingPolicy = LoadingPolicy(),
     scrollState: ScrollState? = null,
+    language: ReaderLanguageUi? = null,
 ) {
     val vink = LocalVink.current
+    val showLanguage = language != null && language.state.enabled
+    val copy = if (showLanguage) ReaderCopy.forLanguage(language.state.effective) else ReaderCopy.legacyVi
     val origin = remember { TimeSource.Monotonic.markNow() }
     val resolvedClock: () -> Long = clockMillis ?: remember(origin) {
         { origin.elapsedNow().inWholeMilliseconds }
@@ -106,6 +109,11 @@ fun ReaderScreen(
     val initialLoading = state.content == null && state.inFlight != null
     val gate = rememberLoadingGate(initialLoading, resolvedClock, loadingPolicy)
     val articleFocus = remember { FocusRequester() }
+    val languageTriggerFocus = remember { FocusRequester() }
+    var languageSheetOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(showLanguage) {
+        if (!showLanguage) languageSheetOpen = false
+    }
     val scopeKey = state.work to state.generation
     val activeScroll = scrollState ?: remember(scopeKey) { ScrollState(0) }
 
@@ -122,9 +130,9 @@ fun ReaderScreen(
         }
     }
 
-    val problem = state.failure?.let(::failureProblem)
+    val problem = state.failure?.let { failureProblem(it, copy) }
     val regionState = regionStateFor(state, slow = initialLoading && gate.slow)
-    val pendingRecovery = pendingRecoveryFor(state)
+    val pendingRecovery = pendingRecoveryFor(state, copy)
 
     BoxWithConstraints(
         modifier
@@ -135,11 +143,16 @@ fun ReaderScreen(
         val horizontalPadding = if (narrow) VinkDimens.Space4 else VinkDimens.Space6
 
         Column(Modifier.fillMaxSize()) {
-            if (onBack != null || state.content != null) {
+            if (onBack != null || state.content != null || showLanguage) {
                 ReaderTopBar(
+                    copy = copy,
                     refreshing = state.inFlight != null,
                     showRefresh = state.content != null,
+                    showLanguage = showLanguage,
+                    languageLabel = if (showLanguage) copy.pickerTrigger(language.state.effective) else null,
+                    languageTriggerFocus = languageTriggerFocus,
                     onBack = onBack,
+                    onOpenLanguage = { languageSheetOpen = true },
                     onRefresh = { onIntent(ReaderIntent.Refresh) },
                     horizontalPadding = horizontalPadding,
                 )
@@ -155,7 +168,7 @@ fun ReaderScreen(
 
             VinkContentRegion(
                 state = regionState,
-                label = "tác phẩm",
+                label = copy.regionLabel,
                 onRecover = { intent ->
                     when (intent) {
                         RecoveryIntent.Retry -> onIntent(ReaderIntent.Retry)
@@ -174,7 +187,12 @@ fun ReaderScreen(
                         },
                     ),
                 problem = problem,
-                copy = RegionCopy(loading = "Đang mở tác phẩm…"),
+                copy = if (showLanguage) RegionCopy(
+                    loading = copy.loading,
+                    slow = copy.slow,
+                    loadingState = copy.refreshing,
+                    loadingLabel = if (state.content == null) copy.loading else copy.refreshing,
+                ) else RegionCopy(loading = copy.loading),
                 skeleton = SkeletonShape.Card,
                 indicatorVisible = gate.visible,
                 pending = pendingRecovery,
@@ -183,6 +201,7 @@ fun ReaderScreen(
                 key(scopeKey) {
                     ReaderBodyViewport(
                         state = state,
+                        copy = copy,
                         narrow = narrow,
                         horizontalPadding = horizontalPadding,
                         scrollState = activeScroll,
@@ -195,14 +214,32 @@ fun ReaderScreen(
                 }
             }
         }
+
+        if (showLanguage) {
+            ReaderLanguageSheet(
+                open = languageSheetOpen,
+                wide = !narrow,
+                state = language.state,
+                copy = copy,
+                onSelect = language.onSelect,
+                onRetrySave = language.onRetrySave,
+                onDismiss = { languageSheetOpen = false },
+                returnFocus = languageTriggerFocus,
+            )
+        }
     }
 }
 
 @Composable
 private fun ReaderTopBar(
+    copy: ReaderCopy,
     refreshing: Boolean,
     showRefresh: Boolean,
+    showLanguage: Boolean,
+    languageLabel: String?,
+    languageTriggerFocus: FocusRequester,
     onBack: (() -> Unit)?,
+    onOpenLanguage: () -> Unit,
     onRefresh: () -> Unit,
     horizontalPadding: Dp,
 ) {
@@ -217,19 +254,29 @@ private fun ReaderTopBar(
         if (onBack != null) {
             VinkIconButton(
                 icon = IconName.ArrowBack,
-                label = "Quay lại",
+                label = copy.back,
                 onPress = onBack,
             )
         }
         Spacer(Modifier.weight(1f))
+        if (showLanguage && languageLabel != null) {
+            VinkIconButton(
+                icon = IconName.Language,
+                label = languageLabel,
+                onPress = onOpenLanguage,
+                modifier = Modifier
+                    .focusRequester(languageTriggerFocus)
+                    .testTag("reader-language"),
+            )
+        }
         if (showRefresh) {
             VinkIconButton(
                 icon = IconName.Refresh,
-                label = "Làm mới",
+                label = copy.refresh,
                 onPress = onRefresh,
                 modifier = Modifier.semantics {
                     if (refreshing) {
-                        stateDescription = "Đang làm mới…"
+                        stateDescription = copy.refreshing
                     }
                 },
                 state = if (refreshing) ActionState.Disabled(null) else ActionState.Enabled,
@@ -241,6 +288,7 @@ private fun ReaderTopBar(
 @Composable
 private fun ReaderBodyViewport(
     state: ReaderState,
+    copy: ReaderCopy,
     narrow: Boolean,
     horizontalPadding: Dp,
     scrollState: ScrollState,
@@ -269,16 +317,16 @@ private fun ReaderBodyViewport(
                         if (pendingUpdate != null) {
                             VinkInlineNotice(
                                 tone = Tone.Info,
-                                message = "Tác phẩm vừa có bản cập nhật.",
-                                action = RecoveryAction(RecoveryIntent.Reconcile, "Xem bản mới"),
+                                message = copy.updateAvailable,
+                                action = RecoveryAction(RecoveryIntent.Reconcile, copy.showUpdate),
                                 onRecover = { onIntent(ReaderIntent.ShowUpdate(pendingUpdate)) },
                                 modifier = Modifier.testTag("reader-update"),
                             )
                         } else {
                             VinkInlineNotice(
                                 tone = Tone.Warning,
-                                message = "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó.",
-                                action = RecoveryAction(RecoveryIntent.Retry, "Thử lại"),
+                                message = copy.refreshFailed,
+                                action = RecoveryAction(RecoveryIntent.Retry, copy.retry),
                                 onRecover = { onIntent(ReaderIntent.Retry) },
                                 modifier = Modifier.testTag("reader-refresh-failed"),
                             )
@@ -296,6 +344,7 @@ private fun ReaderBodyViewport(
                 VinkContainer(measure = Measure.Reading) {
                     PublishedArticle(
                         publication = content.publication,
+                        copy = copy,
                         narrow = narrow,
                         scrollState = scrollState,
                         articleFocus = articleFocus,
@@ -317,6 +366,7 @@ private fun ReaderBodyViewport(
             VinkContainer(measure = Measure.Reading) {
                 ReplacementView(
                     outcome = content,
+                    copy = copy,
                     articleFocus = articleFocus,
                 )
             }
@@ -329,6 +379,7 @@ private fun ReaderBodyViewport(
 @Composable
 private fun PublishedArticle(
     publication: Publication,
+    copy: ReaderCopy,
     narrow: Boolean,
     scrollState: ScrollState,
     articleFocus: FocusRequester,
@@ -347,8 +398,8 @@ private fun PublishedArticle(
     }
 
     val document = remember(publication.document) { ReaderDocument.project(publication.document) }
-    val effectiveTitle = remember(publication.title) { displayTitle(publication.title) }
-    val authorUi = remember(publication) { resolveAuthorUi(publication) }
+    val effectiveTitle = remember(publication.title, copy) { displayTitle(publication.title, copy) }
+    val authorUi = remember(publication, copy) { resolveAuthorUi(publication, copy) }
     val allTags = remember(publication.tags, publication.childTags) {
         publication.tags + publication.childTags
     }
@@ -389,7 +440,7 @@ private fun PublishedArticle(
                     },
                 )
                 if (authorUi.isModerator) {
-                    ModeratorPill()
+                    ModeratorPill(label = copy.moderatorBadge)
                 }
             }
         }
@@ -416,7 +467,7 @@ private fun PublishedArticle(
             ) {
                 allTags.forEach { tag ->
                     key(tag.tagId) {
-                        ReaderTagPill(tag = tag, onOpenTag = onOpenTag)
+                        ReaderTagPill(tag = tag, copy = copy, onOpenTag = onOpenTag)
                     }
                 }
             }
@@ -425,7 +476,7 @@ private fun PublishedArticle(
 }
 
 @Composable
-private fun ModeratorPill() {
+private fun ModeratorPill(label: String) {
     val vink = LocalVink.current
     Box(
         modifier = Modifier
@@ -434,7 +485,7 @@ private fun ModeratorPill() {
             .padding(horizontal = VinkDimens.Space3, vertical = VinkDimens.Space1),
     ) {
         Text(
-            text = "Điều phối viên",
+            text = label,
             style = vink.text(VinkTextRoles.ModeratorBadge),
             color = vink.colors[ColorRole.OnSurfaceVariant],
         )
@@ -444,6 +495,7 @@ private fun ModeratorPill() {
 @Composable
 private fun ReaderTagPill(
     tag: PublicTag,
+    copy: ReaderCopy,
     onOpenTag: ((PublicTag) -> Unit)?,
 ) {
     val vink = LocalVink.current
@@ -454,7 +506,7 @@ private fun ReaderTagPill(
     val interactive = if (onOpenTag != null) {
         base
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClickLabel = "Xem chủ đề ${tag.label}") { onOpenTag(tag) }
+            .clickable(role = Role.Button, onClickLabel = copy.viewTag(tag.label)) { onOpenTag(tag) }
             .padding(horizontal = VinkDimens.Space4, vertical = VinkDimens.Space3)
     } else {
         base.padding(horizontal = VinkDimens.Space3, vertical = VinkDimens.Space2)
@@ -471,15 +523,16 @@ private fun ReaderTagPill(
 @Composable
 private fun ReplacementView(
     outcome: ReaderOutcome.Replacement,
+    copy: ReaderCopy,
     articleFocus: FocusRequester,
 ) {
     val vink = LocalVink.current
-    val copy = remember(outcome) { replacementCopy(outcome) }
+    val viewCopy = remember(outcome, copy) { replacementCopy(outcome, copy) }
     VinkSurface(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag(copy.tag),
+            .testTag(viewCopy.tag),
         tone = SurfaceTone.Low,
         radius = Radius.Xl,
         padding = Space.S6,
@@ -502,21 +555,21 @@ private fun ReplacementView(
                     tint = vink.colors[ColorRole.OnSurfaceVariant],
                 )
                 Text(
-                    text = copy.badge,
+                    text = viewCopy.badge,
                     style = vink.text(VinkTextRoles.Caption),
                     color = vink.colors[ColorRole.OnSurfaceVariant],
                 )
             }
-            copy.authorName?.let { name ->
+            viewCopy.authorName?.let { name ->
                 VinkText(name, role = TypeRole.Caption, tone = TextTone.Muted)
             }
             VinkHeading(
-                text = copy.heading,
+                text = viewCopy.heading,
                 level = HeadingLevel.H1,
                 modifier = Modifier.focusRequester(articleFocus).focusable().testTag("reader-replacement-title"),
                 role = TypeRole.Title,
             )
-            VinkText(copy.detail, tone = TextTone.Muted)
+            VinkText(viewCopy.detail, tone = TextTone.Muted)
         }
     }
 }

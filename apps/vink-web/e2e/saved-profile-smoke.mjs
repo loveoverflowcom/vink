@@ -345,12 +345,12 @@ async function geometry(page, check) {
   const bad = [];
   for (const width of [320, 390, 834, 1440]) {
     for (const theme of ['light', 'dark']) {
-      for (const scale of [100, 150, 200]) {
+      for (const scale of [100, 125, 200]) {
         await page.viewport(width, width === 834 ? 1112 : 900);
         const facts = await page.eval(`(async () => {
           document.documentElement.dataset.theme = '${theme}';
           document.documentElement.style.fontSize = ${scale === 200 ? "'200%'" : "''"};
-          if (${scale} === 150) document.documentElement.dataset.text = '150';
+          if (${scale} === 125) document.documentElement.dataset.text = '125';
           else delete document.documentElement.dataset.text;
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const a = ${q(open)}.getBoundingClientRect(), b = ${q(remove)}.getBoundingClientRect();

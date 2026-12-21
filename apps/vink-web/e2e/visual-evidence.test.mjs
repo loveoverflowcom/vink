@@ -411,13 +411,13 @@ test('AC-02: modal oracle enforces every leave branch and catches missing last m
 test('AC-04 & AC-05: separates DOM override from app controls and validates Me illustration reservation', () => {
   assert.equal(classifyTextScaleLane({ rootInlineFontSize: '200%', dataText: null }), 'dom-override-geometry-only');
   assert.equal(classifyTextScaleLane({ rootInlineFontSize: '', dataText: '200' }), 'dom-override-geometry-only');
-  assert.equal(classifyTextScaleLane({ rootInlineFontSize: '', dataText: '150' }), 'app-appearance-control');
-  assert.equal(classifyTextScaleLane({ rootInlineFontSize: '200%', dataText: '150' }), 'dom-override-geometry-only');
+  assert.equal(classifyTextScaleLane({ rootInlineFontSize: '', dataText: '125' }), 'app-appearance-control');
+  assert.equal(classifyTextScaleLane({ rootInlineFontSize: '200%', dataText: '125' }), 'dom-override-geometry-only');
   assert.equal(classifyTextScaleLane({
     rootInlineFontSize: '', dataText: '200', explicitLane: 'app-appearance-control',
   }), 'dom-override-geometry-only');
   assert.equal(classifyTextScaleLane({
-    rootInlineFontSize: '200%', dataText: '150', explicitLane: 'app-appearance-control',
+    rootInlineFontSize: '200%', dataText: '125', explicitLane: 'app-appearance-control',
   }), 'dom-override-geometry-only');
   assert.equal(classifyTextScaleLane({ rootInlineFontSize: '', dataText: null }), 'default-100');
 

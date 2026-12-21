@@ -581,6 +581,8 @@ data class RegionCopy(
     val cancelledTitle: String = "Đã dừng tải",
     val cancelledMessage: String = "Không có gì bị thay đổi.",
     val reload: String = "Tải lại",
+    val loadingState: String = "đang tải",
+    val loadingLabel: String? = null,
 )
 
 /** The geometry a skeleton imitates, in the reading order of the real content. */

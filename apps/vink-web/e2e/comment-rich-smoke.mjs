@@ -57,7 +57,9 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
       await page.key('z', page.mod);
     }
     await page.send('Input.imeSetComposition',{text:'đ',selectionStart:1,selectionEnd:1});
-    check(await page.eval("document.querySelector('#root-composer-send').getAttribute('aria-disabled')==='true'"),'CDP composing blocks send');
+    await page.waitFor("document.querySelector('#root-composer-rich .cm-content').textContent.includes('đ') && document.querySelector('#root-composer-send').dataset.state === 'enabled'",
+      '#1168 the current syllable is visible and explicit Send can commit it');
+    check(requests.length === 0, 'CDP composition alone never submits a comment');
     await enter('đêm');
     await page.key('Enter');
     await page.cdp.send('Browser.grantPermissions',{browserContextId,permissions:['clipboardReadWrite','clipboardSanitizedWrite'],origin:args.base});
@@ -70,6 +72,8 @@ export async function richDiscussion(page,{args,check,rootId,workId,browserConte
     const held=await holdAnswer(page,'POST',endpoint+'/comments');
     await page.click(root+'-send');
     check(await held.held()===201,'real root commit');
+    check(requests.length === 1 && requests[0].body.startsWith('đêm\n'),
+      'explicit Send posts the committed Vietnamese syllable exactly once');
     await page.click(root+'-rich .cm-content'); await enter('nháp mới');
     const newer=await source(root);
     await held.finish(true);
