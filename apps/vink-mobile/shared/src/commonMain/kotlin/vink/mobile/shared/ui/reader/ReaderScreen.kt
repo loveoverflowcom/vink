@@ -187,12 +187,12 @@ fun ReaderScreen(
                         },
                     ),
                 problem = problem,
-                copy = RegionCopy(
+                copy = if (showLanguage) RegionCopy(
                     loading = copy.loading,
                     slow = copy.slow,
                     loadingState = copy.refreshing,
                     loadingLabel = if (state.content == null) copy.loading else copy.refreshing,
-                ),
+                ) else RegionCopy(loading = copy.loading),
                 skeleton = SkeletonShape.Card,
                 indicatorVisible = gate.visible,
                 pending = pendingRecovery,
