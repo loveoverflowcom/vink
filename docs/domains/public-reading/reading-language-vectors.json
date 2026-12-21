@@ -1,0 +1,40 @@
+{
+  "format": "vink-reading-language-v1",
+  "cases": [
+    {"id":"L01","stored":null,"languages":["fr-FR","en-GB","vi"],"expect":"auto/en/device"},
+    {"id":"L02","stored":null,"languages":["VI-vn","en-US"],"expect":"auto/vi/device"},
+    {"id":"L03","stored":null,"languages":["","xx","en--US"],"expect":"auto/vi/default"},
+    {"id":"L04","stored":null,"languages":["en-US"],"expect":"auto/en/device","steps":[
+      {"select":"vi","operation":"set:vi","expect":"vi/vi/manual"}]},
+    {"id":"L05","stored":null,"languages":["en","vi"],"expect":"auto/en/device","steps":[
+      {"select":"en","operation":"set:en","expect":"en/en/manual"}]},
+    {"id":"L06","stored":"en","languages":["vi"],"expect":"en/en/manual"},
+    {"id":"L07","stored":"en","languages":["vi"],"expect":"en/en/manual","steps":[
+      {"select":"auto","operation":"remove","expect":"auto/vi/device"}]},
+    {"id":"L08","stored":"other","languages":["en"],"expect":"auto/en/device"},
+    {"id":"L09","stored":"vi","readError":true,"languages":["vi"],"expect":"unknown/vi/device","steps":[
+      {"select":"auto","operation":"remove","expect":"auto/vi/device"}]},
+    {"id":"L10","stored":"vi","languages":["en"],"expect":"vi/vi/manual","steps":[
+      {"select":"auto","operation":"remove","failed":true,"expect":"auto/en/device"},
+      {"retry":true,"operation":"remove","expect":"auto/en/device"}]},
+    {"id":"L11","stored":null,"languages":["vi"],"expect":"auto/vi/device","steps":[
+      {"select":"vi","operation":"set:vi","expect":"vi/vi/manual"},
+      {"select":"en","operation":"set:en","expect":"en/en/manual"},
+      {"reopen":["vi"],"expect":"en/en/manual"}]},
+    {"id":"L12","stored":null,"languages":["vi"],"expect":"auto/vi/device","steps":[
+      {"reopen":["en"],"expect":"auto/en/device"}]},
+    {"id":"L13","stored":"vi","languages":["en"],"expect":"vi/vi/manual","steps":[
+      {"select":"en","operation":"set:en","failed":true,"expect":"en/en/manual"},
+      {"select":"vi","operation":"set:vi","failed":true,"expect":"vi/vi/manual"},
+      {"retry":true,"operation":"set:vi","expect":"vi/vi/manual"},
+      {"reopen":["en"],"expect":"vi/vi/manual"}]},
+    {"id":"L14","stored":"en-US","languages":["en-US,vi;q=0.8","vi"],"expect":"auto/vi/device"},
+    {"id":"L15","stored":null,"languages":[],"expect":"auto/vi/default"},
+    {"id":"L16","stored":"en","languages":["en"],"enabled":false,"expect":"off/vi/default"},
+    {"id":"L17","stored":null,"languages":["en"],"complete":false,"expect":"off/vi/default"},
+    {"id":"L18","stored":"en","readError":true,"languages":["en-GB"],"expect":"unknown/en/device","steps":[
+      {"reopen":["vi"],"expect":"en/en/manual"}]},
+    {"id":"L19","stored":null,"languages":["en_US","en-","en-x","en;a","vi-Latn-VN","en"],"expect":"auto/vi/device"},
+    {"id":"L20","stored":null,"languages":["EN-us-u-ca-gregory","vi"],"expect":"auto/en/device"}
+  ]
+}

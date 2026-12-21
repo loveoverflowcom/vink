@@ -10,6 +10,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Đ
 - [Đọc công khai có điều kiện (READ-01)](conditional-reads.md)
 - [Khám phá và trình đọc công khai — #9, lớp đọc v3](design.md)
 - [Đọc công khai cache-first và lifecycle Web (READ-02)](read-freshness.md)
+- [Ngôn ngữ giao diện đọc · thử nghiệm Web và CMP](reading-language.md)
 - [SSR Reader #235 — giữ Async và kiểm thao tác trước hydration](server-rendering.md)
 
 ## Quyết định theo revision
@@ -19,6 +20,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Đ
 | Quyết định và nguồn | Loại | Trạng thái | Vị trí |
 | --- | --- | --- | --- |
 | [Snapshot công khai qua restart: cửa sổ 24 giờ và tín hiệu hết hạn](../../../docs/decisions/proposals/public-read/VDR-PUBLIC-OFFLINE-AGE.r1.toml) · `VDR-PUBLIC-OFFLINE-AGE@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
+| [Ngôn ngữ giao diện đọc trên Web và CMP](../../../docs/decisions/proposals/public-read/VDR-READING-LANGUAGE.r1.toml) · `VDR-READING-LANGUAGE@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
