@@ -38,17 +38,17 @@ Host App với `legacy-ssr` và Worker dùng cùng quyết định trên metadat
 | `/tags/:tagId/:slug` | Dùng ID và slug ASCII. Khóa lọc Unicode truyền riêng qua `X-Vink-Tag-Key`. Thẻ đang dùng lấy tên và mô tả công khai. |
 | `/w/:id/:slug` | URL tác phẩm độc lập với ngữ cảnh quay lại. Bản Published cung cấp tiêu đề, trích đoạn và CreativeWork. Trang thay thế chỉ hiển thị dữ kiện theo chính sách thu hồi. |
 | `/@handle` | Dùng địa chỉ hiện hành, bỏ cursor khỏi canonical. Preview dùng bút danh và bio công khai. |
-| `/collections/:id/:slug` | Dùng ID và slug ASCII. Tên và mô tả lấy từ bộ sưu tập công khai đã duyệt. |
+| `/collections/:id/:slug` | Dùng ID và slug ASCII. Tên và mô tả lấy từ tuyển tập công khai đã duyệt. |
 
 Hai host công bố PNG 96 px tại `/pkg/brand/quote-badge-96.png`. Pages ánh xạ URL này tới asset của gói đang phục vụ và yêu cầu revalidate. Favicon SVG dùng chung cho cả hai giao diện. Ảnh chia sẻ vuông dùng biểu tượng Vink có nền 512 px. [Nguồn logo](../../apps/vink-web/assets/brand/README.md)
 
 ### Khám phá URL và quyền lập chỉ mục
 
-Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitemap.xml` và bốn tệp sitemap con tới App ở cả hai chế độ. App dựng URL bằng `VINK_PUBLIC_ORIGIN`. Sitemap tác phẩm gồm cả trang chủ. Ba tệp còn lại lấy handle hiện hành, ID và tên của thẻ đang hoạt động và bộ sưu tập từ projection công khai đã duyệt. Các tệp dùng `no-store`, bỏ `lastmod` và chỉ chứa URL gốc của từng thực thể. [Handler](../../services/vink-app/src/http/sitemap.rs) · [Truy vấn](../../services/vink-app/src/persistence/sitemap.rs)
+Trên host công khai, Worker chuyển GET và HEAD của `/robots.txt`, `/sitemap.xml` và bốn tệp sitemap con tới App ở cả hai chế độ. App dựng URL bằng `VINK_PUBLIC_ORIGIN`. Sitemap tác phẩm gồm cả trang chủ. Ba tệp còn lại lấy handle hiện hành, ID và tên của thẻ đang hoạt động và tuyển tập từ projection công khai đã duyệt. Các tệp dùng `no-store`, bỏ `lastmod` và chỉ chứa URL gốc của từng thực thể. [Handler](../../services/vink-app/src/http/sitemap.rs) · [Truy vấn](../../services/vink-app/src/persistence/sitemap.rs)
 
 | Document trên host công khai | Sitemap | Kết quả crawler |
 | --- | --- | --- |
-| Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, bộ sưu tập công khai đã duyệt | Có | SSR xuất metadata của projection. Standalone gắn URL đã xác minh cho trang động và lấy projection khi mount. |
+| Trang chủ, Reader Published, hồ sơ hiện hành, thẻ đang dùng, tuyển tập công khai đã duyệt | Có | SSR xuất metadata của projection. Standalone gắn URL đã xác minh cho trang động và lấy projection khi mount. |
 | Reader Hidden, ReviewWithdrawn, AuthorDeleted có trang thay thế | Loại | SSR 200, noindex, no-store. Reader giữ thông tin thay thế và nhận xét theo quyền hiện hành. |
 | Tác phẩm chưa từng công khai, đã xóa theo diện không còn trang hoặc không tồn tại | Loại | SSR và API Reader trả 404. Hồ sơ Gone có contract 410 riêng. Lỗi đọc tạm thời trả 5xx. Standalone phân giải trạng thái sau khi tải shell. |
 | Bàn viết, tài khoản, thông báo, danh sách đã lưu, người Thấm và feed đang theo dõi | Loại | Worker gắn `X-Robots-Tag: noindex` trên document. Đăng nhập Vink Web mở trong giao diện, API kiểm tra phiên tại từng thao tác. |

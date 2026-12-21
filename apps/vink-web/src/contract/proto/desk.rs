@@ -13,8 +13,8 @@ use crate::contract::author_works::{
     WorkViewsState, WorkViewsSummary,
 };
 use crate::contract::collections::{
-    Command, Listing, Member, Metadata, OwnerCollection, OwnerMember, Page, PublicCollection,
-    ReadingContext, Receipt, Summary,
+    Command, Listing, Member, Metadata, OwnerCollection, OwnerListing, OwnerMember, Page,
+    PublicCollection, ReadingContext, Receipt, Summary,
 };
 use crate::contract::moderation::{
     Appeal, AuthorWorkDecision, AuthorWorkReview, FileAppealRequest, Filed,
@@ -727,17 +727,26 @@ impl TryFrom<collections_pb::PublicListing> for Listing {
     }
 }
 
-impl TryFrom<collections_pb::SummaryPage> for Page<Summary> {
+impl TryFrom<collections_pb::SummaryPage> for Page<OwnerListing> {
     type Error = Refusal;
     fn try_from(pb: collections_pb::SummaryPage) -> Result<Self, Refusal> {
         Ok(Self {
-            items: pb.items.into_iter().map(Into::into).collect(),
+            items: pb
+                .items
+                .into_iter()
+                .map(|item| {
+                    Ok(OwnerListing {
+                        member_count: item.member_count.map(count).transpose()?,
+                        summary: item.into(),
+                    })
+                })
+                .collect::<Result<_, Refusal>>()?,
             next_cursor: pb.next_cursor,
         })
     }
 }
 
-impl WireDecode for Page<Summary> {
+impl WireDecode for Page<OwnerListing> {
     type Proto = collections_pb::SummaryPage;
 }
 

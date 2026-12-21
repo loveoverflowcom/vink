@@ -115,6 +115,14 @@ fn described_by(id: &str, help: bool, error: bool) -> Option<String> {
     (!ids.is_empty()).then(|| ids.join(" "))
 }
 
+fn text_required_mark(required: bool, symbol: bool) -> impl IntoView {
+    if required && symbol {
+        view! { <span class="vk-ui-field__required" aria-hidden="true">" *"</span> }.into_any()
+    } else {
+        required_mark(required).into_any()
+    }
+}
+
 fn required_mark(required: bool) -> impl IntoView {
     required.then(|| view! { <span class="vk-ui-field__required">" (bắt buộc)"</span> })
 }
@@ -398,6 +406,7 @@ fn text_field(
     help: Option<String>,
     error: Signal<Option<String>>,
     required: bool,
+    required_symbol: bool,
     mode: Signal<FieldMode>,
     placeholder: Option<String>,
     autocomplete: Option<String>,
@@ -523,7 +532,7 @@ fn text_field(
             {(!floating).then(|| view! {
                 <label class="vk-ui-field__label" for=id.clone() id=format!("{id}-label")>
                     {label.clone()}
-                    {required_mark(required)}
+                    {text_required_mark(required, required_symbol)}
                 </label>
             })}
             <div class="vk-ui-field__control" data-search=search.then_some("true")
@@ -538,7 +547,7 @@ fn text_field(
                 {floating.then(|| view! {
                     <label class="vk-ui-field__label" for=id.clone() id=format!("{id}-label")>
                         {label}
-                        {required_mark(required)}
+                        {text_required_mark(required, required_symbol)}
                     </label>
                 })}
                 {clear}
@@ -587,6 +596,9 @@ pub fn TextField(
     #[prop(optional, into)] help: Option<String>,
     #[prop(optional, into)] error: Signal<Option<String>>,
     #[prop(optional)] required: bool,
+    /// Display a decorative asterisk while retaining aria-required.
+    #[prop(optional)]
+    required_symbol: bool,
     /// Also set the input's HTML required attribute. Hosts with an inline commit can opt in
     /// without letting browser validation intercept a host form's submit.
     #[prop(optional)]
@@ -623,6 +635,7 @@ pub fn TextField(
         help,
         error,
         required,
+        required_symbol,
         mode,
         placeholder,
         autocomplete,
@@ -661,6 +674,7 @@ pub fn OtpField(
         None,
         error,
         true,
+        false,
         mode,
         None,
         Some("one-time-code".into()),
@@ -722,6 +736,7 @@ pub fn TextArea(
         help,
         error,
         required,
+        false,
         mode,
         placeholder,
         autocomplete,
@@ -801,6 +816,7 @@ pub fn SearchField(
         on_submit,
         help,
         Signal::default(),
+        false,
         false,
         mode.into(),
         placeholder,
