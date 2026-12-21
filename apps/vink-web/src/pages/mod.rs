@@ -627,7 +627,7 @@ pub(crate) fn Unavailable(
                             if retrying.get() {
                                 vink_ui::ActionState::pending(reading_language::copy(CopyKey::ReaderRefreshing))
                             } else {
-                                read_retry_state(ready.get(), reading_language::current())
+                                localized_retry_state(ready.get(), reading_language::current())
                             }
                         })
                         on_press=move |_| {
@@ -659,7 +659,11 @@ fn client_read_action_ready() -> RwSignal<bool> {
     ready
 }
 
-fn read_retry_state(ready: bool, lang: Language) -> vink_ui::ActionState {
+fn read_retry_state(ready: bool) -> vink_ui::ActionState {
+    localized_retry_state(ready, Language::Vi)
+}
+
+fn localized_retry_state(ready: bool, lang: Language) -> vink_ui::ActionState {
     if ready {
         vink_ui::ActionState::Enabled
     } else {
