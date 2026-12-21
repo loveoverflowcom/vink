@@ -466,7 +466,7 @@ async function submittedWork(page, base, title, moderation = 'rejected') {
 }
 
 async function deleteAndCheck(page, other, base, work, {
-  cancelWithEscape = false, wasPublic = false, tombstone = wasPublic, matrix = false, readerTabs = [], label,
+  tab, cancelWithEscape = false, wasPublic = false, tombstone = wasPublic, matrix = false, readerTabs = [], label,
 }) {
   const path = `/api/v1/works/${work}/delete`;
   const publicUrl = `${base}/api/v1/works/${work}/publication`;
@@ -503,7 +503,7 @@ async function deleteAndCheck(page, other, base, work, {
   await page.send('Page.bringToFront');
   const entry = '#editor-delete-work';
   const management = '#editor-work-actions-toggle';
-  await page.goto(`${base}/desk`);
+  await page.goto(`${base}/desk?tab=${tab}`);
   // #1153: the card reads first; Sửa is the editor's entry.
   const editorLink = `#draft-row-${work} [data-testid=author-work-edit]`;
   await page.waitFor(`document.querySelector('${editorLink}')`, 'author work in Desk');
@@ -726,7 +726,7 @@ async function retireAndCheckMetrics(page, reader, base, db, people, work, {kind
   }
 
   await deleteAndCheck(page, reader, base, work, {
-    cancelWithEscape:kind !== 'public', wasPublic:kind === 'public', tombstone:kind !== 'withdrawn',
+    tab:'published', cancelWithEscape:kind !== 'public', wasPublic:kind === 'public', tombstone:kind !== 'withdrawn',
     label:kind, readerTabs, matrix,
   });
   await eventually(() => impact() === 'f|t' && sql(db, `SELECT work_public,work_retired,work_thread_readable
@@ -899,13 +899,14 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       assert.equal(unavailable.count, null);
       // VDR-DESK-TABS@r1: a work never public lists under “Bản nháp”.
       await page.goto(base + '/desk?tab=drafts');
-      await page.waitFor(`document.querySelector('#draft-row-${humanWork} [data-views-state=unavailable] [aria-hidden=true]:not(svg)')?.textContent === '—'`,
-        '#810 an unavailable total reaches the actual Desk as a dash');
+      await page.waitFor(`document.querySelector('#draft-row-${humanWork}')`, 'pending work appears under drafts');
+      assert.equal(await page.eval(`document.querySelector('#draft-row-${humanWork} [data-testid=author-work-metrics]') === null`),
+        true, 'draft cards omit metrics even when the total is unavailable');
     } finally {
       sql(appDb, `DELETE FROM work_view_totals WHERE work_id='${humanWork}'`);
     }
     worker = startWorker('needs_admin');
-    await deleteAndCheck(page, other, base, humanWork, {cancelWithEscape:true, label:'awaiting-human', readerTabs:[guest]});
+    await deleteAndCheck(page, other, base, humanWork, {tab:'drafts', cancelWithEscape:true, label:'awaiting-human', readerTabs:[guest]});
     await eventually(() => sql(appDb, `SELECT work_retired FROM reputation_work_facts WHERE work_id='${humanWork}'`) === 't',
       'worker retires a submission awaiting human review');
     assert.equal(viewRows(appDb, humanWork), '0|0|0|0');
@@ -991,6 +992,21 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       console.log('  #706 real newer unsubmitted snapshot has no decision and preserves the exact recorded decision');
       // VDR-DESK-TABS@r1: an approved work lists under “Đã đăng”, a refused first one under “Bản nháp”.
       const deskSearch = rejected ? '?tab=drafts' : '';
+      if (!rejected) {
+        // VDR-DESK-TABS@r1 shows metrics only on published cards. A total before
+        // counting starts is inconsistent, then removing it restores not_started.
+        sql(appDb, `INSERT INTO work_view_totals (work_id, views, updated_at) VALUES ('${work}', 1, now())`);
+        try {
+          const unavailable = (await get(page, '/api/v1/author/works')).body.works.find(row => row.work_id === work)?.views;
+          assert.equal(unavailable?.state, 'unavailable');
+          assert.equal(unavailable.count, null);
+          await page.goto(base + '/desk');
+          await page.waitFor(`document.querySelector('#draft-row-${work} [data-views-state=unavailable] span[aria-hidden=true]')?.textContent === '—'`,
+            '#810 an unavailable total reaches the actual Desk as a dash');
+        } finally {
+          sql(appDb, `DELETE FROM work_view_totals WHERE work_id='${work}'`);
+        }
+      }
       await page.goto(`${base}/desk${deskSearch}`);
       const trigger = `#desk-review-trigger-${work}`;
       await page.waitFor(`document.querySelector('${trigger}')`, 'work card in Desk');
@@ -1249,7 +1265,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await page.capture('review-appeal-receipt-mobile', {requiredTargets:['.vk-review__appeal']});
     await page.send('Emulation.clearDeviceMetricsOverride');
     console.log('  #732 Bàn viết / có lý do: giữ lý do riêng đúng hồ sơ và payload đầu tiên');
-    await deleteAndCheck(page, other, base, removed.work, {cancelWithEscape:true, wasPublic:false});
+    await deleteAndCheck(page, other, base, removed.work, {tab:'drafts', cancelWithEscape:true, wasPublic:false});
     assert.equal(sql(appDb, `SELECT state FROM work_appeals WHERE id='${removedAppeal}'`), 'closed');
     assert.equal((await get(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}`)).status, 404);
     const closedConclusion = await post(admin, `/api/v1/staff/moderation/appeals/${removedAppeal}/conclude`, {
