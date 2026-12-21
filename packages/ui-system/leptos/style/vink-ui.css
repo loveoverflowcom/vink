@@ -1653,8 +1653,17 @@ a.vk-ui-byline__identity:focus-visible {
 }
 
 @keyframes vk-ui-slide {
-  from { inset-inline-start: -35%; }
-  to { inset-inline-start: 100%; }
+  0% {
+    transform: translateX(-35%) scaleX(0.3);
+    animation-timing-function: cubic-bezier(0.35, 0, 0.7, 0.7);
+  }
+  50% {
+    transform: translateX(25%) scaleX(0.5);
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.65, 1);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.2);
+  }
 }
 
 /* MicroArc ------------------------------------------------------------------------------------- */
@@ -1721,8 +1730,12 @@ a.vk-ui-byline__identity:focus-visible {
   background-color: var(--vk-primary);
 }
 
+/* Base transform keeps a visible static bar when loops are disabled (reduced motion / inactive). */
 .vk-ui-edge:where([data-mode="indeterminate"]) .vk-ui-edge__bar {
-  animation: vk-ui-slide var(--vk-duration-loop) var(--vk-ease-emphasized) var(--vk-loop-iterations);
+  inline-size: 100%;
+  transform-origin: left center;
+  transform: translateX(0) scaleX(0.35);
+  animation: vk-ui-slide var(--vk-duration-loop) linear var(--vk-loop-iterations);
 }
 
 .vk-ui-edge[data-mode="determinate"] .vk-ui-edge__bar {

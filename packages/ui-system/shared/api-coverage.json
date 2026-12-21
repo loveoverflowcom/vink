@@ -1150,7 +1150,7 @@
       {
         "owner": "packages/ui-system/leptos/src/feedback.rs",
         "reason": "Dialog, lớp phủ, trạng thái và chuyển động phản hồi.",
-        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-dialog .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__header-action .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge__bar .vk-ui-skeleton .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__text"
+        "families": ".vk-ui-arc .vk-ui-arc__arc .vk-ui-dialog .vk-ui-dialog--sheet .vk-ui-dialog__actions .vk-ui-dialog__content .vk-ui-dialog__context .vk-ui-dialog__header-action .vk-ui-dialog__panel .vk-ui-dialog__title .vk-ui-edge .vk-ui-edge__bar .vk-ui-edge__track .vk-ui-skeleton .vk-ui-snackbar .vk-ui-snackbar-host .vk-ui-snackbar__text"
       },
       {
         "owner": "packages/ui-system/leptos/src/field.rs",
@@ -1226,6 +1226,11 @@
         "owner": "apps/vink-web/src/pages/profile/browser/avatar.rs",
         "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
         "families": "@vk-avatar-check-in"
+      },
+      {
+        "owner": "apps/vink-web/src/ui/mod.rs",
+        "reason": "Giữ keyframes cho chuyển động có điều kiện tại component.",
+        "families": "@vk-refresh-fade-in"
       }
     ],
     "packages/ui-system/leptos/style/vink-ui.css": [
