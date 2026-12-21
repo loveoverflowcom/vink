@@ -4,7 +4,7 @@
 //! [`ObjectKey`] so Markdown references (`vink-media:<id>`) never need to be rewritten.
 
 use std::fmt;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::RwLock;
 
 use crate::domain::{
     ContentDigest, DeleteOutcome, MediaStore, ObjectKey, ObjectReceipt, StoreError,
@@ -166,32 +166,18 @@ pub enum ActiveStore {
     Secondary,
 }
 
-impl ActiveStore {
-    const fn to_u8(self) -> u8 {
-        match self {
-            Self::Primary => 0,
-            Self::Secondary => 1,
-        }
-    }
-
-    const fn from_u8(raw: u8) -> Self {
-        match raw {
-            0 => Self::Primary,
-            _ => Self::Secondary,
-        }
-    }
-}
-
 /// Dual-backend adapter for cutover and rollback without modifying Markdown or [`ObjectKey`]s.
 ///
-/// - `put_new` writes only to the currently active write target.
+/// - `put_new` requires a confirmed miss on the inactive store before writing to the active one.
+///   Changes of target wait for in-flight puts on this router. Across processes the App must
+///   coordinate a single write target and fence migration against deletion.
 /// - `read` checks the active target first and falls back to the other store **only** on
 ///   [`StoreError::NotFound`] (never hiding [`StoreError::Unavailable`] or [`StoreError::UnsafePath`]).
 /// - `delete` removes the key from **both** stores so revocation holds across cutover and rollback.
 pub struct FallbackMediaStore<P, S> {
     primary: P,
     secondary: S,
-    write_target: AtomicU8,
+    write_target: RwLock<ActiveStore>,
 }
 
 impl<P, S> FallbackMediaStore<P, S> {
@@ -201,19 +187,19 @@ impl<P, S> FallbackMediaStore<P, S> {
         Self {
             primary,
             secondary,
-            write_target: AtomicU8::new(initial_write_target.to_u8()),
+            write_target: RwLock::new(initial_write_target),
         }
     }
 
     /// Switches which store receives new `put_new` calls (e.g. cutover or rollback).
     pub fn set_write_target(&self, target: ActiveStore) {
-        self.write_target.store(target.to_u8(), Ordering::Release);
+        *self.write_target.write().unwrap_or_else(|e| e.into_inner()) = target;
     }
 
     /// Returns the store currently receiving new `put_new` calls.
     #[must_use]
     pub fn write_target(&self) -> ActiveStore {
-        ActiveStore::from_u8(self.write_target.load(Ordering::Acquire))
+        *self.write_target.read().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Borrows the primary store.
@@ -231,9 +217,15 @@ impl<P, S> FallbackMediaStore<P, S> {
 
 impl<P: MediaStore, S: MediaStore> MediaStore for FallbackMediaStore<P, S> {
     fn put_new(&self, key: &ObjectKey, bytes: &[u8]) -> Result<ObjectReceipt, StoreError> {
-        match self.write_target() {
-            ActiveStore::Primary => self.primary.put_new(key, bytes),
-            ActiveStore::Secondary => self.secondary.put_new(key, bytes),
+        let target = self.write_target.read().unwrap_or_else(|e| e.into_inner());
+        let (active, inactive): (&dyn MediaStore, &dyn MediaStore) = match *target {
+            ActiveStore::Primary => (&self.primary, &self.secondary),
+            ActiveStore::Secondary => (&self.secondary, &self.primary),
+        };
+        match inactive.read(key) {
+            Ok(_) => Err(StoreError::AlreadyExists { key: *key }),
+            Err(StoreError::NotFound { .. }) => active.put_new(key, bytes),
+            Err(err) => Err(err),
         }
     }
 
@@ -250,10 +242,11 @@ impl<P: MediaStore, S: MediaStore> MediaStore for FallbackMediaStore<P, S> {
     }
 
     fn delete(&self, key: &ObjectKey) -> Result<DeleteOutcome, StoreError> {
-        let primary_outcome = self.primary.delete(key)?;
-        let secondary_outcome = self.secondary.delete(key)?;
-        if primary_outcome == DeleteOutcome::Deleted || secondary_outcome == DeleteOutcome::Deleted
-        {
+        // Attempt both even if one fails. An error still requires a retry by the caller.
+        let primary = self.primary.delete(key);
+        let secondary = self.secondary.delete(key);
+        let outcomes = [primary?, secondary?];
+        if outcomes.contains(&DeleteOutcome::Deleted) {
             Ok(DeleteOutcome::Deleted)
         } else {
             Ok(DeleteOutcome::AlreadyAbsent)

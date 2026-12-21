@@ -6,6 +6,7 @@
 
 pub mod conformance;
 pub mod domain;
+#[cfg(unix)]
 pub mod local_fs;
 pub mod memory;
 pub mod migration;
@@ -14,6 +15,7 @@ pub use domain::{
     ContentDigest, DeleteOutcome, DigestError, MediaStore, ObjectKey, ObjectKeyError,
     ObjectReceipt, StoreError,
 };
+#[cfg(unix)]
 pub use local_fs::{LocalFsConfig, LocalFsStore};
 pub use memory::MemoryMediaStore;
 pub use migration::{
@@ -21,7 +23,7 @@ pub use migration::{
     copy_and_verify_object,
 };
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -45,7 +47,9 @@ mod tests {
             let unique = uuid::Uuid::now_v7();
             let path = std::env::temp_dir().join(format!("vink-media-{label}-{unique}"));
             fs::create_dir_all(&path).expect("create temp test dir");
-            Self { path }
+            Self {
+                path: path.canonicalize().unwrap(),
+            }
         }
 
         fn path(&self) -> &Path {
@@ -98,6 +102,11 @@ mod tests {
     #[test]
     fn shared_contract_suite_passes_for_memory_and_local_fs_stores() {
         assert_media_store_contract(Arc::new(MemoryMediaStore::new()));
+        assert_media_store_contract(Arc::new(FallbackMediaStore::new(
+            MemoryMediaStore::new(),
+            MemoryMediaStore::new(),
+            ActiveStore::Secondary,
+        )));
 
         let temp = TempDir::new("contract");
         let store = LocalFsStore::open(LocalFsConfig::new(temp.path().join("media")))
@@ -276,7 +285,8 @@ mod tests {
         let store = LocalFsStore::open(LocalFsConfig::new(&store_root)).expect("open real store");
         let key_obj = ObjectKey::generate();
         let target_path = store.object_path_for_test(&key_obj);
-        fs::create_dir_all(target_path.parent().expect("shard parent")).expect("create shards");
+        store.put_new(&key_obj, b"initial").unwrap();
+        store.delete(&key_obj).unwrap();
         symlink(&secret, &target_path).expect("plant object symlink");
 
         assert!(matches!(
@@ -321,11 +331,22 @@ mod tests {
         let orphan = store.staging_dir_for_test().join("abandoned-crash.part");
         fs::write(&orphan, b"half-written").expect("write orphan staging file");
 
+        let link = store.staging_dir_for_test().join("linked.part");
+        std::os::unix::fs::symlink(store.object_path_for_test(&key), &link).unwrap();
+        let keep = store.staging_dir_for_test().join("keep");
+        fs::write(&keep, b"keep").unwrap();
+        assert_eq!(
+            store
+                .prune_staging_older_than(Duration::from_secs(3600))
+                .unwrap(),
+            0
+        );
         let removed = store
             .prune_staging_older_than(Duration::ZERO)
             .expect("prune staging");
         assert_eq!(removed, 1);
         assert!(!orphan.exists());
+        assert!(link.is_symlink() && keep.is_file());
         assert_eq!(
             store.read(&key).expect("committed object intact"),
             b"committed"
@@ -451,5 +472,242 @@ mod tests {
             router.read(&key_after_rollback),
             Err(StoreError::Unavailable { .. })
         ));
+    }
+
+    #[test]
+    fn cutover_cannot_shadow_an_existing_key() {
+        let store = FallbackMediaStore::new(
+            MemoryMediaStore::new(),
+            MemoryMediaStore::new(),
+            ActiveStore::Primary,
+        );
+        let key = ObjectKey::generate();
+        store.put_new(&key, b"original").unwrap();
+        store.set_write_target(ActiveStore::Secondary);
+        assert_eq!(
+            store.put_new(&key, b"different"),
+            Err(StoreError::AlreadyExists { key })
+        );
+        assert_eq!(store.read(&key).unwrap(), b"original");
+        store.primary().set_unavailable(Some("offline".into()));
+        assert!(matches!(
+            store.put_new(&ObjectKey::generate(), b"new"),
+            Err(StoreError::Unavailable { .. })
+        ));
+    }
+
+    #[test]
+    fn delete_attempts_both_stores_even_on_partial_failure() {
+        let store = FallbackMediaStore::new(
+            MemoryMediaStore::new(),
+            MemoryMediaStore::new(),
+            ActiveStore::Secondary,
+        );
+        let key = ObjectKey::generate();
+        store.put_new(&key, b"private").unwrap();
+        store.primary().set_unavailable(Some("offline".into()));
+        assert!(matches!(
+            store.delete(&key),
+            Err(StoreError::Unavailable { .. })
+        ));
+        assert_eq!(
+            store.secondary().read(&key),
+            Err(StoreError::NotFound { key })
+        );
+        store.primary().set_unavailable(None);
+        assert_eq!(store.delete(&key), Ok(DeleteOutcome::AlreadyAbsent));
+    }
+
+    #[test]
+    fn migration_checks_length_and_digest_on_both_sides() {
+        let source = MemoryMediaStore::new();
+        let dest = MemoryMediaStore::new();
+        let key = ObjectKey::generate();
+        let receipt = source.put_new(&key, b"abc").unwrap();
+        assert_eq!(
+            receipt.digest.to_hex(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let copy = || copy_and_verify_object(&source, &dest, &key, &receipt.digest, receipt.bytes);
+        source.corrupt_bytes_for_test(&key, b"a".to_vec());
+        assert!(matches!(
+            copy(),
+            Err(MigrationError::SizeMismatch {
+                location: "source",
+                ..
+            })
+        ));
+        source.corrupt_bytes_for_test(&key, b"abd".to_vec());
+        assert!(matches!(
+            copy(),
+            Err(MigrationError::DigestMismatch {
+                location: "source",
+                ..
+            })
+        ));
+        assert!(dest.is_empty());
+        source.corrupt_bytes_for_test(&key, b"abc".to_vec());
+        dest.put_new(&key, b"ab").unwrap();
+        assert!(matches!(
+            copy(),
+            Err(MigrationError::SizeMismatch {
+                location: "destination",
+                ..
+            })
+        ));
+        dest.corrupt_bytes_for_test(&key, b"abd".to_vec());
+        assert!(matches!(
+            copy(),
+            Err(MigrationError::DigestMismatch {
+                location: "destination",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_symlink_ancestors_and_missing_webroot_below_alias() {
+        use std::os::unix::fs::symlink;
+        let temp = TempDir::new("ancestor");
+        let alias = temp.path().join("alias");
+        symlink(temp.path(), &alias).unwrap();
+        let root = temp.path().join("media");
+        assert!(matches!(
+            LocalFsStore::open(LocalFsConfig::new(alias.join("media"))),
+            Err(StoreError::UnsafePath { .. })
+        ));
+        assert!(!root.exists());
+        assert!(matches!(
+            LocalFsStore::open(
+                LocalFsConfig::new(&root).with_forbidden_prefix(alias.join("media/static"))
+            ),
+            Err(StoreError::UnsafePath { .. })
+        ));
+        assert!(!root.exists());
+        assert!(matches!(
+            LocalFsStore::open(LocalFsConfig::new(&root).with_forbidden_prefix("site")),
+            Err(StoreError::UnsafePath { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_public_store_and_symlinks_in_live_layout() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let temp = TempDir::new("layout");
+        let root = temp.path().join("media");
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(
+            LocalFsStore::open(LocalFsConfig::new(&root)),
+            Err(StoreError::UnsafePath { .. })
+        ));
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let store = LocalFsStore::open(LocalFsConfig::new(&root)).unwrap();
+        let key = ObjectKey::generate();
+        store.put_new(&key, b"private").unwrap();
+        let path = store.object_path_for_test(&key);
+        let shard = path.parent().unwrap();
+        for dir in [
+            shard,
+            shard.parent().unwrap(),
+            &root.join("objects"),
+            &root.join(".staging"),
+            &root,
+        ] {
+            assert_eq!(
+                fs::metadata(dir).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            let moved = temp.path().join("moved");
+            fs::rename(dir, &moved).unwrap();
+            symlink(&moved, dir).unwrap();
+            assert!(matches!(
+                store.put_new(&key, b"other"),
+                Err(StoreError::UnsafePath { .. })
+            ));
+            if dir != root.join(".staging") {
+                assert!(matches!(
+                    store.read(&key),
+                    Err(StoreError::UnsafePath { .. })
+                ));
+                assert!(matches!(
+                    store.delete(&key),
+                    Err(StoreError::UnsafePath { .. })
+                ));
+            } else {
+                assert!(matches!(
+                    store.prune_staging_older_than(Duration::ZERO),
+                    Err(StoreError::UnsafePath { .. })
+                ));
+            }
+            fs::remove_file(dir).unwrap();
+            fs::rename(moved, dir).unwrap();
+        }
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(store.read(&key).unwrap(), b"private");
+    }
+
+    #[test]
+    fn sync_failures_report_uncertainty_without_partial_bytes() {
+        let temp = TempDir::new("sync");
+        let root = temp.path().join("media");
+        let store = LocalFsStore::open(LocalFsConfig::new(&root)).unwrap();
+        let key = ObjectKey::generate();
+        store.inject_next_write_fault(WriteFault::FileSync);
+        assert!(matches!(
+            store.put_new(&key, b"first"),
+            Err(StoreError::Unavailable { .. })
+        ));
+        assert_eq!(store.read(&key), Err(StoreError::NotFound { key }));
+        store.inject_next_write_fault(WriteFault::DirectorySync);
+        assert!(matches!(
+            store.put_new(&key, b"complete"),
+            Err(StoreError::Unavailable { .. })
+        ));
+        assert_eq!(
+            fs::read_dir(store.staging_dir_for_test()).unwrap().count(),
+            0
+        );
+        let reopened = LocalFsStore::open(LocalFsConfig::new(root)).unwrap();
+        assert_eq!(reopened.read(&key).unwrap(), b"complete");
+        assert_eq!(
+            reopened.put_new(&key, b"later"),
+            Err(StoreError::AlreadyExists { key })
+        );
+        reopened.inject_next_write_fault(WriteFault::DirectorySync);
+        assert!(matches!(
+            reopened.delete(&key),
+            Err(StoreError::Unavailable { .. })
+        ));
+        assert_eq!(reopened.delete(&key), Ok(DeleteOutcome::AlreadyAbsent));
+    }
+
+    #[test]
+    fn denied_io_is_not_a_missing_object() {
+        use std::os::unix::fs::PermissionsExt;
+        // A privileged test runner may bypass Unix mode bits.
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let temp = TempDir::new("permissions");
+        let store = LocalFsStore::open(LocalFsConfig::new(temp.path().join("media"))).unwrap();
+        let key = ObjectKey::generate();
+        store.put_new(&key, b"private").unwrap();
+        let path = store.object_path_for_test(&key);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let denied = store.read(&key);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(denied, Err(StoreError::Unavailable { .. })));
+        assert_eq!(store.read(&key).unwrap(), b"private");
+        let staging = store.staging_dir_for_test();
+        fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).unwrap();
+        let other = ObjectKey::generate();
+        let denied = store.put_new(&other, b"new");
+        fs::set_permissions(&staging, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(denied, Err(StoreError::Unavailable { .. })));
+        assert_eq!(store.read(&other), Err(StoreError::NotFound { key: other }));
     }
 }

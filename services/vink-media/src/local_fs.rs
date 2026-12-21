@@ -1,25 +1,18 @@
-//! Immutable local filesystem [`MediaStore`] adapter.
-//!
-//! Implements `CHOICE-01` (same-volume staging + atomic non-overwriting `hard_link`):
-//! 1. Write complete payload to `<root>/.staging/<nonce>.part` (`create_new`, `0o600`, `O_NOFOLLOW`).
-//! 2. `sync_all()` the staging file before publication.
-//! 3. Atomically publish to `<root>/objects/<s1>/<s2>/<key>` via [`std::fs::hard_link`],
-//!    which fails with `AlreadyExists` if another writer won the race — never overwriting.
-//! 4. `sync_all()` the parent shard directory and unlink the staging entry.
-//! 5. On any failure or race loss, an RAII guard removes the staging file so readers never
-//!    observe partial bytes.
+//! Unix store. Resolve each component relative to an open directory, never by
+//! re-opening a checked path. Publish a synced staging file with linkat (no replace).
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::ffi::OsStr;
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
-
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
 #[cfg(test)]
 use std::sync::Mutex;
 
+use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, linkat, mkdirat, openat, statat, unlinkat};
+use rustix::io::Errno;
 use uuid::Uuid;
 
 use crate::domain::{
@@ -65,6 +58,7 @@ impl LocalFsConfig {
 /// Immutable local filesystem implementation of [`MediaStore`].
 pub struct LocalFsStore {
     root: PathBuf,
+    identity: (u64, u64),
     #[cfg(test)]
     fault: Mutex<Option<WriteFault>>,
 }
@@ -72,65 +66,69 @@ pub struct LocalFsStore {
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum WriteFault {
-    /// Fail with an interrupted I/O error after writing `after_bytes` to the staging file.
     MidWriteInterrupted { after_bytes: usize },
-    /// Fail with `StorageFull` (`ENOSPC` equivalent) after writing `after_bytes`.
     NoSpace { after_bytes: usize },
+    FileSync,
+    DirectorySync,
 }
 
 impl LocalFsStore {
-    /// Opens or initializes a local media store at `config.root`.
-    ///
-    /// Rejects relative paths, `..` traversal components, symlink roots, and any overlap
-    /// with configured forbidden prefixes (such as a static webroot).
+    /// Opens a private root or creates it under an existing, trusted parent.
+    /// Neither media paths nor configured webroots may contain symlinks.
     pub fn open(config: LocalFsConfig) -> Result<Self, StoreError> {
-        validate_root_syntax(&config.root)?;
-        check_forbidden_overlaps(&config.root, &config.forbidden_prefixes)?;
-
-        ensure_real_dir(&config.root)?;
-        // Re-check overlap against canonical paths once the directory exists.
-        check_forbidden_overlaps(&config.root, &config.forbidden_prefixes)?;
-
-        let objects = config.root.join(OBJECTS_DIR);
-        let staging = config.root.join(STAGING_DIR);
-        ensure_real_dir(&objects)?;
-        ensure_real_dir(&staging)?;
-
+        let root = config.root;
+        validate_layout(&root, &config.forbidden_prefixes)?;
+        let dir = open_root(&root, true)?;
+        validate_layout(&root, &config.forbidden_prefixes)?;
+        ensure_dir(&dir, OsStr::new(OBJECTS_DIR))?;
+        ensure_dir(&dir, OsStr::new(STAGING_DIR))?;
         Ok(Self {
-            root: config.root,
+            root,
+            identity: identity(&dir)?,
             #[cfg(test)]
             fault: Mutex::new(None),
         })
     }
 
-    /// Removes orphaned `.part` staging files older than `max_age` without touching `objects/`.
-    ///
-    /// Intended for recovery after an abrupt process crash between staging creation and unlink.
+    fn directories(&self) -> Result<(File, File), StoreError> {
+        let root = open_root(&self.root, false)?;
+        if identity(&root)? != self.identity {
+            return Err(StoreError::Unavailable {
+                detail: "store root replaced".into(),
+            });
+        }
+        let objects = required_dir(&root, OsStr::new(OBJECTS_DIR))?;
+        Ok((root, objects))
+    }
+
+    /// Removes old regular .part files only from the opened staging directory.
     pub fn prune_staging_older_than(&self, max_age: Duration) -> Result<usize, StoreError> {
-        self.verify_store_healthy()?;
-        let staging = self.root.join(STAGING_DIR);
-        verify_existing_real_dir(&staging, ".staging")?;
+        let (root, _) = self.directories()?;
+        let staging = required_dir(&root, OsStr::new(STAGING_DIR))?;
+        let entries = Dir::read_from(&staging).map_err(io_error("read staging"))?;
         let now = SystemTime::now();
-        let mut removed = 0usize;
-        let entries = fs::read_dir(&staging).map_err(|e| classify_io("read .staging", e))?;
+        let mut removed = 0;
         for entry in entries {
-            let entry = entry.map_err(|e| classify_io("iterate .staging", e))?;
-            let path = entry.path();
-            let meta =
-                fs::symlink_metadata(&path).map_err(|e| classify_io("stat staging entry", e))?;
-            if meta.file_type().is_symlink() || !meta.is_file() {
+            let entry = entry.map_err(io_error("iterate staging"))?;
+            let name = entry.file_name();
+            if !name.to_bytes().ends_with(b".part") {
                 continue;
             }
-            if path.extension().and_then(|s| s.to_str()) != Some("part") {
+            let stat = match statat(&staging, name, AtFlags::SYMLINK_NOFOLLOW) {
+                Ok(stat) => stat,
+                Err(Errno::NOENT) => continue, // concurrent writer cleanup
+                Err(e) => return Err(io_error("stat staging entry")(e)),
+            };
+            if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
                 continue;
             }
-            let modified = meta.modified().unwrap_or(now);
-            let age = now.duration_since(modified).unwrap_or(Duration::ZERO);
-            if age >= max_age {
-                match fs::remove_file(&path) {
+            let modified = SystemTime::UNIX_EPOCH
+                + Duration::new(stat.st_mtime.max(0) as u64, stat.st_mtime_nsec as u32);
+            if now.duration_since(modified).is_ok_and(|age| age >= max_age) {
+                match unlinkat(&staging, name, AtFlags::empty()) {
                     Ok(()) => removed += 1,
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                    Err(e) => return Err(classify_io("remove stale staging file", e)),
+                    Err(Errno::NOENT) => {}
+                    Err(e) => return Err(io_error("remove staging entry")(e)),
                 }
             }
         }
@@ -144,7 +142,10 @@ impl LocalFsStore {
 
     #[cfg(test)]
     fn take_write_fault(&self) -> Option<WriteFault> {
-        self.fault.lock().expect("fault lock").take()
+        self.fault
+            .lock()
+            .expect("fault lock")
+            .take_if(|f| !matches!(f, WriteFault::DirectorySync))
     }
 
     #[cfg(test)]
@@ -162,382 +163,294 @@ impl LocalFsStore {
         self.root.join(STAGING_DIR)
     }
 
-    fn verify_store_healthy(&self) -> Result<(), StoreError> {
-        verify_existing_real_dir(&self.root, "store root")?;
-        verify_existing_real_dir(&self.root.join(OBJECTS_DIR), "objects directory")?;
-        Ok(())
-    }
-
-    fn resolve_shard_dirs_for_write(
-        &self,
-        key: &ObjectKey,
-    ) -> Result<(PathBuf, PathBuf), StoreError> {
-        self.verify_store_healthy()?;
-        verify_existing_real_dir(&self.root.join(STAGING_DIR), "staging directory")?;
+    fn existing_shard(&self, key: &ObjectKey) -> Result<Option<File>, StoreError> {
+        let (_, objects) = self.directories()?;
         let (s1, s2) = key.shard_segments();
-        let d1 = self.root.join(OBJECTS_DIR).join(s1);
-        ensure_real_dir(&d1)?;
-        let d2 = d1.join(s2);
-        ensure_real_dir(&d2)?;
-        let final_path = d2.join(key.as_str());
-        // Reject a pre-planted symlink at the target before doing staging work.
-        match fs::symlink_metadata(&final_path) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                return Err(StoreError::UnsafePath {
-                    detail: "object target is a symlink".into(),
-                });
-            }
-            Ok(meta) if !meta.is_file() => {
-                return Err(StoreError::UnsafePath {
-                    detail: "object target is not a regular file".into(),
-                });
-            }
-            Ok(_) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(classify_io("stat object target", e)),
-        }
-        Ok((d2, final_path))
+        let Some(first) = private_dir(&objects, OsStr::new(s1))? else {
+            return Ok(None);
+        };
+        private_dir(&first, OsStr::new(s2))
     }
 
-    fn resolve_existing_object_path(
-        &self,
-        key: &ObjectKey,
-    ) -> Result<Option<(PathBuf, PathBuf)>, StoreError> {
-        self.verify_store_healthy()?;
-        let (s1, s2) = key.shard_segments();
-        let d1 = self.root.join(OBJECTS_DIR).join(s1);
-        if !check_optional_real_dir(&d1, "shard level 1")? {
-            return Ok(None);
+    fn sync_shard(&self, dir: &File) -> Result<(), StoreError> {
+        #[cfg(test)]
+        if matches!(
+            self.fault.lock().expect("fault lock").take(),
+            Some(WriteFault::DirectorySync)
+        ) {
+            return Err(classify_io("sync shard", io::ErrorKind::Other.into()));
         }
-        let d2 = d1.join(s2);
-        if !check_optional_real_dir(&d2, "shard level 2")? {
-            return Ok(None);
-        }
-        let final_path = d2.join(key.as_str());
-        match fs::symlink_metadata(&final_path) {
-            Ok(meta) if meta.file_type().is_symlink() => Err(StoreError::UnsafePath {
-                detail: "object target is a symlink".into(),
-            }),
-            Ok(meta) if !meta.is_file() => Err(StoreError::UnsafePath {
-                detail: "object target is not a regular file".into(),
-            }),
-            Ok(_) => Ok(Some((d2, final_path))),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(classify_io("stat object target", e)),
-        }
-    }
-
-    fn create_staging_file(&self) -> Result<(File, StagingGuard), StoreError> {
-        let staging_dir = self.root.join(STAGING_DIR);
-        let nonce = Uuid::now_v7();
-        let tmp_path = staging_dir.join(format!("{nonce}.part"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            opts.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-        }
-        let file = opts
-            .open(&tmp_path)
-            .map_err(|e| classify_io("create staging file", e))?;
-        Ok((file, StagingGuard::new(tmp_path)))
+        sync_dir(dir)
     }
 }
 
 impl MediaStore for LocalFsStore {
     fn put_new(&self, key: &ObjectKey, bytes: &[u8]) -> Result<ObjectReceipt, StoreError> {
-        let (parent_dir, final_path) = self.resolve_shard_dirs_for_write(key)?;
-        let digest = ContentDigest::of_bytes(bytes);
-
-        let (mut file, mut guard) = self.create_staging_file()?;
+        let (root, objects) = self.directories()?;
+        let staging = required_dir(&root, OsStr::new(STAGING_DIR))?;
+        let (s1, s2) = key.shard_segments();
+        let first = ensure_dir(&objects, OsStr::new(s1))?;
+        let shard = ensure_dir(&first, OsStr::new(s2))?;
+        if object_exists(&shard, key)? {
+            return Err(StoreError::AlreadyExists { key: *key });
+        }
+        let name = format!("{}.part", Uuid::now_v7());
+        let mut file = File::from(
+            openat(
+                &staging,
+                name.as_str(),
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::RUSR | Mode::WUSR,
+            )
+            .map_err(io_error("create staging file"))?,
+        );
+        let guard = StagingGuard { staging, name };
         #[cfg(test)]
         let fault = self.take_write_fault();
-
         #[cfg(test)]
-        let mut written = 0usize;
+        if let Some(
+            WriteFault::MidWriteInterrupted { after_bytes } | WriteFault::NoSpace { after_bytes },
+        ) = fault
+        {
+            file.write_all(&bytes[..after_bytes.min(bytes.len())])
+                .map_err(|e| classify_io("write staging bytes", e))?;
+            let kind = if matches!(fault, Some(WriteFault::NoSpace { .. })) {
+                io::ErrorKind::StorageFull
+            } else {
+                io::ErrorKind::Interrupted
+            };
+            return Err(classify_io("write staging bytes", kind.into()));
+        }
         for chunk in bytes.chunks(WRITE_CHUNK_BYTES) {
-            #[cfg(test)]
-            if let Some(active_fault) = fault {
-                let threshold = match active_fault {
-                    WriteFault::MidWriteInterrupted { after_bytes }
-                    | WriteFault::NoSpace { after_bytes } => after_bytes,
-                };
-                if written >= threshold {
-                    return Err(apply_write_fault(active_fault));
-                }
-                let remaining = threshold - written;
-                if remaining < chunk.len() {
-                    file.write_all(&chunk[..remaining])
-                        .map_err(|e| classify_io("write staging bytes", e))?;
-                    return Err(apply_write_fault(active_fault));
-                }
-            }
             file.write_all(chunk)
                 .map_err(|e| classify_io("write staging bytes", e))?;
-            #[cfg(test)]
-            {
-                written += chunk.len();
-            }
         }
-
-        #[cfg(test)]
-        if let Some(active_fault) = fault {
-            return Err(apply_write_fault(active_fault));
-        }
-
         file.flush()
             .map_err(|e| classify_io("flush staging file", e))?;
+        #[cfg(test)]
+        if matches!(fault, Some(WriteFault::FileSync)) {
+            return Err(classify_io(
+                "sync staging file",
+                io::ErrorKind::Other.into(),
+            ));
+        }
         file.sync_all()
             .map_err(|e| classify_io("sync staging file", e))?;
         drop(file);
 
-        // CHOICE-01: atomic non-overwriting publication on the same volume via hard_link.
-        match fs::hard_link(guard.path(), &final_path) {
+        match linkat(
+            &guard.staging,
+            guard.name.as_str(),
+            &shard,
+            key.as_str(),
+            AtFlags::empty(),
+        ) {
             Ok(()) => {
-                sync_dir(&parent_dir)?;
-                guard.cleanup_now();
+                self.sync_shard(&shard)?;
                 Ok(ObjectReceipt {
                     key: *key,
                     bytes: bytes.len() as u64,
-                    digest,
+                    digest: ContentDigest::of_bytes(bytes),
                 })
             }
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                // Distinguish a symlink planted at the race window from a real existing object.
-                if let Ok(meta) = fs::symlink_metadata(&final_path)
-                    && (meta.file_type().is_symlink() || !meta.is_file())
-                {
-                    return Err(StoreError::UnsafePath {
-                        detail: "object target is a symlink or non-regular file".into(),
-                    });
-                }
+            Err(Errno::EXIST) => {
+                object_exists(&shard, key)?;
                 Err(StoreError::AlreadyExists { key: *key })
             }
-            Err(e) => Err(classify_io("publish object via hard_link", e)),
+            Err(e) => Err(io_error("publish object")(e)),
         }
     }
 
     fn read(&self, key: &ObjectKey) -> Result<Vec<u8>, StoreError> {
-        let Some((_parent, final_path)) = self.resolve_existing_object_path(key)? else {
-            return Err(StoreError::NotFound { key: *key });
-        };
-        let mut opts = OpenOptions::new();
-        opts.read(true);
-        #[cfg(unix)]
-        {
-            opts.custom_flags(libc::O_NOFOLLOW);
+        let missing = StoreError::NotFound { key: *key };
+        let shard = self.existing_shard(key)?.ok_or_else(|| missing.clone())?;
+        if !object_exists(&shard, key)? {
+            return Err(missing);
         }
-        let mut file = match opts.open(&final_path) {
-            Ok(f) => f,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(StoreError::NotFound { key: *key });
-            }
-            Err(e) => return Err(classify_io("open object for read", e)),
+        let mut file = match openat(
+            &shard,
+            key.as_str(),
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        ) {
+            Ok(fd) => File::from(fd),
+            Err(Errno::NOENT) => return Err(missing),
+            Err(e) => return Err(io_error("open object")(e)),
         };
         let meta = file
             .metadata()
             .map_err(|e| classify_io("stat opened object", e))?;
-        if !meta.is_file() {
-            return Err(StoreError::UnsafePath {
-                detail: "opened object is not a regular file".into(),
-            });
+        if !meta.is_file() || meta.mode() & 0o077 != 0 {
+            return Err(unsafe_path("expected private regular object"));
         }
-        let mut buf = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+        let mut buf = Vec::new();
         file.read_to_end(&mut buf)
             .map_err(|e| classify_io("read object bytes", e))?;
         Ok(buf)
     }
 
     fn delete(&self, key: &ObjectKey) -> Result<DeleteOutcome, StoreError> {
-        let Some((parent_dir, final_path)) = self.resolve_existing_object_path(key)? else {
+        let Some(shard) = self.existing_shard(key)? else {
             return Ok(DeleteOutcome::AlreadyAbsent);
         };
-        match fs::remove_file(&final_path) {
-            Ok(()) => {
-                let _ = sync_dir(&parent_dir);
-                Ok(DeleteOutcome::Deleted)
+        let outcome = if object_exists(&shard, key)? {
+            match unlinkat(&shard, key.as_str(), AtFlags::empty()) {
+                Ok(()) => DeleteOutcome::Deleted,
+                Err(Errno::NOENT) => DeleteOutcome::AlreadyAbsent,
+                Err(e) => return Err(io_error("delete object")(e)),
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(DeleteOutcome::AlreadyAbsent),
-            Err(e) => Err(classify_io("remove object", e)),
-        }
-    }
-}
-
-#[cfg(test)]
-fn apply_write_fault(fault: WriteFault) -> StoreError {
-    match fault {
-        WriteFault::MidWriteInterrupted { .. } => classify_io(
-            "injected mid-write interruption",
-            io::Error::new(io::ErrorKind::Interrupted, "simulated mid-write crash"),
-        ),
-        WriteFault::NoSpace { .. } => classify_io(
-            "injected disk full",
-            io::Error::new(io::ErrorKind::StorageFull, "simulated ENOSPC"),
-        ),
+        } else {
+            DeleteOutcome::AlreadyAbsent
+        };
+        // A previous unlink may have succeeded before its sync failed. Retry the sync too.
+        self.sync_shard(&shard)?;
+        Ok(outcome)
     }
 }
 
 struct StagingGuard {
-    path: PathBuf,
-    armed: bool,
-}
-
-impl StagingGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-
-    fn cleanup_now(&mut self) {
-        if self.armed {
-            let _ = fs::remove_file(&self.path);
-            self.armed = false;
-        }
-    }
+    staging: File,
+    name: String,
 }
 
 impl Drop for StagingGuard {
     fn drop(&mut self) {
-        self.cleanup_now();
+        let _ = unlinkat(&self.staging, self.name.as_str(), AtFlags::empty());
     }
 }
 
-fn validate_root_syntax(root: &Path) -> Result<(), StoreError> {
-    if root.as_os_str().is_empty() {
-        return Err(StoreError::UnsafePath {
-            detail: "store root path must not be empty".into(),
-        });
+fn object_exists(shard: &File, key: &ObjectKey) -> Result<bool, StoreError> {
+    match statat(shard, key.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) if FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile => Ok(true),
+        Ok(_) => Err(unsafe_path("object is not a regular file")),
+        Err(Errno::NOENT) => Ok(false),
+        Err(e) => Err(io_error("stat object")(e)),
     }
-    if !root.is_absolute() {
-        return Err(StoreError::UnsafePath {
-            detail: "store root path must be absolute".into(),
-        });
-    }
-    for component in root.components() {
-        if matches!(component, Component::ParentDir) {
-            return Err(StoreError::UnsafePath {
-                detail: "store root path must not contain `..`".into(),
-            });
-        }
-    }
-    Ok(())
 }
 
-fn check_forbidden_overlaps(root: &Path, forbidden: &[PathBuf]) -> Result<(), StoreError> {
-    let resolved_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    for prefix in forbidden {
-        if prefix.as_os_str().is_empty() {
-            continue;
-        }
-        let resolved_prefix = fs::canonicalize(prefix).unwrap_or_else(|_| prefix.clone());
-        if resolved_root.starts_with(&resolved_prefix)
-            || resolved_prefix.starts_with(&resolved_root)
-        {
-            return Err(StoreError::UnsafePath {
-                detail: "media root overlaps a forbidden prefix (such as static webroot)".into(),
-            });
-        }
-    }
-    Ok(())
+fn identity(dir: &File) -> Result<(u64, u64), StoreError> {
+    let meta = dir
+        .metadata()
+        .map_err(|e| classify_io("stat store root", e))?;
+    Ok((meta.dev(), meta.ino()))
 }
 
-fn ensure_real_dir(path: &Path) -> Result<(), StoreError> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(StoreError::UnsafePath {
-                    detail: "expected real directory, found symlink or non-directory".into(),
-                });
-            }
-            Ok(())
+fn open_dir(parent: &File, name: &OsStr) -> Result<Option<File>, StoreError> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    match openat(parent, name, flags, Mode::empty()) {
+        Ok(fd) => Ok(Some(File::from(fd))),
+        Err(Errno::NOENT) => Ok(None),
+        Err(e) => Err(io_error("open directory")(e)),
+    }
+}
+
+fn private_dir(parent: &File, name: &OsStr) -> Result<Option<File>, StoreError> {
+    let Some(dir) = open_dir(parent, name)? else {
+        return Ok(None);
+    };
+    let meta = dir
+        .metadata()
+        .map_err(|e| classify_io("stat private directory", e))?;
+    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
+        return Err(unsafe_path(
+            "store directory must be private and owned by the service",
+        ));
+    }
+    Ok(Some(dir))
+}
+
+fn required_dir(parent: &File, name: &OsStr) -> Result<File, StoreError> {
+    private_dir(parent, name)?
+        .ok_or_else(|| classify_io("missing store directory", Errno::NOENT.into()))
+}
+
+fn ensure_dir(parent: &File, name: &OsStr) -> Result<File, StoreError> {
+    if let Some(dir) = private_dir(parent, name)? {
+        return Ok(dir);
+    }
+    match mkdirat(parent, name, Mode::RWXU) {
+        Ok(()) | Err(Errno::EXIST) => {}
+        Err(e) => return Err(io_error("create directory")(e)),
+    }
+    let dir = required_dir(parent, name)?;
+    sync_dir(parent)?;
+    Ok(dir)
+}
+
+fn open_root(path: &Path, create: bool) -> Result<File, StoreError> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| unsafe_path("missing media directory name"))?;
+    let mut parent = File::open("/").map_err(|e| classify_io("open filesystem root", e))?;
+    for part in path.parent().into_iter().flat_map(Path::components) {
+        if let Component::Normal(segment) = part {
+            parent = open_dir(&parent, segment)?
+                .ok_or_else(|| classify_io("missing ancestor", Errno::NOENT.into()))?;
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let mut builder = DirBuilder::new();
-            #[cfg(unix)]
-            {
-                builder.mode(0o700);
-            }
-            match builder.create(path) {
-                Ok(()) => Ok(()),
-                Err(create_err) if create_err.kind() == io::ErrorKind::AlreadyExists => {
-                    verify_existing_real_dir(path, "created directory")
+    }
+    if create {
+        ensure_dir(&parent, name)
+    } else {
+        required_dir(&parent, name)
+    }
+}
+
+// The final components may not exist yet. Reject aliases even when only an
+// ancestor exists, then compare component-wise (not as string prefixes).
+fn validate_layout(root: &Path, forbidden: &[PathBuf]) -> Result<(), StoreError> {
+    fn resolved(path: &Path) -> Result<PathBuf, StoreError> {
+        if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
+            return Err(unsafe_path("expected absolute path without traversal"));
+        }
+        let mut cursor = PathBuf::new();
+        for part in path.components() {
+            cursor.push(part);
+            match fs::symlink_metadata(&cursor) {
+                Ok(meta) if meta.is_dir() => {}
+                Ok(_) => return Err(unsafe_path("symlink or non-directory in configuration")),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    cursor.pop();
+                    break;
                 }
-                Err(create_err) => Err(classify_io("create directory", create_err)),
+                Err(e) => return Err(classify_io("check configured directory", e)),
             }
         }
-        Err(e) => Err(classify_io("stat directory", e)),
+        let existing = fs::canonicalize(&cursor).map_err(|e| classify_io("resolve ancestor", e))?;
+        Ok(existing.join(
+            path.strip_prefix(&cursor)
+                .map_err(|_| unsafe_path("invalid path"))?,
+        ))
     }
-}
-
-fn verify_existing_real_dir(path: &Path, label: &str) -> Result<(), StoreError> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(StoreError::UnsafePath {
-                    detail: format!("{label} is a symlink or not a directory"),
-                });
-            }
-            Ok(())
+    let root = resolved(root)?;
+    for prefix in forbidden {
+        let prefix = resolved(prefix)?;
+        if root.starts_with(&prefix) || prefix.starts_with(&root) {
+            return Err(unsafe_path("media root overlaps a forbidden prefix"));
         }
-        Err(e) => Err(StoreError::Unavailable {
-            detail: format!("{label} inaccessible: {e}"),
-        }),
-    }
-}
-
-fn check_optional_real_dir(path: &Path, label: &str) -> Result<bool, StoreError> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(StoreError::UnsafePath {
-                    detail: format!("{label} is a symlink or not a directory"),
-                });
-            }
-            Ok(true)
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(classify_io(label, e)),
-    }
-}
-
-fn sync_dir(dir: &Path) -> Result<(), StoreError> {
-    #[cfg(unix)]
-    {
-        let handle = File::open(dir).map_err(|e| classify_io("open directory for sync", e))?;
-        handle
-            .sync_all()
-            .map_err(|e| classify_io("sync parent directory", e))?;
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = dir;
     }
     Ok(())
+}
+
+fn sync_dir(dir: &File) -> Result<(), StoreError> {
+    dir.sync_all().map_err(|e| classify_io("sync directory", e))
+}
+
+fn unsafe_path(detail: &str) -> StoreError {
+    StoreError::UnsafePath {
+        detail: detail.into(),
+    }
+}
+
+fn io_error(context: &'static str) -> impl FnOnce(Errno) -> StoreError {
+    move |e| classify_io(context, e.into())
 }
 
 fn classify_io(context: &str, err: io::Error) -> StoreError {
-    if err.kind() == io::ErrorKind::StorageFull {
-        return StoreError::QuotaOrNoSpace {
-            detail: format!("{context}: {err}"),
-        };
-    }
-    #[cfg(unix)]
-    if let Some(code) = err.raw_os_error() {
-        if code == libc::ENOSPC || code == libc::EDQUOT {
-            return StoreError::QuotaOrNoSpace {
-                detail: format!("{context}: {err}"),
-            };
-        }
-        if code == libc::ELOOP {
-            return StoreError::UnsafePath {
-                detail: format!("{context}: symlink loop or O_NOFOLLOW rejected ({err})"),
-            };
-        }
-    }
-    StoreError::Unavailable {
-        detail: format!("{context}: {err}"),
+    let detail = format!("{context}: {err}");
+    match Errno::from_io_error(&err) {
+        Some(Errno::NOSPC | Errno::DQUOT) => StoreError::QuotaOrNoSpace { detail },
+        Some(Errno::LOOP | Errno::NOTDIR) => StoreError::UnsafePath { detail },
+        _ if err.kind() == io::ErrorKind::StorageFull => StoreError::QuotaOrNoSpace { detail },
+        _ => StoreError::Unavailable { detail },
     }
 }
