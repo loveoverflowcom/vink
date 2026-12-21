@@ -191,7 +191,10 @@ mặc định `Rating` khi thiếu `board`, và REP-05.
     hiện viền nhóm và đường bao mục chọn. Không thêm nút trợ giúp trong nhóm hai ô metric.
   - Khi chưa có hàng, căn giữa trạng thái theo cả hai trục trong phần còn lại dưới nhóm điều khiển.
     Khi tải đầu hoặc đọc lại từ đầu, chỉ hiện một vòng tải 36px có tên truy cập. Thông báo rỗng,
-    chưa đầy đủ, chưa mở hoặc lỗi căn giữa, không có lề đoạn mặc định. Nếu được thử lại, đặt nút
+    chưa đầy đủ, chưa mở hoặc lỗi căn giữa, không có lề đoạn mặc định. Khi thiếu dữ liệu kỳ,
+    dùng hình lịch và “Chưa đủ dữ liệu để xếp hạng tuần này” hoặc “Chưa đủ dữ liệu để xếp hạng tháng này”.
+    Không hiện nút thử lại. Chỉ gợi ý kỳ khác ở Đang lên. Vòng nguyệt quế dành cho bảng rỗng đã tải thành công.
+    Khi có lỗi tải tạm thời, đặt nút
     “Thử lại” dưới thông báo trên cùng trục giữa. Màn hình thấp cho phép cuộn tới trạng thái.
   - Khi đã có hàng, giữ danh sách tại chỗ. Vòng tải thêm 24px hoặc lỗi tải thêm kèm nút
     thử lại nằm giữa chân bảng. Cả ba bảng kết thúc ngay sau hàng cuối khi hết dữ liệu,

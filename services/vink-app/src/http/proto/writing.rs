@@ -652,15 +652,23 @@ impl From<&wire::Summary> for collections_pb::Summary {
             collection_id: summary.collection_id.to_string(),
             name: summary.name.clone(),
             description: summary.description.clone(),
+            member_count: None,
         }
     }
 }
 
-impl ToProto for wire::Page<wire::Summary> {
+impl ToProto for wire::Page<wire::OwnerListing> {
     type Proto = collections_pb::SummaryPage;
     fn to_proto(&self) -> Self::Proto {
         collections_pb::SummaryPage {
-            items: self.items.iter().map(Into::into).collect(),
+            items: self
+                .items
+                .iter()
+                .map(|item| collections_pb::Summary {
+                    member_count: Some(item.member_count as u64),
+                    ..(&item.summary).into()
+                })
+                .collect(),
             next_cursor: self.next_cursor.clone(),
         }
     }

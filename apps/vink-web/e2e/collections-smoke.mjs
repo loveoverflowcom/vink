@@ -134,8 +134,10 @@ async function openCollection(page, name) {
     el.checkVisibility() && el.innerText === ${JSON.stringify(name)}).closest('a').id`);
   const tone = await page.eval(`(() => { const mark = document.querySelector('#${id} > .vk-ui-avatar');
     return mark?.dataset.kind === 'collection' && mark.getAttribute('aria-hidden') === 'true'
-      && Math.round(mark.getBoundingClientRect().width) === 36 ? mark.dataset.tone : null; })()`);
-  if (!tone) throw new Error('#983 owner row has no decorative 36px collection mark');
+      && Math.round(mark.getBoundingClientRect().width) === 52
+      && Math.round(mark.getBoundingClientRect().height) === 68
+      && mark.parentElement.getBoundingClientRect().height >= 100 ? mark.dataset.tone : null; })()`);
+  if (!tone) throw new Error('#983 owner row has no decorative 52 × 68 cover');
   await page.click('#' + id);
   await page.waitFor(`document.querySelector('#edit-collection-heading')?.innerText === ${JSON.stringify(name)}`, 'owner detail');
   await page.waitFor(`(() => { const mark = document.querySelector('.vk-collections__mark > .vk-ui-avatar');
@@ -144,13 +146,13 @@ async function openCollection(page, name) {
     '#983 owner header keeps the row tone in a 40px collection mark');
 }
 
-// #990 (CHOICE-C): ⋮ Tùy chọn bộ sưu tập opens an anchored Menu on its first item, placed
+// #990 (CHOICE-C): ⋮ Tùy chọn tuyển tập opens an anchored Menu on its first item, placed
 // against ⋮ inside the viewport. Returns one line per item: label, then [disabled] and [danger]
 // marks; — is the separator.
 const OPTIONS = '#collection-options';
 const OPTIONS_TRIGGER = '#collection-options-trigger';
 async function openCollectionOptions(page) {
-  await page.waitFor(`document.querySelector('${OPTIONS_TRIGGER}')?.checkVisibility()`, '#990 ⋮ Tùy chọn bộ sưu tập');
+  await page.waitFor(`document.querySelector('${OPTIONS_TRIGGER}')?.checkVisibility()`, '#990 ⋮ Tùy chọn tuyển tập');
   // A viewport change closes the menu on the next frame's resize event: let it land first.
   await page.eval('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
   if (await page.eval(`document.querySelector('${OPTIONS_TRIGGER}').getAttribute('aria-expanded') !== 'true'`)) {
@@ -193,7 +195,7 @@ async function verifyOptions(page, expected, state, check, close = true) {
   }
 }
 
-const OPTION_DELETE = 'Xóa bộ sưu tập… [danger]';
+const OPTION_DELETE = 'Xóa tuyển tập… [danger]';
 const DELETE = '#collection-delete-dialog';
 
 // #989 (CHOICE-C): the anchored menu of one member row, open on its first item and placed
@@ -302,7 +304,7 @@ async function verifyCreateHeader(page, check) {
   const original = await page.eval('({width:innerWidth, height:innerHeight, size:document.documentElement.style.fontSize})');
   const lightGeometry = new Map();
   const ax = await page.send('Accessibility.getFullAXTree');
-  check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo bộ').length === 1,
+  check(ax.nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Tạo tuyển tập').length === 1,
     'owner has one named create action in the accessibility tree');
   await page.eval("document.querySelector('.vk-collections--desk .vk-ui-back-link').focus()");
   await page.key('Tab');
@@ -455,12 +457,14 @@ function pngPixels(png) {
   return { width, height, channels, pixels: out };
 }
 
-// #984: the review captures painted “Bộ sưu tập” in the dark theme's on-surface ink
+// #984: the review captures painted “Tuyển tập” in the dark theme's on-surface ink
 // (240,231,248) on the light page (239,232,246) right after a dark → light switch, while every
 // computed style was correct. Computed colour alone cannot see that, so read the painted pixels
 // of the title's text box after each switch in both directions.
 async function verifyTitleInk(page, check, state) {
   const original = await page.eval('({ width: innerWidth, height: innerHeight })');
+  const titleSelector = state === 'creating' ? '#collection-create-title' : '#desk-collections-title';
+  const expectedTitle = state === 'creating' ? 'Tạo tuyển tập' : 'Tuyển tập';
   try {
     for (const width of [320, 390, 1280]) {
       await page.viewport(width, 900);
@@ -469,7 +473,7 @@ async function verifyTitleInk(page, check, state) {
           {name:'prefers-color-scheme', value:theme}, {name:'prefers-reduced-motion', value:'reduce'},
         ]});
         const box = await page.eval(`(async () => {
-          const title = document.querySelector('#desk-collections-title');
+          const title = document.querySelector('${titleSelector}');
           if (!title?.checkVisibility()) return null;
           title.scrollIntoView({block:'center'});
           await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -478,12 +482,12 @@ async function verifyTitleInk(page, check, state) {
           const r = range.getBoundingClientRect();
           const parse = value => value.match(/[0-9.]+/g).slice(0, 3).map(Number);
           return {x:r.x, y:r.y, width:r.width, height:r.height, text:title.innerText.trim(),
-            ink:parse(getComputedStyle(title).color), page:parse(getComputedStyle(document.body).backgroundColor),
+            ink:parse(getComputedStyle(title).color), page:parse(getComputedStyle(title.closest('dialog') ?? document.body).backgroundColor),
             dark:matchMedia('(prefers-color-scheme: dark)').matches,
             titles:[...document.querySelectorAll('main h1')].filter(el => el.checkVisibility()).length};
         })()`);
         const where = `${state} ${width}px ${theme}`;
-        if (!box || box.text !== 'Bộ sưu tập' || box.titles !== 1 || box.width < 1 || box.dark !== (theme === 'dark')) {
+        if (!box || box.text !== expectedTitle || box.titles !== 1 || box.width < 1 || box.dark !== (theme === 'dark')) {
           throw Error('#984 title missing at ' + where + ' ' + JSON.stringify(box));
         }
         const { data } = await page.send('Page.captureScreenshot', {format:'png', captureBeyondViewport:false,
@@ -499,7 +503,7 @@ async function verifyTitleInk(page, check, state) {
         // Glyph strokes of a 22–28px title cover well over 3% of their text box.
         if (contrast < 4.5 || ink < w * h * .03) {
           const diagnosis = await page.eval(`(async () => {
-            const title = document.querySelector('#desk-collections-title');
+            const title = document.querySelector('${titleSelector}');
             const chain = () => { const out = []; for (let el = title; el; el = el.parentElement) out.push(el.tagName + ' ' + getComputedStyle(el).color); return out; };
             const animations = () => document.getAnimations().map(a => ({kind:a.constructor.name, property:a.transitionProperty ?? a.animationName,
               target:a.effect?.target?.tagName + '#' + (a.effect?.target?.id ?? '') + '.' + String(a.effect?.target?.className ?? '').slice(0, 40),
@@ -513,7 +517,7 @@ async function verifyTitleInk(page, check, state) {
         }
       }
     }
-    check(true, `#984 Bộ sưu tập title is painted in the theme ink at 320/390/1280 × dark→light→dark (${state})`);
+    check(true, `#984 Tuyển tập title is painted in the theme ink at 320/390/1280 × dark→light→dark (${state})`);
   } finally {
     await page.send('Emulation.setEmulatedMedia', {features:[]});
     await page.viewport(original.width, original.height);
@@ -577,8 +581,12 @@ async function metadataLayouts(page, check, prefix) {
         const frame = field.form.getBoundingClientRect();
         const bounds = field.getBoundingClientRect();
         const label = field.labels[0]?.getBoundingClientRect();
+        const dialog = field.closest('dialog');
+        const sheet = dialog?.getBoundingClientRect();
+        const placement = !dialog || (dialog.matches(':modal') && (innerWidth < 760
+          ? Math.abs(sheet.bottom - innerHeight) <= 1 : Math.abs(sheet.left - (innerWidth - sheet.right)) <= 1));
         return {height: bounds.height,
-          fits: label?.bottom <= bounds.top + 1 && bounds.left >= frame.left && bounds.right <= frame.right &&
+          fits: placement && label?.bottom <= bounds.top + 1 && bounds.left >= frame.left && bounds.right <= frame.right &&
             root.scrollWidth <= root.clientWidth + 1};
       });
     })()`);
@@ -610,7 +618,7 @@ function wasmTiming(page) {
 }
 
 async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
-  const name = 'Bộ kiểm tra tựa đề theo lô';
+  const name = 'Tuyển tập kiểm tra tựa đề theo lô';
   const receipt = await accepted(author, OWN, { method:'POST', principal:owner, key:randomUUID(),
     body:{ name, description:null } }, 201);
   const path = OWN + '/' + receipt.collection_id;
@@ -627,9 +635,13 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       reads.push(pathname);
     }
   };
-  const open = async (expected) => {
+  const open = async (expected, total) => {
     await author.goto(base + DESK);
     reads.length = 0;
+    await author.waitFor(`[...document.querySelectorAll('.vk-collections__choice')].some(row =>
+      row.querySelector('strong')?.innerText === ${JSON.stringify(name)}
+      && row.querySelector('.vk-collections__description')?.innerText === '${total} tác phẩm')`,
+      'the owner list shows the work count for an absent description');
     await openCollection(author, name);
     await author.waitFor(`[...document.querySelectorAll('${MEMBER}')].map(row => row.innerText).join() ===
       ${JSON.stringify(expected.join())}`, 'the authorized detail renders all visible titles');
@@ -639,7 +651,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
 
   author.cdp.listeners.push(record);
   try {
-    await open([HIDDEN]);
+    await open([HIDDEN], 1);
 
     // Save through the actual editor, then verify the owner detail projects the
     // new title when reopened. This also exercises draft save/return navigation.
@@ -665,7 +677,7 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
       more.push(member);
       await add((await draft(author, member)).id);
     }
-    await open([saved.title, ...more.slice(0, 11)]);
+    await open([saved.title, ...more.slice(0, 11)], 1 + more.length);
     // #988: twelve recent works, then “Xem thêm” continues the same list from its cursor.
     await openAddWorks(author);
     await author.waitFor(`${PICK_ROWS}.length === 12 && !!document.querySelector('#collection-add-more')`,
@@ -677,10 +689,10 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
     const pages = await author.eval(`(() => {
       const rows = ${PICK_ROWS};
       return { titles: ${PICK_TITLES}, focus: rows.indexOf(document.activeElement?.closest('.vk-collections__pick')),
-        states: rows.slice(0, 12).every(row => row.querySelector('.vk-collections__pick-state')?.innerText.trim() === 'Đã trong bộ') };
+        states: rows.slice(0, 12).every(row => row.querySelector('.vk-collections__pick-state')?.innerText.trim() === 'Đã có trong tuyển tập') };
     })()`);
     check(pages.titles.slice(0, 12).join() === firstPage.join() && new Set(pages.titles).size === 15 && pages.focus === 12 && pages.states,
-      '#988 the appended page keeps the loaded rows, focus moves to its first row and members read Đã trong bộ ' + JSON.stringify(pages));
+      '#988 the appended page keeps the loaded rows, focus moves to its first row and members read Đã có trong tuyển tập ' + JSON.stringify(pages));
     await author.eval("document.querySelector('#collection-add-works-title').focus()");
     await author.key('Escape');
     await addDialogClosed(author, 'Escape after paging');
@@ -714,15 +726,15 @@ async function checkOwnerTitleBatch(author, { base, owner, work, check }) {
   }
 }
 
-// #990 (CHOICE-D): Xóa bộ sưu tập… opens an alert Dialog that names what goes and what stays.
+// #990 (CHOICE-D): Xóa tuyển tập… opens an alert Dialog that names what goes and what stays.
 // Hủy takes the focus, Escape and Hủy return it to ⋮, nothing dismisses it while the App answers,
 // and a lost answer keeps it open to retry the same intent.
 async function verifyDelete(page, { id, check }) {
   const openDelete = async () => {
     await openCollectionOptions(page);
-    await choose(page, 'Xóa bộ sưu tập…');
+    await choose(page, 'Xóa tuyển tập…');
     await page.waitFor(`document.querySelector('${DELETE}')?.open && document.activeElement?.id === 'collection-cancel-delete'`,
-      '#990 Xóa bộ sưu tập… opens the delete Dialog on Hủy');
+      '#990 Xóa tuyển tập… opens the delete Dialog on Hủy');
   };
   const closed = how => page.waitFor(`!document.querySelector('${DELETE}')?.open && document.activeElement?.id === 'collection-options-trigger'`,
     `#990 ${how} closes the delete Dialog and returns focus to ⋮ Tùy chọn`);
@@ -746,11 +758,11 @@ async function verifyDelete(page, { id, check }) {
       quiet:!dialog.querySelector('.vk-ui-dialog__content')?.checkVisibility()};
   })()`);
   check(anatomy.role === 'alertdialog' && anatomy.title === `Xóa “${CANDIDATE}”?`
-    && anatomy.scope === 'Bộ và thứ tự bị xóa. 2 tác phẩm vẫn còn trên Bàn viết.'
-    && anatomy.actions.join() === 'Hủy:vk-ui-button--text,Xóa bộ:vk-ui-button--danger' && anatomy.targets && anatomy.quiet
+    && anatomy.scope === 'Tuyển tập và thứ tự bị xóa. 2 tác phẩm vẫn còn trên Bàn viết.'
+    && anatomy.actions.join() === 'Hủy:vk-ui-button--text,Xóa tuyển tập:vk-ui-button--danger' && anatomy.targets && anatomy.quiet
     && anatomy.icon?.glyph === 'delete-outline' && anatomy.icon.tone === 'danger' && anatomy.icon.hidden === 'true'
     && anatomy.icon.above && anatomy.icon.size.join() === '44,44' && anatomy.icon.paint[0] !== anatomy.icon.paint[1],
-    '#990/#1019 the alert Dialog shows the decorative trash tile above Xóa “<tên>”?, says the order goes and the 2 works stay, then Hủy (text) and Xóa bộ (error fill): '
+    '#990/#1019 the alert Dialog shows the decorative trash tile above Xóa “<tên>”?, says the order goes and the 2 works stay, then Hủy (text) and Xóa tuyển tập (error fill): '
     + JSON.stringify(anatomy));
   await captureCollectionRegion(page, 'owner-delete-r4', '#collection-delete-dialog-title');
   {
@@ -803,7 +815,7 @@ async function verifyDelete(page, { id, check }) {
     check(await page.eval(`document.querySelector('${DELETE}').open
       && ['#collection-cancel-delete', '#collection-confirm-delete'].every(id => document.querySelector(id).getAttribute('aria-disabled') === 'true')
       && document.querySelector('[data-testid=collection-delete-status]')?.innerText.includes('Đang xóa')`),
-      '#990 while the App answers, Hủy and Xóa bộ are locked and the Dialog says Đang xóa…');
+      '#990 while the App answers, Hủy and Xóa tuyển tập are locked and the Dialog says Đang xóa…');
     await page.key('Escape');
     await page.eval('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
     check(await page.eval(`document.querySelector('${DELETE}').open`), '#990 Escape does not dismiss the Dialog while the delete is in flight');
@@ -815,7 +827,7 @@ async function verifyDelete(page, { id, check }) {
       '#990 a lost answer keeps the Dialog open with its error and Thử lại thao tác');
     check(intents.length === 1, '#990 one delete reached the App before the retry');
     await page.click('#collection-delete-retry');
-    await page.waitFor("!location.search && document.activeElement?.id === 'desk-collections-title' && document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')",
+    await page.waitFor("!location.search && document.activeElement?.id === 'desk-collections-title' && document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.')",
       '#990 the confirmed delete returns to the refreshed index and focuses its title');
     check(intents.length === 2 && Boolean(intents[0].key && intents[0].payload)
       && intents[0].key === intents[1].key && intents[0].payload === intents[1].payload,
@@ -856,7 +868,7 @@ export async function collections(author, { args, check, openPage }) {
   const standalone = await isolated();
   await author.send('Network.setCacheDisabled', { cacheDisabled:true });
   await standalone.send('Network.setCacheDisabled', { cacheDisabled:true });
-  const owner = await enter(author, ctx, 'collections-owner@example.test', 'Tác giả bộ sưu tập');
+  const owner = await enter(author, ctx, 'collections-owner@example.test', 'Tác giả tuyển tập');
   const firstHydrateWasm = await wasmTiming(author);
   await author.send('Network.setCacheDisabled', { cacheDisabled:false });
   const { principal: reviewer, staff: adminAccount } =
@@ -884,10 +896,6 @@ export async function collections(author, { args, check, openPage }) {
   await initialRead.finish(true);
   await author.waitFor(buttonExpression('Thử lại'), 'recoverable read error on entering from Bàn viết');
   await captureCollectionRegion(author, 'read-error', '#desk-collections-title');
-  await choose(author, 'Tạo bộ');
-  await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name')",
-    '#985 opening create form hides the header button');
-  await fill(author, '#new-collection-name', 'Tên đang nhập');
   const retryRead = await holdAnswer(author, 'GET', OWN);
   let retryCount = 0;
   const countRetry = event => {
@@ -898,10 +906,13 @@ export async function collections(author, { args, check, openPage }) {
   try {
     await author.eval(`(() => { const retry = ${buttonExpression('Thử lại')}; retry.click(); retry.click(); })()`);
     check(await retryRead.held() === 200, 'the recovery GET reaches the real App');
-    await author.eval("document.querySelector('#new-collection-name').focus()");
+    await choose(author, 'Tạo tuyển tập');
+    await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name')",
+      '#985 opening create form hides the header button');
+    await fill(author, '#new-collection-name', 'Tên đang nhập');
     await retryRead.finish(false, true);
-    await author.waitFor("!document.querySelector('main').innerText.includes('Không tải được bộ sưu tập') && !document.querySelector('main').innerText.includes('Đang tải danh sách')", 'real read recovers while create form stays open');
-    check(await author.eval("!document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')"),
+    await author.waitFor("!document.querySelector('main').innerText.includes('Không tải được tuyển tập') && !document.querySelector('main').innerText.includes('Đang tải danh sách')", 'real read recovers while create form stays open');
+    check(await author.eval("!document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.')"),
       '#985 open create form replaces the empty state');
     check(retryCount === 1 && await author.eval("document.activeElement?.id === 'new-collection-name'"),
       'two retry clicks issue one GET and its completion preserves focus in the form');
@@ -909,8 +920,13 @@ export async function collections(author, { args, check, openPage }) {
     author.cdp.listeners = author.cdp.listeners.filter(item => item !== countRetry);
   }
   check(await author.eval("document.querySelector('#new-collection-name')?.value === 'Tên đang nhập'"), 'read retry retains the expanded form and its value');
+  await author.key('Escape');
+  await author.waitFor("document.querySelector('#collection-discard')?.open", 'Escape protects unfinished text');
+  await choose(author, 'Tiếp tục nhập');
+  await author.waitFor("document.activeElement?.id === 'new-collection-name' && document.activeElement.value === 'Tên đang nhập'", 'discard cancellation restores the name and focus');
   await choose(author, 'Hủy');
-  await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.') && document.activeElement?.id === 'new-collection'",
+  await choose(author, 'Bỏ nội dung');
+  await author.waitFor("document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.') && document.activeElement?.id === 'new-collection'",
     '#985 cancel restores the empty state and returns focus to the header create button');
   check(await author.eval("!!document.querySelector('svg[data-illustration=collections][aria-hidden=true]')"),
     'the empty collection index reuses the decorative stack of books');
@@ -918,7 +934,7 @@ export async function collections(author, { args, check, openPage }) {
   await verifyTitleInk(author, check, 'empty');
   await verifyCreateHeader(author, check);
   await author.key('Enter');
-  await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name') && !document.querySelector('main').innerText.includes('Bạn chưa có bộ sưu tập.')",
+  await author.waitFor("!document.querySelector('#new-collection')?.checkVisibility() && document.querySelector('#new-collection-name') && !document.querySelector('main').innerText.includes('Bạn chưa có tuyển tập.')",
     '#985 keyboard opens the create form, hides the header button and replaces the empty state');
   await verifyTitleInk(author, check, 'creating');
   check(await author.eval("document.activeElement?.id === 'new-collection-name'"), '#984 title checks leave focus in the create form');
@@ -926,15 +942,18 @@ export async function collections(author, { args, check, openPage }) {
     const form = document.querySelector('#new-collection-name')?.form;
     const buttons = form ? [...form.querySelectorAll('button')] : [];
     return buttons.length === 2
-      && buttons[0].classList.contains('vk-ui-button--filled') && buttons[0].innerText.trim() === 'Tạo bộ'
-      && buttons[1].classList.contains('vk-ui-button--text') && buttons[1].innerText.trim() === 'Hủy';
+      && buttons[1].classList.contains('vk-ui-button--filled') && buttons[1].innerText.trim() === 'Tạo'
+      && buttons[1].getAttribute('aria-disabled') === 'true'
+      && form.closest('dialog')?.open && form.querySelector('input').getAttribute('aria-required') === 'true'
+      && form.querySelector('.vk-ui-field__required')?.innerText.trim() === '*'
+      && buttons[0].classList.contains('vk-ui-button--text') && buttons[0].innerText.trim() === 'Hủy';
   })()`), '#985 create form has one Filled submit and one Text cancel button');
   await fill(author, '#new-collection-name', NAME);
   await fill(author, '#new-collection-description', 'Một nhóm tản văn về những buổi mưa ở phố.');
   await captureCollectionRegion(author, 'create', '#new-collection-name');
   await metadataLayouts(author, check, 'new-collection');
   const lost = await holdAnswer(author, 'POST', OWN);
-  await choose(author, 'Tạo bộ');
+  await choose(author, 'Tạo');
   check(await lost.held() === 201, 'the actual App commits the create before the simulated lost response');
   check(await author.eval(`!document.querySelector('#new-collection')?.checkVisibility()
     && ['#new-collection-name', '#new-collection-description'].every(selector => {
@@ -946,9 +965,9 @@ export async function collections(author, { args, check, openPage }) {
   await lost.finish(true);
   await choose(author, 'Thử lại thao tác');
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'private default after idempotent retry');
-  await expectSnackbar(author, 'Đã tạo bộ sưu tập', check);
+  await expectSnackbar(author, 'Đã tạo tuyển tập', check);
   const saved = await accepted(author, OWN);
-  check(saved.items.length === 1 && saved.items[0].name === NAME, 'the real receipt retry leaves one private collection');
+  check(saved.items.length === 1 && saved.items[0].name === NAME && saved.items[0].member_count === 0, 'the real receipt retry leaves one private collection');
   const id = saved.items[0].collection_id;
   const publicApi = '/api/v1/collections/' + id;
   check((await documentAt(base, detailHref(id))).status === 404, 'private SSR detail is missing');
@@ -971,8 +990,14 @@ export async function collections(author, { args, check, openPage }) {
   await verifyEmptyDetail(author, check);
   await author.waitFor("!document.querySelector('.vk-ui-snackbar')", 'the acknowledged create message expires');
   await captureCollectionRegion(author, 'owner-empty-detail', '#edit-collection-heading');
-  await choose(author, 'Về Bộ sưu tập');
+  await choose(author, 'Về Tuyển tập');
   await author.waitFor(`!location.search && document.activeElement?.matches('${ownerRow}')`, 'in-app Back restores the same list row');
+  check(await author.eval(`document.querySelector('${ownerRow} .vk-collections__description')?.textContent === 'Một nhóm tản văn về những buổi mưa ở phố.'`),
+    'description takes precedence over the zero count');
+  await choose(author, 'Tạo tuyển tập');
+  await author.waitFor("document.querySelector('#collection-create')?.matches(':modal') && document.activeElement?.id === 'new-collection-name'", 'existing list is behind the modal');
+  await author.key('Escape');
+  await author.waitFor("!document.querySelector('#collection-create').open && !document.querySelector('#collection-discard').open", 'empty create closes without a discard prompt');
   await verifyTitleInk(author, check, 'with a collection');
   await author.eval('history.forward()');
   await author.waitFor(`location.search === '?bo=${id}' && document.activeElement?.id === 'edit-collection-heading'`,
@@ -1086,8 +1111,8 @@ export async function collections(author, { args, check, openPage }) {
 
     await openAddWorks(author);
     await author.waitFor(`${PICK_ROWS}.length === 3 && ${PICK_ROWS}.every(row =>
-      row.querySelector('.vk-collections__pick-state')?.innerText.trim() === 'Đã trong bộ' && !row.querySelector('button'))`,
-      '#988 members already in the collection show ✓ Đã trong bộ without a button');
+      row.querySelector('.vk-collections__pick-state')?.innerText.trim() === 'Đã có trong tuyển tập' && !row.querySelector('button'))`,
+      '#988 members already in the collection show ✓ Đã có trong tuyển tập without a button');
     const size = await author.eval('({width:innerWidth, height:innerHeight})');
     await author.viewport(390, 844);
     await author.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:1 });
@@ -1140,9 +1165,9 @@ export async function collections(author, { args, check, openPage }) {
   check(await author.eval(`${memberItem(last.id, 'Xuống')}.getAttribute('aria-disabled') === 'true'`), 'last member cannot move down');
   check(await author.eval(`(() => {
     const parts = [...document.querySelectorAll('#collection-menu-${last.id} > *')];
-    return parts.map(el => el.getAttribute('role') + ':' + el.innerText.trim()).join('|') === 'menuitem:Lên|menuitem:Xuống|separator:|menuitem:Bỏ khỏi bộ'
+    return parts.map(el => el.getAttribute('role') + ':' + el.innerText.trim()).join('|') === 'menuitem:Lên|menuitem:Xuống|separator:|menuitem:Bỏ khỏi tuyển tập'
       && parts.at(-1).dataset.tone === 'danger' && getComputedStyle(parts.at(-1)).color !== getComputedStyle(parts[0]).color;
-  })()`), '#989 the member menu lists Lên, Xuống, a separator and an error-toned Bỏ khỏi bộ');
+  })()`), '#989 the member menu lists Lên, Xuống, a separator and an error-toned Bỏ khỏi tuyển tập');
   const ax = await author.send('Accessibility.getFullAXTree');
   check(ax.nodes.some(node => node.role?.value === 'menu' && node.name?.value === 'Thao tác · ' + LAST)
     && ax.nodes.some(node => node.role?.value === 'menuitem' && node.name?.value === 'Lên'),
@@ -1248,7 +1273,7 @@ export async function collections(author, { args, check, openPage }) {
   await choose(author, 'Lên');
   check(await reread.held() === 200, '#989 the stale reorder makes the editor re-read the collection');
   await reread.finish(true);
-  await author.waitFor(`document.querySelector('main').innerText.includes('Chưa tải được bộ sưu tập.')
+  await author.waitFor(`document.querySelector('main').innerText.includes('Chưa tải được tuyển tập.')
     && !document.querySelector('[data-testid=collection-order-notice]')
     && !document.querySelector('[data-testid=collection-write-status] [role=alert]')`, '#989 a failed re-read shows the read failure, not the order notice');
   await choose(author, 'Thử lại');
@@ -1398,7 +1423,7 @@ export async function collections(author, { args, check, openPage }) {
   await guest.click(`${UI_CONTEXT} a[rel=next]`);
   await guest.waitFor(`location.pathname.endsWith(${JSON.stringify(last.id)}) && document.querySelector('${UI_CONTEXT}')?.innerText.includes('Bài 2 / 2')`, 'next skips the private draft');
   check(await guest.eval(`document.querySelector('${UI_CONTEXT} a[rel=prev]')?.getAttribute('href') === ${JSON.stringify(contextHref(first.id,id))}`), 'previous remains in that same context');
-  await assertReader(guest, base + firstHref(first.id), `document.querySelector('#collections-title')?.innerText === 'Bộ sưu tập liên quan'`);
+  await assertReader(guest, base + firstHref(first.id), `document.querySelector('#collections-title')?.innerText === 'Tuyển tập liên quan'`);
   check(await guest.eval(`!document.querySelector('${UI_CONTEXT}')`), 'standalone Reader does not choose a collection');
 
   await standalone.goto(csr + detailHref(id));
@@ -1469,7 +1494,7 @@ export async function collections(author, { args, check, openPage }) {
   await author.send('Page.bringToFront');
   await metadataLayouts(author, check, 'edit-collection');
   await fill(author, '#edit-collection-name', 'Chữ chưa lưu — ỹ ỷ ữ ợ');
-  await choose(author, 'Về Bộ sưu tập');
+  await choose(author, 'Về Tuyển tập');
   await author.waitFor("location.search.startsWith('?bo=') && document.querySelector('#edit-collection-name')?.value === 'Chữ chưa lưu — ỹ ỷ ữ ợ'",
     'Back keeps an unacknowledged metadata edit');
   await choose(author, 'Hủy');
@@ -1522,12 +1547,12 @@ export async function collections(author, { args, check, openPage }) {
   await author.waitFor("document.querySelector('[data-testid=collection-audience]')?.innerText === 'Chỉ mình tôi'", 'author withdrawal confirmed');
   await expectSnackbar(author, 'Đã chuyển về Chỉ mình tôi', check);
   await openMemberActions(author, HIDDEN);
-  await choose(author, 'Bỏ khỏi bộ');
+  await choose(author, 'Bỏ khỏi tuyển tập');
   await author.waitFor(`![...document.querySelectorAll('${MEMBER}')].some(row => row.innerText === ${JSON.stringify(HIDDEN)})`, 'member removal');
   await author.waitFor(`document.activeElement?.id === 'collection-menu-${last.id}-trigger'`, '#989 removal moves focus to the ⋮ of the row now in its place');
-  await expectSnackbar(author, 'Đã bỏ khỏi bộ', check);
+  await expectSnackbar(author, 'Đã bỏ khỏi tuyển tập', check);
   await verifyDelete(author, { id, check });
-  await expectSnackbar(author, 'Đã xóa bộ sưu tập', check);
+  await expectSnackbar(author, 'Đã xóa tuyển tập', check);
   check((await request(author, OWN + '/' + id)).status === 404 && (await request(author, '/api/v1/drafts/' + hidden.id)).status === 200
     && (await request(guest, '/api/v1/works/' + first.id + '/publication')).status === 200, 'deleting a collection preserves its WorkIds and publication independently');
   await checkOwnerTitleBatch(author, { base, owner, work:hidden, check });

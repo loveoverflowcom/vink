@@ -527,14 +527,14 @@ fn action_menu(options: bool) -> AnyView {
                 "Chuyển về Chỉ mình tôi",
             ),
             MenuItem::new("reload", "Tải lại trạng thái", "Tải lại trạng thái"),
-            MenuItem::new("delete", "Xóa bộ sưu tập…", "Xóa bộ sưu tập")
+            MenuItem::new("delete", "Xóa tuyển tập…", "Xóa tuyển tập")
                 .danger()
                 .separated(),
         ];
         return view! {
             <Stack direction=Direction::Row gap=Space::S3 align=Align::Center>
                 <Text>"Những ngã rẽ có mưa"</Text>
-                <Menu id="menu-options" label="Tùy chọn bộ sưu tập" items on_select=select />
+                <Menu id="menu-options" label="Tùy chọn tuyển tập" items on_select=select />
             </Stack>
         }
         .into_any();
@@ -1203,7 +1203,7 @@ fn identity_avatar(scenario: &str) -> AnyView {
         }
         .into_any(),
         "collection" => view! {
-            {note("Bộ sưu tập dùng hình bán vuông, chữ từ tên, tông từ ID. Đổi tên không đổi màu; tên không sinh được chữ thì hiện bookmark; thiếu ID thì tông trung tính.")}
+            {note("Tuyển tập dùng hình bán vuông, chữ từ tên, tông từ ID. Đổi tên không đổi màu; tên không sinh được chữ thì hiện bookmark; thiếu ID thì tông trung tính.")}
             <Stack direction=Direction::Row gap=Space::S6 wrap=true align=Align::Center attr:data-testid="avatar-collections">
                 <figure class="vkp-figure" data-case="list"><Avatar name="Những ngã rẽ có mưa" identity_key="col-001" size=AvatarSize::List kind=AvatarKind::Collection /><figcaption>"Hàng · 36"</figcaption></figure>
                 <figure class="vkp-figure" data-case="header"><Avatar name="Những ngã rẽ có mưa" identity_key="col-001" size=AvatarSize::Medium kind=AvatarKind::Collection /><figcaption>"Đầu trang · 40"</figcaption></figure>

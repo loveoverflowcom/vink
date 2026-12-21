@@ -133,7 +133,7 @@ thường trực, giữ `#retry-drafts`, `#reconcile-drafts`, `#restart-drafts` 
 `#first-draft-page` từ phần sau. Ở nhánh phục hồi, bảo đảm focus tới đích còn điều khiển được và
 có tên.
 
-**Tìm trong kho riêng (hướng B, thay dock #531).** Header chỉ giữ H1, khóa và “Bộ sưu tập”; không có
+**Tìm trong kho riêng (hướng B, thay dock #531).** Header chỉ giữ H1, khóa và “Tuyển tập”; không có
 nút mở hay đóng ô tìm. `#draft-search` là công cụ đầu của `#draft-tools`, đứng trước
 [Trạng thái và Sắp xếp](../domains/writing/desk-pagination-design.md), dưới thanh gợi mở. Ô giãn chiếm phần còn lại
 của hàng (cơ sở 12rem, tối đa 216 px cho phần cơ sở). Ở 834 và 1440 px, ba công cụ mặc định cùng hàng.
@@ -156,7 +156,7 @@ Focus vẽ viền 2 px quanh cả pill (shell dùng chung của SearchField), vi
 vẫn chưa có quyết định. [HOW Bàn viết](../domains/writing/writing-desk-design.md) · [Lý do và đánh đổi](application-layout-rationale.md).
 
 **Bố cục header khi có bản thảo · [#522](https://github.com/loveoverflowcom/vink/issues/522).**
-H1 và ổ khóa ở đầu, “Bộ sưu tập” ở mép cuối. Hàng tạo bản thảo nằm trong danh sách.
+H1 và ổ khóa ở đầu, “Tuyển tập” ở mép cuối. Hàng tạo bản thảo nằm trong danh sách.
 Ở 100%, các control cùng hàng cách nhau 8 CSS px; tâm và chiều cao lệch tối đa 1 CSS px.
 Select giữ giá trị hiện tại (“Mặc định” hoặc “Markdown”) và nhãn native “Định dạng bản thảo”
 trong cây trợ năng. Theo CHOICE-02 A của [#1010](https://github.com/loveoverflowcom/vink/issues/1010),

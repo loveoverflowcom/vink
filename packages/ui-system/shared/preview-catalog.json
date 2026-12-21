@@ -341,7 +341,7 @@
         },
         {
           "id": "options",
-          "label": "Tùy chọn bộ sưu tập"
+          "label": "Tùy chọn tuyển tập"
         }
       ],
       "status": {
@@ -349,7 +349,7 @@
         "cmp": "unsupported"
       },
       "unsupported": {
-        "cmp": "Menu neo phục vụ Bộ sưu tập R4 trên Product Web (#981). CMP chưa có component tương ứng."
+        "cmp": "Menu neo phục vụ Tuyển tập R4 trên Product Web (#981). CMP chưa có component tương ứng."
       }
     },
     {
@@ -715,7 +715,7 @@
         },
         {
           "id": "collection",
-          "label": "Bộ sưu tập: hình bán vuông"
+          "label": "Tuyển tập: hình bán vuông"
         }
       ],
       "status": {

@@ -93,7 +93,7 @@ Manifest CSR split theo đuôi tệp dưới `pkg`. Mỗi hàng ghi tổng byte 
 | WASM | 22 tệp · 9.688.957 / 2.786.725 / 2.080.477 · `3b0ebc18093591db` | 21 tệp · 9.766.792 / 2.808.131 / 2.093.363 · `4e1e9356ba0c0910` |
 | JS | 6 tệp · 512.250 / 150.486 / 126.956 · `d066c2746cc2bc62` | 6 tệp · 513.965 / 150.702 / 127.118 · `de97e573f0ff8e94` |
 
-CDP `transport` của cả hai bản đạt `MEASURED`. 10 lượt cold mỗi bản có 10 document, 150 bundle và 10 session. 10 lượt warm có 20 request Thấm, 10 bộ sưu tập, 10 thảo luận, 1 Reader. Trở lại danh sách thêm 10 catalog. Không lỗi, không request Analytics. p95 cold wall A/B là 128,97/129,14 ms, warm từ nhấn tới bài là 37,2/43,7 ms. Với n=10, p95 là max. SQL của A và B trùng từng mẫu, Reader `10,11,11,10,10,10`, tìm `12,12,12,11,11,11`, lưu `14,14,14,14,14,14`.
+CDP `transport` của cả hai bản đạt `MEASURED`. 10 lượt cold mỗi bản có 10 document, 150 bundle và 10 session. 10 lượt warm có 20 request Thấm, 10 tuyển tập, 10 thảo luận, 1 Reader. Trở lại danh sách thêm 10 catalog. Không lỗi, không request Analytics. p95 cold wall A/B là 128,97/129,14 ms, warm từ nhấn tới bài là 37,2/43,7 ms. Với n=10, p95 là max. SQL của A và B trùng từng mẫu, Reader `10,11,11,10,10,10`, tìm `12,12,12,11,11,11`, lưu `14,14,14,14,14,14`.
 
 Tải gồm 1.000 bài, 90.000 hàng ngày, 4 luồng Reader, tìm trang đầu, lưu nháp CAS và Admin. Mỗi lượt có 100 lần gọi liên tiếp mỗi luồng. Bảng lấy trung vị 3 lượt của p50/p95/p99 nearest-rank (ms) và thông lượng gộp, 0 lỗi HTTP trên 9.600 lần gọi. A chưa có job, dùng Admin trạng thái hệ thống trong cả 4 đợt. B tắt job và B đối chứng dùng cùng API đó, hai đợt còn lại đọc overview 7 ngày. Mỗi lượt khởi động lại Worker, bù tồn đọng bằng cách làm trống rollup lượt xem trước khi chạy.
 

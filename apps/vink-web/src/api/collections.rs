@@ -174,7 +174,7 @@ mod owner {
     pub(crate) async fn list(
         principal: &str,
         cursor: Option<&str>,
-    ) -> Result<Page<Summary>, ApiError> {
+    ) -> Result<Page<OwnerListing>, ApiError> {
         get(
             &operations::PRODUCT_COLLECTIONS_OWNER_LIST,
             &page_path(OWNER.into(), cursor),

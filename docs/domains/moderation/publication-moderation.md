@@ -285,7 +285,7 @@ Bốn trường hợp phải tách (PUB-05, đã chốt; B đổi ngày 11/11/20
 | C | Dữ liệu `removed` có sẵn (lệnh admin gỡ cả bài bị bỏ từ 30/11/2026) | Không tìm thấy | Không | Không |
 | D | Chưa từng công khai | Không tìm thấy | Không | Không |
 
-- “Listing” gồm Khám phá, tìm kiếm, lọc theo chủ đề (hashtag trước 01/12/2026), Đề xuất, Top 100, bài liên quan và bộ sưu tập.
+- “Listing” gồm Khám phá, tìm kiếm, lọc theo chủ đề (hashtag trước 01/12/2026), Đề xuất, Top 100, bài liên quan và tuyển tập.
 - “Preview” là mọi thứ **hệ thống** sinh từ nội dung bài: snippet, trích dẫn, thẻ chia sẻ, chữ
   trong thông báo. Chúng không được là đường đọc lại bài. Chữ người khác tự viết hay sao chép vào
   bình luận là nội dung của bình luận đó, theo vòng đời riêng; không hứa thu hồi mọi bản sao và

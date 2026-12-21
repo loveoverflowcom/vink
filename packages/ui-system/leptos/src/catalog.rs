@@ -274,7 +274,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
             },
             Scenario {
                 id: "options",
-                label: "Tùy chọn bộ sưu tập",
+                label: "Tùy chọn tuyển tập",
             },
         ],
         leptos: "implemented-unverified",
@@ -616,7 +616,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
             },
             Scenario {
                 id: "collection",
-                label: "Bộ sưu tập: hình bán vuông",
+                label: "Tuyển tập: hình bán vuông",
             },
         ],
         leptos: "implemented-unverified",

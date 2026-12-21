@@ -46,7 +46,7 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
 
 - Định danh luôn là ID bất biến; slug chỉ là phần mô tả giúp URL dễ đọc và ổn định khi đổi tên:
   - Tác phẩm: `/w/:id/:slug` (chọn thay cho `/p` và `/@:handle/:slug-:id`).
-  - Bộ sưu tập công khai: `/collections/:id/:slug` (chọn thay cho `/c` và dạng chỉ có slug).
+  - Tuyển tập công khai: `/collections/:id/:slug` (chọn thay cho `/c` và dạng chỉ có slug).
   - Thẻ công khai: `/tags/:tagId/:slug` (chọn thay cho `/t`; giữ khóa Unicode `TagSlug` của
     `TAG-FR-03`/`TAG-FR-05`, tách riêng lớp URL hiển thị ASCII để phân biệt các thẻ như “ma” và “má”).
 - Thuật toán tạo slug ASCII từ metadata đang được phép công khai:
@@ -108,8 +108,8 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 - Tiếp nhận song song cả tên mới và tên cũ trên Web ngay từ PR 1:
   - `comment` và `nhan-xet` (mở đúng nhận xét trên Reader, kèm `#comment-…`).
   - `endorsement-revision` và `ban-tham` (mở vùng Thấm trên Reader, kèm `#work-endorsement`).
-  - `collection` và `bo-suu-tap` (ngữ cảnh bộ sưu tập trên Reader).
-  - `collection-cursor` và `trang-bo-suu-tap` (phân trang bộ sưu tập).
+  - `collection` và `bo-suu-tap` (ngữ cảnh tuyển tập trên Reader).
+  - `collection-cursor` và `trang-bo-suu-tap` (phân trang tuyển tập).
   - `search=authors` và `mode=authors` (tìm tác giả trên Khám phá).
 - Giữ `q`, `tag` (lặp đúng giới hạn), `cursor`, `search`, `mode`, `from_tag`, `review`, `revision`,
   `decision` đúng route.

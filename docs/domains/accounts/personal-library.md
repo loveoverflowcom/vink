@@ -47,14 +47,14 @@ Screen #author — /@handle
   Region #profile — ảnh, bút danh, địa chỉ, giới thiệu, số liệu theo quyền
     Link #edit-own — bút và Chỉnh hồ sơ, chỉ dành cho chủ
   Region #works — Tác phẩm công khai
-  Region #collections — Bộ sưu tập công khai
+  Region #collections — Tuyển tập công khai
 ```
 
 - **Nhận diện.** Giữ [quy tắc R5](account-profile-design.md) về ảnh, bút danh và thiết lập
   địa chỉ. Chưa có địa chỉ vẫn chỉnh được hồ sơ và dùng cả hai mục riêng. Chỉ ẩn Xem hồ sơ
   và địa chỉ chưa xác nhận. Lỗi đọc địa chỉ cho thử lại tại chỗ. Hồ sơ giữ avatar thật,
   số theo dõi và Ấn khi được phép. Chỉ đánh dấu Tài khoản trên hồ sơ khi đã xác nhận đúng chủ.
-  Đặt biểu tượng quyền xem cạnh nhãn Đang theo dõi. Hai mục Tác phẩm và Bộ sưu tập
+  Đặt biểu tượng quyền xem cạnh nhãn Đang theo dõi. Hai mục Tác phẩm và Tuyển tập
   khi rỗng dùng minh hoạ trang viết và chồng sách. Bỏ cả thanh chọn nếu chỉ còn Tác phẩm.
 - **Bố cục.** Trên màn rộng, đặt Chỉnh hồ sơ và Cài đặt bên phải thông tin cá nhân.
   Đọc gần đây xem trước tối đa 15 trong 16 bài, chia trang 2 thẻ khi vùng hẹp hơn 39 rem

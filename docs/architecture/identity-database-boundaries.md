@@ -12,7 +12,7 @@
 ## Ranh giới sở hữu hiện hành
 
 1. **Một instance, ba database theo owner:** khớp [provision.sh](../../services/postgres/provision.sh) và [provision.env.example](../../services/postgres/provision.env.example):
-   - `vink` — database nghiệp vụ của `vink-app` (tác phẩm, bản thảo, kiểm duyệt, thảo luận, bộ sưu tập, `principal_bindings`, khám phá).
+   - `vink` — database nghiệp vụ của `vink-app` (tác phẩm, bản thảo, kiểm duyệt, thảo luận, tuyển tập, `principal_bindings`, khám phá).
    - `vink_identity` — database của `vink-identity` (tài khoản, email xác minh, mật khẩu, challenge, phiên, mail outbox).
    - `vink_notifications` — database của `vink-notifications` (receipt, nhóm inbox, dấu Thấm/Ưng, Web Push intents/subscriptions).
    Không cấp quyền chéo, không foreign key xuyên database, không `dblink`/`postgres_fdw`, không dùng chung database, cookie hay session với Cantos/VOT.

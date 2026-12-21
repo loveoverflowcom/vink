@@ -29,7 +29,7 @@ Product V1 xét bổ nhiệm Moderator toàn Vink theo ADM-01@r3. Xem [current v
   commit. Lệnh của Moderator khóa bổ nhiệm, kiểm hạn và tự né ở đúng tác phẩm hoặc
   nhận xét. Quyền Product của cùng principal không dùng được ca họ đã giữ bằng ghế Admin.
   Grant vẫn có thể tồn tại song song với ghế. Thu hồi phiên ở Identity có hiệu lực tại lần
-  xác minh sau, gồm phép xác minh lại trước commit của metadata bộ sưu tập.
+  xác minh sau, gồm phép xác minh lại trước commit của metadata tuyển tập.
 - **Đường cũ** của thao tác chỉ dành cho Staff trả `404` khi gửi method và Origin Product
   hợp lệ. Đường cộng đồng giữ URL cũ và kiểm grant. `/kiem-duyet` đã retire theo #555.
   Không có redirect hoặc alias sang Staff. Khi chưa đặt `VINK_STAFF_ORIGIN`, Staff không mount.
