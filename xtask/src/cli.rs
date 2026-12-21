@@ -23,7 +23,7 @@ pub const HELP: &str = "Scoped workflows (PostgreSQL is attached, never started)
   doctor <scoped command above>         check only that command's prerequisites
 
 Rust owners: app, identity, store, xtask, web, notifications, ui, patterns, intl, expressions, markdown,
-  preview, web-auth, read-lifecycle, public-url, admin, work-views (alias: work-view-policy). verify unit --test runs one integration target (not postgres).
+  preview, web-auth, read-lifecycle, public-url, admin, media, work-views (alias: work-view-policy). verify unit --test runs one integration target (not postgres).
 API domains: all, auth, staff, publication, moderation, reports, discussion, drafts, endorsement, discovery,
   notifications, collections, social.
 API live scenarios: all, identity-rpc, staff-session, password-cutover, notifications-gateway.
@@ -461,6 +461,12 @@ mod tests {
                 &[Tool::Rust],
                 &[],
                 "-p vink-work-view-policy --lib --",
+            ),
+            (
+                &["verify", "unit", "media"],
+                &[Tool::Rust],
+                &[],
+                "-p vink-media --lib --",
             ),
             (
                 &["verify", "postgres", "store", "--filter", "fresh_database"],

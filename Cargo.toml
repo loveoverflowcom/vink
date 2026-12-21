@@ -19,6 +19,7 @@ members = [
     "services/vink-app/runtime",
     "services/vink-worker",
     "services/vink-identity",
+    "services/vink-media",
     "services/vink-notifications",
     "xtask",
 ]

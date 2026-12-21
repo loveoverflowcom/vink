@@ -26,6 +26,16 @@ fn select(paths: &[&str]) -> (rules::Selection, Vec<String>) {
 }
 
 #[test]
+fn media_selects_repository_checks_and_its_own_unit_tests() {
+    let (selection, commands) = select(&["services/vink-media/src/local_fs.rs"]);
+    assert!(selection.fallback.is_empty());
+    for expected in ["verify unit media", "verify static repo"] {
+        assert!(commands.iter().any(|c| c == expected), "{commands:?}");
+    }
+    assert!(!commands.iter().any(|c| c == "verify unit app"));
+}
+
+#[test]
 fn canonical_url_checks_cover_both_hosts_and_the_public_builder() {
     for (path, expected) in [
         (

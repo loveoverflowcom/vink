@@ -1450,6 +1450,11 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
             "headless auth dependency boundary",
             path,
         ),
+        U::Media => sel.add(
+            "verify static repo",
+            "media crate dependency and domain boundaries",
+            path,
+        ),
         U::ReadLifecycle => {
             sel.add(
                 "verify static repo",

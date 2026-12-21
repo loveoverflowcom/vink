@@ -421,7 +421,7 @@ fn hygiene_problems(files: &[(String, u64)]) -> Vec<String> {
 
 /// Layer rules from AGENTS.md, checked by imports.
 fn boundaries(root: &Path, problems: &mut Vec<String>) {
-    let rules: [(&str, &[&str]); 2] = [
+    let rules: [(&str, &[&str]); 3] = [
         (
             "services/vink-app/src/domain",
             &[
@@ -448,6 +448,23 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
                 "prost",
                 "crate::http",
                 "crate::persistence",
+            ],
+        ),
+        (
+            "services/vink-media/src/domain",
+            &[
+                "axum",
+                "sqlx",
+                "leptos",
+                "tower",
+                "tokio",
+                "vink_app",
+                "vink_web",
+                "prost",
+                "std::fs",
+                "std::path",
+                "crate::local_fs",
+                "crate::memory",
             ],
         ),
     ];
@@ -483,6 +500,7 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
                     "vink-app",
                     "vink-web",
                     "vink-identity",
+                    "vink-media",
                     "vink-notifications",
                     "axum",
                     "leptos",
@@ -563,6 +581,7 @@ fn check_frontend_manifests(root: &Path, problems: &mut Vec<String>) {
         for forbidden in [
             "vink-app",
             "vink-identity",
+            "vink-media",
             "vink-notifications",
             "sqlx",
             "tokio-postgres",
@@ -588,10 +607,11 @@ fn check_frontend_manifests(root: &Path, problems: &mut Vec<String>) {
 /// transport, router or database, read no browser storage and fetch nothing; its Kotlin common
 /// source uses no JVM, Android or Apple platform API, so every target compiles the same code.
 fn ui_system(root: &Path, problems: &mut Vec<String>) {
-    const FORBIDDEN_CRATES: [&str; 10] = [
+    const FORBIDDEN_CRATES: [&str; 11] = [
         "vink-app",
         "vink-web",
         "vink-identity",
+        "vink-media",
         "vink-store-postgres",
         "axum",
         "sqlx",

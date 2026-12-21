@@ -83,3 +83,10 @@ title = "Gói phiên Web không phụ thuộc giao diện, sản phẩm hay dị
 rationale = "vink-web-auth là cơ chế phiên headless dùng chung cho Product và surface sau này (#733). Leptos, renderer và runtime máy chủ bị chặn thêm trên đồ thị đã resolve, kể cả cạnh optional, bởi verify static repo."
 package = "vink-web-auth"
 forbidden_dependencies = ["vink-web", "vink-ui", "vink-patterns", "vink-app", "vink-identity", "vink-notifications"]
+
+[[dependency_boundary]]
+id = "ARCH-MEDIA-DEPENDENCIES"
+title = "Thư viện media nội bộ độc lập với App, cơ sở dữ liệu, HTTP và giao diện"
+rationale = "services/vink-media sở hữu khóa đối tượng bất biến và kho lưu tệp nội bộ (#1213, WR-08). Crate không phụ thuộc ngược vào App, dịch vụ khác hay tầng Web; SQLx, Axum, Leptos và Tokio bị chặn thêm trên đồ thị đã resolve bởi verify static repo."
+package = "vink-media"
+forbidden_dependencies = ["vink-app", "vink-app-core", "vink-app-runtime", "vink-worker", "vink-identity", "vink-notifications", "vink-web", "vink-admin-web", "vink-ui", "vink-patterns", "vink-store-postgres"]
