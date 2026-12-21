@@ -31,7 +31,6 @@ pub mod publication_state;
 pub mod read_cache;
 pub mod read_events;
 pub mod read_lifecycle;
-#[cfg(any(feature = "csr", test))]
 mod reading_language;
 pub mod routes;
 pub mod saved_state;

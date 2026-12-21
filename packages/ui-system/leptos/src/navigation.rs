@@ -326,6 +326,7 @@ pub fn NavItem(
     #[prop(optional, into)] leading: Option<ViewFn>,
     #[prop(optional)] active_icon: Option<IconName>,
     #[prop(optional, into)] accessible_label: Option<Signal<String>>,
+    #[prop(optional, into)] label_lang: Option<Signal<&'static str>>,
     #[prop(optional, into)] badge: Option<ViewFn>,
 ) -> impl IntoView {
     let NavDestination {
@@ -348,6 +349,7 @@ pub fn NavItem(
             href=href
             data-destination=key
             aria-label=name
+            lang=move || label_lang.map(|lang| lang.get())
             aria-current=move || active.get().then_some("page")
             on:click=move |event: leptos::ev::MouseEvent| {
                 if let Some(navigate) = on_navigate
@@ -443,14 +445,46 @@ pub fn NavUtility(
 fn items(
     destinations: Vec<(NavDestination, Signal<bool>)>,
     on_navigate: Option<Callback<String>>,
+    item_label: Option<Callback<String, String>>,
+    item_lang: Option<Callback<String, Option<&'static str>>>,
 ) -> AnyView {
     destinations
         .into_iter()
-        .map(|(destination, active)| match on_navigate {
-            Some(navigate) => {
-                view! { <NavItem destination active on_navigate=navigate /> }.into_any()
+        .map(|(destination, active)| {
+            let key = destination.key.clone();
+            let visible_label = item_label.map(|label| {
+                let key = key.clone();
+                Signal::derive(move || label.run(key.clone()))
+            });
+            let accessible_label = visible_label;
+            let label_lang = item_lang.map(|lang| {
+                let key = key.clone();
+                Signal::derive(move || lang.run(key.clone()).unwrap_or("vi"))
+            });
+            match (on_navigate, visible_label, accessible_label, label_lang) {
+                (Some(navigate), Some(visible), Some(accessible), Some(lang)) => view! {
+                    <NavItem destination active on_navigate=navigate visible_label=visible accessible_label=accessible label_lang=lang />
+                }.into_any(),
+                (Some(navigate), Some(visible), Some(accessible), None) => view! {
+                    <NavItem destination active on_navigate=navigate visible_label=visible accessible_label=accessible />
+                }.into_any(),
+                (Some(navigate), _, _, Some(lang)) => view! {
+                    <NavItem destination active on_navigate=navigate label_lang=lang />
+                }.into_any(),
+                (Some(navigate), _, _, None) => {
+                    view! { <NavItem destination active on_navigate=navigate /> }.into_any()
+                }
+                (None, Some(visible), Some(accessible), Some(lang)) => view! {
+                    <NavItem destination active visible_label=visible accessible_label=accessible label_lang=lang />
+                }.into_any(),
+                (None, Some(visible), Some(accessible), None) => view! {
+                    <NavItem destination active visible_label=visible accessible_label=accessible />
+                }.into_any(),
+                (None, _, _, Some(lang)) => view! {
+                    <NavItem destination active label_lang=lang />
+                }.into_any(),
+                (None, _, _, None) => view! { <NavItem destination active /> }.into_any(),
             }
-            None => view! { <NavItem destination active /> }.into_any(),
         })
         .collect_view()
         .into_any()
@@ -463,7 +497,8 @@ fn items(
 pub fn NavigationRail(
     #[prop(into)] id: String,
     #[prop(into)] label: String,
-    #[prop(into)] nav_label: String,
+    #[prop(into)] nav_label: TextProp,
+    #[prop(optional, into)] nav_lang: Option<Signal<&'static str>>,
     /// The rail as shown now (the host resolves [`NavLayout`]).
     #[prop(into)]
     expanded: Signal<bool>,
@@ -474,6 +509,8 @@ pub fn NavigationRail(
     modal_controls: Option<Signal<Option<&'static str>>>,
     on_toggle: Callback<()>,
     destinations: Vec<(NavDestination, Signal<bool>)>,
+    #[prop(optional)] item_label: Option<Callback<String, String>>,
+    #[prop(optional)] item_lang: Option<Callback<String, Option<&'static str>>>,
     #[prop(optional)] on_navigate: Option<Callback<String>>,
     #[prop(optional, into)] brand: Option<ViewFn>,
     #[prop(optional, into)] account: ViewFn,
@@ -515,7 +552,7 @@ pub fn NavigationRail(
         });
     }
 
-    let primary = items(destinations, on_navigate);
+    let primary = items(destinations, on_navigate, item_label, item_lang);
     let controls = id.clone();
 
     view! {
@@ -545,7 +582,7 @@ pub fn NavigationRail(
                 <span class="vk-ui-rail-expand"><Icon name=IconName::Menu size=IconSize::Small /></span>
                 <span class="vk-ui-rail-collapse"><Icon name=IconName::MenuOpen size=IconSize::Small /></span>
             </button>
-            <nav id=primary_id class="vk-ui-rail__primary" aria-label=nav_label>
+            <nav id=primary_id class="vk-ui-rail__primary" aria-label=move || nav_label.get() lang=move || nav_lang.map(|lang| lang.get())>
                 {primary}
                 {utility.map(|utility| utility.run())}
             </nav>
@@ -582,13 +619,15 @@ pub fn BottomNavigation(
     #[prop(into)] id: String,
     #[prop(into)] label: String,
     destinations: Vec<(NavDestination, Signal<bool>)>,
+    #[prop(optional)] item_label: Option<Callback<String, String>>,
+    #[prop(optional)] item_lang: Option<Callback<String, Option<&'static str>>>,
     #[prop(optional)] on_navigate: Option<Callback<String>>,
     #[prop(optional, into)] trailing: ViewFn,
 ) -> impl IntoView {
     let bar = NodeRef::<html::Nav>::new();
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| observe_height(bar));
-    let entries = items(destinations, on_navigate);
+    let entries = items(destinations, on_navigate, item_label, item_lang);
     view! {
         <nav id=id class="vk-ui-bottom-nav" aria-label=label node_ref=bar>
             {entries}
@@ -650,7 +689,8 @@ pub fn TopBar(
 pub fn AdaptiveScaffold(
     #[prop(optional, into)] id: Option<String>,
     #[prop(into)] main_id: String,
-    #[prop(into)] skip_label: String,
+    #[prop(into)] skip_label: TextProp,
+    #[prop(optional, into)] skip_lang: Option<Signal<&'static str>>,
     #[prop(optional, into)] fixed: Option<Signal<NavLayout>>,
     #[prop(optional, into)] context: Signal<NavContext>,
     #[prop(optional, into)] rail: ViewFn,
@@ -687,7 +727,7 @@ pub fn AdaptiveScaffold(
             data-compact-rail=move || context.get().compact_rail.then_some("")
             data-hide-bar=move || context.get().hide_bar.then_some("")
         >
-            <a class="vk-ui-skip-link" href=skip on:click=skip_click>{skip_label}</a>
+            <a class="vk-ui-skip-link" href=skip lang=move || skip_lang.map(|lang| lang.get()) on:click=skip_click>{move || skip_label.get()}</a>
             {rail.run()}
             <div class="vk-ui-scaffold__content">
                 {top_bar.run()}

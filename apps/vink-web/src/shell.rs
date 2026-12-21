@@ -27,6 +27,7 @@ use vink_ui::{
 use crate::appearance::{AccountAvatar, Appearance, rail_bootstrap};
 use crate::navigation::use_navigation_guard;
 use crate::notifications::{BELL, INBOX_PATH, InboxPopover, Notifications, POPOVER, RailBell};
+use crate::reading_language::{self, CopyKey};
 use crate::routes::{DESK_PATH, ME_PATH};
 
 // Giao diện lives only under Settings (`/settings`); the rail carries no appearance utility (#413).
@@ -296,18 +297,34 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
         }
     });
 
+    let ui_lang = Signal::derive(reading_language::current_code);
+    let skip_label = TextProp::from(move || reading_language::copy(CopyKey::NavSkip).to_owned());
+    let nav_label = TextProp::from(move || reading_language::copy(CopyKey::NavMain).to_owned());
+    let item_label = Callback::new(move |key: String| match key.as_str() {
+        "explore" => reading_language::copy(CopyKey::NavExplore).to_owned(),
+        "desk" => "Bàn viết".to_owned(),
+        "notifications" => "Thông báo".to_owned(),
+        _ => "Tài khoản".to_owned(),
+    });
+    let item_lang = Callback::new(move |key: String| match key.as_str() {
+        "explore" => Some(reading_language::current_code()),
+        _ => Some("vi"),
+    });
+
     view! {
         <AdaptiveScaffold
             id="shell"
             main_id="noi-dung"
-            skip_label="Bỏ qua tới nội dung"
+            skip_label=skip_label
+            skip_lang=ui_lang
             context=context
             rail=move || view! {
                 <div class="contents" data-nosnippet="">
                     <NavigationRail
                         id="navigation"
                         label="Không gian Vink"
-                        nav_label="Điều hướng chính"
+                        nav_label=nav_label.clone()
+                        nav_lang=ui_lang
                         expanded=Signal::derive(move || match window_class.get() {
                             WindowClass::Medium => rail_open.get(),
                             _ => layout.get().rail_expanded(),
@@ -317,6 +334,8 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         collapse_label="Thu gọn điều hướng"
                         on_toggle=toggle
                         destinations=primary(false)
+                        item_label=item_label
+                        item_lang=item_lang
                         utility=move || view! { <RailBell current=notifications_active.into() open=popover_open.into()
                             page_only on_open=open_notifications /> }
                         account=move || view! {
@@ -333,6 +352,8 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         id="bottom-navigation"
                         label="Điều hướng mobile"
                         destinations=primary(false)
+                        item_label=item_label
+                        item_lang=item_lang
                         trailing=move || view! {
                             <Show when=move || notifications.available()>
                                 <NavItem destination=Destination::Notifications.nav() active=notifications_active
@@ -358,12 +379,15 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
                         <NavigationRail
                             id="navigation-expanded"
                             label="Không gian Vink"
-                            nav_label="Điều hướng chính"
+                            nav_label=nav_label.clone()
+                            nav_lang=ui_lang
                             expanded=Signal::stored(true)
                             expand_label="Mở rộng điều hướng"
                             collapse_label="Thu gọn điều hướng"
                             on_toggle=Callback::new(move |()| { close_rail(CloseReason::Dismiss); })
                             destinations=primary(true)
+                            item_label=item_label
+                            item_lang=item_lang
                             account=move || view! {
                                 {language_trigger("language-expanded")}
                                 <AccountLink guest=guest.into()
@@ -421,16 +445,31 @@ fn account_name() -> Memo<Option<String>> {
 
 #[component]
 fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
-    let (label, icon) = if crate::api::sign_in_open() {
+    let sign_in_open = crate::api::sign_in_open();
+    let (label, icon) = if sign_in_open {
         ("Đăng nhập", IconName::Key)
     } else {
         ("Tài khoản", IconName::Person)
     };
     move || {
         if guest.get() {
+            let visible = Signal::derive(move || {
+                if sign_in_open {
+                    reading_language::copy(CopyKey::NavSignIn).to_owned()
+                } else {
+                    label.to_owned()
+                }
+            });
+            let lang = Signal::derive(move || {
+                if sign_in_open {
+                    reading_language::current_code()
+                } else {
+                    "vi"
+                }
+            });
             view! {
                 <NavItem destination=NavDestination::new(Destination::Me.key(), label, icon, ME_PATH)
-                    active=current accessible_label=Signal::stored(label.to_owned()) />
+                    active=current visible_label=visible accessible_label=visible label_lang=lang />
             }
             .into_any()
         } else {

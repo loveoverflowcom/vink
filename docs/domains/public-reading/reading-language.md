@@ -16,8 +16,9 @@ khóa và bộ tình huống. Web và CMP chịu trách nhiệm trình bày, lư
 - Sản phẩm giữ tiếng Việt. Phải có phê duyệt, cờ bật, đủ khóa vi/en và kiểm câu chữ,
   trợ năng, lỗi trên từng nền tảng trước khi thử với người dùng. Thiếu điều kiện thì
   ẩn bộ chọn, dùng vi, bỏ qua kho kể cả khi đã lưu en. Không xóa lựa chọn.
-- Riêng bản kiểm chứng CSR `verify web --scenario standalone` có đủ hai tiếng cho **bộ chọn**.
-  [#1162](https://github.com/loveoverflowcom/vink/issues/1162) phụ trách câu chữ Reader Web.
+- Riêng bản kiểm chứng CSR `verify web --scenario standalone` có đủ hai tiếng cho **bộ chọn**,
+  điều hướng của hành trình và câu chữ Reader Web ([#1162](https://github.com/loveoverflowcom/vink/issues/1162),
+  dùng CHOICE-01 phương án A: enum `CopyKey` và `match` đầy đủ trong `apps/vink-web/src/reading_language.rs`).
   [#1163](https://github.com/loveoverflowcom/vink/issues/1163) phụ trách CMP.
   HTML tĩnh, SSR và hydrate vẫn là vi. Gắn `lang` cho đúng vùng đã dịch và tên từng tiếng.
   Giữ ngôn ngữ tác phẩm, tiêu đề, tên tác giả, đoạn, khổ thơ và văn bản gõ dở.

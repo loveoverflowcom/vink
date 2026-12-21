@@ -13,6 +13,112 @@ impl Language {
         }
     }
 
+    #[cfg(any(feature = "csr", test))]
+    pub(crate) fn name(self) -> &'static str {
+        self.text("Tiếng Việt", "English")
+    }
+
+    pub(crate) fn text(self, vi: &'static str, en: &'static str) -> &'static str {
+        match self {
+            Self::Vi => vi,
+            Self::En => en,
+        }
+    }
+
+    /// Exhaustive Web pilot catalog (CHOICE-01 Option A): missing a translation fails to compile.
+    pub(crate) fn copy(self, key: CopyKey) -> &'static str {
+        match (self, key) {
+            (_, CopyKey::PickerSettings) => "Ngôn ngữ đọc",
+            (Self::Vi, CopyKey::PickerTitle) => "Ngôn ngữ",
+            (Self::En, CopyKey::PickerTitle) => "Language",
+            (Self::Vi, CopyKey::PickerClose) => "Đóng",
+            (Self::En, CopyKey::PickerClose) => "Close",
+            (Self::Vi, CopyKey::PickerAuto) => "Tự động",
+            (Self::En, CopyKey::PickerAuto) => "Automatic",
+            (_, CopyKey::PickerVi) => "Tiếng Việt",
+            (_, CopyKey::PickerEn) => "English",
+            (Self::Vi, CopyKey::PickerScope) => {
+                "Chỉ áp dụng cho các màn đọc. Lưu trên trình duyệt này."
+            }
+            (Self::En, CopyKey::PickerScope) => "Reading screens only. Saved in this browser.",
+            (Self::Vi, CopyKey::PickerSaved) => "Đã lưu lựa chọn trên trình duyệt này.",
+            (Self::En, CopyKey::PickerSaved) => "Selection saved in this browser.",
+            (Self::Vi, CopyKey::PickerReadError) => "Chưa đọc được lựa chọn đã lưu.",
+            (Self::En, CopyKey::PickerReadError) => "Couldn’t read the saved selection.",
+            (Self::Vi, CopyKey::PickerSaveError) => "Chưa lưu được",
+            (Self::En, CopyKey::PickerSaveError) => "Couldn’t save",
+            (Self::Vi, CopyKey::ActionRetry) => "Thử lại",
+            (Self::En, CopyKey::ActionRetry) => "Retry",
+            (Self::Vi, CopyKey::NavMain) => "Điều hướng chính",
+            (Self::En, CopyKey::NavMain) => "Main navigation",
+            (Self::Vi, CopyKey::NavSkip) => "Bỏ qua tới nội dung",
+            (Self::En, CopyKey::NavSkip) => "Skip to content",
+            (Self::Vi, CopyKey::NavExplore) => "Khám phá",
+            (Self::En, CopyKey::NavExplore) => "Explore",
+            (Self::Vi, CopyKey::NavResults) => "Về kết quả tìm kiếm",
+            (Self::En, CopyKey::NavResults) => "Back to search results",
+            (Self::Vi, CopyKey::NavBack) => "Quay lại",
+            (Self::En, CopyKey::NavBack) => "Back",
+            (Self::Vi, CopyKey::NavSignIn) => "Đăng nhập",
+            (Self::En, CopyKey::NavSignIn) => "Sign in",
+            (Self::Vi, CopyKey::ReaderLoading) => "Đang mở tác phẩm…",
+            (Self::En, CopyKey::ReaderLoading) => "Opening work…",
+            (Self::Vi, CopyKey::ReaderRefresh) => "Làm mới",
+            (Self::En, CopyKey::ReaderRefresh) => "Refresh",
+            (Self::Vi, CopyKey::ReaderRefreshing) => "Đang tải…",
+            (Self::En, CopyKey::ReaderRefreshing) => "Loading…",
+            (Self::Vi, CopyKey::ReaderLoadError) => "Tạm thời chưa đọc được nội dung.",
+            (Self::En, CopyKey::ReaderLoadError) => "Couldn’t load this work.",
+            (Self::Vi, CopyKey::ReaderNotFound) => "Không tìm thấy tác phẩm",
+            (Self::En, CopyKey::ReaderNotFound) => "Work not found",
+            (Self::Vi, CopyKey::ReaderCached) => "Đang đọc bản đã tải trước đó.",
+            (Self::En, CopyKey::ReaderCached) => "Reading a previously loaded version.",
+            (Self::Vi, CopyKey::ReaderRefreshError) => {
+                "Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó."
+            }
+            (Self::En, CopyKey::ReaderRefreshError) => {
+                "Couldn’t check for updates. You’re reading a previously loaded version."
+            }
+            (Self::Vi, CopyKey::ReaderUpdated) => "Tác phẩm vừa có bản cập nhật.",
+            (Self::En, CopyKey::ReaderUpdated) => "An update is available.",
+            (Self::Vi, CopyKey::ReaderUpdateHint) => {
+                "Bạn vẫn đang đọc bản đã mở. Xem bản mới sẽ đưa bạn về đầu tác phẩm."
+            }
+            (Self::En, CopyKey::ReaderUpdateHint) => {
+                "You’re still reading the earlier version. Opening the update takes you to the start."
+            }
+            (Self::Vi, CopyKey::ReaderShowUpdate) => "Xem bản mới",
+            (Self::En, CopyKey::ReaderShowUpdate) => "Open update",
+            (Self::Vi, CopyKey::ReaderHiddenBadge) => "Không hiển thị",
+            (Self::En, CopyKey::ReaderHiddenBadge) => "Hidden",
+            (Self::Vi, CopyKey::ReaderHiddenTitle) => "Nội dung đã được ẩn",
+            (Self::En, CopyKey::ReaderHiddenTitle) => "This work is hidden",
+            (Self::Vi, CopyKey::ReaderHiddenDetail) => {
+                "Tác phẩm này không còn hiển thị với người đọc."
+            }
+            (Self::En, CopyKey::ReaderHiddenDetail) => "This work is no longer visible to readers.",
+            (Self::Vi, CopyKey::ReaderDeletedBadge) => "Đã xóa",
+            (Self::En, CopyKey::ReaderDeletedBadge) => "Deleted",
+            (Self::Vi, CopyKey::ReaderDeletedTitle) => "Tác phẩm đã bị xóa",
+            (Self::En, CopyKey::ReaderDeletedTitle) => "This work has been deleted",
+            (Self::Vi, CopyKey::ReaderDeletedDetail) => {
+                "Bạn vẫn có thể đọc các nhận xét còn hiển thị."
+            }
+            (Self::En, CopyKey::ReaderDeletedDetail) => "You can still read visible comments.",
+            (Self::Vi, CopyKey::ReaderWithdrawnBadge) => "Gỡ sau kiểm duyệt",
+            (Self::En, CopyKey::ReaderWithdrawnBadge) => "Removed after review",
+            (Self::Vi, CopyKey::ReaderWithdrawnTitle) => "Bản này đã bị gỡ sau khi kiểm duyệt.",
+            (Self::En, CopyKey::ReaderWithdrawnTitle) => "This version was removed after review.",
+            (Self::Vi, CopyKey::ReaderWithdrawnDetail) => {
+                "Bản công khai của tác phẩm đã được rút sau khi kiểm duyệt."
+            }
+            (Self::En, CopyKey::ReaderWithdrawnDetail) => {
+                "The public version was withdrawn after review."
+            }
+        }
+    }
+
+    #[cfg(any(feature = "csr", test))]
     fn parse(value: &str) -> Option<Self> {
         match value {
             "vi" => Some(Self::Vi),
@@ -22,6 +128,76 @@ impl Language {
     }
 }
 
+#[allow(dead_code)] // Picker/refresh variants are consumed in csr/test; catalog matches spec 1:1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CopyKey {
+    PickerSettings,
+    PickerTitle,
+    PickerClose,
+    PickerAuto,
+    PickerVi,
+    PickerEn,
+    PickerScope,
+    PickerSaved,
+    PickerReadError,
+    PickerSaveError,
+    ActionRetry,
+    NavMain,
+    NavSkip,
+    NavExplore,
+    NavResults,
+    NavBack,
+    NavSignIn,
+    ReaderLoading,
+    ReaderRefresh,
+    ReaderRefreshing,
+    ReaderLoadError,
+    ReaderNotFound,
+    ReaderCached,
+    ReaderRefreshError,
+    ReaderUpdated,
+    ReaderUpdateHint,
+    ReaderShowUpdate,
+    ReaderHiddenBadge,
+    ReaderHiddenTitle,
+    ReaderHiddenDetail,
+    ReaderDeletedBadge,
+    ReaderDeletedTitle,
+    ReaderDeletedDetail,
+    ReaderWithdrawnBadge,
+    ReaderWithdrawnTitle,
+    ReaderWithdrawnDetail,
+}
+
+#[inline]
+pub(crate) fn current() -> Language {
+    #[cfg(any(feature = "csr", test))]
+    {
+        leptos::prelude::use_context::<leptos::prelude::RwSignal<ReadingLanguage>>()
+            .map_or(Language::Vi, |state| state.get().effective())
+    }
+    #[cfg(not(any(feature = "csr", test)))]
+    {
+        Language::Vi
+    }
+}
+
+#[inline]
+pub(crate) fn current_code() -> &'static str {
+    current().code()
+}
+
+#[inline]
+pub(crate) fn copy(key: CopyKey) -> &'static str {
+    current().copy(key)
+}
+
+#[cfg(any(feature = "csr", test))]
+pub(crate) fn picker_trigger_label(language: Language) -> String {
+    format!("Ngôn ngữ · Language: {}", language.name())
+}
+
+#[cfg(any(feature = "csr", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Persistence {
     Loaded,
@@ -30,6 +206,7 @@ pub(crate) enum Persistence {
     Unsaved,
 }
 
+#[cfg(any(feature = "csr", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ReadingLanguage {
     pub(crate) manual: Option<Language>,
@@ -37,6 +214,7 @@ pub(crate) struct ReadingLanguage {
     pub(crate) persistence: Persistence,
 }
 
+#[cfg(any(feature = "csr", test))]
 impl ReadingLanguage {
     /// The platform already ordered the tags. Never split or rank a raw HTTP header.
     fn load(
@@ -81,6 +259,7 @@ impl ReadingLanguage {
     }
 }
 
+#[cfg(any(feature = "csr", test))]
 fn pilot(
     enabled: bool,
     complete: bool,
@@ -224,5 +403,100 @@ mod tests {
             }
         }
         assert_eq!(ids.len(), 20);
+    }
+
+    #[test]
+    fn web_pilot_copy_catalog_matches_spec_without_missing_or_raw_keys() {
+        const TABLE: &[(&str, CopyKey)] = &[
+            ("picker.settings", CopyKey::PickerSettings),
+            ("picker.title", CopyKey::PickerTitle),
+            ("picker.close (tên nút)", CopyKey::PickerClose),
+            ("picker.auto", CopyKey::PickerAuto),
+            ("picker.vi", CopyKey::PickerVi),
+            ("picker.en", CopyKey::PickerEn),
+            ("picker.scope (ẩn)", CopyKey::PickerScope),
+            ("picker.saved (ẩn)", CopyKey::PickerSaved),
+            ("picker.readError (ẩn)", CopyKey::PickerReadError),
+            ("picker.saveError", CopyKey::PickerSaveError),
+            ("action.retry", CopyKey::ActionRetry),
+            ("nav.main (ẩn)", CopyKey::NavMain),
+            ("nav.skip (ẩn đến khi focus)", CopyKey::NavSkip),
+            ("nav.explore", CopyKey::NavExplore),
+            ("nav.results", CopyKey::NavResults),
+            ("nav.back", CopyKey::NavBack),
+            ("nav.signIn", CopyKey::NavSignIn),
+            ("reader.loading", CopyKey::ReaderLoading),
+            ("reader.refresh", CopyKey::ReaderRefresh),
+            ("reader.refreshing", CopyKey::ReaderRefreshing),
+            ("reader.loadError", CopyKey::ReaderLoadError),
+            ("reader.notFound", CopyKey::ReaderNotFound),
+            ("reader.cached", CopyKey::ReaderCached),
+            ("reader.refreshError", CopyKey::ReaderRefreshError),
+            ("reader.updated", CopyKey::ReaderUpdated),
+            ("reader.updateHint", CopyKey::ReaderUpdateHint),
+            ("reader.showUpdate", CopyKey::ReaderShowUpdate),
+            ("reader.hidden.badge", CopyKey::ReaderHiddenBadge),
+            ("reader.hidden.title", CopyKey::ReaderHiddenTitle),
+            ("reader.hidden.detail", CopyKey::ReaderHiddenDetail),
+            ("reader.deleted.badge", CopyKey::ReaderDeletedBadge),
+            ("reader.deleted.title", CopyKey::ReaderDeletedTitle),
+            ("reader.deleted.detail", CopyKey::ReaderDeletedDetail),
+            ("reader.withdrawn.badge", CopyKey::ReaderWithdrawnBadge),
+            ("reader.withdrawn.title", CopyKey::ReaderWithdrawnTitle),
+            ("reader.withdrawn.detail", CopyKey::ReaderWithdrawnDetail),
+        ];
+        const MOBILE_ONLY: &[&str] = &["picker.scopeMobile (ẩn)", "picker.savedMobile (ẩn)"];
+        const INTERPOLATED: &[&str] = &["picker.trigger (ẩn)", "picker.result (ẩn)"];
+
+        let spec = include_str!("../../../docs/domains/public-reading/reading-language.md");
+        let rows: std::collections::BTreeMap<&str, (&str, &str)> = spec
+            .lines()
+            .filter_map(|line| {
+                let mut cols = line.strip_prefix('|')?.strip_suffix('|')?.split('|');
+                let key = cols.next()?.trim();
+                let vi = cols.next()?.trim();
+                let en = cols.next()?.trim();
+                if key.starts_with("picker.")
+                    || key.starts_with("action.")
+                    || key.starts_with("nav.")
+                    || key.starts_with("reader.")
+                {
+                    Some((key, (vi, en)))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        let mut seen = std::collections::BTreeSet::new();
+        for &(spec_key, copy_key) in TABLE {
+            assert!(seen.insert(spec_key), "duplicate key mapping {spec_key}");
+            let &(expected_vi, expected_en) = rows
+                .get(spec_key)
+                .unwrap_or_else(|| panic!("spec key missing from doc table: {spec_key}"));
+            let vi = Language::Vi.copy(copy_key);
+            let en = Language::En.copy(copy_key);
+            assert_eq!(vi, expected_vi, "vi mismatch for {spec_key}");
+            assert_eq!(en, expected_en, "en mismatch for {spec_key}");
+            for value in [vi, en] {
+                assert!(!value.trim().is_empty(), "empty value for {spec_key}");
+                assert!(
+                    !["picker.", "action.", "nav.", "reader."]
+                        .iter()
+                        .any(|prefix| value.contains(prefix)),
+                    "raw key leaked in {spec_key}: {value}"
+                );
+            }
+        }
+        for spec_key in rows.keys() {
+            assert!(
+                seen.contains(spec_key)
+                    || MOBILE_ONLY.contains(spec_key)
+                    || INTERPOLATED.contains(spec_key),
+                "unmapped pilot key in reading-language.md: {spec_key}"
+            );
+        }
+        assert_eq!(picker_trigger_label(Language::Vi), "Ngôn ngữ · Language: Tiếng Việt");
+        assert_eq!(picker_trigger_label(Language::En), "Ngôn ngữ · Language: English");
     }
 }

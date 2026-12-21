@@ -10,19 +10,22 @@ use vink_ui::{Clock, LoadingSize, LoadingVariant, LoadingView, SkeletonShape, us
 /// A request-owned placeholder. Unmounting it immediately yields to the answer and cancels the gate.
 #[component]
 pub(crate) fn PendingRead(
-    label: &'static str,
+    #[prop(into)] label: TextProp,
+    #[prop(optional, into)] slow_label: Option<TextProp>,
+    #[prop(optional, into)] lang: Option<Signal<&'static str>>,
     #[prop(default = LoadingSize::Lg)] size: LoadingSize,
     #[prop(optional)] shape: Option<SkeletonShape>,
 ) -> impl IntoView {
     let gate = use_loading_gate(Signal::stored(true), Clock::Browser);
+    let slow_label = slow_label.unwrap_or_else(|| "Vẫn đang tải…".into());
     view! {
-        <span data-nosnippet="" class="vk-pending-read" role="status">
-            <span class="vk-ui-visually-hidden">{label}</span>
+        <span data-nosnippet="" class="vk-pending-read" role="status" lang=move || lang.map(|lang| lang.get())>
+            <span class="vk-ui-visually-hidden">{move || label.get()}</span>
             <Show when=move || gate.visible.get()>
                 <LoadingView size variant=shape.map_or(LoadingVariant::Arc, LoadingVariant::Shimmer) />
             </Show>
             <Show when=move || gate.slow.get()>
-                <span>"Vẫn đang tải…"</span>
+                <span>{move || slow_label.get()}</span>
             </Show>
         </span>
     }

@@ -39,6 +39,7 @@ use crate::canonical_url;
 use crate::contract::Publication;
 use crate::document::ReadingDocument;
 use crate::public_reads;
+use crate::reading_language::{self, CopyKey, Language};
 use crate::ui::{adapters, empty_state::NotFoundContent, patterns::ReaderHeader};
 use vink_ui::{
     Heading, HeadingLevel, Icon, IconName, InlineNotice, PanelContent, PanelKind, ProblemKind,
@@ -124,7 +125,13 @@ fn ReaderScope(id: String) -> impl IntoView {
     let reader = api::reader_resource(work_id);
     let status = ResponseStatus::capture();
     view! {
-        <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở tác phẩm…" shape=vink_ui::SkeletonShape::Text { lines: 6 } /> }>
+        <Suspense fallback=|| view! {
+            <crate::ui::PendingRead
+                label=TextProp::from(move || reading_language::copy(CopyKey::ReaderLoading).to_owned())
+                slow_label=TextProp::from(move || reading_language::current().text("Vẫn đang tải…", "Still loading…").to_owned())
+                lang=Signal::derive(reading_language::current_code)
+                shape=vink_ui::SkeletonShape::Text { lines: 6 } />
+        }>
             {move || {
                 let status = status.clone();
                 Suspend::new(async move {
@@ -138,12 +145,12 @@ fn ReaderScope(id: String) -> impl IntoView {
                         Err(LoadError::NotFound) => {
                             status.set(404);
                             view! { <Meta name="robots" content="noindex" />
-                                <NotFoundContent return_href=return_href.get_untracked() /> }.into_any()
+                                <NotFoundContent return_href=return_href.get_untracked() reader_copy=true /> }.into_any()
                         }
                         Err(_) => {
                             status.set(503);
                             view! {
-                                <Title text="Chưa tải được tác phẩm — Vink" />
+                                <Title text=move || format!("{} — Vink", reading_language::current().text("Chưa tải được tác phẩm", "Couldn’t load this work.")) />
                                 <Meta name="robots" content="noindex" />
                                 <Unavailable return_href=return_href.get_untracked() heading=HeadingLevel::H1
                                     on_retry=Some(Callback::new(move |()| reader.refetch())) />
@@ -229,7 +236,7 @@ fn ReaderLoaded(initial: crate::contract::ReaderResponse, return_href: String) -
                     .into_any()
             }
             3 => view! { <Meta name="robots" content="noindex" />
-            <NotFoundContent return_href=return_href.clone() /> }
+            <NotFoundContent return_href=return_href.clone() reader_copy=true /> }
             .into_any(),
             _ => view! { <Meta name="robots" content="noindex" />
             <Unavailable return_href=return_href.clone() /> }
@@ -281,47 +288,51 @@ fn ReplacementView(
     // The replacement keeps eligible comments and their public summaries. Its discussion
     // only renders confirmed counts and never exposes endorsement write controls.
     endorsement::Endorsements::provide(work_id.clone(), Callback::new(|()| {}));
-    let (badge, notice, detail, state, test_id) = match (deleted, author_name.is_some()) {
+    let (badge_key, notice_key, detail_key, state, test_id) = match (deleted, author_name.is_some()) {
         (true, _) => (
-            "Đã xóa",
-            "Tác phẩm đã bị xóa",
-            "Bạn vẫn có thể đọc các nhận xét còn hiển thị.",
+            CopyKey::ReaderDeletedBadge,
+            CopyKey::ReaderDeletedTitle,
+            CopyKey::ReaderDeletedDetail,
             "author-deleted",
             "reader-author-deleted",
         ),
         (false, false) => (
-            "Không hiển thị",
-            "Nội dung đã được ẩn",
-            "Tác phẩm này không còn hiển thị với người đọc.",
+            CopyKey::ReaderHiddenBadge,
+            CopyKey::ReaderHiddenTitle,
+            CopyKey::ReaderHiddenDetail,
             "hidden",
             "reader-hidden",
         ),
         (false, true) => (
-            "Gỡ sau kiểm duyệt",
-            "Bản này đã bị gỡ sau khi kiểm duyệt.",
-            "Bản công khai của tác phẩm đã được rút sau khi kiểm duyệt.",
+            CopyKey::ReaderWithdrawnBadge,
+            CopyKey::ReaderWithdrawnTitle,
+            CopyKey::ReaderWithdrawnDetail,
             "review-withdrawn",
             "reader-review-withdrawn",
         ),
     };
+    let ui_lang = Signal::derive(reading_language::current_code);
     view! {
-        <Title text=format!("{notice} — Vink") />
+        <Title text=move || format!("{} — Vink", reading_language::copy(notice_key)) />
         <Meta name="robots" content="noindex" />
         <div id="reader" class=READER_PAGE_CLASS data-state=state>
-            <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
-                <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
+            <vink_ui::Link attr:id="reader-return" attr:lang=move || ui_lang.get() variant=vink_ui::LinkVariant::Standalone href=return_href>
+                <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || {
+                    let key = if context.get().query.q.is_empty() { CopyKey::NavExplore } else { CopyKey::NavResults };
+                    reading_language::copy(key)
+                }}</span>
             </vink_ui::Link>
             <article id="reader-paper" class="vk-reader vk-reader--replacement min-w-0 rounded-vk-xl bg-vk-surface-container-low p-[20px] [&_p]:m-0" data-testid=test_id>
-                <header id="reader-header" class="vk-reader__header mb-0 grid justify-items-start gap-vk-3">
+                <header id="reader-header" class="vk-reader__header mb-0 grid justify-items-start gap-vk-3" lang=move || ui_lang.get()>
                     <p class="vk-reader-replacement-badge inline-flex items-center gap-[6px] py-[4px] px-[12px] rounded-vk-full bg-vk-surface-container-high text-vk-on-surface-variant text-[length:var(--vk-type-caption-size)] font-vk-role-label">
                         <Icon name=IconName::VisibilityOff size=vink_ui::IconSize::Small />
-                        <span>{badge}</span>
+                        <span>{move || reading_language::copy(badge_key)}</span>
                     </p>
-                    {author_name.map(|name| view! { <Text role=TypeRole::Caption tone=TextTone::Muted>{name}</Text> })}
+                    {author_name.map(|name| view! { <span lang="vi"><Text role=TypeRole::Caption tone=TextTone::Muted>{name}</Text></span> })}
                     <Heading level=HeadingLevel::H1 role=TypeRole::Title>
-                        {notice}
+                        {move || reading_language::copy(notice_key)}
                     </Heading>
-                    <p class="vk-muted">{detail}</p>
+                    <p class="vk-muted">{move || reading_language::copy(detail_key)}</p>
                 </header>
             </article>
             <discussion::ReaderDiscussion work_id=work_id read_only=true />
@@ -400,40 +411,55 @@ fn PublicationContent(
         <ReaderAuthorMenu work_id=publication.work_id.clone() discussion_mode />
     }
     .into_any();
+    let ui_lang = Signal::derive(reading_language::current_code);
     view! {
         {metadata}
         <div id="reader" class=READER_PAGE_CLASS>
-        <vink_ui::Link attr:id="reader-return" variant=vink_ui::LinkVariant::Standalone href=return_href>
-            <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || if context.get().query.q.is_empty() { "Khám phá" } else { "Về kết quả tìm kiếm" }}</span>
+        <vink_ui::Link attr:id="reader-return" attr:lang=move || ui_lang.get() variant=vink_ui::LinkVariant::Standalone href=return_href>
+            <Icon name=IconName::ArrowBack /> <span data-nosnippet="">{move || {
+                let key = if context.get().query.q.is_empty() { CopyKey::NavExplore } else { CopyKey::NavResults };
+                reading_language::copy(key)
+            }}</span>
         </vink_ui::Link>
-        <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" data-refreshing=move || refreshing.get().to_string()>
+        <div data-nosnippet="" id="reader-freshness" class="vk-reader-freshness" lang=move || ui_lang.get() data-refreshing=move || refreshing.get().to_string()>
             <Show when=move || cached.get() && !failed.get() && !update.get()>
-                <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">"Đang đọc bản đã tải trước đó."</p>
+                <p class=READER_FRESHNESS_NOTICE_CLASS class:vk-muted=true data-testid="reader-cached" role="status">{move || reading_language::copy(CopyKey::ReaderCached)}</p>
             </Show>
             <Show when=move || update.get()>
                 <div class=READER_FRESHNESS_NOTICE_CLASS data-testid="reader-update">
-                    <InlineNotice tone=Tone::Info title="Tác phẩm vừa có bản cập nhật."
-                        message="Bạn vẫn đang đọc bản đã mở. Chọn “Xem bản mới” khi muốn chuyển; trang sẽ về đầu tác phẩm."
-                        action=RecoveryAction { intent: RecoveryIntent::Reconcile, label: "Xem bản mới".into() }
-                        on_recover=move |_| {
-                            shown.set(latest.get_untracked());
-                            focus_recovery("noi-dung");
-                        } />
+                    {move || {
+                        let lang = reading_language::current();
+                        view! {
+                            <InlineNotice tone=Tone::Info title=lang.copy(CopyKey::ReaderUpdated)
+                                message=lang.copy(CopyKey::ReaderUpdateHint)
+                                action=RecoveryAction { intent: RecoveryIntent::Reconcile, label: lang.copy(CopyKey::ReaderShowUpdate).into() }
+                                on_recover=move |_| {
+                                    shown.set(latest.get_untracked());
+                                    focus_recovery("noi-dung");
+                                } />
+                        }
+                    }}
                 </div>
             </Show>
             <Show when=move || failed.get() && !update.get()>
                 <div class=READER_FRESHNESS_NOTICE_CLASS data-testid="reader-refresh-failed">
-                    <InlineNotice tone=Tone::Warning
-                        message="Chưa kiểm tra được bản mới. Bạn vẫn đang đọc bản đã tải trước đó."
-                        action=RecoveryAction { intent: RecoveryIntent::Retry, label: "Thử lại".into() }
-                        on_recover={
+                    {
+                        let live = live.clone();
+                        move || {
+                            let lang = reading_language::current();
                             let live = live.clone();
-                            move |_| live.refresh()
-                        } />
+                            view! {
+                                <InlineNotice tone=Tone::Warning
+                                    message=lang.copy(CopyKey::ReaderRefreshError)
+                                    action=RecoveryAction { intent: RecoveryIntent::Retry, label: lang.copy(CopyKey::ActionRetry).into() }
+                                    on_recover=move |_| live.refresh() />
+                            }
+                        }
+                    }
                 </div>
             </Show>
         </div>
-        <article id="reader-paper" class="vk-reader min-w-0" data-revision=publication.revision_id>
+        <article id="reader-paper" class="vk-reader min-w-0" lang="vi" data-revision=publication.revision_id>
             <ReaderHeader title=publication.title author=Signal::from(author) title_id title_in_body byline_action=Some(author_menu) />
             {body}
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
@@ -587,21 +613,38 @@ pub(crate) fn Unavailable(
 ) -> impl IntoView {
     let ready = client_read_action_ready();
     let retrying = RwSignal::new(false);
-    let message = if return_href.is_some() {
-        "Chưa thể tải nội dung lúc này."
-    } else {
-        "Chưa thể tải danh sách lúc này."
-    };
+    let has_return = return_href.is_some();
+    let panel = Signal::derive(move || {
+        let lang = reading_language::current();
+        let message = if has_return {
+            lang.text(
+                "Chưa thể tải nội dung lúc này.",
+                "Couldn’t load this content right now.",
+            )
+        } else {
+            lang.text(
+                "Chưa thể tải danh sách lúc này.",
+                "Couldn’t load this list right now.",
+            )
+        };
+        PanelContent {
+            kind: PanelKind::Error(ProblemKind::Unavailable),
+            title: lang.copy(CopyKey::ReaderLoadError).into(),
+            message: message.into(),
+            actions: vec![],
+            code: None,
+        }
+    });
     view! {
-        <div data-nosnippet="" data-testid="public-unavailable" role="alert">
-            <StatePanel heading content=PanelContent { kind: PanelKind::Error(ProblemKind::Unavailable), title: "Tạm thời chưa đọc được nội dung.".into(), message: message.into(), actions: vec![], code: None }>
+        <div data-nosnippet="" data-testid="public-unavailable" role="alert" lang=move || reading_language::current_code()>
+            <StatePanel heading content=panel>
                 {on_retry.map(|on_retry| view! {
                     <vink_ui::Button id="retry-public" leading=vink_ui::IconName::Refresh variant=vink_ui::ButtonVariant::Tonal
                         state=Signal::derive(move || {
                             if retrying.get() {
-                                vink_ui::ActionState::pending("Đang tải…")
+                                vink_ui::ActionState::pending(reading_language::copy(CopyKey::ReaderRefreshing))
                             } else {
-                                read_retry_state(ready.get())
+                                read_retry_state(ready.get(), reading_language::current())
                             }
                         })
                         on_press=move |_| {
@@ -609,10 +652,17 @@ pub(crate) fn Unavailable(
                                 retrying.set(true);
                                 on_retry.run(());
                             }
-                        }>"Thử lại"</vink_ui::Button>
+                        }>{move || reading_language::copy(CopyKey::ActionRetry)}</vink_ui::Button>
                 })}
-                {return_href.clone().map(|href| view! {
-                    <vink_ui::Link href variant=vink_ui::LinkVariant::Standalone>"Về Khám phá"</vink_ui::Link>
+                {return_href.clone().map(|href| {
+                    let is_home = href == "/";
+                    view! {
+                        <vink_ui::Link href variant=vink_ui::LinkVariant::Standalone>{move || match reading_language::current() {
+                            Language::Vi => "Về Khám phá",
+                            Language::En if is_home => Language::En.copy(CopyKey::NavExplore),
+                            Language::En => Language::En.copy(CopyKey::NavBack),
+                        }}</vink_ui::Link>
+                    }
                 })}
             </StatePanel>
         </div>
@@ -626,11 +676,14 @@ fn client_read_action_ready() -> RwSignal<bool> {
     ready
 }
 
-fn read_retry_state(ready: bool) -> vink_ui::ActionState {
+fn read_retry_state(ready: bool, lang: Language) -> vink_ui::ActionState {
     if ready {
         vink_ui::ActionState::Enabled
     } else {
-        vink_ui::ActionState::disabled("Cần JavaScript để thử lại.")
+        vink_ui::ActionState::disabled(lang.text(
+            "Cần JavaScript để thử lại.",
+            "JavaScript is required to retry.",
+        ))
     }
 }
 
