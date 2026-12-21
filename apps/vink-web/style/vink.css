@@ -3059,7 +3059,7 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-main:has(.vk-rep-board__state:not([data-footer])) > .vk-discovery { inline-size: 100%; }
 .vk-ranking-incomplete { display: grid; justify-items: center; gap: var(--vk-space-2); }
 .vk-ranking-incomplete svg { color: var(--vk-primary); }
-.vk-ranking-incomplete h3 { margin: 0; font: 550 1.25rem/1.4 var(--vk-font-reading); }
+.vk-ranking-incomplete h3 { margin: 0; font: var(--vk-type-card-title-weight) var(--vk-type-card-title-size)/var(--vk-type-card-title-line-height) var(--vk-type-card-title-font); }
 .vk-ranking-incomplete p { margin: 0; color: var(--vk-on-surface-variant); }
 /* Flex siblings do not collapse margins. The mode row already supplies the full gap. */
 .vk-discovery-mode-row + .vk-ranking-controls { margin-block-start: 0; }
@@ -5209,7 +5209,7 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   --vk-ui-avatar-size: 52px;
   block-size: 68px;
   border-radius: 5px 10px 10px 5px;
-  font: 550 20px/1 var(--vk-font-reading);
+  font: var(--vk-type-card-title-weight) min(21px, var(--vk-type-card-title-size))/1 var(--vk-type-card-title-font);
   box-shadow: inset 5px 0 color-mix(in srgb, currentColor 10%, transparent);
 }
 .vk-collections__choice::after {
@@ -5223,12 +5223,12 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   color: var(--vk-on-surface-variant);
 }
 .vk-collections__choice-text strong {
-  font: 550 1.125rem/1.4 var(--vk-font-reading);
+  font: var(--vk-type-section-weight) var(--vk-type-section-size)/var(--vk-type-section-line-height) var(--vk-font-reading);
   overflow-wrap: anywhere;
 }
 .vk-collections__choice-text .vk-collections__description {
   margin-block-start: 2px;
-  font-size: .875rem;
+  font-size: var(--vk-type-label-size);
   overflow-wrap: anywhere;
 }
 .vk-collections__choice:hover { background: var(--vk-surface-container); }

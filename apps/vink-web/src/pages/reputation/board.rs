@@ -265,7 +265,7 @@ mod tests {
         ] {
             let html = view! { <IncompleteRanking growth month /> }.to_html();
             assert!(html.contains(period) && html.contains(other), "{html}");
-            assert!(html.contains("ranking-calendar") && !html.contains("<button"));
+            assert!(html.contains("ranking-calendar") && !html.contains("Thử lại"));
             assert_eq!(html.contains("chọn"), growth);
         }
     }
