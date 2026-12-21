@@ -85,10 +85,19 @@ data class ReadingLanguageState(
     val persistence: ReadingLanguagePersistence = ReadingLanguagePersistence.Loaded,
     val enabled: Boolean = true,
     val readPending: Boolean = false,
+    val readTimedOut: Boolean = false,
     val userSelected: Boolean = false,
     val pendingWriteToken: Long? = null,
     private val nextWriteToken: Long = 1L,
 ) {
+    /**
+     * True while the pilot is active, initial storage read has not replied, the finite wait
+     * has not expired, and the user has not explicitly picked a language in this session.
+     * Hosts can render a neutral wait surface so locale-dependent labels do not flash.
+     */
+    val awaitingInitialRead: Boolean
+        get() = enabled && readPending && !readTimedOut && !userSelected
+
     val automatic: ReadingLanguage
         get() = device ?: ReadingLanguage.Vi
 
@@ -125,6 +134,7 @@ data class ReadingLanguageState(
             persistence = if (persistence == ReadingLanguagePersistence.Unsaved) persistence
                 else ReadingLanguagePersistence.Loaded,
             readPending = false,
+            readTimedOut = false,
             userSelected = true,
             pendingWriteToken = token,
             nextWriteToken = token + 1L,
@@ -150,6 +160,15 @@ data class ReadingLanguageState(
         return copy(
             persistence = if (succeeded) ReadingLanguagePersistence.Saved else ReadingLanguagePersistence.Unsaved,
             pendingWriteToken = null,
+        )
+    }
+
+    /** Ends the finite neutral wait without overwriting storage; late reads still apply if unselected. */
+    fun timeoutRead(): ReadingLanguageState {
+        if (!awaitingInitialRead) return this
+        return copy(
+            persistence = ReadingLanguagePersistence.Unknown,
+            readTimedOut = true,
         )
     }
 

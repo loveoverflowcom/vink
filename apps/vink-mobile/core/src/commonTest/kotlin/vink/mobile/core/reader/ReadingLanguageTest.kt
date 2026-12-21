@@ -57,6 +57,40 @@ class ReadingLanguageTest {
     }
 
     @Test
+    fun timeoutReadEndsNeutralWaitWithoutOverwritingAndRespectsLateChoice() {
+        val loading = ReadingLanguageState.loading(listOf("fr-FR", "en-GB"))
+        assertTrue(loading.awaitingInitialRead)
+
+        val timedOut = loading.timeoutRead()
+        assertFalse(timedOut.awaitingInitialRead)
+        assertTrue(timedOut.readTimedOut)
+        assertTrue(timedOut.readPending)
+        assertEquals(ReadingLanguagePersistence.Unknown, timedOut.persistence)
+        assertEquals("unknown/en/device", timedOut.vectorSummary())
+
+        // Without explicit selection, a late successful read restores the saved manual choice.
+        val lateRestored = timedOut.completeRead(ReadingLanguageReadResult.Ok("vi"), listOf("fr-FR", "en-GB"))
+        assertEquals("vi/vi/manual", lateRestored.vectorSummary())
+        assertEquals(ReadingLanguagePersistence.Loaded, lateRestored.persistence)
+        assertFalse(lateRestored.readPending)
+        assertFalse(lateRestored.readTimedOut)
+
+        // Once the user selects after timeout, a late read cannot clobber the new choice.
+        val selected = timedOut.select(ReadingLanguage.Vi)
+        assertFalse(selected.state.readTimedOut)
+        assertFalse(selected.state.readPending)
+        assertEquals(ReadingLanguageStoreOp.Set(ReadingLanguage.Vi), selected.operation)
+        val afterLate = selected.state.completeRead(ReadingLanguageReadResult.Ok("en"), listOf("en-US"))
+        assertEquals(ReadingLanguage.Vi, afterLate.manual)
+        assertEquals(ReadingLanguage.Vi, afterLate.effective)
+
+        // Selecting before timeout clears awaitingInitialRead immediately and ignores timeoutRead().
+        val quickSelect = loading.select(ReadingLanguage.Vi)
+        assertFalse(quickSelect.state.awaitingInitialRead)
+        assertEquals(quickSelect.state, quickSelect.state.timeoutRead())
+    }
+
+    @Test
     fun disabledStateNeverWritesOrReadsOverrides() {
         val off = ReadingLanguageState.disabled()
         val transition = off.select(ReadingLanguage.En)
