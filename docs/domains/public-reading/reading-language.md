@@ -16,8 +16,9 @@ khóa và bộ tình huống. Web và CMP chịu trách nhiệm trình bày, lư
 - Sản phẩm giữ tiếng Việt. Phải có phê duyệt, cờ bật, đủ khóa vi/en và kiểm câu chữ,
   trợ năng, lỗi trên từng nền tảng trước khi thử với người dùng. Thiếu điều kiện thì
   ẩn bộ chọn, dùng vi, bỏ qua kho kể cả khi đã lưu en. Không xóa lựa chọn.
-- Riêng bản kiểm chứng CSR `verify web --scenario standalone` có đủ hai tiếng cho **bộ chọn**.
-  [#1162](https://github.com/loveoverflowcom/vink/issues/1162) phụ trách câu chữ Reader Web.
+- Riêng bản kiểm chứng CSR `verify web --scenario standalone` có đủ hai tiếng cho **bộ chọn**,
+  điều hướng của hành trình và câu chữ Reader Web ([#1162](https://github.com/loveoverflowcom/vink/issues/1162),
+  dùng CHOICE-01 phương án A: enum `CopyKey` và `match` đầy đủ trong `apps/vink-web/src/reading_language.rs`).
   [#1163](https://github.com/loveoverflowcom/vink/issues/1163) phụ trách CMP.
   HTML tĩnh, SSR và hydrate vẫn là vi. Gắn `lang` cho đúng vùng đã dịch và tên từng tiếng.
   Giữ ngôn ngữ tác phẩm, tiêu đề, tên tác giả, đoạn, khổ thơ và văn bản gõ dở.
@@ -84,6 +85,12 @@ Phần trong ngoặc nhọn là dữ liệu chèn dưới dạng văn bản.
 | nav.results | Về kết quả tìm kiếm | Back to search results |
 | nav.back | Quay lại | Back |
 | nav.signIn | Đăng nhập | Sign in |
+| reader.slow | Vẫn đang tải… | Still loading… |
+| reader.checkLink | Hãy kiểm tra lại đường dẫn. | Check the link and try again. |
+| reader.contentError | Chưa thể tải nội dung lúc này. | Couldn’t load this content right now. |
+| reader.listError | Chưa thể tải danh sách lúc này. | Couldn’t load this list right now. |
+| reader.retryRequiresJs | Cần JavaScript để thử lại. | JavaScript is required to retry. |
+| reader.errorTitle | Chưa tải được tác phẩm | Couldn’t load this work. |
 | reader.loading | Đang mở tác phẩm… | Opening work… |
 | reader.refresh | Làm mới | Refresh |
 | reader.refreshing | Đang tải… | Loading… |

@@ -1,4 +1,4 @@
-import { guestLanguage, legacyLanguage, memberLanguage, pinGuestLanguage, retainedLanguage } from './reading-language-smoke.mjs';
+import { composingLanguage, guestLanguage, legacyLanguage, memberLanguage, pinGuestLanguage, retainedLanguage } from './reading-language-smoke.mjs';
 import { openSettings } from './auth-smoke.mjs';
 // AUTH-PASSWORD-WEB-01: real Chrome, App, native Identity, separate scratch PostgreSQL.
 // The mail carrier is a local outbox. Faults delay/drop a real response or inject a refusal.
@@ -2275,6 +2275,7 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('#root-composer'), 'signed-in discussion composer');
   const comment = 'Lời nhận xét đang chờ duyệt.';
   await page.typeAtEnd('#root-composer', comment);
+  await composingLanguage(page, check, '#root-composer', 'vi');
   await page.click('#root-composer-send');
   await page.waitFor(`document.querySelector('#own-comments')?.textContent.includes(${JSON.stringify(comment)})`, 'own pending comment');
   const discussion = await read(page, '/api/v1/works/' + work + '/discussion/public');

@@ -543,9 +543,10 @@ fn notice_tone_classes(tone: Tone) -> &'static str {
 fn Notice(
     banner: bool,
     tone: Tone,
-    message: String,
-    title: Option<String>,
+    message: TextProp,
+    title: Option<TextProp>,
     action: Option<RecoveryAction>,
+    action_label: Option<TextProp>,
     announce: Announce,
     on_recover: Option<Callback<RecoveryIntent>>,
     on_dismiss: Option<Callback<()>>,
@@ -569,15 +570,16 @@ fn Notice(
                 <Icon name=tone.icon() />
             </span>
             <div class="vk-ui-notice__body grid flex-[1_1_14rem] gap-vk-1 min-w-0">
-                {title.map(|t| view! { <p class="vk-ui-notice__title m-0 wrap-break-word font-vk-role-label">{t}</p> })}
-                <p class="vk-ui-notice__message m-0 wrap-break-word">{message}</p>
+                {title.map(|t| view! { <p class="vk-ui-notice__title m-0 wrap-break-word font-vk-role-label">{move || t.get()}</p> })}
+                <p class="vk-ui-notice__message m-0 wrap-break-word">{move || message.get()}</p>
             </div>
             {action.map(|a| {
                 let intent = a.intent;
+                let label = action_label.unwrap_or_else(|| a.label.into());
                 view! {
                     <span class="vk-ui-notice__action" data-intent=intent.id()>
                         <Button variant=ButtonVariant::Text on_press=move |_| recover(on_recover, intent)>
-                            {a.label}
+                            {move || label.get()}
                         </Button>
                     </span>
                 }
@@ -594,9 +596,10 @@ fn Notice(
 #[component]
 pub fn InlineNotice(
     #[prop(optional)] tone: Tone,
-    #[prop(into)] message: String,
-    #[prop(optional, into)] title: Option<String>,
+    #[prop(into)] message: TextProp,
+    #[prop(optional, into)] title: Option<TextProp>,
     #[prop(optional)] action: Option<RecoveryAction>,
+    #[prop(optional, into)] action_label: Option<TextProp>,
     #[prop(optional)] announce: Announce,
     #[prop(optional, into)] on_recover: Option<Callback<RecoveryIntent>>,
     #[prop(optional, into)] on_dismiss: Option<Callback<()>>,
@@ -608,6 +611,7 @@ pub fn InlineNotice(
             message=message
             title=title
             action=action
+            action_label=action_label
             announce=announce
             on_recover=on_recover
             on_dismiss=on_dismiss
@@ -631,9 +635,10 @@ pub fn Banner(
         <Notice
             banner=true
             tone=tone
-            message=message
-            title=title
+            message=TextProp::from(message)
+            title=title.map(TextProp::from)
             action=action
+            action_label=None
             announce=announce
             on_recover=on_recover
             on_dismiss=on_dismiss
@@ -1173,9 +1178,10 @@ pub fn ContentRegion(
                 <Notice
                     banner=false
                     tone=tone
-                    title=title
-                    message=message
+                    title=title.map(TextProp::from)
+                    message=TextProp::from(message)
                     action=action
+                    action_label=None
                     announce=Announce::Off
                     on_recover=Some(on_recover)
                     on_dismiss=None

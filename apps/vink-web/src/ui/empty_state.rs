@@ -42,7 +42,7 @@ pub fn EmptyState(
     #[prop(optional)] artwork: Option<EmptyArtwork>,
     #[prop(optional)] icon: Option<vink_ui::IconName>,
     #[prop(default = vink_ui::HeadingLevel::H3)] heading: vink_ui::HeadingLevel,
-    #[prop(optional)] title: Option<&'static str>,
+    #[prop(optional, into)] title: Option<TextProp>,
     /// A named page heading can also receive focus from the route's navigation owner.
     #[prop(optional)]
     title_id: Option<&'static str>,
@@ -94,7 +94,7 @@ pub fn EmptyState(
             {decoration}
             <div class="vk-empty-state__text" role=if alert { Some("alert") } else { announce.then_some("status") } aria-atomic=(announce || alert).then_some("true")>
                 {title.map(|title| view! { <vink_ui::Heading class:vk-empty-state__title=true
-                    level=heading role=vink_ui::TypeRole::Title attr:id=title_id attr:tabindex=title_id.map(|_| "-1")>{title}</vink_ui::Heading> })}
+                    level=heading role=vink_ui::TypeRole::Title attr:id=title_id attr:tabindex=title_id.map(|_| "-1")>{move || title.get()}</vink_ui::Heading> })}
                 {message.map(|message| view! { <p class="vk-empty-state__message">{move || message.get()}</p> })}
             </div>
             {children.map(|children| view! { <div class="vk-empty-state__actions" on:focusin=reveal_recovery>{children()}</div> })}
@@ -139,11 +139,11 @@ pub(crate) fn ReadFailure(
 #[component]
 pub(crate) fn ExploreRecovery(
     #[prop(default = "/".to_owned())] href: String,
-    #[prop(default = "Về Khám phá")] label: &'static str,
+    #[prop(default = "Về Khám phá".into(), into)] label: TextProp,
 ) -> impl IntoView {
     view! {
         <a class=vink_ui::ButtonVariant::Tonal.classes() href=href>
-            <vink_ui::Icon name=vink_ui::IconName::Explore /><span class="vk-ui-button__label">{label}</span>
+            <vink_ui::Icon name=vink_ui::IconName::Explore /><span class="vk-ui-button__label">{move || label.get()}</span>
         </a>
     }
 }
@@ -153,7 +153,32 @@ pub(crate) fn ExploreRecovery(
 pub(crate) fn NotFoundContent(
     #[prop(default = "/".to_string())] return_href: String,
     #[prop(default = "not-found-title")] heading_id: &'static str,
+    #[prop(optional)] reader_copy: bool,
 ) -> impl IntoView {
+    use crate::reading_language::{self, CopyKey, Language};
+    if reader_copy && reading_language::pilot_enabled() {
+        let lang = Signal::derive(reading_language::current_code);
+        let title =
+            TextProp::from(move || reading_language::copy(CopyKey::ReaderNotFound).to_owned());
+        let message =
+            TextProp::from(move || reading_language::current().copy(CopyKey::ReaderCheckLink));
+        let label = TextProp::from(move || {
+            match reading_language::current() {
+                Language::Vi => "Về Khám phá",
+                Language::En => Language::En.copy(CopyKey::NavExplore),
+            }
+            .to_owned()
+        });
+        return view! {
+            <leptos_meta::Title text=move || format!("{} — Vink", reading_language::copy(CopyKey::ReaderNotFound)) />
+            <section class="vk-state-page" data-panel="error:not-found" aria-labelledby=heading_id lang=move || lang.get()>
+                <EmptyState icon=vink_ui::IconName::Search heading=vink_ui::HeadingLevel::H1 title=title
+                    title_id=heading_id message=message>
+                    <ExploreRecovery href=return_href label=label />
+                </EmptyState>
+            </section>
+        }.into_any();
+    }
     view! {
         <leptos_meta::Title text="Không tìm thấy — Vink" />
         <section class="vk-state-page" data-panel="error:not-found" aria-labelledby=heading_id>
@@ -162,7 +187,7 @@ pub(crate) fn NotFoundContent(
                 <ExploreRecovery href=return_href />
             </EmptyState>
         </section>
-    }
+    }.into_any()
 }
 
 #[cfg(test)]

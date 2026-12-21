@@ -1,7 +1,9 @@
 //! One native shell dialog. It replaces a medium rail overlay instead of nesting modals.
 use super::{ShellDialog, close_dialog, focus_without_scroll, restore_scroll, show_dialog};
 use crate::navigation::use_navigation_guard;
-use crate::reading_language::{Language, Persistence, ReadingLanguage, browser};
+use crate::reading_language::{
+    CopyKey, Language, Persistence, ReadingLanguage, browser, picker_trigger_label,
+};
 use leptos::{html, prelude::*};
 use vink_ui::{
     Button, ButtonVariant, CloseReason, Icon, IconButton, IconName, OverlayLayer, RadioOption,
@@ -9,19 +11,6 @@ use vink_ui::{
 
 const DIALOG: &str = "language-dialog";
 type State = RwSignal<ReadingLanguage>;
-
-impl Language {
-    fn name(self) -> &'static str {
-        self.text("Tiếng Việt", "English")
-    }
-
-    fn text(self, vi: &'static str, en: &'static str) -> &'static str {
-        match self {
-            Self::Vi => vi,
-            Self::En => en,
-        }
-    }
-}
 
 #[derive(Clone, Copy)]
 struct OpenPicker(Callback<&'static str>);
@@ -68,34 +57,34 @@ pub(super) fn provide(
                 <div class="grid min-w-0 gap-[16px] wrap-anywhere">
                     <div class="flex items-center justify-between gap-[12px]">
                         <h2 id="language-title" class="m-0 font-vk-reading text-vk-page-title">
-                            {move || language().text("Ngôn ngữ", "Language")}
+                            {move || language().copy(CopyKey::PickerTitle)}
                         </h2>
                         <IconButton icon=IconName::Close
-                            label=Signal::derive(move || language().text("Đóng", "Close").to_owned())
+                            label=Signal::derive(move || language().copy(CopyKey::PickerClose).to_owned())
                             on_press=move |_| { close(CloseReason::Dismiss); } />
                     </div>
                     <p id="language-scope" class="vk-ui-visually-hidden">
-                        {move || language().text("Chỉ áp dụng cho các màn đọc. Lưu trên trình duyệt này.", "Reading screens only. Saved in this browser.")}
+                        {move || language().copy(CopyKey::PickerScope)}
                     </p>
                     <div id="language-options" class="grid min-w-0 gap-[6px]" role="radiogroup" aria-labelledby="language-title">
                         { [None, Some(Language::Vi), Some(Language::En)].into_iter().map(|mode| choice(state, mode)).collect_view() }
                     </div>
                     <div role="status" class="vk-ui-visually-hidden">
                         {move || match state.get().persistence {
-                            Persistence::Unknown => language().text("Chưa đọc được lựa chọn đã lưu.", "Couldn’t read the saved selection."),
-                            Persistence::Saved => language().text("Đã lưu lựa chọn trên trình duyệt này.", "Selection saved in this browser."),
+                            Persistence::Unknown => language().copy(CopyKey::PickerReadError),
+                            Persistence::Saved => language().copy(CopyKey::PickerSaved),
                             _ => "",
                         }}
                     </div>
                     <Show when=failed>
                         <div id="language-error" role="alert" class="flex flex-wrap items-center justify-between gap-[8px] text-vk-error">
-                            <span>{move || language().text("Chưa lưu được", "Couldn’t save")}</span>
+                            <span>{move || language().copy(CopyKey::PickerSaveError)}</span>
                             <Button variant=ButtonVariant::Text on_press=move |_| {
                                     state.update(|s| s.select(s.manual, browser::write));
                                     if state.get_untracked().persistence != Persistence::Unsaved {
                                         focus_choice(dialog);
                                     }
-                                }>{move || language().text("Thử lại", "Retry")}</Button>
+                                }>{move || language().copy(CopyKey::ActionRetry)}</Button>
                         </div>
                     </Show>
                 </div>
@@ -121,10 +110,13 @@ fn choice(state: State, mode: Option<Language>) -> impl IntoView {
             selected=Signal::derive(move || state.get().manual == mode)
             on_select=move |_| state.update(|s| s.select(mode, browser::write))>
             <span class="vk-language-mark"><Icon name=IconName::Check /></span>
-            <span>{move || mode.map_or_else(|| language().text("Tự động", "Automatic"), Language::name)}
+            <span>{move || mode.map_or_else(|| language().copy(CopyKey::PickerAuto), |m| match m {
+                Language::Vi => language().copy(CopyKey::PickerVi),
+                Language::En => language().copy(CopyKey::PickerEn),
+            })}
                 {mode.is_none().then(|| view! {
                     <span class="vk-ui-visually-hidden">
-                        {move || language().text(" (hiện là ", " (currently ")}
+                        {move || language().result_prefix()}
                         <span lang=automatic.code()>{automatic.name()}</span>")"
                     </span>
                 })}
@@ -141,11 +133,17 @@ pub(super) fn trigger(id: &'static str) -> Option<impl IntoView> {
         return Some(view! {
             <Button id has_popup="dialog" attr:class="vk-language-settings"
                 variant=ButtonVariant::Text leading=IconName::Language on_press=move |_| open.run(id)>
-                <span>"Ngôn ngữ đọc"</span>
+                <span>{Language::Vi.copy(CopyKey::PickerSettings)}</span>
                 <span class="ms-auto" lang=move || language().code()>
-                    {move || state.get().manual.map_or_else(|| language().text("Tự động", "Automatic"), Language::name)}
-                    {move || state.get().manual.is_none().then(|| view! {
-                        <span class="vk-ui-visually-hidden">{format!(", {} {}", language().text("hiện là", "currently"), language().name())}</span>
+                    {move || state.get().manual.map_or_else(|| language().copy(CopyKey::PickerAuto), Language::name)}
+                    {move || state.get().manual.is_none().then(|| {
+                        let automatic = state.get().automatic();
+                        view! {
+                            <span class="vk-ui-visually-hidden">
+                                {move || language().result_prefix()}
+                                <span lang=automatic.code()>{automatic.name()}</span>")"
+                            </span>
+                        }
                     })}
                 </span>
                 <span class="vk-account-setting-chevron -rotate-90"><Icon name=IconName::ExpandMore /></span>
@@ -157,7 +155,7 @@ pub(super) fn trigger(id: &'static str) -> Option<impl IntoView> {
         <Show when=move || matches!(session.standing.get(), crate::session::Standing::Anonymous)>
             <Button id attr:class="vk-language-trigger" has_popup="dialog"
                 variant=ButtonVariant::Tonal leading=IconName::Language
-                accessible_label=Signal::derive(move || format!("Ngôn ngữ · Language: {}", language().name()))
+                accessible_label=Signal::derive(move || picker_trigger_label(language()))
                 attr:lang=move || language().code() on_press=move |_| open.run(id)>
                 {move || language().text("VI", "EN")}
             </Button>
