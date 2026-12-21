@@ -171,6 +171,12 @@ impl AuthorWorkReads {
         self.loading && !self.appending
     }
 
+    /// A head read is in flight after the mounted scope has already loaded once (tab switch,
+    /// filter/sort change, or refresh). The first opening uses `opening()` instead.
+    pub fn shows_refresh_progress(&self) -> bool {
+        self.ready && self.refreshing()
+    }
+
     /// Nothing has succeeded yet and a read is in flight.
     pub fn opening(&self) -> bool {
         !self.ready && self.loading
@@ -453,5 +459,57 @@ mod tests {
         // A missing owner is neither an empty corpus nor a search miss.
         assert!(!state.ready && state.load_error == Some(ApiError::NotFound));
         assert!(!state.first_use(false) && !state.no_results(false) && !state.no_results(true));
+    }
+
+    #[test]
+    fn refresh_progress_covers_tab_switch_filter_and_refresh_but_not_opening_or_append() {
+        let mut owner = Owner::new(scope("published"));
+        let mut state = AuthorWorkReads::new();
+        // Initial opening uses DeskLoading (shimmer), not RefreshProgress.
+        assert!(state.opening() && !state.shows_refresh_progress());
+
+        let loaded = Ok(page(0, 1, true));
+        assert!(read(&mut state, &mut owner, Intent::Initial, loaded).is_some_and(Settled::loaded));
+        assert!(state.ready && !state.shows_refresh_progress());
+
+        // Switching tab/filter resets `pages.loaded` while keeping `ready = true`.
+        owner.change_scope(scope("drafts"));
+        state.change_scope();
+        let tab_ticket = owner
+            .begin(Intent::Initial, state.request(Intent::Initial).unwrap())
+            .unwrap();
+        state.begin(Intent::Initial);
+        assert!(!state.opening() && !state.pages.loaded && state.shows_refresh_progress());
+        assert!(
+            state
+                .settle(&mut owner, &tab_ticket, Ok(page(0, 1, true)))
+                .is_some_and(Settled::loaded)
+        );
+        assert!(!state.shows_refresh_progress());
+
+        // Same-scope refresh also shows RefreshProgress.
+        let refresh_ticket = owner
+            .begin(Intent::Refresh, state.request(Intent::Refresh).unwrap())
+            .unwrap();
+        state.begin(Intent::Refresh);
+        assert!(state.pages.loaded && state.shows_refresh_progress());
+        assert!(
+            state
+                .settle(&mut owner, &refresh_ticket, Ok(page(0, 1, true)))
+                .is_some_and(Settled::loaded)
+        );
+
+        // Append keeps the button spinner instead of RefreshProgress.
+        let append_ticket = owner
+            .begin(Intent::Append, state.request(Intent::Append).unwrap())
+            .unwrap();
+        state.begin(Intent::Append);
+        assert!(state.appending && !state.shows_refresh_progress());
+        assert!(
+            state
+                .settle(&mut owner, &append_ticket, Ok(page(1, 1, false)))
+                .is_some_and(Settled::loaded)
+        );
+        assert!(!state.shows_refresh_progress());
     }
 }

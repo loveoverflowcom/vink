@@ -1504,6 +1504,7 @@ a {
 }
 .vk-draft-search .vk-ui-input { block-size: 48px; min-block-size: 48px; padding-block: 0; }
 #draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
+#draft-scope[data-refreshing="true"] { opacity: 0; }
 
 /* R5 Quiet Editor: Borderless tonal layering, floating pill toolbar, collapsible notebook panel & focus mode. */
 
@@ -3734,6 +3735,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 .vk-discovery .vk-feed-content > [data-feed-state="loading"] { margin-block: auto; }
 .vk-feed-content, .vk-discovery #public-collection { position: relative; }
 .vk-refresh-progress { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; }
+.vk-desk-tabs + .vk-refresh-progress { inset: 100% 0 auto; }
 .vk-refresh-progress .vk-ui-edge__track { block-size: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   .vk-refresh-progress {

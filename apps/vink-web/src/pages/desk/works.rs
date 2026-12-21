@@ -566,14 +566,36 @@ fn AuthorWorkListView(
         MenuItem::new("recent", "Mới nhất", DraftSort::Recent),
         MenuItem::new("title", "Tên A–Z", DraftSort::Title),
     ];
+    // Keep the existing status row in flow during a refresh, but never add one for loading.
+    let scope_has_line = move || {
+        loaded.get()
+            && !first_use.get()
+            && (load_error.with(Option::is_some)
+                || page_error.with(Option::is_some)
+                || no_results.get()
+                || filtered.get()
+                || list.with(|s| {
+                    s.pages.chain.pages > 1
+                        || s.pages.chain.next_cursor.is_some()
+                        || s.pages.part > 1
+                }))
+    };
+    let scope_refreshing = move || list.with(AuthorWorkReads::refreshing);
+    let refresh_progress =
+        Signal::derive(move || list.with(AuthorWorkReads::shows_refresh_progress));
     view! {
         <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
-            <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
             <Show when=move || ready.get()>
                 <CreateDraftControls can_create create prompt session />
             </Show>
-            <Show when=move || ready.get() && !first_use.get()>
-                {tabs.run()}
+            <Show when=move || ready.get() && !first_use.get()
+                fallback=move || view! {
+                    <crate::ui::RefreshProgress active=refresh_progress />
+                }>
+                <div class="relative">
+                    {tabs.run()}
+                    <crate::ui::RefreshProgress active=refresh_progress />
+                </div>
             </Show>
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
                 aria-labelledby=move || tab_id(tab.get())>
@@ -600,12 +622,14 @@ fn AuthorWorkListView(
                 </Show>
                 <div class="vk-draft-controls__status basis-full flex flex-wrap items-center gap-y-vk-1 gap-x-vk-2 [min-inline-size:0]">
                     <Show when=move || tab.get().filters()>{name_filter.run()}</Show>
-                    <p id="draft-scope" class="vk-muted" class:vk-ui-visually-hidden=move || first_use.get() || (!stale() && !loading.get() && !no_results.get() && !filtered.get() && list.with(|s| s.pages.chain.pages <= 1 && s.pages.chain.next_cursor.is_none() && s.pages.part <= 1))
+                    <p id="draft-scope" class="vk-muted"
+                        class:vk-ui-visually-hidden=move || !scope_has_line()
+                        data-refreshing=move || (scope_has_line() && scope_refreshing()).then_some("true")
                         hidden=move || opening() || (load_error.with(Option::is_some) && !loaded.get())
                         role=move || (!opening()).then_some("status") aria-atomic="true" data-testid="draft-result-count">
                         <span data-testid=move || stale().then_some("author-work-stale")>
-                            {move || if loading.get() && !appending.get() && loaded.get() { "Đang tải lại…".into() }
-                            else if loading.get() && !appending.get() { "Đang tìm tác phẩm…".into() }
+                            {move || if scope_refreshing() && loaded.get() { "Đang tải lại…".into() }
+                            else if scope_refreshing() { "Đang tìm tác phẩm…".into() }
                             else if stale() { "Đang xem kết quả cũ.".into() }
                             else if load_error.with(Option::is_some) { "Chưa tải được kết quả.".into() }
                             else if no_results.get() { "Không có kết quả".into() }
