@@ -1166,6 +1166,7 @@ enum Field {
 #[component]
 fn Editor(draft: Draft) -> impl IntoView {
     let work_id = StoredValue::new(draft.work_id.clone());
+    let confirmed = StoredValue::new(draft.document.source.clone());
     let body = BodySource::new(draft.document.source);
     let session = RwSignal::new(DraftSession::loaded(draft.version));
     let persisted = Memo::new(move |_| session.with(|s| s.text.acknowledged_version() > 0));
@@ -1174,7 +1175,13 @@ fn Editor(draft: Draft) -> impl IntoView {
     } else {
         TagLoad::Loading
     });
-    let empty_edit = RwSignal::new(false);
+    let empty_edit =
+        Memo::new(move |_| session.with(|s| s.text.is_empty() && s.text.has_unsaved_text()));
+    let empty_hint = RwSignal::new(false);
+    let observe_body = move |s: &mut DraftSession| {
+        let source = body.snapshot();
+        confirmed.with_value(|saved| s.text.observe_source(&source, saved));
+    };
     #[cfg(feature = "browser")]
     let first_write = StoredValue::new(None::<crate::contract::DocumentDto>);
     #[cfg(feature = "browser")]
@@ -1210,14 +1217,19 @@ fn Editor(draft: Draft) -> impl IntoView {
     #[cfg(feature = "browser")]
     let edit_scope = StoredValue::new((None::<String>, false));
     let edited = move || {
-        empty_edit.set(false);
+        empty_hint.set(false);
         #[cfg(feature = "browser")]
         edit_scope.set_value((
             tab.profile_scope.get_untracked(),
             tab.standing
                 .with_untracked(|s| *s == crate::session::Standing::Unknown),
         ));
-        session.update(|s| s.text.edited());
+        session.update(|s| {
+            s.text.edited();
+            if !composing.get_untracked() {
+                observe_body(s);
+            }
+        });
     };
     let leave_open = RwSignal::new(false);
     let last_field = StoredValue::new(Field::Body);
@@ -1451,14 +1463,17 @@ fn Editor(draft: Draft) -> impl IntoView {
     let send_text = move |ticket: SaveTicket, reconcile: bool| {
         let request = save_request(ticket.expected_version, &body.snapshot());
         if !vink_markdown_text::name::has_draft_text(&request.document.source) {
-            session.update(|s| s.text.skip_empty(ticket));
-            empty_edit.set(true);
+            session.update(|s| {
+                s.text.skip_empty(ticket);
+                observe_body(s);
+            });
             end_quiet_autosave();
             settle_leave();
             return;
         }
         #[cfg(feature = "browser")]
         {
+            let sent_source = request.document.source.clone();
             let id = work_id.get_value();
             let scope = tab.profile_scope.get_untracked();
             leptos::task::spawn_local(async move {
@@ -1526,6 +1541,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                     })
                                 } else {
                                     // Recovery confirmed the older POST. The newer buffer still needs a CAS.
+                                    confirmed.set_value(first.source);
                                     session.update(|s| s.text.created_before_retry(ticket));
                                     crate::api::save_draft(
                                         id,
@@ -1557,7 +1573,15 @@ fn Editor(draft: Draft) -> impl IntoView {
                 // The editor may have closed while the request was in flight.
                 let was_save_focused = active_element_id_is("save");
                 let applied = session.try_update(|s| match outcome {
-                    Ok(saved) => s.text.save_succeeded(ticket, saved.version),
+                    Ok(saved) if s.text.in_flight() == Some(ticket) => {
+                        let newer = s.text.has_pending_newer_edits();
+                        s.text.save_succeeded(ticket, saved.version);
+                        confirmed.set_value(sent_source);
+                        if newer && !composing.get_untracked() {
+                            observe_body(s);
+                        }
+                    }
+                    Ok(_) => (),
                     Err(ApiError::VersionConflict { current_version }) => s
                         .text
                         .save_rejected(ticket, SaveRejection::Conflict { current_version }),
@@ -1651,8 +1675,11 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
     };
     let save_manual = move || {
-        if body.is_composing() {
+        if composing.get_untracked() || body.is_composing() {
             return;
+        }
+        if session.with_untracked(|s| s.text.is_empty() && !s.text.has_unsaved_text()) {
+            empty_hint.set(true);
         }
         end_quiet_autosave();
         let reconcile = reconcile_after_failure();
@@ -1692,7 +1719,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             // re-read this private draft under the confirmed account before sending it.
             let (typed_as, needs_readback) = edit_scope.get_value();
             (same_draft
-                && !empty_edit.get()
                 && (needs_readback || typed_as.as_ref() == Some(&scope))
                 && !composing.get()
                 && !leave_open.get()
@@ -1906,9 +1932,12 @@ fn Editor(draft: Draft) -> impl IntoView {
     let slot_view = Memo::new(move |_| {
         let mut view = project_save_slot(&slot_facts.get());
         if empty_edit.get() {
-            view.status_text = "Chưa lưu · Hãy nhập tiêu đề hoặc nội dung".into();
-            view.status_token = "unsaved";
+            if view.problem_kind.is_none() && view.status_token != "saving" {
+                view.status_text = "Chưa lưu · Hãy nhập tiêu đề hoặc nội dung".into();
+            }
             view.action = SaveSlotAction::None;
+        } else if empty_hint.get() && view.status_text.is_empty() {
+            view.status_text = "Chưa có nội dung để lưu.".into();
         }
         view
     });
@@ -2002,7 +2031,10 @@ fn Editor(draft: Draft) -> impl IntoView {
             data-panel-state=move || layout.with(|l| l.effective_panel_state(viewport_tier.get()))
             data-viewport=move || viewport_tier.get().as_str()
             on:compositionstart=move |_| composing.set(true)
-            on:compositionend=move |_| composing.set(false)
+            on:compositionend=move |_| {
+                composing.set(false);
+                session.update(observe_body);
+            }
             on:submit=move |event| {
                 event.prevent_default();
                 save_manual();
@@ -2694,7 +2726,16 @@ fn Editor(draft: Draft) -> impl IntoView {
             };
             let leave_context = Signal::derive(move || {
                 if empty_edit.get() {
-                    return "Chưa lưu vì nháp trống. Hãy viết tiếp hoặc bỏ thay đổi.".into();
+                    let mut message = match status() {
+                        SaveStatus::Saving => "Bản nháp đang trống. Lần lưu trước vẫn đang diễn ra.".to_owned(),
+                        SaveStatus::Failed(reason) => format!("Vink không lưu bản nháp trống. {}", failure_reason(reason)),
+                        SaveStatus::Conflict { .. } => "Bản nháp đang trống. Bản mới trên máy chủ sẽ được giữ nguyên.".to_owned(),
+                        _ => "Nếu rời đi, Vink sẽ giữ nguyên bản đã lưu.".to_owned(),
+                    };
+                    if session.with(|s| s.tags.as_ref().is_some_and(|t| t.has_unsaved())) {
+                        message.push_str(" Bạn sẽ mất các thay đổi chưa lưu về thẻ.");
+                    }
+                    return message;
                 }
                 leave_message(
                     stage(),
@@ -2711,7 +2752,11 @@ fn Editor(draft: Draft) -> impl IntoView {
             // Save or discard; the tonal close button (and Escape) keeps the author writing.
             view! {
                 <vink_ui::Dialog id="leave-editor" open=leave_open
-                    title="Lưu trước khi rời đi?"
+                    title=Signal::derive(move || if empty_edit.get() {
+                        "Bản nháp đang trống".to_string()
+                    } else {
+                        "Lưu trước khi rời đi?".to_string()
+                    })
                     context=leave_context
                     dismiss=vink_ui::DismissPolicy::EscapeOnly on_dismiss=move |_| stay()
                     header_action=move || view! {
@@ -2728,17 +2773,28 @@ fn Editor(draft: Draft) -> impl IntoView {
                             id="leave-discard"
                             on_press=move |_| discard_and_leave()
                         >
-                            "Bỏ thay đổi"
+                            {move || if empty_edit.get() && matches!(status(), SaveStatus::Unsaved) {
+                                "Giữ bản cũ và rời đi"
+                            } else {
+                                "Bỏ thay đổi"
+                            }}
                         </Button>
-                        <Button
-                            variant=ButtonVariant::Filled
-                            id="leave-save"
-                            described_by="leave-editor-context"
-                            state=Signal::derive(move || blocked(saving() || conflict() || empty_edit.get()))
-                            on_press=move |_| save_and_leave()
-                        >
-                            {move || if saving() { "Đang lưu…" } else { "Lưu và rời trang" }}
-                        </Button>
+                        <Show when=move || empty_edit.get()>
+                            <Button id="leave-stay" variant=ButtonVariant::Filled on_press=move |_| stay()>
+                                "Ở lại viết"
+                            </Button>
+                        </Show>
+                        <Show when=move || !empty_edit.get()>
+                            <Button
+                                variant=ButtonVariant::Filled
+                                id="leave-save"
+                                described_by="leave-editor-context"
+                                state=Signal::derive(move || blocked(saving() || conflict()))
+                                on_press=move |_| save_and_leave()
+                            >
+                                {move || if saving() { "Đang lưu…" } else { "Lưu và rời đi" }}
+                            </Button>
+                        </Show>
                     }
                     attr:data-testid="leave-editor" />
             }

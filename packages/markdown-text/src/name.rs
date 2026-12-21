@@ -38,6 +38,17 @@ pub fn markdown_label(source: &str) -> String {
 /// A draft needs only one visible block, including a title alone. Never compare
 /// against a UI placeholder: the author may have written those same words.
 pub fn has_draft_text(source: &str) -> bool {
+    // Ordinary prose and ATX titles cannot hide their opening letter in CommonMark.
+    // Avoid parsing a whole manuscript on every keystroke in these common cases.
+    let start = source.trim_start_matches([' ', '\t', '\n', '\r']);
+    let text = start.strip_prefix("# ").unwrap_or(start);
+    if text
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphabetic() && !invisible(c) && !is_combining_mark(c))
+    {
+        return true;
+    }
     first_markdown_candidate(source).is_some()
 }
 
@@ -51,6 +62,13 @@ fn draft_admission_uses_visible_text_from_either_part() {
         "# ###",
         "\u{200b}",
         "<!-- tên -->",
+        "- ",
+        "> ",
+        "***",
+        "` `",
+        "```\n\n```",
+        "[](https://example.org)",
+        "![](image.png)",
     ] {
         assert!(!has_draft_text(empty), "{empty:?}");
     }

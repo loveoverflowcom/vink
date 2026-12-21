@@ -1957,6 +1957,17 @@ a.vk-ui-byline__identity:focus-visible {
   padding: var(--vk-overlay-gutter);
 }
 
+/* Keep the optional close control beside a wrapping title, even on narrow screens. */
+.vk-ui-dialog__panel:has(> .vk-ui-dialog__header-action) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.vk-ui-dialog__panel:has(> .vk-ui-dialog__header-action) > :is(.vk-ui-dialog__title, .vk-ui-dialog__header-action) {
+  align-self: center;
+}
+.vk-ui-dialog__panel:has(> .vk-ui-dialog__header-action) > :is(.vk-ui-dialog__icon, .vk-ui-dialog__context, .vk-ui-dialog__content, .vk-ui-dialog__actions) {
+  grid-column: 1 / -1;
+}
+
 /* Optional decorative icon above the title (#1019, Collections M5): a hit-target-sized tonal tile,
    so a destructive decision reads before its title. It is aria-hidden and never focusable. */
 .vk-ui-dialog__icon {

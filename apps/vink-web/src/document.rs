@@ -323,6 +323,13 @@ impl<'a> ReadingDocument<'a> {
         }
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        match &self.body {
+            ReadingBody::Default(source) => source.trim().is_empty(),
+            ReadingBody::Markdown(markdown) => markdown.is_empty(),
+        }
+    }
+
     /// A Markdown H1 occupies its source position. The enclosing page only supplies a
     /// separate heading for Default, a leading H1 it took out, or a draft without an H1.
     pub(crate) fn title_in_body(&self) -> bool {

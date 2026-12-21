@@ -569,8 +569,10 @@ fn AuthorWorkListView(
     view! {
         <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
             <crate::ui::RefreshProgress active=Signal::derive(move || list.with(|s| s.refreshing() && s.pages.loaded)) />
-            <Show when=move || ready.get() && !first_use.get()>
+            <Show when=move || ready.get()>
                 <CreateDraftControls can_create create prompt session />
+            </Show>
+            <Show when=move || ready.get() && !first_use.get()>
                 {tabs.run()}
             </Show>
             <div id="desk-panel" role="tabpanel" class="vk-desk-panel"
@@ -617,16 +619,14 @@ fn AuthorWorkListView(
             </Show>
             <Show when=move || first_use.get()>
                 <div data-testid="draft-empty">
-                    <EmptyState artwork=EmptyArtwork::FirstDraft title="Chưa có tác phẩm nào" message="Một trang dành riêng cho những điều bạn muốn viết.">
-                        <CreateDraftControls can_create create prompt session />
-                    </EmptyState>
+                    <EmptyState artwork=EmptyArtwork::FirstDraft message="Chưa có tác phẩm nào." />
                 </div>
             </Show>
             <Show when=move || tab_empty.get()>
                 {move || {
                     let (here, other) = match tab.get() {
-                        DeskTab::Published => ("Chưa có tác phẩm đã đăng", DeskTab::Drafts),
-                        DeskTab::Drafts => ("Chưa có bản nháp nào", DeskTab::Published),
+                        DeskTab::Published => ("Chưa có tác phẩm đã đăng.", DeskTab::Drafts),
+                        DeskTab::Drafts => ("Chưa có bản nháp nào.", DeskTab::Published),
                     };
                     let elsewhere = counts.get().map_or(0, |c| match other {
                         DeskTab::Published => c.published,
@@ -634,7 +634,7 @@ fn AuthorWorkListView(
                     });
                     view! {
                         <div data-testid="desk-tab-empty">
-                            <EmptyState compact=true title=here message=if other == DeskTab::Drafts { "Tác phẩm bạn đăng sẽ hiện ở đây." } else { "Bản nháp mới sẽ hiện ở đây cho đến khi bạn đăng." }>
+                            <EmptyState artwork=EmptyArtwork::NoPublicWorks message=here>
                                 {(elsewhere > 0).then(|| view! {
                                     <Button variant=ButtonVariant::Tonal id="desk-tab-elsewhere" on_press=move |_| select_tab.run(other)>
                                         {format!("Xem {} {}", vink_intl::format_vi_count(i64::try_from(elsewhere).unwrap_or(i64::MAX)), other.label().to_lowercase())}

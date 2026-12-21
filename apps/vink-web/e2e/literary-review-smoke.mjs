@@ -38,7 +38,7 @@ async function authorWorks(page, call) {
 
 export async function literaryFirstUse(page, { base, call, check }) {
   await page.goto(base + '/desk');
-  await page.waitFor(`${DESK_READY} && document.querySelector('[data-testid=draft-empty] #create-draft:enabled')`,
+  await page.waitFor(`${DESK_READY} && document.querySelector('[data-testid=draft-empty]') && document.querySelector('#create-draft:enabled')`,
     'freshly registered author sees first-use after the real Desk read');
   const works = await authorWorks(page, call);
   check(works.size === 0 && await page.eval("document.querySelectorAll('[data-testid=draft-row]').length === 0"),

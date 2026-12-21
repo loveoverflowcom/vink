@@ -35,6 +35,13 @@ Từ 07/12/2026, [LayoutSpec R7](../publication/publication-ux-r7.md) đặt tê
   Chip và nút giữ `radius-full`. Chủ đề trống
   chỉ còn số lượng 0/3 và nút “Chọn chủ đề”. Thẻ đã lưu không có nhãn; “Chưa lưu thẻ”, đang lưu, lỗi,
   từ chối và xung đột vẫn hiện. Nút chính của Công khai rộng hết bảng.
+- Theo WR-01, sau khi kết thúc gõ tổ hợp, nháp mới không có chữ ở cả tiêu đề và
+  thân bài không tạo bản ghi. Bấm lưu chỉ hiện “Chưa có nội dung để lưu.”
+  Khi hoàn tác về đúng nguồn đã xác nhận, có thể rời ngay nếu thẻ cũng không đổi
+  và không còn lần ghi đang chờ hoặc chưa rõ kết quả.
+  Xóa trắng nháp đã lưu giữ nguyên bản trên máy chủ. Hộp thoại cho chọn “Ở lại viết”
+  hoặc “Giữ bản cũ và rời đi”. Nếu còn chữ chưa lưu, chọn “Bỏ thay đổi” hoặc
+  “Lưu và rời đi”. Nút đóng nằm cuối hàng tiêu đề. Nút này và Escape đều trở về vùng viết.
 - Lưu yên lặng (#593 AC-12–14, [#1009](https://github.com/loveoverflowcom/vink/issues/1009),
   [VDR-EDITOR-SAVE-PROJECTION@r3](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml)
   `PENDING`): khi chữ và thẻ cùng được xác nhận, thanh lưu vẫn yên lặng và giữ “Chi tiết lưu”.

@@ -3725,7 +3725,7 @@ async function draftR6Hierarchy(page) {
 }
 
 async function draftReadLayout(page) {
-  await page.waitFor(`document.querySelector('#draft-read-meta time')?.textContent === 'Vừa xong'`, '#1171 fresh draft uses social time');
+  await page.waitFor(`/^[0-9]{2}:[0-9]{2}, [0-9]{2}[/][0-9]{2}[/][0-9]{4}$/.test(document.querySelector('#draft-read-meta time')?.textContent)`, 'draft shows the exact local minute and date');
   check(await page.eval(`(() => {
     const root = document.querySelector('#draft-read');
     const time = root.querySelector('#draft-read-meta time');
@@ -4174,7 +4174,7 @@ async function draftDashboard(page) {
   await page.click('#clear-draft-search');
   await page.waitFor(`document.querySelector('[data-testid=draft-empty]')`, 'unfiltered empty dashboard');
   check(await page.eval(`document.querySelectorAll('#create-draft').length === 1 && document.querySelector('#create-draft .vk-desk-prompt__cta-label')?.textContent === 'Viết' && !document.querySelector('[data-testid=draft-resume]')`), 'empty has exactly one primary create action');
-  check(await page.eval(`!!document.querySelector('[data-testid=draft-empty] .vk-empty-state__actions #create-draft')`), 'first create belongs to the shared empty composition');
+  check(await page.eval(`document.querySelector('#create-draft').getBoundingClientRect().bottom <= document.querySelector('[data-testid=draft-empty]').getBoundingClientRect().top`), 'first create stays above the empty artwork');
   await page.waitFor(`document.activeElement.id === 'desk-title' &&
     !document.querySelector('#draft-search').checkVisibility()`, '#1014 clearing an empty library hides the tools and returns focus to Bàn viết');
   check(await page.eval(`document.querySelector('#desk-search-form').getBoundingClientRect().height === 0`),
@@ -5098,9 +5098,9 @@ async function editorChrome(page) {
   await setEditorScene(page, shortScene);
   await editorEvidenceNegativeControls(page, shortScene);
   const { nodes } = await page.send('Accessibility.getFullAXTree');
-  for (const label of ['Đóng và tiếp tục viết', 'Bỏ thay đổi', 'Lưu và rời trang']) {
+  for (const label of ['Đóng và tiếp tục viết', 'Bỏ thay đổi', 'Lưu và rời đi']) {
     const action = nodes.find(node => node.role.value === 'button' && node.name?.value === label);
-    check(action && (label !== 'Lưu và rời trang' || action.properties?.some(p => p.name === 'disabled' && p.value.value)),
+    check(action && (label !== 'Lưu và rời đi' || action.properties?.some(p => p.name === 'disabled' && p.value.value)),
       `Chrome AX exposes ${label} with the expected state`);
   }
   check(!nodes.some(node => node.role.value === 'button' && /Tải/.test(node.name?.value ?? '')), 'Chrome AX exposes no draft export button in leave dialog');

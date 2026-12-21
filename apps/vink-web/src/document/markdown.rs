@@ -93,6 +93,10 @@ impl Markdown {
         Some(anchor)
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
     pub(super) fn description(&self) -> String {
         description(&self.nodes).unwrap_or_default()
     }

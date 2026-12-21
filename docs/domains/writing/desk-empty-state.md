@@ -7,40 +7,34 @@ lifecycle, font/token và composition dùng chung giữ owner hiện hành.
 
 ```text
 Screen #desk — Bàn viết riêng
-  Region #heading — H1; create hiện hữu khi không first-use
+  Region #heading — Bàn viết và Bộ sưu tập
   Region #drafts — Tác phẩm của bạn
-    Region .vk-draft-controls — một search/input owner, scope status, sort, refresh
-    Region [data-testid=draft-empty|draft-no-results]
-      EmptyState — composition #258, không panel/heading/icon phụ
-        Image — FirstDraft hoặc NoResults, decorative
-        Sentence — một câu ngắn, UI body font
-        Action — CreateDraftButton hoặc Xem tất cả tác phẩm hiện hữu
-    Region #draft-results / #draft-continuation — không đổi rows/paging/recovery
-  Region .vk-desk-privacy — giữ nguyên thông điệp riêng tư
+    Thanh tài khoản và Viết ngay dưới tiêu đề khi đã tải được danh sách, kể cả khi chưa có tác phẩm
+    Tab Đã đăng và Bản nháp khi có tác phẩm
+    Region .vk-draft-controls — tìm kiếm, trạng thái, sắp xếp khi áp dụng
+    EmptyState — hình minh hoạ và một câu, không thêm tiêu đề
+      draft-empty — WebP FirstDraft · Chưa có tác phẩm nào.
+      desk-tab-empty — SVG NoPublicWorks · Chưa có tác phẩm đã đăng. / Chưa có bản nháp nào.
+        Nút xem các tác phẩm ở tab còn lại kèm số lượng
+      draft-no-results — WebP NoResults · Thử đổi tên tìm kiếm hoặc trạng thái.
+        Nút Xem tất cả tác phẩm
+    Region #draft-results / #draft-continuation — giữ danh sách, phân trang và thử lại
 ```
 
-First-use cần successful unfiltered head rỗng, part 1, không continuation và không load error.
-Filtered miss hoặc head rỗng còn continuation không khẳng định corpus rỗng. NoResults dùng
-“Chưa có tác phẩm trong kết quả này.”; first-use giữ “Một trang dành riêng cho những điều bạn
-muốn viết.”. Một create target, nhãn/Pending/Uncertain/Reconciled và GET reconciliation theo
-owner cũ; không POST từ mount. Loading/error/auth không thành fresh first-use; retained empty
-đang refresh còn aria-busy/stale qualifier, lỗi giữ warning hiện hữu.
+Chỉ hiện trạng thái chưa có tác phẩm khi tải thành công trang đầu không áp dụng bộ lọc, cả hai tab đều
+trống và không có trang sau. Giữ đúng một nút Viết, mở vùng soạn cục bộ. Không tạo nháp
+khi mở trang. Khi tải lại, giữ dấu hiệu dữ liệu cũ hoặc lỗi nếu có.
 
-Vị trí (audit 17/11/2026): cụm nằm giữa khoảng trống từ `.vk-draft-controls` tới thông điệp
-riêng tư; thông điệp riêng tư về cuối vùng nội dung. Không có khoảng trống thừa thì giữ thứ tự cũ
-và cuộn theo trang. NoResults đã settle được giữ nguyên (không gỡ/gắn lại) khi refresh cùng query,
-kèm `author-work-stale` và `aria-busy`, đúng UIS-03 `Empty + Loading`.
-Sizing/surface đúng `.vk-empty-state*`: ảnh 192 CSS px dưới 760px, 240px ở desktop,
-intrinsic 512×427; không nhân đôi theo text200. Body tokens hiện hữu, không fixed hero height,
-overlay hay scroll riêng. Responsive giữ CTA và privacy copy cuộn tới được trên bottom nav.
-Một status của `#draft-scope`, composition không thêm announcement; alt rỗng. Ảnh lỗi vẫn có
-sentence và action HTML. Một file/theme, chỉ request ảnh đúng state; không asset copy/pipeline mới.
+Căn giữa hình và câu trong phần còn lại dưới các điều khiển. Khi phóng chữ, cho câu
+xuống dòng và cuộn theo trang. Thanh tài khoản không di chuyển vào cụm này.
 
-Interaction: giữ node search, buffer/applied query, caret, simulated composition, sort/session
-fences và clear focus. Không chuyển owner state hay dựng lại cả subtree. CHOICE-01 A: đổi hai
-empty branches hiện có vì đủ ngắn; continuation guard là presentation fact, không đổi PageChain.
-Quint/domain **NOT_APPLICABLE**: không đổi transition/admission/persistence contract.
+Giữ ô tìm kiếm, chữ đang gõ, vị trí con trỏ và kết quả rỗng trong lúc tải lại cùng truy vấn.
+Khi xoá bộ lọc, chờ kết quả mới trước khi kết luận chưa có tác phẩm. Mô tả riêng tư vẫn
+gắn với vùng danh sách. Chỉ `#draft-scope` thông báo số kết quả.
 
-Compare: cùng private-summary fixture ở 320/390/834/1440 × light/dark × text100/200;
-100% xét phân cấp, 200% xét reflow/accessibility. Mở capture trước/sau, kiểm recovery/privacy
-sau cuộn riêng; không gọi root font-size multiplier là browser zoom hoặc OS IME thật.
+Hình WebP rộng 192 px dưới 760 px và 240 px trên màn hình lớn. SVG rộng tương ứng
+128 px và 160 px. Các hình đều mang tính trang trí. Khi không tải được hình, câu thông
+báo và hành động vẫn đọc và dùng được.
+
+Kiểm tra ở 320, 390, 834 và 1440 px, giao diện sáng và tối. Khi tăng cỡ chữ tới 200%,
+kiểm tra tràn ngang, thứ tự Tab và khả năng cuộn tới hành động phía trên thanh điều hướng.
