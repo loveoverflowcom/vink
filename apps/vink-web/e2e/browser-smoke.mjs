@@ -2220,7 +2220,7 @@ async function textContrast(page, theme, surface = 'shell', targets) {
     explore: ['#explore-heading h1', '#open-tag-filters', '.vk-public-row__eyebrow', '.vk-feed-date', '.vk-public-row__title', '.vk-public-row__byline .vk-ui-byline__name', '.vk-public-row__byline .vk-ui-avatar', '.vk-public-row__excerpt', '.vk-public-scope'],
     filter: ['#modal-tag-form legend', '#modal-tag-form a'],
     empty: ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
-    'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button'],
+    'desk-empty': ['.vk-empty-state__message', '.vk-empty-state__actions .vk-ui-button', '#create-draft .vk-desk-prompt__cta-label'],
     reader: ['#reader-return', '#reader-header h1', '#reader-header .vk-ui-byline__name', '#reader-header .vk-work-byline__date', '.vk-reader .vk-document[data-format="markdown"] p'],
     me: ['#account-settings-title', '#page-appearance-title', '#page-theme-title', '#page-text-title', '#page-rail-title', ...['light', 'dark', 'system'].map(value => `#page-theme label:has([value="${value}"])`)],
   }[surface] ?? ['#navigation-toggle', '#navigation-primary a', RAIL_ME]);
@@ -4179,7 +4179,7 @@ async function draftDashboard(page) {
     !document.querySelector('#draft-search').checkVisibility()`, '#1014 clearing an empty library hides the tools and returns focus to Bàn viết');
   check(await page.eval(`document.querySelector('#desk-search-form').getBoundingClientRect().height === 0`),
     '#1014 the empty library reserves no space for a search field');
-  await captureRecovery(page, 'desk-empty', '[data-testid=draft-empty]');
+  await captureRecovery(page, 'desk-empty', '.vk-draft-list:has([data-testid=draft-empty]) .vk-desk-create');
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
     await page.eval(`Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished.catch(() => {})))`);
@@ -4234,7 +4234,8 @@ async function draftDashboard(page) {
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'Sửa opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
-  await page.typeInBody(''); await page.key('a', page.mod); await page.send('Input.insertText',{text:'# '+renamed});
+  const paragraph = 'Một đoạn văn dưới tiêu đề.';
+  await page.typeInBody(''); await page.key('a', page.mod); await page.send('Input.insertText',{text:'# '+renamed+'\n\n'+paragraph});
   await page.click('#save');
   await page.waitStatus('saved', 'Save submits the dirty editor and the server confirms it');
   await page.click('.vk-editor-heading__back');
@@ -4254,6 +4255,7 @@ async function draftDashboard(page) {
   await page.waitFor(`location.pathname === '/desk/${created[0]}/read' && document.querySelector('#draft-read-header h1')?.textContent.includes(${JSON.stringify(renamed)})`, 'keyboard opens the same real row to read');
   check(await page.eval(`document.querySelectorAll('#draft-read-header h1').length === 1
     && !document.querySelector('#draft-read-content h1, #draft-read-empty')
+    && document.querySelector('#draft-read-content').textContent.includes(${JSON.stringify(paragraph)})
     && !!document.querySelector('#draft-read-header #draft-read-meta')
     && !document.title.includes(${JSON.stringify(renamed)})`), '#1171 Markdown title appears once before the timestamp and out of the page title');
   const draftFrame = await fetch(args.base + '/desk/' + created[0] + '/read');

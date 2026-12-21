@@ -1,10 +1,10 @@
 import { pagedWake } from './paged-wake.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
-
-// #201. The corpus and paging checks use real HTTP/PostgreSQL. DraftGate is used only
+// #201. Draft pagination uses real HTTP/PostgreSQL. DraftGate supplies published-tab
+// summaries and delayed/error responses. No private text is persisted by the UI.
 // for explicit delayed/error transport cases. No private text is persisted by the UI.
-// VDR-DESK-TABS@r1: the never-public corpus pages under “Bản nháp”, which sorts but never
-// searches or filters. Search and the status filter belong to “Đã đăng”: their browser query
+// VDR-DESK-TABS@r1: the never-public corpus pages under “Bản nháp”, newest first.
+// Search, sort and the status filter belong to “Đã đăng”: their browser query
 // scopes run there on a transport fixture of the same summaries.
 export async function draftPagination(page, { args, check, DraftGate, sleep }) {
   console.log('private draft pagination: real corpus, bounded pages, search and delayed intents:');
@@ -56,13 +56,7 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.capture(`desk-more-${width}-${scale}`, { boundary: 'real-corpus-real-api', scenario: '#201-continuation' });
   }
   await page.viewport(1440); await page.eval(`document.documentElement.style.fontSize=''`);
-  for (const sort of ['recent', 'title']) {
-    if (sort === 'title') {
-      await page.click('#draft-sort-trigger');
-      await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
-      await page.click('#draft-sort [data-key="title"]');
-      await settled();
-    }
+  const traverse = async (sort, expectedTotal) => {
     const seen = new Set();
     for (let i = 1; i <= 10; i++) {
       const ids = await rows();
@@ -73,13 +67,14 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     check(await page.eval(`document.querySelector('#load-more-drafts').textContent.includes('Xem phần tiếp theo')`), 'ten pages offer an explicit next part');
     await page.click('#load-more-drafts'); await settled();
     let tail = await rows();
-    check(tail.length === Math.min(24, total - 240) && tail.every(id => !seen.has(id)), 'next part releases the old 240 summaries and retains only its own rows');
+    check(tail.length === Math.min(24, expectedTotal - 240) && tail.every(id => !seen.has(id)), 'next part releases the old 240 summaries and retains only its own rows');
     while (await page.eval(`!!document.querySelector('#load-more-drafts')`)) { await page.click('#load-more-drafts'); await settled(); tail = await rows(); }
     tail.forEach(id => seen.add(id));
-    check(seen.size === total && corpus.every(d => seen.has(d.work_id)), `${sort}: static traversal has no missing/duplicate IDs`);
+    check(seen.size === expectedTotal && corpus.every(d => seen.has(d.work_id)), `${sort}: static traversal has no missing/duplicate IDs`);
     check(await page.eval(`!!document.querySelector('#draft-end') && !document.querySelector('#load-more-drafts')`), 'exhaustion is distinct from unavailable');
-  }
-  check(await page.eval(`!document.querySelector('#resume') && !document.querySelector('#draft-results').textContent.includes('Phiên bản')`), 'Title traversal retains the compact list contract');
+  };
+  await traverse('recent', total);
+  check(await page.eval(`!document.querySelector('#resume') && !document.querySelector('#draft-results').textContent.includes('Phiên bản')`), 'Draft traversal retains the compact list contract');
 
   await page.click('#first-draft-page'); await settled();
   const gate = new DraftGate(page); gate.holdWhen = url => new URL(url).searchParams.get('limit') === '24';
@@ -92,6 +87,12 @@ export async function draftPagination(page, { args, check, DraftGate, sleep }) {
     await page.click('#desk-tab-published'); await settled();
     await page.waitFor(`location.search === '' && document.querySelectorAll('[data-testid=draft-row]').length === 24 &&
       document.querySelector('#draft-search')`, '“Đã đăng” brings back search and the status filter');
+    await page.click('#draft-sort-trigger');
+    await page.waitFor(`document.querySelector('#draft-sort [data-key="title"]')?.checkVisibility()`, 'sort menu opens');
+    await page.click('#draft-sort [data-key="title"]');
+    await settled();
+    await traverse('title', corpus.length);
+    await page.click('#first-draft-page'); await settled();
     // A status-only miss must leave the filter usable, even before a title search.
     await pickStatus('hidden');
     await page.waitFor(`document.querySelector('[data-testid=draft-no-results]')`, 'no hidden works in the fixture');

@@ -584,7 +584,7 @@ fn AuthorWorkListView(
     let refresh_progress =
         Signal::derive(move || list.with(AuthorWorkReads::shows_refresh_progress));
     view! {
-        <div class="vk-draft-list relative gap-vk-3 [min-inline-size:0]">
+        <div class="vk-draft-list relative [min-inline-size:0]" class:gap-vk-3=move || !first_use.get()>
             <Show when=move || ready.get()>
                 <CreateDraftControls can_create create prompt session />
             </Show>
