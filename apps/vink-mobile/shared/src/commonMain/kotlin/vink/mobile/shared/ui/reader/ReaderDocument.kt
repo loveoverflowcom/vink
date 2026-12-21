@@ -13,6 +13,7 @@ import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
 
 private const val MAX_NESTING = 24
+private const val EXCERPT_TARGET = 120
 private const val EXCERPT_MAX_CHARS = 160
 
 enum class ReaderHeadingLevel { H1, H2, H3, H4, H5, H6 }
@@ -115,22 +116,23 @@ internal fun leadingH1Projection(source: String): String {
     return findFirstH1(tree, source)?.titleText ?: ""
 }
 
-internal fun documentDescription(document: Document): String = when (document.format) {
-    DocumentFormat.LegacyLiteral -> {
-        val firstLine = splitLegacyParagraphs(document.source).firstOrNull()?.firstOrNull()
-        firstLine?.let(::excerpt) ?: ""
+internal fun documentDescription(document: Document): String {
+    val snippet = Snippet()
+    when (document.format) {
+        DocumentFormat.LegacyLiteral -> snippet.append(document.source)
+        DocumentFormat.Markdown -> snippet.visit(projectMarkdown(document.source, forDescription = true).blocks)
     }
-    DocumentFormat.Markdown -> descriptionFromBlocks(ReaderDocument.project(document).blocks) ?: ""
+    return snippet.text.toString()
 }
 
 private fun parseCommonMark(source: String): ASTNode =
     MarkdownParser(CommonMarkFlavourDescriptor(), assertionsEnabled = false, cancellationToken = CancellationToken.NonCancellable)
         .buildMarkdownTreeFromString(source as CharSequence)
 
-private fun projectMarkdown(source: String): ReaderDocument {
+private fun projectMarkdown(source: String, forDescription: Boolean = false): ReaderDocument {
     val root = parseCommonMark(source)
     val linkMap = LinkMap.buildLinkMap(root, source)
-    val ctx = MarkdownWalkContext(source, linkMap)
+    val ctx = MarkdownWalkContext(source, linkMap, forDescription)
     val blocks = ctx.walkBlocks(root.children, depth = 0, insideBlockQuote = false)
     if (blocks == null) {
         return literalFallback(source, root)
@@ -172,9 +174,17 @@ private fun literalFallback(source: String, root: ASTNode): ReaderDocument {
     )
 }
 
+// The Kotlin parser can tokenize hyphenated HTML elements as separate text
+// tokens. Match just the original tag at a literal '<', before entity decoding.
+private val customTag = Regex(
+    """</[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]*\s*>|""" +
+        """<[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>""",
+)
+
 private class MarkdownWalkContext(
     private val source: String,
     private val linkMap: LinkMap,
+    private val forDescription: Boolean = false,
 ) {
     var headingCount = 0
         private set
@@ -318,6 +328,13 @@ private class MarkdownWalkContext(
         var index = 0
         while (index < nodes.size) {
             val node = nodes[index]
+            if (forDescription && node.endOffset == node.startOffset + 1 && source[node.startOffset] == '<') {
+                val tag = customTag.matchAt(source, node.startOffset)
+                if (tag != null) {
+                    while (index < nodes.size && nodes[index].endOffset <= tag.range.last + 1) index++
+                    continue
+                }
+            }
             when (node.type) {
                 MarkdownTokenTypes.BLOCK_QUOTE,
                 MarkdownTokenTypes.ATX_HEADER,
@@ -346,7 +363,8 @@ private class MarkdownWalkContext(
                 MarkdownTokenTypes.HTML_TAG -> {
                     stripLeadingSpaceAfterBreak = false
                     flushRaw()
-                    out += ReaderInline.Text(slice(node))
+                    // Keep literal tags in the reader, omit them from the plain-text snippet.
+                    if (!forDescription) out += ReaderInline.Text(slice(node))
                 }
                 MarkdownElementTypes.CODE_SPAN -> {
                     stripLeadingSpaceAfterBreak = false
@@ -448,7 +466,7 @@ private class MarkdownWalkContext(
         }
         val inlines = walkInlines(labelNode?.let(::trimLinkBrackets) ?: emptyList(), depth + 1) ?: return null
         val alt = buildString { plainText(inlines, this) }
-        return ReaderInline.ImageAlt(if (alt.isBlank()) "Ảnh" else alt)
+        return ReaderInline.ImageAlt(if (!forDescription && alt.isBlank()) "Ảnh" else alt)
     }
 
     private fun resolveLinkDestination(node: ASTNode): String? = when (node.type) {
@@ -990,45 +1008,55 @@ private fun plainText(inlines: List<ReaderInline>, output: StringBuilder) {
     }
 }
 
-private fun descriptionFromBlocks(blocks: List<ReaderBlock>): String? {
-    for (block in blocks) {
+// Match the Web description boundary in apps/vink-web/src/document.rs.
+// Preserve stanza breaks, stop at a heading after a preface and never split a word.
+private class Snippet {
+    val text = StringBuilder()
+    private var length = 0
+
+    fun visit(blocks: List<ReaderBlock>): Boolean = blocks.all { block ->
         when (block) {
-            is ReaderBlock.Paragraph -> {
-                val text = buildString { plainText(block.inlines, this) }
-                val firstNonEmpty = text.split('\n').map { it.trim() }.firstOrNull { it.isNotEmpty() }
-                if (firstNonEmpty != null) return excerpt(firstNonEmpty)
-            }
-            is ReaderBlock.Quote -> descriptionFromBlocks(block.blocks)?.let { return it }
-            is ReaderBlock.BulletList -> {
-                for (item in block.items) descriptionFromBlocks(item.blocks)?.let { return it }
-            }
-            is ReaderBlock.OrderedList -> {
-                for (item in block.items) descriptionFromBlocks(item.blocks)?.let { return it }
-            }
-            else -> Unit
+            is ReaderBlock.Paragraph -> append(buildString { plainText(block.inlines, this) })
+            is ReaderBlock.Quote -> visit(block.blocks)
+            is ReaderBlock.BulletList -> block.items.all { visit(it.blocks) }
+            is ReaderBlock.OrderedList -> block.items.all { visit(it.blocks) }
+            is ReaderBlock.Title, is ReaderBlock.Heading, ReaderBlock.Rule -> text.isEmpty()
+            else -> true
         }
     }
-    return null
-}
 
-private fun excerpt(line: String): String {
-    val out = StringBuilder()
-    var remaining = EXCERPT_MAX_CHARS
-    var index = 0
-    while (index < line.length) {
-        while (index < line.length && line[index].isWhitespace()) index++
-        if (index >= line.length) break
-        val start = index
-        while (index < line.length && !line[index].isWhitespace()) index++
-        val word = line.substring(start, index)
-        val wordScalarCount = scalarCount(word)
-        val needed = wordScalarCount + if (out.isNotEmpty()) 1 else 0
-        if (needed > remaining) break
-        if (out.isNotEmpty()) out.append(' ')
-        out.append(word)
-        remaining -= needed
+    fun append(source: String): Boolean {
+        var newBlock = true
+        for (line in source.lineSequence()) {
+            if (line.isBlank()) {
+                newBlock = true
+                continue
+            }
+            if (length >= EXCERPT_TARGET &&
+                (newBlock || length + 3 + scalarCount(line.trim()) > EXCERPT_MAX_CHARS)
+            ) return false
+            var separator = when {
+                text.isEmpty() -> ""
+                newBlock -> " "
+                else -> " / "
+            }
+            newBlock = false
+            var index = 0
+            while (index < line.length) {
+                while (index < line.length && line[index].isWhitespace()) index++
+                if (index == line.length) break
+                val start = index
+                while (index < line.length && !line[index].isWhitespace()) index++
+                val word = line.substring(start, index)
+                val needed = separator.length + scalarCount(word)
+                if (length + needed > EXCERPT_MAX_CHARS) return false
+                text.append(separator).append(word)
+                length += needed
+                separator = " "
+            }
+        }
+        return length < EXCERPT_TARGET
     }
-    return out.toString()
 }
 
 private fun scalarCount(text: String): Int {

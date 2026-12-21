@@ -27,9 +27,27 @@ class ReaderDocumentTest {
             ),
             projected.blocks,
         )
-        assertEquals("# Dấu thăng vẫn là chữ", documentDescription(doc))
+        assertEquals("# Dấu thăng vẫn là chữ / Mái ngói cũ ❤️‍🔥 Vie\u0323\u0302t <b>literal</b>", documentDescription(doc))
         // Source itself stays byte/char-identical (NFD not rewritten to NFC).
         assertTrue(doc.source.contains("Vie\u0323\u0302t"))
+    }
+
+    @Test
+    fun snippetsKeepShortBlocksAndWholeWordsWithinTheWebScalarLimit() {
+        for (format in listOf(DocumentFormat.Markdown, DocumentFormat.LegacyLiteral)) {
+            fun snippet(source: String) = documentDescription(Document(format, source))
+            assertEquals("Mưa / trên phố. Gió.", snippet("Mưa\ntrên phố.\n\nGió."))
+            val full = "🌧".repeat(120)
+            assertEquals(full, snippet("$full\n\nKhổ sau"))
+            assertEquals(full, snippet("$full\n" + "mưa ".repeat(20)))
+            val prefix = "🌧".repeat(155)
+            assertEquals("$prefix mưa!", snippet("$prefix mưa! tiếp"))
+            assertEquals(prefix, snippet("$prefix Vie\u0323\u0302t"))
+        }
+        val markdown = "Trước <b>mưa</b> và `<b>` ![](img)\n\n---\n\nSau"
+        assertEquals("Trước mưa và <b>", documentDescription(Document(DocumentFormat.Markdown, markdown)))
+        val custom = "Mưa <a-note title='x > y'>khẽ</a-note> `<a-note>` &lt;a-note&gt;"
+        assertEquals("Mưa khẽ <a-note> <a-note>", documentDescription(Document(DocumentFormat.Markdown, custom)))
     }
 
     @Test
