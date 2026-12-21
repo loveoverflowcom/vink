@@ -1243,7 +1243,20 @@ async fn publication_submission_validates_exact_revision_without_mutation(pool: 
     let original = call(&app, "GET", &public_read_path(work), None, None, None).await;
     let at_limit = "ơ".repeat(200_000);
     let mut version = 1;
-    for source in ["", " \r\n\t\u{2800}", at_limit.as_str(), ""] {
+    // Blank Markdown cannot replace the draft. Even its timestamp must be unchanged.
+    let before = call(&app, "GET", &draft, owner, None, None).await;
+    for source in ["", " \r\n\t\u{2800}", "# ", "<!-- ghi chú -->", "***"] {
+        let request = json!({"expected_version": version,
+                             "document": {"format": "markdown", "source": source}});
+        let (status, _, error) =
+            call(&app, "PUT", &draft, owner, Some(ORIGIN), Some(request)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(json(&error)["error"]["code"], "validation_failed");
+        assert_eq!(json(&error)["error"]["field"], "document");
+        assert_eq!(call(&app, "GET", &draft, owner, None, None).await, before);
+    }
+    // Visible punctuation is valid draft text but supplies neither a title nor publishable prose.
+    for source in [at_limit.as_str(), "…"] {
         let request = json!({"expected_version": version,
                              "document": {"format": "markdown", "source": source}});
         let (status, _, _) = call(&app, "PUT", &draft, owner, Some(ORIGIN), Some(request)).await;

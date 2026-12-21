@@ -179,6 +179,7 @@ fn DraftContent(draft: Draft) -> impl IntoView {
             .icon(IconName::DeleteOutline)
             .danger(),
     ]);
+    let continue_href = edit_href.clone();
     let on_select = Callback::new(move |action| match action {
         Action::Edit => {
             if let Some(nav) = navigation {
@@ -200,9 +201,9 @@ fn DraftContent(draft: Draft) -> impl IntoView {
             super::focus_recovery("desk-title");
         }
     });
-    let empty = draft.document.source.trim().is_empty();
     let mut reading = crate::document::ReadingDocument::new(&draft.document);
     let title_id = reading.take_leading_title();
+    let empty = reading.is_empty();
     let title_in_body = reading.title_in_body();
     let body = reading.render(&title);
     view! {
@@ -216,14 +217,17 @@ fn DraftContent(draft: Draft) -> impl IntoView {
             })}
             <p id="draft-read-meta">
                 <span class="vk-ui-visually-hidden">"Bản nháp riêng tư. "</span>
-                <span>"Cập nhật "
-                    <vink_patterns::Timestamp instant=draft.updated_at mode=vink_patterns::TimeMode::Social context="Cập nhật" />
+                <span>"Cập nhật lúc "
+                    <vink_patterns::Timestamp instant=draft.updated_at mode=vink_patterns::TimeMode::Absolute context="Cập nhật" />
                 </span>
             </p>
         </header>
         <article id="draft-read-content" class="vk-reader min-w-0" data-version=draft.version>
             {if empty {
-                view! { <p id="draft-read-empty">"Bản nháp chưa có nội dung."</p> }.into_any()
+                view! {
+                    <p id="draft-read-empty">"Bản nháp chưa có nội dung."</p>
+                    <vink_ui::Link href=continue_href variant=vink_ui::LinkVariant::Standalone>"Viết tiếp"</vink_ui::Link>
+                }.into_any()
             } else {
                 body
             }}
@@ -301,7 +305,10 @@ mod tests {
             ("", true, true),
             ("  \n", true, true),
             ("Một câu.", false, true),
-            ("# Mưa", false, true),
+            ("# Mưa", true, true),
+            ("# Mưa\n\n  ", true, true),
+            ("# Mưa\n\n## Gió", false, true),
+            ("# Mưa\n\nLời thơ", false, true),
             ("Mở đầu.\n\n# Mưa", false, false),
         ] {
             let mut draft = draft("w1");
@@ -311,6 +318,7 @@ mod tests {
                 view! { <DraftContent draft /> }.to_html()
             });
             assert_eq!(html.contains("draft-read-empty"), empty, "{source:?}");
+            assert_eq!(html.contains("Viết tiếp"), empty, "{source:?}");
             let (header, _) = html.split_once("</header>").unwrap();
             assert_eq!(header.contains("<h1"), separate_heading, "{source:?}");
             assert!(header.contains("draft-read-meta"));

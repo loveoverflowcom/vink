@@ -4,12 +4,29 @@ import { deepStrictEqual } from 'node:assert';
 const CM = "document.querySelector('.cm-content')?.cmTile?.root?.view";
 const SAVE = '#save';
 
+async function checkLeaveTone(page, check, destructive, stacked) {
+  const colors = await page.eval(`(async () => {
+    const button = document.querySelector('#leave-discard');
+    await Promise.all(button.getAnimations().map(animation => animation.finished));
+    const probe = document.createElement('span');
+    const tone = ${destructive} ? 'error' : 'secondary';
+    probe.style.backgroundColor = ${stacked} ? 'var(--vk-' + tone + '-container)' : 'transparent';
+    probe.style.color = ${stacked} ? 'var(--vk-on-' + tone + '-container)' : ${destructive} ? 'var(--vk-error)' : 'var(--vk-primary)';
+    button.after(probe);
+    const style = getComputedStyle(button), expected = getComputedStyle(probe);
+    const matches = style.backgroundColor === expected.backgroundColor && style.color === expected.color;
+    probe.remove();
+    return matches;
+  })()`);
+  check(colors, `leave action tone matches destructive=${destructive}, stacked=${stacked}`);
+}
+
 export async function firstDraftFormat(page, { args, check }) {
   const format = 'markdown';
   const theme = args['first-theme'];
   await page.viewport(320, 900);
   await page.goto(args.base + '/desk');
-  await page.waitFor("document.querySelector('[data-testid=draft-empty] #create-draft:enabled')", 'real zero-draft account');
+  await page.waitFor("document.querySelector('[data-testid=draft-empty]') && document.querySelector('#create-draft:enabled')", 'real zero-draft account');
   const { nodes } = await page.send('Accessibility.getFullAXTree');
   check(nodes.filter(n => n.role?.value === 'button' && n.name?.value?.includes('Viết')).length === 1 &&
     !nodes.some(n => /Định dạng bản thảo|AsciiDoc|Mặc định/.test(n.name?.value ?? '')),
@@ -27,6 +44,12 @@ export async function firstDraftFormat(page, { args, check }) {
       !document.querySelector('#create-draft-format') && r.height >= 48 &&
       r.left >= 0 && r.right <= innerWidth + 1 && getComputedStyle(cta).outlineStyle !== 'none';
   })()`), '#1141 keyboard goes straight to the visible CTA at 320px / text200');
+  check(await page.eval(`(() => {
+    const prompt = document.querySelector('#create-draft'), empty = document.querySelector('[data-testid=draft-empty]');
+    return prompt.getBoundingClientRect().bottom <= empty.getBoundingClientRect().top &&
+      empty.querySelector('img') && empty.querySelector('.vk-empty-state__text').childElementCount === 1 &&
+      !empty.querySelector('button') && document.documentElement.scrollWidth <= innerWidth + 1;
+  })()`), 'first use keeps the account and write bar above the illustrated sentence');
   await page.capture(`first-draft-${theme}-320-200`, {
     scenario: 'first-draft-format', requiredTargets: ['#create-draft'], boundary: 'Chrome CDP, fresh PostgreSQL fixture principal',
   });
@@ -37,12 +60,45 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.reload();
   await page.waitFor(CM, 'blank editor can reload without creating a work');
   await markdownPlaceholder(page, { check });
+  let emptyWrites = 0;
+  const watchEmpty = ({sessionId, method, params}) => {
+    if (sessionId === page.sessionId && method === 'Network.requestWillBeSent'
+        && ['POST', 'PUT'].includes(params.request.method)
+        && new URL(params.request.url).pathname.startsWith('/api/v1/drafts')) emptyWrites++;
+  };
+  page.cdp.listeners.push(watchEmpty);
   await markdownPlaceholderComposition(page, { check });
+  const cleanExit = `!document.querySelector('#leave-editor[open], #save') &&
+    document.querySelector('[data-testid=save-status]').textContent === '' &&
+    window.dispatchEvent(new Event('beforeunload', {cancelable:true}))`;
+  check(await page.eval(cleanExit), 'backspace after IME commit immediately clears both leave guards');
+  await page.key('s', page.mod);
+  await page.waitFor("document.querySelector('[data-testid=save-status]').textContent.includes('Chưa có nội dung')", 'empty save gives a hint');
   await page.typeInBody('#  ');
   await new Promise(r => setTimeout(r, 1800));
   check(await page.eval("fetch('/api/v1/drafts').then(r=>r.json()).then(d=>d.drafts.length===0)"),
     '#1189 neither the placeholder nor an empty H1 creates a draft');
-  await page.eval(`${CM}.dispatch({changes:{from:0,to:${CM}.state.doc.length,insert:'# Mưa đầu mùa'}})`);
+  check(await page.eval(cleanExit), 'empty heading stays clean after the autosave delay');
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('[data-testid=draft-empty]')", 'back to the empty desk without a dialog');
+  page.cdp.listeners = page.cdp.listeners.filter(listener => listener !== watchEmpty);
+  check(emptyWrites === 0, 'manual save, autosave and back never submit a blank draft');
+  await page.viewport(1440, 900);
+  await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
+  await page.waitFor("document.querySelector('#create-draft .vk-desk-prompt__avatar')?.checkVisibility()", 'desktop keeps the account avatar on first use');
+  await page.capture('empty-desk-' + theme, {requiredTargets: ['#create-draft', '[data-testid=draft-empty]']});
+  await page.click('#create-draft');
+  await page.waitFor(CM, 'new local buffer');
+  await page.typeInBody('# Mưa đầu mùa');
+  await page.click('.vk-editor-heading__back');
+  await page.waitFor("document.querySelector('#leave-editor[open] #leave-save:enabled')", 'real unsaved title offers save and leave');
+  await checkLeaveTone(page, check, true, false);
+  await page.capture('leave-unsaved-' + theme, {requiredTargets: ['#leave-close', '#leave-discard', '#leave-save']});
+  await page.viewport(320, 900);
+  await checkLeaveTone(page, check, true, true);
+  await page.capture('leave-unsaved-mobile-' + theme, {requiredTargets: ['#leave-discard', '#leave-save']});
+  await page.key('Escape');
+  await page.waitFor(`${CM}.hasFocus`, 'Escape returns to the editor');
   await page.waitFor("location.pathname !== '/desk/new'", 'first title autosaves');
   const id = await page.eval("location.pathname.split('/').pop()");
   const created = await page.draft(id);
@@ -116,8 +172,20 @@ export async function firstDraftFormat(page, { args, check }) {
   await page.click('.vk-editor-heading__back');
   // The editor was reloaded, so the way back opens the default tab; a new work is a draft.
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#desk-tab-drafts')`, 'back on Bàn viết');
-  await page.click('#desk-tab-drafts');
+  await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
+  await page.click('#desk-tab-published');
+  await page.waitFor("document.querySelector('[data-testid=desk-tab-empty] svg[data-illustration=works]')", 'empty published tab uses the shared illustration');
+  check(await page.eval(`document.querySelector('[data-testid=desk-tab-empty] .vk-empty-state__text').childElementCount === 1 &&
+    document.querySelector('#desk-tab-elsewhere').textContent.includes('1 bản nháp')`), 'single sentence and a link to existing drafts');
+  await page.capture('empty-published-' + theme, {requiredTargets: ['#create-draft', '#desk-tab-elsewhere']});
+  await page.click('#desk-tab-elsewhere');
   await expectPrivate('Mưa đầu mùa', 1, 'created');
+  await page.click(row + ' .vk-draft-row__link');
+  await page.waitFor(`/^[0-9]{2}:[0-9]{2}, [0-9]{2}[/][0-9]{2}[/][0-9]{4}$/.test(document.querySelector('#draft-read-meta time')?.textContent)`, 'full local time and date');
+  check(await page.eval(`document.querySelector('#draft-read-empty') && document.querySelector('#draft-read-content a')?.pathname === '/desk/${id}'`), 'title-only draft offers to continue writing');
+  await page.capture('title-only-' + theme, {requiredTargets: ['#draft-read-meta', '#draft-read-empty']});
+  await page.click('#draft-read-back');
+  await page.waitFor(`document.querySelector('${link}')`, 'return to drafts after reading');
   await page.click(link);
   await page.waitFor(CM, 'opens the private work from its Desk row');
   const typed = `# ${title}\n\n${body}`;
@@ -134,15 +202,32 @@ export async function firstDraftFormat(page, { args, check }) {
   deepStrictEqual(await expectPrivate(title, 2, 'reloaded'), saved, '#1015 reload preserves the same update instant and label');
   await page.click(link);
   await page.waitFor(CM, 'reopen a persisted work before clearing it');
+  await page.eval(`document.documentElement.dataset.theme = '${theme}'`);
   await page.eval(`${CM}.dispatch({changes:{from:0,to:${CM}.state.doc.length,insert:''}})`);
   await page.waitFor("document.body.innerText.includes('Hãy nhập tiêu đề hoặc nội dung')", 'empty buffer is visibly unsaved');
   check((await page.draft(id)).version === 2 && (await page.draft(id)).document.source === typed,
     '#1189 clearing the buffer keeps the last server version intact');
   await page.click('.vk-editor-heading__back');
   await page.waitFor("document.querySelector('#leave-editor[open]')", 'leaving an empty edit requires a decision');
+  check(await page.eval(`(() => {
+    const dialog = document.querySelector('#leave-editor');
+    const title = dialog.querySelector('h2').getBoundingClientRect();
+    const close = dialog.querySelector('#leave-close').getBoundingClientRect();
+    return close.left >= title.right && Math.abs(close.top + close.height/2 - title.top - title.height/2) < 2
+      && dialog.scrollWidth <= dialog.clientWidth + 1 && !dialog.querySelector('#leave-save')
+      && dialog.querySelector('#leave-stay').innerText.includes('Ở lại viết');
+  })()`), 'close sits beside the title and empty text cannot be saved');
+  await checkLeaveTone(page, check, false, true);
+  await page.capture('leave-empty-' + theme, {requiredTargets: ['#leave-close', '#leave-discard', '#leave-stay']});
+  await page.viewport(1440, 900);
+  await checkLeaveTone(page, check, false, false);
+  await page.viewport(320, 900);
   await page.click('#leave-close');
   await page.waitFor("!document.querySelector('#leave-editor[open]')", 'staying protects the local edit');
   check(await page.eval(`${CM}.state.doc.length === 0`), '#1189 no server text silently replaces the empty buffer');
+  await page.eval(`${CM}.dispatch({changes:{from:0,insert:${JSON.stringify(typed)}}})`);
+  await page.waitFor(cleanExit, 'restoring the confirmed text clears both guards');
+  await page.eval(`${CM}.dispatch({changes:{from:0,to:${CM}.state.doc.length,insert:''}})`);
   await page.click('.vk-editor-heading__back');
   await page.click('#leave-discard');
   await expectPrivate(title, 2, 'discard-empty');
@@ -344,8 +429,9 @@ async function markdownLinks(page, { args, check }) {
   await page.key('z', page.mod);
   await page.waitFor(`${SOURCE} === ${JSON.stringify(source)}`, 'Undo restores the pre-paste draft byte for byte');
   check(await page.eval(SAME_VIEW), '#256 reopen, reveal, paste and undo kept a single live EditorView for this activation');
-  await save(page);
-  check((await page.draft(id)).document.source === source, '#256 persisted bytes still contain the multiline URL and both line breaks');
+  await page.waitStatus('saved', 'Undo restores the confirmed draft without another write');
+  const restored = await page.draft(id);
+  check(restored.version === 2 && restored.document.source === source, '#256 persisted bytes still contain the multiline URL and both line breaks');
 }
 
 async function expectMissingSnapshotTitle(page, check, id, version) {

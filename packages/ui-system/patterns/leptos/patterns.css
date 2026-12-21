@@ -651,6 +651,7 @@
 }
 .vk-author-work > :is(.vk-draft-row__link, .vk-draft-row__text) { flex: 1 1 24rem; }
 .vk-author-work__time {
+  font-variant-numeric: tabular-nums;
   display: inline-flex; flex-wrap: wrap; align-items: baseline;
   gap: var(--vk-space-1) var(--vk-space-2);
 }

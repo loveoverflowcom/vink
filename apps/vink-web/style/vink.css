@@ -1504,8 +1504,6 @@ a {
 }
 .vk-draft-search .vk-ui-input { block-size: 48px; min-block-size: 48px; padding-block: 0; }
 #draft-scope, .vk-draft-sort-help { margin: 0; font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
-.vk-desk--index .vk-empty-state__actions:has(> .vk-desk-create) { inline-size: 100%; }
-.vk-empty-state__actions > .vk-desk-create { inline-size: min(100%, 40rem); justify-content: center; text-align: start; }
 
 /* R5 Quiet Editor: Borderless tonal layering, floating pill toolbar, collapsible notebook panel & focus mode. */
 
@@ -1960,6 +1958,14 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 
 .vk-editor :is(input, button, summary) {
   scroll-margin-top: var(--vk-space-3);
+}
+
+/* Retaining the confirmed draft is a neutral choice in the stacked dialog. */
+@container vk-overlay (max-width: 24rem) {
+  #leave-discard.vk-ui-button--text {
+    background-color: var(--vk-secondary-container);
+    color: var(--vk-on-secondary-container);
+  }
 }
 
 /* Workspace: borderless floating canvas + right collapsible panel */
@@ -5471,11 +5477,8 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
 #draft-read-header { overflow-wrap: anywhere; gap: var(--vk-space-2); margin-block-end: var(--vk-space-8); }
 #draft-read-meta {
   margin: 0; color: var(--vk-on-surface-variant);
-  font: var(--vk-type-label-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
-}
-#draft-read-meta > span:last-child {
-  display: inline-flex; flex-wrap: wrap; align-items: baseline;
-  gap: var(--vk-space-1) var(--vk-space-2);
+  font: var(--vk-type-body-weight) var(--vk-type-label-size)/var(--vk-type-label-line-height) var(--vk-type-label-font);
+  font-variant-numeric: tabular-nums;
 }
 #draft-read-empty { color: var(--vk-on-surface-variant); }
 

@@ -63,6 +63,7 @@ pub struct EditorSession {
     base_version: i64,
     edits: u64,
     saved_edits: u64,
+    empty: bool,
     requests: u64,
     in_flight: Option<SaveTicket>,
     conflict: Option<i64>,
@@ -75,6 +76,7 @@ impl EditorSession {
             base_version: version,
             edits: 0,
             saved_edits: 0,
+            empty: version == 0,
             requests: 0,
             in_flight: None,
             conflict: None,
@@ -84,12 +86,31 @@ impl EditorSession {
 
     pub fn edited(&mut self) {
         self.edits += 1;
+        self.empty = false;
         if self.failure == Some(Failure::InvalidTitle) {
             self.failure = None;
         }
     }
 
-    /// Validation is deferred until the timer fires, never on a composing keystroke.
+    /// Compare committed input with the last confirmed source. Keep the edit sequence
+    /// monotonic for publication and save tickets, including when the author undoes an edit.
+    pub fn observe_source(&mut self, source: &str, confirmed: &str) {
+        self.empty = !vink_markdown_text::name::has_draft_text(source);
+        // A pending or uncertain write could still replace the old baseline.
+        if self.in_flight.is_none()
+            && self.failure.is_none()
+            && self.conflict.is_none()
+            && (source == confirmed || (self.base_version == 0 && self.empty))
+        {
+            self.saved_edits = self.edits;
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.empty
+    }
+
+    /// Final validation at the write boundary, including non-toolbar callers.
     pub fn skip_empty(&mut self, ticket: SaveTicket) {
         if self.in_flight == Some(ticket) {
             self.in_flight = None;
@@ -103,7 +124,7 @@ impl EditorSession {
     }
 
     pub fn autosave_edit(&self) -> Option<u64> {
-        (self.status() == SaveStatus::Unsaved).then_some(self.edits)
+        (!self.empty && self.status() == SaveStatus::Unsaved).then_some(self.edits)
     }
 
     /// Starts a save of the current edit if its version and title are eligible.
@@ -181,7 +202,8 @@ impl EditorSession {
     }
 
     pub fn can_save(&self) -> bool {
-        self.in_flight.is_none()
+        !self.empty
+            && self.in_flight.is_none()
             && self.conflict.is_none()
             && self.failure != Some(Failure::InvalidTitle)
     }
@@ -492,7 +514,7 @@ impl<T: Copy + Eq + std::fmt::Debug> LeaveGuard<T> {
         self.pending = None;
     }
 
-    /// "Lưu và rời trang". Waits for saves already in flight and starts the missing ones;
+    /// "Lưu và rời đi". Waits for saves already in flight and starts the missing ones;
     /// returns the saves to send when new ones started. An unresolved conflict cannot be saved
     /// from here.
     pub fn save_and_leave<S: Guarded<Ticket = T>>(&mut self, session: &mut S) -> Option<T> {
@@ -562,6 +584,53 @@ impl<T: Copy + Eq + std::fmt::Debug> LeaveGuard<T> {
 mod tests {
     use super::*;
     use crate::tag_state::{Selection, TagRejection};
+
+    #[test]
+    fn clearing_a_local_draft_does_not_hold_navigation() {
+        let mut s = EditorSession::loaded(0);
+        for empty in ["", "  ", "# ", "<!-- -->", "***", "\u{200b}"] {
+            s.edited();
+            s.observe_source("ế", "");
+            assert!(s.autosave_edit().is_some());
+            s.edited();
+            s.observe_source(empty, "");
+            assert!(!LeaveGuard::default().request(&s, "/desk"));
+            assert!(s.autosave_edit().is_none());
+            assert!(s.begin_save().is_none());
+        }
+    }
+
+    #[test]
+    fn undo_never_releases_a_pending_write_or_discards_a_saved_draft() {
+        let mut s = EditorSession::loaded(0);
+        s.edited();
+        s.observe_source("# Mưa", "");
+        let first = s.begin_save().unwrap();
+        s.edited();
+        s.observe_source("", "");
+        assert!(s.has_unsaved_text());
+        s.save_succeeded(first, 1);
+        s.observe_source("", "# Mưa");
+        assert!(LeaveGuard::default().request(&s, "/desk"));
+        assert!(s.autosave_edit().is_none());
+        assert!(s.begin_save().is_none());
+        s.edited();
+        s.observe_source("# Mưa", "# Mưa");
+        assert!(!s.has_unsaved_text());
+        assert_eq!(s.edits(), 3);
+        s.edited();
+        s.observe_source("# Mưa\n", "# Mưa");
+        assert!(s.has_unsaved_text());
+        let save = s.begin_save().unwrap();
+        s.edited();
+        s.observe_source("# Mưa", "# Mưa");
+        s.save_succeeded(save, 2);
+        s.observe_source("# Mưa", "# Mưa\n");
+        assert!(s.has_unsaved_text());
+        s.edited();
+        s.observe_source("# Mưa\n", "# Mưa\n");
+        assert!(s.autosave_edit().is_none());
+    }
 
     #[test]
     fn autosave_starts_locally_and_survives_creation_and_an_empty_edit() {
@@ -871,6 +940,21 @@ mod tests {
         assert!(sent.text.is_none() && sent.tags.is_some());
         tags_ok(&mut d, sent, 2);
         assert_eq!(guard.save_settled(&d), Some("/desk".into()));
+    }
+
+    #[test]
+    fn undo_to_the_sent_source_waits_for_ack_and_keeps_unsaved_tags() {
+        let mut d = draft(true, true);
+        let ticket = d.text.begin_save().unwrap();
+        d.text.edited();
+        d.text.edited();
+        d.text.observe_source("Mưa", "Nắng");
+        assert!(d.text.has_unsaved_text());
+        d.text.save_succeeded(ticket, 2);
+        d.text.observe_source("Mưa", "Mưa");
+        assert!(!d.text.has_unsaved_text());
+        assert!(d.has_unsaved());
+        assert!(d.begin_manual_save().unwrap().text.is_none());
     }
 
     #[test]

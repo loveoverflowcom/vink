@@ -218,7 +218,7 @@ const PLACEMENT = `(() => {
   const top = (prev ? box(prev).bottom + parseFloat(getComputedStyle(prev).marginBlockEnd)
     : box(node.parentElement).top) + scrollY;
   const bottom = box(main).bottom + scrollY - parseFloat(getComputedStyle(main).paddingBottom) - (privacy ? privacy.offsetHeight + parseFloat(getComputedStyle(privacy).marginTop) + parseFloat(getComputedStyle(privacy).marginBottom) : 0);
-  const groupTop = box(state.querySelector('img')).top + scrollY, groupBottom = box(state.querySelector('.vk-empty-state__actions')).bottom + scrollY;
+  const groupTop = box(state.querySelector('img')).top + scrollY, groupBottom = box(state.lastElementChild).bottom + scrollY;
   const round = n => Math.round(n * 10) / 10;
   return { region: [round(top), round(bottom)], group: [round(groupTop), round(groupBottom)], gapAbove: round(groupTop - top), gapBelow: round(bottom - groupBottom), centerDelta: round((groupTop + groupBottom - top - bottom) / 2) };
 })()`;
@@ -380,7 +380,7 @@ export async function deskEmptyState(page, { args, check, DraftGate, textContras
       if (!baseline) {
         check(await page.eval(`!!document.querySelector(${JSON.stringify(target + ' img')})`), `#259 ${state}: semantic artwork is rendered`);
         await page.eval(`document.querySelector(${JSON.stringify(target + ' img')}).decode()`);
-        check(await page.eval(`(() => {const root=document.querySelector(${JSON.stringify(target)}),img=root.querySelector('img'); return root.querySelectorAll('img').length===1 && img.getAttribute('src')==='/pkg/empty/vink-empty-${state}.webp' && img.naturalWidth===512 && img.naturalHeight===427 && img.alt==='' && !root.querySelector('h2,.vk-ui-panel') && (root.querySelector('h3')?.textContent ?? '')===${JSON.stringify(state === 'first-draft' ? 'Chưa có tác phẩm nào' : '')} && document.querySelectorAll('#drafts [role=status]').length===1 && document.querySelectorAll('#create-draft').length===1;})()`), `#308 ${state}: shared artwork and one creation target, with a title for first use`);
+        check(await page.eval(`(() => {const root=document.querySelector(${JSON.stringify(target)}),img=root.querySelector('img'); return root.querySelectorAll('img').length===1 && img.getAttribute('src')==='/pkg/empty/vink-empty-${state}.webp' && img.naturalWidth===512 && img.naturalHeight===427 && img.alt==='' && !root.querySelector('h2,.vk-ui-panel') && !root.querySelector('h3') && root.querySelector('.vk-empty-state__text').childElementCount===1 && document.querySelectorAll('#drafts [role=status]').length===1 && document.querySelectorAll('#create-draft').length===1;})()`), `#308 ${state}: shared artwork and one creation target, with a single message`);
       }
       const beforeMatrix = network.length;
       for (const width of [320, 390, 834, 1440]) for (const theme of ['light', 'dark']) for (const scale of [100, 150, 200]) {
