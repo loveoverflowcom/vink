@@ -17,6 +17,8 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 - [Nguồn tác phẩm · #1141](document-format-implementation.md)
 - [Nguồn Markdown duy nhất · #1141](document-source-format.md)
 - [Ngân sách HTTP lưu nháp — #273](draft-http-budget.md)
+- [LayoutSpec R1 · Ảnh giữa các đoạn văn](editor-images-layout.md)
+- [Ảnh trong tác phẩm · WR-08](editor-images.md)
 - [Editor R4 · delta triển khai Web ngày 24/11/2026](editor-layout.md)
 - [Mặt viết mobile và tiêu đề dài — #193](editor-reflow.md)
 - [Viết bài trực tiếp · #1141](format-picker-design.md)
@@ -39,11 +41,13 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 | [Một document canonical không version, title theo định dạng](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r2` | Kiến trúc | [ACCEPTED](../../../docs/decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r2.toml) | Hiệu lực |
 | [Một document canonical không version, tên Markdown là H1 mở đầu và nhãn tự suy](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r3.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r3` | Kiến trúc | PENDING | Lịch sử |
 | [Một nguồn Markdown UTF-8 cho tác phẩm, đọc tương thích lịch sử](../../../docs/decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) · `VDR-DOCUMENT-SOURCE-FORMAT@r4` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Ảnh minh họa xen giữa các đoạn trong Bàn viết, Web trước CMP Mobile](../../../docs/decisions/proposals/editor/VDR-EDITOR-IMAGES.r1.toml) · `VDR-EDITOR-IMAGES@r1` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Editor R4: bỏ hộp thoại xem trước bản nháp](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r1.toml) · `VDR-EDITOR-R4@r1` | Sản phẩm | PENDING | Lịch sử |
 | [Editor R4: mặt viết liền mạch và xem trước trong Markdown](../../../docs/decisions/proposals/editor/VDR-EDITOR-R4.r2.toml) · `VDR-EDITOR-R4@r2` | Sản phẩm | PENDING | Mới nhất · ngoài hiệu lực |
 | [Projection lưu thủ công thống nhất chữ và thẻ](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r1.toml) · `VDR-EDITOR-SAVE-PROJECTION@r1` | Kiến trúc | PENDING | Lịch sử |
 | [Projection lưu thống nhất chữ và thẻ, thành công yên lặng](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r2.toml) · `VDR-EDITOR-SAVE-PROJECTION@r2` | Kiến trúc | PENDING | Lịch sử |
 | [Projection lưu thống nhất chữ và thẻ, thành công yên lặng, lỗi nêu rõ loại sự cố](../../../docs/decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r3.toml) · `VDR-EDITOR-SAVE-PROJECTION@r3` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
+| [Thư viện nội bộ vink-media, kho tệp cục bộ và liên kết ảnh bất biến](../../../docs/decisions/proposals/content/VDR-MEDIA-STORAGE.r1.toml) · `VDR-MEDIA-STORAGE@r1` | Kiến trúc | PENDING | Mới nhất · ngoài hiệu lực |
 | [R9 · Lịch sử sáng tác riêng của từng tác phẩm](../../../docs/decisions/proposals/editor/VDR-WRITING-HISTORY.r1.toml) · `VDR-WRITING-HISTORY@r1` | Sản phẩm | [PRODUCT_CONFIRMED](../../../docs/decisions/signoffs/editor/VDR-WRITING-HISTORY.r1.toml) | Hiệu lực · mới nhất |
 
 ## 3. Viết và bản thảo
@@ -101,6 +105,14 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền B�
 Chỉ tác giả có quyền với bản nháp được bật, xem, khôi phục và tắt lịch sử. Mặc định tắt. Mỗi mốc giữ nguyên tiêu đề, định dạng và nguồn của nháp đã lưu trước khi bị thay thế.
 
 - **Nghiệm thu** — Giữ tối đa 47 mốc trong 30 ngày theo VDR-WRITING-HISTORY@r1. Khôi phục có xác nhận, giữ mốc an toàn và tạo phiên bản nháp mới, bảo toàn thẻ, bản đang đăng và bản đã gửi. Không ghi đè chữ chưa lưu hay phiên bản mới hơn. Hết hạn, vượt hạn mức, tắt lịch sử hoặc xóa thì chặn truy cập ngay và dọn dữ liệu chính của mốc trong tối đa 24 giờ.
+
+<a name="wr-08"></a>
+
+### WR-08 · Chèn ảnh minh họa giữa các đoạn Markdown
+
+Tác giả dán, thả hoặc chọn ảnh tĩnh trong Bàn viết, sửa mô tả và tiếp tục gõ khi ảnh đang tải. Mỗi vị trí ảnh đi cùng phiên bản văn bản. Quyền xem ảnh theo đúng bản nháp, bản gửi hoặc bản đang công khai.
+
+- **Nghiệm thu** — Dán ba ảnh giữa hai khổ thơ, sửa đoạn trước khi kết quả về ngược thứ tự. Một ảnh lỗi vẫn tự lưu được chữ và ảnh đã gắn. Thử lại, hủy hoặc hoàn tác từng ảnh không mất chữ, ngắt IME hay chèn lại ảnh đã bỏ. Chỉ coi ảnh đã lưu sau khi máy chủ xác nhận phiên bản nháp có ảnh đó. Mở lại giữ đúng thứ tự, tỷ lệ, mô tả và ngắt dòng. Ảnh nháp không lộ qua URL hoặc cache. Người duyệt thấy đúng ảnh của bản gửi. Bản sửa không đổi ảnh đang đăng. Khi rút bài, yêu cầu mới tới URL ảnh cũ mất quyền đọc công khai. Nghiệm thu toàn bộ Web trước khi bắt đầu CMP Mobile.
 
 ## 7. Khám phá, tuyển chọn và trải nghiệm đọc
 
