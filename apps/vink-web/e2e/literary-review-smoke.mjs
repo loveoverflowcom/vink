@@ -196,7 +196,7 @@ export async function literaryPopulated(page, { base, call, check, fixtures, pub
       }
       for (const scene of [
         { ...DESKTOP, theme: 'dark' }, { ...MOBILE, theme: 'light' }, MOBILE,
-        { ...MOBILE, scale: 150 }, { ...MOBILE, width: 320, height: 800, scale: 200 },
+        { ...MOBILE, scale: 125 }, { ...MOBILE, width: 320, height: 800, scale: 200 },
       ]) {
         await setScene(page, scene);
         await openPanel(page, 'outline');

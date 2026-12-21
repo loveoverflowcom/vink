@@ -316,6 +316,8 @@ export async function discoveryReading(page, { args, check, textContrast }) {
       document.documentElement.style.fontSize = '';
       scrollTo(0,0); document.fonts.ready`);
     await page.eval("Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})))");
+    check(await page.eval("getComputedStyle(document.documentElement).fontSize") === `${16 * scale / 100}px`,
+      'Explore applies the expected root text size ' + [theme,width,scale].join('/'));
     check(await page.eval("document.documentElement.scrollWidth <= innerWidth"), 'Explore reflows ' + [theme,width,scale].join('/'));
     if ([390,1440].includes(width) && scale===100) {
       const wide = width === 1440;
@@ -798,7 +800,17 @@ export async function discoveryReading(page, { args, check, textContrast }) {
     // page.click waits for animation frames; those callbacks do not run with page JS disabled.
     // Use the same native pointer path as the no-JS search above, without a JS click fallback.
     for (const selector of ['#tag-dock summary', '#dock-tag-form a']) {
-      const target = await page.eval(`(() => { const el=document.querySelector(${JSON.stringify(selector)}); el.scrollIntoView(); const r=el.getBoundingClientRect(); const x=r.x+r.width/2,y=r.y+r.height/2; return {x,y,hit:el.contains(document.elementFromPoint(x,y))}; })()`);
+      // Native details can finish opening after the mouse release. Wait for its
+      // actual hit target without relying on page scripts or a synthetic click.
+      const probe = `(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el?.getClientRects().length) return {hit:false};
+        el.scrollIntoView({block:'center', behavior:'instant'});
+        const r = el.getBoundingClientRect(), x = r.x + r.width/2, y = r.y + r.height/2;
+        return {x, y, hit:el.contains(document.elementFromPoint(x,y))};
+      })()`;
+      await page.waitFor(`${probe}.hit`, '#225 native filter target ' + selector);
+      const target = await page.eval(probe);
       check(target.hit, '#225 no-JS pointer hits the native filter target '+selector);
       for (const type of ['mousePressed','mouseReleased']) await page.send('Input.dispatchMouseEvent',{type,x:target.x,y:target.y,button:'left',clickCount:1});
     }
