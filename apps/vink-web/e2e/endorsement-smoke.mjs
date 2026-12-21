@@ -264,7 +264,7 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
 
       // The Reader Thấm · Lưu pair (#388) uses 24px at the wide measure and
       // 20px when compact. Comment hearts (#359) use 20px in both compositions.
-      const icon = region === 'work' ? 'pen-flight' : selected ? 'heart' : 'heart-outline';
+      const icon = region === 'work' ? (selected ? 'pen-flight-filled' : 'pen-flight') : selected ? 'heart' : 'heart-outline';
       const size = region === 'work' && !compact ? 24 : 20;
       const [glyphWidth, glyphHeight] = measured.glyphSize;
       check(measured.icon === icon && measured.decorative && glyphWidth === size && glyphHeight === size,
@@ -398,10 +398,10 @@ export async function endorsementAsReader(page, { args, check, captureMatrix }) 
     await page.waitFor(`location.pathname === '/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu' && (${ready})`, 'return to the Reader');
     await rememberTarget('endorse-work');
 
-    check(await page.eval(`${button('endorse-work')}.getAttribute('aria-label')==='Thấm' && ${button('endorse-work')}.getAttribute('aria-pressed')==='true' && !!document.querySelector('#endorse-work .vk-ui-toggle__mark svg, #endorse-work .vk-ui-toggle__mark .vk-ui-icon')`), 'after the ACK: the “Thấm” toggle is pressed and has a check mark');
+    check(await page.eval(`${button('endorse-work')}.getAttribute('aria-label')==='Thấm' && ${button('endorse-work')}.getAttribute('aria-pressed')==='true'`), 'after the ACK: the “Thấm” toggle is pressed');
 
     await checkControls('confirmed');
-    check(await page.eval(`document.querySelector('#endorse-work .vk-ui-toggle__mark svg')?.dataset.icon === 'check'`), 'Pen Flight remains leading; confirmed check uses the trailing slot');
+    check(await page.eval(`!document.querySelector('#endorse-work [data-icon=check]')`), 'the filled nib alone signals confirmed Thấm');
     console.log('  lost ACK after the commit, exact keyed replay:');
     await observeLayoutShifts(page);
     const beforeLostWork = await measureLayout(page, workAnchors);
