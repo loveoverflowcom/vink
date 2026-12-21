@@ -101,7 +101,7 @@ fun ReaderScreen(
 ) {
     val vink = LocalVink.current
     val showLanguage = language != null && language.state.enabled
-    val copy = if (showLanguage) ReaderCopy.forLanguage(language.state.effective) else ReaderCopy.Vi
+    val copy = if (showLanguage) ReaderCopy.forLanguage(language.state.effective) else ReaderCopy.legacyVi
     val origin = remember { TimeSource.Monotonic.markNow() }
     val resolvedClock: () -> Long = clockMillis ?: remember(origin) {
         { origin.elapsedNow().inWholeMilliseconds }
@@ -187,7 +187,12 @@ fun ReaderScreen(
                         },
                     ),
                 problem = problem,
-                copy = RegionCopy(loading = copy.loading, slow = copy.slow),
+                copy = RegionCopy(
+                    loading = copy.loading,
+                    slow = copy.slow,
+                    loadingState = copy.refreshing,
+                    loadingLabel = if (state.content == null) copy.loading else copy.refreshing,
+                ),
                 skeleton = SkeletonShape.Card,
                 indicatorVisible = gate.visible,
                 pending = pendingRecovery,

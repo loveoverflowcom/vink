@@ -496,6 +496,7 @@ fun VinkDialog(
     mainFocus: FocusRequester? = null,
     content: @Composable () -> Unit = {},
     secondaryActions: (@Composable RowScope.() -> Unit)? = null,
+    outsideLabel: String = "Đóng $title",
     actions: @Composable RowScope.() -> Unit,
 ) {
     var wasOpen by remember { mutableStateOf(false) }
@@ -598,7 +599,7 @@ fun VinkDialog(
                 if (dismiss.allows(DismissReason.Outside)) {
                     Box(Modifier.matchParentSize()
                         .semantics {
-                            contentDescription = "Đóng $title"
+                            contentDescription = outsideLabel
                             onClick {
                                 requestDismiss(DismissReason.Outside)
                                 true
@@ -714,10 +715,16 @@ fun VinkContentRegion(
     fun problemFor(kind: ProblemKind) = problem?.takeIf { it.kind == kind } ?: Problem.fallback(kind)
     val retry = problem?.actions?.firstOrNull { it.intent == RecoveryIntent.Retry }
     val focus = remember { PanelFocus() }
-    Box(modifier.fillMaxWidth().semantics { if (loading) stateDescription = "đang tải" }) {
+    val loadingLabel = copy.loadingLabel ?: "${copy.loading} $label"
+    Box(modifier.fillMaxWidth().semantics { if (loading) stateDescription = copy.loadingState }) {
         // Over the top edge, like the Web region's absolutely positioned bar: no layout space.
         if (layout.progress) {
-            VinkEdgeProgress(Progress.Indeterminate, "${copy.loading} $label", Modifier.align(Alignment.TopCenter).zIndex(1f).testTag("region-progress"))
+            VinkEdgeProgress(
+                Progress.Indeterminate,
+                loadingLabel,
+                Modifier.align(Alignment.TopCenter).zIndex(1f).testTag("region-progress")
+                    .semantics { if (copy.loadingLabel != null) stateDescription = copy.loadingState },
+            )
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VinkDimens.Space3)) {
             when (val notice = layout.notice) {
@@ -734,7 +741,7 @@ fun VinkContentRegion(
                 }
             }
             when (body) {
-                Body.Skeleton -> Box(Modifier.semantics { contentDescription = "${copy.loading} $label" }) {
+                Body.Skeleton -> Box(Modifier.semantics { contentDescription = loadingLabel }) {
                     if (indicatorVisible) {
                         VinkSkeleton(skeleton)
                     } else {

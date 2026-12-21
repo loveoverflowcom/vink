@@ -8,6 +8,13 @@ import kotlin.test.assertTrue
 
 class ReadingLanguageTest {
     @Test
+    fun malformedDuplicateSubtagsDoNotWin() {
+        assertEquals(ReadingLanguage.Vi, ReadingLanguage.resolveDevice(
+            listOf("en-abcde-ABCDE", "en-u-ca-U-nu", "vi-VN"),
+        ))
+    }
+
+    @Test
     fun slowInitialReadDoesNotOverwriteExplicitUserChoice() {
         val loading = ReadingLanguageState.loading(listOf("en-US"))
         assertTrue(loading.readPending)

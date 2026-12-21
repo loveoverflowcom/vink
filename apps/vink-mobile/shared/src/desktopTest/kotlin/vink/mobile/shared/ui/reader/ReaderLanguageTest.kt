@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -19,8 +20,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,8 +29,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -83,7 +86,7 @@ class ReaderLanguageTest {
     }
 
     @Test
-    fun switchingModesPreservesArticleScrollDoesNotAutoCloseOrFetchAndHandlesSaveError() = runComposeUiTest {
+    fun switchingModesPreservesArticleScrollDoesNotAutoCloseOrFetchAndHandlesSaveError() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
         val opening = ReaderState.mount(workA)
         val readerState = opening.state.complete(opening.load!!, ReaderOutcome.Published(publication()))
         val scroll = ScrollState(0)
@@ -130,6 +133,7 @@ class ReaderLanguageTest {
 
         // Minimal sheet stays open with hidden scope description and Auto stateDescription.
         onNodeWithTag("reader-language-dialog")
+            .also { assertEquals(360, it.fetchSemanticsNode().size.width) }
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.ContentDescription,
@@ -137,7 +141,10 @@ class ReaderLanguageTest {
                 ),
             )
         onNodeWithText("Ngôn ngữ").assertExists()
+        onNodeWithContentDescription("Ngôn ngữ")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
         onNodeWithText("Tự động")
+            .assertIsFocused()
             .assertIsSelected()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "(hiện là Tiếng Việt)"))
 
@@ -151,12 +158,21 @@ class ReaderLanguageTest {
         onNodeWithTag("reader-language-error")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
 
+        onNodeWithContentDescription("Close").performTouchInput { click(topCenter) }
+        waitForIdle()
+        onNodeWithTag("reader-language-dialog").assertDoesNotExist()
+        trigger.assertIsFocused().performClick()
+        waitForIdle()
+        onNodeWithText("English").assertIsSelected().assertIsFocused()
+        onNodeWithText("Couldn’t save").assertExists()
+
         // Retry succeeds: error disappears, polite saved live region appears, sheet stays open.
         failSaves = false
         onNode(hasText("Retry") and hasClickAction()).performClick()
         waitForIdle()
         onNodeWithTag("reader-language-error").assertDoesNotExist()
         onNodeWithTag("reader-language-status")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.ContentDescription,
@@ -183,7 +199,50 @@ class ReaderLanguageTest {
     }
 
     @Test
-    fun errorAndReplacementStatesStayDistinctInEnglishAndTriggerRemainsVisible() = runComposeUiTest {
+    fun localeAndWidthCanChangeDuringLoadWithoutReplacingTicket() = runComposeUiTest {
+        val opening = ReaderState.mount(workA)
+        var width by mutableStateOf(360.dp)
+        var language by mutableStateOf(ReadingLanguageState.load(ReadingLanguageReadResult.Failed, listOf("vi")))
+        val intents = mutableListOf<ReaderIntent>()
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                VinkTheme(VinkPreferences(theme = ThemePreference.Dark, motion = MotionPreference.Reduce), systemDark = true) {
+                    Box(Modifier.size(width, 800.dp)) {
+                        ReaderScreen(
+                            state = opening.state,
+                            onIntent = { intents += it },
+                            language = ReaderLanguageUi(language, onSelect = {
+                                val next = language.select(it)
+                                language = next.state.completeWrite(next.writeToken!!, false)
+                            }, onRetrySave = {}),
+                        )
+                    }
+                }
+            }
+        }
+        val trigger = onNodeWithTag("reader-language")
+        trigger.performClick()
+        onNodeWithContentDescription("Chưa đọc được lựa chọn đã lưu.")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        runOnIdle { language = language.withDeviceLanguages(listOf("en")) }
+        onNodeWithText("Automatic").assertIsSelected()
+        onNodeWithText("English").performClick()
+        onNodeWithText("Couldn’t save").assertExists()
+        runOnIdle { width = 600.dp }
+        onNodeWithContentDescription("Close").assertDoesNotExist()
+        onNodeWithText("English").assertIsSelected()
+        onNodeWithText("Retry").assertIsDisplayed()
+        runOnIdle { width = 360.dp }
+        onNodeWithContentDescription("Close").assertExists()
+        onNodeWithText("English").assertIsSelected().performKeyInput { pressKey(Key.Escape) }
+        trigger.assertIsFocused()
+        onNodeWithContentDescription("Opening work…").assertExists()
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Loading…")).assertExists()
+        assertTrue(intents.isEmpty())
+    }
+
+    @Test
+    fun errorAndReplacementStatesStayDistinctInEnglishAndTriggerRemainsVisible() = runSkikoComposeUiTest(size = Size(600f, 900f)) {
         val opening = ReaderState.mount(workA)
         var readerState by mutableStateOf(opening.state.complete(opening.load!!, ReadFailure.NotFound))
         val enState = ReadingLanguageState.load(ReadingLanguageReadResult.Ok("en"), listOf("vi"))
@@ -207,6 +266,7 @@ class ReaderLanguageTest {
         onNodeWithContentDescription("Back").assertIsDisplayed()
         onNodeWithTag("reader-language").assertIsDisplayed()
         onNodeWithText("Work not found").assertExists()
+        assertEquals("Không tìm thấy tác phẩm", ReaderCopy.Vi.notFoundTitle)
         onNode(hasText("Retry") and hasClickAction()).assertDoesNotExist()
 
         readerState = opening.state.complete(opening.load!!, ReadFailure.Unavailable)
@@ -225,11 +285,12 @@ class ReaderLanguageTest {
         onNodeWithTag("reader-language").performClick()
         waitForIdle()
         onNodeWithText("Language").assertIsDisplayed()
+        assertTrue(onNodeWithTag("reader-language-dialog").fetchSemanticsNode().size.width in 1..560)
         onNodeWithText("Close").assertIsDisplayed()
     }
 
     @Test
-    fun disabledLanguageHidesTriggerAndTwoReadersKeepIndependentLocales() = runComposeUiTest {
+    fun disabledLanguageHidesTriggerAndKeepsVietnamese() = runComposeUiTest {
         val opening = ReaderState.mount(workA)
         val readerState = opening.state.complete(opening.load!!, ReadFailure.Unavailable)
         val off = ReadingLanguageState.disabled()

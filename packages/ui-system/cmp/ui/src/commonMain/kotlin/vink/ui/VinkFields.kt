@@ -1,10 +1,10 @@
 package vink.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +18,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardActionScope
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -29,14 +29,14 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -55,19 +56,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Inputs and choices (shared/components.md). Text fields take and return [TextFieldValue] so
@@ -381,6 +381,8 @@ fun VinkRadioGroup(
     required: Boolean = false,
     enabled: Boolean = true,
     variant: RadioVariant = RadioVariant.Standard,
+    groupLabel: String = "",
+    selectedFocus: FocusRequester? = null,
     optionStateDescription: ((ChoiceOption) -> String?)? = null,
 ) {
     val vink = LocalVink.current
@@ -409,14 +411,17 @@ fun VinkRadioGroup(
             }
         }
         Column(
-            Modifier.selectableGroup().semantics { if (shown != null) error(shown) },
+            Modifier.selectableGroup().semantics {
+                if (groupLabel.isNotBlank()) contentDescription = groupLabel
+                if (shown != null) error(shown)
+            },
             verticalArrangement = Arrangement.spacedBy(if (variant == RadioVariant.Tiles) 6.dp else 0.dp),
         ) {
             options.forEachIndexed { index, option ->
                 val selected = option.value == value
                 val on = enabled && !option.disabled
                 val hiddenState = optionStateDescription?.invoke(option)?.present()
-                val keyNav = Modifier.onPreviewKeyEvent { event ->
+                val keyNav = if (variant == RadioVariant.Standard) Modifier else Modifier.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown || !on) {
                         false
                     } else {
@@ -444,6 +449,7 @@ fun VinkRadioGroup(
                             .clip(shape)
                             .background(containerColor)
                             .focusRequester(requesters[index])
+                            .then(if (selected && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
                             .then(keyNav)
                             .selectable(selected, enabled = on, role = Role.RadioButton) { onChange(option.value) }
                             .semantics {
@@ -478,7 +484,7 @@ fun VinkRadioGroup(
                         }
                         Text(
                             option.label,
-                            style = vink.text(VinkTextRoles.Body).copy(fontWeight = FontWeight.SemiBold),
+                            style = vink.text(VinkTextRoles.Body).copy(fontWeight = vink.text(VinkTextRoles.Section).fontWeight),
                             color = contentColor,
                         )
                     }
@@ -486,6 +492,7 @@ fun VinkRadioGroup(
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = maxOf(48.dp, VinkDimens.DensityControlHeight))
                             .focusRequester(requesters[index])
+                            .then(if (selected && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
                             .then(keyNav)
                             .selectable(selected, enabled = on, role = Role.RadioButton) { onChange(option.value) }
                             .semantics {

@@ -93,6 +93,6 @@ class ReadingLanguageFixtureTest {
                 assertEquals(step.getValue("expect") as String, state.vectorSummary(), id)
             }
         }
-        assertEquals(20, seenIds.size)
+        assertEquals((1..20).map { "L" + it.toString().padStart(2, '0') }.toSet(), seenIds)
     }
 }

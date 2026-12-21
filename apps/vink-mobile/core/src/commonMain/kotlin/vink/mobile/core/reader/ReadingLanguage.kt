@@ -122,6 +122,8 @@ data class ReadingLanguageState(
         val op = if (manual != null) ReadingLanguageStoreOp.Set(manual) else ReadingLanguageStoreOp.Remove
         val next = copy(
             manual = manual,
+            persistence = if (persistence == ReadingLanguagePersistence.Unsaved) persistence
+                else ReadingLanguagePersistence.Loaded,
             readPending = false,
             userSelected = true,
             pendingWriteToken = token,
@@ -131,7 +133,7 @@ data class ReadingLanguageState(
     }
 
     fun retry(): ReadingLanguageTransition {
-        if (!enabled || persistence != ReadingLanguagePersistence.Unsaved) {
+        if (!enabled || isSaving || persistence != ReadingLanguagePersistence.Unsaved) {
             return ReadingLanguageTransition(this)
         }
         val token = nextWriteToken
@@ -251,12 +253,16 @@ internal fun parseBcp47Language(tag: String): ReadingLanguage? {
     }
 
     // Zero or more variants (5..8 alphanum, or digit + 3 alphanum).
+    val variants = mutableSetOf<String>()
     while (index < parts.size && isVariantSubtag(parts[index])) {
+        if (!variants.add(parts[index].lowercase())) return null
         index++
     }
 
     // Zero or more extensions: single non-'x' alphanum followed by one or more 2..8 alphanum subtags.
+    val extensions = mutableSetOf<String>()
     while (index < parts.size && isExtensionSingleton(parts[index])) {
+        if (!extensions.add(parts[index].lowercase())) return null
         index++
         var extParts = 0
         while (index < parts.size && parts[index].length in 2..8 && parts[index].all(::isAsciiAlphaNum)) {

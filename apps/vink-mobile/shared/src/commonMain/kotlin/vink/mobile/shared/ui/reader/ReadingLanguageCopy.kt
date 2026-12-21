@@ -78,12 +78,12 @@ data class ReaderCopy(
             retry = "Thử lại",
             back = "Quay lại",
             refresh = "Làm mới",
-            refreshing = "Đang làm mới…",
+            refreshing = "Đang tải…",
             regionLabel = "tác phẩm",
             loading = "Đang mở tác phẩm…",
             slow = "Vẫn đang tải…",
             loadingRetry = "Đang tải…",
-            notFoundTitle = "Không tìm thấy trang này.",
+            notFoundTitle = "Không tìm thấy tác phẩm",
             notFoundMessage = "Hãy kiểm tra lại đường dẫn.",
             unavailableTitle = "Tạm thời chưa đọc được nội dung.",
             unavailableMessage = "Chưa thể tải nội dung lúc này.",
@@ -109,6 +109,12 @@ data class ReaderCopy(
             resultPrefix = "(hiện là ",
         )
 
+        // Preserve the pre-pilot Reader wording when the picker is unavailable.
+        val legacyVi = Vi.copy(
+            refreshing = "Đang làm mới…",
+            notFoundTitle = "Không tìm thấy trang này.",
+        )
+
         val En = ReaderCopy(
             language = ReadingLanguage.En,
             pickerTitle = "Language",
@@ -123,7 +129,7 @@ data class ReaderCopy(
             retry = "Retry",
             back = "Back",
             refresh = "Refresh",
-            refreshing = "Refreshing…",
+            refreshing = "Loading…",
             regionLabel = "work",
             loading = "Opening work…",
             slow = "Still loading…",

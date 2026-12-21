@@ -2,10 +2,12 @@ package vink.mobile.shared.ui.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -18,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import vink.mobile.core.reader.ReadingLanguage
 import vink.mobile.core.reader.ReadingLanguagePersistence
 import vink.mobile.core.reader.ReadingLanguageState
+import vink.ui.ActionState
 import vink.ui.ButtonVariant
 import vink.ui.ChoiceOption
 import vink.ui.DialogKind
@@ -44,6 +47,7 @@ data class ReaderLanguageUi(
  * - Scope, storage and Automatic resolution live in `contentDescription` / `stateDescription` /
  *   hidden polite live region.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderLanguageSheet(
     open: Boolean,
@@ -55,6 +59,7 @@ internal fun ReaderLanguageSheet(
     onDismiss: () -> Unit,
     returnFocus: FocusRequester,
 ) {
+    val selectedFocus = remember { FocusRequester() }
     val options = listOf(
         ChoiceOption("auto", copy.pickerAuto),
         ChoiceOption(ReadingLanguage.Vi.code, copy.pickerVi),
@@ -77,42 +82,55 @@ internal fun ReaderLanguageSheet(
         kind = if (wide) DialogKind.Dialog else DialogKind.Sheet,
         dismiss = DismissPolicy.EscapeAndOutside,
         returnFocus = returnFocus,
+        initialFocus = selectedFocus,
+        outsideLabel = copy.pickerClose,
         content = {
-            VinkRadioGroup(
-                legend = "",
-                options = options,
-                value = selectedValue,
-                onChange = { value ->
-                    onSelect(if (value == "auto") null else ReadingLanguage.parse(value))
-                },
-                variant = RadioVariant.Tiles,
-                optionStateDescription = { option ->
-                    if (option.value == "auto") copy.pickerResult(state.automatic) else null
-                },
-            )
-            if (state.persistence == ReadingLanguagePersistence.Unsaved) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { liveRegion = LiveRegionMode.Assertive }
-                        .testTag("reader-language-error"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    VinkText(copy.pickerSaveError, tone = TextTone.Error)
-                    VinkButton(copy.retry, onPress = onRetrySave, variant = ButtonVariant.Text)
+            Box {
+                VinkRadioGroup(
+                    legend = "",
+                    groupLabel = copy.pickerTitle,
+                    selectedFocus = selectedFocus,
+                    options = options,
+                    value = selectedValue,
+                    onChange = { value ->
+                        onSelect(if (value == "auto") null else ReadingLanguage.parse(value))
+                    },
+                    variant = RadioVariant.Tiles,
+                    optionStateDescription = { option ->
+                        if (option.value == "auto") copy.pickerResult(state.automatic) else null
+                    },
+                )
+                if (statusAnnouncement != null) {
+                    Box(
+                        Modifier
+                            .size(1.dp)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = statusAnnouncement
+                            }
+                            .testTag("reader-language-status"),
+                    )
                 }
             }
-            if (statusAnnouncement != null) {
-                Box(
-                    Modifier
-                        .size(1.dp)
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = statusAnnouncement
-                        }
-                        .testTag("reader-language-status"),
-                )
+            if (state.persistence == ReadingLanguagePersistence.Unsaved) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    VinkText(
+                        copy.pickerSaveError,
+                        Modifier.align(Alignment.CenterVertically)
+                            .semantics { liveRegion = LiveRegionMode.Assertive }
+                            .testTag("reader-language-error"),
+                        tone = TextTone.Error,
+                    )
+                    VinkButton(
+                        copy.retry,
+                        onPress = onRetrySave,
+                        variant = ButtonVariant.Text,
+                        state = if (state.isSaving) ActionState.Disabled() else ActionState.Enabled,
+                    )
+                }
             }
         },
         actions = {

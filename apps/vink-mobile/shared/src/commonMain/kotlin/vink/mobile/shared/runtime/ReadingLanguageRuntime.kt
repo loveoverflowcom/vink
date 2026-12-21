@@ -1,6 +1,8 @@
 package vink.mobile.shared.runtime
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +39,8 @@ class ReadingLanguageController(
         data class Select(val manual: ReadingLanguage?) : Event
         data object Retry : Event
         data class DeviceLanguages(val languages: List<String>) : Event
-        data object Dispose : Event
+        data class Read(val result: ReadingLanguageReadResult) : Event
+        data class Written(val token: Long, val ok: Boolean) : Event
     }
 
     private val activePilot = enabled && catalogComplete
@@ -64,39 +67,57 @@ class ReadingLanguageController(
         events.trySend(Event.DeviceLanguages(languages.toList()))
     }
 
-    fun dispose() {
-        events.trySend(Event.Dispose)
-    }
-
-    init {
-        scope.launch {
-            suspend fun performWrite(transition: ReadingLanguageTransition) {
-                current.value = transition.state
-                val op = transition.operation ?: return
-                val token = transition.writeToken ?: return
-                val ok = store.write(op)
-                current.value = current.value.completeWrite(token, ok)
+    // Only the reducer publishes UI state. Storage completions join the same FIFO as
+    // user intents, so a suspended read/write cannot block or overtake a selection.
+    private val job = scope.launch {
+        if (!activePilot) return@launch
+        val writes = Channel<Pair<Long, ReadingLanguageStoreOp>>(Channel.UNLIMITED)
+        launch {
+            val loaded = try {
+                store.read()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ReadingLanguageReadResult.Failed
             }
-
-            if (activePilot) {
-                // Initial read is serialized ahead of writes, yet an explicit selection queued
-                // before it completes wins via ReadingLanguageState.completeRead.
-                val loaded = store.read()
-                current.value = current.value.completeRead(loaded, deviceLanguages)
-            }
-            for (event in events) {
-                when (event) {
-                    is Event.Select -> performWrite(current.value.select(event.manual))
-                    Event.Retry -> performWrite(current.value.retry())
-                    is Event.DeviceLanguages -> {
-                        deviceLanguages = event.languages
-                        current.value = current.value.withDeviceLanguages(deviceLanguages)
-                    }
-                    Event.Dispose -> break
+            ensureActive()
+            events.send(Event.Read(loaded))
+            for ((token, operation) in writes) {
+                ensureActive()
+                val ok = try {
+                    store.write(operation)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
                 }
+                ensureActive()
+                events.send(Event.Written(token, ok))
             }
-        }.invokeOnCompletion {
-            events.cancel()
         }
+
+        fun applyIntent(transition: ReadingLanguageTransition) {
+            current.value = transition.state
+            val operation = transition.operation ?: return
+            writes.trySend(requireNotNull(transition.writeToken) to operation).getOrThrow()
+        }
+
+        for (event in events) {
+            ensureActive()
+            when (event) {
+                is Event.Select -> applyIntent(current.value.select(event.manual))
+                Event.Retry -> applyIntent(current.value.retry())
+                is Event.DeviceLanguages -> {
+                    deviceLanguages = event.languages
+                    current.value = current.value.withDeviceLanguages(deviceLanguages)
+                }
+                is Event.Read -> current.value = current.value.completeRead(event.result, deviceLanguages)
+                is Event.Written -> current.value = current.value.completeWrite(event.token, event.ok)
+            }
+        }
+    }.also { it.invokeOnCompletion { events.cancel() } }
+
+    fun dispose() {
+        job.cancel()
     }
 }
