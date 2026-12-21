@@ -65,6 +65,103 @@ a {
 .vk-rail-modal::backdrop { background: var(--vk-scrim); }
 .vk-rail-modal .vk-ui-rail { position: static; overscroll-behavior: contain; }
 
+/* The language trigger belongs to the account slot, outside Auth and Appearance controls. */
+.vk-language-trigger { align-self: flex-start; }
+.vk-language-trigger > button {
+  gap: 6px;
+  min-block-size: 40px;
+  padding: 0 13px;
+  border: 0;
+  font-size: var(--vk-type-caption-size);
+  font-weight: var(--vk-type-section-weight);
+}
+.vk-language-trigger > button > svg { width: 18px; height: 18px; flex: none; }
+@container vk-ui-rail (max-width: 100px) or (max-width: 10rem) {
+  .vk-language-trigger { align-self: center; }
+  .vk-language-trigger > button { padding-inline: 4px; gap: 4px; }
+}
+@media (min-width: 760px) {
+  .vk-language-trigger:has(> #language-mobile) { display: none; }
+}
+@media (max-width: 759px) {
+  .vk-language-trigger:has(> #language-mobile) { align-self: flex-end; }
+  .vk-me .vk-account-session:has(#language-mobile) { padding-block-start: 12px; }
+}
+.vk-language-settings > button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  color: var(--vk-on-surface);
+  font: inherit;
+  text-align: start;
+}
+.vk-language-settings .vk-ui-button__label {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vk-language-dialog {
+  margin: auto;
+  width: min(360px, 100% - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 5vw, 24px);
+  border: 0;
+  border-radius: var(--vk-radius-xl);
+  background: var(--vk-surface-container-low);
+  color: var(--vk-on-surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.vk-language-dialog::backdrop { background: var(--vk-scrim); }
+.vk-language-dialog .vk-ui-icon-button {
+  min-width: 40px;
+  min-height: 40px;
+  background: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+}
+.vk-language-dialog .vk-ui-icon-button > svg { width: 20px; height: 20px; }
+.vk-language-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  min-height: 52px;
+  border-radius: var(--vk-radius-control-56);
+  background: var(--vk-surface-container-high);
+  font-weight: var(--vk-type-label-weight);
+  cursor: pointer;
+}
+.vk-language-choice:has(:checked) { background: var(--vk-primary); color: var(--vk-on-primary); }
+.vk-language-choice:has(:focus-visible) {
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
+}
+.vk-language-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--vk-outline);
+  border-radius: var(--vk-radius-full);
+}
+.vk-language-mark > svg { width: 14px; height: 14px; visibility: hidden; }
+:checked + .vk-language-mark { border: 0; background: var(--vk-on-primary); color: var(--vk-primary); }
+:checked + .vk-language-mark > svg { visibility: visible; }
+.vk-language-choice:hover {
+  box-shadow: inset 0 0 0 100vmax var(--vk-state-hover);
+}
+.vk-language-choice:active {
+  box-shadow: inset 0 0 0 100vmax var(--vk-state-pressed);
+}
+@media (forced-colors: active) {
+  .vk-language-choice:has(:focus-visible) { outline-color: Highlight; }
+  .vk-language-trigger, .vk-language-choice, .vk-language-dialog { border: 1px solid ButtonText; }
+}
+
 .vk-brand {
   display: inline-flex;
   justify-content: center;

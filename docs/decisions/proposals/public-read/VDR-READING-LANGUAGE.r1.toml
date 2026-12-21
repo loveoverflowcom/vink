@@ -1,0 +1,28 @@
+version = 1
+id = "VDR-READING-LANGUAGE"
+revision = 1
+
+[content]
+kind = "product"
+domain = "public-read"
+title = "Ngôn ngữ giao diện đọc trên Web và CMP"
+resolution = """
+R1 thử vi và en cho bộ chọn, điều hướng tối thiểu của hành trình và trạng thái, thao tác, nhãn trợ năng của Reader. Mặc định Tự động. Chỉ bật cho người dùng khi được duyệt và đủ khóa cả hai tiếng. Khi tắt hoặc thiếu khóa, ẩn bộ chọn, dùng vi và giữ nguyên kho. Trước đó chỉ kiểm riêng bộ chọn trong bản thử cô lập. Không dịch nội dung, đổi định dạng nguồn, bản gửi, SEO hay ngôn ngữ các màn khác.
+
+Khách cũng được chọn. Trên Web, đặt nút địa cầu và VI/EN trên Đăng nhập ở rail hoặc góc phải trên /me khi không có rail. Thành viên mở “Ngôn ngữ đọc” trong Cài đặt, mục Giao diện. Giữ quyền thành viên đối với Giao diện. Hộp thoại “Ngôn ngữ / Language” có nút đóng và ba lựa chọn “Tự động / Automatic”, “Tiếng Việt”, “English”. Áp dụng ngay, không tự đóng. Tên nút song ngữ, phạm vi, nơi lưu, kết quả tự động và xác nhận lưu dành cho trợ năng. Chỉ thêm chữ khi lỗi lưu “Chưa lưu được / Couldn’t save” và “Thử lại / Retry”.
+
+Chỉ lưu lựa chọn tay vi hoặc en theo hồ sơ trình duyệt hoặc bản cài, kể cả khi trùng tiếng tự động. Tự động xóa khóa, lấy tiếng hỗ trợ đầu tiên trong danh sách ưu tiên đã sắp của thiết bị rồi về vi. Giá trị lạ không thắng. Lỗi đọc chưa biết ý định cũ, không tự sửa. Lỗi ghi hoặc xóa giữ lựa chọn trong phiên, thử lại ý định cuối. Người dùng chung máy chia sẻ khóa. Đăng nhập, đổi tài khoản, đăng xuất không tác động đến khóa.
+
+Ngoài R1, nếu có preferred_locale thì ưu tiên ghim tài khoản, tiếp theo là lựa chọn tay trên trình duyệt, Tự động rồi vi. Không tự ghim từ khách. Khi lệch, dùng tiếng tài khoản và hiện một thông báo ngắn một lần mỗi lần đăng nhập với một nút dùng tiếng đã chọn trên máy. Chỉ bấm nút mới ghi tài khoản. Bỏ qua giữ cả hai giá trị.
+
+Ngôn ngữ không vào URL, query, canonical hay deep link. Mở và đổi tại chỗ, giữ history, cuộn, focus và văn bản đang soạn. Liên kết không sửa lựa chọn. Nếu sau này HTML thay đổi theo tín hiệu yêu cầu, cần Vary tương ứng hoặc Cache-Control: private.
+"""
+rationale = "Định hướng V3 ngày 17/12/2026 tại https://github.com/loveoverflowcom/vink/issues/1159 và #1160–#1161. Người đọc cần tìm lại tiếng quen thuộc trước khi đăng nhập. Tách lựa chọn cục bộ khỏi quyền tài khoản và ngôn ngữ của tác phẩm. Cần duyệt cùng ngoại lệ ở mục A của VDR-CANONICAL-URLS."
+requires = [
+    "VDR-CANONICAL-URLS@r1",
+    "VDR-DOCUMENT-SOURCE-FORMAT@r2",
+]
+related_ids = [
+    "ACC-04",
+    "UX-01",
+]
